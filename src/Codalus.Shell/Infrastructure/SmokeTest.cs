@@ -1458,6 +1458,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // Last: it opens a solution of 38 projects, and nothing after it depends on what it leaves behind.
         await StepAsync("dotnet.older", "M33", "Projects of .NET Core 2.0 to .NET 10 open and build; Hot Reload says why it needs .NET 6", OlderFrameworksStepAsync).ConfigureAwait(true);
 
+        // The website's scenes (Linux), each on a fixture of its own: nothing after them depends on them.
+        await WebsiteScenesAsync().ConfigureAwait(true);
+
         // The command sweep: every command through its menu item, key binding and the palette, on its own fixture.
         await StepAsync("shell.commandSweep", "Sweep", "Every command runs from its menu item, key binding and the command palette without an error, an unhandled exception or a stalled UI, and what it opens closes cleanly", CommandSweepStepAsync, limit: TimeSpan.FromMinutes(25)).ConfigureAwait(true);
     }
@@ -2260,10 +2263,17 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             return null;
         }
 
+        return new SshTarget("stand-in.invalid", "smoke", null, StandInSsh()) { Home = home };
+    }
+
+    /// <summary>A stand-in for ssh (not on Windows): it skips the options and the destination and runs the command here.</summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private string StandInSsh()
+    {
         var ssh = Path.Combine(Work, "stand-in-ssh");
-        await File.WriteAllTextAsync(ssh, "#!/bin/sh\n# A stand-in for ssh: skip the options and the destination, run the command here.\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    -T) shift ;;\n    -o|-p|-i|-l) shift 2 ;;\n    *) break ;;\n  esac\ndone\nshift\nexec sh -c \"$*\"\n").ConfigureAwait(true);
+        File.WriteAllText(ssh, "#!/bin/sh\n# A stand-in for ssh: skip the options and the destination, run the command here.\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    -T) shift ;;\n    -o|-p|-i|-l) shift 2 ;;\n    *) break ;;\n  esac\ndone\nshift\nexec sh -c \"$*\"\n");
         File.SetUnixFileMode(ssh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return new SshTarget("stand-in.invalid", "smoke", null, ssh) { Home = home };
+        return ssh;
     }
 
     /// <summary>Remote attach (M14c): the Debuggee waits on the target, the debugger attaches there, stops, and detaches.</summary>

@@ -11,7 +11,7 @@ ai-chat-agent.png         Linux     ai-chat-agent.png
 ai-chat.mp4               Linux     eng/showcase/ai-chat.sh
 ai-chat.png               Linux     ai-chat.png
 ai-console.mp4            Windows   eng/showcase/ai-console.ps1
-ai-console.png            Linux     ai-console.png
+ai-console.png            Linux     website-ai-console.png
 aspire.mp4                Linux     eng/showcase/aspire.sh
 aspire.png                Linux     smoke-test-aspire.png
 aspnet.mp4                Linux     eng/showcase/aspnet.sh
@@ -36,6 +36,7 @@ new-project.png           Linux     new-project.png
 plugins.png               Linux     smoke-test-plugins.png
 profiler.png              Linux     smoke-test-profiler.png
 references.png            Linux     smoke-test-references.png
+remote.png                Linux     website-remote.png
 setup-ai.png              Linux     setup-ai.png
 setup.png                 Linux     setup-appearance.png
 theme-classic.png         Linux     smoke-test-theme-light.png

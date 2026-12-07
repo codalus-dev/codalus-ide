@@ -28,7 +28,7 @@ public sealed partial class ShellHost
     public const string TestHistorySetting = "testing.historyLength";
     public const string ShowExplorerOnRunSetting = "testing.showExplorerOnRun";
 
-    private const string TestStatusItem = "codalus.tests";
+    internal const string TestStatusItem = "codalus.tests";
     private WorkbenchProposedApi? _proposedApi;
     private bool _testsActivated;
     private string? _lastFailureKey;

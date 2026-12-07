@@ -128,6 +128,7 @@
                 </ul>
                 <pre class="code" data-copy><code>codalus --remote ssh:me@build-box /home/me/src/App</code></pre>
             </div>
+            <div class="shot remote-shot"><figure><img src="assets/screenshots/remote.png" width="1280" height="800" loading="lazy" alt="A window connected to me@build-box over SSH, its solution loaded and built there: the status bar names the connection, and its menu offers the forwarded ports, Forward a Port, Show the Remote Log and Close Remote Connection" /></figure></div>
         </div>
     </section>
 
@@ -305,7 +306,7 @@
     private static readonly Model[] s_ai =
     [
         new("console", "AI Console", "agent CLI", "ai-console.png",
-            "AI Console at the bottom of the window, beside the Output and the Terminal: the agent's own CLI with its label, the IDE's tools connected, and a reference to Greeter.cs typed into its prompt",
+            "AI Console under the editor: Claude's own CLI with its label, the IDE's tools connected, a reference to Greeter.cs typed into its prompt, and Claude named in the status bar",
             ["Claude, Codex, Gemini CLI, GitHub Copilot, pi, OpenCode or goose in their own command-line interface, in a console beside the Output and the Terminal",
              "The IDE's tools connected for that run where the CLI takes them, with nothing written to its own configuration",
              "Tabs that come back with their conversations, and Add Selection to send a reference instead of the text"],

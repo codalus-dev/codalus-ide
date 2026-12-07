@@ -340,6 +340,7 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .remote-list span { color: var(--text-muted); font-size: 15px; }
 /* The one-line command wraps on a phone rather than scrolling under its Copy button. */
 .remote .code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.remote-shot { flex: 1 1 100%; min-width: 0; }
 
 /* Home: on a phone or tablet, under the Download buttons (site.js shows it) */
 

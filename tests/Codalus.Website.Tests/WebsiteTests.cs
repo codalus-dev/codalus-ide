@@ -150,8 +150,12 @@ public sealed class WebsiteTests : IDisposable
 
         Assert.Contains("href=\"docs/getting-started/#the-first-run-setup\"", html, StringComparison.Ordinal);
 
-        // Remote development comes after the app models and before the AI spotlight, with its command and the guide.
-        Assert.InRange(html.IndexOf("id=\"remote\"", StringComparison.Ordinal), html.IndexOf("id=\"app-models\"", StringComparison.Ordinal), html.IndexOf("id=\"ai\"", StringComparison.Ordinal));
+        // Remote development comes after the app models and before the AI spotlight, with its command, the guide, and its
+        // picture: a window connected over SSH to the host the command names (the smoke test's website.remote scene).
+        var remote = html.IndexOf("id=\"remote\"", StringComparison.Ordinal);
+        var ai = html.IndexOf("id=\"ai\"", StringComparison.Ordinal);
+        Assert.InRange(remote, html.IndexOf("id=\"app-models\"", StringComparison.Ordinal), ai);
+        Assert.InRange(html.IndexOf("<img src=\"assets/screenshots/remote.png\"", StringComparison.Ordinal), remote, ai);
         Assert.Contains("<pre class=\"code\" data-copy><code>codalus --remote ssh:me@build-box /home/me/src/App</code></pre>", html, StringComparison.Ordinal);
         Assert.Contains("href=\"docs/remote/\"", html, StringComparison.Ordinal);
     }
