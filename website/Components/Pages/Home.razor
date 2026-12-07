@@ -18,6 +18,11 @@
             }
             <h1 class="display display-xl rise rise-1">A real .NET IDE.<br /><span class="accent">Native on every platform.</span></h1>
             <p class="lead rise rise-2">An open-source IDE for .NET, free, MIT-licensed and without telemetry: editing, debugging, Hot Reload, tests, Git and profiling for every .NET app, from web to mobile.</p>
+            <ul class="hero-points rise rise-2">
+                <li><a href="./#familiar">The classic IDE's layout, themes and keys, on Windows, macOS and Linux</a></li>
+                <li><a href="./#remote">Your code on another machine, over SSH, in WSL or in a Dev Container</a></li>
+                <li><a href="./#ai">Your coding agent, with the IDE's compiler, tests and debugger</a></li>
+            </ul>
             <div class="hero-actions rise rise-3">
                 <a class="button" href="download/" data-download-os @attributes="DownloadFiles">
                     <Icon Name="download" Size="18" />
@@ -25,6 +30,7 @@
                 </a>
                 <a class="button button-quiet" href="docs/">Read the user guide</a>
             </div>
+            <p class="mobile-note" data-mobile-note hidden>@MobileNote</p>
         </div>
         <dl class="facts rise rise-4" aria-label="Platforms">
             <div><dt>Windows</dt><dd>11 x64</dd></div>
@@ -40,6 +46,31 @@
             <img src="assets/screenshots/editor-dark.png" width="1280" height="800" data-video="assets/screenshots/editor.mp4" alt="The editor with inlay hints, the References window with the references to Greet, and the Solution Explorer" />
             <figcaption><strong>Editor</strong><span>Roslyn-powered C# with IntelliSense and inlay hints, and the debugger one key away.</span></figcaption>
         </figure>
+    </section>
+
+    <section class="section familiar" aria-labelledby="familiar">
+        <div class="head-row">
+            <div class="section-head">
+                <h2 class="heading" id="familiar">The classic IDE's layout and keys, on every OS.</h2>
+                <p class="muted">The menu, search and solution name in the title bar, the Solution Explorer on the right, a status bar colored by state, and the classic IDE's keyboard scheme, on Windows, macOS and Linux alike. The first start asks where you're coming from (the classic IDE, VS Code or Rider) and preselects the keys and the settings importer to match. VS Code, ReSharper and Emacs key bindings are options.</p>
+            </div>
+            <a class="link-arrow" href="docs/getting-started/#the-first-run-setup">The first-run setup in the guide <Icon Name="arrow" Size="16" /></a>
+        </div>
+        <div class="familiar-body reveal">
+            <div class="familiar-setup">
+                <div class="shot"><figure><img src="assets/screenshots/setup.png" width="1280" height="800" loading="lazy" alt="The first-run setup's appearance step: Classic, chosen, then Harbor, Graphite, Daylight and Ember as cards, each with a miniature of the IDE in that theme, the mode, and the editor's font size on a sample of code" /></figure></div>
+                <p class="familiar-caption"><strong>The first start</strong> <span>Classic, the default, or one of four theme families in Light, Dark or High contrast, each previewed as you click; then the keyboard scheme and your settings from elsewhere.</span></p>
+            </div>
+            <ul class="familiar-themes" aria-label="The theme families beside Classic">
+                @foreach (var (family, variant, line) in s_families)
+                {
+                    <li>
+                        <div class="shot"><figure><img src="assets/screenshots/theme-@(family.ToLowerInvariant()).png" width="1280" height="800" loading="lazy" alt="Codalus IDE in the @family family, @variant" /></figure></div>
+                        <p><strong>@family</strong> <span>@line</span></p>
+                    </li>
+                }
+            </ul>
+        </div>
     </section>
 
     <section class="spotlight reveal" aria-labelledby="app-models">
@@ -77,6 +108,25 @@
                         </div>
                     </div>
                 }
+            </div>
+        </div>
+    </section>
+
+    <section class="section" aria-labelledby="remote">
+        <div class="panel remote reveal">
+            <div class="split-text">
+                <h2 class="heading" id="remote">Your code on another machine.</h2>
+                <p>Open a folder on a build server, in WSL or in a Dev Container. The window and your typing stay here; projects, builds, the C# language service, terminals, running and debugging happen over there, in a small server Codalus IDE copies across and checks by its SHA-256.</p>
+                <p>When the network drops or your laptop sleeps, it reconnects by itself, with nothing lost: the server keeps your solution, programs, terminals and debugging sessions for 15 minutes.</p>
+                <a class="link-arrow" href="docs/remote/">Remote development in the guide <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="remote-targets">
+                <ul class="remote-list">
+                    <li><strong>SSH</strong><span>Another Linux or macOS machine through your own ssh: its config, keys and agent. Codalus IDE never asks for a password.</span></li>
+                    <li><strong>WSL</strong><span>Your WSL distributions, from Windows.</span></li>
+                    <li><strong>Dev Containers</strong><span>Reopen in Container builds the image with your docker or podman, mounts your folder and reuses the container next time.</span></li>
+                </ul>
+                <pre class="code" data-copy><code>codalus --remote ssh:me@build-box /home/me/src/App</code></pre>
             </div>
         </div>
     </section>
@@ -190,10 +240,6 @@
                 <h3>Safe by default</h3>
                 <p>Untrusted folders open in restricted mode: no MSBuild, no restore, no code runs until you trust them.</p>
             </div>
-            <div>
-                <h3>Familiar</h3>
-                <p>A classic IDE layout and keyboard scheme, the Classic themes plus four theme families (Harbor, Graphite, Daylight and Ember, each Light, Dark and High contrast), and VS Code, ReSharper and Emacs key bindings as options, all offered by a setup at the first start.</p>
-            </div>
         </div>
     </section>
 
@@ -207,6 +253,7 @@
                 <a class="button button-light" href="download/" data-download-os @attributes="DownloadFiles"><span data-label>Download for your platform</span></a>
                 <a class="button button-ghost" href="@Site.GitHub">Star on GitHub</a>
             </div>
+            <p class="mobile-note band-note" data-mobile-note hidden>@MobileNote</p>
         </div>
     </section>
 </div>
@@ -217,6 +264,24 @@
     /// recorded by eng/showcase/&lt;name&gt;.sh), which site.js plays over the picture. Both are in website/screenshots.txt.
     /// </summary>
     private sealed record Model(string Key, string Label, string Ext, string File, string Alt, string[] Points, string Where, string Guide, string? Video = null);
+
+    /// <summary>
+    /// What site.js shows under the Download buttons on a phone or tablet, where they lead to the Download page instead of
+    /// offering a desktop installer.
+    /// </summary>
+    private const string MobileNote = "Codalus IDE runs on Windows, macOS and Linux: open this page on your computer to download it.";
+
+    /// <summary>
+    /// The theme families beside Classic (which the setup's picture shows chosen), each in the variant its screenshot shows
+    /// (Features.razor's gallery describes them more fully).
+    /// </summary>
+    private static readonly (string Family, string Variant, string Line)[] s_families =
+    [
+        ("Harbor", "Light", "a navy title bar"),
+        ("Graphite", "Dark", "compact, hairlines"),
+        ("Daylight", "Light", "flat, rounded tabs"),
+        ("Ember", "Dark", "warm, floating panels"),
+    ];
 
     /// <summary>The video's address for the picture's data-video, or none (Blazor leaves the attribute out).</summary>
     private static string? VideoUrl(Model model) => model.Video is null ? null : "assets/screenshots/" + model.Video;

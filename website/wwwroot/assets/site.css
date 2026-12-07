@@ -319,6 +319,33 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .arch-hosts li:hover { border-color: var(--violet-fill); background: var(--surface-hover); }
 .arch-hosts li span:last-child { color: var(--text-faint); font-size: 12px; }
 
+/* Home: the classic IDE's look, the first-run setup's picture beside the theme families */
+
+.familiar .section-head p { margin: 0; max-width: 58ch; text-wrap: pretty; }
+.familiar-body { display: grid; gap: 24px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+.familiar-setup { display: flex; flex-direction: column; gap: 12px; }
+.familiar-themes { margin: 0; padding: 0; list-style: none; display: grid; gap: 20px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.familiar-themes li { display: flex; flex-direction: column; gap: 8px; }
+.familiar-themes .shot { border-radius: 10px; }
+.familiar-caption, .familiar-themes p { margin: 0; font-size: 15px; color: var(--text-muted); text-wrap: pretty; }
+.familiar-caption strong, .familiar-themes strong { color: var(--text); }
+
+/* Home: remote development, what it is beside where the code can live */
+
+.remote { display: flex; flex-wrap: wrap; gap: 48px; align-items: center; }
+.remote-targets { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.remote-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.remote-list li { border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.remote-list strong { font-size: 16px; }
+.remote-list span { color: var(--text-muted); font-size: 15px; }
+/* The one-line command wraps on a phone rather than scrolling under its Copy button. */
+.remote .code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Home: on a phone or tablet, under the Download buttons (site.js shows it) */
+
+.mobile-note { margin: 0; max-width: 520px; color: var(--text-muted); font-size: 15px; }
+.band-note { flex-basis: 100%; color: #ece4ff; }
+
 /* Home: principles */
 
 .principles { display: grid; gap: 40px 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
@@ -545,6 +572,8 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
   /* The app models two to a row, their file types left out, so the picture isn't a screen away. */
   .spotlight .tabs-rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .spotlight .tab-ext { display: none; }
+  /* The theme families under the setup's picture. */
+  .familiar-body { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Motion: content rises in as a page loads and as it scrolls into view, cards lift under the pointer, a new tab's panel

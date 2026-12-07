@@ -112,6 +112,51 @@ public sealed class WebsiteTests : IDisposable
     }
 
     [Fact]
+    public async Task The_home_page_offers_a_phone_no_desktop_installer()
+    {
+        // A phone's user agent names Linux (Android) or Mac OS (iPhone), and iPadOS Safari presents itself as a Mac: site.js
+        // finds no OS there, so the buttons keep "Download" and lead to the Download page, and a note, hidden without
+        // script, says where Codalus IDE runs.
+        var html = await Get(Options(stable: "v0.2.0"), "");
+        Assert.Equal(2, Regex.Count(html, "<p class=\"mobile-note[^\"]*\" data-mobile-note hidden>Codalus IDE runs on Windows, macOS and Linux: open this page on your computer to download it.</p>"));
+
+        var script = await File.ReadAllTextAsync(Path.Combine(s_repoRoot, "website", "wwwroot", "assets", "site.js"), TestContext.Current.CancellationToken);
+        Assert.Contains("/iphone|ipad|ipod|android/i.test(", script, StringComparison.Ordinal);
+        Assert.Contains("navigator.maxTouchPoints > 1", script, StringComparison.Ordinal);
+        Assert.Contains("if (isMobile()) return null;", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("/mac|iphone|ipad/i", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_home_page_shows_the_classic_ides_look_and_remote_development_near_the_top()
+    {
+        var html = await Get(Options(), "");
+
+        // The hero points at both sections, and the AI spotlight, on the page itself.
+        foreach (var id in new[] { "familiar", "remote", "ai" })
+        {
+            Assert.Contains($"<li><a href=\"./#{id}\">", html, StringComparison.Ordinal);
+            Assert.Contains($"id=\"{id}\"", html, StringComparison.Ordinal);
+        }
+
+        // The classic IDE's look comes right under the main screenshot, before the app models: the first-run setup's
+        // picture and the four theme families beside Classic, each a picture the smoke test saves.
+        var familiar = html.IndexOf("id=\"familiar\"", StringComparison.Ordinal);
+        Assert.InRange(familiar, html.IndexOf("editor-dark.png", StringComparison.Ordinal), html.IndexOf("id=\"app-models\"", StringComparison.Ordinal));
+        foreach (var picture in new[] { "setup.png", "theme-harbor.png", "theme-graphite.png", "theme-daylight.png", "theme-ember.png" })
+        {
+            Assert.Contains($"<img src=\"assets/screenshots/{picture}\"", html, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("href=\"docs/getting-started/#the-first-run-setup\"", html, StringComparison.Ordinal);
+
+        // Remote development comes after the app models and before the AI spotlight, with its command and the guide.
+        Assert.InRange(html.IndexOf("id=\"remote\"", StringComparison.Ordinal), html.IndexOf("id=\"app-models\"", StringComparison.Ordinal), html.IndexOf("id=\"ai\"", StringComparison.Ordinal));
+        Assert.Contains("<pre class=\"code\" data-copy><code>codalus --remote ssh:me@build-box /home/me/src/App</code></pre>", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"docs/remote/\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_home_and_download_pages_name_no_version_link_the_1x_promise_and_get_past_smartscreen()
     {
         var home = await Get(Options(stable: "v1.0.0"), "");

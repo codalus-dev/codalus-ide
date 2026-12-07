@@ -4,11 +4,21 @@
 (() => {
   "use strict";
 
+  // A phone or tablet, which Codalus IDE doesn't run on: its user agent names Linux (Android) or Mac OS (iPhone), and
+  // iPadOS Safari presents itself as a Mac, which only a touch screen gives away.
+  const isMobile = () => {
+    if (navigator.userAgentData && navigator.userAgentData.mobile) return true;
+    if (/iphone|ipad|ipod|android/i.test(navigator.userAgent || "")) return true;
+    return /mac/i.test(navigator.platform || "") && navigator.maxTouchPoints > 1;
+  };
+
+  // The visitor's desktop OS; none on a phone or tablet, so no page offers it a desktop installer.
   const detectOs = () => {
+    if (isMobile()) return null;
     const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
     const agent = navigator.userAgent || "";
     if (/win/i.test(platform) || /windows/i.test(agent)) return "windows";
-    if (/mac|iphone|ipad/i.test(platform) || /mac os/i.test(agent)) return "macos";
+    if (/mac/i.test(platform) || /mac os/i.test(agent)) return "macos";
     if (/linux|x11/i.test(platform) || /linux/i.test(agent)) return "linux";
     return null;
   };
@@ -145,7 +155,12 @@
 
   // "Download for <OS>" on the home page: the visitor's recommended file from the release (data-<os>, set when the
   // site knows a release), else the Download page at that OS's tab. Linux has no file: its tab asks for the distribution.
+  // On a phone or tablet the buttons keep "Download" and lead to the Download page, and a note says where it runs.
   const os = detectOs();
+  if (isMobile()) {
+    for (const note of document.querySelectorAll("[data-mobile-note]")) note.hidden = false;
+    for (const label of document.querySelectorAll("[data-download-os] [data-label]")) label.textContent = "Download";
+  }
   const osNames = { windows: "Windows", macos: "macOS", linux: "Linux" };
   for (const link of document.querySelectorAll("[data-download-os]")) {
     if (!os) continue;
