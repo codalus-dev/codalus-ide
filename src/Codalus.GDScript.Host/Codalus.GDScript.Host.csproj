@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- On .NET 10 when installed, else the next newer .NET (ADR 0025). -->
+    <RollForward>Major</RollForward>
+    <AssemblyName>codalus-gdscripthost</AssemblyName>
+    <RootNamespace>Codalus.GDScript.Host</RootNamespace>
+    <Description>Language server for GDScript (ADR 0121), on the port of Godot's GDScript front end, speaking LSP over stdio.</Description>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <DefineConstants>$(DefineConstants);CODALUS_LOCALIZATION_INTERNAL</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Codalus.Rpc\Codalus.Rpc.csproj" />
+    <ProjectReference Include="..\Codalus.LanguageServices.Protocol\Codalus.LanguageServices.Protocol.csproj" />
+    <ProjectReference Include="..\Codalus.GDScript\Codalus.GDScript.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The host's own text (#688): the shell's Localizer and the language host's HostLocalization, compiled in, and catalogues of its own. -->
+    <Compile Include="..\Codalus.Workbench\Localization\Localizer.cs" Link="Localization\Localizer.cs" />
+    <Compile Include="..\Codalus.LanguageServices.Host\HostLocalization.cs" Link="Localization\HostLocalization.cs" />
+    <EmbeddedResource Include="Localization\*.json" LogicalName="Localization.%(Filename).json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Codalus.GDScript.Host.Tests" />
+  </ItemGroup>
+</Project>

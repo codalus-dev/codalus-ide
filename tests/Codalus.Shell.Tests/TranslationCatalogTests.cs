@@ -35,7 +35,7 @@ public sealed partial class TranslationCatalogTests
     private static partial Regex LocaleName();
 
     /// <summary>The language hosts whose own text is translated (#688): their catalogues are <c>src/&lt;host&gt;/Localization/&lt;locale&gt;.json</c>.</summary>
-    internal static readonly string[] Hosts = ["Codalus.LanguageServices.Host", "Codalus.Markup.Host"];
+    internal static readonly string[] Hosts = ["Codalus.LanguageServices.Host", "Codalus.Markup.Host", "Codalus.GDScript.Host"];
 
     /// <summary>The English and its translations, by file: the shell's catalogues, each built-in plugin's and each language host's.</summary>
     private static IEnumerable<(string English, string[] Translations)> Catalogues()
