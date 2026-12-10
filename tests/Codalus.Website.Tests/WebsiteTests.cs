@@ -90,6 +90,12 @@ public sealed class WebsiteTests : IDisposable
 
         Assert.Contains("https://github.com/codalus-dev/codalus-ide/releases/download/v0.1.0/codalus-0.1.0-win-x64-setup.exe", html, StringComparison.Ordinal);
         Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-linux-arm64.AppImage", html, StringComparison.Ordinal);
+        // Windows on Arm and Intel Macs, next to each file of the platform's first architecture.
+        Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-win-arm64-setup.exe", html, StringComparison.Ordinal);
+        Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-osx-x64.pkg\">Intel Mac</a>", html, StringComparison.Ordinal);
+        Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-osx-x64.app.zip", html, StringComparison.Ordinal);
+        Assert.Contains("winget install Codalus.Codalus", html, StringComparison.Ordinal);
+        Assert.Contains("brew install --cask codalus-dev/tap/codalus", html, StringComparison.Ordinal);
         Assert.Contains("releases/tag/v0.2.0-nightly.20261020.1", html, StringComparison.Ordinal);
         Assert.DoesNotContain("No stable release yet", html, StringComparison.Ordinal);
     }
@@ -102,6 +108,9 @@ public sealed class WebsiteTests : IDisposable
         // site.js points the buttons at the visitor's file; without script they lead to the Download page.
         Assert.Contains("data-windows=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-win-x64-setup.exe\"", html, StringComparison.Ordinal);
         Assert.Contains("data-macos=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-osx-arm64.pkg\"", html, StringComparison.Ordinal);
+        // The other architecture's, where the browser says the machine is one.
+        Assert.Contains("data-windows-arm=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-win-arm64-setup.exe\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-macos-x86=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-osx-x64.pkg\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"download/\" data-download-os", html, StringComparison.Ordinal);
 
         // Linux has no one file: the button leads to the Download page's Linux tab, which asks for the distribution.

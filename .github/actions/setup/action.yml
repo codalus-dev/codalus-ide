@@ -15,7 +15,9 @@ inputs:
       packing a cache that another job was already saving)
     default: "false"
   netcoredbg:
-    description: The debugger (eng/get-netcoredbg.sh, pinned and checksummed) in .work/netcoredbg
+    description: >-
+      The debugger (eng/get-netcoredbg.sh, pinned and checksummed) in .work/netcoredbg; nothing on Windows on Arm, which
+      netcoredbg has no build for
     default: "false"
   devtools:
     description: macOS developer tools access, for dumps (createdump) and attaching (netcoredbg)
@@ -99,20 +101,20 @@ runs:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'eng/warm-nuget-cache.sh', 'samples/*/.config/dotnet-tools.json') }}
         restore-keys: nuget-${{ runner.os }}-
-    - if: inputs.netcoredbg == 'true'
+    - if: inputs.netcoredbg == 'true' && !(runner.os == 'Windows' && runner.arch == 'ARM64')
       id: netcoredbg-key
       # The key from the script's own hash, not hashFiles: the cache's post step evaluates its key again after the job,
       # and hashFiles walks the whole workspace, which failed on Windows while processes the tests left were still
       # changing files there ("Fail to hash files under directory", develop's run 39927358842).
       shell: bash
       run: echo "hash=$(sha256sum eng/get-netcoredbg.sh | cut -c1-64)" >> "$GITHUB_OUTPUT"
-    - if: inputs.netcoredbg == 'true'
+    - if: inputs.netcoredbg == 'true' && !(runner.os == 'Windows' && runner.arch == 'ARM64')
       uses: actions/cache@v6
       with:
         path: .work/netcoredbg
         key: netcoredbg-${{ runner.os }}-${{ runner.arch }}-${{ steps.netcoredbg-key.outputs.hash }}
     - name: Debugger (netcoredbg, pinned and checksummed)
-      if: inputs.netcoredbg == 'true'
+      if: inputs.netcoredbg == 'true' && !(runner.os == 'Windows' && runner.arch == 'ARM64')
       shell: bash
       run: eng/get-netcoredbg.sh
     - if: inputs.downloads == 'true'

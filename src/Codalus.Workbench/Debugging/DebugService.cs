@@ -1441,8 +1441,9 @@ public sealed class DebugService : IAsyncDisposable
 
     private Task<DebugAdapter> StartNetcoredbgAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? debuggee = null)
     {
-        var path = _resolveAdapter() ?? throw new InvalidOperationException(
-            "The debugger (netcoredbg) was not found. Install it next to Codalus IDE (debugger/), set CODALUS_NETCOREDBG, or run eng/get-netcoredbg.sh in a source checkout.");
+        var path = _resolveAdapter() ?? throw new InvalidOperationException(DebugAdapterLocator.HasBuildForThisMachine
+            ? "The debugger (netcoredbg) was not found. Install it next to Codalus IDE (debugger/), set CODALUS_NETCOREDBG, or run eng/get-netcoredbg.sh in a source checkout."
+            : "netcoredbg has no build for Windows on Arm: set debug.adapter to codalus, the Codalus debugger, which is the default.");
         return DebugAdapter.StartAsync(path, cancellationToken, AdapterEnvironment(debuggee));
     }
 

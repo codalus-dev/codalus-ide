@@ -5,11 +5,16 @@ name: Pipeline
 # - develop: once a night (schedule, 00:17 UTC) a nightly, v<VERSION>-nightly.<date>.<run>, published as a GitHub
 #   prerelease with the commits since the previous nightly as its notes, unless develop's head has one already (nothing
 #   changed). The newest 14 are kept. A push to develop starts no run: its pull request ran CI, and the nightly tests
-#   everything on every OS (the maintainer's decisions, 2026-11-14, ADR 0028).
+#   everything on every OS (the maintainer's decisions, 2026-11-14, ADR 0028). Afterwards the Homebrew tap's nightly
+#   cask moves to it.
 # - master: a stable release, v<VERSION> (every merge of a release/X.Y.Z branch, and every hotfix; the run fails if that
 #   tag exists already), the latest release, with notes from the commits since the previous stable release. Afterwards the
-#   site with the apt and dnf repositories is deployed, the AUR package and the plugin SDK's NuGet packages pushed, and
-#   develop takes in master (a release branch's fixes, a hotfix) and moves past the released version.
+#   site with the apt and dnf repositories is deployed, the AUR package and the plugin SDK's NuGet packages pushed, the
+#   Homebrew cask updated and the winget package submitted, and develop takes in master (a release branch's fixes, a
+#   hotfix) and moves past the released version.
+# The packages are built for win-x64, win-arm64, osx-arm64, osx-x64, linux-x64 and linux-arm64, each on a runner of its
+# own architecture, and installed and smoke-tested there; the unit and integration tests run on Windows x64, macOS on
+# Apple silicon and Linux (the maintainer's decision, 2026-12-10, ADR 0028).
 # - pull requests and other branches: CI only.
 # A release is atomic (the maintainer's rule, 2026-10-14): every gate runs first on the release's own commit: CI (test,
 # smoke), the packages installed and smoke-tested on every platform (packages), and for a stable release also the
@@ -208,8 +213,10 @@ jobs:
           case "$scope" in
             full)
               test="$tests"
-              smoke='["ubuntu-latest", "windows-latest", "macos-latest"]'
-              summary="Every OS: test and smoke on Windows, macOS and Linux." ;;
+              # The Intel Mac and Windows on Arm builds are smoke-tested here and in the packages job; the unit and
+              # integration tests stay on the runners above.
+              smoke='["ubuntu-latest", "windows-latest", "macos-latest", "macos-15-intel", "windows-11-arm"]'
+              summary="Every OS: test on Windows, macOS and Linux, and smoke there and on an Intel Mac and Windows on Arm." ;;
             linux)
               test="$(jq '[.[] | select(.os == "ubuntu-latest")]' <<< "$tests")"
               smoke='["ubuntu-latest"]'
@@ -455,8 +462,9 @@ jobs:
         os: ${{ fromJSON(needs.gate.outputs.smoke-matrix) }}
     runs-on: ${{ matrix.os }}
     # The publish takes 10 to 31 minutes on a macOS runner and the smoke test up to its own 40 (55 on macOS): at 60, a slow
-    # runner ran out of time in the middle of a passing smoke test (#111, run 39668401109).
-    timeout-minutes: ${{ matrix.os == 'macos-latest' && 105 || 90 }}
+    # runner ran out of time in the middle of a passing smoke test (#111, run 39668401109). The Intel Mac runner
+    # (macos-15-intel) gets macOS's limits.
+    timeout-minutes: ${{ startsWith(matrix.os, 'macos') && 105 || 90 }}
     steps:
       - uses: actions/checkout@v7
       - id: setup
@@ -504,10 +512,11 @@ jobs:
         # macOS gets 55, as its test shards get 60 where the others get 40. A hang still stops here. The app's own
         # watchdog sits inside it, so the app reports before the step ends: at 40 it stopped a passing macOS smoke at 40
         # minutes anyway (dry run 44763395108).
-        timeout-minutes: ${{ matrix.os == 'macos-latest' && 55 || 40 }}
+        timeout-minutes: ${{ startsWith(matrix.os, 'macos') && 55 || 40 }}
         env:
+          # Windows on Arm has none (netcoredbg has no build for it): the smoke test skips its netcoredbg steps there.
           CODALUS_NETCOREDBG: ${{ github.workspace }}/.work/netcoredbg
-          CODALUS_SMOKE_MINUTES: ${{ matrix.os == 'macos-latest' && 52 || 40 }}
+          CODALUS_SMOKE_MINUTES: ${{ startsWith(matrix.os, 'macos') && 52 || 40 }}
         run: |
           live=artifacts/smoke-live/smoke
           mkdir -p "$live"
@@ -549,11 +558,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/codalus-downloads
           key: ${{ steps.setup.outputs.downloads-key }}
-      # Always: the screenshots are the website's (CLAUDE.md, Website), and a failure's report.
+      # Always: the screenshots are the website's (CLAUDE.md, Website), and a failure's report. The website's pictures
+      # come from smoke-test-<OS> (eng/update-screenshots.sh); the Intel Mac's and Windows on Arm's carry their
+      # architecture too (smoke-test-macOS-X64, smoke-test-Windows-ARM64), since an artifact's name is the run's once.
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: smoke-test-${{ runner.os }}
+          name: smoke-test-${{ runner.os }}${{ (matrix.os == 'macos-15-intel' || matrix.os == 'windows-11-arm') && format('-{0}', runner.arch) || '' }}
           path: artifacts/smoke-test/
           retention-days: 14
           if-no-files-found: ignore
@@ -589,7 +600,7 @@ jobs:
 
   # The parts every package names instead of carrying them (issue #663, ADR 0119): the portable hosts, the Linux servers,
   # and the Codalus debugger's Linux and Android bundles, built once as release assets with the SHA-256s each package's
-  # components.json lists. The macOS and Windows packages build their own (eng/package.sh). Uploaded as packages-*, so
+  # components.json lists. The macOS and Windows packages' own are components-native's. Uploaded as packages-*, so
   # publish releases them with the packages.
   components:
     needs: plan
@@ -625,10 +636,66 @@ jobs:
           echo "::error::components failed: the run's other jobs are cancelled."
           gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" || true
 
+  # The parts both packages of one OS name (ADR 0119), built once for the two on a runner of that OS, where each was
+  # always built: the in-app debugger for iOS (CodalusDebugger.framework, which needs Xcode) and the osx-x64 bundle
+  # (x64 programs on Apple silicon) on a Mac, the win-x86 bundle (32-bit .NET Framework programs) on Windows. Built in
+  # each package instead, the osx-arm64 and osx-x64 (or win-x64 and win-arm64) packages would publish two different
+  # assets under one name. Their indexes, components-<os>.jsonl, join the components job's in the packages' download.
+  components-native:
+    needs: plan
+    if: needs.plan.outputs.kind != ''
+    permissions:
+      contents: read
+      actions: write # stopping the run at its first failure
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos
+            components: debugger-osx-x64 debugger-ios-arm64
+          - os: windows-latest
+            name: windows
+            components: debugger-win-x86
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          nuget-cache: true
+      - name: Build the components
+        shell: bash
+        env:
+          COMPONENTS: ${{ matrix.components }}
+          INDEX: components-${{ matrix.name }}
+        run: |
+          # shellcheck disable=SC2086 # one word per component
+          bash eng/package-components.sh "${{ needs.plan.outputs.version }}" artifacts/components $COMPONENTS
+          mv artifacts/components/components.jsonl "artifacts/components/$INDEX.jsonl"
+          sha256=(sha256sum) && command -v sha256sum > /dev/null || sha256=(shasum -a 256)
+          (cd artifacts/components && "${sha256[@]}" codalus-*.tar.gz) > "artifacts/components/SHA256SUMS-$INDEX.txt"
+          cat "artifacts/components/$INDEX.jsonl"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-components-${{ matrix.name }}
+          path: artifacts/components/
+          if-no-files-found: error
+      - name: Stop the run at its first failure
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::components-native (${{ matrix.name }}) failed: the run's other jobs are cancelled."
+          gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" || true
+
   # The installers on every platform (eng/package.sh), installed the way users would and the installed app
-  # smoke-tested (eng/smoke-test.sh --packages), then uploaded for publish.
+  # smoke-tested (eng/smoke-test.sh --packages), then uploaded for publish. Each RID is built on a runner of its own
+  # architecture: the Native AOT shell, the hosts, netcoredbg (none for win-arm64, which has no build) and the update
+  # channel <rid>-<kind> are that RID's. macos-15-intel is GitHub's Intel Mac runner, windows-11-arm its Windows on Arm.
   packages:
-    needs: [plan, components]
+    needs: [plan, components, components-native]
     if: needs.plan.outputs.kind != ''
     permissions:
       contents: read
@@ -638,11 +705,14 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, rid: win-x64 }
+          - { os: windows-11-arm, rid: win-arm64 }
           - { os: macos-latest, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
           - { os: ubuntu-latest, rid: linux-x64 }
           - { os: ubuntu-24.04-arm, rid: linux-arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    # The Intel Mac runner is the slowest: it builds and smoke-tests like macos-latest, on 4 cores.
+    timeout-minutes: ${{ matrix.rid == 'osx-x64' && 100 || 75 }}
     # The version and kind go into each command, never the job's environment: MSBuild reads environment variables as
     # properties, so a VERSION there would stamp every project the smoke test builds (Plain.1.0.0.nupkg wasn't).
     steps:
@@ -673,10 +743,13 @@ jobs:
           channel="${{ matrix.rid }}-${{ needs.plan.outputs.kind }}"
           gh release download "${{ needs.plan.outputs.previous }}" -D previous-release -p "releases.$channel.json" -p "*-$channel-full.nupkg" \
             || echo "No $channel files in ${{ needs.plan.outputs.previous }}: no delta package this time."
-      - name: The components every package names (ADR 0119)
+      - name: The components the packages name (ADR 0119)
+        # The components jobs' assets and indexes in one folder (components.jsonl, components-macos.jsonl and
+        # components-windows.jsonl): package.sh takes the ones this package names.
         uses: actions/download-artifact@v8
         with:
-          name: packages-components
+          pattern: packages-components*
+          merge-multiple: true
           path: components-shared
       - name: Release notes
         shell: bash
@@ -722,12 +795,11 @@ jobs:
         shell: bash
         timeout-minutes: 40
         # The installed packages download the parts they name on first use (ADR 0119), from a release that isn't out yet:
-        # the components job's assets and this package's own stand in for it, checked against the same SHA-256s.
+        # the components jobs' assets stand in for it, checked against the same SHA-256s.
         run: |
           export CODALUS_COMPONENTS_SOURCE="$RUNNER_TEMP/codalus-components"
           mkdir -p "$CODALUS_COMPONENTS_SOURCE"
           cp components-shared/*.tar.gz "$CODALUS_COMPONENTS_SOURCE/"
-          cp artifacts/packages/codalus-debugger-*.tar.gz "$CODALUS_COMPONENTS_SOURCE/" 2> /dev/null || true
           bash eng/smoke-test.sh --packages artifacts/packages artifacts/smoke-test
       - name: Anything downloaded (Node.js, vscode-js-debug)
         id: downloaded
@@ -778,12 +850,15 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, rid: win-x64 }
+          - { os: windows-11-arm, rid: win-arm64 }
           - { os: macos-latest, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
           - { os: ubuntu-latest, rid: linux-x64 }
           - { os: ubuntu-24.04-arm, rid: linux-arm64 }
     runs-on: ${{ matrix.os }}
-    # The three steps' limits and a few minutes of setup (docs/ci-flakes.md, "update (macos-latest, osx-arm64)").
-    timeout-minutes: ${{ matrix.os == 'macos-latest' && 90 || 75 }}
+    # The three steps' limits and a few minutes of setup (docs/ci-flakes.md, "update (macos-latest, osx-arm64)"); the
+    # Intel Mac gets macOS's.
+    timeout-minutes: ${{ startsWith(matrix.os, 'macos') && 90 || 75 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -798,13 +873,13 @@ jobs:
       # all three took 36 to 45 on macOS and ran out at 45:00 just as it passed (run 46687840252).
       - name: Self-update test, building version N
         shell: bash
-        timeout-minutes: ${{ matrix.os == 'macos-latest' && 40 || 30 }}
+        timeout-minutes: ${{ startsWith(matrix.os, 'macos') && 40 || 30 }}
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"; fi
           bash eng/test-update.sh --phase build-old "$RUNNER_TEMP/update-test"
       - name: Self-update test, building version N+1
         shell: bash
-        timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 25 }}
+        timeout-minutes: ${{ startsWith(matrix.os, 'macos') && 30 || 25 }}
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"; fi
           bash eng/test-update.sh --phase build-new "$RUNNER_TEMP/update-test"
@@ -977,13 +1052,13 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [plan, test, smoke, components, packages, update, benchmarks, site]
+    needs: [plan, test, smoke, components, components-native, packages, update, benchmarks, site]
     # Every gate passed: CI, the packages and the self-update for both kinds, the benchmarks and the site too for a
     # stable release.
     if: >-
       !cancelled() && needs.plan.outputs.publish == 'true'
       && needs.test.result == 'success' && needs.smoke.result == 'success' && needs.components.result == 'success' && needs.packages.result == 'success'
-      && needs.update.result == 'success'
+      && needs.components-native.result == 'success' && needs.update.result == 'success'
       && (needs.plan.outputs.kind == 'nightly' || (needs.benchmarks.result == 'success' && needs.site.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
@@ -1099,6 +1174,61 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add PKGBUILD .SRCINFO
           git diff --cached --quiet || { git commit -q -m "Update to $VERSION"; git push -q origin HEAD:master; }
+
+  # The Homebrew casks, once a release is out (eng/update-homebrew-tap.sh): its version and the SHA-256 of its two macOS
+  # app zips (osx-arm64, osx-x64) go into the tap, codalus-dev/homebrew-tap: Casks/codalus.rb for a stable release,
+  # Casks/codalus@nightly.rb for a nightly (`brew install --cask codalus-dev/tap/codalus`). The workflow token reaches
+  # only this repository, so CODALUS_TAP_TOKEN is a token that can push to the tap; without it (a fork) the cask isn't
+  # updated, with a notice. It doesn't hold up develop's merge (finish): the release is out either way.
+  homebrew:
+    needs: [plan, publish]
+    if: needs.plan.outputs.kind != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update the Homebrew cask
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODALUS_TAP_TOKEN: ${{ secrets.CODALUS_TAP_TOKEN }}
+          KIND: ${{ needs.plan.outputs.kind }}
+          RELEASE: ${{ needs.plan.outputs.version }}
+        run: |
+          if [ -z "$CODALUS_TAP_TOKEN" ]; then
+            echo "::notice::CODALUS_TAP_TOKEN isn't set: the Homebrew cask stays as it was, without $RELEASE."
+            exit 0
+          fi
+          bash eng/update-homebrew-tap.sh "$KIND" "$RELEASE"
+
+  # winget, for a stable release: wingetcreate (Windows only) opens the pull request that moves Codalus.Codalus in
+  # microsoft/winget-pkgs to this release's two Setup.exe files, x64 and arm64, matched to the manifest's installers by
+  # architecture. WINGET_TOKEN is a classic token with the public_repo scope of the account whose fork of winget-pkgs the
+  # pull request comes from (wingetcreate takes no fine-grained token), read from wingetcreate's variable rather than
+  # --token, which it may log; without it nothing is submitted, with a notice. Update needs a version in winget-pkgs
+  # with both architectures: the first was submitted by hand (docs/release/releasing.md, "WinGet").
+  winget:
+    needs: [plan, publish]
+    if: needs.plan.outputs.kind == 'stable'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Submit the release to winget
+        shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          RELEASE: ${{ needs.plan.outputs.version }}
+        run: |
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) {
+            Write-Output "::notice::WINGET_TOKEN isn't set: Codalus IDE $env:RELEASE isn't submitted to winget."
+            exit 0
+          }
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:RELEASE/codalus-$env:RELEASE"
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe update Codalus.Codalus --version $env:RELEASE --urls "$base-win-x64-setup.exe|x64" "$base-win-arm64-setup.exe|arm64" --submit
+          exit $LASTEXITCODE
 
   # The plugin SDK on nuget.org: Codalus.Plugins.Abstractions, Codalus.Plugins.Testing and Codalus.Templates. Each has a
   # version of its own, not the IDE's, and a version already on nuget.org is skipped, so a release pushes only the

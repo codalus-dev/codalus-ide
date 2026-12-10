@@ -52,7 +52,7 @@ The workflows build, test and publish (ADR 0028); a dispatch without the dry run
 - [ ] Dispatch `release.yml` (kind `nightly`) once with the dry run off, and install the nightly on each platform.
 - [ ] Merge `develop` into `master`: `release.yml` publishes `vX.Y.Z`, the apt and dnf repositories follow, and `develop` moves to the next minor version.
 - [ ] Run `benchmarks check` on the reference machine (ADR 0002) and attach the summary.
-- [ ] Submit the winget manifests (`winget-manifests-<version>.zip` in the release) to `microsoft/winget-pkgs`: they point at the release's `Setup.exe`.
+- [ ] Submit the first winget version by hand (`winget-manifests-<version>.zip` in a stable release, both Windows installers), then set `WINGET_TOKEN` so the next ones go by themselves ([releasing.md](releasing.md#winget)). Create `codalus-dev/homebrew-tap` and set `CODALUS_TAP_TOKEN` for the Homebrew casks ([releasing.md](releasing.md#homebrew)).
 - [ ] **Code signing** (D19): apply to SignPath Foundation (free for open source) or set up Azure Trusted Signing for Windows, and get an Apple Developer ID with a notary profile for macOS. The workflows pass `CODALUS_CODESIGN_IDENTITY` to `eng/package.sh` already; add the secrets and the Windows signing option then.
 - [ ] **Package key**: the apt and dnf repositories are signed with `PACKAGES_GPG_PRIVATE_KEY` (a repository secret, made 2026-10-11, with no expiry). Keep a copy of it somewhere safe outside GitHub: secrets can't be read back.
 

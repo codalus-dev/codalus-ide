@@ -91,5 +91,6 @@ File → New Project lists **.NET Framework Console App** and **.NET Framework C
 - Building with the classic IDE's MSBuild or Build Tools; COM references (`ResolveComReference`), ClickOnce publishing, the Entity Framework 6 designer, Web Forms, C++/CLI and VSTO.
 
 - The Windows Forms designer and WPF's previewer with .NET Framework apps haven't been validated yet: their forms and XAML edit as code.
+- On Windows on Arm (from 1.4), debugging .NET Framework apps hasn't been validated yet, and an app built for `x64` runs under emulation, where the package's Arm64 debugger can't debug it.
 
 See also: [WPF, Windows Forms and WinUI 3](windows-desktop.md), [Older .NET versions](dotnet-versions.md), [NuGet packages](packages.md).

@@ -709,10 +709,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M58 (ADR 0094): the steps above ran under the Codalus debugger, the default; the same steps under netcoredbg, the
         // fallback (debug.adapter), whose screenshots end in -netcoredbg.
-        await StepAsync("debug.session.netcoredbg", "M58", "Under netcoredbg, the fallback: F5 stops at a breakpoint; locals, evaluation and continue to exit", () => UnderNetcoredbgAsync(DebugSessionStepAsync), "debug.session").ConfigureAwait(true);
-        await StepAsync("debug.depth.netcoredbg", "M58", "Under netcoredbg, the fallback: Run to Cursor, PerfTips, QuickWatch, the Threads, Modules and Exception Settings windows", () => UnderNetcoredbgAsync(DebugDepthStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
-        await StepAsync("debug.companion.netcoredbg", "M58", "Under netcoredbg, the fallback: Parallel Stacks, the grid visualizer, a pinned data tip, and a dump", () => UnderNetcoredbgAsync(DebugCompanionStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
-        await StepAsync("debug.dataTip.netcoredbg", "M58", "Under netcoredbg, the fallback: the data tip, its elements in a child tip, and the same rows in Locals", () => UnderNetcoredbgAsync(DebugDataTipStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.session.netcoredbg", "M58", "Under netcoredbg, the fallback: F5 stops at a breakpoint; locals, evaluation and continue to exit", DebugSessionStepAsync, "debug.session").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.depth.netcoredbg", "M58", "Under netcoredbg, the fallback: Run to Cursor, PerfTips, QuickWatch, the Threads, Modules and Exception Settings windows", DebugDepthStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.companion.netcoredbg", "M58", "Under netcoredbg, the fallback: Parallel Stacks, the grid visualizer, a pinned data tip, and a dump", DebugCompanionStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.dataTip.netcoredbg", "M58", "Under netcoredbg, the fallback: the data tip, its elements in a child tip, and the same rows in Locals", DebugDataTipStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
 
         // M6: Git.
         await StepAsync("git.changes", "M6", "Git status, diff, the change peek, stage, commit, blame and branches", async () =>
@@ -1212,12 +1212,12 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M58b (ADR 0094): again under netcoredbg, the fallback, for as long as it ships. Not the terminal on macOS:
         // netcoredbg can't attach to a program held at its start there.
-        await StepAsync("debug.compound.netcoredbg", "M58", "Under netcoredbg, the fallback: two startup projects in one session, each stopping at its breakpoint", () => UnderNetcoredbgAsync(DebugCompoundStepAsync), "debug.compound").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.compound.netcoredbg", "M58", "Under netcoredbg, the fallback: two startup projects in one session, each stopping at its breakpoint", DebugCompoundStepAsync, "debug.compound").ConfigureAwait(true);
         if (!OperatingSystem.IsMacOS())
         {
-            await StepAsync("debug.terminal.netcoredbg", "M58", "Under netcoredbg, the fallback: a console app in the integrated terminal reads input, stops at a breakpoint, and runs on after Detach All", () => UnderNetcoredbgAsync(DebugTerminalStepAsync), "debug.compound.netcoredbg").ConfigureAwait(true);
+            await NetcoredbgStepAsync("debug.terminal.netcoredbg", "M58", "Under netcoredbg, the fallback: a console app in the integrated terminal reads input, stops at a breakpoint, and runs on after Detach All", DebugTerminalStepAsync, "debug.compound.netcoredbg").ConfigureAwait(true);
         }
-        await StepAsync("debug.roslyn.netcoredbg", "M58", "Under netcoredbg, the fallback: a source generator's DebugRoslynComponent profile stops in the generator", () => UnderNetcoredbgAsync(DebugRoslynStepAsync), "debug.compound.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.roslyn.netcoredbg", "M58", "Under netcoredbg, the fallback: a source generator's DebugRoslynComponent profile stops in the generator", DebugRoslynStepAsync, "debug.compound.netcoredbg").ConfigureAwait(true);
         await StepAsync("debug.applyChanges", "M55", "An edit made while stopped applies on Continue, and one made while running with Apply Code Changes", DebugApplyChangesStepAsync, "debug.compound").ConfigureAwait(true);
         // M58 (ADR 0094): the Codalus debugger's own features, in the shipped app.
         await StepAsync("debug.codalus", "M58", "The Codalus debugger's own: a hit count, Set Next Statement, a lambda in an expression, the Disassembly, Registers and Memory windows, and an edit that moves the stopped frame into its new code", DebugCodalusStepAsync, "debug.session").ConfigureAwait(true);
@@ -1468,8 +1468,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             // Under netcoredbg, the fallback: the same session, and Hot Reload through dotnet watch with the debugger attached
             // to the server it runs (0.6).
-            await StepAsync("blazor.compoundDebug.netcoredbg", "M58", "Under netcoredbg, the fallback: " + compoundTitle, () => UnderNetcoredbgAsync(CompoundDebugStepAsync), "blazor.compoundDebug").ConfigureAwait(true);
-            await StepAsync("blazor.compoundHotReload.netcoredbg", "0.6", "Under netcoredbg, the fallback: " + compoundHotReloadTitle, () => UnderNetcoredbgAsync(CompoundHotReloadStepAsync), "blazor.compoundDebug.netcoredbg").ConfigureAwait(true);
+            await NetcoredbgStepAsync("blazor.compoundDebug.netcoredbg", "M58", "Under netcoredbg, the fallback: " + compoundTitle, CompoundDebugStepAsync, "blazor.compoundDebug").ConfigureAwait(true);
+            await NetcoredbgStepAsync("blazor.compoundHotReload.netcoredbg", "0.6", "Under netcoredbg, the fallback: " + compoundHotReloadTitle, CompoundHotReloadStepAsync, "blazor.compoundDebug.netcoredbg").ConfigureAwait(true);
         }
 
         // M21: a remote window on the local stand-in server (the shipped remote/server); it disconnects at its end.
@@ -5337,6 +5337,21 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// 0094: the first pass runs under the default, the Codalus debugger, and its screenshots are the website's). The
     /// second pass's screenshots are named <c>-netcoredbg</c>.
     /// </summary>
+    /// <summary>
+    /// A step under netcoredbg, the fallback (<see cref="UnderNetcoredbgAsync"/>), or its skip on a machine netcoredbg has
+    /// no build for (Windows on Arm), whose package carries none: the Codalus debugger's steps debug there.
+    /// </summary>
+    private async Task NetcoredbgStepAsync(string id, string milestone, string title, Func<Task> body, string requires)
+    {
+        if (!DebugAdapterLocator.HasBuildForThisMachine)
+        {
+            Report(id, milestone, title, "skipped", 0, "netcoredbg has no build for Windows on Arm; the Codalus debugger, the default, debugs there.");
+            return;
+        }
+
+        await StepAsync(id, milestone, title, () => UnderNetcoredbgAsync(body), requires).ConfigureAwait(true);
+    }
+
     private async Task UnderNetcoredbgAsync(Func<Task> step)
     {
         await shell.Workbench.Settings.SetAsync(ShellHost.DebugAdapterSetting, Workbench.Debugging.DebugService.NetcoredbgAdapter, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
