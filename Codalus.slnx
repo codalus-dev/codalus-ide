@@ -68,6 +68,7 @@
     <Project Path="tests/Codalus.AcpAgent.Fake/Codalus.AcpAgent.Fake.csproj" />
     <Project Path="tests/Codalus.Benchmarks.Harness.Tests/Codalus.Benchmarks.Harness.Tests.csproj" />
     <Project Path="tests/Codalus.Debugging.Tests/Codalus.Debugging.Tests.csproj" />
+    <Project Path="tests/Codalus.GDScript.Tests/Codalus.GDScript.Tests.csproj" />
     <Project Path="tests/Codalus.LanguageServices.Host.Tests/Codalus.LanguageServices.Host.Tests.csproj" />
     <Project Path="tests/Codalus.LspConformance.Server/Codalus.LspConformance.Server.csproj" />
     <Project Path="tests/Codalus.NuGetCredentialProvider.Fake/Codalus.NuGetCredentialProvider.Fake.csproj" />
