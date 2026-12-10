@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Builds the release packages for this machine's OS and architecture (M31, ADR 0028):
-#   Windows: a Velopack Setup.exe (per user, no administrator rights) and the portable .zip, plus winget manifests
-#   macOS:   a Velopack .pkg and a zip of Codalus IDE.app
+# Builds the release packages for this machine's OS and architecture (M31, ADR 0028), the .NET SDK's RID: win-x64,
+# win-arm64, osx-arm64, osx-x64, linux-x64 or linux-arm64:
+#   Windows: a Velopack Setup.exe (per user, no administrator rights) and the portable .zip
+#   macOS:   a Velopack .pkg and a zip of Codalus IDE.app (the Homebrew cask's, eng/update-homebrew-tap.sh)
 #   Linux:   a Velopack AppImage, a .deb, an .rpm (when rpmbuild is available) and the .tar.gz
-# and, for the self-updating installs (M32), the Velopack update feed and packages of the channel `<rid>-<kind>`.
+# and, for the self-updating installs (M32), the Velopack update feed and packages of the channel `<rid>-<kind>`, so
+# each architecture updates from its own. The winget manifests name both Windows installers: eng/publish-release.sh
+# writes them from the release's checksums.
 #
 # Usage: eng/package.sh [version] [kind]
 #   version  what to stamp the build with (default: VERSION with -dev); see `codalus-release version`
@@ -13,8 +16,9 @@
 #                              full .nupkg): Velopack then also builds a delta package
 #   CODALUS_RELEASE_NOTES     a Markdown file with the release notes, shown by the update feed
 #   CODALUS_FEED_KEY          the feed signing key (PEM; the FEED_SIGNING_KEY secret): signs releases.<channel>.json
-#   CODALUS_COMPONENTS        a folder with the components job's components.jsonl (eng/package-components.sh): the
-#                              parts every package names, built once (ADR 0119); required for a release in CI
+#   CODALUS_COMPONENTS        a folder with the components jobs' indexes, components*.jsonl (eng/package-components.sh):
+#                              the parts the packages name, each built once (ADR 0119); required for a release in CI.
+#                              Each package names the shared ones and those of its own platform (below)
 #   CODALUS_PACKAGES_KEY      the package key (armored; the PACKAGES_GPG_PRIVATE_KEY secret): signs the .rpm, which
 #                              the dnf repository serves from the release (eng/linux-repos.sh)
 # Output: artifacts/packages/ (the Velopack feed and packages in artifacts/packages/velopack/), with SHA256SUMS-<rid>.txt;
@@ -49,7 +53,7 @@ sha256() { (sha256sum "$1" 2> /dev/null || shasum -a 256 "$1") | cut -d' ' -f1 |
 
 rm -rf "$stage" "$feed"
 # This platform's earlier packages go, so versions never mix in the output (other platforms' stay, for CI artifacts).
-rm -rf "$out"/codalus-*-"$rid".* "$out"/codalus-*-"$rid"-* "$out"/winget-* "$out/SHA256SUMS-$rid.txt"
+rm -rf "$out"/codalus-*-"$rid".* "$out"/codalus-*-"$rid"-* "$out/SHA256SUMS-$rid.txt"
 mkdir -p "$app" "$out" "$feed"
 
 # Native AOT links with the selected Xcode's clang and ld; use that Xcode's SDK too. Otherwise clang may pick a newer
@@ -66,11 +70,15 @@ find "$app" -name '*.pdb' -delete
 find "$app" -name '*.dSYM' -type d -prune -exec rm -rf {} +
 
 echo "== Debugger (netcoredbg)"
-if "$repo/eng/get-netcoredbg.sh" "$stage/netcoredbg"; then
-  cp -R "$stage/netcoredbg" "$app/debugger"
-else
-  echo "netcoredbg is not available for $rid; the package has no debugger." >&2
-fi
+# This package's platform, not the shell's guess at the machine's: Git Bash runs as x64 on Windows on Arm.
+status=0
+"$repo/eng/get-netcoredbg.sh" --platform "$rid" "$stage/netcoredbg" || status=$?
+case "$status" in
+  0) cp -R "$stage/netcoredbg" "$app/debugger" ;;
+  # No build for this platform (win-arm64): the Codalus debugger, the default, is the package's only one.
+  2) echo "netcoredbg has no build for $rid: the package has no netcoredbg, only the Codalus debugger." >&2 ;;
+  *) echo "netcoredbg for $rid couldn't be downloaded (exit $status)." >&2; exit "$status" ;;
+esac
 # The x64 debugger, for the programs of .NET 5 and earlier that run as x64 under Rosetta 2 (M33, ADR 0030).
 if [ "$rid" = osx-arm64 ] && [ -d "$app/debugger" ] && "$repo/eng/get-netcoredbg.sh" --x64 "$stage/netcoredbg-x64"; then
   cp -R "$stage/netcoredbg-x64" "$app/debugger/x64"
@@ -78,30 +86,38 @@ fi
 
 # The parts the package names instead of carrying them (issue #663, ADR 0119): release assets next to the packages,
 # which the installed IDE downloads from the release of its own version on first use, checked against the SHA-256 in
-# the package's components.json. The parts every package names (the portable hosts, the Linux servers, the Linux and
-# Android debugger bundles) are built once, by the pipeline's components job: CODALUS_COMPONENTS names the folder of its
-# components.jsonl. This package builds its own: the debugger for x64 programs on Apple silicon and the in-app debugger
-# for iOS on macOS, the one for 32-bit .NET Framework programs on Windows. A release's builds only: a dev or update-test
-# build has no release to download from, and names none (`-p:CodalusRemoteParts=true` publishes them into the app).
-own=()
-case "$rid" in
-  osx-arm64) own=(debugger-osx-x64 debugger-ios-arm64) ;;
-  win-x64) own=(debugger-win-x86) ;;
-esac
+# the package's components.json. Each part is built once, by the pipeline's components jobs (two packages of one OS
+# building the same asset would publish two different files under one name): the portable hosts, the Linux servers and
+# the Linux and Android debugger bundles on Linux, the osx-x64 and ios-arm64 ones on macOS, the win-x86 one on Windows.
+# CODALUS_COMPONENTS names the folder of their indexes. Every package names the shared parts; the debugger bundles for
+# other programs of its own OS go only to that OS's packages: for x64 programs on Apple silicon (the osx-arm64 package
+# only), the in-app debugger for iOS on macOS, and for 32-bit .NET Framework programs on Windows. A release's builds
+# only: a dev or update-test build has no release to download from, and names none (`-p:CodalusRemoteParts=true`
+# publishes them into the app).
+names_component() {
+  case "$1" in
+    debugger-osx-x64) [ "$rid" = osx-arm64 ] ;;
+    debugger-ios-arm64) [[ "$rid" == osx-* ]] ;;
+    debugger-win-x86) [[ "$rid" == win-* ]] ;;
+    *) true ;;
+  esac
+}
 rm -f "$out"/codalus-debugger-*.tar.gz "$out/components.jsonl"
 if [ "$kind" = stable ] || [ "$kind" = nightly ]; then
-  if [ ${#own[@]} -gt 0 ]; then
-    echo "== This package's components: ${own[*]}"
-    bash "$repo/eng/package-components.sh" "$version" "$out" "${own[@]}"
-  fi
   if [ -n "${CODALUS_COMPONENTS:-}" ]; then
-    [ -s "$CODALUS_COMPONENTS/components.jsonl" ] || { echo "CODALUS_COMPONENTS ($CODALUS_COMPONENTS) has no components.jsonl" >&2; exit 1; }
-    cat "$CODALUS_COMPONENTS/components.jsonl" >> "$out/components.jsonl"
+    indexes=("$CODALUS_COMPONENTS"/components*.jsonl)
+    [ -s "${indexes[0]}" ] || { echo "CODALUS_COMPONENTS ($CODALUS_COMPONENTS) has no components*.jsonl" >&2; exit 1; }
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      id="$(sed -n 's/^{"id":"\([^"]*\)".*/\1/p' <<< "$line")"
+      [ -n "$id" ] || { echo "a components index has a line without an id: $line" >&2; exit 1; }
+      if names_component "$id"; then printf '%s\n' "$line" >> "$out/components.jsonl"; fi
+    done < <(cat "${indexes[@]}")
   elif [ "${GITHUB_ACTIONS:-}" = true ]; then
-    echo "CODALUS_COMPONENTS isn't set: a release's packages must name the components job's parts" >&2
+    echo "CODALUS_COMPONENTS isn't set: a release's packages must name the components jobs' parts" >&2
     exit 1
   else
-    echo "warning: CODALUS_COMPONENTS isn't set: the package names none of the shared components (eng/package-components.sh)" >&2
+    echo "warning: CODALUS_COMPONENTS isn't set: the package names no components (build them with eng/package-components.sh into a folder, and point CODALUS_COMPONENTS at it)" >&2
   fi
   if [ -s "$out/components.jsonl" ]; then
     { echo '['; sed -e '$!s/$/,/' "$out/components.jsonl"; echo ']'; } > "$app/components.json"
@@ -158,13 +174,6 @@ case "$rid" in
       --shortcuts StartMenuRoot --skipVeloAppCheck # a Native AOT exe has no IL for vpk to look for VelopackApp.Run in
     mv "$feed/$packid-$channel-Setup.exe" "$out/$name-setup.exe"
     rm -f "$feed/$packid-$channel-Portable.zip" # the plain zip above is the portable build
-
-    sha="$(sha256 "$out/$name-setup.exe")"
-    manifests="$out/winget-$version"
-    mkdir -p "$manifests"
-    for template in "$repo/eng/packaging/winget/"*.yaml; do
-      sed -e "s/{{VERSION}}/$version/g" -e "s/{{SHA256}}/$sha/g" -e "s/{{FILE}}/$name-setup.exe/g" "$template" > "$manifests/$(basename "$template")"
-    done
     ;;
   osx-*)
     echo "== macOS: .pkg and .app (Velopack)"
@@ -311,7 +320,7 @@ else
 fi
 
 echo "== Checksums"
-(cd "$out" && for file in "$name".* "$name"-* codalus-debugger-"$version"-*.tar.gz velopack/*; do
+(cd "$out" && for file in "$name".* "$name"-* velopack/*; do
   [ -f "$file" ] && printf '%s  %s\n' "$(sha256 "$file")" "$(basename "$file")"
 done) > "$out/SHA256SUMS-$rid.txt"
 
