@@ -1026,6 +1026,18 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 problem = ex.Message;
             }
         }
+        else if (module.InMemoryImage is { } image)
+        {
+            // Loaded from bytes (ADR 0121: Godot's games): read from the program's memory, its PDB where it was built.
+            try
+            {
+                info = ClrModuleInfo.OpenImage("(in memory)", _process!.ReadMemory(image.Address, image.Size));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or ClrException)
+            {
+                problem = ex.Message;
+            }
+        }
 
         // No PDB next to it: one in a symbol path, or downloaded before (the cache), is read now, so the module's
         // breakpoints bind as it loads (M58). The servers are asked after it loaded (below).
@@ -1113,7 +1125,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             FindSymbols(module, ignoreFilter: false);
         }
 
-        var name = module.IsDynamic || module.Path.Length == 0 ? "(dynamic module)" : Path.GetFileName(module.Path);
+        var name = module.InMemoryImage is not null && info is not null ? info.AssemblyName + ".dll"
+            : module.IsDynamic || module.Path.Length == 0 ? "(dynamic module)" : Path.GetFileName(module.Path);
         _ = dap.SendEventAsync(DapEvents.Module, new ModuleEvent("new", new DapModule(
             JsonSerializer.SerializeToElement(ModuleId(module), DapJsonContext.Default.JsonElement),
             name,

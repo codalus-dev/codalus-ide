@@ -190,6 +190,70 @@ internal sealed class ClrModuleInfo : IDisposable
     }
 
     /// <summary>
+    /// Reads a module loaded from bytes (ADR 0121: Godot loads a game's assembly with
+    /// <c>AssemblyLoadContext.LoadFromStream</c>) from its image in the program's memory, <paramref name="image"/>: its
+    /// metadata, and its portable PDB embedded or where the build wrote it (the debug directory's path), the program having
+    /// no file of it. The image is read as the runtime laid it out (sections at their addresses), else as the bytes it was
+    /// loaded from. <paramref name="name"/> names it where a path would.
+    /// </summary>
+    public static ClrModuleInfo OpenImage(string name, byte[] image)
+    {
+        foreach (var options in new[] { PEStreamOptions.IsLoadedImage, PEStreamOptions.Default })
+        {
+            var pe = new PEReader(new MemoryStream(image, writable: false), options | PEStreamOptions.PrefetchEntireImage);
+            try
+            {
+                if (!pe.HasMetadata)
+                {
+                    pe.Dispose();
+                    continue;
+                }
+
+                _ = pe.GetMetadataReader(); // a wrong layout fails here
+                _ = pe.ReadDebugDirectory();
+            }
+            catch (BadImageFormatException)
+            {
+                pe.Dispose();
+                continue;
+            }
+
+            MetadataReaderProvider? provider = null;
+            string? pdbPath = null;
+            string status;
+            try
+            {
+                if (pe.ReadDebugDirectory().FirstOrDefault(e => e.Type == DebugDirectoryEntryType.EmbeddedPortablePdb) is { DataSize: > 0 } embedded)
+                {
+                    provider = pe.ReadEmbeddedPortablePdbDebugDirectoryData(embedded);
+                    status = "Symbols loaded.";
+                }
+                else if (BuiltPortablePdb(pe) is var (built, builtPath))
+                {
+                    provider = built;
+                    pdbPath = builtPath;
+                    status = "Symbols loaded.";
+                }
+                else
+                {
+                    status = "No symbols: the module was loaded from memory, and its PDB isn't where it was built.";
+                }
+            }
+            catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                status = "The PDB couldn't be read: " + ex.Message;
+                provider?.Dispose();
+                provider = null;
+                pdbPath = null;
+            }
+
+            return new ClrModuleInfo(name, pe, provider, pdbPath, status);
+        }
+
+        throw new BadImageFormatException($"{name}'s image in memory isn't a .NET assembly.");
+    }
+
+    /// <summary>
     /// The portable PDB at the path the debug directory names (where the build wrote it), when it's there and is this
     /// build's: the runtime's own lookup reads only the one next to the module. It was taken for a Windows PDB before,
     /// which left a program copied without its PDB without symbols on the machine that built it.
