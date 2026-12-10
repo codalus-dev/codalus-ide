@@ -152,5 +152,9 @@ public sealed class ProjectTests
         var third = after.Update([game.Path("Mob.cs.uid")]);
         Assert.Null(third.PathOfUid("uid://5w3j3ktix1b7"));
         Assert.True(third.Exists("res://Mob.cs"));
+
+        // A script or a texture saved again changes nothing the index has.
+        File.AppendAllText(game.Path("Mob.cs"), "\n");
+        Assert.Same(third, third.Update([game.Path("Mob.cs"), game.Path("art")]));
     }
 }

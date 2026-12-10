@@ -116,11 +116,11 @@ public sealed class GodotProject
                 continue;
             }
 
-            changed = true;
-
             // What was there goes, file or folder, then what is there now comes back.
             var prefix = res + "/";
-            foreach (var gone in files.Where(f => f == res || f.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+            bool Under(string path) => path == res || path.StartsWith(prefix, StringComparison.Ordinal);
+            var before = files.Where(Under).Concat(directories.Where(Under)).ToHashSet(StringComparer.Ordinal);
+            foreach (var gone in files.Where(Under).ToList())
             {
                 files.Remove(gone);
                 resources.Remove(gone);
@@ -131,7 +131,7 @@ public sealed class GodotProject
                 }
             }
 
-            directories.ExceptWith([.. directories.Where(d => d == res || d.StartsWith(prefix, StringComparison.Ordinal))]);
+            directories.ExceptWith([.. directories.Where(Under)]);
             if (Directory.Exists(disk))
             {
                 directories.Add(res);
@@ -162,10 +162,19 @@ public sealed class GodotProject
             {
                 settings = ReadSettings(Root);
             }
+
+            // A file the index reads, or files and folders that came or went: a script or a texture saved again isn't a change.
+            changed |= IsIndexed(res) || !before.SetEquals(files.Where(Under).Concat(directories.Where(Under)));
         }
 
         return changed ? new GodotProject(Root, settings, files.ToImmutable(), directories.ToImmutable(), resources.ToImmutable(), uids.ToImmutable(), Version + 1) : this;
     }
+
+    /// <summary>Whether the index reads the file's text: settings, text scenes and resources, uid companions.</summary>
+    private static bool IsIndexed(string res) =>
+        res == GodotPaths.ResPrefix + ProjectFileName
+        || res.EndsWith(".tscn", StringComparison.OrdinalIgnoreCase) || res.EndsWith(".tres", StringComparison.OrdinalIgnoreCase)
+        || res.EndsWith(".uid", StringComparison.Ordinal) || res.EndsWith(".import", StringComparison.Ordinal);
 
     private static bool IsSkipped(string res)
     {
