@@ -32,6 +32,16 @@ if [ -f "$destination/.version" ] && [ "$(cat "$destination/.version")" = "$vers
   exit 0
 fi
 
+# Unpacks a zip: unzip where there is one; on Windows, whose Git Bash has none, Windows' own tar (bsdtar reads zips).
+unpack_zip() {
+  if command -v unzip > /dev/null; then
+    unzip -q "$1" -d "$2"
+  else
+    mkdir -p "$2"
+    "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "$(cygpath -w "$1")" -C "$(cygpath -w "$2")"
+  fi
+}
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 curl -sSfL --retry 3 --retry-all-errors -o "$work/$asset" "https://github.com/godotengine/godot-builds/releases/download/$version/$asset"
@@ -42,7 +52,7 @@ if [ "$actual" != "$sha" ]; then
 fi
 
 mkdir -p "$work/unpacked"
-unzip -q "$work/$asset" -d "$work/unpacked"
+unpack_zip "$work/$asset" "$work/unpacked"
 
 # The archive holds one folder (Linux, Windows: the executable with GodotSharp beside it) or the app (macOS).
 rm -rf "$destination"
