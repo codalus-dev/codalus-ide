@@ -186,6 +186,16 @@ public sealed record ProjectInfo(
     public bool UsesWinUI { get; init; }
 
     /// <summary>
+    /// A Godot game's C# project (ADR 0121): its evaluation sets <c>GodotProjectDir</c>, as the Godot .NET SDK
+    /// (<c>Godot.NET.Sdk</c>) does. It's a library that Godot's own executable loads: it runs as <c>godot --path
+    /// &lt;GodotProjectDir&gt;</c>.
+    /// </summary>
+    public bool IsGodot { get; init; }
+
+    /// <summary>The game's folder, the one with <c>project.godot</c> (the evaluated <c>GodotProjectDir</c>, ADR 0121), or null.</summary>
+    public string? GodotProjectDir { get; init; }
+
+    /// <summary>
     /// The evaluated <c>WindowsPackageType</c> of the project's Windows framework (M44): <c>MSIX</c> for a packaged app,
     /// <c>None</c> for an unpackaged one, <c>Sparse</c>; null when nothing sets it (no Windows App SDK).
     /// </summary>
@@ -460,6 +470,12 @@ public sealed record RunInfo(
 
     /// <summary>The <c>AppxManifest.xml</c> a packaged app's build writes (<c>FinalAppxManifestName</c>, M44), or null.</summary>
     public string? AppxManifest { get; init; }
+
+    /// <summary>
+    /// A Godot game's folder (<c>GodotProjectDir</c>, ADR 0121): the project is a library Godot's own executable loads, and
+    /// runs as <c>godot --path &lt;GodotProjectDir&gt;</c>. Null for other projects.
+    /// </summary>
+    public string? GodotProjectDir { get; init; }
 }
 
 // ------------------------------------------------------------------ log

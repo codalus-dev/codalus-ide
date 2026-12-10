@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Codalus.Projects.Protocol;
 using Codalus.Rpc;
+using Codalus.Workbench.Godot;
 
 namespace Codalus.Workbench.Projects;
 
@@ -481,15 +482,52 @@ public sealed class SolutionService : IAsyncDisposable
     public Task<FileOperationResult> CreateFolderAsync(string path, CancellationToken cancellationToken) =>
         FileOperationAsync(ProjectMethods.CreateFolder, new CreateFolderParams(path), ProjectJsonContext.Default.CreateFolderParams, cancellationToken);
 
-    public Task<FileOperationResult> RenameAsync(string oldPath, string newPath, CancellationToken cancellationToken) =>
-        FileOperationAsync(ProjectMethods.Rename, new RenameParams(oldPath, newPath), ProjectJsonContext.Default.RenameParams, cancellationToken);
+    /// <summary>
+    /// Renames a file or folder and updates project and solution files. In a Godot game a file's companions
+    /// (<c>.uid</c>, <c>.import</c>) are renamed with it (<see cref="GodotCompanions"/>, ADR 0121).
+    /// </summary>
+    public async Task<FileOperationResult> RenameAsync(string oldPath, string newPath, CancellationToken cancellationToken)
+    {
+        var companions = await Task.Run(() => GodotCompanions.Renames(oldPath, newPath), cancellationToken).ConfigureAwait(false);
+        var result = await FileOperationAsync(ProjectMethods.Rename, new RenameParams(oldPath, newPath), ProjectJsonContext.Default.RenameParams, cancellationToken).ConfigureAwait(false);
+        foreach (var (from, to) in companions)
+        {
+            var carried = await FileOperationAsync(ProjectMethods.Rename, new RenameParams(from, to), ProjectJsonContext.Default.RenameParams, cancellationToken).ConfigureAwait(false);
+            result = new FileOperationResult([.. result.UpdatedFiles.Union(carried.UpdatedFiles, PathComparer)], result.CreatedPaths);
+        }
 
-    public Task<FileOperationResult> MoveAsync(IReadOnlyList<string> sources, string targetFolder, bool copy, CancellationToken cancellationToken) =>
-        FileOperationAsync(ProjectMethods.Move, new MoveParams([.. sources], targetFolder, copy), ProjectJsonContext.Default.MoveParams, cancellationToken);
+        return result;
+    }
 
-    /// <summary>Moves <paramref name="paths"/> to the OS trash and updates project and solution files.</summary>
-    public Task<FileOperationResult> DeleteAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
-        FileOperationAsync(ProjectMethods.Delete, new DeleteParams([.. paths]), ProjectJsonContext.Default.DeleteParams, cancellationToken);
+    /// <summary>
+    /// Moves or copies files and folders into <paramref name="targetFolder"/> and updates project and solution files. A
+    /// move in a Godot game takes each file's companions along (<see cref="GodotCompanions"/>); a copy doesn't, as Godot
+    /// gives a copy an id of its own.
+    /// </summary>
+    public async Task<FileOperationResult> MoveAsync(IReadOnlyList<string> sources, string targetFolder, bool copy, CancellationToken cancellationToken)
+    {
+        var all = copy ? sources : await Task.Run(() => GodotCompanions.With(sources), cancellationToken).ConfigureAwait(false);
+        var result = await FileOperationAsync(ProjectMethods.Move, new MoveParams([.. all], targetFolder, copy), ProjectJsonContext.Default.MoveParams, cancellationToken).ConfigureAwait(false);
+        if (all.Count == sources.Count)
+        {
+            return result;
+        }
+
+        // What was moved is what was asked for: the companions that went along aren't selected after it.
+        var asked = sources.Select(s => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(s))).ToHashSet(PathComparer);
+        var carried = all.Where(p => !asked.Contains(p)).Select(System.IO.Path.GetFileName).ToHashSet(PathComparer);
+        return result with { CreatedPaths = [.. result.CreatedPaths.Where(p => !carried.Contains(System.IO.Path.GetFileName(p)))] };
+    }
+
+    /// <summary>
+    /// Moves <paramref name="paths"/> to the OS trash and updates project and solution files; in a Godot game, with each
+    /// file's companions, in the same step.
+    /// </summary>
+    public async Task<FileOperationResult> DeleteAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        var all = await Task.Run(() => GodotCompanions.With(paths), cancellationToken).ConfigureAwait(false);
+        return await FileOperationAsync(ProjectMethods.Delete, new DeleteParams([.. all]), ProjectJsonContext.Default.DeleteParams, cancellationToken).ConfigureAwait(false);
+    }
 
     // ------------------------------------------------------------------ solution edits
 

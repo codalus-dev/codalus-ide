@@ -1682,6 +1682,20 @@ internal sealed class CorModule(CorDebugModule module) : IClrModule
     public string Path { get; } = module.IsDynamic || module.IsInMemory ? string.Empty : module.Name ?? string.Empty;
 
     public bool IsDynamic { get; } = module.IsDynamic || module.IsInMemory;
+
+    public (ulong Address, int Size)? InMemoryImage { get; } = ImageOf(module);
+
+    private static (ulong Address, int Size)? ImageOf(CorDebugModule module)
+    {
+        try
+        {
+            return module.IsInMemory && !module.IsDynamic && module.BaseAddress != 0 && module.Size > 0 ? (module.BaseAddress, module.Size) : null;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
 }
 
 internal sealed class CorBreakpoint(CorDebugFunctionBreakpoint breakpoint) : IClrBreakpoint

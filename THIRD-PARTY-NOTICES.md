@@ -124,6 +124,40 @@ For test hosts of .NET Core 2.0 to .NET 7 (M33, ADR 0030), the plugin also ships
 | Godot Engine's GDScript test scripts (`modules/gdscript/tests/scripts/{parser,analyzer,runtime}`), copied unchanged to `tests/Codalus.GDScript.Tests/GodotTests` (with `utils.notest.gd`, which they use) | 4.7.2-stable | MIT (Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur) | tests only: `Codalus.GDScript.Tests` runs them through the port |
 | Godot's text formats ([godotengine/godot](https://github.com/godotengine/godot): `core/variant/variant_parser.cpp`'s tokenizer, values and tags, `core/io/config_file.cpp`, `scene/resources/resource_format_text.cpp`'s reading of scenes and resources, `core/string/node_path.cpp`, `String::simplify_path`, and the built-in actions of `core/input/input_map.cpp`), ported to C# in `src/Codalus.Godot` | 4.7.2-stable | MIT (Godot Engine contributors; Juan Linietsky, Ariel Manzur) | C# language host: Godot games' scenes and settings for the `GODOT0001`… checks (ADR 0121) |
 | Godot's demo "Dodge the Creeps with C#" ([godotengine/godot-demo-projects](https://github.com/godotengine/godot-demo-projects), `mono/dodge_the_creeps`: its `project.godot`, scenes and scripts, without its art), in `tests/Codalus.Godot.Tests/Fixtures/DodgeTheCreeps` | master (2026-12-10) | MIT (Godot Engine contributors; Juan Linietsky, Ariel Manzur) | tests only: a real game read, and checked without false alarms (ADR 0121) |
+| godot-vscode-plugin's grammars and language configurations ([godotengine/godot-vscode-plugin](https://github.com/godotengine/godot-vscode-plugin), tag 2.7.1: `syntaxes/GDScript`, `GDResource` and `GDShader.tmLanguage.json`, and the `gdscript`, `gdresource` and `gdshader` language configurations), unchanged in `src/Codalus.Shell/Grammars/gd*.tmLanguage.json` and `src/Codalus.Shell/Editor/LanguageConfigurations/gd*.json` | 2.7.1 | MIT (The Godot Engine community; checked 2026-12-10: the repository's `LICENSE`, below) | shell: GDScript, Godot shader, resource and scene highlighting, comments, brackets and indentation (ADR 0121); the grammars are copied next to the shell, the configurations embedded |
+
+## Godot (downloaded by `eng/get-godot.sh` for tests; not committed or shipped)
+
+| Component | Version | License | Notes |
+|---|---|---|---|
+| Godot Engine, .NET build (Juan Linietsky, Ariel Manzur and contributors) | 4.7.2-stable | MIT | The user's own program: Codalus runs the Godot a user has (ADR 0121) and ships nothing of it. `eng/get-godot.sh` downloads its official .NET build, pinned by SHA-256, into `.work/godot` for the tests that run and debug `samples/Godot` (CI sets `CODALUS_GODOT`). |
+| Godot.NET.Sdk, GodotSharp (NuGet, restored by `samples/Godot`'s build) | 4.7.2 | MIT | A test fixture's SDK, not referenced by Codalus. |
+
+godot-vscode-plugin's licence:
+
+```
+MIT License
+
+Copyright (c) 2016-2022 The Godot Engine community
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Debugger (downloaded by `eng/get-netcoredbg.sh`; not committed; bundled by installers from M7)
 
@@ -194,7 +228,7 @@ No fonts are bundled. The shell uses platform fonts (Cascadia Mono, Consolas, Me
 |---|---|---|---|
 | Fluent UI System Icons (Microsoft, the npm package `@fluentui/svg-icons`) | 1.1.344 (SHA-256 pinned in `eng/get-fluent-icons.sh`) | MIT (checked again 2026-10-12: the repository's `LICENSE` and the package's `license` field) | **Redistributed**, compiled into the shell (D24, M34a): 125 SVGs listed in `src/Codalus.Shell/Icons/fluent-icons.txt`, copied unchanged into `Icons/Fluent/` and turned into geometries at build time (`eng/icons/CompileIcons.cs`). Its licence follows. |
 
-| Material Icon Theme (Material Extensions, the npm package `material-icon-theme`) | 5.39.0 (SHA-256 pinned in `eng/get-material-icons.sh`) | MIT (checked 2026-10-12: the package's `LICENSE` and `license` field) | **Redistributed**, compiled into the shell (D24, M34a): 123 file, folder and project SVGs listed in `src/Codalus.Shell/Icons/material-icons.txt`, copied unchanged into `Icons/Material/` and turned into colored geometries at build time (`eng/icons/CompileIcons.cs`). No brand logos of products we don't integrate are used (the theme's Visual Studio icon is left out). Its licence follows. |
+| Material Icon Theme (Material Extensions, the npm package `material-icon-theme`) | 5.39.0 (SHA-256 pinned in `eng/get-material-icons.sh`) | MIT (checked 2026-10-12: the package's `LICENSE` and `license` field) | **Redistributed**, compiled into the shell (D24, M34a): 127 file, folder and project SVGs listed in `src/Codalus.Shell/Icons/material-icons.txt`, copied unchanged into `Icons/Material/` and turned into colored geometries at build time (`eng/icons/CompileIcons.cs`). No brand logos of products we don't integrate are used (the theme's Visual Studio icon is left out). Its licence follows. |
 | Inter (The Inter Project Authors; its variable font from the npm package `inter-ui`, cut to ASCII with fontTools' `pyftsubset`) | 4.1.1 | OFL-1.1 (no Reserved Font Name) | A test fixture, `samples/Fonts/InterVariable-ascii.ttf`, with its licence in `OFL-inter.txt` beside it: the variable font the UI text tests and the smoke step `shell.uiText` lay out at several weights (ADR 0111). Not shipped. |
 
 Fluent UI System Icons' licence:

@@ -1,0 +1,52 @@
+# Godot games
+
+Codalus IDE opens, runs and debugs games made with [Godot 4](https://godotengine.org), the open-source game engine, in C#, in GDScript or in both. Godot itself stays yours: Codalus IDE runs the Godot you installed and never downloads one.
+
+## Opening a game
+
+Open the game's folder (**File → Open Folder**, or `codalus <folder>`), the one with its `project.godot`. A game with C# has a project that uses Godot's SDK (`<Project Sdk="Godot.NET.Sdk/4.x">`), made by Godot's editor the first time you add a C# script; Codalus IDE opens it as it opens any project, and knows it as a Godot game's project.
+
+As for any project, the folder must be trusted to load and build its project and to run the game ([trusting a folder](getting-started.md#opening-a-solution)).
+
+**The `.godot` folder** is Godot's cache: its editor's imports, the C# build's output and its metadata. Find in Files, Code Search and the file watcher leave it out; Solution Explorer shows it dimmed, with Godot's folder icon, and lists what's in it only when you expand it, as it does `node_modules`.
+
+**Companion files.** Godot 4.4 and later keep a `.uid` file beside each script and shader (`player.gd.uid`, `Main.cs.uid`), and an `.import` file beside each asset it imports (`icon.svg.import`). In a game, Solution Explorer nests each one under its file, and a file's companions go with it: renaming, moving or deleting the file renames, moves or deletes them in the same operation, as Godot's editor does, so the game's references by UID keep working. Copying a file doesn't copy them: Godot gives a copy a new UID when it sees it.
+
+**Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text.
+
+## Finding Godot
+
+Codalus IDE looks for Godot in this order, and uses the first it finds:
+
+1. the setting **Godot Executable** (`godot.executablePath`, Options → Godot): the executable, or on macOS the app (`/Applications/Godot_mono.app`);
+2. the `GODOT` environment variable, which Godot's own tools read;
+3. the `PATH`, by the names package managers give it (`godot`, `godot4`, `godot-mono`, Flatpak's `org.godotengine.Godot`…) and the names of Godot's own downloads (`Godot_v4.7.2-stable_mono_linux.x86_64`);
+4. the usual places: on Windows `%LOCALAPPDATA%\Programs\Godot`, `Program Files\Godot`, Scoop and Steam; on macOS `Godot*.app` in `/Applications` and `~/Applications`, and Steam; on Linux `~/.local/bin`, `~/Applications`, `~/Godot`, `/opt/godot`, Flatpak's exports and Steam.
+
+Of the ones found on the `PATH` and in the usual places, Godot's **.NET build** comes first. A game with C# needs it (Godot's standard build runs GDScript only): download the ".NET" build from [godotengine.org](https://godotengine.org/download/). When the setting or `GODOT` names a Godot that isn't there, a run says so rather than starting another one.
+
+**Help → Check Environment** shows the Godot found, its version, and whether it's the .NET build.
+
+## Running and debugging
+
+**A game with C#.** Its project is offered as a startup project, though it's a library. `F5` and `Ctrl+F5` build it, then start Godot with the game's folder (`godot --path <game>`), which runs its main scene; `F5` runs it under the Codalus debugger, which attaches as Godot loads .NET, so breakpoints, stepping, Locals, the Call Stack and the Debug Console work in the game's C#. What the game prints goes to the Debug Console (`F5`) or its Output pane (`Ctrl+F5`).
+
+**A game in GDScript only** has no project: the startup list names the game (its `config/name`), and `F5` and `Ctrl+F5` run it with Godot. GDScript isn't debugged yet: `F5` says so in the game's output and runs it without the debugger.
+
+**Run Current Scene** and **Debug Current Scene** (the Debug menu, and the editor's context menu) run the scene open in the editor, or the scene the open script is attached to (a list to pick from when it's attached to several), rather than the game's main scene: Godot gets the scene's `res://` path after the game's.
+
+**The first run of a game Godot's editor never opened** (a fresh clone, whose `.godot` folder isn't there or has only the C# build's output) imports its assets first, as Godot's editor does when it opens a game (`godot --headless --import`): without the import its textures don't load. The output says when it did, or why it couldn't.
+
+**Launch profiles.** A profile of the game's project in `Properties/launchSettings.json` with `commandName: Project` adds its `commandLineArgs` after Godot's own (`--headless`, `--quit-after 300`, your game's own arguments) and its `environmentVariables`; one with `commandName: Executable` runs exactly what it names, as for any project ([launch profiles](build-and-run.md#running)).
+
+## C# checked against your scenes
+
+<!-- TODO(ADR 0121): the C# scene checks (GODOT0001…) are described here. -->
+
+## Not available yet
+
+- Debugging GDScript (Godot's own debugger protocol): `F5` runs a GDScript game without the debugger.
+- Hot Reload into a running game: `dotnet watch` doesn't run Godot games, so Hot Reload says it isn't available for them.
+- Godot's shader compiler's checks, Godot's test frameworks (GdUnit4, GUT), and the running game's scene tree.
+- A New Project template for Godot games: create the game in Godot's editor, which also makes its C# project, then open its folder.
+- In a remote window, the companion files aren't renamed, moved or deleted with their file.

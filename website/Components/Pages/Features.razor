@@ -1,7 +1,7 @@
 @page "/features"
 @inject SiteOptions Site
 
-<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, profiling and more." />
+<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, Godot games, profiling and more." />
 
 <div class="container">
     <section class="page-intro rise">
@@ -351,6 +351,17 @@
                     <li>system.serviceModel completion, hover and checks in app.config and web.config</li>
                 </ul>
             </div>
+            <div class="card lift reveal" id="godot">
+                <h3>Godot games</h3>
+                <ul>
+                    <li>Godot 4 games in C#, GDScript or both, run with the Godot you installed, found on its own</li>
+                    <li>F5 debugs the game's C# under the Codalus debugger: breakpoints, stepping, Locals and the Debug Console</li>
+                    <li>Run Current Scene and Debug Current Scene, from the open scene or a script attached to one</li>
+                    <li>A fresh clone's assets imported on its first run, as Godot's editor does</li>
+                    <li>GDScript, shaders, scenes and resources colored, with Godot's file icons</li>
+                    <li>Each file's .uid and .import companions renamed, moved and deleted with it; the .godot cache kept out of the way</li>
+                </ul>
+            </div>
             <div class="card lift reveal" id="and-more">
                 <h3>And more</h3>
                 <ul>
@@ -410,6 +421,7 @@
         ("visual-basic", "Visual Basic"),
         ("fsharp", "F#"),
         ("wcf", "WCF"),
+        ("godot", "Godot games"),
         ("and-more", "And more"),
     ];
 

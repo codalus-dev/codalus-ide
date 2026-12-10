@@ -378,41 +378,54 @@ public static class SolutionTree
             rootOwner = Inside(folder, rootOwner);
         }
 
-        // owner: the project of what is in the folder; muted: the folder is one listed only on demand, or inside one.
-        IReadOnlyList<ExplorerNode> NodesOf(string id, FolderListing listing, (string Path, int Rank)? owner, bool muted) =>
-        [
-            .. listing.Entries.Where(e => e.IsDirectory).OrderBy(e => System.IO.Path.GetFileName(e.Path), Order)
-                .Select(e =>
+        // owner: the project of what is in the folder; muted: the folder is one listed only on demand, or inside one; game:
+        // the folder is in a Godot game, whose .uid and .import files nest under their file (ADR 0121).
+        IReadOnlyList<ExplorerNode> NodesOf(string id, FolderListing listing, (string Path, int Rank)? owner, bool muted, bool game)
+        {
+            game = game || listing.Entries.Any(e => !e.IsDirectory && s_names.Equals(System.IO.Path.GetFileName(e.Path), Godot.GodotProject.FileName));
+            var files = listing.Entries.Where(e => !e.IsDirectory).ToList();
+            var names = game ? files.Select(e => System.IO.Path.GetFileName(e.Path)).ToHashSet(s_names) : null;
+            string? NestedUnder(string name) =>
+                names is not null && Godot.GodotCompanions.IsCompanionName(name) && System.IO.Path.GetFileNameWithoutExtension(name) is { Length: > 0 } file && names.Contains(file) ? file : null;
+            var companions = names is null ? null : files.Where(e => NestedUnder(System.IO.Path.GetFileName(e.Path)) is not null)
+                .GroupBy(e => NestedUnder(System.IO.Path.GetFileName(e.Path))!, s_names).ToDictionary(g => g.Key, g => g.OrderBy(e => System.IO.Path.GetFileName(e.Path), Order).ToList(), s_names);
+            ExplorerNode File(DirectoryEntry e)
+            {
+                var name = System.IO.Path.GetFileName(e.Path);
+                var isProject = IsProjectFile(name);
+                return new ExplorerNode("f:" + e.Path, ExplorerNodeKind.File, name)
                 {
-                    var inside = Inside(e.Path, owner);
-                    var dimmed = muted || e.Skipped;
-                    var own = listings.GetValueOrDefault(e.Path);
-                    return new ExplorerNode("d:" + e.Path, ExplorerNodeKind.Folder, System.IO.Path.GetFileName(e.Path))
+                    Path = e.Path,
+                    ProjectPath = isProject && loaded.Contains(e.Path) ? e.Path : owner?.Path,
+                    Icon = isProject ? "project" : FileIcon(name),
+                    Detail = isProject && !loaded.Contains(e.Path) ? Localization.Localizer.Get("msg.solutionTree.notLoaded", "(not loaded)") : null,
+                    IsMuted = muted,
+                    Children = companions is not null && companions.TryGetValue(name, out var nested) ? [.. nested.Select(File)] : [],
+                };
+            }
+
+            return
+            [
+                .. listing.Entries.Where(e => e.IsDirectory).OrderBy(e => System.IO.Path.GetFileName(e.Path), Order)
+                    .Select(e =>
                     {
-                        Path = e.Path,
-                        ProjectPath = inside?.Path,
-                        Icon = "folder",
-                        IsMuted = dimmed,
-                        IsUnlisted = own is null,
-                        Children = own is null ? [] : NodesOf("d:" + e.Path, own, inside, dimmed),
-                    };
-                }),
-            .. listing.Entries.Where(e => !e.IsDirectory).OrderBy(e => System.IO.Path.GetFileName(e.Path), Order)
-                .Select(e =>
-                {
-                    var name = System.IO.Path.GetFileName(e.Path);
-                    var isProject = IsProjectFile(name);
-                    return new ExplorerNode("f:" + e.Path, ExplorerNodeKind.File, name)
-                    {
-                        Path = e.Path,
-                        ProjectPath = isProject && loaded.Contains(e.Path) ? e.Path : owner?.Path,
-                        Icon = isProject ? "project" : FileIcon(name),
-                        Detail = isProject && !loaded.Contains(e.Path) ? Localization.Localizer.Get("msg.solutionTree.notLoaded", "(not loaded)") : null,
-                        IsMuted = muted,
-                    };
-                }),
-            .. listing.Truncated ? [CutRow(id, listing.Listed)] : Array.Empty<ExplorerNode>(),
-        ];
+                        var inside = Inside(e.Path, owner);
+                        var dimmed = muted || e.Skipped;
+                        var own = listings.GetValueOrDefault(e.Path);
+                        return new ExplorerNode("d:" + e.Path, ExplorerNodeKind.Folder, System.IO.Path.GetFileName(e.Path))
+                        {
+                            Path = e.Path,
+                            ProjectPath = inside?.Path,
+                            Icon = "folder",
+                            IsMuted = dimmed,
+                            IsUnlisted = own is null,
+                            Children = own is null ? [] : NodesOf("d:" + e.Path, own, inside, dimmed, game),
+                        };
+                    }),
+                .. files.Where(e => NestedUnder(System.IO.Path.GetFileName(e.Path)) is null).OrderBy(e => System.IO.Path.GetFileName(e.Path), Order).Select(File),
+                .. listing.Truncated ? [CutRow(id, listing.Listed)] : Array.Empty<ExplorerNode>(),
+            ];
+        }
 
         var count = solution.Projects.Length;
         var rootListing = listings.GetValueOrDefault(root);
@@ -422,7 +435,7 @@ public static class SolutionTree
             Icon = "folder",
             Detail = count == 1 ? Localization.Localizer.Get("msg.solutionTree.oneProjectLoaded", "(1 project loaded)") : Localization.Localizer.Format("msg.solutionTree.projectsLoaded", "({0} projects loaded)", count),
             IsUnlisted = rootListing is null,
-            Children = rootListing is null ? [] : NodesOf("solution", rootListing, rootOwner, muted: false),
+            Children = rootListing is null ? [] : NodesOf("solution", rootListing, rootOwner, muted: false, game: false),
         };
     }
 
@@ -555,10 +568,10 @@ public static class SolutionTree
         return false;
     }
 
-    /// <summary>A folder's name the build host lists only when asked: <c>node_modules</c>, <c>.vs</c>, <c>.idea</c>.</summary>
+    /// <summary>A folder's name the build host lists only when asked: <c>node_modules</c>, <c>.vs</c>, <c>.idea</c>, Godot's <c>.godot</c> cache.</summary>
     private static bool IsOnDemandName(string name) =>
         name.Equals("node_modules", StringComparison.OrdinalIgnoreCase) || name.Equals(".vs", StringComparison.OrdinalIgnoreCase)
-        || name.Equals(".idea", StringComparison.OrdinalIgnoreCase);
+        || name.Equals(".idea", StringComparison.OrdinalIgnoreCase) || name.Equals(".godot", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The folders of a project's tree that hold its items, with the project's own folder: Show All Files lists what is
