@@ -662,9 +662,11 @@ public sealed class NetFxSessionTests(NetFxDebuggeeFixture fixture) : IClassFixt
 
     [Theory]
     [InlineData("win-x64", "dbgshim.dll")]
+    [InlineData("win-arm64", "dbgshim.dll")]
     [InlineData("linux-x64", "libdbgshim.so")]
     [InlineData("linux-arm64", "libdbgshim.so")]
     [InlineData("osx-arm64", "libdbgshim.dylib")]
+    [InlineData("osx-x64", "libdbgshim.dylib")]
     public void The_host_carries_ClrDebug_and_dbgshim_for_each_package_platform(string rid, string library)
     {
         // CoreCLR's debugger adapter (M54, ADR 0086) runs on every OS: ClrDebug ships everywhere again (it was left out

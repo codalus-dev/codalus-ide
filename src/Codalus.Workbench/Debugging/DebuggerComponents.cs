@@ -13,6 +13,9 @@ namespace Codalus.Workbench.Debugging;
 /// A bundle is <c>codalus-debughost</c> with its own .NET runtime (<see cref="ComponentIds.Debugger"/>). A bundle in
 /// <c>CODALUS_DEBUGGER_OSX_X64</c> (or <c>_WIN_X86</c>; a folder) or a source checkout's
 /// <c>.work/codalus-debugger-&lt;platform&gt;</c> (<c>eng/get-codalus-debugger.sh</c>) is used as it is.
+/// TODO(issue): Windows on Arm has no bundle for the programs that run there as x64 under emulation (built for x64, or
+/// .NET Core 3.1 and earlier, which have no Windows Arm64 runtime); a <c>win-x64</c> bundle would debug them, as
+/// <c>osx-x64</c> does on Apple silicon.
 /// </summary>
 public sealed class DebuggerComponents(ComponentDownloads downloads)
 {

@@ -13,6 +13,13 @@ public static class DebugAdapterLocator
 {
     public const string EnvironmentVariable = "CODALUS_NETCOREDBG";
 
+    /// <summary>
+    /// Whether netcoredbg has a build for this machine: not for Windows on Arm, whose package carries none
+    /// (<c>eng/get-netcoredbg.sh</c>), so the Codalus debugger, the default, is the only one there.
+    /// </summary>
+    public static bool HasBuildForThisMachine =>
+        !(OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64);
+
     public static string? Resolve()
     {
         var exe = OperatingSystem.IsWindows() ? "netcoredbg.exe" : "netcoredbg";
