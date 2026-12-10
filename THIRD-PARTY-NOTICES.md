@@ -118,6 +118,40 @@ For test hosts of .NET Core 2.0 to .NET 7 (M33, ADR 0030), the plugin also ships
 |---|---|---|---|
 | Mono.Debugger.Soft ([mono/debugger-libs](https://github.com/mono/debugger-libs)), in `src/ThirdParty/Mono.Debugger.Soft` | commit e7fbb713 (2026-02-11) | MIT (Novell, Xamarin) | debug companion host (`debughost/`): the Mono debugger adapter (M20b, ADR 0065) |
 | VS Code's language configurations (`language-configuration.json` of its built-in language extensions, [microsoft/vscode](https://github.com/microsoft/vscode), as TextMateSharp.Grammars 2.0.5 shipped them), in `src/Codalus.Shell/Editor/LanguageConfigurations` | TextMateSharp.Grammars 2.0.5's copies | MIT (Microsoft Corporation) | shell: comments, brackets, auto-closing pairs, folding and indentation of the built-in languages (ADR 0016), embedded resources |
+| godot-vscode-plugin's grammars and language configurations ([godotengine/godot-vscode-plugin](https://github.com/godotengine/godot-vscode-plugin), tag 2.7.1: `syntaxes/GDScript`, `GDResource` and `GDShader.tmLanguage.json`, and the `gdscript`, `gdresource` and `gdshader` language configurations), unchanged in `src/Codalus.Shell/Grammars/gd*.tmLanguage.json` and `src/Codalus.Shell/Editor/LanguageConfigurations/gd*.json` | 2.7.1 | MIT (The Godot Engine community; checked 2026-12-10: the repository's `LICENSE`, below) | shell: GDScript, Godot shader, resource and scene highlighting, comments, brackets and indentation (ADR 0121); the grammars are copied next to the shell, the configurations embedded |
+
+## Godot (downloaded by `eng/get-godot.sh` for tests; not committed or shipped)
+
+| Component | Version | License | Notes |
+|---|---|---|---|
+| Godot Engine, .NET build (Juan Linietsky, Ariel Manzur and contributors) | 4.7.2-stable | MIT | The user's own program: Codalus runs the Godot a user has (ADR 0121) and ships nothing of it. `eng/get-godot.sh` downloads its official .NET build, pinned by SHA-256, into `.work/godot` for the tests that run and debug `samples/Godot` (CI sets `CODALUS_GODOT`). |
+| Godot.NET.Sdk, GodotSharp (NuGet, restored by `samples/Godot`'s build) | 4.7.2 | MIT | A test fixture's SDK, not referenced by Codalus. |
+
+godot-vscode-plugin's licence:
+
+```
+MIT License
+
+Copyright (c) 2016-2022 The Godot Engine community
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Debugger (downloaded by `eng/get-netcoredbg.sh`; not committed; bundled by installers from M7)
 
@@ -188,7 +222,7 @@ No fonts are bundled. The shell uses platform fonts (Cascadia Mono, Consolas, Me
 |---|---|---|---|
 | Fluent UI System Icons (Microsoft, the npm package `@fluentui/svg-icons`) | 1.1.344 (SHA-256 pinned in `eng/get-fluent-icons.sh`) | MIT (checked again 2026-10-12: the repository's `LICENSE` and the package's `license` field) | **Redistributed**, compiled into the shell (D24, M34a): 125 SVGs listed in `src/Codalus.Shell/Icons/fluent-icons.txt`, copied unchanged into `Icons/Fluent/` and turned into geometries at build time (`eng/icons/CompileIcons.cs`). Its licence follows. |
 
-| Material Icon Theme (Material Extensions, the npm package `material-icon-theme`) | 5.39.0 (SHA-256 pinned in `eng/get-material-icons.sh`) | MIT (checked 2026-10-12: the package's `LICENSE` and `license` field) | **Redistributed**, compiled into the shell (D24, M34a): 123 file, folder and project SVGs listed in `src/Codalus.Shell/Icons/material-icons.txt`, copied unchanged into `Icons/Material/` and turned into colored geometries at build time (`eng/icons/CompileIcons.cs`). No brand logos of products we don't integrate are used (the theme's Visual Studio icon is left out). Its licence follows. |
+| Material Icon Theme (Material Extensions, the npm package `material-icon-theme`) | 5.39.0 (SHA-256 pinned in `eng/get-material-icons.sh`) | MIT (checked 2026-10-12: the package's `LICENSE` and `license` field) | **Redistributed**, compiled into the shell (D24, M34a): 127 file, folder and project SVGs listed in `src/Codalus.Shell/Icons/material-icons.txt`, copied unchanged into `Icons/Material/` and turned into colored geometries at build time (`eng/icons/CompileIcons.cs`). No brand logos of products we don't integrate are used (the theme's Visual Studio icon is left out). Its licence follows. |
 | Inter (The Inter Project Authors; its variable font from the npm package `inter-ui`, cut to ASCII with fontTools' `pyftsubset`) | 4.1.1 | OFL-1.1 (no Reserved Font Name) | A test fixture, `samples/Fonts/InterVariable-ascii.ttf`, with its licence in `OFL-inter.txt` beside it: the variable font the UI text tests and the smoke step `shell.uiText` lay out at several weights (ADR 0111). Not shipped. |
 
 Fluent UI System Icons' licence:
