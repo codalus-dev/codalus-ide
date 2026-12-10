@@ -2,9 +2,13 @@
 
 Codalus IDE opens, runs and debugs games made with [Godot 4](https://godotengine.org), the open-source game engine, in C#, in GDScript or in both. Godot itself stays yours: Codalus IDE runs the Godot you installed and never downloads one.
 
+## Making a game
+
+**File → New → Project…** → **Godot Game** (search `godot`, or the project type **Games**) makes a game that Godot's editor would open as its own: `project.godot` with its main scene `main.tscn` (a `Node2D` with a `Label`), the scene's script `Main.cs`, which prints a greeting in `_Ready`, the C# project, `.gitignore` and `.gitattributes`. Its project uses the Godot.NET.Sdk of the Godot that Codalus IDE finds ([Finding Godot](#finding-godot)), as the SDK must match the Godot that runs the game; when it finds none, it uses Godot.NET.Sdk 4.7.2 and Create's output says so: change the version in the `.csproj` to your Godot's before you run it. `F5` runs the new game in Godot under the debugger; Godot imports it on its first run.
+
 ## Opening a game
 
-Open the game's folder (**File → Open Folder**, or `codalus <folder>`), the one with its `project.godot`. A game with C# has a project that uses Godot's SDK (`<Project Sdk="Godot.NET.Sdk/4.x">`), made by Godot's editor the first time you add a C# script; Codalus IDE opens it as it opens any project, and knows it as a Godot game's project.
+Open the game's folder (**File → Open Folder**, or `codalus <folder>`), the one with its `project.godot`. A game with C# has a project that uses Godot's SDK (`<Project Sdk="Godot.NET.Sdk/4.x">`), made by Godot's editor the first time you add a C# script, or by New Project's **Godot Game** ([Making a game](#making-a-game)); Codalus IDE opens it as it opens any project, and knows it as a Godot game's project.
 
 As for any project, the folder must be trusted to load and build its project and to run the game ([trusting a folder](getting-started.md#opening-a-solution)).
 
@@ -73,5 +77,4 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 - Debugging GDScript (Godot's own debugger protocol): `F5` runs a GDScript game without the debugger.
 - Hot Reload into a running game: `dotnet watch` doesn't run Godot games, so Hot Reload says it isn't available for them.
 - Godot's shader compiler's checks, Godot's test frameworks (GdUnit4, GUT), and the running game's scene tree.
-- A New Project template for Godot games: create the game in Godot's editor, which also makes its C# project, then open its folder.
 - In a remote window, the companion files aren't renamed, moved or deleted with their file.

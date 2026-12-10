@@ -9,9 +9,12 @@ namespace Codalus.Shell.Infrastructure;
 /// the Debug Console evaluates a field there, and the game runs on to its end. The game runs headless (a launch profile's
 /// <c>--headless --quit-after</c>), so the step needs no GPU. Godot is <c>CODALUS_GODOT</c> (CI's setup, and
 /// <c>eng/smoke-test.sh</c> from <c>eng/get-godot.sh</c>'s <c>.work/godot</c>): skipped without one locally, failed in CI.
+/// Then New Project's Godot Game makes a game in the wizard, on the SDK of that Godot, and F5 runs it in Godot to its end.
 /// </summary>
 internal sealed partial class SmokeTest
 {
+    private const string GodotNewGameTitle = "File → New Project → Godot Game: the wizard writes a game for the Godot found, which opens as a Godot game's project with Main.cs, and F5 runs it in Godot under the debugger to its end, printing its greeting";
+
     private const string GodotRunTitle = "F5 on samples/Godot's C# project (no .godot folder yet): Godot imports the game, runs it under the debugger, which stops in its main scene's _Ready and evaluates a field, and the game runs to its end";
 
     private async Task GodotStepsAsync()
@@ -19,13 +22,81 @@ internal sealed partial class SmokeTest
         var godot = await shell.Godot.FindAsync(CancellationToken.None).ConfigureAwait(true);
         if (godot is not { HasDotnet: true } && Environment.GetEnvironmentVariable("CI") != "true")
         {
-            Report("godot.run", "ADR 0121", GodotRunTitle, "skipped", 0, godot is null
+            var reason = godot is null
                 ? "Godot isn't installed (eng/get-godot.sh, then CODALUS_GODOT, or the setting godot.executablePath)."
-                : $"The Godot at {godot.Executable} is its standard build, which can't run C# games.");
+                : $"The Godot at {godot.Executable} is its standard build, which can't run C# games.";
+            Report("godot.run", "ADR 0121", GodotRunTitle, "skipped", 0, reason);
+            Report("godot.newGame", "ADR 0121", GodotNewGameTitle, "skipped", 0, reason);
             return;
         }
 
         await StepAsync("godot.run", "ADR 0121", GodotRunTitle, GodotRunStepAsync, "build.solution").ConfigureAwait(true);
+        await StepAsync("godot.newGame", "ADR 0121", GodotNewGameTitle, GodotNewGameStepAsync, "build.solution").ConfigureAwait(true);
+    }
+
+    private async Task GodotNewGameStepAsync()
+    {
+        await WaitAsync(() => shell.Runs.Running.Count == 0 && !shell.Debugger.IsActive, "the previous programs have stopped", 60).ConfigureAwait(true);
+        if (shell.Solutions.IsOpen)
+        {
+            await shell.CloseSolutionAsync(askToSave: false).ConfigureAwait(true);
+        }
+
+        var location = Path.Combine(Work, "godot-new");
+        try
+        {
+            shell.Run("templates.newProject");
+            await WaitAsync(() => shell.NewProjectModel is { IsLoading: false, Templates.Count: > 0 } && shell.NewProjectWindowView is { IsVisible: true }, "New Project opens", 120).ConfigureAwait(true);
+            var model = shell.NewProjectModel!;
+            model.Search = "godot";
+            await WaitAsync(() => model.Templates.Any(r => r.Group.Id == Workbench.Projects.GodotTemplates.Id), "the search finds Godot Game").ConfigureAwait(true);
+            model.SelectedTemplate = model.Templates.First(r => r.Group.Id == Workbench.Projects.GodotTemplates.Id);
+            await model.WaitForTemplateAsync().ConfigureAwait(true);
+            await model.GoForwardAsync().ConfigureAwait(true);
+            model.ProjectName = "SmokeGame";
+            model.Location = location;
+            model.TrustLocation = true;
+            await WaitAsync(() => model.CanGoNext || model.CanCreate, () => $"Configure checks out ({model.NameError ?? model.LocationError ?? model.TargetError})", 60).ConfigureAwait(true);
+            while (model.CanGoNext)
+            {
+                await model.GoForwardAsync().ConfigureAwait(true);
+            }
+
+            await WaitAsync(() => model.CanCreate, "Create is enabled", 60).ConfigureAwait(true);
+            await model.GoForwardAsync().ConfigureAwait(true);
+            Check(model.CreateError is null, $"Create succeeds ({model.CreateError})");
+            await WaitAsync(() => !shell.IsNewProjectOpen, () => $"Create closes the wizard ({model.CreateError})", 180).ConfigureAwait(true);
+        }
+        finally
+        {
+            shell.NewProjectModel?.Cancel();
+        }
+
+        // The game opens as a Godot game's project, on the SDK of the Godot found, with Main.cs.
+        await WaitAsync(() => shell.Solutions.Projects.Values.Any(p => p.IsGodot) && shell.Solutions.Progress is { Completed: true }, "the new game opens as a Godot game's project", 300).ConfigureAwait(true);
+        var project = shell.Solutions.Projects.First(p => p.Value.IsGodot).Key;
+        var game = Path.GetDirectoryName(project)!;
+        await WaitAsync(() => shell.ActiveEditor?.Model.Path == Path.Combine(game, "Main.cs"), "Main.cs opens", 60).ConfigureAwait(true);
+        var godot = await shell.Godot.FindAsync(CancellationToken.None).ConfigureAwait(true);
+        var sdk = Workbench.Projects.GodotTemplates.Sdk(Workbench.Godot.GodotLocator.ReleaseOf(godot?.Version) ?? Workbench.Projects.GodotTemplates.DefaultRelease);
+        Check(File.ReadAllText(project).Contains($"Godot.NET.Sdk/{sdk}", StringComparison.Ordinal), $"the game's project uses Godot.NET.Sdk {sdk}, the Godot found");
+
+        // Headless, and ending by itself, as godot.run.
+        Directory.CreateDirectory(Path.Combine(game, "Properties"));
+        File.WriteAllText(Path.Combine(game, "Properties", "launchSettings.json"), """
+            {
+              "profiles": {
+                "SmokeGame (headless)": { "commandName": "Project", "commandLineArgs": "--headless --quit-after 120" }
+              }
+            }
+            """);
+        shell.SetStartupProject(project);
+        shell.Debugger.Breakpoints.Clear();
+        shell.Run("debug.start");
+        await WaitAsync(() => shell.DebugLog.GetText().Contains("Hello from SmokeGame!", StringComparison.Ordinal),
+            () => "F5 builds the game and runs it in Godot, whose greeting reaches the Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + "\nThe build's:\n" + Tail(shell.Builds.Channel.GetText(), 1500), 600).ConfigureAwait(true);
+        await WaitAsync(() => shell.Debugger.State == DebugState.Idle, () => "the game runs to its end (--quit-after); the Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000), 180).ConfigureAwait(true);
+        await shell.CloseSolutionAsync(askToSave: false).ConfigureAwait(true);
     }
 
     private async Task GodotRunStepAsync()

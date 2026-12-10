@@ -8913,6 +8913,8 @@
   "templates.framework.outOfSupport": "{0} (sin soporte)",
   "templates.framework.preview": "{0} (versión preliminar)",
   "templates.framework.sts": "{0} (soporte de término estándar)",
+  "templates.godot": "Juego de Godot",
+  "templates.godot.description": "Un juego de Godot 4 en C#: project.godot, una escena principal y su script, sobre el SDK de .NET de Godot. F5 lo ejecuta en Godot bajo el depurador; necesita la compilación .NET de Godot.",
   "templates.known.android": "Aplicación de Android",
   "templates.known.blazor": "Aplicación web de Blazor",
   "templates.known.classlib": "Biblioteca de clases",

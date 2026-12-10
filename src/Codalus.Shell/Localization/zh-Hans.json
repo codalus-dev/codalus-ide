@@ -8913,6 +8913,8 @@
   "templates.framework.outOfSupport": "{0}(不再受支持)",
   "templates.framework.preview": "{0}(预览版)",
   "templates.framework.sts": "{0}(标准期限支持)",
+  "templates.godot": "Godot 游戏",
+  "templates.godot.description": "C# 编写的 Godot 4 游戏: project.godot、一个主场景及其脚本，基于 Godot 的 .NET SDK。按 F5 会在调试器下于 Godot 中运行它；需要 Godot 的 .NET 版本。",
   "templates.known.android": "Android 应用程序",
   "templates.known.blazor": "Blazor Web App",
   "templates.known.classlib": "类库",

@@ -8913,6 +8913,8 @@
   "templates.framework.outOfSupport": "{0} (サポート終了)",
   "templates.framework.preview": "{0} (プレビュー)",
   "templates.framework.sts": "{0} (標準期間サポート)",
+  "templates.godot": "Godot ゲーム",
+  "templates.godot.description": "C# の Godot 4 ゲームです。project.godot、メイン シーンとそのスクリプトを含み、Godot の .NET SDK を使用します。F5 キーでデバッガーの下で Godot で実行します。Godot の .NET ビルドが必要です。",
   "templates.known.android": "Android アプリケーション",
   "templates.known.blazor": "Blazor Web アプリ",
   "templates.known.classlib": "クラス ライブラリ",

@@ -8913,6 +8913,8 @@
   "templates.framework.outOfSupport": "{0} (Εκτός υποστήριξης)",
   "templates.framework.preview": "{0} (Προεπισκόπηση)",
   "templates.framework.sts": "{0} (Τυπική υποστήριξη)",
+  "templates.godot": "Παιχνίδι Godot",
+  "templates.godot.description": "Ένα παιχνίδι Godot 4 σε C#: project.godot, μια κύρια σκηνή και το σενάριό της, στο .NET SDK του Godot. Το F5 το εκτελεί στο Godot υπό το πρόγραμμα εντοπισμού σφαλμάτων· χρειάζεται την έκδοση .NET του Godot.",
   "templates.known.android": "Εφαρμογή Android",
   "templates.known.blazor": "Εφαρμογή web Blazor",
   "templates.known.classlib": "Βιβλιοθήκη κλάσεων",
