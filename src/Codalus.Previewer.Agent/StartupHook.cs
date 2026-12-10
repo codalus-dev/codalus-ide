@@ -43,11 +43,14 @@ internal static class StartupHook
             return;
         }
 
-        // The user's app's own child processes don't get an agent.
+        // The user's app's own child processes don't get an agent, nor load it: a .NET one that has its own copy of this
+        // assembly ended at its start (a Codalus IDE run from another one, whose debugger ships the agent too).
         foreach (var variable in new[] { PortVariable, TokenVariable, LivePortVariable, LiveTokenVariable })
         {
             Environment.SetEnvironmentVariable(variable, null);
         }
+
+        RemoveFromStartupHooks();
 
         // A running app's binding failures (M64): Avalonia's logger is hooked before the app's first binding, the
         // failures kept until the IDE's connection asks for them.
@@ -62,6 +65,33 @@ internal static class StartupHook
 
         var thread = new Thread(() => Run(port, token, live)) { IsBackground = true, Name = live ? "Codalus live agent" : "Codalus previewer agent" };
         thread.Start();
+    }
+
+    /// <summary>Takes this agent out of <c>DOTNET_STARTUP_HOOKS</c>, keeping the app's other hooks.</summary>
+    private static void RemoveFromStartupHooks()
+    {
+        const string variable = "DOTNET_STARTUP_HOOKS";
+        var hooks = Environment.GetEnvironmentVariable(variable);
+        if (!string.IsNullOrEmpty(hooks))
+        {
+            Environment.SetEnvironmentVariable(variable, Without(hooks, Path.GetFileName(typeof(StartupHook).Assembly.Location)));
+        }
+    }
+
+    /// <summary><paramref name="hooks"/> (the variable's value) without the hooks named <paramref name="file"/>; null when none is left.</summary>
+    internal static string? Without(string hooks, string file)
+    {
+        var others = new System.Collections.Generic.List<string>();
+        foreach (var hook in hooks.Split(Path.PathSeparator))
+        {
+            var trimmed = hook.Trim();
+            if (trimmed.Length > 0 && !string.Equals(Path.GetFileName(trimmed), file, StringComparison.OrdinalIgnoreCase))
+            {
+                others.Add(hook);
+            }
+        }
+
+        return others.Count == 0 ? null : string.Join(Path.PathSeparator.ToString(), others);
     }
 
     private static void Run(int port, string token, bool live)
