@@ -10,9 +10,9 @@ The service reads the whole project: each script's `class_name`, `extends` and m
 
 ## What it does
 
-- **Errors as you type**: Godot's own parser checks each open script, with Godot's messages (in English), in the editor and the Error List. `@warning_ignore` on a statement hides its warnings.
+- **Errors and warnings as you type**: Godot's own parser and analyzer check each open script, with Godot's messages (in English), in the editor and the Error List: syntax errors, type errors (an assignment, an argument or a return value of the wrong type, an invalid operator), unknown identifiers, members and functions, wrong argument counts, constant expressions, cyclic references between scripts, and every warning of Godot's analyzer (unused variables and parameters, unsafe accesses and calls, shadowing, integer division, narrowing conversions…). They follow the project's warning settings in `project.godot`, and `@warning_ignore` (and `@warning_ignore_start` … `@warning_ignore_restore`) hides warnings as in Godot. A script is checked with the project's other scripts (`class_name`s, `preload`, `extends "res://…"`), its autoloads and the engine's API.
 - **Completion** (`Ctrl+Space`, and after `.`, `$`, `%`, `@` and in strings): the members of a value whose type is known (engine classes, your scripts, enums), locals, the class's and its base classes' members, `class_name`s, autoloads, engine classes and global functions, types after `:`, `->`, `as`, `is` and `extends`, annotations, the methods to override, node paths after `$` and `%` and in `get_node("…")` (from the scenes that use the script), input actions in `Input` calls, and `res://` paths in `preload`, `load` and `extends`.
-- **Quick Info** (`Ctrl+K Ctrl+I`, or hover): a symbol's declaration and its documentation, from your script's `##` comments or the class reference, with a link to Godot's online documentation for engine symbols.
+- **Quick Info** (`Ctrl+K Ctrl+I`, or hover): a symbol's declaration (with the type Godot infers for one declared without a type: `var step := velocity * delta` shows `Vector2`) and its documentation, from your script's `##` comments or the class reference, with a link to Godot's online documentation for engine symbols.
 - **Parameter info** (`Ctrl+Shift+Space`, and after `(` and `,`): the signature of a method, a constructor (`.new()`), an annotation or `preload`, with the current parameter.
 - **Go to Definition** (`F12`): your scripts' classes, functions, variables, signals, constants and enums; an autoload's script; a `res://` path's file; and a `$Node` path's node in its scene.
 - **Find All References** (`Shift+F12`) and **Rename** (`F2`): across every script of the project. A function and its overrides in derived scripts are one symbol. Engine symbols (an engine class, or a method your script overrides from the engine, such as `_ready`) aren't renamed.
@@ -29,9 +29,7 @@ The engine's classes, built-in types, singletons, global functions, constants an
 ## Limits
 
 - **No GDScript debugging**: breakpoints and stepping in GDScript aren't available; run and debug the game from Godot.
-- **Godot's analyzer checks aren't reported yet**: the errors are the parser's (syntax, misplaced statements, unreachable code). Type errors, unknown identifiers and members, unused variables and parameters, and the other warnings of Godot's analyzer come in a 1.x update.
-  <!-- TODO(issue): Godot's analyzer in the GDScript host (ScriptAnalysis), then take this limit off. -->
-- **Members of untyped values**: completion and Quick Info know a value's members when its type is known (declared, inferred with `:=`, or a node from a scene). On an untyped variable, completion offers nothing after `.`.
+- **Members of values typed only at run time**: completion and Quick Info know a value's members when Godot's analyzer knows its type (declared, inferred, or a node from a scene). On a value whose type is only known when the game runs (an untyped parameter, an untyped array's element), completion offers nothing after `.`, as in Godot.
 - **Rename stays in scripts**: it doesn't change signal connections in scenes (`[connection]`), node paths, or names in strings.
 - **Local folders only**: the GDScript service doesn't run in a remote window (SSH, WSL, containers) yet.
 - **No scene or resource editing**: `.tscn` and `.tres` files open as text; edit scenes in Godot.

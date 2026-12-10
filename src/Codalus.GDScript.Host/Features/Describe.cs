@@ -64,23 +64,35 @@ internal static partial class Describe
             case AssignableNode assignable:
                 var keyword = assignable is ConstantNode ? "const" : (assignable as VariableNode)?.IsStatic == true ? "static var" : "var";
                 var declaration = new StringBuilder($"{keyword} {symbol.Name}");
+                var inferred = assignable.DatatypeSpecifier is null ? Inferred(assignable.GetDatatype()) : null;
                 if (assignable.DatatypeSpecifier is { } type)
                 {
                     declaration.Append(": ").Append(TypeText(script, type));
                 }
+                else if (inferred is not null)
+                {
+                    declaration.Append(": ").Append(inferred);
+                }
 
                 if (assignable.Initializer is { } initializer)
                 {
-                    declaration.Append(assignable.InferDatatype && assignable.DatatypeSpecifier is null ? " := " : " = ").Append(Text(initializer));
+                    declaration.Append(assignable.InferDatatype && assignable.DatatypeSpecifier is null && inferred is null ? " := " : " = ").Append(Text(initializer));
                 }
 
                 return declaration.ToString();
             case IdentifierNode when symbol.Kind == SymbolKind.Iterator:
-                return symbol.ForStatement?.DatatypeSpecifier is { } iteratorType ? $"for {symbol.Name}: {Text(iteratorType)}" : $"for {symbol.Name}";
+                return symbol.ForStatement?.DatatypeSpecifier is { } iteratorType ? $"for {symbol.Name}: {Text(iteratorType)}"
+                    : Inferred(symbol.Node.GetDatatype()) is { } iteratorInferred ? $"for {symbol.Name}: {iteratorInferred}"
+                    : $"for {symbol.Name}";
             default:
                 return symbol.Name;
         }
     }
+
+    // The type Godot's analyzer gave a declaration without one (`var speed := 2.0`, a loop variable), as Godot writes it;
+    // null when it's only known at run time.
+    private static string? Inferred(DataType type) =>
+        type.IsSet() && type.TypeKind != DataType.Kind.Variant && type.ToString() is { Length: > 0 } name && name != "null" ? name : null;
 
     /// <summary>A type annotation's text (a return type's node starts at its arrow).</summary>
     public static string TypeText(ScriptAnalysis script, Node type) =>

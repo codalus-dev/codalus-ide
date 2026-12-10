@@ -43,6 +43,26 @@ public sealed class LanguageFeaturesTests
     }
 
     [Fact]
+    public async Task Diagnostics_include_the_analyzers_type_checks_across_scripts()
+    {
+        await using var session = await StartAsync();
+
+        // Player's health is an int (another script, by class_name); Game is an autoload; the engine's API is typed.
+        var text = "extends Node\n\n\nfunc f(player: Player) -> void:\n\tvar label: String = player.health\n\tGame.score += 1\n\tplayer.velocity = 3\n\tvar unused := 1\n";
+        var uri = await session.OpenAsync("scripts/checks.gd", text);
+        var diagnostics = await session.DiagnosticsAsync(uri, d => d.Length >= 3);
+
+        var assignment = Assert.Single(diagnostics, d => d.Range.Start.Line == 4 && d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("Cannot assign a value of type int to variable \"label\" with specified type String.", assignment.Message);
+        Assert.Equal(
+            ["Cannot assign a value of type \"int\" as \"Vector2\".", "Value of type \"int\" cannot be assigned to a variable of type \"Vector2\"."],
+            diagnostics.Where(d => d.Range.Start.Line == 6).Select(d => d.Message)); // both, as Godot reports them
+        var unused = Assert.Single(diagnostics, d => d.Range.Start.Line == 7);
+        Assert.Equal("UNUSED_VARIABLE", unused.Code);
+        Assert.DoesNotContain(diagnostics, d => d.Range.Start.Line == 5); // the autoload's member is known
+    }
+
+    [Fact]
     public async Task A_script_outside_any_project_is_still_checked()
     {
         await using var session = await StartAsync(fixture: false);
@@ -88,6 +108,9 @@ public sealed class LanguageFeaturesTests
     [InlineData("\tState.", "IDLE", "RUNNING")]
     [InlineData("\tInput.", "is_action_pressed", "MOUSE_MODE_VISIBLE")]
     [InlineData("\tvar inventory := Inventory.new()\n\tinventory.", "add", "items")]
+    [InlineData("\tvar step := velocity * delta\n\tstep.", "normalized", "x")] // inferred by Godot's analyzer
+    [InlineData("\tvar first := Inventory.new().items[0]\n\tfirst.", "to_upper", "length")] // an Array[String]'s element
+    [InlineData("\t(velocity * delta).", "normalized", "y")]
     public async Task Completion_after_a_dot_offers_the_members_of_its_type(string line, string first, string second)
     {
         await using var session = await StartAsync();
@@ -239,6 +262,21 @@ public sealed class LanguageFeaturesTests
         Assert.Contains("Aus der Klassenreferenz von Godot 4.7.2.", german!.Contents.Value, StringComparison.Ordinal);
         var germanParameter = await session.Client.HoverAsync(uri, At(player, "amount\n", 1), ct);
         Assert.Contains("Parameter", germanParameter!.Contents.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Hover_shows_the_type_Godot_infers()
+    {
+        await using var session = await StartAsync();
+        var ct = Timeout();
+        var player = await File.ReadAllTextAsync(session.PathOf("scripts/player.gd"), ct);
+        var text = player.Replace("\tmove_and_slide()\n", "\tvar step := velocity * delta\n\tfor i in 3:\n\t\tstep += Vector2.ONE * i\n\tmove_and_slide()\n", StringComparison.Ordinal);
+        var uri = await session.OpenAsync("scripts/player.gd", text);
+
+        var step = await session.Client.HoverAsync(uri, At(text, "step += ", 1), ct);
+        Assert.Contains("var step: Vector2 = velocity * delta", step!.Contents.Value, StringComparison.Ordinal);
+        var loop = await session.Client.HoverAsync(uri, At(text, "* i\n", 2), ct);
+        Assert.Contains("for i: int", loop!.Contents.Value, StringComparison.Ordinal);
     }
 
     [Fact]

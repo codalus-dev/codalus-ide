@@ -371,14 +371,15 @@ public sealed class GDScriptCache
     /// unsaved editor), else the file is read. The script gets a parser of its own, as in Godot; the scripts it uses come
     /// from the cache. When the script has parse errors, those are its errors, and with
     /// <paramref name="analyzeDespiteParseErrors"/> the analyzer still runs (as Godot's code completion does) so the
-    /// tree has types.
+    /// tree has types. With <paramref name="forCompletion"/>, the source holds Godot's cursor mark (U+FFFF) and is parsed
+    /// as Godot's code completion parses it (<see cref="GDScriptParser.GetCompletionContext"/> says what's completed).
     /// </summary>
-    public GDScriptAnalysis Analyze(string path, string? source = null, bool analyzeDespiteParseErrors = true)
+    public GDScriptAnalysis Analyze(string path, string? source = null, bool analyzeDespiteParseErrors = true, bool forCompletion = false)
     {
         ArgumentNullException.ThrowIfNull(path);
         source ??= GetSourceCode(path) ?? "";
         var parser = CreateParser();
-        var parsed = parser.Parse(source, path, false);
+        var parsed = parser.Parse(source, path, forCompletion);
         var analyzer = new GDScriptAnalyzer(parser);
         if (parsed)
         {

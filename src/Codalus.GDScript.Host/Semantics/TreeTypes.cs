@@ -8,8 +8,9 @@ namespace Codalus.GDScript.Host.Semantics;
 /// (or with an initializer whose type is known); a class's, autoload's or singleton's name; a literal; a node path
 /// (<c>$Path</c>, <c>%Name</c>, <c>get_node("Path")</c>) through the scenes the script is attached to; <c>preload</c> and
 /// <c>load</c> of a script; <c>Class.new()</c>; a cast; and a call or property whose declaration states its type. Anything
-/// else is unknown (null). <see cref="ScriptAnalysis.TypeOf"/> is the one caller.
-/// TODO(issue): the analyzer's port answers every expression; this stays for what it can't type.
+/// else is unknown (null). <see cref="ScriptAnalysis.TypeOf"/> is the one caller: it asks here first for a node path's node
+/// (Godot's analyzer knows only that it's a <c>Node</c>), and for what the analyzer leaves a variant (a value only typed
+/// at run time, such as <c>load()</c>'s script).
 /// </summary>
 internal sealed class TreeTypes(ScriptAnalysis script)
 {

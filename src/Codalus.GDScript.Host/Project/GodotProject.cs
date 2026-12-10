@@ -17,25 +17,31 @@ internal sealed class GodotProject
 
     private readonly OpenDocuments _documents;
     private readonly Lock _scanGate = new();
-    private readonly ConcurrentDictionary<string, (FileStamp Stamp, ScriptAnalysis Analysis)> _diskScripts = new(Paths.Comparer);
-    private readonly ConcurrentDictionary<string, (int Version, ScriptAnalysis Analysis)> _openScripts = new(Paths.Comparer);
+    private readonly ConcurrentDictionary<string, (FileStamp Stamp, int Generation, ScriptAnalysis Analysis)> _diskScripts = new(Paths.Comparer);
+    private readonly ConcurrentDictionary<string, (int Version, int Generation, ScriptAnalysis Analysis)> _openScripts = new(Paths.Comparer);
     private readonly ConcurrentDictionary<string, (FileStamp Stamp, SceneFile Scene)> _scenes = new(Paths.Comparer);
+    private readonly ConcurrentDictionary<string, (string Source, GlobalScriptClass? Class)> _globalClassScans = new(Paths.Comparer);
+    private readonly Lock _analysisGate = new();
+    private readonly GDScriptCache _cache;
+    private int _cacheGeneration = int.MinValue;
     private volatile FileIndex _index = FileIndex.Empty;
     private long _scannedAt = long.MinValue;
     private volatile bool _stale = true;
     private int _generation;
-    private (int Generation, Dictionary<string, string> Map)? _classNames;
+    private (int Generation, Dictionary<string, GlobalScriptClass> Map)? _globalClasses;
     private (int Generation, Dictionary<string, string> Map)? _uids;
-
-    [ThreadStatic]
-    private static bool s_readingClassNames;
 
     public GodotProject(string root, bool isLoose, OpenDocuments documents)
     {
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         IsLoose = isLoose;
         _documents = documents;
+        Environment = new GodotApiEnvironment(GodotApi.Load(), new ProjectScripts(this));
+        _cache = new GDScriptCache(Environment);
     }
+
+    /// <summary>The engine and this project, as Godot's analyzer sees them.</summary>
+    public GodotApiEnvironment Environment { get; }
 
     /// <summary>The project's folder (<c>res://</c>).</summary>
     public string Root { get; }
@@ -90,13 +96,14 @@ internal sealed class GodotProject
         if (_documents.ByPath(path) is { } open)
         {
             var (text, version) = open.Snapshot;
-            if (_openScripts.TryGetValue(path, out var cached) && cached.Version == version)
+            var generation = Generation;
+            if (_openScripts.TryGetValue(path, out var cached) && cached.Version == version && cached.Generation == generation)
             {
                 return cached.Analysis;
             }
 
             var analysis = ScriptAnalysis.Analyze(this, path, text, version);
-            _openScripts[path] = (version, analysis);
+            _openScripts[path] = (version, generation, analysis);
             return analysis;
         }
 
@@ -106,7 +113,8 @@ internal sealed class GodotProject
             return null;
         }
 
-        if (_diskScripts.TryGetValue(path, out var known) && known.Stamp == stamp)
+        var diskGeneration = Generation;
+        if (_diskScripts.TryGetValue(path, out var known) && known.Stamp == stamp && known.Generation == diskGeneration)
         {
             return known.Analysis;
         }
@@ -114,7 +122,7 @@ internal sealed class GodotProject
         try
         {
             var analysis = ScriptAnalysis.Analyze(this, path, new SourceText(File.ReadAllText(path)), null);
-            _diskScripts[path] = (stamp, analysis);
+            _diskScripts[path] = (stamp, diskGeneration, analysis);
             return analysis;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -190,63 +198,98 @@ internal sealed class GodotProject
     }
 
     /// <summary>The script (full path) whose <c>class_name</c> is <paramref name="name"/>, or null.</summary>
-    public string? ClassNameScript(string name) => ClassNames().GetValueOrDefault(name);
+    public string? ClassNameScript(string name) => GlobalClasses().GetValueOrDefault(name) is { } global ? FromResPath(global.Path) : null;
 
     /// <summary>Every <c>class_name</c> of the project, with its script's full path.</summary>
-    public IReadOnlyDictionary<string, string> ClassNames()
+    public IReadOnlyDictionary<string, string> ClassNames() =>
+        GlobalClasses().Values
+            .Select(c => (c.Name, Path: FromResPath(c.Path)))
+            .Where(c => c.Path is not null)
+            .ToDictionary(c => c.Name, c => c.Path!, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every global class of the project (<c>class_name</c>, with <c>res://</c> paths) as Godot's editor file system finds
+    /// them: each script's header is parsed, not analyzed, once per version of its text.
+    /// </summary>
+    public IReadOnlyDictionary<string, GlobalScriptClass> GlobalClasses()
     {
-        Refresh();
-        var generation = Volatile.Read(ref _generation);
-        if (_classNames is { } known && known.Generation == generation)
+        var generation = Generation;
+        if (_globalClasses is { } known && known.Generation == generation)
         {
             return known.Map;
         }
 
-        if (s_readingClassNames)
+        var paths = new SortedSet<string>(Index.Scripts, Paths.Comparer);
+        foreach (var open in _documents.All.Where(d => d.Path.EndsWith(".gd", StringComparison.OrdinalIgnoreCase) && Paths.IsUnder(d.Path, Root)))
         {
-            return new Dictionary<string, string>(StringComparer.Ordinal); // asked while reading the scripts for it
+            paths.Add(open.Path);
         }
 
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        s_readingClassNames = true;
-        try
+        var map = new Dictionary<string, GlobalScriptClass>(StringComparer.Ordinal);
+        foreach (var path in paths)
         {
-            foreach (var script in Scripts(CancellationToken.None))
+            if (ReadText(path) is not { } source)
             {
-                if (script.ClassName is { } name)
-                {
-                    map.TryAdd(name, script.Path);
-                }
+                continue;
+            }
+
+            if (!_globalClassScans.TryGetValue(path, out var scan) || !string.Equals(scan.Source, source, StringComparison.Ordinal))
+            {
+                var resPath = ToResPath(path);
+                scan = (source, GlobalClassScanner.Scan(resPath, p => p == resPath ? source : FromResPath(p) is { } full ? ReadText(full) : null));
+                _globalClassScans[path] = scan;
+            }
+
+            if (scan.Class is { } global)
+            {
+                map.TryAdd(global.Name, global);
             }
         }
-        finally
-        {
-            s_readingClassNames = false;
-        }
 
-        _classNames = (generation, map);
+        _globalClasses = (generation, map);
         return map;
     }
 
     /// <summary>The engine class a global class (<c>class_name</c>) inherits from, or null.</summary>
-    public string? NativeBaseOf(string className)
+    public string? NativeBaseOf(string className) =>
+        Environment.GetGlobalClassNativeBase(className) is { Length: > 0 } native ? native : null;
+
+    /// <summary>Whether a file is open in the editor.</summary>
+    public bool IsOpen(string path) => _documents.ByPath(path) is not null;
+
+    /// <summary>A file's text as open in the editor or on disk; null when it can't be read.</summary>
+    public string? ReadText(string path) => _documents.ByPath(path) is { } open ? open.Snapshot.Text.Text : SafeRead(path);
+
+    /// <summary>
+    /// Runs Godot's parser and analyzer on a script's text (<paramref name="resPath"/> is its <c>res://</c> path); the
+    /// scripts it uses are read into the project's cache once, until a file or an open document changes. One analysis
+    /// at a time per project.
+    /// </summary>
+    public GDScriptAnalysis Analyze(string resPath, string source, bool forCompletion)
     {
-        var name = className;
-        for (var depth = 0; depth < 32 && ClassNameScript(name) is { } path && Script(path)?.Tree is { } tree; depth++)
+        var settings = Settings; // reads the folder again first if it's due
+        lock (_analysisGate)
         {
-            if (tree.ExtendsPath.Length > 0)
+            var generation = Generation;
+            if (generation != _cacheGeneration)
             {
-                return ScriptAt(tree.ExtendsPath)?.ClassName is { } baseName ? NativeBaseOf(baseName) : null;
+                _cache.Clear();
+                _cacheGeneration = generation;
             }
 
-            name = tree.Extends.Count > 0 ? tree.Extends[0].Name : "RefCounted";
-            if (GodotApi.Load().Find(name) is { Kind: ClassKind.Object })
-            {
-                return name;
-            }
+            _cache.WarningSettings = settings.Warnings;
+            return _cache.Analyze(resPath, source, analyzeDespiteParseErrors: true, forCompletion);
         }
+    }
 
-        return null;
+    // What an analysis reads changes when the index or an open document does.
+    private int Generation
+    {
+        get
+        {
+            Refresh();
+            return Volatile.Read(ref _generation);
+        }
     }
 
     private string? UidOf(string path) =>
@@ -296,7 +339,7 @@ internal sealed class GodotProject
 
     private void Refresh()
     {
-        var now = Environment.TickCount64;
+        var now = System.Environment.TickCount64;
         if (!_stale && now - Interlocked.Read(ref _scannedAt) < RescanInterval.TotalMilliseconds)
         {
             return;
@@ -304,7 +347,7 @@ internal sealed class GodotProject
 
         lock (_scanGate)
         {
-            if (!_stale && Environment.TickCount64 - Interlocked.Read(ref _scannedAt) < RescanInterval.TotalMilliseconds)
+            if (!_stale && System.Environment.TickCount64 - Interlocked.Read(ref _scannedAt) < RescanInterval.TotalMilliseconds)
             {
                 return;
             }
@@ -317,7 +360,7 @@ internal sealed class GodotProject
                 Interlocked.Increment(ref _generation);
             }
 
-            Interlocked.Exchange(ref _scannedAt, Environment.TickCount64);
+            Interlocked.Exchange(ref _scannedAt, System.Environment.TickCount64);
         }
     }
 }

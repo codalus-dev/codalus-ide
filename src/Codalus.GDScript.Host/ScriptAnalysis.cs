@@ -9,13 +9,11 @@ namespace Codalus.GDScript.Host;
 /// reads a script through it, for its tree, its errors and warnings, and the types of its expressions.
 /// </summary>
 /// <remarks>
-/// Today it runs Godot's parser (ported), applies <c>@warning_ignore</c> as Godot's analyzer does and raises the parser's
-/// warnings, and answers the types the tree states (<see cref="TypeOf"/>, by <see cref="TreeTypes"/>).
-/// TODO(issue): when the port of Godot's analyzer (<c>GDScriptAnalyzer</c>) lands in <c>src/Codalus.GDScript</c>, run it
-/// here after the parse (with an <see cref="IGodotEnvironment"/> over the project, <see cref="ProjectEnvironment"/>):
-/// its errors and warnings join <see cref="Errors"/> and <see cref="Warnings"/> through the parser as Godot's do, and
-/// <see cref="TypeOf"/> reads the analyzer's <see cref="Node.Datatype"/> before falling back to <see cref="TreeTypes"/>.
-/// Nothing else changes: completion, hover, signature help, navigation and rename ask this class.
+/// It runs Godot's parser and analyzer (ported, <see cref="GDScriptAnalyzer"/>) through the project's
+/// <see cref="GDScriptCache"/> (<see cref="GodotProject.Analyze"/>): the errors and warnings are Godot's, with
+/// <c>@warning_ignore</c> and the project's warning settings applied, and every expression has the type Godot's analyzer
+/// reduces it to. <see cref="TypeOf"/> answers from it, and from <see cref="TreeTypes"/> only where the analyzer has no
+/// type (a value only known at run time, such as a node path's node through the scenes).
 /// </remarks>
 internal sealed class ScriptAnalysis
 {
@@ -23,14 +21,15 @@ internal sealed class ScriptAnalysis
     private Dictionary<Node, Node>? _parents;
     private readonly Lock _gate = new();
 
-    private ScriptAnalysis(GodotProject project, string path, SourceText text, int? version, GDScriptParser parser)
+    private ScriptAnalysis(GodotProject project, string path, SourceText text, int? version, GDScriptAnalysis analysis)
     {
         Project = project;
         Path = path;
         Text = text;
         Version = version;
-        Parser = parser;
-        Tree = parser.GetTree();
+        Analysis = analysis;
+        Parser = analysis.Parser;
+        Tree = Parser.GetTree();
     }
 
     public GodotProject Project { get; }
@@ -46,13 +45,18 @@ internal sealed class ScriptAnalysis
     /// <summary>The open document's version this is of, or null for the file on disk.</summary>
     public int? Version { get; }
 
+    /// <summary>Godot's analysis of the script: its tree with the type of every expression.</summary>
+    public GDScriptAnalysis Analysis { get; }
+
     public GDScriptParser Parser { get; }
 
     /// <summary>The script's class: its members, inner classes and their bodies.</summary>
     public ClassNode? Tree { get; }
 
+    /// <summary>The parser's and the analyzer's errors, as Godot reports them.</summary>
     public IReadOnlyList<ParserError> Errors => Parser.GetErrors();
 
+    /// <summary>The parser's and the analyzer's warnings, as Godot reports them.</summary>
     public IReadOnlyList<GDScriptWarning> Warnings => Parser.GetWarnings();
 
     /// <summary>The script's global class name (<c>class_name</c>), or null.</summary>
@@ -61,36 +65,97 @@ internal sealed class ScriptAnalysis
     /// <summary>What the cursor is on, for an analysis made by <see cref="ForCompletion"/>.</summary>
     public CompletionContext CompletionContext => Parser.GetCompletionContext();
 
-    public static ScriptAnalysis Analyze(GodotProject project, string path, SourceText text, int? version)
+    public static ScriptAnalysis Analyze(GodotProject project, string path, SourceText text, int? version) =>
+        new(project, path, text, version, project.Analyze(project.ToResPath(path), text.Text, forCompletion: false));
+
+    /// <summary>
+    /// The script parsed for completion at <paramref name="offset"/> and analyzed, as Godot's editor does (the cursor
+    /// marked in the source): <see cref="CompletionContext"/> says what is being completed. Its offsets are the text's.
+    /// </summary>
+    public static ScriptAnalysis ForCompletion(GodotProject project, string path, SourceText text, int offset) =>
+        new(project, path, text, null, project.Analyze(project.ToResPath(path), text.Text.Insert(Math.Clamp(offset, 0, text.Length), "￿"), forCompletion: true));
+
+    /// <summary>
+    /// The type of <paramref name="expression"/>, as far as it is known: the type Godot's analyzer reduced it to, else
+    /// what the tree and the scenes state (<see cref="TreeTypes"/>: a node path's node, a variable only typed at run time).
+    /// </summary>
+    public GDType? TypeOf(ExpressionNode expression)
     {
-        var parser = new GDScriptParser
+        // A node path's node: Godot's analyzer knows only that it's a Node; the scenes the script is attached to say which.
+        if (expression is GetNodeNode or CallNode { FunctionName: "get_node" or "get_node_or_null" } && new TreeTypes(this).TypeOf(expression) is { } sceneNode)
         {
-            WarningSettings = project.Settings.Warnings,
-            Environment = new ProjectEnvironment(project),
-        };
-        parser.Parse(text.Text, project.ToResPath(path), forCompletion: false);
-        WarningIgnores.Apply(parser);
-        // TODO(issue): Godot's analyzer here (see the remarks above).
-        return new ScriptAnalysis(project, path, text, version, parser);
+            return sceneNode;
+        }
+
+        return TypeOf(expression.GetDatatype()) ?? new TreeTypes(this).TypeOf(expression);
     }
 
-    /// <summary>
-    /// The script parsed for completion at <paramref name="offset"/>, as Godot's editor does (the cursor marked in the
-    /// source): <see cref="CompletionContext"/> says what is being completed. Its offsets are the text's.
-    /// </summary>
-    public static ScriptAnalysis ForCompletion(GodotProject project, string path, SourceText text, int offset)
+    /// <summary>The host's model of one of the analyzer's types, or null for a variant (or a type it doesn't model).</summary>
+    public GDType? TypeOf(DataType type)
     {
-        var parser = new GDScriptParser { Environment = new ProjectEnvironment(project) };
-        parser.Parse(text.Text.Insert(Math.Clamp(offset, 0, text.Length), "\uFFFF"), project.ToResPath(path), forCompletion: true);
-        // TODO(issue): Godot's analyzer here too, as its completion does (see the remarks above).
-        return new ScriptAnalysis(project, path, text, null, parser);
+        if (!type.IsSet())
+        {
+            return null;
+        }
+
+        var api = GodotApi.Load();
+        switch (type.TypeKind)
+        {
+            case DataType.Kind.Builtin:
+                return api.Find(Variant.GetTypeName(type.BuiltinType)) is { Kind: ClassKind.BuiltIn } builtin ? new EngineType(builtin, type.IsMetaType) : null;
+            case DataType.Kind.Native:
+                return api.Find(type.NativeType) is { Kind: ClassKind.Object } native ? new EngineType(native, type.IsMetaType) : null;
+            case DataType.Kind.Class when type.ClassType is { } @class:
+                return ScriptClass(type.ScriptPath, @class) is var (script, node) ? new ScriptType(script, node, type.IsMetaType) : null;
+            case DataType.Kind.Script:
+                if (type.ScriptType is GDScriptResource resource && resource.GetClass() is { } resourceClass
+                    && ScriptClass(resource.ScriptPath, resourceClass) is var (resourceScript, resourceNode))
+                {
+                    return new ScriptType(resourceScript, resourceNode, type.IsMetaType);
+                }
+
+                return api.Find(type.NativeType) is { Kind: ClassKind.Object } scriptNative ? new EngineType(scriptNative, type.IsMetaType) : null;
+            case DataType.Kind.Enum when !type.IsMetaType:
+                return api.Find("int") is { } integer ? new EngineType(integer) : null;
+            case DataType.Kind.Enum when type.ClassType is { } owner:
+                return ScriptClass(type.ScriptPath, owner) is var (enumScript, enumClass)
+                       && enumClass.Members.FirstOrDefault(m => m.Type == ClassNode.Member.MemberType.Enum && m.MEnum.Identifier?.Name == type.EnumType) is { } member
+                    ? new ScriptEnumType(enumScript, member.MEnum)
+                    : null;
+            case DataType.Kind.Enum:
+                var dot = type.NativeType.LastIndexOf('.');
+                var engineEnum = (dot > 0 ? api.Find(type.NativeType[..dot])?.GetEnum(type.EnumType) : null) ?? api.GlobalScope.GetEnum(type.EnumType);
+                return engineEnum is null ? null : new EngineEnumType(engineEnum);
+            default:
+                return null;
+        }
     }
 
-    /// <summary>
-    /// The type of <paramref name="expression"/>, as far as it is known: today the cases the tree answers (a typed
-    /// variable, <c>self</c>, a class's name, a literal, a node path, a call of a typed function…). The analyzer hook.
-    /// </summary>
-    public GDType? TypeOf(ExpressionNode expression) => new TreeTypes(this).TypeOf(expression);
+    // A class the analyzer names (from this script's tree or another script's in the cache), in the host's analysis of
+    // its script.
+    private (ScriptAnalysis Script, ClassNode Class)? ScriptClass(string scriptPath, ClassNode @class)
+    {
+        if (scriptPath.Length == 0)
+        {
+            var separator = @class.Fqcn.IndexOf("::", StringComparison.Ordinal);
+            scriptPath = separator >= 0 ? @class.Fqcn[..separator] : @class.Fqcn;
+        }
+
+        var script = scriptPath.Length == 0 || scriptPath == ResPath ? this : Project.ScriptAt(scriptPath);
+        if (script?.Tree is not { } tree)
+        {
+            return null;
+        }
+
+        if (@class.Outer is null)
+        {
+            return (script, tree);
+        }
+
+        var found = Syntax.Descendants(tree).Select(d => d.Node).OfType<ClassNode>()
+            .FirstOrDefault(c => ReferenceEquals(c, @class) || (c.Fqcn.Length > 0 && c.Fqcn == @class.Fqcn));
+        return found is null ? null : (script, found);
+    }
 
     /// <summary>The class and function a block is in.</summary>
     public (ClassNode Class, FunctionNode? Function)? ScopeOf(SuiteNode suite)
@@ -163,62 +228,5 @@ internal sealed class ScriptAnalysis
 
         Visit(Tree, Tree, null);
         return scopes;
-    }
-
-    /// <summary>The engine's classes and the project's global classes, for the parser's annotations (and the analyzer's).</summary>
-    private sealed class ProjectEnvironment(GodotProject project) : IGodotEnvironment
-    {
-        private static GodotApi Api => GodotApi.Load();
-
-        public bool ClassExists(string className) => Api.Find(className) is { Kind: ClassKind.Object };
-
-        public bool IsClassExposed(string className) => ClassExists(className);
-
-        public bool IsParentClass(string className, string parentClass) => className == parentClass || Api.IsSubclassOf(className, parentClass);
-
-        public bool IsGlobalClass(string name) => project.ClassNameScript(name) is not null;
-
-        public string GetGlobalClassNativeBase(string name) => project.NativeBaseOf(name) ?? string.Empty;
-
-        public IScriptType? LoadScript(string path) => null;
-    }
-}
-
-/// <summary>
-/// Applies a parsed script's <c>@warning_ignore</c> annotations as Godot's analyzer does (it resolves each member's and
-/// statement's annotations, then applies them), then the parser's pending warnings: the parser leaves both to the
-/// analyzer. TODO(issue): the analyzer's port does this; remove it then.
-/// </summary>
-internal static class WarningIgnores
-{
-    public static void Apply(GDScriptParser parser)
-    {
-        if (parser.GetTree() is { } head)
-        {
-            foreach (var (node, parent) in Syntax.Descendants(head))
-            {
-                foreach (var annotation in node.Annotations)
-                {
-                    if (annotation.Name != "@warning_ignore" || annotation.IsApplied || !GDScriptParser.AnnotationExists(annotation.Name))
-                    {
-                        continue;
-                    }
-
-                    // The analyzer reduces each argument to a constant; a warning's name is a string literal.
-                    annotation.ResolvedArguments.Clear();
-                    foreach (var argument in annotation.Arguments)
-                    {
-                        if (argument is LiteralNode literal)
-                        {
-                            annotation.ResolvedArguments.Add(literal.Value);
-                        }
-                    }
-
-                    annotation.Apply(parser, node, parent as ClassNode);
-                }
-            }
-        }
-
-        parser.ApplyPendingWarnings();
     }
 }
