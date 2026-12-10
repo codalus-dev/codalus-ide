@@ -1,17 +1,20 @@
 # Godot's GDScript test scripts
 
-The `parser/`, `analyzer/` and `runtime/` folders are copied unchanged from Godot Engine's
-`modules/gdscript/tests/scripts/`, tag `4.7.2-stable` (https://github.com/godotengine/godot). Each `.gd` script's
-`.out` file is the output Godot's test runner expects: its first line is the result (`GDTEST_OK`,
-`GDTEST_PARSER_ERROR`, `GDTEST_ANALYZER_ERROR`, `GDTEST_RUNTIME_ERROR`), and a parser error's message follows it.
+The `parser/`, `analyzer/` and `runtime/` folders and `utils.notest.gd` (a helper some of them use) are copied
+unchanged from Godot Engine's `modules/gdscript/tests/scripts/`, tag `4.7.2-stable` (https://github.com/godotengine/godot).
+Each `.gd` script's `.out` file is the output Godot's test runner expects: its first line is the result (`GDTEST_OK`,
+`GDTEST_PARSER_ERROR`, `GDTEST_ANALYZER_ERROR`, `GDTEST_RUNTIME_ERROR`), followed by a parser error's message, an
+analyzer error test's `>> ERROR` lines, or the `~~ WARNING` lines and what the script printed when it ran.
 `*.notest.gd` files are helpers other scripts load, and have no expected output.
 
-`GodotScriptTests` runs every script through `Codalus.GDScript`'s tokenizer and parser: a parser error script must
-fail with Godot's first error message, every other script must parse without errors, and the warnings Godot's parser
-raises must match the `~~ WARNING` lines. The analyzer and runtime results are for the analyzer port.
+`GodotScriptTests` analyzes every script as Godot's runner does, before it compiles: through a `GDScriptCache` over this
+folder as `res://`, every script's `class_name` a global class, every warning on but `UNTYPED_DECLARATION` and
+`INFERRED_DECLARATION`. A parser error script must fail with Godot's first error message; an analyzer error script must
+give exactly its `>> ERROR` lines (sorted by line, as the runner sorts them); every other script must have no error and
+exactly its `~~ WARNING` lines. What a script prints when it runs isn't checked: Codalus doesn't run GDScript.
 
-To update them for a later Godot tag, copy the three folders again and update the tag here, in the ported files'
-headers and in `THIRD-PARTY-NOTICES.md`.
+To update them for a later Godot tag, copy the three folders and the helper again, and update the tag here, in the
+ported files' headers and in `THIRD-PARTY-NOTICES.md`.
 
 ## License
 

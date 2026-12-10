@@ -1,30 +1,33 @@
 using System.Reflection;
 using System.Text;
+using Codalus.GDScript.Api;
 
 namespace Codalus.GDScript.Tests;
 
 /// <summary>
 /// Runs Godot's own GDScript test scripts (<c>GodotTests/</c>, copied from Godot 4.7.2-stable) through the ported
-/// tokenizer and parser, and checks what Godot's test runner checks at the parser stage: a parser error test's first
-/// error message, no parser error in every other test, and the warnings the parser raises.
+/// tokenizer, parser and analyzer, and checks what Godot's test runner checks before it compiles: a parser error test's
+/// first error message, an analyzer error test's errors (sorted by line, as the runner sorts them), and in every other
+/// test no error and exactly the warnings in its <c>.out</c>.
 /// </summary>
 public sealed class GodotScriptTests
 {
-    // The warnings Godot's parser raises (the analyzer raises the rest). RETURN_VALUE_DISCARDED is the parser's only for
-    // "preload".
-    private static readonly HashSet<string> s_parserWarnings = new(StringComparer.Ordinal)
-    {
-        "EMPTY_FILE",
-        "STANDALONE_EXPRESSION",
-        "STANDALONE_TERNARY",
-        "UNREACHABLE_CODE",
-        "UNREACHABLE_PATTERN",
-        "CONFUSABLE_IDENTIFIER",
-    };
-
-    // Scripts the port can't pass yet, each with the reason. Empty when every script passes.
+    // Scripts the port can't pass, each with the reason. Empty when every script passes.
     private static readonly Dictionary<string, string> s_skipped = new(StringComparer.Ordinal)
     {
+    };
+
+    // Scripts on which Godot's own analyzer fails one of its internal checks (an ERR_FAIL message on stderr, which the
+    // runner doesn't compare), so the port reports the same internal errors.
+    private static readonly Dictionary<string, string[]> s_godotInternalErrors = new(StringComparer.Ordinal)
+    {
+        // InnerB.f's override check and its `return super.f()` read InnerA.f's return type while InnerA.f is still being
+        // resolved (the cycle).
+        ["analyzer/errors/cyclic_reference.gd"] =
+        [
+            "Parser bug (please report): Trying to check compatibility of unset target type",
+            "Parser bug (please report): Trying to check compatibility of unset value type",
+        ],
     };
 
     private static string Root => Path.Combine(
@@ -58,11 +61,11 @@ public sealed class GodotScriptTests
 
     [Theory]
     [MemberData(nameof(AnalyzerScripts))]
-    public void Analyzer_script_parses_as_in_Godot(string script) => Check(script);
+    public void Analyzer_script_matches_Godot(string script) => Check(script);
 
     [Theory]
     [MemberData(nameof(RuntimeScripts))]
-    public void Runtime_script_parses_as_in_Godot(string script) => Check(script);
+    public void Runtime_script_analyzes_as_in_Godot(string script) => Check(script);
 
     [Fact]
     public void Every_script_folder_has_tests()
@@ -83,38 +86,33 @@ public sealed class GodotScriptTests
         var expected = File.ReadAllText(Path.ChangeExtension(path, ".out"), Encoding.UTF8).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var status = expected[0].Trim();
 
-        var parser = new GDScriptParser { WarningSettings = TestWarningSettings() };
-        var source = File.ReadAllText(path, Encoding.UTF8);
-        var ok = parser.Parse(source, "res://" + script, false);
+        // As Godot's runner: res:// is the scripts folder, every script's class_name is a global class, no autoloads.
+        var project = new FileSystemGDScriptProject(Root);
+        var cache = new GDScriptCache(new GodotApiEnvironment(GodotApi.Load(), project), TestWarningSettings());
+        var analysis = cache.Analyze("res://" + script);
 
-        Assert.Empty(parser.InternalErrors);
+        Assert.Equal(s_godotInternalErrors.GetValueOrDefault(script, []), analysis.Parser.InternalErrors);
 
         if (status == "GDTEST_PARSER_ERROR")
         {
-            Assert.False(ok, "The script parsed without errors.");
-            Assert.Equal(expected[1], parser.GetErrors()[0].Message);
+            Assert.NotEmpty(analysis.Errors);
+            Assert.Equal(expected[1], analysis.Errors[0].Message);
             return;
         }
 
-        Assert.True(ok, "Unexpected parser errors:\n" + string.Join('\n', parser.GetErrors().Select(e => $"{e.StartLine}:{e.StartColumn}: {e.Message}")));
-
-        if (status is "GDTEST_OK" or "GDTEST_RUNTIME_ERROR")
+        // Godot sorts the errors by line only, keeping their order within a line.
+        var actualErrors = analysis.Errors.OrderBy(e => e.StartLine).Select(e => $">> ERROR at line {e.StartLine}: {e.Message}").ToList();
+        if (status == "GDTEST_ANALYZER_ERROR")
         {
-            WarningIgnoreApplier.Apply(parser);
-            Assert.Empty(parser.GetErrors());
-
-            var expectedWarnings = expected.Where(l => l.StartsWith("~~ WARNING at line ", StringComparison.Ordinal)).Where(IsParserWarning).ToList();
-            var actualWarnings = parser.GetWarnings().Select(w => $"~~ WARNING at line {w.StartLine}: ({w.GetName()}) {w.GetMessage()}").ToList();
-            Assert.Equal(expectedWarnings, actualWarnings);
+            var expectedErrors = expected.Where(l => l.StartsWith(">> ERROR at line ", StringComparison.Ordinal)).ToList();
+            Assert.Equal(string.Join('\n', expectedErrors), string.Join('\n', actualErrors));
+            return;
         }
-    }
 
-    private static bool IsParserWarning(string line)
-    {
-        var open = line.IndexOf('(', StringComparison.Ordinal);
-        var close = line.IndexOf(')', open + 1);
-        var code = line[(open + 1)..close];
-        return s_parserWarnings.Contains(code) || (code == "RETURN_VALUE_DISCARDED" && line.Contains("\"preload()\"", StringComparison.Ordinal));
+        Assert.True(actualErrors.Count == 0, "Unexpected errors:\n" + string.Join('\n', actualErrors));
+        var expectedWarnings = expected.Where(l => l.StartsWith("~~ WARNING at line ", StringComparison.Ordinal)).ToList();
+        var actualWarnings = analysis.Warnings.Select(w => $"~~ WARNING at line {w.StartLine}: ({w.GetName()}) {w.GetMessage()}").ToList();
+        Assert.Equal(string.Join('\n', expectedWarnings), string.Join('\n', actualWarnings));
     }
 
     // Godot's test runner sets every warning to WARN but UNTYPED_DECLARATION and INFERRED_DECLARATION.
