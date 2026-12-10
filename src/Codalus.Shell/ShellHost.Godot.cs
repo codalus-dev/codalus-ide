@@ -197,6 +197,7 @@ public sealed partial class ShellHost
         try
         {
             var plan = await Runs.GodotPlanAsync(root, scene, profile: null, csharp: project is not null, CancellationToken.None).ConfigureAwait(true);
+            plan = await Runs.ImportGodotGameAsync(plan, root, launch.Token).ConfigureAwait(true);
             if (launch.IsCanceled)
             {
                 return;
@@ -229,6 +230,10 @@ public sealed partial class ShellHost
             {
                 Workbench.Output.Show(channel);
             }
+        }
+        catch (OperationCanceledException) when (launch.IsCanceled)
+        {
+            // Stopped while Godot imported the game: Stop says so.
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException)
         {

@@ -1,6 +1,6 @@
 name: Setup
 description: >-
-  The .NET SDK of global.json, and what a job asks for: the extra SDKs, the NuGet cache, the debugger, the macOS
+  The .NET SDK of global.json, and what a job asks for: the extra SDKs, the NuGet cache, the debugger, Godot, the macOS
   developer tools access and a display (Xvfb on Linux, a 1920x1080 screen on Windows). Every workflow's jobs set up
   through it, so each pin lives here once.
 inputs:
@@ -16,6 +16,11 @@ inputs:
     default: "false"
   netcoredbg:
     description: The debugger (eng/get-netcoredbg.sh, pinned and checksummed) in .work/netcoredbg
+    default: "false"
+  godot:
+    description: >-
+      Godot's .NET build (eng/get-godot.sh, pinned and checksummed) in .work/godot, for the tests that run and debug
+      samples/Godot (ADR 0121); they find it there
     default: "false"
   devtools:
     description: macOS developer tools access, for dumps (createdump) and attaching (netcoredbg)
@@ -115,6 +120,23 @@ runs:
       if: inputs.netcoredbg == 'true'
       shell: bash
       run: eng/get-netcoredbg.sh
+    - if: inputs.godot == 'true'
+      id: godot-key
+      # As netcoredbg's: the key from the script's own hash.
+      shell: bash
+      run: echo "hash=$(sha256sum eng/get-godot.sh | cut -c1-64)" >> "$GITHUB_OUTPUT"
+    - if: inputs.godot == 'true'
+      uses: actions/cache@v6
+      with:
+        path: .work/godot
+        key: godot-${{ runner.os }}-${{ runner.arch }}-${{ steps.godot-key.outputs.hash }}
+    - name: Godot (.NET build, pinned and checksummed)
+      # CODALUS_GODOT for the job's later steps: the smoke test's app finds Godot through it (the tests look in .work/godot too).
+      if: inputs.godot == 'true'
+      shell: bash
+      run: |
+        eng/get-godot.sh
+        echo "CODALUS_GODOT=$GITHUB_WORKSPACE/.work/godot/$(cat .work/godot/.executable)" >> "$GITHUB_ENV"
     - if: inputs.downloads == 'true'
       id: downloads-key
       # The pinned versions and checksums are in these two files (the key from their own hash, as netcoredbg's above).

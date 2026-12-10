@@ -300,6 +300,7 @@ jobs:
           extra-sdks: true
           nuget-cache: true
           netcoredbg: true
+          godot: true
           devtools: true
           display: true
           downloads: true
@@ -465,6 +466,7 @@ jobs:
           extra-sdks: true
           nuget-cache: true
           netcoredbg: true
+          godot: true
           devtools: true
           display: true
           downloads: true

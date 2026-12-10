@@ -426,6 +426,9 @@ public sealed partial class ShellHost
 
         public bool IsCanceled => _cancel.IsCancellationRequested;
 
+        /// <summary>Cancelled by Stop: what the launch waits on (a Godot game's first import) ends with it.</summary>
+        public CancellationToken Token => _cancel.Token;
+
         public void Cancel() => _cancel.Cancel();
 
         public void Dispose()

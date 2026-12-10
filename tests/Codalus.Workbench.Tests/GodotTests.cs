@@ -217,16 +217,21 @@ public sealed class GodotTests : IDisposable
     }
 
     [Fact]
-    public void A_configured_godot_that_isnt_there_is_said_not_passed_over()
+    public async Task A_configured_godot_that_isnt_there_is_said_not_passed_over()
     {
         FakeGodot("bin/godot", dotnet: true);
         var environment = new Dictionary<string, string?> { ["PATH"] = P("bin"), ["HOME"] = P("home") };
-        var locator = Locator(environment, P("gone/godot"));
+        var locator = Locator(environment, P("gone/godot"), run: (_, _, _, _) => Task.FromResult((0, "4.7.2.stable.official.test")));
 
         Assert.Equal(P("gone/godot"), locator.MissingConfigured());
-        Assert.Equal(P("bin/godot"), locator.Find()?.Executable); // the setting is wrong: the caller says so
+        Assert.Equal(P("bin/godot"), locator.Find()?.Executable); // what Options' check shows as found
+        Assert.Null(await locator.FindAsync(TestContext.Current.CancellationToken)); // a run says the setting is wrong
         Assert.Null(Locator(environment).MissingConfigured());
         Assert.Equal(Path.Combine(P("home"), "godot"), Locator(environment, "~" + Path.DirectorySeparatorChar + "godot").MissingConfigured());
+
+        // A path pasted with its quotes.
+        var setting = FakeGodot("setting/godot", dotnet: false);
+        Assert.Equal(setting, Locator(environment, $"\"{setting}\"").Find()?.Executable);
     }
 
     [Fact]
@@ -327,5 +332,34 @@ public sealed class GodotTests : IDisposable
         Assert.True(GodotLaunch.Applies(P("game"), profile));
         Assert.False(GodotLaunch.Applies(P("game"), new LaunchProfile("Editor", "Executable", ExecutablePath: "godot")));
         Assert.False(GodotLaunch.Applies(null, null));
+    }
+
+    [Fact]
+    public async Task A_game_without_its_cache_is_imported_before_its_first_run_and_a_failure_is_noted()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The stand-in Godot is a shell script.");
+        Write("game/project.godot");
+        Write("broken/project.godot");
+        var godot = P("godot/godot");
+        Directory.CreateDirectory(Path.GetDirectoryName(godot)!);
+        Codalus.Tests.StandInScript.Write(godot, """
+            #!/bin/sh
+            echo "$*" >> "$(dirname "$0")/calls.txt"
+            case "$4" in *broken) echo "ERROR: the import broke"; exit 3;; esac
+            mkdir -p "$4/.godot/imported"
+
+            """);
+        var runs = new RunService(null!, new Output.OutputService(), _ => { });
+        var plan = GodotLaunch.Plan(godot, P("game")) with { Notes = ["Godot 4.7.2"] };
+        var ct = TestContext.Current.CancellationToken;
+
+        var imported = await runs.ImportGodotGameAsync(plan, P("game"), ct);
+        Assert.Equal(["Godot 4.7.2", "Godot imported the game's assets: its editor hadn't opened it yet."], imported.Notes);
+        Assert.Equal(plan.ArgumentList, imported.ArgumentList);
+        Assert.Same(plan, await runs.ImportGodotGameAsync(plan, P("game"), ct)); // it has its .godot folder now
+
+        var failed = await runs.ImportGodotGameAsync(GodotLaunch.Plan(godot, P("broken")), P("broken"), ct);
+        Assert.Contains(failed.Notes, n => n.Contains("exit code 3", StringComparison.Ordinal) && n.Contains("the import broke", StringComparison.Ordinal));
+        Assert.Equal([$"--headless --import --path {P("game")}", $"--headless --import --path {P("broken")}"], File.ReadAllLines(P("godot/calls.txt")));
     }
 }

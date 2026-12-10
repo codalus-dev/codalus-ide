@@ -7,6 +7,7 @@ using Codalus.Workbench.Godot;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 using Codalus.Workbench.Projects;
+using Codalus.Workbench.Setup;
 
 namespace Codalus.Workbench.Build;
 
@@ -649,6 +650,36 @@ public sealed class RunService : IDisposable
     }
 
     /// <summary>
+    /// Before a Godot game's first run: a game that Godot's editor never opened (a fresh clone has no <c>.godot</c>
+    /// folder) has its assets imported, as the editor does when it opens one (<c>godot --headless --import</c>, one process,
+    /// up to 10 minutes): without them its textures don't load. <paramref name="plan"/> with a note that says so, or as it
+    /// was when the game has its cache.
+    /// </summary>
+    public async Task<LaunchPlan> ImportGodotGameAsync(LaunchPlan plan, string gameDirectory, CancellationToken cancellationToken)
+    {
+        var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameDirectory));
+        if (await Task.Run(() => Directory.Exists(Path.Combine(directory, GodotProject.CacheFolder)), cancellationToken).ConfigureAwait(false))
+        {
+            return plan;
+        }
+
+        string note;
+        try
+        {
+            var (code, output) = await EnvironmentCheck.RunProcessAsync(plan.FileName, ["--headless", "--import", "--path", directory], directory, TimeSpan.FromMinutes(10), cancellationToken).ConfigureAwait(false);
+            note = code == 0
+                ? Localizer.Get("msg.godot.imported", "Godot imported the game's assets: its editor hadn't opened it yet.")
+                : Localizer.Format("msg.godot.importFailed", "Godot couldn't import the game's assets (exit code {0}): {1}", code, output.Trim().Split('\n').LastOrDefault()?.Trim() ?? string.Empty);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            note = Localizer.Format("msg.godot.importFailed", "Godot couldn't import the game's assets (exit code {0}): {1}", "-", ex.Message);
+        }
+
+        return plan with { Notes = [.. plan.Notes, note] };
+    }
+
+    /// <summary>
     /// The plan of a run of <paramref name="projectPath"/> that is about to start, here, in the terminal or under the
     /// debugger: <see cref="PlanAsync(string, CancellationToken)"/>'s, changed by <see cref="ProgramPlan"/>.
     /// </summary>
@@ -666,6 +697,11 @@ public sealed class RunService : IDisposable
     public async Task<LaunchPlan> LaunchPlanAsync(RunInfo info, LaunchProfile? profile, CancellationToken cancellationToken)
     {
         var plan = await PlanAsync(info, profile, cancellationToken).ConfigureAwait(false);
+        if (GodotLaunch.Applies(info.GodotProjectDir, profile))
+        {
+            plan = await ImportGodotGameAsync(plan, info.GodotProjectDir!, cancellationToken).ConfigureAwait(false);
+        }
+
         plan = profile is not { CommandName: LaunchProfile.RoslynComponent } && ProgramPlan is { } hook ? hook(info, plan) : plan;
         return plan.Wsl is not null && PrepareWsl is { } prepare ? await prepare(info, plan, cancellationToken).ConfigureAwait(false) : plan;
     }

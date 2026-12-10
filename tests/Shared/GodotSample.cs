@@ -11,15 +11,26 @@ namespace Codalus.Tests;
 /// </summary>
 internal static class GodotSample
 {
-    /// <summary>Godot's executable, or null locally when <c>CODALUS_GODOT</c> isn't set (CI fails instead).</summary>
+    /// <summary>
+    /// Godot's executable: <c>CODALUS_GODOT</c>, else the one <c>eng/get-godot.sh</c> put in <c>.work/godot</c>; null
+    /// locally when there's neither (CI fails instead).
+    /// </summary>
     public static string? Executable =>
-        Environment.GetEnvironmentVariable("CODALUS_GODOT") is { Length: > 0 } path && File.Exists(path)
-            ? path
+        Environment.GetEnvironmentVariable("CODALUS_GODOT") is { Length: > 0 } path && File.Exists(path) ? path
+            : Fetched() is { } fetched ? fetched
             : Environment.GetEnvironmentVariable("CI") == "true"
-                ? throw new InvalidOperationException("Godot was not found: run eng/get-godot.sh and point CODALUS_GODOT at it.")
+                ? throw new InvalidOperationException("Godot was not found: run eng/get-godot.sh (or point CODALUS_GODOT at a Godot 4.7 .NET build).")
                 : null;
 
-    public const string SkipReason = "Godot isn't installed (eng/get-godot.sh, then CODALUS_GODOT).";
+    /// <summary>The Godot of <c>eng/get-godot.sh</c>: <c>.work/godot</c>, its executable named in <c>.work/godot/.executable</c>.</summary>
+    private static string? Fetched()
+    {
+        var folder = Path.Combine(RepoRoot, ".work", "godot");
+        var named = Path.Combine(folder, ".executable");
+        return File.Exists(named) && Path.Combine(folder, File.ReadAllText(named).Trim()) is var executable && File.Exists(executable) ? executable : null;
+    }
+
+    public const string SkipReason = "Godot isn't installed (eng/get-godot.sh, or CODALUS_GODOT).";
 
     private static string RepoRoot =>
         typeof(GodotSample).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "CodalusRepoRoot").Value!;

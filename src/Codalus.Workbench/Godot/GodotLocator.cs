@@ -87,7 +87,7 @@ public sealed class GodotLocator(PlatformKind platform, Func<string, string?> en
         Task.Run(async () =>
         {
             await ProcessEnvironment.WhenReadyAsync(cancellationToken).ConfigureAwait(false); // the login shell's PATH (M56)
-            return Find() is { } found ? found with { Version = await VersionAsync(found.Executable, cancellationToken).ConfigureAwait(false) } : null;
+            return MissingConfigured() is null && Find() is { } found ? found with { Version = await VersionAsync(found.Executable, cancellationToken).ConfigureAwait(false) } : null;
         }, cancellationToken);
 
     /// <summary>The configured executable that doesn't exist (the setting or a variable names a missing file), for a message; null otherwise.</summary>
@@ -180,7 +180,7 @@ public sealed class GodotLocator(PlatformKind platform, Func<string, string?> en
     {
         if (configuredPath() is { Length: > 0 } setting && !string.IsNullOrWhiteSpace(setting))
         {
-            yield return (Expand(setting.Trim()), "setting");
+            yield return (Expand(setting.Trim().Trim('"')), "setting"); // a path pasted with its quotes
         }
 
         foreach (var variable in new[] { TestVariable, GodotVariable })
