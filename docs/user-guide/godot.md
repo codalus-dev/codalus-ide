@@ -31,7 +31,7 @@ Of the ones found on the `PATH` and in the usual places, Godot's **.NET build** 
 
 ## Running and debugging
 
-**A game with C#.** Its project is offered as a startup project, though it's a library. `F5` and `Ctrl+F5` build it, then start Godot with the game's folder (`godot --path <game>`), which runs its main scene; `F5` runs it under the Codalus debugger, which attaches as Godot loads .NET, so breakpoints, stepping, Locals, the Call Stack and the Debug Console work in the game's C#. What the game prints goes to the Debug Console (`F5`) or its Output pane (`Ctrl+F5`).
+**A game with C#.** Its project is offered as a startup project, though it's a library. `F5` and `Ctrl+F5` build it, then start Godot with the game's folder (`godot --path <game>`), which runs its main scene; `F5` runs it under the Codalus debugger, which attaches as Godot loads .NET, so breakpoints, stepping, Locals, the Call Stack and the Debug Console work in the game's C#. What the game prints goes to the Debug Console (`F5`) or its Output pane (`Ctrl+F5`); on Windows with netcoredbg as the debugger (`debug.adapter`), `F5` shows only the debugger's own messages there, as netcoredbg starts Godot without the IDE's output.
 
 **A game in GDScript only** has no project: the startup list names the game (its `config/name`), and `F5` and `Ctrl+F5` run it with Godot. GDScript isn't debugged yet: `F5` says so in the game's output and runs it without the debugger.
 

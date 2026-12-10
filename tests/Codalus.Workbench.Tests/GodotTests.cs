@@ -184,8 +184,24 @@ public sealed class GodotTests : IDisposable
 
     // ------------------------------------------------------------------ finding Godot
 
+    /// <summary>
+    /// The OS these tests run on, for the tests that put the temporary folder on a PATH: a Linux PATH splits at <c>:</c>,
+    /// so it can't hold <c>C:\Users\…</c> (Windows CI, run 48635425969).
+    /// </summary>
+    private static readonly PlatformKind s_host = OperatingSystem.IsWindows() ? PlatformKind.Windows : PlatformKind.Linux;
+
+    /// <summary>The name Godot's .NET build is downloaded as, on the OS these tests run on.</summary>
+    private static readonly string s_download = OperatingSystem.IsWindows() ? "Godot_v4.7.2-stable_mono_win64.exe" : "Godot_v4.7.2-stable_mono_linux.x86_64";
+
+    /// <summary>A program's name on the OS these tests run on: <c>godot</c>, or <c>godot.exe</c> on Windows.</summary>
+    private static string Exe(string relative) => OperatingSystem.IsWindows() ? relative + ".exe" : relative;
+
+    /// <summary>
+    /// A locator that sees only <paramref name="environment"/>, with Windows' install places in the temporary folder unless
+    /// it names them, so that a Godot installed on the machine isn't found.
+    /// </summary>
     private GodotLocator Locator(Dictionary<string, string?> environment, string? setting = null, PlatformKind platform = PlatformKind.Linux, ProcessRunner? run = null) =>
-        new(platform, name => environment.GetValueOrDefault(name), () => setting, run);
+        new(platform, name => environment.TryGetValue(name, out var value) ? value : name is "LOCALAPPDATA" or "ProgramFiles" or "ProgramFiles(x86)" ? P("machine/" + name) : null, () => setting, run);
 
     /// <summary>A stand-in Godot: an empty file, with a GodotSharp folder beside it for the .NET build.</summary>
     private string FakeGodot(string relative, bool dotnet)
@@ -202,61 +218,61 @@ public sealed class GodotTests : IDisposable
     [Fact]
     public void The_setting_then_CODALUS_GODOT_then_GODOT_win_over_the_PATH()
     {
-        var setting = FakeGodot("setting/godot", dotnet: false);
-        var test = FakeGodot("test/godot", dotnet: true);
-        var engine = FakeGodot("engine/godot", dotnet: true);
-        FakeGodot("bin/godot", dotnet: true);
+        var setting = FakeGodot(Exe("setting/godot"), dotnet: false);
+        var test = FakeGodot(Exe("test/godot"), dotnet: true);
+        var engine = FakeGodot(Exe("engine/godot"), dotnet: true);
+        FakeGodot(Exe("bin/godot"), dotnet: true);
         var environment = new Dictionary<string, string?> { ["PATH"] = P("bin"), ["CODALUS_GODOT"] = test, ["GODOT"] = engine, ["HOME"] = P("home") };
 
-        Assert.Equal(new GodotInstallation(setting, "setting") { HasDotnet = false }, Locator(environment, setting).Find());
-        Assert.Equal(new GodotInstallation(test, "CODALUS_GODOT") { HasDotnet = true }, Locator(environment).Find());
+        Assert.Equal(new GodotInstallation(setting, "setting") { HasDotnet = false }, Locator(environment, setting, s_host).Find());
+        Assert.Equal(new GodotInstallation(test, "CODALUS_GODOT") { HasDotnet = true }, Locator(environment, platform: s_host).Find());
         environment.Remove("CODALUS_GODOT");
-        Assert.Equal(new GodotInstallation(engine, "GODOT") { HasDotnet = true }, Locator(environment).Find());
+        Assert.Equal(new GodotInstallation(engine, "GODOT") { HasDotnet = true }, Locator(environment, platform: s_host).Find());
         environment.Remove("GODOT");
-        Assert.Equal(new GodotInstallation(P("bin/godot"), "PATH") { HasDotnet = true }, Locator(environment).Find());
+        Assert.Equal(new GodotInstallation(P(Exe("bin/godot")), "PATH") { HasDotnet = true }, Locator(environment, platform: s_host).Find());
     }
 
     [Fact]
     public async Task A_configured_godot_that_isnt_there_is_said_not_passed_over()
     {
-        FakeGodot("bin/godot", dotnet: true);
+        FakeGodot(Exe("bin/godot"), dotnet: true);
         var environment = new Dictionary<string, string?> { ["PATH"] = P("bin"), ["HOME"] = P("home") };
-        var locator = Locator(environment, P("gone/godot"), run: (_, _, _, _) => Task.FromResult((0, "4.7.2.stable.official.test")));
+        var locator = Locator(environment, P("gone/godot"), s_host, run: (_, _, _, _) => Task.FromResult((0, "4.7.2.stable.official.test")));
 
         Assert.Equal(P("gone/godot"), locator.MissingConfigured());
-        Assert.Equal(P("bin/godot"), locator.Find()?.Executable); // what Options' check shows as found
+        Assert.Equal(P(Exe("bin/godot")), locator.Find()?.Executable); // what Options' check shows as found
         Assert.Null(await locator.FindAsync(TestContext.Current.CancellationToken)); // a run says the setting is wrong
-        Assert.Null(Locator(environment).MissingConfigured());
-        Assert.Equal(Path.Combine(P("home"), "godot"), Locator(environment, "~" + Path.DirectorySeparatorChar + "godot").MissingConfigured());
+        Assert.Null(Locator(environment, platform: s_host).MissingConfigured());
+        Assert.Equal(Path.Combine(P("home"), "godot"), Locator(environment, platform: s_host, setting: "~" + Path.DirectorySeparatorChar + "godot").MissingConfigured());
 
         // A path pasted with its quotes.
-        var setting = FakeGodot("setting/godot", dotnet: false);
-        Assert.Equal(setting, Locator(environment, $"\"{setting}\"").Find()?.Executable);
+        var setting = FakeGodot(Exe("setting/godot"), dotnet: false);
+        Assert.Equal(setting, Locator(environment, $"\"{setting}\"", s_host).Find()?.Executable);
     }
 
     [Fact]
     public void On_the_PATH_and_in_install_places_a_dotnet_build_comes_first()
     {
-        FakeGodot("bin/godot", dotnet: false);
-        var mono = FakeGodot("home/Godot/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64", dotnet: true);
-        Write("home/Godot/Godot_v4.7.2-stable_mono_linux_x86_64.zip");
+        FakeGodot(Exe("bin/godot"), dotnet: false);
+        var mono = FakeGodot($"home/Godot/{Path.GetFileNameWithoutExtension(s_download)}_x86_64/{s_download}", dotnet: true);
+        Write($"home/Godot/{Path.GetFileNameWithoutExtension(s_download)}_x86_64.zip");
         var environment = new Dictionary<string, string?> { ["PATH"] = P("bin"), ["HOME"] = P("home") };
 
-        Assert.Equal(new GodotInstallation(mono, "installed") { HasDotnet = true }, Locator(environment).Find());
+        Assert.Equal(new GodotInstallation(mono, "installed") { HasDotnet = true }, Locator(environment, platform: s_host).Find());
 
         Directory.Delete(Path.GetDirectoryName(mono)!, recursive: true);
-        Assert.Equal(new GodotInstallation(P("bin/godot"), "PATH") { HasDotnet = false }, Locator(environment).Find());
-        Assert.Null(Locator(new Dictionary<string, string?> { ["HOME"] = P("nobody") }).Find());
+        Assert.Equal(new GodotInstallation(P(Exe("bin/godot")), "PATH") { HasDotnet = false }, Locator(environment, platform: s_host).Find());
+        Assert.Null(Locator(new Dictionary<string, string?> { ["HOME"] = P("nobody") }, platform: s_host).Find());
     }
 
     [Fact]
     public void A_downloaded_godot_on_the_PATH_is_found_by_its_name()
     {
-        var download = FakeGodot("tools/Godot_v4.7.2-stable_mono_linux.x86_64", dotnet: true);
-        Write("tools/Godot_v4.7.2-stable_mono_linux.x86_64.zip");
+        var download = FakeGodot("tools/" + s_download, dotnet: true);
+        Write($"tools/{s_download}.zip");
         var environment = new Dictionary<string, string?> { ["PATH"] = P("tools"), ["HOME"] = P("home") };
 
-        Assert.Equal(download, Locator(environment).Find()?.Executable);
+        Assert.Equal(download, Locator(environment, platform: s_host).Find()?.Executable);
     }
 
     [Fact]

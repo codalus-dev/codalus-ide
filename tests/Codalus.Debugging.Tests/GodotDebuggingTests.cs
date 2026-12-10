@@ -96,7 +96,13 @@ public sealed class GodotDebuggingTests : IAsyncLifetime
             Assert.Fail($"The game didn't end after --quit-after. Debug Console:\n{Text()}");
         }
 
-        Assert.Contains("Godot sample ready: Main with 4 children", Text(), StringComparison.Ordinal);
+        // Godot's executable is a Windows GUI program, which gets the launcher's output only when it's passed to it: the
+        // Codalus debugger's launcher does (GuiProgram); netcoredbg starts it without, so there it writes nowhere
+        // (Windows CI, run 48635425969; the user guide's Godot page says so).
+        if (!(OperatingSystem.IsWindows() && adapter == DebugService.NetcoredbgAdapter))
+        {
+            Assert.Contains("Godot sample ready: Main with 4 children", Text(), StringComparison.Ordinal);
+        }
 
         string Text()
         {
