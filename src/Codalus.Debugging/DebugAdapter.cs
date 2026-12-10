@@ -180,10 +180,22 @@ public sealed partial class DebugAdapter : IDebugAdapter
     /// The Codalus debugger's host ended right after a program's end without sending <c>exited</c>, and without its log
     /// saying why: no unhandled exception and no "[adapter] ends" (Linux CI, PR #561's run 45872761291). So a session
     /// whose connection closed waits a moment for the process to finish ending, and <see cref="Describe"/> says how it
-    /// ended and what it wrote to stderr.
+    /// ended and what it wrote to stderr. Its stderr's last lines are waited for too, within the same time: they can
+    /// come after the exit (a program it started can hold stderr open, so the wait is bounded).
     /// </summary>
-    public async Task SettleAsync(TimeSpan wait) =>
+    public async Task SettleAsync(TimeSpan wait)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         await ((Task)_process.Exited).WaitAsync(wait).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (_process.Exited.IsCompleted && wait - watch.Elapsed is { Ticks: > 0 } left)
+        {
+            await _process.ErrorCompleted.WaitAsync(left).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    /// <inheritdoc/>
+    public string? ExitSummary() =>
+        _process.Exited.IsCompleted ? $"code {ExitCode()}{(StderrTail() is { } stderr ? "; it wrote: " + stderr : string.Empty)}" : null;
 
     /// <summary>The adapter's last lines of stderr, where a crash says what happened (<see cref="_stderr"/> keeps the first ones).</summary>
     private readonly Queue<string> _stderrTail = new();
@@ -284,6 +296,20 @@ public sealed partial class DebugAdapter : IDebugAdapter
             var stderr = adapter._stderr.ToString().Trim();
             await adapter.DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException($"The debugger didn't start through {info.Transport}{(stderr.Length == 0 ? "." : ": " + stderr)}", ex);
+        }
+        catch (DapConnectionLostException ex)
+        {
+            // An adapter that crashed as it started says how it ended and what it last wrote (the message alone said
+            // nothing on a Linux machine where the Codalus debugger ended as a Godot game started).
+            await adapter.SettleAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            var summary = adapter.ExitSummary();
+            await adapter.DisposeAsync().ConfigureAwait(false);
+            if (summary is null)
+            {
+                throw;
+            }
+
+            throw new DapConnectionLostException($"{ex.Message.TrimEnd('.')} ({summary}).", ex) { Command = ex.Command };
         }
         catch
         {

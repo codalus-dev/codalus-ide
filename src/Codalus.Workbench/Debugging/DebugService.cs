@@ -1688,8 +1688,23 @@ public sealed class DebugService : IAsyncDisposable
                 _ended.TrySetResult();
             }
 
-            throw ex is OperationCanceledException or InvalidOperationException ? ex : new InvalidOperationException(ex.Message, ex);
+            throw ex is OperationCanceledException or InvalidOperationException ? ex : new InvalidOperationException(await FailureAsync(ex, adapter).ConfigureAwait(false), ex);
         }
+    }
+
+    /// <summary>
+    /// What a failed start says. An adapter that went away says how its process ended and what it last wrote: "The debug
+    /// adapter exited." alone left a Godot game's failed start on Linux with nothing to go on.
+    /// </summary>
+    private static async Task<string> FailureAsync(Exception ex, IDebugAdapter? adapter)
+    {
+        if (ex is not DapConnectionLostException || adapter is null)
+        {
+            return ex.Message;
+        }
+
+        await adapter.SettleAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        return adapter.ExitSummary() is { } summary ? $"{ex.Message.TrimEnd('.')} ({summary})." : ex.Message;
     }
 
     /// <summary>

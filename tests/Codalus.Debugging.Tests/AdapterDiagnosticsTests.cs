@@ -78,4 +78,40 @@ public sealed class AdapterDiagnosticsTests
     {
         Assert.Null(DebugAdapter.ThreadWaits(int.MaxValue));
     }
+
+    /// <summary>
+    /// An adapter that crashes as it starts says how it ended and what it last wrote: "The debug adapter exited." alone
+    /// left a Godot game's failed F5 on a Linux machine with nothing to go on.
+    /// </summary>
+    [Fact]
+    public async Task An_adapter_that_crashes_as_it_starts_says_how_it_ended()
+    {
+        var error = await Assert.ThrowsAsync<DapConnectionLostException>(() => DebugAdapter.StartAsync(Crashing(), TestContext.Current.CancellationToken));
+
+        Assert.Contains("(code 3; it wrote: ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("cannot load the runtime's debugging library", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>F5 says the same: the start's failure carries the adapter's end (<see cref="An_adapter_that_crashes_as_it_starts_says_how_it_ended"/>).</summary>
+    [Fact]
+    public async Task A_launch_whose_adapter_crashes_says_how_it_ended()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var debug = new Codalus.Workbench.Debugging.DebugService(() => null)
+        {
+            AdapterSetting = () => Codalus.Workbench.Debugging.DebugService.CodalusAdapter,
+            CoreClrAdapter = Crashing,
+        };
+        var program = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => debug.LaunchAsync(program, [], Path.GetTempPath(), new Dictionary<string, string>(), cancellationToken));
+
+        Assert.Contains("code 3", error.Message, StringComparison.Ordinal);
+        Assert.Contains("cannot load the runtime's debugging library", error.Message, StringComparison.Ordinal);
+        Assert.False(debug.IsActive);
+    }
+
+    private static DebugAdapterStartInfo Crashing() => OperatingSystem.IsWindows()
+        ? new DebugAdapterStartInfo("cmd.exe", ["/c", "echo cannot load the runtime's debugging library 1>&2 & exit 3"])
+        : new DebugAdapterStartInfo("/bin/sh", ["-c", "echo \"cannot load the runtime's debugging library\" >&2; exit 3"]);
 }
