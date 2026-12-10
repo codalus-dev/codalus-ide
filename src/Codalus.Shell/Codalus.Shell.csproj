@@ -38,6 +38,7 @@
     <HelperProcess Include="..\Codalus.LanguageServices.Host\Codalus.LanguageServices.Host.csproj" Folder="lshost" />
     <HelperProcess Include="..\Codalus.Interactive.Host\Codalus.Interactive.Host.csproj" Folder="replhost" />
     <HelperProcess Include="..\Codalus.Markup.Host\Codalus.Markup.Host.csproj" Folder="markuphost" />
+    <HelperProcess Include="..\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" Folder="gdscripthost" />
     <HelperProcess Include="..\Codalus.Data.Host\Codalus.Data.Host.csproj" Folder="datahost" />
     <HelperProcess Include="..\Codalus.Debugging.Host\Codalus.Debugging.Host.csproj" Folder="debughost" />
     <HelperProcess Include="..\Codalus.TextTemplating.Host\Codalus.TextTemplating.Host.csproj" Folder="t4host" />
@@ -119,6 +120,7 @@
       lshost/                     codalus-lshost, the C# language service (likewise)
       replhost/                   codalus-replhost, C# Interactive (likewise)
       markuphost/                 codalus-markuphost, JSON/XML/MSBuild/YAML/.editorconfig (likewise)
+      gdscripthost/               codalus-gdscripthost, GDScript for Godot projects (likewise)
       datahost/                   codalus-datahost, databases and the SQL language server (likewise)
       debughost/                  codalus-debughost, the debug companion: debugger attributes, dumps (likewise),
                                   Codalus.Debugging.StartupHook.dll for programs debugged in the terminal, and

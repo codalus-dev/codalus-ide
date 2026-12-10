@@ -70,7 +70,7 @@
 - **Avalonia**: `.axaml` editing with completion and diagnostics from your types, a XAML Previewer, and the Live Visual Tree and Live Property Explorer for running apps.
 - **Remote development**: remote windows over SSH, in WSL and in containers (Dev Containers), with the build, language services, terminals and the debugger on the far side, port forwarding and reconnecting.
 - **.NET versions**: Codalus runs on .NET 11; .NET 11 projects with C# 15, every target framework from .NET Core 2.0 to .NET 10, and older SDKs pinned in `global.json`.
-- **Other languages**: highlighting for about forty languages from TextMate grammars; MSBuild editing with evaluated values on hover; JSON and YAML with schemas; `.editorconfig`; a Markdown preview; and any LSP language server through a plugin, without code.
+- **Other languages**: highlighting for about forty languages from TextMate grammars; MSBuild editing with evaluated values on hover; JSON and YAML with schemas; `.editorconfig`; a Markdown preview; GDScript for Godot projects, with completion, navigation, rename and the Godot 4.7.2 class reference ([GDScript](docs/user-guide/gdscript.md)); and any LSP language server through a plugin, without code.
 - **Extensible**: a versioned, out-of-process plugin API, 1.0 since 0.2.0 ([docs/plugins.md](docs/plugins.md)), a Plugin Gallery of NuGet packages, and `dotnet new codalus-plugin`.
 - **Yours**: a first-run setup (where you come from, theme and font size, keyboard scheme, your settings from elsewhere, a tools check, and your AI experience, off unless you choose it), Fonts and Colors, profiles, settings sync through a folder or a Git repository, customizable menus and toolbars, a start window, Help → Check Environment, and self-update on the stable or nightly channel.
 - **Private**: no telemetry. Crash reports are local and opt-in.
@@ -119,6 +119,7 @@ The UI shell (`codalus`, Native AOT) is kept light and responsive. Heavy service
 | `src/ThirdParty` | Vendored sources: Mono's soft debugger client (`Mono.Debugger.Soft`) for the Mono debugger adapter. |
 | `src/Codalus.Templates` | The `dotnet new codalus-plugin` template. |
 | `src/Codalus.Markup.Host` | The markup host (`codalus-markuphost`): JSON with schemas, XML and MSBuild, YAML and `.editorconfig`. |
+| `src/Codalus.GDScript.Host` | The GDScript host (`codalus-gdscripthost`): Godot projects' scripts, with Godot's parser and class reference. |
 | `src/Codalus.Interactive.*` | The C# Interactive host (`codalus-replhost`) and its protocol. |
 | `src/Codalus.TextTemplating.*` | The T4 host (`codalus-t4host`, Mono.TextTemplating) and its protocol. |
 | `src/Codalus.Terminal` | The terminal's VT engine (the pseudo-terminals are in `Codalus.Platform`). |

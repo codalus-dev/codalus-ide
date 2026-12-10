@@ -10,7 +10,7 @@ namespace Codalus.Workbench.Setup;
 public static class IdeRuntime
 {
     /// <summary>The hosts' folders next to the shell that run on the installed .NET (the Windows-only designers run on the app's).</summary>
-    public static IReadOnlyList<string> HostFolders { get; } = ["pluginhost", "buildhost", "lshost", "replhost", "markuphost", "datahost", "debughost", "t4host", "diaghost"];
+    public static IReadOnlyList<string> HostFolders { get; } = ["pluginhost", "buildhost", "lshost", "replhost", "markuphost", "gdscripthost", "datahost", "debughost", "t4host", "diaghost"];
 
     /// <summary>
     /// The frameworks the hosts under <paramref name="baseDirectory"/> ask for, with the settings the .NET host would apply
