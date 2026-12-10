@@ -408,6 +408,9 @@ internal static class GodotString
         return s.Length == 1 && (s[0] == '/' || s[0] == '\\');
     }
 
+    /// <summary>Godot's <c>String::is_relative_path()</c>.</summary>
+    public static bool IsRelativePath(string s) => !IsAbsolutePath(s);
+
     /// <summary>Godot's <c>String::get_base_dir()</c>.</summary>
     public static string GetBaseDir(string s)
     {

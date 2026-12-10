@@ -118,6 +118,7 @@ internal static class GodotApiReader
             }
         }
 
+        AddAccessors(methods, properties, types);
         var c = new ClassInfo(name, inherits, kind) { IsSingleton = singleton, IsEditorOnly = editor };
         doc.ApplyTo(c);
         var apiConstructors = new List<ApiConstructor>(constructors.Count);
@@ -150,6 +151,44 @@ internal static class GodotApiReader
             member.DeclaringClass = c;
         c.Index();
         return c;
+    }
+
+    // Godot's class reference leaves out a property's plain setter and getter (`set_name(value)`, `get_name()`), which
+    // ClassDB has and scripts call: add them back as methods. An accessor that several properties share takes their
+    // index as well and is documented when it's public, so it isn't made up here.
+    private static void AddAccessors(List<ApiMethod> methods, List<ApiProperty> properties, Dictionary<string, ApiType> types)
+    {
+        var shared = properties.Where(p => p.Overrides is null)
+            .SelectMany(p => new[] { p.Setter, p.Getter })
+            .OfType<string>()
+            .GroupBy(n => n, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var existing = methods.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (ApiProperty property in properties)
+        {
+            if (property.Overrides is not null)
+                continue;
+            if (property.Setter is { Length: > 0 } setter && !shared.Contains(setter) && existing.Add(setter))
+            {
+                methods.Add(new ApiMethod(setter, Type(types, "void"), [new ApiParameter("value", property.Type, null)], null)
+                {
+                    Description = property.Description,
+                    Deprecated = property.Deprecated,
+                    Experimental = property.Experimental,
+                });
+            }
+            if (property.Getter is { Length: > 0 } getter && !shared.Contains(getter) && existing.Add(getter))
+            {
+                methods.Add(new ApiMethod(getter, property.Type, s_noParameters, "const")
+                {
+                    Description = property.Description,
+                    Deprecated = property.Deprecated,
+                    Experimental = property.Experimental,
+                });
+            }
+        }
     }
 
     private static ApiMethod ReadMethod(ref Utf8JsonReader reader, Dictionary<string, ApiType> types)

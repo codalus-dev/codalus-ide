@@ -31,6 +31,9 @@ public interface IScriptType
 
     /// <summary>Godot's <c>Script::inherits_script()</c>.</summary>
     bool InheritsScript(IScriptType script);
+
+    /// <summary>Godot's <c>Script::is_abstract()</c>.</summary>
+    bool IsAbstract => false;
 }
 
 /// <summary>

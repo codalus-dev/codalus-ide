@@ -3,11 +3,11 @@
 // Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
 //
 // The method structure follows Godot's, so later tags can be ported by diff. Not ported, as they need the engine or are
-// runtime-only: parse_binary() (the binary token format of exported games), GDScriptCache's depended parsers (the
-// analyzer port's), the debug TreePrinter, and theme_color_names (the editor's syntax colours). Godot's DEBUG_ENABLED
-// parts (warnings) and TOOLS_ENABLED parts that need no engine (comments, documentation comments, function signatures
-// for completion) are always in. Godot's static warning settings are a GDScriptWarningSettings the parser takes.
-// TODO(issue): port get_depended_parser_for() and the parsers' cache with the analyzer (GDScriptCache's job in Godot).
+// runtime-only: parse_binary() (the binary token format of exported games), the debug TreePrinter, and
+// theme_color_names (the editor's syntax colours). Godot's DEBUG_ENABLED parts (warnings) and TOOLS_ENABLED parts that
+// need no engine (comments, documentation comments, function signatures for completion) are always in. Godot's static
+// warning settings are a GDScriptWarningSettings the parser takes.
+// get_depended_parser_for() and the analyzer's access to the parser are in GDScriptParser.Cache.cs.
 
 #pragma warning disable CA1859 // The expression parse functions keep the rule table's signature, as in Godot.
 
@@ -214,6 +214,7 @@ public sealed partial class GDScriptParser
         _maxScriptDocLine = int.MaxValue;
         _minMemberDocLine = 1;
         InternalErrors.Clear();
+        ClearDependedParsers();
     }
 
     private void PushError(string message, Node? origin = null)

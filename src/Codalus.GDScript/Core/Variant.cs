@@ -242,14 +242,18 @@ public readonly struct Variant : IEquatable<Variant>
         _ => 0,
     };
 
-    /// <summary>Godot's <c>operator String()</c> for the types the front end produces.</summary>
-    public override string ToString() => Type switch
+    /// <summary>
+    /// Godot's <c>operator String()</c> for the types the front end produces; a value it can't compute
+    /// (<see cref="OpaqueValue"/>) reads as an empty string.
+    /// </summary>
+    public override string ToString() => (Type, _value) switch
     {
-        VariantType.Nil => "<null>",
-        VariantType.Bool => (bool)_value! ? "true" : "false",
-        VariantType.Int => ((long)_value!).ToString(CultureInfo.InvariantCulture),
-        VariantType.Float => GodotString.FloatToString((double)_value!),
-        VariantType.String or VariantType.StringName or VariantType.NodePath => (string?)_value ?? "",
+        (VariantType.Nil, _) => "<null>",
+        (_, OpaqueValue) => "",
+        (VariantType.Bool, bool b) => b ? "true" : "false",
+        (VariantType.Int, long l) => l.ToString(CultureInfo.InvariantCulture),
+        (VariantType.Float, double d) => GodotString.FloatToString(d),
+        (VariantType.String or VariantType.StringName or VariantType.NodePath, _) => _value as string ?? "",
         _ => _value?.ToString() ?? "",
     };
 
