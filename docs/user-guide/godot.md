@@ -12,7 +12,7 @@ As for any project, the folder must be trusted to load and build its project and
 
 **Companion files.** Godot 4.4 and later keep a `.uid` file beside each script and shader (`player.gd.uid`, `Main.cs.uid`), and an `.import` file beside each asset it imports (`icon.svg.import`). In a game, Solution Explorer nests each one under its file, and a file's companions go with it: renaming, moving or deleting the file renames, moves or deletes them in the same operation, as Godot's editor does, so the game's references by UID keep working. Copying a file doesn't copy them: Godot gives a copy a new UID when it sees it.
 
-**Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text.
+**Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text. GDScript also has a language service of its own, built on Godot's parser and analyzer: Godot's errors and warnings as you type, completion, Quick Info, navigation, rename and formatting ([GDScript](gdscript.md)).
 
 ## Finding Godot
 
@@ -41,7 +41,30 @@ Of the ones found on the `PATH` and in the usual places, Godot's **.NET build** 
 
 ## C# checked against your scenes
 
-<!-- TODO(ADR 0121): the C# scene checks (GODOT0001…) are described here. -->
+In a Godot game written in C#, Codalus reads the game's scenes and `project.godot` and checks your open C# files against them. The checks run in any project that references Godot's C# API. The game is the folder the Godot .NET SDK's `GodotProjectDir` names, or else the nearest folder above the file that has `project.godot`.
+
+| ID | What it reports |
+|---|---|
+| GODOT0001 | A `res://` path that names no file of the game, such as `GD.Load<Texture2D>("res://art/player.png")` when no such file exists. Also a path that names a file in another case, such as `res://main.tscn` for `Main.tscn`: Windows and macOS find it, but an exported game doesn't. The lightbulb offers **Change to res://…** for each file of that name elsewhere in the game, or for the file's real case. |
+| GODOT0002 | A `GetNode`, `GetNodeOrNull` or `HasNode` path, or an `[Export] NodePath` default, that names no node in any scene the script's class is on. `..`, `%UniqueName` and paths into instanced and inherited scenes are followed. `/root/Name/…` paths are looked up in the autoload `Name` or in the scene whose root is named `Name`. The message lists the scenes checked. A default is checked only in scenes that don't set the property. |
+| GODOT0003 | `GetNode<T>` where the node is not a `T` in any scene that has it. A node's type is its C# script's class, or else its Godot class. |
+| GODOT0004 | An input action, for example in `Input.IsActionPressed("dash")` or `InputMap.HasAction(...)`, that `project.godot` doesn't declare and that isn't one of Godot's built-in `ui_*` actions. An action the same file adds with `InputMap.AddAction` counts as declared. |
+
+The checks run again when you save a scene, a resource, `project.godot` or a `.uid` file, or when files of the game are added, removed or renamed, even if the C# file itself hasn't changed.
+
+**Turning a check off.** These are ordinary C# diagnostics:
+- `#pragma warning disable GODOT0002` turns one off for a few lines.
+- `dotnet_diagnostic.GODOT0002.severity = none` in `.editorconfig` turns one off for a project.
+- `[SuppressMessage("Godot", "GODOT0002")]` turns one off for a member.
+- The lightbulb's **Suppress** and **Configure severity** actions do the same.
+
+**Limits**
+- Only open C# files are checked, as with the IDE's other suggestions. A build or the Error List's background pass doesn't run these checks.
+- Nodes that your code adds at run time aren't in any scene. Paths to them are reported if no scene has them, so suppress those lines with `#pragma`.
+- Some paths aren't checked: a path above a scene's root (`../Sibling` from a scene's own root), a path into a scene that can't be read, and a path under an autoload that is a script rather than a scene.
+- On a node other than `this`, such as `GetNode("Hitbox").GetNode("Shape")`, only absolute paths (`/root/…`) are checked.
+- Paths built at run time aren't checked: `"res://levels/" + name`, interpolated strings, `PathJoin`, `string.Format`, and paths containing wildcards.
+- GDScript files are checked by the GDScript language service, not by these checks.
 
 ## Not available yet
 
