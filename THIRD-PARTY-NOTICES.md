@@ -110,6 +110,7 @@ For test hosts of .NET Core 2.0 to .NET 7 (M33, ADR 0030), the plugin also ships
 | Grpc.Net.ClientFactory, Grpc.Net.Client, Grpc.Tools (the gRPC service reference the scaffolding tests add) | 2.71.0 / 2.72.0 | Apache-2.0 |
 | Google.Protobuf (the same) | 3.30.2 | BSD-3-Clause |
 | Avalonia.Remote.Protocol (the previewer codec's conformance tests, M19a) | 12.2.1 | MIT |
+| GodotSharp (Godot's C# API, the reference the Godot checks' tests compile against, ADR 0121; never loaded) | 4.7.2 | MIT |
 
 
 ## Vendored source (committed, built from source)

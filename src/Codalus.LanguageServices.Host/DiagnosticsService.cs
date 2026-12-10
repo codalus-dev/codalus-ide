@@ -97,6 +97,12 @@ internal sealed class DiagnosticsService : IDisposable
 
     public void DocumentChanged(string path) => Schedule(path, s_documentDelay);
 
+    /// <summary>
+    /// What an analyzer reads besides the compilation changed (a Godot game's scenes, ADR 0121): the analyzers kept for
+    /// each compilation, which keep what they found, are made again. The caller schedules the documents to check again.
+    /// </summary>
+    public void AnalyzerInputsChanged() => _analyzerTables.Clear();
+
     private void Schedule(string path, TimeSpan delay)
     {
         path = Path.GetFullPath(path);

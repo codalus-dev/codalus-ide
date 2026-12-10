@@ -26,6 +26,7 @@ internal sealed class LanguageServer : IAsyncDisposable
     private readonly DiagnosticsService _diagnostics;
     private readonly AnalysisSolution _analysis;
     private readonly Xaml.XamlDiagnostics _xamlDiagnostics;
+    private readonly Godot.GodotChecks _godot;
     private readonly TaskCompletionSource _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _stopping = new();
     private readonly LoadingWarmUp _loadingWarmUp;
@@ -39,6 +40,10 @@ internal sealed class LanguageServer : IAsyncDisposable
         _diagnostics = new DiagnosticsService(_workspace, _analysis, p => Notify(Methods.PublishDiagnostics, p, ProtocolJsonContext.Default.PublishDiagnosticsParams), message => Log(MessageType.Warning, message));
         _xamlDiagnostics = new Xaml.XamlDiagnostics(_workspace, p => Notify(Methods.PublishDiagnostics, p, ProtocolJsonContext.Default.PublishDiagnosticsParams), message => Log(MessageType.Warning, message));
         _codeActions = new CodeActionsFeature(_diagnostics, message => Log(MessageType.Log, message));
+
+        // A Godot game's open C# is checked again when its scenes or settings change (ADR 0121).
+        _godot = new Godot.GodotChecks(_workspace, _diagnostics, Godot.GodotGames.Shared);
+        Godot.GodotGames.Shared.Log += message => Log(MessageType.Log, message);
         _cleanup = new CodeCleanupFeature(_diagnostics, message => Log(MessageType.Log, message));
         _hotReload = new HotReloadFeature(() => _workspace.CurrentSolution, () => _workspace.Loading);
         _expressions = new ExpressionCompilerFeature(() => _workspace.CurrentSolution, _workspace.DescribeProject, _workspace.MiscellaneousProjectId,
@@ -759,6 +764,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         _stopping.Dispose();
         _diagnostics.Dispose();
         _xamlDiagnostics.Dispose();
+        _godot.Dispose();
         _workspace.Dispose();
         return ValueTask.CompletedTask;
     }
