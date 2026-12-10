@@ -30,6 +30,7 @@
     <Project Path="src/Codalus.Diagnostics.Host/Codalus.Diagnostics.Host.csproj" />
     <Project Path="src/Codalus.Diagnostics.Protocol/Codalus.Diagnostics.Protocol.csproj" />
     <Project Path="src/Codalus.EntityFramework.Agent/Codalus.EntityFramework.Agent.csproj" />
+    <Project Path="src/Codalus.Godot/Codalus.Godot.csproj" />
     <Project Path="src/Codalus.Interactive.Host/Codalus.Interactive.Host.csproj" />
     <Project Path="src/Codalus.Interactive.Protocol/Codalus.Interactive.Protocol.csproj" />
     <Project Path="src/Codalus.TextTemplating.Host/Codalus.TextTemplating.Host.csproj" />
@@ -67,6 +68,7 @@
     <Project Path="tests/Codalus.AcpAgent.Fake/Codalus.AcpAgent.Fake.csproj" />
     <Project Path="tests/Codalus.Benchmarks.Harness.Tests/Codalus.Benchmarks.Harness.Tests.csproj" />
     <Project Path="tests/Codalus.Debugging.Tests/Codalus.Debugging.Tests.csproj" />
+    <Project Path="tests/Codalus.Godot.Tests/Codalus.Godot.Tests.csproj" />
     <Project Path="tests/Codalus.LanguageServices.Host.Tests/Codalus.LanguageServices.Host.Tests.csproj" />
     <Project Path="tests/Codalus.LspConformance.Server/Codalus.LspConformance.Server.csproj" />
     <Project Path="tests/Codalus.NuGetCredentialProvider.Fake/Codalus.NuGetCredentialProvider.Fake.csproj" />
