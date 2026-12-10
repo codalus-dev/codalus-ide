@@ -27,8 +27,8 @@
             </div>
         </div>
         <dl class="facts rise rise-4" aria-label="Platforms">
-            <div><dt>Windows</dt><dd>11 x64</dd></div>
-            <div><dt>macOS</dt><dd>15+ Apple silicon</dd></div>
+            <div><dt>Windows</dt><dd>11 x64 and arm64</dd></div>
+            <div><dt>macOS</dt><dd>15+ Apple silicon and Intel</dd></div>
             <div><dt>Linux</dt><dd>x64 and arm64</dd></div>
             <div><dt>Needs</dt><dd>.NET 11 SDK</dd></div>
             <div class="facts-link"><dt class="visually-hidden">More</dt><dd><a href="download/">Other downloads and package repositories</a></dd></div>
@@ -223,14 +223,17 @@
 
     /// <summary>
     /// The offered release's recommended file for Windows and macOS: site.js points the Download buttons at the
-    /// visitor's, so a click downloads it. Linux has none: the button leads to the Download page's Linux tab, which
+    /// visitor's, so a click downloads it (the arm64 Setup.exe or the Intel Mac's .pkg where the browser says the
+    /// machine is one). Linux has none: the button leads to the Download page's Linux tab, which
     /// recommends the visitor's distribution's package, and the AppImage for the others. Without a release (or without
     /// script) the buttons lead to the Download page.
     /// </summary>
     private Dictionary<string, object> DownloadFiles => Releases.Offered is null ? [] : new()
     {
         ["data-windows"] = Releases.AssetUrl("win-x64-setup.exe"),
+        ["data-windows-arm"] = Releases.AssetUrl("win-arm64-setup.exe"),
         ["data-macos"] = Releases.AssetUrl("osx-arm64.pkg"),
+        ["data-macos-x86"] = Releases.AssetUrl("osx-x64.pkg"),
     };
 
     /// <summary>

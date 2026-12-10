@@ -33,7 +33,7 @@ Codalus IDE 1.0 is the first stable release. Since the first preview, 0.1.0, it 
 - **Plugins**: the plugin API is 1.x, with the Plugin Gallery, plugins as NuGet packages and `dotnet new codalus-plugin` ([plugins.md](../plugins.md)).
 - **Large solutions**: opening, analyzing, typing, Git and test runs with hundreds of projects and thousands of files stay responsive.
 - **No telemetry from the tools Codalus IDE runs**: builds, tests and the other tools it starts run with their telemetry turned off ([settings.md](settings.md#updates-and-network-access)).
-- **Installing**: the macOS installer and app are signed and notarized, Linux packages install from apt, dnf and zypper repositories, and Arch Linux has an install command ([getting-started.md](getting-started.md#installing)).
+- **Installing**: the macOS installer and app are signed and notarized, Linux packages install from apt, dnf and zypper repositories, and Arch Linux has an install command ([getting-started.md](getting-started.md#installing)). From 1.4, Windows on Arm and Intel Macs have their own packages, the Mac installs with Homebrew (`brew install --cask codalus-dev/tap/codalus`), and Windows with winget once the package is published there.
 
 ## What 1.x keeps stable
 
@@ -48,7 +48,7 @@ A 1.x version only adds, or changes what you keep the first time it starts, with
 ## Known limits
 
 The pages say more, and list the smaller ones:
-- **Debugging** ([known limitations](debugging.md#known-limitations)): no data breakpoints and no mixed-mode (native) debugging; the Codalus debugger reads sources from your disk, not from embedded sources or Source Link; F# expressions are read as C#'s subset; the async call stack is for state machines only; a macOS remote machine is debugged by netcoredbg.
+- **Debugging** ([known limitations](debugging.md#known-limitations)): no data breakpoints and no mixed-mode (native) debugging; the Codalus debugger reads sources from your disk, not from embedded sources or Source Link; F# expressions are read as C#'s subset; the async call stack is for state machines only; a macOS remote machine is debugged by netcoredbg; on Windows on Arm, netcoredbg isn't available, and programs that run as x64 there aren't debugged.
 - **Windows desktop apps** ([limits](windows-desktop.md#limits), [not available yet](windows-desktop.md#not-available-yet)): they run, debug, preview and design on Windows only. The Windows Forms designer has no Data Sources window or component designer, and a control library's own designers get clicks on the form but not drags ([#461](https://github.com/codalus-dev/codalus-ide/issues/461)). There's no design surface for WPF, and no previewer or XAML Hot Reload for WinUI 3.
 - **.NET MAUI** ([not available yet](maui.md#not-available-yet), [.NET 11 apps](maui.md#net-11-apps)): .NET 11 apps debug on iPhones and iPads (from 1.1), Mono apps don't; a .NET 11 app on Mac Catalyst isn't debugged, and .NET 11 debug sessions have no Hot Reload. There's no MAUI XAML previewer or XAML Hot Reload.
 - **.NET Framework** ([not supported](net-framework.md#not-supported)): no Mono, mixed-mode debugging, Edit and Continue or test coverage; COM references, ClickOnce, Web Forms, C++/CLI and VSTO aren't supported.
@@ -56,7 +56,6 @@ The pages say more, and list the smaller ones:
 - **Testing** ([known limitations](testing.md#known-limitations)): tests that start child processes can't be debugged, and tests run in WSL, containers or over SSH aren't debugged or covered there.
 - **AI** ([the safety model, and its limits](ai.md#the-safety-model-and-its-limits)): an external agent can read and write files by itself; only the changes it makes through the IDE show in the preview first.
 - **Offline machines** ([Components](settings.md#components)): the remote server and helper processes for other platforms, and the Codalus debugger for remote Linux machines, containers, Android and iOS, are downloaded on first use from the release of your version (from 1.3). A machine without internet access needs an offline layout or the release's files of its exact version; a nightly's release is removed after 14 newer ones, so an older nightly must update first.
-- **Platforms**: Windows 11 x64, macOS 15 or newer on Apple silicon, and Linux x64 and arm64. There are no builds for Windows on Arm or Intel Macs.
 
 ## Windows signing
 

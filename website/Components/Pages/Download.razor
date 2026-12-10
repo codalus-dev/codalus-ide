@@ -2,7 +2,7 @@
 @inject Releases Releases
 @inject SiteOptions Site
 
-<PageMeta Image="setup.png" ImageAlt="The first-run setup of Codalus IDE" Title="Download" Software="true" Description="Download Codalus IDE for Windows, macOS and Linux: installers that update themselves, a portable zip, apt and dnf repositories, an install command for Arch Linux, and an AppImage for any Linux distribution." />
+<PageMeta Image="setup.png" ImageAlt="The first-run setup of Codalus IDE" Title="Download" Software="true" Description="Download Codalus IDE for Windows, macOS and Linux, x64 and arm64: installers that update themselves, winget and Homebrew, a portable zip, apt and dnf repositories, an install command for Arch Linux, and an AppImage for any Linux distribution." />
 
 <div class="container">
     <div class="intro-split rise">
@@ -36,17 +36,22 @@
 
     <section class="rise rise-2" style="padding-top: 56px" aria-label="Downloads" data-tabs data-tabs-hash data-tabs-detect>
         <div class="tabs tabs-os" role="tablist" aria-label="Operating system" hidden>
-            <button class="tab" type="button" role="tab" id="tab-windows" aria-controls="windows-panel" data-key="windows"><span class="tab-name">Windows</span><span class="tab-req">Windows 11 · x64</span></button>
-            <button class="tab" type="button" role="tab" id="tab-macos" aria-controls="macos-panel" data-key="macos"><span class="tab-name">macOS</span><span class="tab-req">macOS 15+ · Apple silicon</span></button>
+            <button class="tab" type="button" role="tab" id="tab-windows" aria-controls="windows-panel" data-key="windows"><span class="tab-name">Windows</span><span class="tab-req">Windows 11 · x64 or arm64</span></button>
+            <button class="tab" type="button" role="tab" id="tab-macos" aria-controls="macos-panel" data-key="macos"><span class="tab-name">macOS</span><span class="tab-req">macOS 15+ · Apple silicon or Intel</span></button>
             <button class="tab" type="button" role="tab" id="tab-linux" aria-controls="linux-panel" data-key="linux"><span class="tab-name">Linux</span><span class="tab-req">x64 or arm64 · X11 or Wayland</span></button>
         </div>
 
         <div class="os-panel" role="tabpanel" id="windows-panel" aria-labelledby="tab-windows">
-            <div class="os-head"><h2 id="windows">Windows</h2><span>Windows 11, x64</span></div>
-            <DownloadFile Kind="Installer" Suffix="win-x64-setup.exe" Recommended="true">
+            <div class="os-head"><h2 id="windows">Windows</h2><span>Windows 11, x64 or arm64 (Windows on Arm)</span></div>
+            <DownloadFile Kind="Installer" Suffix="win-x64-setup.exe" AltSuffix="win-arm64-setup.exe" Recommended="true">
                 Installs for you alone, without administrator rights. Adds a Start menu entry and <code>codalus</code> to your PATH, and updates itself.
             </DownloadFile>
-            <DownloadFile Kind="Portable zip" Suffix="win-x64.zip">Unzip anywhere and run codalus.exe. It doesn't update itself.</DownloadFile>
+            <DownloadFile Kind="Portable zip" Suffix="win-x64.zip" AltSuffix="win-arm64.zip">Unzip anywhere and run codalus.exe. It doesn't update itself.</DownloadFile>
+            <div class="distro-repo">
+                <h2 id="winget">winget</h2>
+                <p>The same installer, for your PC's architecture, from the Windows Package Manager, once the package is published there. Stable releases only; it updates itself as above.</p>
+                <Commands Text="winget install Codalus.Codalus" />
+            </div>
             <div class="os-foot">
                 <strong>First start: “Windows protected your PC”</strong>
                 <span>The Windows installers aren't code-signed yet: signing follows in a 1.x update. Until then, choose More info, then Run anyway. Windows asks only once.</span>
@@ -54,11 +59,16 @@
         </div>
 
         <div class="os-panel" role="tabpanel" id="macos-panel" aria-labelledby="tab-macos">
-            <div class="os-head"><h2 id="macos">macOS</h2><span>macOS 15 or newer, Apple silicon</span></div>
-            <DownloadFile Kind="Installer package" Suffix="osx-arm64.pkg" Recommended="true">
+            <div class="os-head"><h2 id="macos">macOS</h2><span>macOS 15 or newer, Apple silicon or Intel</span></div>
+            <DownloadFile Kind="Installer package" Suffix="osx-arm64.pkg" AltSuffix="osx-x64.pkg" AltLabel="Intel Mac" Recommended="true">
                 Install for you (~/Applications) or for every user (/Applications). The app updates itself.
             </DownloadFile>
-            <DownloadFile Kind="App bundle" Suffix="osx-arm64.app.zip">The app on its own: unzip it and move it where you like.</DownloadFile>
+            <DownloadFile Kind="App bundle" Suffix="osx-arm64.app.zip" AltSuffix="osx-x64.app.zip" AltLabel="Intel Mac">The app on its own: unzip it and move it where you like.</DownloadFile>
+            <div class="distro-repo">
+                <h2 id="homebrew">Homebrew</h2>
+                <p>Installs the app bundle for your Mac into /Applications, and <code>codalus</code> on your PATH. <code>brew upgrade</code> updates it. For nightly builds, install <code>codalus-dev/tap/codalus@@nightly</code> instead.</p>
+                <Commands Text="brew install --cask codalus-dev/tap/codalus" />
+            </div>
             <div class="os-foot">
                 <strong>Signed and notarized</strong>
                 <span>The installer package and the app are signed with a Developer ID and notarized, so they open without Gatekeeper's warning.</span>
@@ -84,7 +94,7 @@
                         <Commands Text="@Apt" />
                         <p>Needs apt 1.6 or later (Debian 10, Ubuntu 18.04). Added the repository before 0.4.0? Run the second command again. For nightly builds, see <a href="download/#nightly">Stable and nightly</a>.</p>
                     </div>
-                    <DownloadFile Kind="The .deb on its own" Suffix="linux-x64.deb" Arm64Suffix="linux-arm64.deb">
+                    <DownloadFile Kind="The .deb on its own" Suffix="linux-x64.deb" AltSuffix="linux-arm64.deb">
                         <code>sudo apt install ./</code> the file. Without the repository it doesn't update.
                     </DownloadFile>
                 </div>
@@ -95,7 +105,7 @@
                         <Commands Text="@Dnf" />
                         <p>For nightly builds, see <a href="download/#nightly">Stable and nightly</a>.</p>
                     </div>
-                    <DownloadFile Kind="The .rpm on its own" Suffix="linux-x64.rpm" Arm64Suffix="linux-arm64.rpm">
+                    <DownloadFile Kind="The .rpm on its own" Suffix="linux-x64.rpm" AltSuffix="linux-arm64.rpm">
                         <code>sudo dnf install ./</code> the file. Without the repository it doesn't update.
                     </DownloadFile>
                 </div>
@@ -106,7 +116,7 @@
                         <Commands Text="@Zypper" />
                         <p>Added it before 0.4.0? Remove it with <code>sudo zypper removerepo codalus-stable</code> and add it again. For nightly builds, see <a href="download/#nightly">Stable and nightly</a>.</p>
                     </div>
-                    <DownloadFile Kind="The .rpm on its own" Suffix="linux-x64.rpm" Arm64Suffix="linux-arm64.rpm">
+                    <DownloadFile Kind="The .rpm on its own" Suffix="linux-x64.rpm" AltSuffix="linux-arm64.rpm">
                         <code>sudo zypper install ./</code> the file. Without the repository it doesn't update.
                     </DownloadFile>
                 </div>
@@ -124,7 +134,7 @@
                         <h2 id="appimage">Any distribution: the AppImage</h2>
                         <p>One file that runs on any distribution, without administrator rights, and updates itself. It doesn't add itself to the applications menu: on Debian, Ubuntu, Fedora, openSUSE or Arch, their package does.</p>
                     </div>
-                    <DownloadFile Kind="AppImage" Suffix="linux-x64.AppImage" Arm64Suffix="linux-arm64.AppImage" Recommended="true">
+                    <DownloadFile Kind="AppImage" Suffix="linux-x64.AppImage" AltSuffix="linux-arm64.AppImage" Recommended="true">
                         Make it executable, then open it (<a href="download/#appimage-run">how</a>).
                     </DownloadFile>
                     <div class="distro-repo">
@@ -136,7 +146,7 @@
                         <Commands Text="@AppImage" />
                         <p>It needs FUSE, which desktop installations have: the <code>fuse3</code> package (not the older <code>libfuse2</code> that some AppImages ask for). Where FUSE isn't available, in a container say, it says “Cannot mount AppImage”: start it with <code>--appimage-extract-and-run</code>, or set <code>APPIMAGE_EXTRACT_AND_RUN=1</code>.</p>
                     </div>
-                    <DownloadFile Kind="Tarball" Suffix="linux-x64.tar.gz" Arm64Suffix="linux-arm64.tar.gz">
+                    <DownloadFile Kind="Tarball" Suffix="linux-x64.tar.gz" AltSuffix="linux-arm64.tar.gz">
                         Extract it and run <code>codalus/codalus</code>. It doesn't update itself.
                     </DownloadFile>
                 </div>
@@ -163,7 +173,7 @@
                         @("The newest is ")<a href="@Releases.ReleaseUrl(nightly)">@nightly</a>@(".")
                     }
                 </p>
-                <p>The installers and the AppImage switch channels in Options → Environment → Updates (<code>update.channel</code>). For the Linux packages that setting only chooses which releases the IDE tells you about: keep the apt, dnf or zypper repository on <code>stable</code>, and install a nightly build's own .deb or .rpm from its release page; the IDE's notice has the command. The repositories' own <code>nightly</code> channel changes only with each stable release. The stable repository updates a nightly build to the next stable release. Arch Linux: use a nightly build's AppImage.</p>
+                <p>The installers and the AppImage switch channels in Options → Environment → Updates (<code>update.channel</code>). For the Linux packages that setting only chooses which releases the IDE tells you about: keep the apt, dnf or zypper repository on <code>stable</code>, and install a nightly build's own .deb or .rpm from its release page; the IDE's notice has the command. The repositories' own <code>nightly</code> channel changes only with each stable release. The stable repository updates a nightly build to the next stable release. Arch Linux: use a nightly build's AppImage. Homebrew: install the <code>codalus@@nightly</code> cask instead of <code>codalus</code>.</p>
                 <a class="link-arrow" href="@Releases.ReleasesUrl">All releases <Icon Name="arrow" Size="16" /></a>
             </div>
             <div class="card card-outline lift reveal">

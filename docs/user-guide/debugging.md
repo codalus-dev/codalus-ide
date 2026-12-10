@@ -384,6 +384,7 @@ The Codalus debugger's own limits:
 - Edit and Continue doesn't cover modules built with Windows PDBs
 - a web app that joins a running session ([Starting another project while you debug](#starting-another-project-while-you-debug)) has no Hot Reload while debugging, and a session whose web app runs under `dotnet watch` takes no other programs
 - the async call stack is for state machines only, and ends at `Task.WhenAll`, `Task.WhenAny` and `ContinueWith`; runtime async has none, and its limits for Step Out of a resumed method ([Async code](#async-code-and-runtime-async-net-11))
+- on **Windows on Arm**, it is the only debugger (netcoredbg has no build for it), and it debugs Arm64 programs: those that run as x64 under emulation (built for `x64`, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) aren't debugged yet
 
 These are netcoredbg's, when you choose it as the fallback; [the Codalus debugger](#the-codalus-debugger) does the first eight:
 - no Edit and Continue, and no hot reload while debugging a program netcoredbg runs: the .NET runtime refuses Hot Reload's updates while a debugger is attached, so Start with Hot Reload and Start Debugging are separate runs (see [ADR 0040](../adr/0040-hot-reload-while-debugging.md)). Blazor WebAssembly components are the exception, standalone or in a Blazor Web App: they run in the browser, and Hot Reload applies edits to them while you debug ([Web development](web.md#hot-reload)). A Blazor Web App's server still follows the runtime's rule: edits to it take effect after Restart.
@@ -400,7 +401,7 @@ These are netcoredbg's, when you choose it as the fallback; [the Codalus debugge
 - no console input for a program debugged with the Debug Console (set `debug.console` to `integratedTerminal`)
 - remote debugging covers Linux and macOS targets with `sh`, `tar` and `gzip`; not Windows machines over SSH, nor Windows containers
 - on macOS, the program's exit code is reported as 0
-- no debugger for macOS on Intel
+- not on Windows on Arm, which netcoredbg has no build for; on an Intel Mac, the package's netcoredbg is 3.1.3, its last release with a build for Intel Macs, and remote Intel Macs have no debugger
 - on Apple silicon, .NET Core 2.0 and 2.1 programs run as x64 under Rosetta 2 and are left to netcoredbg's x64 build, which can end as it starts them on some macOS versions; later versions are debugged by the Codalus debugger
 - an evaluation that runs past netcoredbg's limit (a property getter blocked in native code) can leave a collection's elements, and an exception's inner exceptions, unshown; the Codalus debugger shows both
 - the last lines a program writes just before it exits are now and then missing from the Debug Console: netcoredbg drops output it already read when both of the program's streams end at once (a fix is proposed upstream)

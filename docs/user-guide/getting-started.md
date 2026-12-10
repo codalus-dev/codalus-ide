@@ -6,9 +6,9 @@
   - Other SDKs work next to it: .NET 10's, and older ones pinned in `global.json` down to 2.1.200 (see [Older .NET versions](dotnet-versions.md)). On their own, without .NET 11 or newer, they can't start Codalus' helper processes.
   - Projects need the runtimes they target to run and debug, as with `dotnet run`: install .NET 10's runtime (or SDK) for `net10.0` projects.
 - **git** (2.30 or newer) on the `PATH`, for the Git features.
-- A 64-bit OS: Windows 11 (x64); macOS 15 or newer on Apple silicon (the macOS versions .NET supports); or a current Linux distribution (x64 or arm64) with X11, or Wayland through XWayland.
+- A 64-bit OS: Windows 11 (x64 or Arm64); macOS 15 or newer, on Apple silicon or Intel (the macOS versions .NET supports); or a current Linux distribution (x64 or arm64) with X11, or Wayland through XWayland.
 
-The debugger is included in the packages: the Codalus debugger, Codalus IDE's own, and netcoredbg as a fallback, supported in 1.0 ([compatibility.md](compatibility.md#netcoredbg)).
+The debugger is included in the packages: the Codalus debugger, Codalus IDE's own, and netcoredbg as a fallback, supported in 1.0 ([compatibility.md](compatibility.md#netcoredbg)). netcoredbg has no build for Windows on Arm, so the Windows Arm64 package has only the Codalus debugger ([Debugging](debugging.md#known-limitations)).
 
 **Missing something?** The [first-run setup](#the-first-run-setup)'s Tools step checks for the .NET SDK and git. On later starts without them, Codalus IDE offers to install them. When a solution's `global.json` asks for an SDK that isn't installed, it offers that SDK when the solution opens.
 - **The .NET runtime Codalus IDE needs**: its helper processes (the plugin, build, language, debug and other hosts) ask for a .NET runtime (`11.0.0` or a later version). Before it starts one, Codalus IDE checks that the runtime is installed in the .NET folder it uses, by .NET's own roll-forward rules. When it isn't, you get one notification, not one error per plugin: "Codalus IDE needs the .NET 11.0.0 runtime, which isn't installed (found: …)", with **Install .NET 11.0**. That installs the .NET 11 SDK, which brings the runtime, the same way as the SDK below, and then starts the plugins, language services and solution that couldn't start, without a restart. Check Environment lists it as **.NET runtime for Codalus IDE**.
@@ -30,10 +30,12 @@ Every release on the [releases page](https://github.com/codalus-dev/codalus-ide/
 
 | OS | Download | How |
 |---|---|---|
-| Windows | `codalus-<version>-win-x64-setup.exe` | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus`, adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. Or: `winget install Codalus.Codalus`, once the package is published. |
-| Windows | `codalus-<version>-win-x64.zip` | A portable build: unzip anywhere and run `codalus.exe`. It doesn't update itself. |
-| macOS | `codalus-<version>-osx-arm64.pkg` | Open it and choose to install for you (`~/Applications`) or for every user (`/Applications`). The app belongs to you either way, and updates itself. |
-| macOS | `codalus-<version>-osx-arm64.app.zip` | The app on its own: unzip it and move it where you like. |
+| Windows | `codalus-<version>-win-x64-setup.exe`, or `-win-arm64-setup.exe` on Windows on Arm | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus`, adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. |
+| Windows | winget | `winget install Codalus.Codalus` installs the same Setup.exe, for your PC's architecture, once the package is published there (stable releases only). |
+| Windows | `codalus-<version>-win-x64.zip` or `-win-arm64.zip` | A portable build: unzip anywhere and run `codalus.exe`. It doesn't update itself. |
+| macOS | `codalus-<version>-osx-arm64.pkg`, or `-osx-x64.pkg` on an Intel Mac | Open it and choose to install for you (`~/Applications`) or for every user (`/Applications`). The app belongs to you either way, and updates itself. |
+| macOS | Homebrew | `brew install --cask codalus-dev/tap/codalus` installs the app zip for your Mac into `/Applications` and links `codalus` into Homebrew's `bin`, on your `PATH`. The app doesn't update itself: `brew upgrade` does. For nightly builds: `codalus-dev/tap/codalus@nightly` (one or the other). |
+| macOS | `codalus-<version>-osx-arm64.app.zip` or `-osx-x64.app.zip` | The app on its own: unzip it and move it where you like. |
 | Linux (Debian, Ubuntu, Mint) | `.deb` | Install from our apt repository (the [download page](https://codalus.dev/download/#apt) has the commands), so it updates with the system, or install the file: `sudo apt install ./codalus-<version>-linux-x64.deb`. |
 | Linux (Fedora, RHEL) | `.rpm` | Install from our dnf repository ([commands](https://codalus.dev/download/#dnf)), so it updates with the system, or install the file: `sudo dnf install ./codalus-<version>-linux-x64.rpm`. |
 | Linux (openSUSE) | `.rpm` | `zypper` installs from the same rpm repository ([commands](https://codalus.dev/download/#zypper)), so it updates with the system. |
