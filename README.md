@@ -149,7 +149,7 @@ More commands, including publishing the shell and running the benchmarks, are in
 
 ## Translating
 
-Codalus IDE is in English, German, Greek, French and Italian, and its text is ready for more languages: every menu, command, setting and window reads from a JSON catalogue per language, as do the language services' own diagnostics, lightbulb titles and hovers (the compiler's messages come in Roslyn's translations), and a language you choose (Tools → Options → Environment → Display Language, or the first-run setup) shows after a restart. A string that isn't translated yet shows in English, so a partial translation already helps.
+Codalus IDE is in English, German, Greek, Spanish, French, Italian, Japanese, Brazilian Portuguese and Simplified Chinese, and its text is ready for more languages: every menu, command, setting and window reads from a JSON catalogue per language, as do the language services' own diagnostics, lightbulb titles and hovers (the compiler's messages come in Roslyn's translations), and a language you choose (Tools → Options → Environment → Display Language, or the first-run setup) shows after a restart. A string that isn't translated yet shows in English, so a partial translation already helps.
 
 To translate, see [Translating Codalus IDE](docs/translating.md). A translation is a pull request into `develop`:
 
@@ -157,7 +157,7 @@ To translate, see [Translating Codalus IDE](docs/translating.md). A translation 
 2. Translate the values, not the keys. Keep `{0}` placeholders, `$(icon)` names and underscores (`_File`), and write your language's own name in `language.name`.
 3. Try it with `codalus --locale <locale>`; the pull request's checks catch a lost placeholder or access key.
 
-The German, Greek, French and Italian translations are first versions made by machine translation: native speakers reviewing them are as welcome as new translators.
+The translations are first versions made by machine translation: native speakers reviewing them are as welcome as new translators.
 
 ## License
 

@@ -14,7 +14,7 @@
       Roslyn's messages in the languages the IDE is translated into (#688; Roslyn has no Greek, which stays English).
       HostLocalizationTests keeps this list the shell's catalogues.
     -->
-    <SatelliteResourceLanguages>en;de;el;fr;it</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;de;el;es;fr;it;ja;pt-BR;zh-Hans</SatelliteResourceLanguages>
     <DefineConstants>$(DefineConstants);CODALUS_LOCALIZATION_INTERNAL</DefineConstants>
   </PropertyGroup>
 
