@@ -27,6 +27,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Codalus.Rpc\Codalus.Rpc.csproj" />
     <ProjectReference Include="..\Codalus.LanguageServices.Protocol\Codalus.LanguageServices.Protocol.csproj" />
+    <!-- Godot games' scenes and settings, for the GODOT checks of their C# (ADR 0121). -->
+    <ProjectReference Include="..\Codalus.Godot\Codalus.Godot.csproj" />
   </ItemGroup>
 
   <ItemGroup>

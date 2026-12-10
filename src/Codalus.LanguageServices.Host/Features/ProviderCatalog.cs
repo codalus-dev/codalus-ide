@@ -28,17 +28,26 @@ internal static class ProviderCatalog
     private static readonly ConcurrentDictionary<string, ImmutableArray<DiagnosticAnalyzer>> s_ideAnalyzers = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<(AnalyzerReference, string), ImmutableArray<CodeFixProvider>> s_packageFixes = new();
 
-    /// <summary>Roslyn's own analyzers behind the IDE's suggestions and fades (IDE0005 unnecessary usings…), for a language (C# or VB).</summary>
+    /// <summary>
+    /// Roslyn's own analyzers behind the IDE's suggestions and fades (IDE0005 unnecessary usings…), for a language (C# or
+    /// VB), and the host's own: C# checked against a Godot game's scenes (GODOT0001…, ADR 0121).
+    /// </summary>
     public static ImmutableArray<DiagnosticAnalyzer> IdeAnalyzers(string language) =>
-        s_ideAnalyzers.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<DiagnosticAnalyzer>(a, t => IsAnalyzer(t, l)))]);
+        s_ideAnalyzers.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<DiagnosticAnalyzer>(a, t => IsAnalyzer(t, l))), .. HostAnalyzers(l)]);
+
+    private static IEnumerable<DiagnosticAnalyzer> HostAnalyzers(string language) =>
+        language == LanguageNames.CSharp ? [Godot.GodotAnalyzer.Instance] : [];
 
     public static ImmutableArray<CodeRefactoringProvider> Refactorings(string language) =>
         s_refactorings.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeRefactoringProvider>(a, t => IsRefactoring(t, l)))]);
 
     /// <summary>Built-in code fixes plus those of the project's analyzer packages, for the project's language.</summary>
     public static IEnumerable<CodeFixProvider> CodeFixes(Project project) =>
-        s_builtInFixes.GetOrAdd(project.Language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeFixProvider>(a, t => IsCodeFix(t, l)))])
+        s_builtInFixes.GetOrAdd(project.Language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeFixProvider>(a, t => IsCodeFix(t, l))), .. HostFixes(l)])
             .Concat(project.AnalyzerReferences.SelectMany(r => s_packageFixes.GetOrAdd((r, project.Language), key => PackageFixes(key.Item1, key.Item2))));
+
+    private static IEnumerable<CodeFixProvider> HostFixes(string language) =>
+        language == LanguageNames.CSharp ? [Godot.GodotCodeFixes.Instance] : [];
 
     private static ImmutableArray<CodeFixProvider> PackageFixes(AnalyzerReference reference, string language)
     {

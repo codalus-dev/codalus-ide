@@ -113,5 +113,7 @@
          extension turned itself off under dotnet test (the SDK starts the test app with server mode, testfx#6968), so
          a hang printed nothing. It brings Microsoft.Testing.Platform 2.5.2 over xunit's 2.0.2. -->
     <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
+    <!-- Godot's C# API, the reference the Godot checks' tests compile games against (ADR 0121); never loaded, never shipped. -->
+    <PackageVersion Include="GodotSharp" Version="4.7.2" />
   </ItemGroup>
 </Project>
