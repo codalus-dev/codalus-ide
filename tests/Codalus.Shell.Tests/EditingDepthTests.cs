@@ -271,6 +271,32 @@ public class EditingDepthTests
         Assert.DoesNotContain("editor.snippetSuggestions", Settings(), StringComparison.Ordinal);
     }
 
+    [AvaloniaFact]
+    public async Task A_snippet_turned_off_and_on_again_quickly_is_offered_as_its_setting_says()
+    {
+        // The setting's handler read editor.snippets.disabled and then set the registry: two reloads' handlers, on two
+        // threads, could read the off and on values in one order and set them in the other, so the registry kept a
+        // snippet off that the setting had on (macOS smoke, the nightly's run 48291954956).
+        await using var f = ShellFixture.Create();
+        var manager = f.Shell.OpenSnippetsManager();
+        await manager.LoadAsync();
+        var exception = Assert.Single(manager.Snippets, s => s.Name == "exception");
+        for (var i = 0; i < 40; i++)
+        {
+            exception.IsEnabled = false;
+            await Task.Delay(i % 4);
+            exception.IsEnabled = true;
+            await Task.Delay(i % 3);
+        }
+
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting).Count == 0);
+        await Task.Delay(500);
+        ShellFixture.Pump();
+        Assert.Empty(f.Shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting));
+        Assert.Empty(f.Shell.Workbench.Snippets.Disabled);
+        Assert.Contains(f.Shell.Workbench.Snippets.For("csharp"), s => s.Name == "exception");
+    }
+
     [Theory]
     [InlineData(true, "source.js", "comment.line.double-slash.js")]
     [InlineData(true, "source.js", "comment.block.documentation.js", "punctuation.definition.comment.begin.js")]

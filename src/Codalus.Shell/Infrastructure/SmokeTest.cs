@@ -576,7 +576,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 await WaitAsync(() => shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting).Contains("csharp/exception"), "turning a snippet off writes editor.snippets.disabled", 30).ConfigureAwait(true);
                 exception.IsEnabled = true;
                 await WaitAsync(() => shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting).Count == 0, "turning it on again removes it from editor.snippets.disabled", 30).ConfigureAwait(true);
-                Check(shell.Workbench.Snippets.For("csharp").Any(s => s.Name == "exception"), "a snippet turned on again is offered");
+                // The registry follows the setting through Settings.Changed, raised on the reload's thread just after the
+                // setting reads empty; the turning off's own reload can turn the snippet off again until then (macOS, the
+                // nightly's run 48291954956: checked 0.1 s after the setting emptied, and not offered).
+                await WaitAsync(() => shell.Workbench.Snippets.For("csharp").Any(s => s.Name == "exception"),
+                    () => $"a snippet turned on again is offered (turned off: [{string.Join(", ", shell.Workbench.Snippets.Disabled)}]; editor.snippets.disabled: [{string.Join(", ", shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting))}])", 10).ConfigureAwait(true);
                 if (shell.Layout.FindDocument<ViewModels.PageDocument>("snippets") is { } snippets)
                 {
                     shell.Layout.CloseDocument(snippets);
