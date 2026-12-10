@@ -5,30 +5,29 @@
   </picture>
 </h1>
 
-Codalus IDE is an open-source (MIT), cross-platform IDE for .NET that runs natively on Windows, macOS and Linux: a rich semantic editor, a real project system, and integrated build, debugging and Git.
+**The free, open-source .NET IDE for Windows, macOS and Linux.** A Roslyn-powered editor, a real project system, a debugger with Hot Reload, a profiler, designers, Git, databases, containers and remote development: the tools .NET developers usually pay for, in one IDE, under MIT, with no account, no license key and no telemetry.
 
-What sets it apart:
+<p align="center">
+  <a href="https://codalus.dev/">Website</a> •
+  <a href="https://codalus.dev/download/">Download</a> •
+  <a href="https://codalus.dev/features/">Features</a> •
+  <a href="https://codalus.dev/docs/">User guide</a> •
+  <a href="docs/user-guide/whats-new.md">What's new</a> •
+  <a href="docs/roadmap.md#status">Roadmap</a>
+</p>
 
-- **The classic IDE's look and feel, on macOS and Linux too**: its layout, themes and keyboard scheme ([the first-run setup](docs/user-guide/getting-started.md#the-first-run-setup)).
-- **Remote development** over SSH, in WSL and in Dev Containers, with the build, language services and debugger on the far side ([remote](docs/user-guide/remote.md)).
-- **An MCP server for coding agents**: `codalus mcp` gives agents outside the IDE its compiler, tests and debugger ([AI](docs/user-guide/ai.md#codalus-as-an-mcp-server)).
+<img src="website/wwwroot/assets/screenshots/debugging.png" alt="Codalus IDE stopped at a breakpoint in a C# program: the current line highlighted, Hot Reload ready in the status bar, the Solution Explorer on the right and the debugger's toolbar with Continue, Stop and Restart">
 
-**Website: [codalus.dev](https://codalus.dev/)**: [download](https://codalus.dev/download/), [features](https://codalus.dev/features/) and the [user guide](https://codalus.dev/docs/).
+- **Work anywhere: remote development built in.** Open a folder over SSH, in WSL or in a Dev Container, and the build, C# language service, terminals, tests and debugger run on the far side, with ports forwarded and reconnecting after a drop ([remote](docs/user-guide/remote.md)).
+- **Debug and fix without restarting.** Codalus IDE's own debugger: conditional and dependent breakpoints, logpoints, Hot Reload while paused or running, Set Next Statement, Step Into Specific, return values, data tips, visualizers, and every service of a compose file or an Aspire app debugged at once ([debugging](docs/user-guide/debugging.md)).
+- **See where time and memory go.** CPU call trees and flame graphs, allocations, memory snapshots and their growth, async, threads and counters, from your first run ([profiling](docs/user-guide/profiling.md)).
+- **Your coding agent uses the IDE too.** `codalus mcp` gives Claude Code, Codex, Copilot or any MCP agent the compiler, tests, debugger, profiler and Git: it builds, steps through code, reads variables, and clicks through the app it builds ([AI](docs/user-guide/ai.md#codalus-as-an-mcp-server)).
+- **Feels like home.** The classic IDE's layout, themes and keyboard scheme on every system, or VS Code's, ReSharper's and Emacs's keys; your settings imported in the first-run setup ([getting started](docs/user-guide/getting-started.md#the-first-run-setup)).
+- **Fast.** A Native AOT shell with the heavy work in supervised processes, held to start-up, memory and typing-latency budgets in CI ([ADR 0002](docs/adr/0002-performance-budgets.md)).
 
-> **Status: stable (1.x).** 1.0 was the first stable release ([what's new](docs/user-guide/whats-new.md)), and the next milestones are under way ([roadmap](docs/roadmap.md#status)). Installers for Windows, macOS and Linux are on the [download page](https://codalus.dev/download/) and the [releases page](https://github.com/codalus-dev/codalus-ide/releases): stable releases come from `master`, and nightly builds follow `develop` ([installing](docs/user-guide/getting-started.md)). The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
+**Install:** `brew install --cask codalus-dev/tap/codalus` on macOS, `winget install Codalus.Codalus` on Windows, the apt and dnf repositories on Linux, or an installer from the [download page](https://codalus.dev/download/) for Windows (x64, Arm64), macOS (Apple silicon, Intel) and Linux (x64, Arm64) ([installing](docs/user-guide/getting-started.md)). Codalus IDE speaks English, German, Greek, French, Italian, Spanish, Brazilian Portuguese, Simplified Chinese and Japanese.
 
-## How Codalus is built
-
-Codalus is developed with an AI coding assistant (Claude Code), which writes most of the code. The maintainer decides what gets built and how: the [roadmap](docs/roadmap.md), the scope of each milestone, and the design decisions recorded as [ADRs](docs/adr). The assistant works under the project's rules in [CLAUDE.md](CLAUDE.md), and every change reaches `develop` through a pull request.
-
-Every change is checked by:
-
-- unit, integration and headless UI tests, and a smoke test that drives the real, windowed app through each major feature;
-- CI on every pull request, with the full suite on Windows, macOS and Linux for nightly and stable releases;
-- releases that publish nothing unless the tests, the smoke test, the packages and the benchmarks pass on the release's commit;
-- performance budgets ([ADR 0002](docs/adr/0002-performance-budgets.md)) measured in CI.
-
-The other IDEs named in the benchmarks are performance comparisons, measured from the outside; none of their code is in Codalus. Third-party code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+> **Status: stable (1.x).** 1.0 was the first stable release ([what's new](docs/user-guide/whats-new.md)), and the next milestones are under way ([roadmap](docs/roadmap.md#status)). Stable releases come from `master`, and nightly builds follow `develop`. The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
 
 ## Features
 
@@ -75,6 +74,19 @@ The other IDEs named in the benchmarks are performance comparisons, measured fro
 - **Extensible**: a versioned, out-of-process plugin API, 1.0 since 0.2.0 ([docs/plugins.md](docs/plugins.md)), a Plugin Gallery of NuGet packages, and `dotnet new codalus-plugin`.
 - **Yours**: a first-run setup (where you come from, theme and font size, keyboard scheme, your settings from elsewhere, a tools check, and your AI experience, off unless you choose it), Fonts and Colors, profiles, settings sync through a folder or a Git repository, customizable menus and toolbars, a start window, Help → Check Environment, and self-update on the stable or nightly channel.
 - **Private**: no telemetry. Crash reports are local and opt-in.
+
+## How Codalus is built
+
+Codalus is developed with an AI coding assistant (Claude Code), which writes most of the code. The maintainer decides what gets built and how: the [roadmap](docs/roadmap.md), the scope of each milestone, and the design decisions recorded as [ADRs](docs/adr). The assistant works under the project's rules in [CLAUDE.md](CLAUDE.md), and every change reaches `develop` through a pull request.
+
+Every change is checked by:
+
+- unit, integration and headless UI tests, and a smoke test that drives the real, windowed app through each major feature;
+- CI on every pull request, with the full suite on Windows, macOS and Linux for nightly and stable releases;
+- releases that publish nothing unless the tests, the smoke test, the packages and the benchmarks pass on the release's commit;
+- performance budgets ([ADR 0002](docs/adr/0002-performance-budgets.md)) measured in CI.
+
+The other IDEs named in the benchmarks are performance comparisons, measured from the outside; none of their code is in Codalus. Third-party code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Documentation
 
