@@ -25,6 +25,8 @@
     <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" ExcludeAssets="all" PrivateAssets="all" />
     <!-- SqlClient's own (9.0.18) has known vulnerabilities; this pins a fixed one. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- SqlClient's own Microsoft.Bcl.Cryptography (10.0.15) has a known vulnerability; this pins a fixed one. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="MySqlConnector" />
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
