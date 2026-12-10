@@ -8,7 +8,9 @@ Open the game's folder (**File → Open Folder**, or `codalus <folder>`), the on
 
 As for any project, the folder must be trusted to load and build its project and to run the game ([trusting a folder](getting-started.md#opening-a-solution)).
 
-**The `.godot` folder** is Godot's cache: its editor's imports, the C# build's output and its metadata. Find in Files, Code Search and the file watcher leave it out; Solution Explorer shows it dimmed, with Godot's folder icon, and lists what's in it only when you expand it, as it does `node_modules`.
+**The game's files in Solution Explorer.** The game's C# project lists the whole game, as Godot's editor's FileSystem dock does: its scenes, GDScript, shaders, resources, assets and `project.godot`, beside its C#. Godot's SDK turns off the default items that would list them, so Codalus IDE adds the files in the project's folder itself (as `None` items, which aren't written to the project file), without hidden folders, `bin`, `obj` and `node_modules`; a file the game gets later, for example a scene Godot's editor saves, comes in as soon as Codalus IDE sees it. A game with more than 20,000 files lists the first 20,000. The folder view (**Switch Views**) lists the same files.
+
+**The `.godot` folder** is Godot's cache: its editor's imports, the C# build's output and its metadata. Find in Files, Code Search and the file watcher leave it out, and the game's project doesn't list it; with **Show All Files**, and in the folder view, Solution Explorer shows it dimmed, with Godot's folder icon, and lists what's in it only when you expand it, as it does `node_modules`.
 
 **Companion files.** Godot 4.4 and later keep a `.uid` file beside each script and shader (`player.gd.uid`, `Main.cs.uid`), and an `.import` file beside each asset it imports (`icon.svg.import`). In a game, Solution Explorer nests each one under its file, and a file's companions go with it: renaming, moving or deleting the file renames, moves or deletes them in the same operation, as Godot's editor does, so the game's references by UID keep working. Copying a file doesn't copy them: Godot gives a copy a new UID when it sees it.
 

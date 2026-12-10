@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Codalus.Projects.Protocol;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Evaluation.Context;
@@ -186,6 +187,11 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                         collection.UnloadProject(inner);
                     }
                 }
+            }
+
+            if (GodotProjectDirOf(outer) is not null)
+            {
+                items.AddRange(GodotGameFiles(outer.DirectoryPath, items));
             }
 
             var info = new ProjectInfo(
@@ -505,6 +511,68 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
         NullIfEmpty(project.GetPropertyValue("GodotProjectDir").Trim()) is { } dir
             ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(project.DirectoryPath, FixSeparators(dir))))
             : null;
+
+    /// <summary>The most of a Godot game's own files its project lists (<see cref="GodotGameFiles"/>).</summary>
+    internal const int GodotGameFileLimit = 20_000;
+
+    /// <summary>
+    /// A Godot game's files in its project's folder that aren't items, as <c>None</c> items (ADR 0121): Godot's .NET SDK
+    /// turns the SDK's default <c>None</c> items off, so the project listed its C# alone, without its scenes, GDScript,
+    /// resources, assets and <c>project.godot</c>, which Godot's editor shows. They are what the default glob would take,
+    /// without Godot's <c>.godot</c> cache (the SDK doesn't exclude it: its imports are thousands of files) and the other
+    /// hidden folders, <c>bin</c>, <c>obj</c> and <c>node_modules</c>, project and solution files, and C# files, which are
+    /// <c>Compile</c> items unless the project leaves them out (the SDK's own glob doesn't take them either); up to
+    /// <see cref="GodotGameFileLimit"/> files. A file's <c>.uid</c> and <c>.import</c> nest under it as any added
+    /// extension does.
+    /// </summary>
+    internal static IEnumerable<ProjectItemInfo> GodotGameFiles(string projectDirectory, IReadOnlyList<ProjectItemInfo> items)
+    {
+        var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var known = new HashSet<string>(items.Select(i => i.Path), comparer);
+        var found = new List<ProjectItemInfo>();
+        var pending = new Stack<string>();
+        pending.Push(projectDirectory);
+        while (pending.Count > 0 && found.Count < GodotGameFileLimit)
+        {
+            var directory = pending.Pop();
+            IEnumerable<FileSystemInfo> children;
+            try
+            {
+                children = new DirectoryInfo(directory).EnumerateFileSystemInfos().OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                continue;
+            }
+
+            foreach (var child in children)
+            {
+                if (child is DirectoryInfo folder)
+                {
+                    if (!folder.Name.StartsWith('.') && (folder.Attributes & FileAttributes.ReparsePoint) == 0
+                        && !s_godotSkippedFolders.Contains(folder.Name))
+                    {
+                        pending.Push(folder.FullName);
+                    }
+                }
+                else if (!s_godotSkippedExtensions.Contains(Path.GetExtension(child.Name)) && !child.Name.EndsWith("proj", StringComparison.OrdinalIgnoreCase)
+                         && known.Add(child.FullName))
+                {
+                    found.Add(new ProjectItemInfo("None", child.FullName, null, null));
+                    if (found.Count >= GodotGameFileLimit)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private static readonly FrozenSet<string> s_godotSkippedFolders = new[] { "bin", "obj", "node_modules" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly FrozenSet<string> s_godotSkippedExtensions = new[] { ".sln", ".slnx", ".slnf", ".user", ".cs" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Project files use <c>\</c>; on macOS and Linux MSBuild keeps it in items that are not existing files (<c>Folder</c>).</summary>
     private static string FixSeparators(string path) => Path.DirectorySeparatorChar == '\\' ? path : path.Replace('\\', '/');

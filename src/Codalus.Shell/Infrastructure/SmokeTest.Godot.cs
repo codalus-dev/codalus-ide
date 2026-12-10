@@ -4,7 +4,7 @@ namespace Codalus.Shell.Infrastructure;
 
 /// <summary>
 /// A Godot game in C# in the shipped app (ADR 0121): samples/Godot, copied without its <c>.godot</c> cache as a fresh
-/// clone is, opens as a Godot game's project; F5 builds it, has Godot import its assets first, starts Godot's .NET build
+/// clone is, opens as a Godot game's project, which lists the game's files; F5 builds it, has Godot import its assets first, starts Godot's .NET build
 /// under the Codalus debugger, and stops at a breakpoint in the main scene's <c>_Ready</c>, which Godot loaded from bytes;
 /// the Debug Console evaluates a field there, and the game runs on to its end. The game runs headless (a launch profile's
 /// <c>--headless --quit-after</c>), so the step needs no GPU. Godot is <c>CODALUS_GODOT</c> (CI's setup, and
@@ -65,6 +65,12 @@ internal sealed partial class SmokeTest
         await WaitAsync(() => shell.Solutions.Projects.TryGetValue(project, out var info) && info.IsGodot && shell.Solutions.Progress is { Completed: true },
             "GodotSample.csproj opens as a Godot game's project", 300).ConfigureAwait(true);
         Check(shell.Runs.IsExecutable(project), "a Godot game's C# project can be started (it's a library)");
+
+        // The game's files are in its project, though Godot's SDK turns the default None items off: the scene, the
+        // GDScript with its .uid nested under it.
+        var files = Workbench.Projects.SolutionTree.Contents(project, shell.Solutions.Projects[project]);
+        Check(files.Any(n => n.Name == "main.tscn") && files.Any(n => n.Name == "project.godot"), "the game's project lists its scene and project.godot: " + string.Join(", ", files.Select(n => n.Name)));
+        Check(files.FirstOrDefault(n => n.Name == "player.gd") is { } player && player.Children.Any(n => n.Name == "player.gd.uid"), "player.gd.uid is nested under player.gd");
         shell.SetStartupProject(project);
 
         var script = Path.Combine(game, "Main.cs");

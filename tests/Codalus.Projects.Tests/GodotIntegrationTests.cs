@@ -25,17 +25,21 @@ public sealed class GodotIntegrationTests : IAsyncLifetime
     {
         Directory.CreateDirectory(Path.Combine(Game, "scripts"));
         Directory.CreateDirectory(Path.Combine(Game, "art"));
+        Directory.CreateDirectory(Path.Combine(Game, ".godot", "imported"));
+        Directory.CreateDirectory(Path.Combine(Game, ".godot", "mono", "temp", "obj"));
         File.WriteAllText(Path.Combine(_root, "Directory.Build.props"), "<Project />");
         Codalus.Tests.FixtureSdk.Pin(_root);
         File.WriteAllText(Path.Combine(_root, "Directory.Packages.props"), "<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>");
         File.WriteAllText(Path.Combine(Game, "project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Contoso Game\"\n");
 
-        // Godot.NET.Sdk sets GodotProjectDir; a plain SDK project that sets it stands in for it (nothing restored).
+        // Godot.NET.Sdk sets GodotProjectDir and turns the default None items off; a plain SDK project that does both
+        // stands in for it (nothing restored).
         File.WriteAllText(Path.Combine(Game, "Game.csproj"), """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net10.0</TargetFramework>
                 <GodotProjectDir Condition="'$(GodotProjectDir)' == ''">$(MSBuildProjectDirectory)\</GodotProjectDir>
+                <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
               </PropertyGroup>
             </Project>
             """);
@@ -43,7 +47,8 @@ public sealed class GodotIntegrationTests : IAsyncLifetime
         {
             ("scripts/Player.cs", "public partial class Player { }\n"), ("scripts/Player.cs.uid", "uid://b1\n"),
             ("scripts/enemy.gd", "extends Node\n"), ("scripts/enemy.gd.uid", "uid://b2\n"),
-            ("art/icon.svg", "<svg/>\n"), ("art/icon.svg.import", "[remap]\n"),
+            ("art/icon.svg", "<svg/>\n"), ("art/icon.svg.import", "[remap]\n"), ("main.tscn", "[gd_scene format=3]\n"),
+            (".godot/imported/icon.svg-1234.ctex", "cache\n"), (".godot/mono/temp/obj/Game.dll", "build\n"),
         })
         {
             File.WriteAllText(Path.Combine(Game, file), text);
@@ -90,6 +95,47 @@ public sealed class GodotIntegrationTests : IAsyncLifetime
         var info = _service.Projects[project];
         Assert.True(info.IsGodot);
         Assert.Equal(Game, info.GodotProjectDir);
+    }
+
+    /// <summary>
+    /// The game's files are in its project, though Godot's SDK turns the default <c>None</c> items off (Solution Explorer
+    /// listed a game's C# alone): scenes, GDScript, assets and <c>project.godot</c>, each file's companions nested under
+    /// it, and not Godot's <c>.godot</c> cache. A file the game gets later comes in too.
+    /// </summary>
+    [Fact]
+    public async Task A_games_files_are_in_its_project_with_their_companions_under_them()
+    {
+        var project = Path.Combine(Game, "Game.csproj");
+        await _service.OpenAsync(project, trusted: true, restore: false, Timeout());
+        await WaitUntilAsync(() => _service.Projects.TryGetValue(project, out var p) && p.State == ProjectStates.Loaded);
+        string P(string relative) => Path.Combine(Game, relative.Replace('/', Path.DirectorySeparatorChar));
+
+        var info = _service.Projects[project];
+        var files = info.Items.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (var file in new[] { "project.godot", "main.tscn", "scripts/enemy.gd", "scripts/enemy.gd.uid", "scripts/Player.cs.uid", "art/icon.svg", "art/icon.svg.import" })
+        {
+            Assert.Contains(P(file), files);
+        }
+
+        Assert.DoesNotContain(info.Items, i => i.Path.Contains(Path.DirectorySeparatorChar + ".godot" + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        Assert.Equal("Compile", Assert.Single(info.Items, i => i.Path == P("scripts/Player.cs")).Kind);
+        Assert.DoesNotContain(info.Items, i => i.Path == project);
+
+        // In Solution Explorer: the scene at the top, the script's .uid under it, the image's .import under it.
+        var tree = SolutionTree.Contents(project, info);
+        Assert.Contains(tree, n => n.Name == "main.tscn");
+        Assert.Contains(tree, n => n.Name == "project.godot");
+        Assert.DoesNotContain(tree, n => n.Name == ".godot");
+        var scripts = Assert.Single(tree, n => n.Name == "scripts");
+        Assert.Equal(["enemy.gd.uid"], Assert.Single(scripts.Children, n => n.Name == "enemy.gd").Children.Select(n => n.Name));
+        Assert.Equal(["Player.cs.uid"], Assert.Single(scripts.Children, n => n.Name == "Player.cs").Children.Select(n => n.Name));
+        Assert.DoesNotContain(scripts.Children, n => n.Name.EndsWith(".uid", StringComparison.Ordinal));
+        var art = Assert.Single(tree, n => n.Name == "art");
+        Assert.Equal(["icon.svg.import"], Assert.Single(art.Children, n => n.Name == "icon.svg").Children.Select(n => n.Name));
+
+        // A scene Godot's editor saves later is in the project once the folder's change is seen.
+        File.WriteAllText(P("level.tscn"), "[gd_scene format=3]\n");
+        await WaitUntilAsync(() => _service.Projects[project].Items.Any(i => i.Path == P("level.tscn")));
     }
 
     [Fact]
