@@ -1,5 +1,6 @@
 @page "/"
 @inject Releases Releases
+@inject ReleaseNotes Notes
 @inject SiteOptions Site
 
 <PageMeta Exact="true" Software="true" Title="Codalus IDE: the open-source .NET IDE for Windows, macOS and Linux"
@@ -10,7 +11,7 @@
         <div class="hero-main">
             @if (Releases.Stable is { } stable)
             {
-                <a class="pill rise" href="@Releases.ReleaseUrl(stable)"><span class="pill-tag">NEW</span>Version @stable is out: see what's in it <Icon Name="arrow" Size="14" /></a>
+                <a class="pill rise" href="@(Notes.Latest is null ? Releases.ReleaseUrl(stable) : ReleaseNotes.Url)"><span class="pill-tag">NEW</span>Version @stable is out: see what's in it <Icon Name="arrow" Size="14" /></a>
             }
             else if (Releases.OnlyNightly)
             {
@@ -41,6 +42,29 @@
             <figcaption><strong>Editor</strong><span>Roslyn-powered C# with IntelliSense and inlay hints, and the debugger one key away.</span></figcaption>
         </figure>
     </section>
+
+    @if (Notes.Latest is { Highlights.Count: > 0 } note)
+    {
+        <section class="section" aria-labelledby="new">
+            <div class="head-row">
+                <div class="section-head">
+                    <p class="eyebrow">New in @note.Version</p>
+                    <h2 class="heading" id="new">Codalus IDE @note.Version is out.</h2>
+                </div>
+                <a class="link-arrow" href="@ReleaseNotes.Url">Everything in @note.Version <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="grid grid-wide">
+                @foreach (var highlight in note.Highlights)
+                {
+                    <div class="card lift reveal">
+                        <h3>@highlight.Title</h3>
+                        <p>@highlight.Summary</p>
+                        <a class="link-arrow" href="@(highlight.Link ?? ReleaseNotes.Url)">@(highlight.InGuide ? "In the guide" : highlight.Link is null ? "In the release notes" : "In the docs")<span class="visually-hidden">: @highlight.Title</span> <Icon Name="arrow" Size="16" /></a>
+                    </div>
+                }
+            </div>
+        </section>
+    }
 
     <section class="spotlight reveal" aria-labelledby="app-models">
         <div class="section-head">

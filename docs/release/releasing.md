@@ -12,7 +12,10 @@ and it is never force-pushed.
 ## Before
 
 - The milestone's checkpoint is validated (`docs/checkpoints/`), and `CHANGELOG.md` has the release's section,
-  `## X.Y.Z`: the release notes come from it.
+  `## X.Y.Z`: the release notes come from it, and so does the website once the release is out (its What's new page,
+  `whats-new/`, has the whole section; the home page shows the first six entries of its **New since …** list, each
+  entry's bold title, its first sentence without asides, and its first link). Put the headlines first, and give each
+  one a link to its guide page.
 - The user guide agrees with that section: for each of its entries, no page still says the old behavior. Check the
   summaries (`docs/user-guide/whats-new.md`'s Known limits, `docs/user-guide/README.md`, `getting-started.md`, the
   repository's `README.md`, the website's Home, Features and Download pages) and every page's *Limits*, *Known

@@ -9,7 +9,7 @@
         <section class="page-intro">
             <p class="eyebrow">Download@(Releases.Offered is { } offered ? $" · {offered}" : "")</p>
             <h1 class="display display-l">Install Codalus IDE</h1>
-            <p class="lead">Free and open source. The installers update themselves from signed feeds, and the debugger is included. Updates within 1.x keep your settings, the command line and your user data working (<a href="docs/compatibility/">what 1.x keeps stable</a>); <a href="docs/whats-new/">what 1.0 brought</a>.</p>
+            <p class="lead">Free and open source. The installers update themselves from signed feeds, and the debugger is included. Updates within 1.x keep your settings, the command line and your user data working (<a href="docs/compatibility/">what 1.x keeps stable</a>); <a href="docs/whats-new/">what 1.0 brought</a>@if (Releases.Stable is { } stable) {<text>, and <a href="whats-new/">what's new in @stable</a></text>}.</p>
         </section>
         <section class="requirements" aria-labelledby="prereq">
             <p id="prereq">Before you install</p>
