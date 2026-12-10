@@ -68,7 +68,11 @@ public sealed class GDScriptHostTests : IAsyncLifetime
             await Task.Delay(20, ct);
         }
 
-        Assert.Equal("UNREACHABLE_CODE", Assert.Single(_service.Diagnostics.For(path)).Code);
+        // Godot's parser warns about the unreachable line, and its analyzer about the half-typed class name.
+        var diagnostics = _service.Diagnostics.For(path);
+        Assert.Equal(2, diagnostics.Count);
+        Assert.Contains(diagnostics, d => d.Code == "UNREACHABLE_CODE");
+        Assert.Contains(diagnostics, d => d.Message == "Could not find type \"GameSt\" in the current scope.");
         var client = (await _service.ClientAsync(GDScriptHostLaunch.LanguageId))!;
         Assert.True(client.IsRunning);
         var uri = DocumentUris.FromPath(path);
