@@ -650,15 +650,16 @@ public sealed class RunService : IDisposable
     }
 
     /// <summary>
-    /// Before a Godot game's first run: a game that Godot's editor never opened (a fresh clone has no <c>.godot</c>
-    /// folder) has its assets imported, as the editor does when it opens one (<c>godot --headless --import</c>, one process,
-    /// up to 10 minutes): without them its textures don't load. <paramref name="plan"/> with a note that says so, or as it
-    /// was when the game has its cache.
+    /// Before a Godot game's first run: a game that Godot's editor never opened (a fresh clone, whose <c>.godot</c> folder
+    /// has at most the C# build's <c>.godot/mono</c>) has its assets imported, as the editor does when it opens one
+    /// (<c>godot --headless --import</c>, one process, up to 10 minutes): without them its textures don't load.
+    /// <paramref name="plan"/> with a note that says so, or as it was when the editor's own cache
+    /// (<c>.godot/editor</c>) is there.
     /// </summary>
     public async Task<LaunchPlan> ImportGodotGameAsync(LaunchPlan plan, string gameDirectory, CancellationToken cancellationToken)
     {
         var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameDirectory));
-        if (await Task.Run(() => Directory.Exists(Path.Combine(directory, GodotProject.CacheFolder)), cancellationToken).ConfigureAwait(false))
+        if (await Task.Run(() => Directory.Exists(Path.Combine(directory, GodotProject.CacheFolder, "editor")), cancellationToken).ConfigureAwait(false))
         {
             return plan;
         }

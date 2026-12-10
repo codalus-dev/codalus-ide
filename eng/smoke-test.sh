@@ -23,6 +23,13 @@ command -v cygpath > /dev/null && node_cache="$(cygpath -w "$node_cache")" # Git
 export CODALUS_NODE_CACHE="${CODALUS_NODE_CACHE:-$node_cache}"
 # Browser debugging (M16c) runs Chrome or Edge headless, so the test opens no browser window.
 export CODALUS_BROWSER_HEADLESS=1
+# The Godot step (ADR 0121) runs Godot's .NET build: the one eng/get-godot.sh put in .work/godot, unless CODALUS_GODOT
+# names another (CI's setup sets it). Without either the step is skipped locally.
+if [ -z "${CODALUS_GODOT:-}" ] && [ -f "$repo/.work/godot/.executable" ]; then
+  CODALUS_GODOT="$repo/.work/godot/$(cat "$repo/.work/godot/.executable")"
+  command -v cygpath > /dev/null && CODALUS_GODOT="$(cygpath -w "$CODALUS_GODOT")"
+  export CODALUS_GODOT
+fi
 # The hosting step (M13b) signs in to a mock GitHub. On Linux, a desktop's Secret Service may ask for the keyring's
 # password in a window, which an unattended run can't answer: keep the token in memory there (libsecret itself is
 # tested against a private keyring in CredentialStoreTests). Windows and macOS use their stores, under the profile's

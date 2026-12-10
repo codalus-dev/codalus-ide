@@ -34,7 +34,7 @@ public sealed class GodotShellTests
         Codalus.Tests.StandInScript.Write(godot, """
             #!/bin/sh
             if [ "$1" = "--version" ]; then echo 4.7.2.stable.official.test; exit 0; fi
-            if [ "$2" = "--import" ]; then mkdir -p "$4/.godot/imported"; echo "$4" >> "$(dirname "$0")/imports.txt"; exit 0; fi
+            if [ "$2" = "--import" ]; then mkdir -p "$4/.godot/editor"; echo "$4" >> "$(dirname "$0")/imports.txt"; exit 0; fi
             echo "stand-in godot in $(pwd): $*"
             sleep 600 &
             wait

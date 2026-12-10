@@ -339,6 +339,7 @@ public sealed class GodotTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The stand-in Godot is a shell script.");
         Write("game/project.godot");
+        Write("game/.godot/mono/temp/bin/Debug/Game.dll"); // the C# build's output: Godot's editor still never opened it
         Write("broken/project.godot");
         var godot = P("godot/godot");
         Directory.CreateDirectory(Path.GetDirectoryName(godot)!);
@@ -346,7 +347,7 @@ public sealed class GodotTests : IDisposable
             #!/bin/sh
             echo "$*" >> "$(dirname "$0")/calls.txt"
             case "$4" in *broken) echo "ERROR: the import broke"; exit 3;; esac
-            mkdir -p "$4/.godot/imported"
+            mkdir -p "$4/.godot/editor"
 
             """);
         var runs = new RunService(null!, new Output.OutputService(), _ => { });
