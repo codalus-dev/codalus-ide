@@ -12,6 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The engine's API (eng/godot-api.py), compiled from Godot's class reference. -->
-    <EmbeddedResource Include="Api\godot-api.json.gz" Condition="Exists('Api\godot-api.json.gz')" LogicalName="godot-api.json.gz" />
+    <EmbeddedResource Include="Api\godot-api.json.gz" LogicalName="godot-api.json.gz" />
   </ItemGroup>
 </Project>
