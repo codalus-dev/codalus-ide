@@ -118,6 +118,7 @@ For test hosts of .NET Core 2.0 to .NET 7 (M33, ADR 0030), the plugin also ships
 |---|---|---|---|
 | Mono.Debugger.Soft ([mono/debugger-libs](https://github.com/mono/debugger-libs)), in `src/ThirdParty/Mono.Debugger.Soft` | commit e7fbb713 (2026-02-11) | MIT (Novell, Xamarin) | debug companion host (`debughost/`): the Mono debugger adapter (M20b, ADR 0065) |
 | VS Code's language configurations (`language-configuration.json` of its built-in language extensions, [microsoft/vscode](https://github.com/microsoft/vscode), as TextMateSharp.Grammars 2.0.5 shipped them), in `src/Codalus.Shell/Editor/LanguageConfigurations` | TextMateSharp.Grammars 2.0.5's copies | MIT (Microsoft Corporation) | shell: comments, brackets, auto-closing pairs, folding and indentation of the built-in languages (ADR 0016), embedded resources |
+| Godot Engine's class reference (`doc/classes/*.xml`, `modules/*/doc_classes/*.xml` with `@GDScript.xml`, [godotengine/godot](https://github.com/godotengine/godot)), compiled by `eng/godot-api.py` into `src/Codalus.GDScript/Api/godot-api.json.gz`: classes, built-in types, signatures, constants, enums, annotations and the first sentence of each description | `4.7.2-stable` | MIT (Godot Engine contributors; Juan Linietsky, Ariel Manzur) | GDScript language service (ADR 0121): the engine's API for analysis, completion, hover and signature help, an embedded resource |
 
 ## Debugger (downloaded by `eng/get-netcoredbg.sh`; not committed; bundled by installers from M7)
 
