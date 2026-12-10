@@ -81,10 +81,14 @@ test_app() {
   local userdata="$results/user-data"
   rm -rf "$userdata"
   # Every debug session's traffic under the Codalus debugger, in the results: the session logs in user-data keep only the
-  # last few, so a failed step's was gone (netfx.projects on Windows on Arm, run 48642115133).
-  export CODALUS_CLR_DEBUGGER_LOG="${CODALUS_CLR_DEBUGGER_LOG:-$results/clr-dap}"
+  # last few, so a failed step's was gone (netfx.projects on Windows on Arm, run 48642115133). An absolute path, and a
+  # Windows one under Git Bash: the debugger runs in another folder, and a relative one wrote nothing (run 48652882923).
   rm -rf "$results/clr-dap"
-  mkdir -p "$CODALUS_CLR_DEBUGGER_LOG"
+  mkdir -p "$results/clr-dap"
+  local trace
+  trace="$(cd "$results/clr-dap" && pwd)"
+  command -v cygpath > /dev/null && trace="$(cygpath -w "$trace")"
+  export CODALUS_CLR_DEBUGGER_LOG="${CODALUS_CLR_DEBUGGER_LOG:-$trace}"
   local cmd=("$exe" --user-data-dir "$userdata" --smoke-test "$repo/samples")
   local status=0
   # A DISPLAY without an X server behind it (WSLg not running) aborts the app: use xvfb-run then, as without one.
