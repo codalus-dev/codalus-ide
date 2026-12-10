@@ -32,7 +32,9 @@ for value in node_version node_sha jsdebug_version jsdebug_sha; do
   [ -n "${!value}" ] || { echo "::error::$value wasn't found in the sources (eng/get-downloads.sh reads them)."; exit 1; }
 done
 
-sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-64; }
+# Read through stdin: given a path with a backslash (Windows' D:\a\_temp/…), GNU sha256sum starts its line with a
+# backslash, so the first 64 characters weren't the hash (Windows on Arm CI, run 48642115133).
+sha256() { if command -v sha256sum > /dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -c1-64; }
 
 # A file already there with its checksum stays; otherwise it's fetched, resumed when it stalls (no 10 KB/s for a
 # minute), drops or takes over 10 minutes, and checked.

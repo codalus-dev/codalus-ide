@@ -46,7 +46,7 @@ unpack_zip() {
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 curl -sSfL --retry 3 --retry-all-errors -o "$work/$asset" "https://github.com/godotengine/godot-builds/releases/download/$version/$asset"
-actual="$( (sha256sum "$work/$asset" 2>/dev/null || shasum -a 256 "$work/$asset") | cut -d' ' -f1)"
+actual="$( (sha256sum < "$work/$asset" 2>/dev/null || shasum -a 256 < "$work/$asset") | cut -d' ' -f1)" # stdin: a path with a backslash starts sha256sum's line with one
 if [ "$actual" != "$sha" ]; then
   echo "SHA-256 mismatch for $asset: expected $sha, got $actual" >&2
   exit 1

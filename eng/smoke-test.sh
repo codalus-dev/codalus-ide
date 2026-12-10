@@ -80,6 +80,11 @@ test_app() {
   echo "== $exe --smoke-test"
   local userdata="$results/user-data"
   rm -rf "$userdata"
+  # Every debug session's traffic under the Codalus debugger, in the results: the session logs in user-data keep only the
+  # last few, so a failed step's was gone (netfx.projects on Windows on Arm, run 48642115133).
+  export CODALUS_CLR_DEBUGGER_LOG="${CODALUS_CLR_DEBUGGER_LOG:-$results/clr-dap}"
+  rm -rf "$results/clr-dap"
+  mkdir -p "$CODALUS_CLR_DEBUGGER_LOG"
   local cmd=("$exe" --user-data-dir "$userdata" --smoke-test "$repo/samples")
   local status=0
   # A DISPLAY without an X server behind it (WSLg not running) aborts the app: use xvfb-run then, as without one.
