@@ -159,6 +159,15 @@ Servers that implement `documentSymbol`, the hierarchies, `inlayHint` and `codeL
 |---|---|---|---|
 | `codalus/msbuild/property` | server → client request | `{project, name}` → `{value, origin}` or null | MSBuild hover's evaluated value. The shell answers from the build host's `projectProperties/get` (with the active configuration); null when the project isn't loaded. |
 
+
+## GDScript host
+
+`codalus-gdscripthost` (`src/Codalus.GDScript.Host`, `CODALUS_GDSCRIPTHOST` overrides) serves `gdscript` (`.gd`), Godot's scripting language (ADR 0121). The shell starts it for the first `.gd` file opened, or for a workspace with a `project.godot` up to two folders below it; it runs locally only.
+- It serves `textDocument/completion` (and `completionItem/resolve`), `hover`, `signatureHelp`, `definition`, `references`, `prepareRename` and `rename`, `documentSymbol`, `workspace/symbol`, `foldingRange` and `formatting`, and publishes Godot's parser diagnostics 250 ms after edits. It has no `codalus/` extensions.
+- Each file belongs to the project of the nearest `project.godot` above it (the `rootUri`'s projects are read at `initialize`). The host reads the projects' scripts, `project.godot` (autoloads, input actions) and scenes (`.tscn`) itself; `workspace/didChangeWatchedFiles` (or any notification of a saved file) makes a project read its files again at its next request.
+- Initialization options (and `workspace/didChangeConfiguration` settings): `{messagesLanguage}`, the language of the host's own words (completion's descriptions, hovers' headings, rename's errors); Godot's messages and its class reference stay English.
+- Rename answers `prepareRename` with null, and `rename` with an `InvalidParams` error whose message says why, for an engine symbol (an engine class, or a method a script overrides from the engine) and for a name that isn't a GDScript identifier.
+
 ## Debug companion host
 
 `codalus-debughost` (`src/Codalus.Debugging.Host`, ADR 0032; `CODALUS_DEBUGHOST` overrides) answers what DAP can't: debugger attributes from the debuggee's metadata, and dumps through ClrMD. The shell starts it on first use. It speaks JSON-RPC over stdio with the shell's framing; it never attaches to the debuggee. Records are in `src/Codalus.Debugging/Companion/CompanionProtocol.cs`.
