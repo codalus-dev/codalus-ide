@@ -31,6 +31,7 @@ Each host variable takes the path of the host's apphost or its `.dll` (run with 
 | `CODALUS_LSHOST` | `codalus-lshost`, the C# language service host, instead of `lshost/`. `src/Codalus.LanguageServices.Client/LanguageHostClient.cs` |
 | `CODALUS_REPLHOST` | `codalus-replhost`, the C# Interactive host, instead of `replhost/`. `src/Codalus.Workbench/Interactive/InteractiveService.cs` |
 | `CODALUS_MARKUPHOST` | `codalus-markuphost` (JSON, XML and MSBuild, YAML, `.editorconfig`) instead of `markuphost/`. `src/Codalus.Workbench/Languages/MarkupHostLaunch.cs` |
+| `CODALUS_GDSCRIPTHOST` | `codalus-gdscripthost`, the GDScript language service host, instead of `gdscripthost/`. `src/Codalus.Workbench/Languages/GDScriptHostLaunch.cs` |
 | `CODALUS_DEBUGHOST` | `codalus-debughost`, the debug companion host, instead of `debughost/`. `src/Codalus.Workbench/Debugging/DebugCompanion.cs` |
 | `CODALUS_T4HOST` | `codalus-t4host`, which runs T4 templates, instead of `t4host/`. `src/Codalus.Workbench/CustomTools/CustomTools.cs` |
 | `CODALUS_DATAHOST` | `codalus-datahost`, the database explorer's host and (with `--lsp`) the SQL language server, instead of `datahost/`. `src/Codalus.Workbench/Data/DataService.cs` |
