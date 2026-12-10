@@ -6,12 +6,13 @@
 # at it (eng/validate.sh does; the tests also look there in a source checkout). The SHA-256 values are of the release's
 # own assets, checked against its SHA512-SUMS.txt when they were pinned.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/machine.sh" # machine_arch: the real processor, under Windows on Arm's x64 emulation too
 
 version="4.7.2-stable"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 destination="${1:-$repo/.work/godot}"
 
-case "$(uname -s)-$(uname -m)" in
+case "$(uname -s)-$(machine_arch)" in
   MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64)
     asset="Godot_v${version}_mono_win64.zip"; sha="a2a48473a7414c5f19fab690518caebb738c09ef9601f6bd2388676a7f53b3c0" ;;
   MINGW*-aarch64 | MSYS*-aarch64 | MINGW*-arm64 | MSYS*-arm64)
@@ -23,7 +24,7 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-*)
     asset="Godot_v${version}_mono_macos.universal.zip"; sha="8af3977b60d2c59802f7c8ff1914b3ca02a5e294f7381fc1104ee777e33cbbd8" ;;
   *)
-    echo "Godot $version has no .NET build for $(uname -s) $(uname -m)." >&2
+    echo "Godot $version has no .NET build for $(uname -s) $(machine_arch)." >&2
     exit 2 ;;
 esac
 

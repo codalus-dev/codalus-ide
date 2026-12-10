@@ -5,6 +5,7 @@
 # nodejs.org doesn't fail them (the macOS smoke test, run 40632085595, and the npm tests, run 40637907916).
 # Usage: eng/get-downloads.sh [folder]   (default: $CODALUS_DOWNLOAD_CACHE)
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/machine.sh" # machine_arch: the real processor, under Windows on Arm's x64 emulation too
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 folder="${1:-${CODALUS_DOWNLOAD_CACHE:?a folder, or CODALUS_DOWNLOAD_CACHE}}"
 mkdir -p "$folder"
@@ -12,14 +13,14 @@ node_source="$repo/src/Codalus.Workbench/Node/NodeRuntime.cs"
 jsdebug_source="$repo/src/Codalus.Workbench/Node/JsDebug.cs"
 
 # NodeRuntime.Platform's names.
-case "$(uname -s)-$(uname -m)" in
+case "$(uname -s)-$(machine_arch)" in
   MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64) platform="win-x64.zip" ;;
   MINGW*-aarch64 | MSYS*-aarch64 | MINGW*-arm64 | MSYS*-arm64) platform="win-arm64.zip" ;;
   Linux-x86_64) platform="linux-x64.tar.gz" ;;
   Linux-aarch64) platform="linux-arm64.tar.gz" ;;
   Darwin-x86_64) platform="darwin-x64.tar.gz" ;;
   Darwin-arm64) platform="darwin-arm64.tar.gz" ;;
-  *) echo "No Node.js build for $(uname -s) $(uname -m)."; exit 0 ;;
+  *) echo "No Node.js build for $(uname -s) $(machine_arch)."; exit 0 ;;
 esac
 
 const() { sed -n "s/.*const string $2 = \"\([^\"]*\)\";.*/\1/p" "$1" | head -n 1; }
@@ -49,9 +50,13 @@ fetch() {
     fi
     echo "$url: attempt $attempt stopped at $(wc -c < "$file.partial" 2> /dev/null || echo 0) bytes."
   done
-  if [ "$(sha256 "$file.partial")" != "$sha" ]; then
+  local actual
+  actual="$(sha256 "$file.partial" 2> /dev/null || true)"
+  if [ "$actual" != "$sha" ]; then
+    # What came: its size and checksum, against the pinned one (the Windows on Arm runner's Node.js had neither said,
+    # PR #717's run 48624992218).
+    echo "::error::$url doesn't match its pinned checksum, or didn't finish: $(wc -c < "$file.partial" 2> /dev/null || echo 0) bytes, SHA-256 ${actual:-not computed}, pinned $sha."
     rm -f "$file.partial"
-    echo "::error::$url doesn't match its pinned checksum, or didn't finish."
     exit 1
   fi
   mv "$file.partial" "$file"

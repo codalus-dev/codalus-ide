@@ -15,6 +15,7 @@
 # --platform (M14c, ADR 0039): another platform's build, into .work/netcoredbg-<platform>, which remote debugging
 # copies to a container, a WSL distribution or an SSH host in a source checkout.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/machine.sh" # machine_arch: the real processor, under Windows on Arm's x64 emulation too
 
 x64=no
 platform=""
@@ -38,13 +39,9 @@ if [ "$x64" = yes ]; then
   asset="$x64_asset"; sha="$x64_sha"
 else
   if [ -z "$platform" ]; then
-    case "$(uname -s)-$(uname -m)" in
-      # Git Bash may itself run as x64 under Windows on Arm's emulation, and say x86_64: Windows says what the machine is.
-      MINGW*-* | MSYS*-* | CYGWIN*-*)
-        case "${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-}} ${PROCESSOR_IDENTIFIER:-}" in
-          ARM64* | *ARMv8* | *ARM64*) platform="win-arm64" ;;
-          *) platform="win-x64" ;;
-        esac ;;
+    case "$(uname -s)-$(machine_arch)" in
+      MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64) platform="win-x64" ;;
+      MINGW*-* | MSYS*-* | CYGWIN*-*) platform="win-arm64" ;;
       Linux-x86_64) platform="linux-x64" ;;
       Linux-aarch64) platform="linux-arm64" ;;
       Darwin-arm64) platform="osx-arm64" ;;

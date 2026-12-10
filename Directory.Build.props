@@ -27,4 +27,12 @@
     <!-- The version of the next release (M31, D21). Release builds stamp it with -p:Version; local builds add -dev. -->
     <CodalusVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</CodalusVersion>
   </PropertyGroup>
+
+  <!-- Native AOT for Intel Macs: .NET's own libSystem.Net.Security.Native.a has an unaligned pointer, which Apple's linker
+       refuses to write as a chained fixup ("ld: unaligned pointer(s) for architecture x86_64", the osx-x64 smoke on
+       macos-15-intel, PR #717's run 48624992218). Without chained fixups (the older rebase opcodes) it links. An item's
+       condition sees the project's final RuntimeIdentifier, so this holds for a project that sets its own. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64'">
+    <LinkerArg Include="-Wl,-no_fixup_chains" />
+  </ItemGroup>
 </Project>
