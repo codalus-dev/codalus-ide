@@ -255,7 +255,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         foreach (var segment in path.Split(Path.DirectorySeparatorChar))
         {
             if (segment.Equals("bin", StringComparison.OrdinalIgnoreCase) || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)
-                || segment is ".git" or ".vs" or ".idea" or ".codalus")
+                || segment is ".git" or ".vs" or ".idea" or ".codalus" or ".godot")
             {
                 return true;
             }

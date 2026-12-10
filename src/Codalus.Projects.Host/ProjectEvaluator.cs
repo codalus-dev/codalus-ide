@@ -208,6 +208,8 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 UsesWindowsForms = string.Equals(outer.GetPropertyValue("UseWindowsForms").Trim(), "true", StringComparison.OrdinalIgnoreCase),
                 UsesWinUI = string.Equals(outer.GetPropertyValue("UseWinUI").Trim(), "true", StringComparison.OrdinalIgnoreCase),
                 WindowsPackageType = windowsPackageType,
+                GodotProjectDir = GodotProjectDirOf(outer),
+                IsGodot = GodotProjectDirOf(outer) is not null,
                 MissingWorkloadPacks = [.. missingPacks],
                 CoreClrFrameworks = [.. coreClr],
                 Packages = assets is null ? [] : [.. frameworks.SelectMany(assets.Graph)],
@@ -494,6 +496,15 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
             || id.Equals(NetFramework.ReferenceAssembliesPackage, StringComparison.OrdinalIgnoreCase)); // net4x (M43a)
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+    /// <summary>
+    /// A Godot game's folder (ADR 0121): the Godot .NET SDK's <c>GodotProjectDir</c> (the project's own folder unless the
+    /// project sets it), full and without a trailing separator; null for other projects.
+    /// </summary>
+    private static string? GodotProjectDirOf(Project project) =>
+        NullIfEmpty(project.GetPropertyValue("GodotProjectDir").Trim()) is { } dir
+            ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(project.DirectoryPath, FixSeparators(dir))))
+            : null;
 
     /// <summary>Project files use <c>\</c>; on macOS and Linux MSBuild keeps it in items that are not existing files (<c>Folder</c>).</summary>
     private static string FixSeparators(string path) => Path.DirectorySeparatorChar == '\\' ? path : path.Replace('\\', '/');
