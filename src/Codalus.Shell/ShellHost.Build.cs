@@ -263,6 +263,11 @@ public sealed partial class ShellHost
         }
 
         var project = argument is not null ? Path.GetFullPath(argument) : Runs.StartupProject;
+        if (project is null && await StartGodotGameAsync(launch).ConfigureAwait(true))
+        {
+            return; // a Godot game without a C# project (ADR 0121)
+        }
+
         if (project is null)
         {
             Workbench.Notifications.Warning(Solutions.IsOpen
