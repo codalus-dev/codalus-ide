@@ -34,6 +34,7 @@
     <Project Path="src/Codalus.Interactive.Protocol/Codalus.Interactive.Protocol.csproj" />
     <Project Path="src/Codalus.TextTemplating.Host/Codalus.TextTemplating.Host.csproj" />
     <Project Path="src/Codalus.TextTemplating.Protocol/Codalus.TextTemplating.Protocol.csproj" />
+    <Project Path="src/Codalus.GDScript/Codalus.GDScript.csproj" />
     <Project Path="src/Codalus.LanguageServices.Client/Codalus.LanguageServices.Client.csproj" />
     <Project Path="src/Codalus.LanguageServices.Host/Codalus.LanguageServices.Host.csproj" />
     <Project Path="src/Codalus.LanguageServices.Protocol/Codalus.LanguageServices.Protocol.csproj" />
