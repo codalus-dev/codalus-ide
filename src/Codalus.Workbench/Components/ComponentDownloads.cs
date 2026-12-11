@@ -31,7 +31,7 @@ public static class ComponentIds
 
     /// <summary>
     /// The Codalus debugger's bundle for a platform: a remote Linux one, Android's, the in-app debugger for iOS, and the
-    /// builds this machine's own debugger can't stand in for (<c>osx-x64</c> on Apple silicon, <c>win-x86</c>).
+    /// builds this machine's own debugger can't stand in for (<c>osx-x64</c> on Apple silicon, <c>win-x86</c>, <c>win-x64</c> on Windows on Arm).
     /// </summary>
     public static string Debugger(string platform) => "debugger-" + platform;
 }

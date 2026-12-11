@@ -49,7 +49,7 @@ Validated on an Apple M4 (macOS 27.0.1), under netcoredbg, before the Codalus de
 ### Windows on Arm and Intel Macs
 
 These have packages of their own from 1.4, and the test suite doesn't run there: CI starts their packages and runs the smoke test on them, and the tables above are for the other machines.
-- **Windows on Arm**: .NET 5 and later have an Arm64 runtime and run natively, debugged by the Codalus debugger. .NET Core 3.1 and earlier have none: they run as x64 programs under Windows' emulation, on the x64 runtime, and aren't debugged, nor is any program built for `x64`. netcoredbg has no build for Windows on Arm, so `debug.adapter` set to `netcoredbg` has no debugger there.
+- **Windows on Arm**: .NET 5 and later have an Arm64 runtime and run natively, debugged by the Codalus debugger. .NET Core 3.1 and earlier have none: they run as x64 programs under Windows' emulation, on the x64 runtime, and aren't debugged, nor is any .NET program built for `x64`. .NET Framework programs that run as x64 there (built for `x64`, or AnyCPU without `PreferNativeArm64`) are debugged by the Codalus debugger's x64 build, a download. netcoredbg has no build for Windows on Arm, so `debug.adapter` set to `netcoredbg` has no debugger there.
 - **Intel Macs**: every version runs natively as x64, and the Codalus debugger debugs it as on Linux x64; Rosetta 2 and the x64 build don't come into it. With `debug.adapter` set to `netcoredbg`, the package's netcoredbg is 3.1.3, its last release with a build for Intel Macs (3.2.0 elsewhere).
 
 ### .NET Framework

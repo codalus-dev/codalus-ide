@@ -274,7 +274,8 @@ Where netcoredbg still debugs, and the Debug Console says why:
 
 **The debugger's other builds** are downloaded when they are first needed, after you agree, from the release of your version (about 15 MB each), as are the builds for remote Linux machines, Android and iOS; the [Components page](settings.md#components) lists them, and can install, import or remove them:
 - on Apple silicon, the **x64 build**, for programs that run as x64 under Rosetta 2 (.NET 5 and earlier);
-- on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows)).
+- on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows));
+- on Windows on Arm, the **x64 build**, for .NET Framework programs that run as x64 under emulation: those built for `x64`, and AnyCPU ones unless they set `PreferNativeArm64`.
 
 **A slow start starts again.** The Codalus debugger gives a program 30 seconds to start and its .NET runtime 30 seconds to report. The first start of a program you've just built can be slower than that, mostly on macOS, which checks a new executable the first time it runs, and in a virtual machine. When it is, the debugger ends the program, and the Debug Console says which limit it ran past and that the session is starting again (up to 3 tries). The next start is usually quick.
 
@@ -384,7 +385,7 @@ The Codalus debugger's own limits:
 - Edit and Continue doesn't cover modules built with Windows PDBs
 - a web app that joins a running session ([Starting another project while you debug](#starting-another-project-while-you-debug)) has no Hot Reload while debugging, and a session whose web app runs under `dotnet watch` takes no other programs
 - the async call stack is for state machines only, and ends at `Task.WhenAll`, `Task.WhenAny` and `ContinueWith`; runtime async has none, and its limits for Step Out of a resumed method ([Async code](#async-code-and-runtime-async-net-11))
-- on **Windows on Arm**, it is the only debugger (netcoredbg has no build for it), and it debugs Arm64 programs: those that run as x64 under emulation (built for `x64`, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) aren't debugged yet
+- on **Windows on Arm**, it is the only debugger (netcoredbg has no build for it), and it debugs Arm64 programs: those that run as x64 under emulation (built for `x64`, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) aren't debugged yet (.NET Framework programs that run as x64 are, by the debugger's x64 build)
 - a Godot game's C# is debugged, its GDScript isn't yet, and a game has no Hot Reload ([Godot games](godot.md#not-available-yet))
 
 These are netcoredbg's, when you choose it as the fallback; [the Codalus debugger](#the-codalus-debugger) does the first eight:
@@ -410,4 +411,4 @@ These are netcoredbg's, when you choose it as the fallback; [the Codalus debugge
 
 Under netcoredbg, hit counts, logpoints, filters and dependent breakpoints are implemented by the IDE, so each hit pauses the program briefly; temporary breakpoints, exception module conditions and Run to Cursor are the IDE's under both debuggers.
 
-The .NET Framework debugger (Windows) has these limits of its own: 32-bit apps (x86 or `Prefer32Bit`) need the debugger's 32-bit build, a download; no integrated terminal (the Debug Console or a console window), and Edit and Continue, data breakpoints and mixed-mode debugging aren't available. It shares the Codalus debugger's code, so it offers the same breakpoints, stepping, expressions and windows; of those, Codalus's CI tests on .NET Framework what the [.NET Framework](net-framework.md#debugging-on-windows) page lists.
+The .NET Framework debugger (Windows) has these limits of its own: 32-bit apps (x86 or `Prefer32Bit`) need the debugger's 32-bit build, a download, and on Windows on Arm, apps that run as x64 (`x64`, or AnyCPU without `PreferNativeArm64`) its x64 build; no integrated terminal (the Debug Console or a console window), and Edit and Continue, data breakpoints and mixed-mode debugging aren't available. It shares the Codalus debugger's code, so it offers the same breakpoints, stepping, expressions and windows; of those, Codalus's CI tests on .NET Framework what the [.NET Framework](net-framework.md#debugging-on-windows) page lists.

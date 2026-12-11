@@ -142,6 +142,32 @@ public sealed class DebugServiceStartTests
         Assert.Equal(runs32Bit, asked >= 1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_x64_dotnet_framework_program_on_windows_on_arm_goes_to_the_debuggers_x64_bundle(bool runsAsX64)
+    {
+        // The win-x64 bundle, a component of the Windows on Arm package: an AnyCPU program runs as x64 there, which the
+        // Arm64 debugger can't debug (run 48689327718); an Arm64 program never asks for it.
+        var asked = 0;
+        var debug = new DebugService(() => null)
+        {
+            IsDesktopClrProgram = _ => true,
+            Is32BitDesktopClrProgram = _ => false,
+            IsX64DesktopClrProgramOnArm64 = _ => runsAsX64,
+            DesktopClrAdapter = () => null,
+            X64DesktopClrAdapter = _ =>
+            {
+                asked++;
+                return Task.FromResult<DebugAdapterStartInfo?>(null);
+            },
+        };
+        var plan = new Workbench.Build.LaunchPlan(Path.Combine(Path.GetTempPath(), "app.exe"), string.Empty, Path.GetTempPath(), new Dictionary<string, string>(), null);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => debug.LaunchAsync(plan, TestContext.Current.CancellationToken));
+        Assert.Contains("The .NET Framework debugger (codalus-debughost) wasn't found", error.Message, StringComparison.Ordinal);
+        Assert.Equal(runsAsX64, asked >= 1);
+    }
+
     [Fact]
     public void Mach_o_headers_tell_an_x64_program_from_an_arm64_one()
     {

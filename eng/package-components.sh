@@ -12,7 +12,7 @@
 #   debugger-<rid>         the Codalus debugger's bundle: codalus-debughost with its own runtime, for a remote Linux
 #                          target (linux-x64, linux-arm64), Android (android-x64, android-arm64: linux-bionic on
 #                          Android's runtime), x64 programs on Apple silicon (osx-x64) or 32-bit .NET Framework
-#                          programs (win-x86); for ios-arm64, the in-app debugger (CodalusDebugger.framework, macOS
+#                          programs (win-x86), x64 .NET Framework programs on Windows on Arm (win-x64); for ios-arm64, the in-app debugger (CodalusDebugger.framework, macOS
 #                          only)                                                         codalus-debugger-<v>-<rid>.tar.gz
 # Writes the assets into <output folder>, and one line per asset to <output folder>/components.jsonl: its id, asset,
 # SHA-256, size and download URL (the release v<version> of GITHUB_REPOSITORY), which eng/package.sh puts into the

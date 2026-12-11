@@ -494,6 +494,11 @@ jobs:
           extra=()
           [[ "$SCOPE" == linux ]] && extra=(-p:CodalusServerRids="$rid" -p:CodalusAndroidDebuggerRids=)
           dotnet publish src/Codalus.Shell -c Release -r "$rid" -o artifacts/shell -p:CodalusRemoteParts=true ${extra[@]+"${extra[@]}"}
+          # Windows on Arm runs the .NET Framework fixture (AnyCPU) as x64 under emulation, which the x64 debugger
+          # debugs (netfx.projects): its bundle, which the app finds in the checkout's .work (DebuggerComponents).
+          if [[ "$rid" == win-arm64 ]]; then
+            bash eng/get-codalus-debugger.sh win-x64
+          fi
       - name: Stack traces for a smoke test failure (dotnet-stack)
         # The smoke test prints the C# host's stacks when a step fails: a host that stopped answering says where it is;
         # and its own when its UI thread stops answering (SmokeTest.Hangs.cs). Windows' too: its runner went silent in
@@ -640,7 +645,8 @@ jobs:
 
   # The parts both packages of one OS name (ADR 0119), built once for the two on a runner of that OS, where each was
   # always built: the in-app debugger for iOS (CodalusDebugger.framework, which needs Xcode) and the osx-x64 bundle
-  # (x64 programs on Apple silicon) on a Mac, the win-x86 bundle (32-bit .NET Framework programs) on Windows. Built in
+  # (x64 programs on Apple silicon) on a Mac, the win-x86 bundle (32-bit .NET Framework programs) and the win-x64 one (x64
+  # .NET Framework programs on Windows on Arm, named by the win-arm64 package only) on Windows. Built in
   # each package instead, the osx-arm64 and osx-x64 (or win-x64 and win-arm64) packages would publish two different
   # assets under one name. Their indexes, components-<os>.jsonl, join the components job's in the packages' download.
   components-native:
@@ -658,7 +664,7 @@ jobs:
             components: debugger-osx-x64 debugger-ios-arm64
           - os: windows-latest
             name: windows
-            components: debugger-win-x86
+            components: debugger-win-x86 debugger-win-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

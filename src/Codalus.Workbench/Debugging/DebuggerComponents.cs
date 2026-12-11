@@ -8,20 +8,24 @@ namespace Codalus.Workbench.Debugging;
 /// package names as parts to download (ADR 0119) instead of carrying them:
 /// <list type="bullet">
 /// <item><c>osx-x64</c>: x64 programs on Apple silicon (.NET 5 and earlier under Rosetta 2), which an x64 debugger debugs;</item>
-/// <item><c>win-x86</c>: 32-bit .NET Framework programs, which a 32-bit debugger debugs.</item>
+/// <item><c>win-x86</c>: 32-bit .NET Framework programs, which a 32-bit debugger debugs;</item>
+/// <item><c>win-x64</c>: on Windows on Arm, .NET Framework programs that run as x64 under emulation (AnyCPU ones, unless
+/// they prefer Arm64), which an x64 debugger debugs.</item>
 /// </list>
 /// A bundle is <c>codalus-debughost</c> with its own .NET runtime (<see cref="ComponentIds.Debugger"/>). A bundle in
-/// <c>CODALUS_DEBUGGER_OSX_X64</c> (or <c>_WIN_X86</c>; a folder) or a source checkout's
+/// <c>CODALUS_DEBUGGER_OSX_X64</c> (or <c>_WIN_X86</c>, <c>_WIN_X64</c>; a folder) or a source checkout's
 /// <c>.work/codalus-debugger-&lt;platform&gt;</c> (<c>eng/get-codalus-debugger.sh</c>) is used as it is.
-/// TODO(issue): Windows on Arm has no bundle for the programs that run there as x64 under emulation (built for x64, or
-/// .NET Core 3.1 and earlier, which have no Windows Arm64 runtime); a <c>win-x64</c> bundle would debug them, as
-/// <c>osx-x64</c> does on Apple silicon.
+/// TODO(issue): on Windows on Arm, the <c>win-x64</c> bundle debugs .NET Framework programs only: .NET programs that run
+/// there as x64 under emulation (built for x64, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) could
+/// use its <c>--clr-dap</c> too, as <c>osx-x64</c> does on Apple silicon.
 /// </summary>
 public sealed class DebuggerComponents(ComponentDownloads downloads)
 {
     public const string X64OnAppleSilicon = "osx-x64";
 
     public const string X86OnWindows = "win-x86";
+
+    public const string X64OnWindowsArm = "win-x64";
 
     /// <summary>Only the bundles that are here already (a variable's, a checkout's, or one in <paramref name="cacheFolder"/>): tests and tools.</summary>
     public DebuggerComponents(string cacheFolder)

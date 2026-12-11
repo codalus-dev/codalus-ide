@@ -205,7 +205,7 @@ Some tools are downloaded the first time a feature needs them: Node.js, the web 
 The parts of Codalus IDE that only some features use aren't in the package either. They come from the release of your version, checked against the checksum your package lists:
 - the **remote server** for Linux x64 and Arm64, and the build, C#, markup and plugin **hosts for other platforms**, for a [remote window](remote.md#the-server);
 - the **Codalus debugger** for remote Linux machines, Android devices and emulators, and iPhones and iPads;
-- the Codalus debugger's other builds for this machine: for x64 programs on Apple silicon, and for 32-bit .NET Framework programs on Windows.
+- the Codalus debugger's other builds for this machine: for x64 programs on Apple silicon, for 32-bit .NET Framework programs on Windows, and for x64 .NET Framework programs on Windows on Arm.
 
 The first feature that needs some of them asks once for all of them, with their size: **Download**, **Always Download** (sets `components.download` to `always`) or **Cancel**. The setting **Download Components** (`components.download`, Environment → Components) is `ask`, `always` or `never`. An update downloads the new version's builds of the ones you have before it offers to restart, so the updated IDE has them too.
 
