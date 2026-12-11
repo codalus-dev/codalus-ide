@@ -246,7 +246,7 @@ Hover over a variable or a member access (`app`, `app.Properties`) while the pro
   - **Threads**: each managed thread with its exception, if it had one, and its call stack. Frames map to source lines when the program's PDBs are next to its assemblies; double-click a frame to open the line.
   - **Heap**: the objects by type, with their count and size. Pick a type to list its instances, and an instance to see its fields; follow references to other objects, and go back.
 - Dumps open on the operating system that wrote them, because the runtime's debugging library has to load on the machine reading them. It comes from a .NET installation with the dump's runtime version (`dotnet --list-runtimes`): on Linux and macOS, a dump of a runtime that isn't installed (a self-contained app's) doesn't open.
-- On macOS, the first dump may make the system ask for your password (access to developer tools). The dump waits until you approve it, and is abandoned with a message after 3 minutes.
+- On macOS, the first dump may make the system ask for your password (access to developer tools). The dump waits until you approve it, and is abandoned with a message after 3 minutes. A dump that is still being written goes on as long as it grows (a full dump on macOS is several GB, even of a small program); one that stops growing for 3 minutes is abandoned the same way.
 
 ## The Codalus debugger
 
@@ -268,13 +268,14 @@ What the Codalus debugger does that netcoredbg doesn't:
 - exception module conditions on .NET 11 programs
 
 Where netcoredbg still debugs, and the Debug Console says why:
-- remote machines running macOS (the Codalus debugger's bundle is built for Linux x64 and Arm64)
+- remote Macs with Apple silicon (the Codalus debugger's remote bundles are for Linux x64 and Arm64, and Intel Macs, which netcoredbg has no current build for: those get the debugger's x64 build, a download)
 - remote Linux machines, when you decline the download of the Codalus debugger's bundle for them
 - x64 programs on Apple silicon, when you decline the download of the debugger's x64 build
 
 **The debugger's other builds** are downloaded when they are first needed, after you agree, from the release of your version (about 15 MB each), as are the builds for remote Linux machines, Android and iOS; the [Components page](settings.md#components) lists them, and can install, import or remove them:
 - on Apple silicon, the **x64 build**, for programs that run as x64 under Rosetta 2 (.NET 5 and earlier);
-- on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows)).
+- on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows));
+- on Windows on Arm, the **x64 build**, for .NET Framework programs that run as x64 under emulation: those built for `x64`, and AnyCPU ones unless they set `PreferNativeArm64`.
 
 **A slow start starts again.** The Codalus debugger gives a program 30 seconds to start and its .NET runtime 30 seconds to report. The first start of a program you've just built can be slower than that, mostly on macOS, which checks a new executable the first time it runs, and in a virtual machine. When it is, the debugger ends the program, and the Debug Console says which limit it ran past and that the session is starting again (up to 3 tries). The next start is usually quick.
 
@@ -378,12 +379,14 @@ Blazor WebAssembly apps, and the pages of ASP.NET Core apps, are debugged in the
 
 The Codalus debugger's own limits:
 - no data breakpoints and no mixed-mode (native) debugging; the Disassembly, Registers and Memory windows show managed code
-- remote machines running macOS are debugged by netcoredbg; Hot Reload and the symbol settings are for local programs
+- remote Macs with Apple silicon are debugged by netcoredbg (remote Intel Macs by the Codalus debugger's x64 build); Hot Reload and the symbol settings are for local programs
 - symbols found on a server give a module its lines and names; its source files still come from your disk (embedded sources and Source Link aren't read by the debugger yet)
 - F# expressions are read as C#'s subset
 - Edit and Continue doesn't cover modules built with Windows PDBs
 - a web app that joins a running session ([Starting another project while you debug](#starting-another-project-while-you-debug)) has no Hot Reload while debugging, and a session whose web app runs under `dotnet watch` takes no other programs
 - the async call stack is for state machines only, and ends at `Task.WhenAll`, `Task.WhenAny` and `ContinueWith`; runtime async has none, and its limits for Step Out of a resumed method ([Async code](#async-code-and-runtime-async-net-11))
+- on **Windows on Arm**, it is the only debugger (netcoredbg has no build for it), and it debugs Arm64 programs: those that run as x64 under emulation (built for `x64`, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) aren't debugged yet (.NET Framework programs that run as x64 are, by the debugger's x64 build)
+- a Godot game's C# is debugged, its GDScript isn't yet, and a game has no Hot Reload ([Godot games](godot.md#not-available-yet))
 
 These are netcoredbg's, when you choose it as the fallback; [the Codalus debugger](#the-codalus-debugger) does the first eight:
 - no Edit and Continue, and no hot reload while debugging a program netcoredbg runs: the .NET runtime refuses Hot Reload's updates while a debugger is attached, so Start with Hot Reload and Start Debugging are separate runs (see [ADR 0040](../adr/0040-hot-reload-while-debugging.md)). Blazor WebAssembly components are the exception, standalone or in a Blazor Web App: they run in the browser, and Hot Reload applies edits to them while you debug ([Web development](web.md#hot-reload)). A Blazor Web App's server still follows the runtime's rule: edits to it take effect after Restart.
@@ -400,7 +403,7 @@ These are netcoredbg's, when you choose it as the fallback; [the Codalus debugge
 - no console input for a program debugged with the Debug Console (set `debug.console` to `integratedTerminal`)
 - remote debugging covers Linux and macOS targets with `sh`, `tar` and `gzip`; not Windows machines over SSH, nor Windows containers
 - on macOS, the program's exit code is reported as 0
-- no debugger for macOS on Intel
+- not on Windows on Arm, which netcoredbg has no build for; on an Intel Mac, the package's netcoredbg is 3.1.3, its last release with a build for Intel Macs, and remote Intel Macs have no debugger. That build can be slow to answer each line a program writes through `Debugger.Log`, which ASP.NET Core's Debug logger does for every log message while a debugger is attached: a web app that logs a lot can stall under it. Its Debug Console shows the console logger's lines anyway, so turning the Debug logger off in the app's development settings (`"Logging": { "Debug": { "LogLevel": { "Default": "None" } } }`) loses nothing there; the Codalus debugger, the default, isn't affected
 - on Apple silicon, .NET Core 2.0 and 2.1 programs run as x64 under Rosetta 2 and are left to netcoredbg's x64 build, which can end as it starts them on some macOS versions; later versions are debugged by the Codalus debugger
 - an evaluation that runs past netcoredbg's limit (a property getter blocked in native code) can leave a collection's elements, and an exception's inner exceptions, unshown; the Codalus debugger shows both
 - the last lines a program writes just before it exits are now and then missing from the Debug Console: netcoredbg drops output it already read when both of the program's streams end at once (a fix is proposed upstream)
@@ -408,4 +411,4 @@ These are netcoredbg's, when you choose it as the fallback; [the Codalus debugge
 
 Under netcoredbg, hit counts, logpoints, filters and dependent breakpoints are implemented by the IDE, so each hit pauses the program briefly; temporary breakpoints, exception module conditions and Run to Cursor are the IDE's under both debuggers.
 
-The .NET Framework debugger (Windows) has these limits of its own: 32-bit apps (x86 or `Prefer32Bit`) need the debugger's 32-bit build, a download; no integrated terminal (the Debug Console or a console window), and Edit and Continue, data breakpoints and mixed-mode debugging aren't available. It shares the Codalus debugger's code, so it offers the same breakpoints, stepping, expressions and windows; of those, Codalus's CI tests on .NET Framework what the [.NET Framework](net-framework.md#debugging-on-windows) page lists.
+The .NET Framework debugger (Windows) has these limits of its own: 32-bit apps (x86 or `Prefer32Bit`) need the debugger's 32-bit build, a download, and on Windows on Arm, apps that run as x64 (`x64`, or AnyCPU without `PreferNativeArm64`) its x64 build; no integrated terminal (the Debug Console or a console window), and Edit and Continue, data breakpoints and mixed-mode debugging aren't available. It shares the Codalus debugger's code, so it offers the same breakpoints, stepping, expressions and windows; of those, Codalus's CI tests on .NET Framework what the [.NET Framework](net-framework.md#debugging-on-windows) page lists.

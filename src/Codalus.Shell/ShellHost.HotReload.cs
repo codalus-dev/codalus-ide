@@ -50,6 +50,13 @@ public sealed partial class ShellHost
             return Localizer.Format("msg.windowsApps.noHotReload", "Hot Reload isn't available for {0}: it's a packaged (MSIX) app, which dotnet watch can't start. Set WindowsPackageType to None to use it.", info.Name);
         }
 
+        if (info.IsGodot)
+        {
+            // dotnet watch runs the project's own program, and a Godot game is run by Godot (ADR 0121).
+            // TODO(issue): Hot Reload into a running Godot game.
+            return Localizer.Format("msg.godot.noHotReload", "Hot Reload isn't available for {0}: it's a Godot game, which Godot runs, not dotnet watch.", info.Name);
+        }
+
         var framework = Solutions.ActiveFramework(project) ?? info.TargetFrameworks.FirstOrDefault();
         return DotnetFrameworks.HotReloadUnsupportedReason(framework, info.Name);
     }

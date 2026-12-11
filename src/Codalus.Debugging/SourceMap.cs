@@ -204,6 +204,8 @@ public sealed class PathMappingDebugAdapter : IDebugAdapter
 
     public Task SettleAsync(TimeSpan wait) => Inner.SettleAsync(wait);
 
+    public string? ExitSummary() => Inner.ExitSummary();
+
     private static DapJsonContext Json => DapJsonContext.Default;
 
     private Task OnEventAsync(DapEvent e)

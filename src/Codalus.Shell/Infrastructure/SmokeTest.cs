@@ -713,10 +713,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M58 (ADR 0094): the steps above ran under the Codalus debugger, the default; the same steps under netcoredbg, the
         // fallback (debug.adapter), whose screenshots end in -netcoredbg.
-        await StepAsync("debug.session.netcoredbg", "M58", "Under netcoredbg, the fallback: F5 stops at a breakpoint; locals, evaluation and continue to exit", () => UnderNetcoredbgAsync(DebugSessionStepAsync), "debug.session").ConfigureAwait(true);
-        await StepAsync("debug.depth.netcoredbg", "M58", "Under netcoredbg, the fallback: Run to Cursor, PerfTips, QuickWatch, the Threads, Modules and Exception Settings windows", () => UnderNetcoredbgAsync(DebugDepthStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
-        await StepAsync("debug.companion.netcoredbg", "M58", "Under netcoredbg, the fallback: Parallel Stacks, the grid visualizer, a pinned data tip, and a dump", () => UnderNetcoredbgAsync(DebugCompanionStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
-        await StepAsync("debug.dataTip.netcoredbg", "M58", "Under netcoredbg, the fallback: the data tip, its elements in a child tip, and the same rows in Locals", () => UnderNetcoredbgAsync(DebugDataTipStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.session.netcoredbg", "M58", "Under netcoredbg, the fallback: F5 stops at a breakpoint; locals, evaluation and continue to exit", DebugSessionStepAsync, "debug.session").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.depth.netcoredbg", "M58", "Under netcoredbg, the fallback: Run to Cursor, PerfTips, QuickWatch, the Threads, Modules and Exception Settings windows", DebugDepthStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.companion.netcoredbg", "M58", "Under netcoredbg, the fallback: Parallel Stacks, the grid visualizer, a pinned data tip, and a dump", DebugCompanionStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.dataTip.netcoredbg", "M58", "Under netcoredbg, the fallback: the data tip, its elements in a child tip, and the same rows in Locals", DebugDataTipStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
 
         // M6: Git.
         await StepAsync("git.changes", "M6", "Git status, diff, the change peek, stage, commit, blame and branches", async () =>
@@ -1216,15 +1216,17 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M58b (ADR 0094): again under netcoredbg, the fallback, for as long as it ships. Not the terminal on macOS:
         // netcoredbg can't attach to a program held at its start there.
-        await StepAsync("debug.compound.netcoredbg", "M58", "Under netcoredbg, the fallback: two startup projects in one session, each stopping at its breakpoint", () => UnderNetcoredbgAsync(DebugCompoundStepAsync), "debug.compound").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.compound.netcoredbg", "M58", "Under netcoredbg, the fallback: two startup projects in one session, each stopping at its breakpoint", DebugCompoundStepAsync, "debug.compound").ConfigureAwait(true);
         if (!OperatingSystem.IsMacOS())
         {
-            await StepAsync("debug.terminal.netcoredbg", "M58", "Under netcoredbg, the fallback: a console app in the integrated terminal reads input, stops at a breakpoint, and runs on after Detach All", () => UnderNetcoredbgAsync(DebugTerminalStepAsync), "debug.compound.netcoredbg").ConfigureAwait(true);
+            await NetcoredbgStepAsync("debug.terminal.netcoredbg", "M58", "Under netcoredbg, the fallback: a console app in the integrated terminal reads input, stops at a breakpoint, and runs on after Detach All", DebugTerminalStepAsync, "debug.compound.netcoredbg").ConfigureAwait(true);
         }
-        await StepAsync("debug.roslyn.netcoredbg", "M58", "Under netcoredbg, the fallback: a source generator's DebugRoslynComponent profile stops in the generator", () => UnderNetcoredbgAsync(DebugRoslynStepAsync), "debug.compound.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.roslyn.netcoredbg", "M58", "Under netcoredbg, the fallback: a source generator's DebugRoslynComponent profile stops in the generator", DebugRoslynStepAsync, "debug.compound.netcoredbg").ConfigureAwait(true);
         await StepAsync("debug.applyChanges", "M55", "An edit made while stopped applies on Continue, and one made while running with Apply Code Changes", DebugApplyChangesStepAsync, "debug.compound").ConfigureAwait(true);
         // M58 (ADR 0094): the Codalus debugger's own features, in the shipped app.
         await StepAsync("debug.codalus", "M58", "The Codalus debugger's own: a hit count, Set Next Statement, a lambda in an expression, the Disassembly, Registers and Memory windows, and an edit that moves the stopped frame into its new code", DebugCodalusStepAsync, "debug.session").ConfigureAwait(true);
+        // ADR 0121: a Godot game in C#, imported, run by Godot and debugged.
+        await GodotStepsAsync().ConfigureAwait(true);
         // M26a: folder mode (ADR 0033), on a copy of samples/ProjectSystem/FolderOnly.
         await StepAsync("projects.folder", "M26", "Open Folder: the folder view, Load All Projects, a task and a launch configuration", async () =>
         {
@@ -1472,8 +1474,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             // Under netcoredbg, the fallback: the same session, and Hot Reload through dotnet watch with the debugger attached
             // to the server it runs (0.6).
-            await StepAsync("blazor.compoundDebug.netcoredbg", "M58", "Under netcoredbg, the fallback: " + compoundTitle, () => UnderNetcoredbgAsync(CompoundDebugStepAsync), "blazor.compoundDebug").ConfigureAwait(true);
-            await StepAsync("blazor.compoundHotReload.netcoredbg", "0.6", "Under netcoredbg, the fallback: " + compoundHotReloadTitle, () => UnderNetcoredbgAsync(CompoundHotReloadStepAsync), "blazor.compoundDebug.netcoredbg").ConfigureAwait(true);
+            await NetcoredbgStepAsync("blazor.compoundDebug.netcoredbg", "M58", "Under netcoredbg, the fallback: " + compoundTitle, CompoundDebugStepAsync, "blazor.compoundDebug").ConfigureAwait(true);
+            await NetcoredbgStepAsync("blazor.compoundHotReload.netcoredbg", "0.6", "Under netcoredbg, the fallback: " + compoundHotReloadTitle, CompoundHotReloadStepAsync, "blazor.compoundDebug.netcoredbg").ConfigureAwait(true);
         }
 
         // M21: a remote window on the local stand-in server (the shipped remote/server); it disconnects at its end.
@@ -1791,6 +1793,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         {
             created = await shell.Companion.CreateDumpAsync(pid, dump, "full", CancellationToken.None).ConfigureAwait(true);
             Console.Out.WriteLine($"  dump: {created.Size / (1024 * 1024)} MB in {Stopwatch.GetElapsedTime(writing).TotalSeconds:0.0} s ({FreeSpace(dump)} free)");
+        }
+        catch (Exception) when (KeepCreatedumpSamples(dump))
+        {
+            throw; // not reached: the filter keeps the samples and lets the failure through
         }
         finally
         {
@@ -2744,7 +2750,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.ShowAndroidDeviceManager();
         await WaitAsync(() => shell.AndroidDeviceManager.Emulators.Count > 0 || shell.AndroidDeviceManager.Status.Length > 0, "the Android Device Manager lists the emulators, or says why there are none").ConfigureAwait(true);
         shell.ShowDeviceLog();
-        await WaitAsync(() => shell.DeviceLogWindow.Sources.Count > 0 || shell.DeviceLogWindow.Status.Length > 0, "the Device Log lists the running devices, or says there are none").ConfigureAwait(true);
+        // The Device Log follows simulators too, so it waits for Apple's list, which took 40.6 s on the Intel Mac runner
+        // (its log's "[mobile] Listing the devices took …", run 48721707383): 120 s here.
+        await WaitAsync(() => shell.DeviceLogWindow.Sources.Count > 0 || shell.DeviceLogWindow.Status.Length > 0, () => "the Device Log lists the running devices, or says there are none (" + (shell.Mobile.LastListingTimes ?? "no list yet") + ")", 120).ConfigureAwait(true);
         await Task.Delay(500).ConfigureAwait(true);
         Screenshot("maui-android-tools.png");
         shell.DeviceLogWindow.StopFollowing();
@@ -4224,9 +4232,34 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Run("debug.start");
         try
         {
-            await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0, () => "the server stops at the breakpoint (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")", 600).ConfigureAwait(true);
+            // A session that ends first fails the step then: the page's session failing ends the server's, and the wait
+            // ran out its 600 s after that, most of the smoke test's time left (Intel Mac, run 48707428435).
+            var began = false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // The server and its debugger's native stacks while the server hasn't stopped 40 s in: under netcoredbg on the
+            // Intel Mac its first request stalled for a minute right after Microsoft.Extensions.Validation loaded, so
+            // js-debug couldn't open the WebAssembly debugging proxy (run 48733025241), and Linux didn't (0.4 s).
+            string? sampled = null;
+            await WaitAsync(
+                () =>
+                {
+                    began |= shell.Debugger.State != DebugState.Idle;
+                    if (sampled is null && clock.Elapsed > TimeSpan.FromSeconds(40) && shell.Debugger.State == DebugState.Running)
+                    {
+                        sampled = SampleNative("blazor-compound-stall", shell.Debugger.Processes.Select(p => p.Id).OfType<int>()
+                            .Concat(System.Diagnostics.Process.GetProcessesByName("netcoredbg").Select(p => { using (p) { return p.Id; } }))) ?? string.Empty;
+                    }
+
+                    return (shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0) || (began && shell.Debugger.State == DebugState.Idle);
+                },
+                () => $"the server stops at the breakpoint ({sampled}; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 2000) + ")",
+                600).ConfigureAwait(true);
+            Check(shell.Debugger.State == DebugState.Stopped, $"the server stops at the breakpoint, but the session ended first after {clock.Elapsed.TotalSeconds:F1} s ({sampled}; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")");
             Check(shell.Debugger.IsCompound && !Thread().StartsWith("Browser:", StringComparison.Ordinal), "the first stop is the server's: " + Thread());
             var first = shell.Debugger.CurrentStop;
+            // When the server stopped, against js-debug's 60 s to open the WebAssembly debugging proxy: the page's stop never
+            // came after js-debug couldn't open it, and the order of the two wasn't known (Intel Mac, run 48721707383).
+            var serverStopped = clock.Elapsed.TotalSeconds;
             // Continue applies the edits first, and a rude edit asks before it goes on. Nothing is edited here, yet once
             // it asked, and the step waited on the question until its 12 minutes ran out (macOS CI, the packaged app's
             // smoke test, develop's dry run 44955780797): a question now fails the step at once, with what it said.
@@ -4241,7 +4274,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             await resumed.ConfigureAwait(true);
             await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.CurrentStop != first && shell.Debugger.Frames.Count > 0,
-                () => "the page stops at the breakpoint in WebAssembly (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")", 300).ConfigureAwait(true);
+                () => $"the page stops at the breakpoint in WebAssembly (the server stopped {serverStopped:F1} s after F5; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")", 300).ConfigureAwait(true);
             Check(Thread().StartsWith("Browser:", StringComparison.Ordinal), "the second stop is the browser's: " + Thread());
             Screenshot("smoke-test-blazor-compound-debug.png");
         }
@@ -4972,6 +5005,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 error += BuildWaitDiagnostics();
             }
 
+            error += $"\n(The machine: {MachineState()}.)";
             Report(id, milestone, title, "failed", Stopwatch.GetElapsedTime(start).TotalSeconds, error);
             Screenshot($"smoke-test-{id}.png", keepToasts: true); // the toasts may say why
             if (!_logsShown)
@@ -5341,6 +5375,21 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// 0094: the first pass runs under the default, the Codalus debugger, and its screenshots are the website's). The
     /// second pass's screenshots are named <c>-netcoredbg</c>.
     /// </summary>
+    /// <summary>
+    /// A step under netcoredbg, the fallback (<see cref="UnderNetcoredbgAsync"/>), or its skip on a machine netcoredbg has
+    /// no build for (Windows on Arm), whose package carries none: the Codalus debugger's steps debug there.
+    /// </summary>
+    private async Task NetcoredbgStepAsync(string id, string milestone, string title, Func<Task> body, string requires)
+    {
+        if (!DebugAdapterLocator.HasBuildForThisMachine)
+        {
+            Report(id, milestone, title, "skipped", 0, "netcoredbg has no build for Windows on Arm; the Codalus debugger, the default, debugs there.");
+            return;
+        }
+
+        await StepAsync(id, milestone, title, () => UnderNetcoredbgAsync(body), requires).ConfigureAwait(true);
+    }
+
     private async Task UnderNetcoredbgAsync(Func<Task> step)
     {
         await shell.Workbench.Settings.SetAsync(ShellHost.DebugAdapterSetting, Workbench.Debugging.DebugService.NetcoredbgAdapter, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
@@ -5498,6 +5547,61 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     }
 
     private static string Tail(string text, int length) => text.Length > length ? "…" + text[^length..] : text;
+
+    /// <summary>
+    /// The samples of a createdump that timed out (<c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, macOS), moved into the logs,
+    /// which the smoke artifact keeps. False, so the failure goes on.
+    /// </summary>
+    private bool KeepCreatedumpSamples(string dump)
+    {
+        try
+        {
+            foreach (var sample in Directory.EnumerateFiles(Path.GetDirectoryName(dump)!, Path.GetFileName(dump) + ".createdump-*.txt"))
+            {
+                Directory.CreateDirectory(shell.Paths.Logs);
+                File.Move(sample, Path.Combine(shell.Paths.Logs, Path.GetFileName(sample)), overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Out.WriteLine($"  dump: createdump's samples weren't kept ({ex.Message})");
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The Debug Console's end without the app's own ASP.NET Core logging at Information and below, which filled all of
+    /// the 2000 characters a failure showed and hid what js-debug and the proxy probe said (Intel Mac, run 48721707383).
+    /// </summary>
+    private static string DebugConsoleTail(string text, int length)
+    {
+        var kept = new System.Text.StringBuilder();
+        var inAppLog = false;
+        foreach (var line in text.Split('\n'))
+        {
+            if (line.StartsWith("info: ", StringComparison.Ordinal) || line.StartsWith("dbug: ", StringComparison.Ordinal) || line.StartsWith("trce: ", StringComparison.Ordinal))
+            {
+                inAppLog = true;
+                continue;
+            }
+
+            if (inAppLog && line.StartsWith("      ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            inAppLog = false;
+            if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^Microsoft\.[\w.]+: (Information|Debug|Trace): "))
+            {
+                continue;
+            }
+
+            kept.Append(line).Append('\n');
+        }
+
+        return Tail(kept.ToString().TrimEnd('\n'), length);
+    }
 
     /// <summary>The update step's backend: one offer, a download that is done at once, nothing applied.</summary>
     private sealed class StandInUpdates(Workbench.Updates.UpdateOffer offer) : Workbench.Updates.IUpdateBackend

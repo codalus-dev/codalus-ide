@@ -284,6 +284,11 @@ public sealed partial class ShellHost
             return;
         }
 
+        if (project is null && await StartGodotGameAsync(launch).ConfigureAwait(true))
+        {
+            return; // a Godot game without a C# project (ADR 0121): it runs, without the debugger
+        }
+
         if (project is null)
         {
             Workbench.Notifications.Warning(Solutions.IsOpen

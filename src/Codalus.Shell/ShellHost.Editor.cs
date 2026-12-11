@@ -128,6 +128,10 @@ public sealed partial class ShellHost : IEditorServices
             InitializationOptions = MarkupOptions(),
             Settings = MarkupOptions,
         });
+
+        // GDScript (ADR 0121): .gd files, and a Godot project's workspace (below). TODO(issue): in remote windows too
+        // (RemoteSession.RemoteHosts, the remote server's host parts); it runs only locally for now.
+        registry.Register(GDScriptHostLaunch.Descriptor(GDScriptOptions));
         BuiltInLanguages.Register(Workbench.LanguageDefinitions);
         TextMate = new TextMateSupport(Workbench.LanguageDefinitions) { Log = line => LanguageLog.AppendLine(line) };
         Languages = new LanguageService(registry, Solutions, languages: Workbench.LanguageDefinitions)
@@ -176,6 +180,32 @@ public sealed partial class ShellHost : IEditorServices
         using var document = System.Text.Json.JsonDocument.Parse(options.ToJsonString());
         return document.RootElement.Clone();
     }
+
+    /// <summary>The GDScript host's options: the language of its own words (Godot's messages stay English).</summary>
+    private System.Text.Json.JsonElement GDScriptOptions()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject { [MessagesLanguageKey] = MessagesLocale }.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
+    /// <summary>
+    /// A workspace that is a Godot project (a <c>project.godot</c> in its folder or up to two below) starts the GDScript
+    /// host before any script is opened, so workspace symbols search its scripts; started again for another such workspace.
+    /// </summary>
+    private void StartGDScriptForGodotWorkspace(string? folder) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            if (GDScriptHostLaunch.IsGodotWorkspace(folder))
+            {
+                await Languages.RestartAsync(GDScriptHostLaunch.LanguageId).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            LanguageLog.AppendLine($"GDScript: {e.Message}");
+        }
+    });
 
     public const string SchemaDownloadSetting = "json.schemaDownload";
 
@@ -260,6 +290,7 @@ public sealed partial class ShellHost : IEditorServices
         Solutions.ProjectChanged += (_, _) => projectContexts.Request();
         Solutions.CompilerInputsChanged += (_, _) => projectContexts.Request();
         Solutions.SolutionChanged += (_, _) => projectContexts.Request();
+        Solutions.SolutionChanged += (_, _) => StartGDScriptForGodotWorkspace(Solutions.Solution?.Directory);
         InitializeProfiles();
         InitializeSync();
         InitializeColors(); // before ThemeChanged's subscribers: they read the customized theme
@@ -1448,6 +1479,7 @@ public sealed partial class ShellHost : IEditorServices
         TrackCopies(ActiveEditor?.Controller);
         Workbench.Context.Set("editorLanguageId", ActiveEditor?.Model.LanguageId);
         Workbench.Context.Set("editorExtension", ActiveEditor?.Model.Path is { } activePath ? Path.GetExtension(activePath).ToLowerInvariant() : null);
+        UpdateGodotFileKeys(ActiveEditor?.Model.Path);
         FollowXamlEditor();
         OnHistoryDocumentChanged();
         UpdateActiveFileGitKeys();

@@ -118,6 +118,82 @@ internal sealed partial class SmokeTest
     }
 
     /// <summary>
+    /// macOS: the system's <c>sample</c> records each process's native stacks for 2 seconds into
+    /// <c>&lt;name&gt;-&lt;process id&gt;.txt</c> in the logs folder, without waiting; says which, or null elsewhere.
+    /// </summary>
+    private string? SampleNative(string name, IEnumerable<int> processIds)
+    {
+        if (!OperatingSystem.IsMacOS() || !File.Exists("/usr/bin/sample"))
+        {
+            return null;
+        }
+
+        var files = new List<string>();
+        foreach (var id in processIds.Distinct())
+        {
+            var file = $"{name}-{id.ToString(CultureInfo.InvariantCulture)}.txt";
+            try
+            {
+                Directory.CreateDirectory(shell.Paths.Logs);
+                var start = new ProcessStartInfo("/usr/bin/sample") { UseShellExecute = false };
+                foreach (var argument in new[] { id.ToString(CultureInfo.InvariantCulture), "2", "10", "-mayDie", "-file", Path.Combine(shell.Paths.Logs, file) })
+                {
+                    start.ArgumentList.Add(argument);
+                }
+
+                if (Process.Start(start) is { } sampler)
+                {
+                    sampler.EnableRaisingEvents = true;
+                    sampler.Exited += (_, _) => sampler.Dispose();
+                    files.Add(file);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                files.Add($"{file} not taken ({ex.Message})");
+            }
+        }
+
+        return files.Count == 0 ? null : "sampled into " + string.Join(", ", files) + " in the logs";
+    }
+
+    /// <summary>
+    /// The machine when a step failed: free memory, swap, load, the room in the temporary folder (where the debugger steps
+    /// write full dumps) and the largest processes. The Intel Mac's smoke test failed three steps of one run on time (a dump
+    /// that didn't start writing in 180 s, a server under netcoredbg that didn't answer, the sweep's UI thread "swapped"),
+    /// and the job's samples of the memory every 30 s aren't kept once it ends (run 48733025241).
+    /// </summary>
+    private static string MachineState()
+    {
+        var limit = TimeSpan.FromSeconds(10);
+        var parts = new List<string>();
+        if (OperatingSystem.IsMacOS())
+        {
+            parts.Add($"memory {RunTool("sysctl", limit, "-n", "kern.memorystatus_level").Trim()}% free");
+            parts.Add($"swap {RunTool("sysctl", limit, "-n", "vm.swapusage").Trim()}");
+            parts.Add($"load {RunTool("sysctl", limit, "-n", "vm.loadavg").Trim().Trim('{', '}').Trim()}");
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            parts.Add(string.Join(", ", File.ReadLines("/proc/meminfo").Where(l => l.StartsWith("MemAvailable:", StringComparison.Ordinal) || l.StartsWith("SwapFree:", StringComparison.Ordinal))
+                .Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"\s+", " "))));
+            parts.Add("load " + File.ReadAllText("/proc/loadavg").Trim());
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            var df = RunTool("df", limit, "-Pk", Path.GetTempPath()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            if (df.Length > 1 && df[1].Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 3 } columns && long.TryParse(columns[3], out var kilobytes))
+            {
+                parts.Add($"{kilobytes / (1024.0 * 1024):F1} GB left in the temporary folder");
+            }
+        }
+
+        parts.Add(Memory());
+        return string.Join("; ", parts);
+    }
+
+    /// <summary>
     /// Runs a tool that starts nothing (ps, dotnet-stack) and returns what it printed, or why it couldn't run. It's ended
     /// alone after <paramref name="limit"/>: ending a process tree lists the system's processes, which is what blocks when
     /// ps does (the macOS runner, blazor.wasmDebug).

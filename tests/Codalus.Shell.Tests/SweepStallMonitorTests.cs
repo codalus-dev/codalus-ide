@@ -20,6 +20,13 @@ public sealed class SweepStallMonitorTests
         var stall = new SmokeTest.SweepStallMonitor();
         try
         {
+            // A blocking GC stops every thread, the UI thread too, and the monitor counts it, as the command sweep
+            // should: in a full shell-1 run on Windows (4 cores) a 663 ms and a 752 ms collection were all but the
+            // whole "stall" (runs 48698321572, 48140368111). The heap the earlier tests left is collected first, and
+            // the pool's part is the stall without the GC's pause.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
             await PumpForAsync(TimeSpan.FromMilliseconds(200));
             stall.Reset();
 
@@ -44,7 +51,7 @@ public sealed class SweepStallMonitorTests
             // A 5.1 s stall here in a full local run (4 cores, every shell test before it) that passes alone: the
             // releaser's wake-up and the phase's length say whether the whole process was starved or the UI thread ran
             // something, and the job and GC pause what (docs/ci-flakes.md).
-            Assert.True(stall.MaxMilliseconds < 500,
+            Assert.True(stall.MaxMilliseconds - stall.GcPauseOfMaxMilliseconds < 500,
                 $"A busy thread pool read as a UI stall of {stall.MaxMilliseconds:0} ms ({stall.GcPauseOfMaxMilliseconds:0} ms of it GC; the UI thread ran {stall.JobOfMax ?? "nothing sampled"}; "
                 + $"{stall.Probes} probe(s)). The releaser woke after {Interlocked.Read(ref released)} ms of its 1500, the blockers ended after {unblocked} ms and the phase took {phase.ElapsedMilliseconds} ms; "
                 + $"the pool has {ThreadPool.ThreadCount} thread(s) and {ThreadPool.PendingWorkItemCount} queued item(s) on {Environment.ProcessorCount} core(s).");

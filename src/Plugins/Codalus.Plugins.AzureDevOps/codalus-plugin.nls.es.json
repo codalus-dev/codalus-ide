@@ -1,0 +1,11 @@
+{
+  "description": "Solicitudes de incorporación de cambios, comentarios de revisión, canalizaciones, elementos de trabajo y publicación para Azure DevOps. Inactivo hasta que inicie sesión.",
+  "setting.azureDevOps.serverUrl.title": "Servidor",
+  "setting.azureDevOps.serverUrl.description": "El servidor de Azure DevOps: https://dev.azure.com o la dirección de un Azure DevOps Server sin la colección (https://tfs.contoso.com/tfs). Se establece al iniciar sesión desde un repositorio cuyo remoto está en un Azure DevOps Server.",
+  "setting.azureDevOps.authorityUrl.title": "Autoridad de inicio de sesión",
+  "setting.azureDevOps.authorityUrl.description": "La autoridad de Microsoft Entra ID para iniciar sesión con un código de dispositivo.",
+  "setting.azureDevOps.profileUrl.title": "Servicio de perfil",
+  "setting.azureDevOps.profileUrl.description": "El servicio de perfil de Azure DevOps (quién ha iniciado sesión, sus organizaciones).",
+  "setting.azureDevOps.oauthClientId.title": "Id. de cliente de OAuth",
+  "setting.azureDevOps.oauthClientId.description": "El id. de cliente de la aplicación de Microsoft Entra ID que se usa para iniciar sesión con un código de dispositivo. El valor predeterminado es la aplicación de Codalus IDE, para Azure DevOps Services (dev.azure.com). Un Azure DevOps Server inicia sesión con su cuenta de Windows o con un token. Vacío: iniciar sesión con un token de acceso personal."
+}

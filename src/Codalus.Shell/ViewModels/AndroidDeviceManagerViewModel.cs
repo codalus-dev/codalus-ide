@@ -220,9 +220,14 @@ public sealed class AndroidDeviceManagerViewModel : ObservableObject
         }
     }
 
-    /// <summary>Reads the emulators from their files, and which are running from adb.</summary>
+    /// <summary>
+    /// Reads the emulators from their files at once, then which are running once the device list answers: listing the
+    /// devices (adb, then Xcode's on a Mac) took over 30 s on an Intel Mac runner, and the window stayed empty with no
+    /// word until then (Intel Mac smoke, run 48707428435).
+    /// </summary>
     public async Task RefreshAsync()
     {
+        Reload();
         await _shell.RefreshDevicesAsync().ConfigureAwait(true);
         Reload();
     }

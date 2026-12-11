@@ -108,6 +108,9 @@ public static class InstallPlans
     public const string DockerPage = "https://docs.docker.com/get-docker/";
     public const string PodmanPage = "https://podman.io/docs/installation";
 
+    /// <summary>Godot's downloads (ADR 0121): the IDE never downloads Godot itself.</summary>
+    public const string GodotPage = "https://godotengine.org/download/";
+
     /// <summary>The channel of the .NET the IDE and its hosts run on (<c>11.0</c>).</summary>
     public static string HostChannel => $"{Environment.Version.Major}.0";
 
@@ -153,6 +156,7 @@ public static class InstallPlans
             "podman" => platform == PlatformKind.Windows && hasWinget
                 ? Winget("podman", "RedHat.Podman", "Podman")
                 : new("podman", InstallKind.OpenPage, Localizer.Get("msg.installPlans.podmanGuide", "Podman's installation guide"), PodmanPage),
+            "godot" => new("godot", InstallKind.OpenPage, Localizer.Get("msg.installPlans.godotDownloads", "Godot's downloads (its .NET build runs C# games)"), GodotPage),
             "wsl" => platform == PlatformKind.Windows
                 ? new("wsl", InstallKind.Terminal, Localizer.Get("msg.installPlans.wslWithUbuntu", "WSL, with Ubuntu (Windows asks for administrator rights)"), "wsl --install")
                 : null,

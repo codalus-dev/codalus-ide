@@ -69,6 +69,18 @@ public sealed class ListenerAcceptTests
         Assert.Null(await ListenerAccept.NextAsync(listener, TestContext.Current.CancellationToken));
     }
 
+    /// <summary>
+    /// A listener closed before its first accept: on Windows the accept bound the closed request queue to the thread pool
+    /// and threw <see cref="ArgumentException"/>, which faulted the Aspire server's disposal (Windows CI, run 48749391422).
+    /// </summary>
+    [Fact]
+    public async Task A_listener_closed_before_its_first_accept_gives_null()
+    {
+        var listener = Listen(out _);
+        listener.Close();
+        Assert.Null(await ListenerAccept.NextAsync(listener, TestContext.Current.CancellationToken));
+    }
+
     // Not inlined: the task the wait left behind must be unreachable once it returns, for the collections above.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static async Task CancelThenCloseAsync()

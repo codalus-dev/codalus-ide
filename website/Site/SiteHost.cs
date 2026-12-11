@@ -66,6 +66,7 @@ internal static class SiteHost
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton<Releases>();
         builder.Services.AddSingleton<UserGuide>();
+        builder.Services.AddSingleton<ReleaseNotes>();
         builder.Services.AddSingleton<PageDates>();
         builder.Services.AddRazorComponents();
 
@@ -88,7 +89,8 @@ internal static class SiteHost
         try
         {
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-            var exporter = new SiteExporter(app.Services.GetRequiredService<UserGuide>(), app.Services.GetRequiredService<EndpointDataSource>());
+            var exporter = new SiteExporter(
+                app.Services.GetRequiredService<UserGuide>(), app.Services.GetRequiredService<ReleaseNotes>(), app.Services.GetRequiredService<EndpointDataSource>());
             return await exporter.ExportAsync(new Uri(address.TrimEnd('/') + "/"), outDir);
         }
         finally
@@ -105,6 +107,7 @@ internal static class SiteHost
         ("", "website/Components/Pages/Home.razor"),
         ("features/", "website/Components/Pages/Features.razor"),
         ("download/", "website/Components/Pages/Download.razor"),
+        (ReleaseNotes.Url, "CHANGELOG.md"),
     ];
 
     private static void MapData(WebApplication app)

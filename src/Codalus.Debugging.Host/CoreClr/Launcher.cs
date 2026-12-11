@@ -14,7 +14,9 @@ namespace Codalus.Debugging.Host.CoreClr;
 /// <c>CreateProcessForLaunch</c>, suspended, so that it is this process's child (mscordbi in the adapter reaps its own
 /// children off Windows, and their exit codes with them) and runs no code before the adapter has registered for its
 /// runtime's startup. It inherits this process's environment, working directory and standard handles, which the
-/// adapter (or the terminal) gave it: nothing is added to the program's environment or output.
+/// adapter (or the terminal) gave it: nothing is added to the program's environment or output. A Windows GUI program is
+/// started the same way by <see cref="GuiProgram"/>, which passes it the standard handles that Windows gives only to
+/// console programs by itself.
 /// </summary>
 /// <remarks>
 /// <para>The pipe carries lines: the launcher sends <c>pid N</c> (or <c>error message</c>), then waits for
@@ -52,31 +54,57 @@ internal static class Launcher
         var reader = new StreamReader(pipe, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
         var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
 
-        CreateProcessForLaunchResult launch;
+        // A Windows GUI program gets this process's standard handles only when they're passed to it (GuiProgram).
+        var gui = OperatingSystem.IsWindows() && GuiProgram.IsWindowsGui(args[1]);
+        int processId;
+        IntPtr resumeHandle;
         try
         {
-            launch = DbgShimLibrary.Shim.CreateProcessForLaunch(DesktopClr.CommandLine(args[1], args[2..]), bSuspendProcess: true, lpEnvironment: IntPtr.Zero, lpCurrentDirectory: null);
+            if (gui)
+            {
+                (processId, resumeHandle) = GuiProgram.StartSuspended(DesktopClr.CommandLine(args[1], args[2..]));
+            }
+            else
+            {
+                var launch = DbgShimLibrary.Shim.CreateProcessForLaunch(DesktopClr.CommandLine(args[1], args[2..]), bSuspendProcess: true, lpEnvironment: IntPtr.Zero, lpCurrentDirectory: null);
+                (processId, resumeHandle) = (launch.ProcessId, launch.ResumeHandle);
+            }
         }
-        catch (Exception ex) when (ex is DebugException or NetFx.ClrException or DllNotFoundException)
+        catch (Exception ex) when (ex is DebugException or NetFx.ClrException or DllNotFoundException or System.ComponentModel.Win32Exception)
         {
             Send(writer, $"error {args[1]} couldn't be started: {ex.Message}");
             return 127;
         }
 
-        var exit = new ChildExit(launch.ProcessId);
-        var program = Process.GetProcessById(launch.ProcessId);
-        Send(writer, $"pid {launch.ProcessId.ToString(CultureInfo.InvariantCulture)}");
+        var exit = new ChildExit(processId);
+        var program = Process.GetProcessById(processId);
+        Send(writer, $"pid {processId.ToString(CultureInfo.InvariantCulture)}");
         if (Read(reader) != "resume")
         {
             // The adapter went away before the program ran any of its code.
             End(program);
-            DbgShimLibrary.Shim.TryCloseResumeHandle(launch.ResumeHandle);
+            if (gui)
+            {
+                GuiProgram.Close(resumeHandle);
+            }
+            else
+            {
+                DbgShimLibrary.Shim.TryCloseResumeHandle(resumeHandle);
+            }
+
             exit.Wait();
             return 1;
         }
 
-        DbgShimLibrary.Shim.ResumeProcess(launch.ResumeHandle);
-        DbgShimLibrary.Shim.CloseResumeHandle(launch.ResumeHandle);
+        if (gui)
+        {
+            GuiProgram.Resume(resumeHandle);
+        }
+        else
+        {
+            DbgShimLibrary.Shim.ResumeProcess(resumeHandle);
+            DbgShimLibrary.Shim.CloseResumeHandle(resumeHandle);
+        }
 
         var ended = 0;
         var watch = new Thread(() =>

@@ -41,6 +41,8 @@ folder-docs
 folder-docs-open
 folder-github
 folder-github-open
+folder-godot
+folder-godot-open
 folder-helper
 folder-helper-open
 folder-images
@@ -110,6 +112,8 @@ markdown
 pdf
 powershell
 proto
+godot
+godot-assets
 razor
 readme
 sass

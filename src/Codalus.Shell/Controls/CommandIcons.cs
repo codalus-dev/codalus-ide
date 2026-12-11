@@ -568,6 +568,8 @@ public static class CommandIcons
         ["run.startWithoutDebugging"] = new("play-outline", Run),
         ["run.startProjectWithoutDebugging"] = new("play-outline", Run),
         ["debug.startNewInstance"] = new("play", Run),
+        ["godot.runCurrentScene"] = new("play-outline", Run),
+        ["godot.debugCurrentScene"] = new("play", Run),
         ["run.startWithHotReload"] = new("flame"),
         ["run.applyCodeChanges"] = new("flame"),
         ["debug.pause"] = new("pause", Navigate),

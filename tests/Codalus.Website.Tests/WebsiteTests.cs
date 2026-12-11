@@ -90,6 +90,12 @@ public sealed class WebsiteTests : IDisposable
 
         Assert.Contains("https://github.com/codalus-dev/codalus-ide/releases/download/v0.1.0/codalus-0.1.0-win-x64-setup.exe", html, StringComparison.Ordinal);
         Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-linux-arm64.AppImage", html, StringComparison.Ordinal);
+        // Windows on Arm and Intel Macs, next to each file of the platform's first architecture.
+        Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-win-arm64-setup.exe", html, StringComparison.Ordinal);
+        Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-osx-x64.pkg\">Intel Mac</a>", html, StringComparison.Ordinal);
+        Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-osx-x64.app.zip", html, StringComparison.Ordinal);
+        Assert.Contains("winget install Codalus.Codalus", html, StringComparison.Ordinal);
+        Assert.Contains("brew install --cask codalus-dev/tap/codalus", html, StringComparison.Ordinal);
         Assert.Contains("releases/tag/v0.2.0-nightly.20261020.1", html, StringComparison.Ordinal);
         Assert.DoesNotContain("No stable release yet", html, StringComparison.Ordinal);
     }
@@ -102,6 +108,9 @@ public sealed class WebsiteTests : IDisposable
         // site.js points the buttons at the visitor's file; without script they lead to the Download page.
         Assert.Contains("data-windows=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-win-x64-setup.exe\"", html, StringComparison.Ordinal);
         Assert.Contains("data-macos=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-osx-arm64.pkg\"", html, StringComparison.Ordinal);
+        // The other architecture's, where the browser says the machine is one.
+        Assert.Contains("data-windows-arm=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-win-arm64-setup.exe\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-macos-x86=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-osx-x64.pkg\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"download/\" data-download-os", html, StringComparison.Ordinal);
 
         // Linux has no one file: the button leads to the Download page's Linux tab, which asks for the distribution.
@@ -241,6 +250,89 @@ public sealed class WebsiteTests : IDisposable
         var html = File.ReadAllText(Path.Combine(_temp, "site", "docs", "index.html"));
         Assert.Contains("id=\"debugging-the-server-and-the-page-together\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"docs/#debugging-the-server-and-the-page-together\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_home_page_shows_the_latest_releases_headlines_and_its_pill_leads_to_their_page()
+    {
+        var html = await Get(Options(stable: "v1.3.0"), "");
+
+        Assert.Contains("<a class=\"pill rise\" href=\"whats-new/\">", html, StringComparison.Ordinal);
+        var band = Regex.Match(html, @"<section class=""section"" aria-labelledby=""new"">.*?</section>", RegexOptions.Singleline).Value;
+        Assert.Contains("Codalus IDE 1.3.0 is out.", band, StringComparison.Ordinal);
+        Assert.Contains("href=\"whats-new/\"", band, StringComparison.Ordinal);
+        Assert.Contains("<h3>Edit in the diff, as in the classic IDE</h3>", band, StringComparison.Ordinal);
+        Assert.Contains("<p>A side whose text is a file of your working tree is a full editor on that file.</p>", band, StringComparison.Ordinal);
+        Assert.Contains("href=\"docs/git/#editing-in-a-diff\"", band, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://github.com/codalus-dev/codalus-ide/blob/master/docs/plugins.md#dialogs\"", band, StringComparison.Ordinal);
+        Assert.Equal(5, Regex.Count(band, "<h3>"));
+        Assert.DoesNotContain("Fixed:", band, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_whats_new_page_has_the_whole_release_with_its_links_on_the_site()
+    {
+        var html = await Get(Options(stable: "v1.3.0"), "whats-new/");
+
+        Assert.Contains("<title>What&#x27;s new in 1.3.0 &#xB7; Codalus IDE</title>", html, StringComparison.Ordinal);
+        Assert.Contains("<h2 id=\"new-since-120\">New since 1.2.0</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("<h2 id=\"fixed-and-changed-since-120\">Fixed and changed since 1.2.0</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("Copy and Paste of a file in Solution Explorer", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"docs/git/#editing-in-a-diff\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://github.com/codalus-dev/codalus-ide/issues/663\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://github.com/codalus-dev/codalus-ide/releases/tag/v1.3.0\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("New since 1.1.1", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("New since 1.3.0", html, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"href=""(?!https?:)[^""]*\.md(#[^""]*)?""", html);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("v9.9.9")]
+    public async Task Without_a_releases_notes_the_home_page_has_no_headlines_and_its_page_says_so(string? stable)
+    {
+        var options = Options(stable: stable);
+
+        var home = await Get(options, "");
+        var page = await Get(options, "whats-new/");
+
+        Assert.DoesNotContain("aria-labelledby=\"new\"", home, StringComparison.Ordinal);
+        Assert.Contains("<h1 class=\"display display-l\">What&#x27;s new in Codalus IDE</h1>", page, StringComparison.Ordinal);
+        if (stable is not null)
+        {
+            Assert.Contains("<a class=\"pill rise\" href=\"https://github.com/codalus-dev/codalus-ide/releases/tag/v9.9.9\">", home, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_broken_link_in_the_releases_notes_fails_the_export()
+    {
+        var options = Options(stable: "v9.9.0") with
+        {
+            RepoRoot = FakeRepository(
+                "The guide.",
+                changelog: "# Changelog\n\n## 9.9.0\n\n**New since 9.8.0:**\n- **A thing** ([user guide](docs/user-guide/missing.md)): it does it.\n\n## 9.8.0\n\n- Older.\n"),
+        };
+
+        var error = await Assert.ThrowsAsync<SiteException>(() => SiteHost.ExportAsync(options, Path.Combine(_temp, "site")));
+
+        Assert.Contains("CHANGELOG.md: the link docs/user-guide/missing.md", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a side (the right one) is an editor — of a file, as it was — now. Type in it.", "A side is an editor now.")]
+    [InlineData("in Ctrl+F mode, it finds. 2 more.", "In Ctrl+F mode, it finds.")]
+    [InlineData("no full stop at the end", "No full stop at the end")]
+    public void A_headlines_summary_is_its_first_sentence_without_asides(string text, string summary) =>
+        Assert.Equal(summary, ReleaseNotes.Summary(text));
+
+    [Fact]
+    public void A_long_summary_is_cut_at_a_word()
+    {
+        var summary = ReleaseNotes.Summary(string.Join(' ', Enumerable.Repeat("words", 100)) + ".");
+
+        Assert.True(summary.Length <= ReleaseNotes.SummaryLength + 1, summary);
+        Assert.EndsWith("words…", summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -457,9 +549,15 @@ public sealed class WebsiteTests : IDisposable
     }
 
     /// <summary>A repository with the real website files and a two-page guide.</summary>
-    private string FakeRepository(string readmeBody)
+    private string FakeRepository(string readmeBody, string? changelog = null)
     {
         var repo = Path.Combine(_temp, "repo");
+        if (changelog is not null)
+        {
+            Directory.CreateDirectory(repo);
+            File.WriteAllText(Path.Combine(repo, "CHANGELOG.md"), changelog);
+        }
+
         var wwwroot = Path.Combine(s_repoRoot, "website", "wwwroot");
         foreach (var file in Directory.GetFiles(wwwroot, "*", SearchOption.AllDirectories))
         {

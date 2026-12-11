@@ -284,13 +284,15 @@ internal sealed class Dumps : IDisposable
         return false;
     }
 
-    /// <summary>How long a dump may take before the request fails.</summary>
+    /// <summary>How long a dump may go without its file growing (or appearing) before the request fails.</summary>
     public static readonly TimeSpan DumpTimeout = TimeSpan.FromMinutes(3);
 
     /// <summary>
     /// Create Dump: a dump of a running .NET process through its diagnostics port (the runtime starts createdump). A
-    /// createdump that doesn't finish in <paramref name="timeout"/> is ended: on macOS it waits while the system's
-    /// developer-tools password prompt is open.
+    /// createdump whose file doesn't appear, or stops growing, for <paramref name="timeout"/> is ended: on macOS it
+    /// waits while the system's developer-tools password prompt is open. One still writing goes on: a full dump on
+    /// macOS is about 5.7 GB even of a small program, and an Intel Mac runner wrote 3.9 GB of it in the 3 minutes that
+    /// used to be the whole limit (Intel Mac smoke, run 48707428435).
     /// </summary>
     public static async Task<CreateDumpResult> CreateAsync(int processId, string path, string kind, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -320,13 +322,13 @@ internal sealed class Dumps : IDisposable
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
-            await write.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            await WhileWritingAsync(write, path, timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
             // Slow or stalled: what createdump had written, and whether it still ran (a dump timed out once on a loaded
             // Mac with nothing more to go on, M55's validation).
-            var progress = Progress(path, processId);
+            var progress = Progress(path, processId) + SampleCreatedumps(processId, path);
             EndCreatedump(processId);
             _ = write.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default); // its ended createdump's error
             if (ex is OperationCanceledException)
@@ -338,6 +340,39 @@ internal sealed class Dumps : IDisposable
         }
 
         return new CreateDumpResult(path, new FileInfo(path).Length);
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="write"/> while the dump at <paramref name="path"/> keeps growing; throws
+    /// <see cref="TimeoutException"/> once it hasn't appeared, or hasn't grown, for <paramref name="timeout"/>.
+    /// </summary>
+    internal static async Task WhileWritingAsync(Task write, string path, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var poll = timeout < TimeSpan.FromSeconds(1) ? timeout : TimeSpan.FromSeconds(1);
+        var size = -1L;
+        var grew = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                await write.WaitAsync(poll, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (TimeoutException)
+            {
+            }
+
+            var now = File.Exists(path) ? new FileInfo(path).Length : -1L;
+            if (now > size)
+            {
+                size = now;
+                grew = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            else if (System.Diagnostics.Stopwatch.GetElapsedTime(grew) >= timeout)
+            {
+                throw new TimeoutException();
+            }
+        }
     }
 
     /// <summary>How far a dump got: its file's size so far, and the request's createdump and how long it ran.</summary>
@@ -360,6 +395,83 @@ internal sealed class Dumps : IDisposable
         }
 
         return written + (running.Count > 0 ? $", createdump running for {string.Join(", ", running)}" : ", no createdump running");
+    }
+
+    /// <summary>
+    /// macOS: where the request's createdump is, before it's ended: the system's <c>sample</c> records its native stacks for
+    /// 2 seconds into <c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, and the innermost frames of its main thread are named.
+    /// On the Intel Mac runner createdump now and then ran 3 minutes without creating its file, with developer tools
+    /// access granted and the machine idle (memory 88% free, runs 48733025241 and 48769541126), where other runs wrote the
+    /// same 5.3 GB dump in under 2 minutes. Empty elsewhere.
+    /// </summary>
+    private static string SampleCreatedumps(int processId, string path)
+    {
+        if (!OperatingSystem.IsMacOS() || !File.Exists("/usr/bin/sample"))
+        {
+            return string.Empty;
+        }
+
+        var found = new List<string>();
+        foreach (var process in Createdumps(processId))
+        {
+            using (process)
+            {
+                var file = $"{path}.createdump-{process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}.txt";
+                try
+                {
+                    var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/sample") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                    foreach (var argument in new[] { process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), "2", "10", "-mayDie", "-file", file })
+                    {
+                        start.ArgumentList.Add(argument);
+                    }
+
+                    using var sampler = System.Diagnostics.Process.Start(start)!;
+                    _ = sampler.StandardOutput.ReadToEndAsync();
+                    _ = sampler.StandardError.ReadToEndAsync();
+                    if (!sampler.WaitForExit(TimeSpan.FromSeconds(20)))
+                    {
+                        sampler.Kill();
+                    }
+
+                    found.Add(File.Exists(file) ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})" : $"no sample of {process.Id}");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    found.Add($"no sample of {process.Id} ({ex.Message})");
+                }
+            }
+        }
+
+        return found.Count == 0 ? string.Empty : "; createdump's stacks: " + string.Join(", ", found);
+    }
+
+    /// <summary>The innermost frames of the first thread in a <c>sample</c> report: its deepest lines before the next thread.</summary>
+    internal static string MainThreadTop(IReadOnlyList<string> report)
+    {
+        var start = -1;
+        for (var i = 0; i < report.Count; i++)
+        {
+            if (report[i].StartsWith("Call graph:", StringComparison.Ordinal))
+            {
+                start = i + 2; // past the first thread's own line
+                break;
+            }
+        }
+
+        var frames = new List<string>();
+        for (var i = start; start > 0 && i < report.Count; i++)
+        {
+            var line = report[i];
+            if (line.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s{4}\d+ Thread_"))
+            {
+                break;
+            }
+
+            var frame = System.Text.RegularExpressions.Regex.Replace(line, @"^[\s+!:|]*\d+\s+", string.Empty);
+            frames.Add(System.Text.RegularExpressions.Regex.Replace(frame, @"\s+\[0x[0-9a-f]+\].*$", string.Empty).Trim());
+        }
+
+        return frames.Count == 0 ? "no stack read" : "main thread: " + string.Join(" ← ", frames.TakeLast(4).Reverse());
     }
 
     /// <summary>Ends the request's createdump.</summary>

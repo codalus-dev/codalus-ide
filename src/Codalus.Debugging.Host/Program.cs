@@ -51,7 +51,10 @@ if (args.Contains(Codalus.Debugging.CoreClrAdapter.AdapterArgument))
 
 if (args.Contains(Codalus.Debugging.DesktopClr.AdapterArgument))
 {
-    return await Codalus.Debugging.Host.NetFx.NetFxAdapter.RunAsync(stdin, stdout, Console.Error).ConfigureAwait(false);
+    // Traced as --clr-dap is, to netfx-dap-*.log: a .NET Framework session that never stopped at its breakpoint on
+    // Windows on Arm (smoke netfx.projects, runs 48642115133 to 48663711033) left nothing to read (docs/ci-flakes.md).
+    await using var trace = Codalus.Debugging.Host.CoreClr.TeeWriter.OpenLog("netfx-dap");
+    return await Codalus.Debugging.Host.NetFx.NetFxAdapter.RunAsync(stdin, stdout, Console.Error, trace: trace).ConfigureAwait(false);
 }
 
 using var attributes = new TypeAttributes();

@@ -1,0 +1,19 @@
+{
+  "gdscript.completion.inputAction": "入力アクション",
+  "gdscript.completion.node": "{0} のノード。",
+  "gdscript.completion.resource": "リソース",
+  "gdscript.hover.autoload": "プロジェクトの自動読み込み ({0})。",
+  "gdscript.hover.declaredIn": "{0} で宣言されています。",
+  "gdscript.hover.deprecated": "非推奨。{0}",
+  "gdscript.hover.experimental": "試験的。{0}",
+  "gdscript.hover.fromGodot": "Godot {0} のクラス リファレンスより。",
+  "gdscript.hover.localConstant": "ローカル定数",
+  "gdscript.hover.localVariable": "ローカル変数",
+  "gdscript.hover.loopVariable": "ループ変数",
+  "gdscript.hover.onlineDocumentation": "オンライン ドキュメント",
+  "gdscript.hover.parameter": "パラメーター",
+  "gdscript.hover.patternBinding": "パターン バインド",
+  "gdscript.hover.sceneNode": "{1} のノード {0}。",
+  "gdscript.rename.invalidName": "'{0}' は有効な GDScript の名前ではありません。",
+  "gdscript.rename.notRenamable": "名前を変更できるのはプロジェクトのスクリプトが宣言した名前だけで、Godot の名前は変更できません。"
+}

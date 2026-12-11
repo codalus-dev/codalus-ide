@@ -227,6 +227,7 @@ internal sealed partial class SmokeTest
     /// </summary>
     private static readonly (string Key, string Reason)[] s_sweepUnreached =
     [
+        ("godotRunnable", "needs a Godot game's scene or script open (GodotShellTests cover Run and Debug Current Scene with a stand-in Godot)"),
         ("winformsDesigner", "needs a Windows Forms designer document (Windows only; the winforms.designer steps cover it)"),
         ("explorerItemOrdered", "needs an F# project's compile order in the Solution Explorer (the fsharp.* steps cover F#)"),
         ("fsharp", "needs an F# file served by FsAutoComplete (the fsharp.* steps cover it)"),

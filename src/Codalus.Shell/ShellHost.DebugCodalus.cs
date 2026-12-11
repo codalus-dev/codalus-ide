@@ -11,7 +11,8 @@ public sealed partial class ShellHost
 {
     /// <summary>
     /// The Codalus debugger's bundles this install offers as parts to download (M58b, ADR 0094, ADR 0119): for x64
-    /// programs on Apple silicon, and for 32-bit .NET Framework programs on Windows.
+    /// programs on Apple silicon, for 32-bit .NET Framework programs on Windows, and for x64 .NET Framework programs on
+    /// Windows on Arm.
     /// </summary>
     public Codalus.Workbench.Debugging.DebuggerComponents DebuggerBundles { get; private set; } = null!;
 
@@ -40,6 +41,17 @@ public sealed partial class ShellHost
                 Codalus.Debugging.DesktopClr.AdapterArgument,
                 codalus: false,
                 Localizer.Get("msg.debugBundles.x86Programs", "32-bit .NET Framework programs"),
+                ct);
+        }
+
+        if (OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64
+            && DebuggerBundles.Offers(Codalus.Workbench.Debugging.DebuggerComponents.X64OnWindowsArm))
+        {
+            Debugger.X64DesktopClrAdapter = ct => DebuggerBundleAsync(
+                Codalus.Workbench.Debugging.DebuggerComponents.X64OnWindowsArm,
+                Codalus.Debugging.DesktopClr.AdapterArgument,
+                codalus: false,
+                Localizer.Get("msg.debugBundles.x64OnArmPrograms", "x64 .NET Framework programs (AnyCPU ones, which run under emulation on Windows on Arm)"),
                 ct);
         }
     }

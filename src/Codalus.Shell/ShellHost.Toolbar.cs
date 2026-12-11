@@ -123,6 +123,11 @@ public sealed partial class ShellHost
             return;
         }
 
+        if (SetGodotGameStartup())
+        {
+            return; // a Godot game without a C# project (ADR 0121)
+        }
+
         // The executable projects, then the sets of startup projects (ADR 0110); a set's name is the Start button's text.
         var startup = Runs.StartupProject;
         var multiple = Runs.MultipleStartup;

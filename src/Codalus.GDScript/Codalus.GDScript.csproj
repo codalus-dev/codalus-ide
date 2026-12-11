@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The GDScript front end (tokenizer, parser and warnings) ported from Godot's modules/gdscript (ADR 0121), with no UI dependencies.</Description>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <!-- A port kept close to Godot's C++ so later releases can be ported tag to tag: tokens and syntax tree nodes are
+         plain data with public fields, as Godot's structs are (CA1051), and Godot's type names stay (CA1711). -->
+    <NoWarn>$(NoWarn);CA1051;CA1711</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Codalus.GDScript.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The engine's API (eng/godot-api.py), compiled from Godot's class reference. -->
+    <EmbeddedResource Include="Api\godot-api.json.gz" LogicalName="godot-api.json.gz" />
+  </ItemGroup>
+</Project>

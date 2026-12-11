@@ -601,7 +601,7 @@ public sealed class ProjectTemplateCatalog
             .Select(l => Enumerable.Range(0, columns.Count).ToDictionary(c => headers[c], c => Cell(l, c), StringComparer.OrdinalIgnoreCase))];
     }
 
-    /// <summary>The .NET Framework templates, Blank Solution, and the known packs whose templates aren't installed.</summary>
+    /// <summary>The .NET Framework templates, the Godot game, Blank Solution, and the known packs whose templates aren't installed.</summary>
     internal static IEnumerable<ProjectTemplateGroup> BuiltInRows(IEnumerable<string> shortNames, DateOnly today)
     {
         var order = KnownTemplates.Length;
@@ -636,6 +636,33 @@ public sealed class ProjectTemplateCatalog
                 ],
             };
         }
+
+        IReadOnlyList<string> desktop = ["Windows", "Linux", "macOS"];
+        yield return new ProjectTemplateGroup
+        {
+            Id = GodotTemplates.Id,
+            Kind = ProjectTemplateKind.Godot,
+            Name = GodotTemplates.Name,
+            Description = GodotTemplates.Description,
+            ShortName = GodotTemplates.ShortName,
+            Language = "C#",
+            Classifications = ["Games", "Godot"],
+            Platforms = desktop,
+            ProjectTypes = ["Games"],
+            Chips = TemplateTags.Chips("C#", desktop, ["Games"]),
+            IconKind = "template-desktop",
+            Order = order++,
+            Members =
+            [
+                new ProjectTemplateMember
+                {
+                    Identity = "Codalus.Godot.Game",
+                    Frameworks = [new FrameworkChoice(GodotTemplates.Framework, DotnetSupport.FrameworkLabel(GodotTemplates.Framework, false, today), false)],
+                    DefaultFramework = GodotTemplates.Framework,
+                    DefaultName = "Game1",
+                },
+            ],
+        };
 
         var names = shortNames.ToList();
         foreach (var pack in TemplatePacks.Missing(names))

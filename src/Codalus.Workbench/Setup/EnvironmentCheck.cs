@@ -81,6 +81,12 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
     /// <summary>How the .NET host picks the root of the IDE's app hosts (tests describe a machine).</summary>
     public DotnetRootResolver? Roots { get; init; }
 
+    /// <summary>
+    /// The setting that names Godot's executable (<c>godot.executablePath</c>, ADR 0121): Godot is looked for there first,
+    /// then where <see cref="Godot.GodotLocator"/> looks.
+    /// </summary>
+    public Func<string?> GodotExecutablePath { get; init; } = () => null;
+
     /// <summary>Whether a folder exists (a <c>DOTNET_ROOT</c> whose folder is gone is passed over; tests describe a machine).</summary>
     public Func<string, bool> DirectoryExists { get; init; } = Directory.Exists;
 
@@ -326,6 +332,7 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
             tools.Add(Status("wsl", "WSL", required: false, wsl, Localizer.Get("msg.environmentCheck.wslNeededFor", "Running, debugging and remote windows in Linux distributions")));
         }
 
+        tools.Add(await GodotAsync(cancellationToken).ConfigureAwait(false));
         return tools;
     }
 
@@ -356,6 +363,32 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
     /// </summary>
     public Task<ToolStatus> CheckDotnetAsync(string? solutionFolder, CancellationToken cancellationToken) =>
         Task.Run(() => DotnetAsync(solutionFolder, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Godot (ADR 0121), the user's: where <see cref="Godot.GodotLocator"/> finds it, its version, and whether it's the .NET
+    /// build that C# games need.
+    /// </summary>
+    private async Task<ToolStatus> GodotAsync(CancellationToken cancellationToken)
+    {
+        var neededFor = Localizer.Get("msg.environmentCheck.godotNeededFor", "Running and debugging Godot games (C# games need Godot's .NET build)");
+        var locator = new Godot.GodotLocator(platform, environment, GodotExecutablePath, _run);
+        if (locator.Find() is not { } godot)
+        {
+            return new ToolStatus("godot", "Godot", false, ToolState.Missing, neededFor)
+            {
+                Detail = locator.MissingConfigured() is { } missing
+                    ? Localizer.Format("msg.environmentCheck.godotConfiguredMissing", "Godot's executable isn't at {0} (godot.executablePath).", missing)
+                    : null,
+            };
+        }
+
+        return new ToolStatus("godot", godot.HasDotnet ? "Godot (.NET)" : "Godot", false, ToolState.Found, neededFor)
+        {
+            Path = godot.Executable,
+            Version = await locator.VersionAsync(godot.Executable, cancellationToken).ConfigureAwait(false),
+            Detail = godot.HasDotnet ? null : Localizer.Get("msg.environmentCheck.godotNotDotnet", "This is Godot's standard build: it runs GDScript games, and C# games need its .NET build."),
+        };
+    }
 
     private static ToolStatus Status(string id, string title, bool required, Probe probe, string neededFor) =>
         new(id, title, required, probe.State, neededFor) { Version = probe.Version, Path = probe.Path };
