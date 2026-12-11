@@ -14,17 +14,17 @@ namespace Codalus.Workbench.Node;
 /// </summary>
 public sealed class NodeRuntime(string cacheFolder, HttpClient? http = null) : IDisposable
 {
-    public const string Version = "26.14.0";
+    public const string Version = "26.15.0";
 
-    /// <summary>The SHA-256 of each archive, from https://nodejs.org/dist/v26.14.0/SHASUMS256.txt.</summary>
+    /// <summary>The SHA-256 of each archive, from https://nodejs.org/dist/v26.15.0/SHASUMS256.txt.</summary>
     private static readonly Dictionary<string, string> s_checksums = new(StringComparer.Ordinal)
     {
-        ["win-x64.zip"] = "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c",
-        ["win-arm64.zip"] = "0ac064b041fe012ca8f95ee97f021f1d9538bb01b891d069a26a1874d1a17c20",
-        ["linux-x64.tar.gz"] = "a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c",
-        ["linux-arm64.tar.gz"] = "206121672327663b8b41d73a3a72bd412f4e5d336aad55cbdb3abe4af06787c7",
-        ["darwin-x64.tar.gz"] = "beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8",
-        ["darwin-arm64.tar.gz"] = "1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe",
+        ["win-x64.zip"] = "879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53",
+        ["win-arm64.zip"] = "bc314197252db356d936f0e3d9c5e6f7fe3440769d1e34360994dae99cbdf32b",
+        ["linux-x64.tar.gz"] = "a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0",
+        ["linux-arm64.tar.gz"] = "7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67",
+        ["darwin-x64.tar.gz"] = "4cb7bb2d4757f21159359588d340a77df31c6055af4948e0891de910474f7f06",
+        ["darwin-arm64.tar.gz"] = "6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406",
     };
 
     private readonly SemaphoreSlim _install = new(1, 1);

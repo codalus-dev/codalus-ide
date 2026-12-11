@@ -1,10 +1,10 @@
 {
-  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-11-22",
+  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-10",
   "protocolVersion": 1,
   "agentInfo": {
     "name": "pi-acp",
     "title": "pi ACP adapter",
-    "version": "0.0.35"
+    "version": "0.0.36"
   },
   "authMethods": [
     {
@@ -18,6 +18,11 @@
       "env": {}
     }
   ],
+  "_meta": {
+    "steering": {
+      "supported": true
+    }
+  },
   "agentCapabilities": {
     "loadSession": true,
     "mcpCapabilities": {
@@ -31,6 +36,7 @@
     },
     "sessionCapabilities": {
       "list": {},
+      "close": {},
       "delete": {}
     }
   }

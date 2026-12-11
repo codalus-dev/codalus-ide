@@ -1,5 +1,5 @@
 {
-  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-08",
+  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-10",
   "protocolVersion": 1,
   "authMethods": [
     {
@@ -37,10 +37,13 @@
   "agentInfo": {
     "name": "gemini-cli",
     "title": "Gemini CLI",
-    "version": "0.72.1"
+    "version": "0.73.0"
   },
   "agentCapabilities": {
     "loadSession": true,
+    "sessionCapabilities": {
+      "close": {}
+    },
     "promptCapabilities": {
       "image": true,
       "audio": true,
