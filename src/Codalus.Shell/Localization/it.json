@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "{0} identifica questo oggetto per il resto della sessione: usarlo in Espressioni di controllo, nelle condizioni e nella Console di debug.",
   "msg.debug.ok": "OK",
   "msg.debug.openASolutionToDebugIt": "Aprire una soluzione per eseguirne il debug.",
+  "msg.debug.shownWhereThrown": "Il programma è in pausa in codice esterno. L'eccezione è stata generata in {0}, riga {1}.",
   "msg.debug.statusDebugging": "$(debug) Debug",
   "msg.debug.statusDebuggingAttached": "$(debug) Debug (connesso)",
   "msg.debug.statusPaused": "$(debug) In pausa",

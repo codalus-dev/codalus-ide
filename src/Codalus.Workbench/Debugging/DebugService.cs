@@ -25,9 +25,19 @@ public enum DebugState
 
 /// <summary>
 /// Why the program stopped. <see cref="Exception"/> is set for exception stops. <see cref="Elapsed"/> is the time
-/// from resuming the program (or starting it) to this stop, for PerfTips.
+/// from resuming the program (or starting it) to this stop, for PerfTips. <see cref="ThrownAt"/> is where an exception
+/// stop's exception was thrown, when the stopped frame has no source to show (see <see cref="ThrowSite"/>).
 /// </summary>
-public sealed record StopInfo(string Reason, int ThreadId, string? Description, ExceptionInfoResponse? Exception, TimeSpan? Elapsed = null);
+public sealed record StopInfo(string Reason, int ThreadId, string? Description, ExceptionInfoResponse? Exception, TimeSpan? Elapsed = null, ThrowSite? ThrownAt = null);
+
+/// <summary>
+/// The line an exception was thrown at, read from its stack trace: the stop shows it when none of the stopped thread's
+/// frames has source. An exception that goes unhandled after an <c>await</c> is rethrown by the task's awaiter in the
+/// runtime's code, under the compiler's async entry point (<c>&lt;Main&gt;</c>), so the thread's stack is the runtime's
+/// alone; the exception's own stack trace still names the user's line that threw it. <see cref="Method"/> is the
+/// frame's method as the stack trace names it.
+/// </summary>
+public sealed record ThrowSite(string Path, int Line, string Method);
 
 /// <summary>
 /// A stop another part of the IDE explains (M64b: the live agent's XAML breakpoints, which break into the debugger
@@ -3100,7 +3110,8 @@ public sealed class DebugService : IAsyncDisposable
             SelectedThreadId = threadId;
             Frames = frames;
             SelectedFrame = frames.FirstOrDefault(f => f.Source?.Path is not null) ?? (frames.Length > 0 ? frames[0] : null);
-            var info = new StopInfo(stopped.Reason, threadId, stopped.Description ?? stopped.Text, exception, elapsed);
+            var thrownAt = stopped.Reason == "exception" ? await ThrowSiteAsync(SelectedFrame, exception, _session.Token).ConfigureAwait(false) : null;
+            var info = new StopInfo(stopped.Reason, threadId, stopped.Description ?? stopped.Text, exception, elapsed, thrownAt);
             CurrentStop = info;
             Values.NextStop();
             SetState(DebugState.Stopped);
@@ -3110,6 +3121,57 @@ public sealed class DebugService : IAsyncDisposable
         catch (Exception ex) when (ex is DapException or DapConnectionLostException or OperationCanceledException)
         {
             Output?.Invoke(this, DebugOutput.Diagnostic($"Could not read the stopped program's state: {ex.Message}\n"));
+        }
+    }
+
+    /// <summary>
+    /// Where an exception stop's exception was thrown (<see cref="ThrowSite"/>), when the frame the stop selected has no
+    /// source to show: the first frame of the exception's stack trace with a location whose file exists, the outer
+    /// exception's first, then its inner exceptions' (an <see cref="AggregateException"/>'s own trace may name none).
+    /// Through the file system that holds the path: a remote window's sources are its server's (M21).
+    /// </summary>
+    internal static async Task<ThrowSite?> ThrowSiteAsync(StackFrame? selected, ExceptionInfoResponse? exception, CancellationToken cancellationToken)
+    {
+        if (exception?.Details is not { } details
+            || (selected?.Source?.Path is { } shown && await ExistsAsync(shown, cancellationToken).ConfigureAwait(false)))
+        {
+            return null;
+        }
+
+        var traces = new List<ExceptionDetails>();
+        var pending = new Queue<ExceptionDetails>([details]);
+        while (pending.TryDequeue(out var next) && traces.Count < 16)
+        {
+            traces.Add(next);
+            foreach (var inner in next.InnerException ?? [])
+            {
+                pending.Enqueue(inner);
+            }
+        }
+
+        foreach (var trace in traces)
+        {
+            foreach (var frame in Testing.StackTraces.Parse(trace.StackTrace))
+            {
+                if (frame is { File: { } file, Line: > 0 } && await ExistsAsync(file, cancellationToken).ConfigureAwait(false))
+                {
+                    return new ThrowSite(file, frame.Line, Testing.StackTraces.Method(frame.Text));
+                }
+            }
+        }
+
+        return null;
+
+        static async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await FileSystem.FileSystems.FileExistsAsync(path, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
     }
 

@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "Το {0} ονομάζει αυτό το αντικείμενο για την υπόλοιπη περίοδο λειτουργίας: χρησιμοποιήστε το στην Παρακολούθηση, σε συνθήκες και στην Κονσόλα εντοπισμού σφαλμάτων.",
   "msg.debug.ok": "OK",
   "msg.debug.openASolutionToDebugIt": "Ανοίξτε μια λύση για να εντοπίσετε σφάλματα σε αυτήν.",
+  "msg.debug.shownWhereThrown": "Το πρόγραμμα είναι σε παύση σε εξωτερικό κώδικα. Η εξαίρεση προκλήθηκε στο {0}, γραμμή {1}.",
   "msg.debug.statusDebugging": "$(debug) Εντοπισμός σφαλμάτων",
   "msg.debug.statusDebuggingAttached": "$(debug) Εντοπισμός σφαλμάτων (συνδεδεμένο)",
   "msg.debug.statusPaused": "$(debug) Σε παύση",

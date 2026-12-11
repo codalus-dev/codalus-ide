@@ -169,7 +169,7 @@ public sealed partial class CodeEditorController : IDisposable
         }
 
         editor.TextArea.ContextRequested += OnContextRequested;
-        _debugLines = new DebugLineRenderer(() => Model.Path, services.Debugger.Breakpoints, CurrentDebugLine);
+        _debugLines = new DebugLineRenderer(() => Model.Path, services.Debugger.Breakpoints, () => CurrentDebugLine() ?? ThrowSiteLine());
         view.BackgroundRenderers.Insert(0, _debugLines);
         _perfTip = new PerfTipRenderer(CurrentDebugLine, () => services.Debugger.CurrentStop?.Elapsed, () => services.Options.PerfTips);
         view.BackgroundRenderers.Add(_perfTip);
@@ -2631,6 +2631,20 @@ public sealed partial class CodeEditorController : IDisposable
             : null;
     }
 
+    /// <summary>
+    /// The line of this document an exception stop's exception was thrown at, when the stopped frame has no source
+    /// (<see cref="ThrowSite"/>): marked like the current statement, with the exception helper, without the arrow (the
+    /// program isn't stopped there).
+    /// </summary>
+    public int? ThrowSiteLine()
+    {
+        var debugger = _services.Debugger;
+        return debugger.State == DebugState.Stopped && debugger.CurrentStop?.ThrownAt is { } site
+               && Workbench.Projects.SolutionService.PathComparer.Equals(site.Path, Model.Path)
+            ? site.Line
+            : null;
+    }
+
     public BreakpointMargin BreakpointMargin => _breakpointMargin;
 
     /// <summary>The pinned data tips over this editor (M14b), an overlay the view stacks on it.</summary>
@@ -2851,7 +2865,7 @@ public sealed partial class CodeEditorController : IDisposable
     {
         var debugger = _services.Debugger;
         if (_disposed || _exceptionPopup is not { } popup || debugger.CurrentStop is not { Reason: "exception" } stop || ReferenceEquals(stop, _exceptionShownFor)
-            || CurrentDebugLine() is not { } line || line > Model.Text.LineCount)
+            || (CurrentDebugLine() ?? ThrowSiteLine()) is not { } line || line > Model.Text.LineCount)
         {
             return;
         }

@@ -732,6 +732,13 @@ public sealed partial class ShellHost
         {
             await OpenFileAsync(path, preview: false, new Position(Math.Max(0, frame.Line - 1), Math.Max(0, frame.Column - 1))).ConfigureAwait(true);
         }
+        else if (stop.ThrownAt is { } site)
+        {
+            // Stopped in code without source on an exception (one unhandled after an await is rethrown in the runtime's
+            // code): the line that threw it, which its editor marks with the exception helper.
+            await OpenFileAsync(site.Path, preview: false, new Position(Math.Max(0, site.Line - 1), 0)).ConfigureAwait(true);
+            StatusBar.ShowMessage(Localizer.Format("msg.debug.shownWhereThrown", "The program is paused in external code. The exception was thrown in {0}, line {1}.", site.Method, site.Line.ToString(CultureInfo.CurrentCulture)), TimeSpan.FromSeconds(10));
+        }
         else
         {
             StatusBar.ShowMessage(Localizer.Get("msg.debug.theProgramIsPausedInCode", "The program is paused in code without source (external code)."), TimeSpan.FromSeconds(6));

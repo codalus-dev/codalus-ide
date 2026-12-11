@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "{0} names this object for the rest of the session: use it in Watch, conditions and the Debug Console.",
   "msg.debug.ok": "OK",
   "msg.debug.openASolutionToDebugIt": "Open a solution to debug it.",
+  "msg.debug.shownWhereThrown": "The program is paused in external code. The exception was thrown in {0}, line {1}.",
   "msg.debug.statusDebugging": "$(debug) Debugging",
   "msg.debug.statusDebuggingAttached": "$(debug) Debugging (attached)",
   "msg.debug.statusPaused": "$(debug) Paused",
