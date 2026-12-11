@@ -146,6 +146,7 @@ public sealed class ToolTelemetryTests
         ["Codalus.Workbench/Ai/Mcp/McpClient.cs"] = "the user's MCP servers",
         ["Codalus.Workbench/Build/ConsoleWindow.cs"] = "the user's program in a console window (a dotnet watch plan carries the variables)",
         ["Codalus.Workbench/Containers/ContainerEngine.cs"] = "docker or podman, the user's CLI",
+        ["Codalus.Workbench/Data/DataTunnels.cs"] = "ssh and kubectl, the user's CLIs, for a database connection's tunnel (ADR 0121)",
         ["Codalus.Workbench/Debugging/JitDebugging.cs"] = "launchctl",
         ["Codalus.Workbench/Debugging/Remote/RemoteShell.cs"] = "ssh, docker or wsl, a transport",
         ["Codalus.Workbench/Debugging/Remote/RemoteTargets.cs"] = "ssh, docker or wsl, a transport",

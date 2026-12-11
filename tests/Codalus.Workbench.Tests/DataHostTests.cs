@@ -262,9 +262,24 @@ public sealed class DataHostTests : IAsyncLifetime
         var unsaved = server with { Id = "pg2", SavePassword = false, ConnectionString = "Host=db;Username=app" };
         await _data.SaveAsync(unsaved, null, Timeout());
         await Assert.ThrowsAsync<DataPasswordRequiredException>(() => _data.ConnectionStringAsync(_data.Find("pg2")!, Timeout()));
+        Assert.Null(await _data.KnownPasswordAsync("pg2", Timeout()));
         _data.RememberPassword("pg2", "typed");
+        Assert.Equal("typed", await _data.KnownPasswordAsync("pg2", Timeout()));
         Assert.Contains("Password=typed", await _data.ConnectionStringAsync(_data.Find("pg2")!, Timeout()), StringComparison.OrdinalIgnoreCase);
         Assert.Null(await _credentials.GetAsync("Codalus IDE (tests)", "codalus.data/connection/pg2", Timeout()));
+
+        // The saved one is known in a new session too; saved again with none (an emptied box), it's gone; null keeps it.
+        await using (var next = new DataService(() => ProcessLaunchInfo.FromPath(HostPath), _root, new SecretStorage(_credentials, "Codalus IDE (tests)")))
+        {
+            Assert.Equal("s3cret", await next.KnownPasswordAsync("pg", Timeout()));
+            await next.SaveAsync(next.Find("pg")!, null, Timeout());
+            Assert.Equal("s3cret", await _credentials.GetAsync("Codalus IDE (tests)", "codalus.data/connection/pg", Timeout()));
+            await next.SaveAsync(next.Find("pg")!, string.Empty, Timeout());
+            Assert.Null(await next.KnownPasswordAsync("pg", Timeout()));
+            Assert.Null(await _credentials.GetAsync("Codalus IDE (tests)", "codalus.data/connection/pg", Timeout()));
+            await next.SaveAsync(next.Find("pg")! with { ConnectionString = "Host=db;Username=app;Password=inline" }, string.Empty, Timeout());
+            Assert.Equal("inline", await next.KnownPasswordAsync("pg", Timeout()));
+        }
 
         await _data.RemoveAsync("pg", Timeout());
         Assert.Null(await _credentials.GetAsync("Codalus IDE (tests)", "codalus.data/connection/pg", Timeout()));

@@ -27,7 +27,12 @@ internal static class Updates
 
     public static string Rid => RuntimeInformation.RuntimeIdentifier;
 
-    public static (InstallInfo Install, IUpdateBackend Backend) Create(HttpClient http, Action<string> log)
+    /// <param name="showProgress">
+    /// Whether Velopack's updater shows its "Updating…" window while it applies an update after the IDE exits: the IDE's
+    /// window is gone by then, so without it nothing shows until the new version opens. <c>--update-now</c> runs without
+    /// a window (the update test) and applies silently.
+    /// </param>
+    public static (InstallInfo Install, IUpdateBackend Backend) Create(HttpClient http, Action<string> log, bool showProgress)
     {
         var store = Store(http);
         // Velopack's locator exists once VelopackApp.Run() ran (first thing in Main); a host without it (the headless
@@ -51,7 +56,7 @@ internal static class Updates
         }
 
         IUpdateBackend backend = install.Kind == InstallKind.SelfUpdating
-            ? new VelopackBackend(store, log, install.NeedsAdministrator)
+            ? new VelopackBackend(store, log, install.NeedsAdministrator, showProgress)
             : new FeedOnlyBackend(store, ShellInfo.Version);
         return (install, backend);
     }
@@ -60,7 +65,7 @@ internal static class Updates
     public static int UpdateNow(TextWriter output)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        var (install, backend) = Create(http, output.WriteLine);
+        var (install, backend) = Create(http, output.WriteLine, showProgress: false);
         if (install.Kind != InstallKind.SelfUpdating)
         {
             output.WriteLine($"This build ({install.Version}, {install.Kind}) doesn't update itself.");
@@ -145,10 +150,11 @@ internal static class Updates
 
     /// <summary>An install Velopack made: check, download in the background, apply after the IDE exits.</summary>
     /// <remarks>
-    /// The updater runs silently unless the install <paramref name="needsAdministrator"/>: silent, it can't ask for the
-    /// password, fails with "Permission denied" and starts the old version again, which offers the same update.
+    /// The updater shows its progress window when the IDE asks it to (<paramref name="showProgress"/>), and always when
+    /// the install <paramref name="needsAdministrator"/>: silent, it can't ask for the password, fails with "Permission
+    /// denied" and starts the old version again, which offers the same update.
     /// </remarks>
-    private sealed class VelopackBackend(IReleaseStore store, Action<string> log, bool needsAdministrator) : IUpdateBackend
+    private sealed class VelopackBackend(IReleaseStore store, Action<string> log, bool needsAdministrator, bool showProgress) : IUpdateBackend
     {
         private readonly Dictionary<string, (UpdateManager Manager, UpdateInfo Info)> _offers = new(StringComparer.Ordinal);
 
@@ -195,7 +201,7 @@ internal static class Updates
                 log("[update] The app isn't writable by this user: the updater asks for an administrator's password.");
             }
 
-            manager.WaitExitThenApplyUpdates(info.TargetFullRelease, silent: !needsAdministrator, restart, [.. arguments]);
+            manager.WaitExitThenApplyUpdates(info.TargetFullRelease, ApplySilently(showProgress, needsAdministrator), restart, [.. arguments]);
         }
 
         private (UpdateManager Manager, UpdateInfo Info) Offer(UpdateOffer offer)
@@ -206,6 +212,14 @@ internal static class Updates
             }
         }
     }
+
+    /// <summary>
+    /// Whether Velopack's updater applies an update without its windows: only when nothing asked for its progress window
+    /// and no administrator's password is needed. Not silent, it shows "Updating" with the version and a progress bar
+    /// once the IDE has exited, while it replaces the app's files (then it starts the new version), and can ask for a password (pkexec for an AppImage, osascript on
+    /// macOS). It shows no error dialog either way: a failed apply is in Velopack's log and starts the old version again.
+    /// </summary>
+    internal static bool ApplySilently(bool showProgress, bool needsAdministrator) => !showProgress && !needsAdministrator;
 
     /// <summary>The zip, tar.gz, .deb or .rpm: reads the feed to say that a release is out; the user updates it.</summary>
     private sealed class FeedOnlyBackend(IReleaseStore store, string current) : IUpdateBackend

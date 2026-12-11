@@ -17,10 +17,10 @@ ssh="${2:-}"
 
 # The pinned packages, as src/Codalus.Workbench/Ai/Acp/AcpAgentCatalog.cs has them.
 case "$template" in
-  claude) package="@agentclientprotocol/claude-agent-acp"; version="0.116.0"; args=() ;;
+  claude) package="@agentclientprotocol/claude-agent-acp"; version="0.117.0"; args=() ;;
   codex) package="@agentclientprotocol/codex-acp"; version="2.13.0"; args=() ;;
   gemini) package="@google/gemini-cli"; version="0.73.0"; args=(--acp) ;;
-  copilot) package="@github/copilot"; version="1.0.123"; args=(--acp) ;;
+  copilot) package="@github/copilot"; version="1.0.124"; args=(--acp) ;;
   pi) package="pi-acp"; version="0.0.36"; args=() ;;
   *) echo "Unknown template: $template" >&2; exit 2 ;;
 esac

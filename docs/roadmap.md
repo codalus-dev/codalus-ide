@@ -88,7 +88,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M67 | Recorded calls: Step Back and the Timeline | planned 2026-12-10 ([D59](#decision-register), open): a recorder of our own, loaded into programs the Codalus debugger launches as their profiler, writes the user's calls with arguments, returned values and exceptions into a shared ring; Step Back and Step Forward from any stop, an unhandled exception included; a Timeline of the method's calls; code that won't run at the stop grayed; a per-call cost budget from CI; `debug.recording` on by default; tools for agents |
 | M68 | Debugger depth, round 2 | planned 2026-12-10 ([D60](#decision-register), open): data breakpoints (Windows x64 first), snapshot points, library frames from embedded sources, Source Link and decompiled code with breakpoints in it, and devices through a relay (a Mac's simulators and devices from Windows and Linux, Mac Catalyst on CoreCLR, Hot Reload on devices) |
 | M69 | Memory analysis depth | planned 2026-12-10 ([D61](#decision-register), open): retained sizes and a dominator tree over snapshots, `.gcdump` files and dumps, an object's shortest paths to roots, two snapshots compared by object identity, `.gcdump` opened, a memory limit on the analysis |
-| M70 | More database engines | planned 2026-12-10 ([D62](#decision-register), open): DuckDB, ClickHouse, MongoDB, Redis, Azure Cosmos DB, Amazon DynamoDB, Cassandra, Snowflake and Redshift in the data host; Entra ID and AWS IAM/SSO sign-in with secrets only through `SecretStorage`; SSH tunnels through the system OpenSSH; a schema compare of our own (DacFx is proprietary, D15) |
+| M70 | More database engines | planned 2026-12-10 ([D62](#decision-register), open): DuckDB, ClickHouse, MongoDB, Redis, Azure Cosmos DB, Amazon DynamoDB, Cassandra, Snowflake and Redshift in the data host; Entra ID and AWS IAM/SSO sign-in with secrets only through `SecretStorage`; a schema compare of our own (DacFx is proprietary, D15) |
 | M71 | Godot | in progress (2026-12-10, [D63](#decision-register) open): Godot 4 .NET games opened, run and debugged (Run Current Scene too), Godot's files highlighted, C# checked against scenes (`res://` paths, node paths and types, signals, input actions) with fixes, `.uid` and `.import` files moved with their file, and a GDScript language service of our own, ported from Godot's MIT tokenizer, parser and analyzer, in a new LSP host |
 | M72 | Previewers and live trees for MAUI and WinUI | planned 2026-12-10 ([D64](#decision-register), open): a MAUI XAML previewer on an open-source route, MAUI XAML Hot Reload, the Live Visual Tree for MAUI (devices and emulators) and WinUI 3, and the tree of a running Windows Forms app |
 | M73 | The Requests window | planned 2026-12-10 ([D65](#decision-register), open): each request a running ASP.NET Core app serves, with the EF Core and ADO.NET commands it ran, their times and rows, N+1 and slow queries marked, from the app's own diagnostic events over EventPipe only while the window is shown; for Run, Debug, Profile, compose services and Aspire resources; a tool for agents |
@@ -1879,7 +1879,7 @@ Windows and macOS get the tests that need no engine.
    - **AWS IAM and IAM Identity Center (SSO)** for DynamoDB, Redshift and RDS's IAM authentication: the user's AWS profiles (`~/.aws/config`), with `aws sso login` run as the user's CLI.
    - **Snowflake's** key pair and browser sign-in.
    - Tokens, refresh tokens and keys go only to the OS credential store through `SecretStorage`, are refreshed by the data host, and never reach settings, logs or Report a Problem.
-3. **SSH tunnels:** a connection can go through an SSH host with the system's OpenSSH (`ssh -N -L`), keys and agents only, as M21 does: one `ssh` process per tunnel, started with the connection and ended with it (`ProcessTree.Kill`), its host key checked against OpenSSH's own known hosts.
+3. **Tunnels:** done in 1.4 ([#676](https://github.com/codalus-dev/codalus-ide/issues/676), ADR 0121): a connection goes through an SSH host or into a Kubernetes cluster with the user's `ssh` and `kubectl`. The new engines connect through the same tunnels.
 4. **Schema compare, our own** (DacFx is proprietary, D15):
    - Two schemas of the same engine (two databases, or a SQL Server database and an SDK-style `.sqlproj`, whose scripts are read with ScriptDom) compared object by object: tables, columns, keys, indexes, views, routines. The differences are a tree, each with both sides' definitions in a diff.
    - A script that brings the target to the source, generated per engine, shown and editable before anything runs, and run in a transaction where the engine has transactional DDL.
@@ -1891,14 +1891,14 @@ Windows and macOS get the tests that need no engine.
 **Tests.** CLAUDE.md: tests never reach a real service, and pull no images beyond `mcr.microsoft.com/dotnet`. So:
 - DuckDB runs in process, like SQLite, and is tested for real on files in the temp folder.
 - Server engines are tested against stand-ins in `tests/Shared`: small servers speaking enough of the wire protocol for the explorer and the grid (Redis's RESP and MongoDB's `OP_MSG` are small), recorded exchanges for the others, and `MockHttpServer` for the HTTP APIs (Cosmos DB, DynamoDB, Snowflake).
-- Sign-in against mocks of the token endpoints; SSH tunnels with a stand-in `ssh`.
+- Sign-in against mocks of the token endpoints; the new engines through the tunnels' stand-in `ssh` and `kubectl`.
 - Schema compare on SQLite and DuckDB for real, and golden scripts for every engine.
 - Whether a nightly-only job may run each engine's own container image, outside today's rule, is the maintainer's decision (D62); until then, no.
 
 **Exit criteria.**
 - Each engine connects, browses, pages data and runs a query against its stand-in, and against a real server by hand at the checkpoint.
 - Entra ID and AWS SSO connections sign in with no secret outside the credential store.
-- A connection through an SSH tunnel works, and its `ssh` ends with it.
+- Each new engine connects through an SSH host and a Kubernetes cluster as the 1.4 engines do.
 - Schema compare of two SQLite databases, and of a `.sqlproj` against a SQL Server database, gives a script that brings the target level.
 
 **Out of scope.** Publishing a `.dacpac` (DacFx's format, D15); Oracle and Db2 (their .NET drivers aren't open source, as far as we know); a visual query designer; vendors' cloud consoles (cloud tooling stays an [unscheduled candidate](#unscheduled-candidates)).
@@ -3810,13 +3810,13 @@ The "Codalus" column uses these terms:
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
 | Dev Tunnels | Trap |
-| Kubernetes | Candidate |
+| Kubernetes | Candidate (databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121) |
 
 ### Data
 
 | Classic IDE feature | Codalus |
 |---|---|
-| Server Explorer, SQL Server Object Explorer | M27b (done: the Database Explorer, ADR 0037); more engines, cloud sign-in and SSH tunnels: M70 (planned) |
+| Server Explorer, SQL Server Object Explorer | M27b (done: the Database Explorer, ADR 0037); connections through an SSH host or into a Kubernetes cluster with the user's ssh and kubectl (done in 1.4, [#676](https://github.com/codalus-dev/codalus-ide/issues/676), ADR 0121); more engines and cloud sign-in: M70 (planned) |
 | SQL editor, results grid, execution plans | M27b (done: the query editor and Query Results; plans as trees, ADRs 0037 and 0038) |
 | Table data viewer and editor | M27b (done: paged, explicit commit, CSV/JSON export and import) |
 | EF Core migrations, reverse engineering, model view | M27a (done: the user's dotnet-ef through the build host, ADR 0036) |

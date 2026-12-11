@@ -30,7 +30,7 @@ public sealed partial class ShellHost
 
     private void InitializeUpdates()
     {
-        var (install, backend) = Infrastructure.Updates.Create(_updateHttp, line => Workbench.Log.AppendLine(line));
+        var (install, backend) = Infrastructure.Updates.Create(_updateHttp, line => Workbench.Log.AppendLine(line), showProgress: true);
         SelfUpdate = new UpdateService(install, backend, UpdateModeSetting, () => UpdateChannel(install)) { RuntimeCheck = UpdateRuntimeStatus, BeforeReady = PrefetchComponentsAsync };
         SelfUpdate.StateChanged += (_, state) => Ui.Post(() => ShowUpdateState(state));
         SelfUpdate.Failed += (_, ex) => Workbench.Log.AppendLine($"[update] {ex.Message}");
