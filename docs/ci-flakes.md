@@ -368,6 +368,11 @@ WSL (20 cores, Release, their projects at once, 55 rounds) and the web rows' on 
 
 ## Not flakes, but red runs
 
+- **A runner image without `unzip`** (the dispatched nightly 48679296099, 2026-12-11): `test (windows-latest, shell-1)`
+  stopped in setup, "eng/get-netcoredbg.sh: line 81: unzip: command not found", eight minutes in, and cancelled the
+  rest. netcoredbg's cache had expired, so the script downloaded its Windows zip, and that day's `windows-latest` image
+  had no `unzip` in Git Bash. Fixed: the script falls back to Windows' own `tar.exe` (bsdtar reads zips; its
+  `unpack_zip`, which also serves the Windows on Arm runner, whose Git Bash has no `unzip` either).
 - **A new advisory against a resolved package** (48473258493, 48509388368, PR #715's 48516698356, 2026-12-10): each
   run stopped a minute in, at the first Linux test job's `dotnet restore`: "error NU1903: Warning As Error: Package
   'Microsoft.Bcl.Cryptography' 10.0.15 has a known high severity vulnerability" (GHSA-jhxf-6qff-p2jg, CVE-2026-128145,

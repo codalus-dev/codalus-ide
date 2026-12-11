@@ -76,7 +76,8 @@ if [ -f "$destination/.version" ] && [ "$(cat "$destination/.version")" = "$vers
   exit 0
 fi
 
-# Unpacks a zip: unzip where there is one; on Windows, whose Git Bash has none, Windows' own tar (bsdtar reads zips).
+# Unpacks a zip: unzip where there is one; on Windows, whose Git Bash may have none (the windows-latest image of
+# 2026-12-11 didn't: the nightly's run 48679296099 stopped at "unzip: command not found"), Windows' own tar (bsdtar reads zips).
 unpack_zip() {
   if command -v unzip > /dev/null; then
     unzip -q "$1" -d "$2"
