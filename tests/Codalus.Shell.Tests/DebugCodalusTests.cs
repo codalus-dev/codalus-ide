@@ -465,4 +465,41 @@ public sealed class DebugCodalusTests
         await f.RunAsync("debug.stop");
         await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
     }
+
+    /// <summary>
+    /// An exception nothing catches, thrown after an await, stops with only the runtime's frames on the stack (it's
+    /// rethrown by the task's awaiter): the editor showed nothing. It opens the line that threw it, marked, with the
+    /// exception helper, and the status bar says the program is paused in external code.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task An_exception_unhandled_after_an_await_shows_the_line_that_threw_it()
+    {
+        await using var f = ShellFixture.Create();
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.DebugAdapterSetting, DebugService.CodalusAdapter, SettingScope.User, CancellationToken.None);
+        var folder = f.CopySample("Debugging");
+        var properties = Path.Combine(folder, "AsyncDebuggee", "Properties");
+        Directory.CreateDirectory(properties);
+        await File.WriteAllTextAsync(Path.Combine(properties, "launchSettings.json"), """
+            { "profiles": { "Crash": { "commandName": "Project", "commandLineArgs": "crash" } } }
+            """, TestContext.Current.CancellationToken);
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Async.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 4 && f.Shell.Solutions.Progress is { Completed: true }, seconds: 90);
+        f.Shell.Runs.SetStartupProject(Path.Combine(folder, "AsyncDebuggee", "AsyncDebuggee.csproj"));
+        var thrower = Path.Combine(folder, "AsyncDebuggee", "Thrower.cs");
+
+        await f.RunAsync("debug.start");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger is { State: DebugState.Stopped, CurrentStop.Reason: "exception" }, seconds: 180);
+        Assert.True(f.Shell.Debugger.Frames.All(frame => frame.Source?.Path is null), "A frame of the stopped thread has source.");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor is { Controller: { } c } editor
+            && string.Equals(editor.Model.Path, thrower, StringComparison.OrdinalIgnoreCase) && c.ThrowSiteLine() == Line(thrower, "throw"));
+        var controller = f.Shell.ActiveEditor!.Controller!;
+        Assert.Null(controller.CurrentDebugLine()); // the program isn't stopped there: no arrow
+        await ShellFixture.PumpUntil(() => controller.IsExceptionHelperOpen);
+        await ShellFixture.PumpUntil(() => f.Shell.StatusBar.Message?.Contains("AsyncDebuggee.Thrower.FailLaterAsync(", StringComparison.Ordinal) == true, 20, () => f.Shell.StatusBar.Message ?? "(no message)");
+
+        await f.RunAsync("debug.stop");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
+        Assert.Null(controller.ThrowSiteLine());
+    }
 }

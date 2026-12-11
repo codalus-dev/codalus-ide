@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "{0} nombra este objeto durante el resto de la sesión: úselo en Inspección, en las condiciones y en la Consola de depuración.",
   "msg.debug.ok": "Aceptar",
   "msg.debug.openASolutionToDebugIt": "Abra una solución para depurarla.",
+  "msg.debug.shownWhereThrown": "El programa está en pausa en código externo. La excepción se produjo en {0}, línea {1}.",
   "msg.debug.statusDebugging": "$(debug) Depurando",
   "msg.debug.statusDebuggingAttached": "$(debug) Depurando (asociado)",
   "msg.debug.statusPaused": "$(debug) En pausa",

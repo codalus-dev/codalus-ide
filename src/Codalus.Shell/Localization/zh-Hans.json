@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "{0} 在会话的其余部分中指代此对象：可在“监视”、条件和“调试控制台”中使用它。",
   "msg.debug.ok": "确定",
   "msg.debug.openASolutionToDebugIt": "请打开解决方案以进行调试。",
+  "msg.debug.shownWhereThrown": "程序在外部代码中暂停。异常在 {0} 的第 {1} 行引发。",
   "msg.debug.statusDebugging": "$(debug) 正在调试",
   "msg.debug.statusDebuggingAttached": "$(debug) 正在调试（已附加）",
   "msg.debug.statusPaused": "$(debug) 已暂停",

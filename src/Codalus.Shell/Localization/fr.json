@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "{0} nomme cet objet pour le reste de la session : utilisez-le dans Espion, les conditions et la Console de débogage.",
   "msg.debug.ok": "OK",
   "msg.debug.openASolutionToDebugIt": "Ouvrez une solution pour la déboguer.",
+  "msg.debug.shownWhereThrown": "Le programme est en pause dans du code externe. L'exception a été levée dans {0}, ligne {1}.",
   "msg.debug.statusDebugging": "$(debug) Débogage",
   "msg.debug.statusDebuggingAttached": "$(debug) Débogage (attaché)",
   "msg.debug.statusPaused": "$(debug) En pause",

@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "{0} は、セッションの残りの間このオブジェクトを指します。ウォッチ、条件、デバッグ コンソールで使用できます。",
   "msg.debug.ok": "OK",
   "msg.debug.openASolutionToDebugIt": "デバッグするには、ソリューションを開いてください。",
+  "msg.debug.shownWhereThrown": "プログラムは外部コードで一時停止しています。例外は {0} の {1} 行目でスローされました。",
   "msg.debug.statusDebugging": "$(debug) デバッグ中",
   "msg.debug.statusDebuggingAttached": "$(debug) デバッグ中 (アタッチ済み)",
   "msg.debug.statusPaused": "$(debug) 一時停止中",

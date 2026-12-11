@@ -1,3 +1,5 @@
+using Codalus.Workbench.Debugging;
+
 namespace Codalus.Debugging.Tests;
 
 /// <summary>
@@ -295,6 +297,38 @@ public sealed class RuntimeAsyncDebuggingTests(AsyncDebuggeeFixture fixture) : I
         Assert.Equal("\"late\"", await ValueAsync(adapter, top, "reason"));
         Assert.Equal("\"failed late\"", await ValueAsync(adapter, top, "$exception.Message"));
         await adapter.DisconnectAsync(terminateDebuggee: true, Ct);
+    }
+
+    /// <summary>
+    /// An exception nothing catches, thrown after an await: the runtime rethrows it from the task's awaiter under the
+    /// compiler's async entry point, so none of the stopped thread's frames has source. The stop shows the line that
+    /// threw it, which the exception's stack trace names (the editor marks it, with the exception helper).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Builds))]
+    public async Task An_unhandled_exception_after_an_await_shows_the_line_that_threw_it(string build)
+    {
+        var thrower = fixture.Source("Thrower.cs");
+        var (dll, folder) = fixture.Program(build);
+        await using var debug = new DebugService(() => null)
+        {
+            AdapterSetting = () => DebugService.CodalusAdapter,
+            CoreClrAdapter = DebuggeeFixture.CodalusAdapter,
+        };
+        var stops = System.Threading.Channels.Channel.CreateUnbounded<StopInfo>();
+        debug.Stopped += (_, stop) => stops.Writer.TryWrite(stop);
+        await debug.LaunchAsync(DebuggeeFixture.DotnetHost, ["exec", dll, "crash"], folder, new Dictionary<string, string>(), Ct);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        var stop = await stops.Reader.ReadAsync(timeout.Token);
+
+        var shown = string.Join("\n", debug.Frames.Select(f => $"{f.Name} {f.Source?.Path} {f.Line}"));
+        Assert.Equal("exception", stop.Reason);
+        Assert.True(debug.Frames.All(f => f.Source?.Path is null), "A frame of the stopped thread has source:\n" + shown);
+        Assert.Equal(DebuggeeFixture.Line(thrower, "throw"), stop.ThrownAt?.Line);
+        Assert.Equal(Path.GetFullPath(thrower), Path.GetFullPath(stop.ThrownAt!.Path));
+        Assert.StartsWith("AsyncDebuggee.Thrower.FailLaterAsync(", stop.ThrownAt.Method, StringComparison.Ordinal);
+        await debug.StopAsync();
     }
 
     [Theory]

@@ -1663,6 +1663,9 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     internal static bool BreaksWhenThrown(string typeName, string[] types, bool negated) =>
         types.Length == 0 || (types.Contains(typeName, StringComparer.Ordinal) != negated);
 
+    // TODO(issue): break user-unhandled where an exception leaves the user's code for a handler outside it (the classic
+    // IDE's), told apart from an async method's exception its awaiting caller catches; until then one unhandled after an
+    // await stops where the awaiter rethrows it, and the IDE shows where it was thrown from its stack trace (ThrowSite).
     /// <summary>
     /// An exception notification. Thrown: with Just My Code, where it's thrown in the user's code (a first chance there,
     /// or the runtime's user first chance when it reaches the user's code), once per exception; without, every first

@@ -3587,6 +3587,7 @@
   "msg.debug.objectIdMade": "{0} benennt dieses Objekt für den Rest der Sitzung: Verwenden Sie es in „Überwachen“, in Bedingungen und in der Debugkonsole.",
   "msg.debug.ok": "OK",
   "msg.debug.openASolutionToDebugIt": "Öffnen Sie eine Projektmappe, um sie zu debuggen.",
+  "msg.debug.shownWhereThrown": "Das Programm ist in externem Code angehalten. Die Ausnahme wurde in {0}, Zeile {1} ausgelöst.",
   "msg.debug.statusDebugging": "$(debug) Debuggen",
   "msg.debug.statusDebuggingAttached": "$(debug) Debuggen (angefügt)",
   "msg.debug.statusPaused": "$(debug) Angehalten",
