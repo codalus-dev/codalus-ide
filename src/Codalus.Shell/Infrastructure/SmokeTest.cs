@@ -1794,6 +1794,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             created = await shell.Companion.CreateDumpAsync(pid, dump, "full", CancellationToken.None).ConfigureAwait(true);
             Console.Out.WriteLine($"  dump: {created.Size / (1024 * 1024)} MB in {Stopwatch.GetElapsedTime(writing).TotalSeconds:0.0} s ({FreeSpace(dump)} free)");
         }
+        catch (Exception) when (KeepCreatedumpSamples(dump))
+        {
+            throw; // not reached: the filter keeps the samples and lets the failure through
+        }
         finally
         {
             // Ended even when the dump fails, so the steps after this one start without a session.
@@ -5543,6 +5547,28 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     }
 
     private static string Tail(string text, int length) => text.Length > length ? "…" + text[^length..] : text;
+
+    /// <summary>
+    /// The samples of a createdump that timed out (<c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, macOS), moved into the logs,
+    /// which the smoke artifact keeps. False, so the failure goes on.
+    /// </summary>
+    private bool KeepCreatedumpSamples(string dump)
+    {
+        try
+        {
+            foreach (var sample in Directory.EnumerateFiles(Path.GetDirectoryName(dump)!, Path.GetFileName(dump) + ".createdump-*.txt"))
+            {
+                Directory.CreateDirectory(shell.Paths.Logs);
+                File.Move(sample, Path.Combine(shell.Paths.Logs, Path.GetFileName(sample)), overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Out.WriteLine($"  dump: createdump's samples weren't kept ({ex.Message})");
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The Debug Console's end without the app's own ASP.NET Core logging at Information and below, which filled all of

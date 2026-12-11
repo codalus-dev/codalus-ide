@@ -60,4 +60,29 @@ public sealed class DumpWaitTests : IDisposable
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Dumps.WhileWritingAsync(new TaskCompletionSource().Task, Path.Combine(_dir, "none.dmp"), TimeSpan.FromMinutes(5), cancel.Token));
     }
+
+    /// <summary>A createdump that timed out is named by its main thread's innermost frames, read from macOS's sample report.</summary>
+    [Fact]
+    public void A_sample_report_names_the_main_threads_innermost_frames()
+    {
+        string[] report =
+        [
+            "Analysis of sampling createdump (pid 4242) every 10 milliseconds",
+            "",
+            "Call graph:",
+            "    176 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)",
+            "    + 176 start  (in dyld) + 3056  [0x7ff81b7ba530]",
+            "    +   176 main  (in createdump) + 412  [0x10a2b3c4d]",
+            "    +     176 CrashInfo::GatherCrashInfo(bool)  (in createdump) + 88  [0x10a2b3c50]",
+            "    +       176 mach_msg  (in libsystem_kernel.dylib) + 19  [0x7ff81bb1de3b]",
+            "    176 Thread_2",
+            "    + 176 thread_start  (in libsystem_pthread.dylib) + 15  [0x7ff81bb5bb7b]",
+            "",
+        ];
+
+        Assert.Equal(
+            "main thread: mach_msg  (in libsystem_kernel.dylib) + 19 ← CrashInfo::GatherCrashInfo(bool)  (in createdump) + 88 ← main  (in createdump) + 412 ← start  (in dyld) + 3056",
+            Dumps.MainThreadTop(report));
+        Assert.Equal("no stack read", Dumps.MainThreadTop(["nothing here"]));
+    }
 }

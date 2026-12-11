@@ -328,7 +328,7 @@ internal sealed class Dumps : IDisposable
         {
             // Slow or stalled: what createdump had written, and whether it still ran (a dump timed out once on a loaded
             // Mac with nothing more to go on, M55's validation).
-            var progress = Progress(path, processId);
+            var progress = Progress(path, processId) + SampleCreatedumps(processId, path);
             EndCreatedump(processId);
             _ = write.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default); // its ended createdump's error
             if (ex is OperationCanceledException)
@@ -395,6 +395,83 @@ internal sealed class Dumps : IDisposable
         }
 
         return written + (running.Count > 0 ? $", createdump running for {string.Join(", ", running)}" : ", no createdump running");
+    }
+
+    /// <summary>
+    /// macOS: where the request's createdump is, before it's ended: the system's <c>sample</c> records its native stacks for
+    /// 2 seconds into <c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, and the innermost frames of its main thread are named.
+    /// On the Intel Mac runner createdump now and then ran 3 minutes without creating its file, with developer tools
+    /// access granted and the machine idle (memory 88% free, runs 48733025241 and 48769541126), where other runs wrote the
+    /// same 5.3 GB dump in under 2 minutes. Empty elsewhere.
+    /// </summary>
+    private static string SampleCreatedumps(int processId, string path)
+    {
+        if (!OperatingSystem.IsMacOS() || !File.Exists("/usr/bin/sample"))
+        {
+            return string.Empty;
+        }
+
+        var found = new List<string>();
+        foreach (var process in Createdumps(processId))
+        {
+            using (process)
+            {
+                var file = $"{path}.createdump-{process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}.txt";
+                try
+                {
+                    var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/sample") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                    foreach (var argument in new[] { process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), "2", "10", "-mayDie", "-file", file })
+                    {
+                        start.ArgumentList.Add(argument);
+                    }
+
+                    using var sampler = System.Diagnostics.Process.Start(start)!;
+                    _ = sampler.StandardOutput.ReadToEndAsync();
+                    _ = sampler.StandardError.ReadToEndAsync();
+                    if (!sampler.WaitForExit(TimeSpan.FromSeconds(20)))
+                    {
+                        sampler.Kill();
+                    }
+
+                    found.Add(File.Exists(file) ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})" : $"no sample of {process.Id}");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    found.Add($"no sample of {process.Id} ({ex.Message})");
+                }
+            }
+        }
+
+        return found.Count == 0 ? string.Empty : "; createdump's stacks: " + string.Join(", ", found);
+    }
+
+    /// <summary>The innermost frames of the first thread in a <c>sample</c> report: its deepest lines before the next thread.</summary>
+    internal static string MainThreadTop(IReadOnlyList<string> report)
+    {
+        var start = -1;
+        for (var i = 0; i < report.Count; i++)
+        {
+            if (report[i].StartsWith("Call graph:", StringComparison.Ordinal))
+            {
+                start = i + 2; // past the first thread's own line
+                break;
+            }
+        }
+
+        var frames = new List<string>();
+        for (var i = start; start > 0 && i < report.Count; i++)
+        {
+            var line = report[i];
+            if (line.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s{4}\d+ Thread_"))
+            {
+                break;
+            }
+
+            var frame = System.Text.RegularExpressions.Regex.Replace(line, @"^[\s+!:|]*\d+\s+", string.Empty);
+            frames.Add(System.Text.RegularExpressions.Regex.Replace(frame, @"\s+\[0x[0-9a-f]+\].*$", string.Empty).Trim());
+        }
+
+        return frames.Count == 0 ? "no stack read" : "main thread: " + string.Join(" ← ", frames.TakeLast(4).Reverse());
     }
 
     /// <summary>Ends the request's createdump.</summary>
