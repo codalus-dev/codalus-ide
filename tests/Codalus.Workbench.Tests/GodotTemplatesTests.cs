@@ -44,10 +44,15 @@ public sealed class GodotTemplatesTests : IDisposable
     [Fact]
     public void A_quote_in_the_name_stays_inside_its_strings()
     {
-        var game = Write("Say \"Hi\"", GodotTemplates.DefaultRelease);
+        // Only the files whose names don't come from the game's: Windows can't name a file with a quote (CI, run
+        // 48678636126), and New Project refuses such a name; the strings are escaped all the same.
+        var files = GodotTemplates.Files("Say \"Hi\"", GodotTemplates.DefaultRelease).ToDictionary(f => f.Path, f => f.Text);
+        var project = Path.Combine(_root, "project.godot");
+        File.WriteAllText(project, files["project.godot"]);
 
-        Assert.Equal("Say \"Hi\"", GodotProject.ReadName(Path.Combine(game, "project.godot")));
-        Assert.Contains("GD.Print(\"Hello from Say \\\"Hi\\\"!\");", File.ReadAllText(Path.Combine(game, "Main.cs")), StringComparison.Ordinal);
+        Assert.Equal("Say \"Hi\"", GodotProject.ReadName(project));
+        Assert.Equal("\"Say \\\"Hi\\\"\"", GodotProject.Value(files["project.godot"], "dotnet", "project/assembly_name"));
+        Assert.Contains("GD.Print(\"Hello from Say \\\"Hi\\\"!\");", files["Main.cs"], StringComparison.Ordinal);
     }
 
     [Fact]
