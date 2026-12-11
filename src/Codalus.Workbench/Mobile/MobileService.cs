@@ -88,7 +88,7 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         {
             var (appleDevices, appleTime) = await apple.ConfigureAwait(false);
             devices.AddRange(appleDevices);
-            LastListingTimes += $", Apple {appleTime.TotalSeconds:0.0} s";
+            LastListingTimes += $", Apple {appleTime.TotalSeconds:0.0} s ({AppleListingTimes})";
             devices.Add(new MobileDevice(MobileTargets.ThisMacId, Localizer.Get("msg.mobileService.thisMac", "This Mac"), MobilePlatform.MacCatalyst, MobileDeviceKind.ThisMac, IsRunning: true));
         }
 
@@ -157,17 +157,22 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
 
     private async Task<IReadOnlyList<MobileDevice>> AppleDevicesAsync(CancellationToken cancellationToken)
     {
+        // simctl and devicectl at once: Apple's list took 40.6 s on an Intel Mac runner (Intel Mac smoke, run
+        // 48721707383); how long each took goes to the log with the rest (LastListingTimes).
         var result = new List<MobileDevice>();
-        var (code, output) = await TryRunAsync("xcrun", ["simctl", "list", "devices", "available", "--json"], cancellationToken).ConfigureAwait(false);
+        var file = Path.Combine(Path.GetTempPath(), $"codalus-devicectl-{Environment.ProcessId}-{Guid.NewGuid():N}.json");
+        var simulatorList = TimedRun("xcrun", ["simctl", "list", "devices", "available", "--json"], cancellationToken);
+        var physical = TimedRun("xcrun", ["devicectl", "list", "devices", "--quiet", "--json-output", file], cancellationToken);
+        var ((code, output), simctlTime) = await simulatorList.ConfigureAwait(false);
         if (code == 0)
         {
             result.AddRange(MobileDevices.ParseSimulators(output));
         }
 
-        var file = Path.Combine(Path.GetTempPath(), $"codalus-devicectl-{Environment.ProcessId}.json");
         try
         {
-            var (deviceCode, _) = await TryRunAsync("xcrun", ["devicectl", "list", "devices", "--quiet", "--json-output", file], cancellationToken).ConfigureAwait(false);
+            var ((deviceCode, _), devicectlTime) = await physical.ConfigureAwait(false);
+            AppleListingTimes = $"simctl {simctlTime.TotalSeconds:0.0} s, devicectl {devicectlTime.TotalSeconds:0.0} s";
             if (deviceCode == 0 && File.Exists(file))
             {
                 var simulators = result.ToList();
@@ -190,6 +195,16 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         }
 
         return result;
+    }
+
+    /// <summary>How long Apple's two lists took in the last refresh on a Mac.</summary>
+    private string? AppleListingTimes { get; set; }
+
+    private async Task<((int, string) Result, TimeSpan Time)> TimedRun(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var result = await TryRunAsync(program, arguments, cancellationToken).ConfigureAwait(false);
+        return (result, System.Diagnostics.Stopwatch.GetElapsedTime(started));
     }
 
     private async Task<(int, string)> TryRunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)

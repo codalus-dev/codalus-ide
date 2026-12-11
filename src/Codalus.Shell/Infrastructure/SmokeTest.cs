@@ -2746,7 +2746,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.ShowAndroidDeviceManager();
         await WaitAsync(() => shell.AndroidDeviceManager.Emulators.Count > 0 || shell.AndroidDeviceManager.Status.Length > 0, "the Android Device Manager lists the emulators, or says why there are none").ConfigureAwait(true);
         shell.ShowDeviceLog();
-        await WaitAsync(() => shell.DeviceLogWindow.Sources.Count > 0 || shell.DeviceLogWindow.Status.Length > 0, "the Device Log lists the running devices, or says there are none").ConfigureAwait(true);
+        // The Device Log follows simulators too, so it waits for Apple's list, which took 40.6 s on the Intel Mac runner
+        // (its log's "[mobile] Listing the devices took …", run 48721707383): 120 s here.
+        await WaitAsync(() => shell.DeviceLogWindow.Sources.Count > 0 || shell.DeviceLogWindow.Status.Length > 0, () => "the Device Log lists the running devices, or says there are none (" + (shell.Mobile.LastListingTimes ?? "no list yet") + ")", 120).ConfigureAwait(true);
         await Task.Delay(500).ConfigureAwait(true);
         Screenshot("maui-android-tools.png");
         shell.DeviceLogWindow.StopFollowing();
@@ -4229,17 +4231,21 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             // A session that ends first fails the step then: the page's session failing ends the server's, and the wait
             // ran out its 600 s after that, most of the smoke test's time left (Intel Mac, run 48707428435).
             var began = false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             await WaitAsync(
                 () =>
                 {
                     began |= shell.Debugger.State != DebugState.Idle;
                     return (shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0) || (began && shell.Debugger.State == DebugState.Idle);
                 },
-                () => "the server stops at the breakpoint (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")",
+                () => "the server stops at the breakpoint (Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 2000) + ")",
                 600).ConfigureAwait(true);
-            Check(shell.Debugger.State == DebugState.Stopped, "the server stops at the breakpoint, but the session ended first (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 3000) + ")");
+            Check(shell.Debugger.State == DebugState.Stopped, "the server stops at the breakpoint, but the session ended first (Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")");
             Check(shell.Debugger.IsCompound && !Thread().StartsWith("Browser:", StringComparison.Ordinal), "the first stop is the server's: " + Thread());
             var first = shell.Debugger.CurrentStop;
+            // When the server stopped, against js-debug's 60 s to open the WebAssembly debugging proxy: the page's stop never
+            // came after js-debug couldn't open it, and the order of the two wasn't known (Intel Mac, run 48721707383).
+            var serverStopped = clock.Elapsed.TotalSeconds;
             // Continue applies the edits first, and a rude edit asks before it goes on. Nothing is edited here, yet once
             // it asked, and the step waited on the question until its 12 minutes ran out (macOS CI, the packaged app's
             // smoke test, develop's dry run 44955780797): a question now fails the step at once, with what it said.
@@ -4254,7 +4260,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             await resumed.ConfigureAwait(true);
             await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.CurrentStop != first && shell.Debugger.Frames.Count > 0,
-                () => "the page stops at the breakpoint in WebAssembly (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")", 300).ConfigureAwait(true);
+                () => $"the page stops at the breakpoint in WebAssembly (the server stopped {serverStopped:F1} s after F5; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")", 300).ConfigureAwait(true);
             Check(Thread().StartsWith("Browser:", StringComparison.Ordinal), "the second stop is the browser's: " + Thread());
             Screenshot("smoke-test-blazor-compound-debug.png");
         }
@@ -5526,6 +5532,39 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     }
 
     private static string Tail(string text, int length) => text.Length > length ? "…" + text[^length..] : text;
+
+    /// <summary>
+    /// The Debug Console's end without the app's own ASP.NET Core logging at Information and below, which filled all of
+    /// the 2000 characters a failure showed and hid what js-debug and the proxy probe said (Intel Mac, run 48721707383).
+    /// </summary>
+    private static string DebugConsoleTail(string text, int length)
+    {
+        var kept = new System.Text.StringBuilder();
+        var inAppLog = false;
+        foreach (var line in text.Split('\n'))
+        {
+            if (line.StartsWith("info: ", StringComparison.Ordinal) || line.StartsWith("dbug: ", StringComparison.Ordinal) || line.StartsWith("trce: ", StringComparison.Ordinal))
+            {
+                inAppLog = true;
+                continue;
+            }
+
+            if (inAppLog && line.StartsWith("      ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            inAppLog = false;
+            if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^Microsoft\.[\w.]+: (Information|Debug|Trace): "))
+            {
+                continue;
+            }
+
+            kept.Append(line).Append('\n');
+        }
+
+        return Tail(kept.ToString().TrimEnd('\n'), length);
+    }
 
     /// <summary>The update step's backend: one offer, a download that is done at once, nothing applied.</summary>
     private sealed class StandInUpdates(Workbench.Updates.UpdateOffer offer) : Workbench.Updates.IUpdateBackend
