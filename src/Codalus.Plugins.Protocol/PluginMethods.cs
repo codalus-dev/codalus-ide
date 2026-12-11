@@ -7,7 +7,7 @@ public static class PluginMethods
     public const string ProtocolVersion = "0.2";
 
     /// <summary>The plugin API version that <c>engines.codalus</c> ranges are checked against.</summary>
-    public const string ApiVersion = "1.6.0";
+    public const string ApiVersion = "1.7.0";
 
     // shell → host
     public const string Initialize = "initialize";
@@ -60,6 +60,15 @@ public static class PluginMethods
 
     /// <summary>Shell → host (request): the user acted in a declarative view.</summary>
     public const string ViewEvent = "view/event";
+
+    /// <summary>
+    /// Host → shell (request, API 1.7.0): open a document tab showing a declarative view (<see cref="ViewDocumentParams"/>),
+    /// or bring it to the front. The user closing it comes as a <c>close</c> <see cref="ViewEvent"/>.
+    /// </summary>
+    public const string ShowViewDocument = "window/showViewDocument";
+
+    /// <summary>Host → shell (API 1.7.0): close a view document (<see cref="DialogIdParams"/>' id is the view's).</summary>
+    public const string CloseViewDocument = "window/closeViewDocument";
 
     /// <summary>Shell → host (request): a file opens in the plugin's custom editor.</summary>
     public const string CustomEditorOpen = "customEditor/open";

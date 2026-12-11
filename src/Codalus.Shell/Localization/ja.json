@@ -3752,6 +3752,7 @@
   "msg.debugViewModels.valueCantBeChanged": "この値は変更できません。",
   "msg.debugViewModels.when": "条件 {0}",
   "msg.declarativeView.loading": "読み込んでいます…",
+  "msg.declarativeView.working": "処理中…",
   "msg.devContainers.channel": "Dev Containers",
   "msg.devContainers.failed": "開発コンテナーが開始されませんでした: {0}",
   "msg.devContainers.found": "このフォルダーには開発コンテナー (devcontainer.json) があります。コンテナーで開きますか?",

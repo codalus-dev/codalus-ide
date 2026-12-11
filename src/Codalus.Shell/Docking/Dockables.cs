@@ -236,7 +236,7 @@ public abstract class ShellDocument : Document, IShellTab
     /// <summary>The file the document shows, for its project's color (null for pages).</summary>
     public virtual string? FilePath => null;
 
-    public string? TabToolTip => FilePath;
+    public virtual string? TabToolTip => FilePath;
 
     /// <summary>Whether closing must ask to save first (by default: when modified).</summary>
     protected virtual bool NeedsSaveOnClose => IsModified;

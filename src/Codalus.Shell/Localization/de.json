@@ -3752,6 +3752,7 @@
   "msg.debugViewModels.valueCantBeChanged": "Dieser Wert kann nicht geändert werden.",
   "msg.debugViewModels.when": "wenn {0}",
   "msg.declarativeView.loading": "Wird geladen…",
+  "msg.declarativeView.working": "Wird ausgeführt…",
   "msg.devContainers.channel": "Dev Containers",
   "msg.devContainers.failed": "Der Entwicklungscontainer wurde nicht gestartet: {0}",
   "msg.devContainers.found": "Dieser Ordner hat einen Entwicklungscontainer (devcontainer.json). Im Container öffnen?",

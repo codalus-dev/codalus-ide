@@ -3,14 +3,15 @@
   "version": "1.0.0",
   "displayName": "Todo Board",
   "publisher": "codalus-samples",
-  "description": "A sample plugin with declarative views (API 1.0): a custom editor for *.todos.json files and a summary tool window; since API 1.4.0, a row menu on the board's items; since 1.5.0, the summary is a tree, and the board has a menu button, a link and a text area.",
-  "engines": { "codalus": "^1.5.0" },
+  "description": "A sample plugin with declarative views (API 1.0): a custom editor for *.todos.json files and a summary tool window; since API 1.4.0, a row menu on the board's items; since 1.5.0, the summary is a tree, and the board has a menu button, a link and a text area; since 1.7.0, Browse Boards opens a document with a split, a tree that loads when expanded, a table with resizable columns, an icon button and a progress bar, and the summary has sections and a tile.",
+  "engines": { "codalus": "^1.7.0" },
   "entry": { "runtime": "dotnet", "assembly": "TodoBoard.dll", "type": "TodoBoard.TodoBoardPlugin" },
   "contributes": {
     "commands": [
       { "id": "todoboard.markDone", "title": "Mark Done", "category": "Todo Board" },
       { "id": "todoboard.markOpen", "title": "Mark Not Done", "category": "Todo Board" },
-      { "id": "todoboard.remove", "title": "Remove", "category": "Todo Board" }
+      { "id": "todoboard.remove", "title": "Remove", "category": "Todo Board" },
+      { "id": "todoboard.browse", "title": "Browse Boards", "category": "Todo Board" }
     ],
     "menus": {
       "commandPalette": [

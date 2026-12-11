@@ -3752,6 +3752,7 @@
   "msg.debugViewModels.valueCantBeChanged": "Αυτή η τιμή δεν μπορεί να αλλάξει.",
   "msg.debugViewModels.when": "όταν {0}",
   "msg.declarativeView.loading": "Φόρτωση…",
+  "msg.declarativeView.working": "Σε εξέλιξη…",
   "msg.devContainers.channel": "Dev Containers",
   "msg.devContainers.failed": "Το dev container δεν ξεκίνησε: {0}",
   "msg.devContainers.found": "Αυτός ο φάκελος έχει dev container (devcontainer.json). Να ανοίξει στο κοντέινερ;",

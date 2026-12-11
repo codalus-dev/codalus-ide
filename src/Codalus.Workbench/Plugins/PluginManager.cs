@@ -49,6 +49,17 @@ public interface IPluginPrompts
 
     /// <summary>The OS's folder picker (API 1.6.0): the folder, or null.</summary>
     Task<string?> PickFolderAsync(string? title, string? folder, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    /// <summary>
+    /// Opens a document tab showing a plugin's declarative view (API 1.7.0), or brings it to the front. Its content comes as
+    /// its view (<see cref="PluginManager.ViewChanged"/>); closing it calls <see cref="PluginManager.CloseViewDocument"/>.
+    /// </summary>
+    Task ShowViewDocumentAsync(ViewDocumentParams document, string source, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Closes a plugin's view document, if it's open, without telling the plugin (it asked).</summary>
+    void CloseViewDocument(string pluginId, string viewId)
+    {
+    }
 }
 
 /// <summary>
@@ -903,6 +914,9 @@ public sealed class PluginManager : IAsyncDisposable
     /// and must not leave the dialog's view behind.
     /// </summary>
     private readonly ConcurrentDictionary<string, string> _closedDialogs = new(StringComparer.Ordinal);
+
+    /// <summary>Open view documents (API 1.7.0) by view id: their plugins, which hear of them closing.</summary>
+    private readonly ConcurrentDictionary<string, string> _viewDocuments = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _customEditorOwners = new(StringComparer.Ordinal);
 
     private readonly ConcurrentDictionary<string, (string PluginId, PluginFileSystem FileSystem, IDisposable Mount)> _fileSystems = new(StringComparer.Ordinal);
@@ -1113,7 +1127,8 @@ public sealed class PluginManager : IAsyncDisposable
     /// <summary>Sends what the user did to the plugin that set the view. False when it isn't running.</summary>
     public async Task<bool> SendViewEventAsync(ViewEventParams viewEvent, CancellationToken cancellationToken)
     {
-        if (!_views.TryGetValue(viewEvent.ViewId, out var view) || Find(view.PluginId) is not { } plugin || GetHost(plugin.HostGroup) is not { IsRunning: true } host)
+        var pluginId = _views.TryGetValue(viewEvent.ViewId, out var view) ? view.PluginId : _viewDocuments.GetValueOrDefault(viewEvent.ViewId);
+        if (pluginId is null || Find(pluginId) is not { } plugin || GetHost(plugin.HostGroup) is not { IsRunning: true } host)
         {
             return false;
         }
@@ -1166,6 +1181,19 @@ public sealed class PluginManager : IAsyncDisposable
         }
 
         return viewId;
+    }
+
+    /// <summary>
+    /// A view document (API 1.7.0) the user closed: its plugin hears of it as a <c>close</c> event on the view. Its content
+    /// stays, for when the plugin opens it again.
+    /// </summary>
+    public async Task CloseViewDocumentAsync(string viewId, CancellationToken cancellationToken)
+    {
+        if (_viewDocuments.ContainsKey(viewId))
+        {
+            await SendViewEventAsync(new ViewEventParams(viewId, viewId, "close", null, null), cancellationToken).ConfigureAwait(false);
+            _viewDocuments.TryRemove(viewId, out _);
+        }
     }
 
     /// <summary>A custom editor's document closed: its plugin hears of it, and its view goes.</summary>
@@ -1639,6 +1667,30 @@ public sealed class PluginManager : IAsyncDisposable
                     ? await prompts.ShowMessageAsync(p, _manager.Find(p.PluginId)?.DisplayName ?? p.PluginId, ct).ConfigureAwait(false)
                     : null));
             connection.OnNotification(PluginMethods.CloseDialog, json.DialogIdParams, p => _manager.Prompts?.CloseDialog(p.PluginId, p.DialogId));
+            connection.OnRequest(PluginMethods.ShowViewDocument, json.ViewDocumentParams, json.EmptyResult, async (p, ct) =>
+            {
+                // Another plugin's view keeps its id: a document can't take it over.
+                if (_manager._views.TryGetValue(p.ViewId, out var owned) && owned.PluginId != p.PluginId)
+                {
+                    throw new InvalidOperationException($"The view '{p.ViewId}' belongs to another plugin.");
+                }
+
+                _manager._viewDocuments[p.ViewId] = p.PluginId;
+                if (_manager.Prompts is { } prompts)
+                {
+                    await prompts.ShowViewDocumentAsync(p, _manager.Find(p.PluginId)?.DisplayName ?? p.PluginId, ct).ConfigureAwait(false);
+                }
+
+                return new EmptyResult();
+            });
+            connection.OnNotification(PluginMethods.CloseViewDocument, json.DialogIdParams, p =>
+            {
+                if (_manager._viewDocuments.TryGetValue(p.DialogId, out var owner) && owner == p.PluginId)
+                {
+                    _manager._viewDocuments.TryRemove(p.DialogId, out _);
+                    _manager.Prompts?.CloseViewDocument(p.PluginId, p.DialogId);
+                }
+            });
             connection.OnRequest(PluginMethods.PickFolder, json.PickFolderParams, json.PickFolderResult, async (p, ct) =>
                 new PickFolderResult(_manager.Prompts is { } prompts ? await prompts.PickFolderAsync(p.Title, p.Folder, ct).ConfigureAwait(false) : null));
             connection.OnNotification(PluginMethods.ProgressStart, json.ProgressStartParams, p =>

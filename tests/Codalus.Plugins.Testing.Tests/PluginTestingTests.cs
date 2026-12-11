@@ -181,6 +181,34 @@ public sealed class PluginTestingTests
     }
 
     [Fact]
+    public async Task A_view_document_opens_loads_a_trees_items_when_expanded_and_hears_its_closing()
+    {
+        // Plugin API 1.7.0: Browse Boards is a document tab of a declarative view.
+        var context = new TestPluginContext("codalus-samples.todoboard");
+        await using var host = await PluginTestHost.ActivateAsync<TodoBoardPlugin>(context, Ct);
+        var board = await context.Window.OpenCustomEditorAsync("todoboard.board", "/work/chores.todos.json",
+            """[{ "title": "Feed the cat", "done": false }, { "title": "Buy milk", "done": true }]""", Ct);
+
+        await context.Commands.ExecuteAsync("todoboard.browse", Ct);
+        Assert.Equal("Browse Boards", context.Window.ViewDocuments["todoboard.browser"].Title);
+        var item = context.Window.FindElement("todoboard.browser", board)!;
+        Assert.True(item.HasChildren);
+        Assert.Empty(item.Children!);
+        Assert.True(context.Window.FindElement("todoboard.browser", "boards")!.Fill);
+
+        await context.Window.ExpandAsync("todoboard.browser", "boards", board);
+        Assert.Equal(["Feed the cat", "Buy milk"], context.Window.FindElement("todoboard.browser", board)!.Children!.Select(c => c.Text));
+
+        await context.Window.RaiseViewEventAsync("todoboard.browser", new ViewEvent("boards", "select", board), Ct);
+        var table = context.Window.FindElement("todoboard.browser", "browsed")!;
+        Assert.Equal(["circle", "check"], table.RowIcons);
+        Assert.Equal([0, 80], table.ColumnWidths);
+
+        await context.Window.CloseViewDocumentAsUserAsync("todoboard.browser", Ct);
+        Assert.Empty(context.Window.ViewDocuments);
+    }
+
+    [Fact]
     public async Task Deactivation_disposes_what_the_plugin_registered()
     {
         var context = new TestPluginContext();
