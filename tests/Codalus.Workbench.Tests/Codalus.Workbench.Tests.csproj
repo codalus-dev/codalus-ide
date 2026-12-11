@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Codalus.AcpAgent.Fake\Codalus.AcpAgent.Fake.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Codalus.PreviewerHost.Fake\Codalus.PreviewerHost.Fake.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.Markup.Host\Codalus.Markup.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.Remote.Server\Codalus.Remote.Server.csproj" ReferenceOutputAssembly="false" />
     <!-- Launched by the tests, and referenced for its plan parsers (internals visible to these tests). -->
     <ProjectReference Include="..\..\src\Codalus.Data.Host\Codalus.Data.Host.csproj" />
@@ -35,6 +36,8 @@
     <Compile Include="..\Shared\MSBuildQuery.cs" Link="Shared\MSBuildQuery.cs" />
     <!-- When a program the scripted adapter started started, as it wrote it (DebugStartAgainTests). -->
     <Compile Include="..\Shared\ProcessStamp.cs" Link="Shared\ProcessStamp.cs" />
+    <!-- Godot for the tests that run a game, and samples/Godot copied and imported (ADR 0121). -->
+    <Compile Include="..\Shared\GodotSample.cs" Link="Shared\GodotSample.cs" />
   </ItemGroup>
   <ItemGroup>
     <!--

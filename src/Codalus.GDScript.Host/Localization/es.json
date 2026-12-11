@@ -1,0 +1,19 @@
+{
+  "gdscript.completion.inputAction": "Acción de entrada",
+  "gdscript.completion.node": "Nodo de {0}.",
+  "gdscript.completion.resource": "Recurso",
+  "gdscript.hover.autoload": "Autoload del proyecto, de {0}.",
+  "gdscript.hover.declaredIn": "Declarado en {0}.",
+  "gdscript.hover.deprecated": "En desuso. {0}",
+  "gdscript.hover.experimental": "Experimental. {0}",
+  "gdscript.hover.fromGodot": "De la referencia de clases de Godot {0}.",
+  "gdscript.hover.localConstant": "Constante local",
+  "gdscript.hover.localVariable": "Variable local",
+  "gdscript.hover.loopVariable": "Variable de bucle",
+  "gdscript.hover.onlineDocumentation": "Documentación en línea",
+  "gdscript.hover.parameter": "Parámetro",
+  "gdscript.hover.patternBinding": "Enlace de patrón",
+  "gdscript.hover.sceneNode": "Nodo {0} de {1}.",
+  "gdscript.rename.invalidName": "'{0}' no es un nombre válido de GDScript.",
+  "gdscript.rename.notRenamable": "Solo se pueden cambiar de nombre los nombres que declaran los scripts del proyecto, no los de Godot."
+}

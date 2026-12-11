@@ -1,0 +1,12 @@
+{
+  "displayName": "OpenAI 互換モデル",
+  "description": "OpenAI のチャット補完 API による AI アシスタンス: OpenAI、互換エンドポイント (LM Studio、llama.cpp、vLLM、ゲートウェイ)、このコンピューター上の Ollama。いずれかのプロバイダーを選択するまで無効です。",
+  "provider.openai.label": "OpenAI 互換",
+  "provider.openai.description": "OpenAI、またはそのチャット補完 API を提供する任意のエンドポイント。エンドポイントがキーを必要とする場合、キーは OS の資格情報ストアに保存されます。",
+  "provider.ollama.description": "このコンピューター上の Ollama で実行されるモデル: 外部には何も送信されません。",
+  "settings.title": "AI: OpenAI 互換",
+  "setting.ai.openai.endpoint.title": "OpenAI 互換エンドポイント",
+  "setting.ai.openai.endpoint.description": "チャット補完 API のベース URL: OpenAI のもの、または互換サーバーのもの (例: LM Studio の場合は http://localhost:1234/v1)。",
+  "setting.ai.ollama.endpoint.title": "Ollama エンドポイント",
+  "setting.ai.ollama.endpoint.description": "Ollama の OpenAI 互換 API のベース URL。"
+}

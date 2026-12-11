@@ -171,6 +171,13 @@ internal interface IClrModule
 
     /// <summary>Dynamic (Reflection.Emit) or loaded from bytes: no file to read its metadata from.</summary>
     bool IsDynamic { get; }
+
+    /// <summary>
+    /// Where a module loaded from bytes (<c>AssemblyLoadContext.LoadFromStream</c>, as Godot loads a game's assembly,
+    /// ADR 0121) is in the program's memory, its image as the runtime laid it out; null for a module from a file and
+    /// for a dynamic one.
+    /// </summary>
+    (ulong Address, int Size)? InMemoryImage => null;
 }
 
 internal interface IClrThread

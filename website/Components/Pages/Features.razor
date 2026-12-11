@@ -1,7 +1,7 @@
 @page "/features"
 @inject SiteOptions Site
 
-<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, profiling and more." />
+<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, Godot games, profiling and more." />
 
 <div class="container">
     <section class="page-intro rise">
@@ -222,7 +222,7 @@
             <div class="card lift reveal" id="make-it-yours">
                 <h3>Make it yours</h3>
                 <ul>
-                    <li>A first-run setup, before the start window: a welcome page with the display language (English, German, Greek, French or Italian, compiler messages, code fixes and hovers included) that asks where you come from (the classic IDE, VS Code, Rider) and preselects the matching keys and importer, the theme family and mode previewed live, the editor's font size on a sample, the UI's font, text size and smoothing (and on Linux its scale), the keyboard scheme, your settings from VS Code, a .vssettings file or settings sync, a check of the .NET SDK and git, the system integration you want, and your AI experience; it ends on a summary with the keys worth knowing</li>
+                    <li>A first-run setup, before the start window: a welcome page with the display language (English, German, Greek, Spanish, French, Italian, Japanese, Brazilian Portuguese or Simplified Chinese, compiler messages, code fixes and hovers included) that asks where you come from (the classic IDE, VS Code, Rider) and preselects the matching keys and importer, the theme family and mode previewed live, the editor's font size on a sample, the UI's font, text size and smoothing (and on Linux its scale), the keyboard scheme, your settings from VS Code, a .vssettings file or settings sync, a check of the .NET SDK and git, the system integration you want, and your AI experience; it ends on a summary with the keys worth knowing</li>
                     <li>Your AI experience, chosen at the first start: no AI (the default), a coding agent, or the built-in assistant with a provider you pick, compared side by side by who answers, what it does, what leaves your machine and what it needs; nothing turns on or connects before you finish the setup</li>
                     <li>Classic's Blue, Light, Dark and High Contrast, the default, with the classic IDE's rounded cards and editor colors, and four theme families, Harbor, Graphite, Daylight and Ember, each Light, Dark and High contrast, chosen from pictures in Options</li>
                     <li>Fonts and Colors over any theme, for code, the editor and the window</li>
@@ -352,6 +352,19 @@
                     <li>system.serviceModel completion, hover and checks in app.config and web.config</li>
                 </ul>
             </div>
+            <div class="card lift reveal" id="godot">
+                <h3>Godot games</h3>
+                <ul>
+                    <li>Godot 4 games in C#, GDScript or both, run with the Godot you installed, found on its own</li>
+                    <li>New Project's Godot Game makes a C# game for the Godot you have, no editor needed</li>
+                    <li>F5 debugs the game's C# under the Codalus debugger: breakpoints, stepping, Locals and the Debug Console</li>
+                    <li>Run Current Scene and Debug Current Scene, from the open scene or a script attached to one</li>
+                    <li>C# checked against the game's scenes: res:// paths, GetNode paths and node types, and input actions, with a fix for a wrong path</li>
+                    <li>A fresh clone's assets imported on its first run, as Godot's editor does</li>
+                    <li>GDScript, shaders, scenes and resources colored, with Godot's file icons</li>
+                    <li>The whole game in Solution Explorer, scenes, GDScript and assets beside the C#, each file's .uid and .import nested under it and renamed, moved and deleted with it; the .godot cache kept out of the way</li>
+                </ul>
+            </div>
             <div class="card lift reveal" id="and-more">
                 <h3>And more</h3>
                 <ul>
@@ -359,6 +372,7 @@
                     <li>Avalonia XAML editing, a live previewer and the Live Visual Tree; XAML Hot Reload into the running app when you save, failed bindings in the Error List at their lines, rename across C# and XAML both ways, Extract Resource, Extract Style and generate-from-use code actions; XAML breakpoints at an element's creation or an attribute's set, Break When Value Changes, a break at a failed binding, and why each style applies or doesn't</li>
                     <li>An integrated terminal and C# Interactive</li>
                     <li>About forty languages highlighted; JSON and YAML schemas</li>
+                    <li>GDScript for Godot projects: Godot's errors and warnings as you type, completion with your scenes' nodes, autoloads and input actions, Quick Info from the Godot 4.7.2 class reference, Go to Definition, Find All References, rename and formatting</li>
                     <li>Markdown beside its live preview in the same tab, collapsible, scrolling together, with GitHub's tables and task lists</li>
                     <li>Any LSP language server through a plugin, kept in sync in the background: a big file never holds the editor while its text goes to the server</li>
                     <li>A stable plugin API (1.x): themes and file icon themes in VS Code's formats, debug adapters, declarative views (with trees, menu buttons and row menus), modal dialogs and custom editors, controls on toolbars and the status bar, file system, sign-in and source control providers</li>
@@ -410,6 +424,7 @@
         ("visual-basic", "Visual Basic"),
         ("fsharp", "F#"),
         ("wcf", "WCF"),
+        ("godot", "Godot games"),
         ("and-more", "And more"),
     ];
 

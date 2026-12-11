@@ -99,11 +99,15 @@
       under runtimes/, which the deps.json resolves.
     -->
     <PackageReference Include="Microsoft.Diagnostics.DbgShim.win-x64" />
+    <PackageReference Include="Microsoft.Diagnostics.DbgShim.win-arm64" />
     <PackageReference Include="Microsoft.Diagnostics.DbgShim.linux-x64" />
     <PackageReference Include="Microsoft.Diagnostics.DbgShim.linux-arm64" />
     <PackageReference Include="Microsoft.Diagnostics.DbgShim.osx-arm64" />
-    <!-- Only in the debugger's osx-x64 bundle (M58b): x64 programs on Apple silicon are debugged by an x64 debugger, under Rosetta 2. -->
-    <PackageReference Include="Microsoft.Diagnostics.DbgShim.osx-x64" Condition="'$(CodalusDebuggerBundle)' == 'true' And '$(RuntimeIdentifier)' == 'osx-x64'" />
+    <!--
+      osx-x64: the Intel Mac package's debugger, and the debugger's osx-x64 bundle (M58b), which debugs x64 programs on
+      Apple silicon under Rosetta 2.
+    -->
+    <PackageReference Include="Microsoft.Diagnostics.DbgShim.osx-x64" />
   </ItemGroup>
 
   <ItemGroup>

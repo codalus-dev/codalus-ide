@@ -51,12 +51,17 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
         ["win-x64"] = ("netcoredbg-win64.zip", "3c410a45fa502415203a94fcb88654af65bf8e3dac158a5527a722e7a6b9274a"),
     };
 
-    /// <summary>The platform of <c>uname -s</c> and <c>uname -m</c>; null when netcoredbg has no build for it.</summary>
+    /// <summary>
+    /// The platform of <c>uname -s</c> and <c>uname -m</c>; null when no debugger has a build for it. An Intel Mac
+    /// (<c>osx-x64</c>) has the Codalus debugger's bundle only: netcoredbg's last build for it is older than
+    /// <see cref="Version"/> (Intel Mac smoke, run 48707428435).
+    /// </summary>
     public static string? Platform(string os, string architecture) => (os, architecture) switch
     {
         ("Linux", "x86_64" or "amd64") => "linux-x64",
         ("Linux", "aarch64" or "arm64") => "linux-arm64",
         ("Darwin", "arm64") => "osx-arm64",
+        ("Darwin", "x86_64") => "osx-x64",
         _ => null,
     };
 
@@ -239,7 +244,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
 
         var system = answer["missing ".Length..].Split(' ');
         var platform = system.Length == 2 ? Platform(system[0], system[1]) : null;
-        if (platform is null)
+        if (platform is null || !Assets.ContainsKey(platform))
         {
             throw new InvalidOperationException($"netcoredbg has no build for {target.Display} ({answer["missing ".Length..]}).");
         }

@@ -12,7 +12,10 @@ and it is never force-pushed.
 ## Before
 
 - The milestone's checkpoint is validated (`docs/checkpoints/`), and `CHANGELOG.md` has the release's section,
-  `## X.Y.Z`: the release notes come from it.
+  `## X.Y.Z`: the release notes come from it, and so does the website once the release is out (its What's new page,
+  `whats-new/`, has the whole section; the home page shows the first six entries of its **New since …** list, each
+  entry's bold title, its first sentence without asides, and its first link). Put the headlines first, and give each
+  one a link to its guide page.
 - The user guide agrees with that section: for each of its entries, no page still says the old behavior. Check the
   summaries (`docs/user-guide/whats-new.md`'s Known limits, `docs/user-guide/README.md`, `getting-started.md`, the
   repository's `README.md`, the website's Home, Features and Download pages) and every page's *Limits*, *Known
@@ -91,12 +94,13 @@ rounds; `benchmarks/README.md`), never numbers from a developer's machine.
 
 **The components.** Every package names release assets that it doesn't carry (ADR 0119): the portable hosts
 (`codalus-hosts-<version>-portable.tar.gz`), the self-contained remote servers (`codalus-server-<version>-<rid>.tar.gz`)
-and the Codalus debugger's bundles (`codalus-debugger-<version>-<rid>.tar.gz`: Linux, Android, and the macOS package's
-osx-x64 and ios-arm64, the Windows package's win-x86), with their SHA-256 in `components.json` next to the shell.
-`eng/package-components.sh` builds them: the pipeline's `components` job the shared ones, each `packages` job its own.
+and the Codalus debugger's bundles (`codalus-debugger-<version>-<rid>.tar.gz`: Linux, Android, and the macOS packages'
+osx-x64 and ios-arm64, the Windows packages' win-x86), with their SHA-256 in `components.json` next to the shell.
+`eng/package-components.sh` builds each once, so that the two packages of one OS name the same file: the pipeline's
+`components` job the ones it can build on Linux, `components-native` the macOS ones on a Mac and win-x86 on Windows.
 Codalus IDE downloads them from the release of its own version the first time a feature needs them, so a release
 without them leaves that version without those features. They are published with the other assets, and the release's
-`SHA256SUMS-components.txt` lists the shared ones. Their sizes are `component_<id>_mb` and `components_mb` in the
+`SHA256SUMS.txt` lists them. Their sizes are `component_<id>_mb` and `components_mb` in the
 binary-size gate.
 
 ## 5. Merge the release
@@ -124,7 +128,8 @@ commit, and `v<VERSION>` is published only if all of them pass. Otherwise nothin
 ## 6. After the release
 
 Once the release is out, the run deploys the site with the apt and dnf repositories, pushes the AUR package and pushes
-the plugin SDK to nuget.org (the `nuget` job; see [nuget.org](#nugetorg)). The release run's last job merges `master` into `develop` through a pull request of its own (`develop-after/X.Y.Z`,
+the plugin SDK to nuget.org (the `nuget` job; see [nuget.org](#nugetorg)). It also commits the release's Homebrew cask
+to the tap ([Homebrew](#homebrew), nightlies too) and submits the release to winget ([WinGet](#winget)). The release run's last job merges `master` into `develop` through a pull request of its own (`develop-after/X.Y.Z`,
 merged by the run; the workflow token's pull request starts no run, so the job posts its `ci` check itself, since `master`
 passed the release run's gates): it brings in the release branch's fixes and keeps
 `develop`'s `VERSION` (already past the release since step 3). If anything else conflicts, it stops with an error; merge `master` into `develop` in a pull request
@@ -173,6 +178,56 @@ one-time setup, the maintainer's:
 Without `NUGET_USER` the job packs the packages and pushes nothing, with a notice. When the push fails (the policy
 inactive, nuget.org down), the release is already out and only `finish` waits: fix the cause and use **Re-run failed
 jobs**. Reserve the `Codalus.*` prefix too ([nuget-prefix-reservation.md](nuget-prefix-reservation.md)).
+
+## Homebrew
+
+Every stable release and every nightly puts its cask into the tap, [`codalus-dev/homebrew-tap`](https://github.com/codalus-dev/homebrew-tap)
+(`pipeline.yml`'s `homebrew` job, `eng/update-homebrew-tap.sh`): `Casks/codalus.rb` for a stable release,
+`Casks/codalus@nightly.rb` for a nightly, rendered from `eng/packaging/homebrew/Casks` with the release's version and
+the SHA-256 of its two app zips (`osx-arm64.app.zip`, `osx-x64.app.zip`) from its `SHA256SUMS.txt`, and committed to the
+tap's default branch. Users install with `brew install --cask codalus-dev/tap/codalus` (or `codalus@nightly`); the
+cask's app is the `.app` zip, which doesn't update itself, so `brew upgrade` does. `eng/update-homebrew-tap.sh --dry-run
+stable X.Y.Z` prints the cask without pushing (`HomebrewTapTests` checks it).
+
+The one-time setup, the maintainer's:
+
+1. Create the public repository `codalus-dev/homebrew-tap` (Homebrew finds `codalus-dev/tap` by the `homebrew-` prefix).
+   It can stay empty: the first release commits `Casks/` to `main`.
+2. Create a token that can push to it: a fine-grained personal access token with **Resource owner** `codalus-dev`,
+   **Only select repositories** `codalus-dev/homebrew-tap`, and **Repository permissions → Contents: Read and write**
+   (Metadata: Read comes with it); the organization may have to approve it. A classic token with `public_repo` works
+   too, but reaches every public repository of the account. Note its expiry, and renew it before then.
+3. `gh secret set CODALUS_TAP_TOKEN --repo codalus-dev/codalus-ide`.
+
+Without `CODALUS_TAP_TOKEN` the job does nothing, with a notice. It runs once the release is out and doesn't hold up
+`finish`: when it fails, the release is out anyway; fix the cause and use **Re-run failed jobs**, or run the script with
+the token in `CODALUS_TAP_TOKEN` (`eng/update-homebrew-tap.sh stable X.Y.Z`).
+
+## WinGet
+
+Every stable release attaches `winget-manifests-<version>.zip`, the manifests of `eng/packaging/winget` with both
+Windows installers, x64 and Arm64, and their SHA-256 from `SHA256SUMS.txt` (`eng/publish-release.sh`). Then the
+`winget` job runs `wingetcreate update Codalus.Codalus --version X.Y.Z --urls "<x64 Setup.exe>|x64" "<arm64
+Setup.exe>|arm64" --submit`, which opens a pull request in [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs)
+from the token's account's fork; winget's moderators merge it.
+
+`wingetcreate update` only updates a package that's already there, with the same installers, so **the first version is
+submitted by hand**:
+
+1. Take `winget-manifests-X.Y.Z.zip` from a stable release, unzip it, and check it on Windows: `winget validate
+   --manifest <folder>`, and `winget install --manifest <folder>` (after `winget settings --enable LocalManifestFiles`)
+   in a Windows Sandbox or a virtual machine.
+2. Submit it with [wingetcreate](https://github.com/microsoft/winget-create): `wingetcreate submit --prtitle "New
+   package: Codalus.Codalus version X.Y.Z" <folder>`, with the token below in `WINGET_CREATE_GITHUB_TOKEN` (or
+   `wingetcreate token --store`, once).
+3. Once it's merged, set the secret, so the next stable releases go by themselves: `gh secret set WINGET_TOKEN --repo
+   codalus-dev/codalus-ide`. Before that the job has nothing to update and would fail.
+
+`WINGET_TOKEN` is a classic personal access token with the `public_repo` scope (wingetcreate doesn't take fine-grained
+tokens), of the account whose fork the pull requests come from; wingetcreate forks `microsoft/winget-pkgs` the first
+time. The job gives it to wingetcreate in `WINGET_CREATE_GITHUB_TOKEN`, not `--token`, which it may write to its log.
+Without it the job submits nothing, with a notice. Like the Homebrew job it doesn't hold up `finish`: when it fails,
+re-run it, or run the same `wingetcreate update … --submit` on Windows.
 
 ## macOS signing
 

@@ -260,6 +260,9 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
 
     public Task SettleAsync(TimeSpan wait) => Task.WhenAll(Parts().Select(p => p.Adapter.SettleAsync(wait)));
 
+    /// <summary>The first part's adapter that ended, as it says (<see cref="IDebugAdapter.ExitSummary"/>).</summary>
+    public string? ExitSummary() => Parts().Select(p => p.Adapter.ExitSummary()).FirstOrDefault(s => s is not null);
+
     private static DapJsonContext Json => DapJsonContext.Default;
 
     private void Attach(Part part)

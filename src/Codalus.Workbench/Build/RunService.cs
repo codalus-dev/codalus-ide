@@ -3,8 +3,11 @@ using System.Globalization;
 using System.Text;
 using Codalus.Platform;
 using Codalus.Projects.Protocol;
+using Codalus.Workbench.Godot;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 using Codalus.Workbench.Projects;
+using Codalus.Workbench.Setup;
 
 namespace Codalus.Workbench.Build;
 
@@ -200,9 +203,11 @@ public sealed class RunService : IDisposable
             : first;
     }
 
+    /// <summary>An <c>Exe</c> or <c>WinExe</c>, or a Godot game's project (a library Godot's executable runs, ADR 0121).</summary>
     private static bool IsExecutable(IReadOnlyDictionary<string, ProjectInfo> projects, string projectPath) =>
-        projects.TryGetValue(projectPath, out var project) && project.OutputType is { } type
-        && (type.Equals("Exe", StringComparison.OrdinalIgnoreCase) || type.Equals("WinExe", StringComparison.OrdinalIgnoreCase));
+        projects.TryGetValue(projectPath, out var project)
+        && (project.IsGodot || (project.OutputType is { } type
+            && (type.Equals("Exe", StringComparison.OrdinalIgnoreCase) || type.Equals("WinExe", StringComparison.OrdinalIgnoreCase))));
 
     /// <summary>The user's choice (null: the default), for saving with the solution's state.</summary>
     public string? ChosenStartupProject => _startupProject;
@@ -606,7 +611,73 @@ public sealed class RunService : IDisposable
             return Adjust(await RoslynComponents.PlanAsync(_solutions, info, profile, cancellationToken).ConfigureAwait(false));
         }
 
+        // A Godot game's project (ADR 0121): Godot's executable runs it, unless the user's own profile says otherwise.
+        if (GodotLaunch.Applies(info.GodotProjectDir, profile))
+        {
+            return Adjust(await GodotPlanAsync(info.GodotProjectDir!, scene: null, profile, csharp: true, cancellationToken).ConfigureAwait(false));
+        }
+
         return Adjust(LaunchPlanner.Plan(info, profile), info);
+    }
+
+    /// <summary>Finds the user's Godot for Godot games (ADR 0121); null: Godot games can't run.</summary>
+    public GodotLocator? Godot { get; set; }
+
+    /// <summary>
+    /// The plan of a Godot game's run (ADR 0121): Godot's executable with the game's folder and <paramref name="scene"/>
+    /// (null: the game's main scene). Throws with what to do when Godot isn't found, or, for a game with C#
+    /// (<paramref name="csharp"/>), when the Godot found isn't its .NET build.
+    /// </summary>
+    public async Task<LaunchPlan> GodotPlanAsync(string gameDirectory, string? scene, LaunchProfile? profile, bool csharp, CancellationToken cancellationToken)
+    {
+        var notFound = Localizer.Get("msg.godot.notFound", "Godot wasn't found. Set Godot's executable in Options (godot.executablePath), or put it on the PATH.");
+        var locator = Godot ?? throw new InvalidOperationException(notFound);
+        var godot = await locator.FindAsync(cancellationToken).ConfigureAwait(false);
+        if (godot is null)
+        {
+            throw new InvalidOperationException(locator.MissingConfigured() is { } missing
+                ? Localizer.Format("msg.godot.configuredMissing", "Godot isn't at {0}. Correct Godot's executable in Options (godot.executablePath).", missing)
+                : notFound);
+        }
+
+        if (csharp && !godot.HasDotnet)
+        {
+            throw new InvalidOperationException(Localizer.Format("msg.godot.notDotnet", "The Godot at {0} is its standard build, which can't run C# games. Install Godot's .NET build and set it in Options (godot.executablePath).", godot.Executable));
+        }
+
+        var plan = GodotLaunch.Plan(godot.Executable, gameDirectory, scene, profile);
+        return godot.Version is { } version ? plan with { Notes = [Localizer.Format("msg.godot.version", "Godot {0}", version)] } : plan;
+    }
+
+    /// <summary>
+    /// Before a Godot game's first run: a game that Godot's editor never opened (a fresh clone, whose <c>.godot</c> folder
+    /// has at most the C# build's <c>.godot/mono</c>) has its assets imported, as the editor does when it opens one
+    /// (<c>godot --headless --import</c>, one process, up to 10 minutes): without them its textures don't load.
+    /// <paramref name="plan"/> with a note that says so, or as it was when the editor's own cache
+    /// (<c>.godot/editor</c>) is there.
+    /// </summary>
+    public async Task<LaunchPlan> ImportGodotGameAsync(LaunchPlan plan, string gameDirectory, CancellationToken cancellationToken)
+    {
+        var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameDirectory));
+        if (await Task.Run(() => Directory.Exists(Path.Combine(directory, GodotProject.CacheFolder, "editor")), cancellationToken).ConfigureAwait(false))
+        {
+            return plan;
+        }
+
+        string note;
+        try
+        {
+            var (code, output) = await EnvironmentCheck.RunProcessAsync(plan.FileName, ["--headless", "--import", "--path", directory], directory, TimeSpan.FromMinutes(10), cancellationToken).ConfigureAwait(false);
+            note = code == 0
+                ? Localizer.Get("msg.godot.imported", "Godot imported the game's assets: its editor hadn't opened it yet.")
+                : Localizer.Format("msg.godot.importFailed", "Godot couldn't import the game's assets (exit code {0}): {1}", code, output.Trim().Split('\n').LastOrDefault()?.Trim() ?? string.Empty);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            note = Localizer.Format("msg.godot.importFailed", "Godot couldn't import the game's assets (exit code {0}): {1}", "-", ex.Message);
+        }
+
+        return plan with { Notes = [.. plan.Notes, note] };
     }
 
     /// <summary>
@@ -627,6 +698,11 @@ public sealed class RunService : IDisposable
     public async Task<LaunchPlan> LaunchPlanAsync(RunInfo info, LaunchProfile? profile, CancellationToken cancellationToken)
     {
         var plan = await PlanAsync(info, profile, cancellationToken).ConfigureAwait(false);
+        if (GodotLaunch.Applies(info.GodotProjectDir, profile))
+        {
+            plan = await ImportGodotGameAsync(plan, info.GodotProjectDir!, cancellationToken).ConfigureAwait(false);
+        }
+
         plan = profile is not { CommandName: LaunchProfile.RoslynComponent } && ProgramPlan is { } hook ? hook(info, plan) : plan;
         return plan.Wsl is not null && PrepareWsl is { } prepare ? await prepare(info, plan, cancellationToken).ConfigureAwait(false) : plan;
     }

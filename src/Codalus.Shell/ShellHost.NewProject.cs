@@ -63,7 +63,10 @@ public sealed partial class ShellHost
     {
         NewProjectCli = Templates;
         ProjectTemplates = new ProjectTemplateCatalog(Templates);
-        NewProjects = new NewProjectService(Templates);
+        NewProjects = new NewProjectService(Templates)
+        {
+            GodotRelease = async cancellationToken => Codalus.Workbench.Godot.GodotLocator.ReleaseOf((await Godot.FindAsync(cancellationToken).ConfigureAwait(false))?.Version),
+        };
         NewProjectHistory = new NewProjectHistory(Path.Combine(Paths.State, "new-project.json"));
         NewProjectWindowFactory = model => new Views.NewProjectWindow { DataContext = model };
     }

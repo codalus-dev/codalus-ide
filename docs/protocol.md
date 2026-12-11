@@ -104,6 +104,8 @@ A `ClassifiedRun` is `{text, kind, parameter?}`. `kind` is a [semantic token typ
 
 **Avalonia XAML** (M19a, ADR 0047). The server also takes `.axaml` documents (language `axaml`). Like Razor files they are additional files of their projects (Avalonia's targets add every `AvaloniaXaml` item), so the editor's text drives Avalonia's name generator. Completion (elements, attributes, values, markup extensions, resource keys, binding paths from `x:DataType`, selectors), hover, definition, `prepareRename`/`rename` (`x:Name`, with the code-behind's uses of the generated field), formatting and range formatting (`options.tabSize`, `insertSpaces`), folding ranges and document symbols come from the server's own XAML engine on the project's compilation. Diagnostics (source `XAML`, codes `XAML0001` to `XAML0006`: syntax, undeclared prefix, unknown type, unknown member, invalid enum value, a compiled binding's unknown path member) are published 250 ms after an edit of the file and 600 ms after other edits. Other requests answer empty.
 
+**Godot games** (ADR 0121). In a project that references Godot's C# API (`Godot.Node`), the server checks open C# files against the game the file belongs to: the folder the Godot .NET SDK's `GodotProjectDir` names, else the nearest folder above the file with `project.godot`. The diagnostics come from an analyzer of the server's own, among the IDE analyzers, so they take the editor's suppressions and severities: `GODOT0001` a `res://` path that names no file (with a code action per file of that name elsewhere, or the same path in its case on disk), `GODOT0002` a `GetNode`/`GetNodeOrNull`/`HasNode` path or an `[Export] NodePath` default that names no node in any scene the script's class is on (or under an autoload or a scene's root, for `/root/…`), `GODOT0003` a node `GetNode<T>` finds whose type isn't `T` in any of them, and `GODOT0004` an input action that `project.godot` doesn't declare and isn't a built-in `ui_*` one. The server watches the game's folder itself: a scene, `project.godot`, `.uid` file or file changed there publishes the open C# files of the game again.
+
 **Projects and files.** Files of loaded projects get full semantics. Files outside any loaded project, and every file of an untrusted folder, go to a "Miscellaneous Files" project with framework references only. Open documents move between the two as projects arrive. Closed files are reloaded when they change on disk.
 
 ## Semantic token legend
@@ -158,6 +160,15 @@ Servers that implement `documentSymbol`, the hierarchies, `inlayHint` and `codeL
 | Method | Direction | Params → result | Notes |
 |---|---|---|---|
 | `codalus/msbuild/property` | server → client request | `{project, name}` → `{value, origin}` or null | MSBuild hover's evaluated value. The shell answers from the build host's `projectProperties/get` (with the active configuration); null when the project isn't loaded. |
+
+
+## GDScript host
+
+`codalus-gdscripthost` (`src/Codalus.GDScript.Host`, `CODALUS_GDSCRIPTHOST` overrides) serves `gdscript` (`.gd`), Godot's scripting language (ADR 0121). The shell starts it for the first `.gd` file opened, or for a workspace with a `project.godot` up to two folders below it; it runs locally only.
+- It serves `textDocument/completion` (and `completionItem/resolve`), `hover`, `signatureHelp`, `definition`, `references`, `prepareRename` and `rename`, `documentSymbol`, `workspace/symbol`, `foldingRange` and `formatting`, and publishes Godot's parser and analyzer diagnostics (errors and warnings) 250 ms after edits. It has no `codalus/` extensions.
+- Each file belongs to the project of the nearest `project.godot` above it (the `rootUri`'s projects are read at `initialize`). The host reads the projects' scripts, `project.godot` (autoloads, input actions) and scenes (`.tscn`) itself; `workspace/didChangeWatchedFiles` (or any notification of a saved file) makes a project read its files again at its next request.
+- Initialization options (and `workspace/didChangeConfiguration` settings): `{messagesLanguage}`, the language of the host's own words (completion's descriptions, hovers' headings, rename's errors); Godot's messages and its class reference stay English.
+- Rename answers `prepareRename` with null, and `rename` with an `InvalidParams` error whose message says why, for an engine symbol (an engine class, or a method a script overrides from the engine) and for a name that isn't a GDScript identifier.
 
 ## Debug companion host
 

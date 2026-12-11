@@ -1,0 +1,12 @@
+{
+  "displayName": "OpenAI 兼容模型",
+  "description": "通过 OpenAI 的聊天补全 API 提供 AI 辅助：OpenAI、任何兼容的终结点（LM Studio、llama.cpp、vLLM、网关），以及此计算机上的 Ollama。在你选择其中一个提供程序之前处于未激活状态。",
+  "provider.openai.label": "OpenAI 兼容",
+  "provider.openai.description": "OpenAI，或任何提供其聊天补全 API 的终结点。终结点需要密钥时，密钥保存在操作系统的凭据存储中。",
+  "provider.ollama.description": "在此计算机上的 Ollama 中运行的模型：不会有任何内容离开此计算机。",
+  "settings.title": "AI：OpenAI 兼容",
+  "setting.ai.openai.endpoint.title": "OpenAI 兼容终结点",
+  "setting.ai.openai.endpoint.description": "聊天补全 API 的基 URL：OpenAI 的，或兼容服务器的（例如 LM Studio 的 http://localhost:1234/v1）。",
+  "setting.ai.ollama.endpoint.title": "Ollama 终结点",
+  "setting.ai.ollama.endpoint.description": "Ollama 的 OpenAI 兼容 API 的基 URL。"
+}

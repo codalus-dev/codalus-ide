@@ -81,6 +81,162 @@ public static class DesktopClr
     }
 
     /// <summary>
+    /// Whether a managed executable runs as x64 on Windows on Arm, under emulation: built for x64, or AnyCPU without an
+    /// application manifest that names arm64 among its <c>supportedArchitectures</c> (<c>PreferNativeArm64</c>), which
+    /// .NET Framework runs as x64 there by default. A 32-bit program (x86, Prefer32Bit) and an Arm64 one don't. Read from
+    /// the file alone: the caller asks only on Windows on Arm.
+    /// </summary>
+    public static bool RunsAsX64OnArm64(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var pe = new PEReader(stream);
+            var headers = pe.PEHeaders;
+            if (headers.CorHeader is not { } cor || (cor.Flags & (CorFlags.Requires32Bit | CorFlags.Prefers32Bit)) != 0)
+            {
+                return false;
+            }
+
+            return headers.CoffHeader.Machine switch
+            {
+                Machine.Amd64 => true,
+                Machine.I386 when (cor.Flags & CorFlags.ILOnly) != 0 => !(Manifest(pe) is { } manifest && ManifestNamesArm64(manifest)),
+                _ => false,
+            };
+        }
+        catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether a running process is such a program, by its executable.</summary>
+    public static bool RunsAsX64OnArm64(int processId)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(processId);
+            return process.MainModule?.FileName is { } path && RunsAsX64OnArm64(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether an application manifest lists arm64 in <c>supportedArchitectures</c>
+    /// (<c>&lt;supportedArchitectures&gt;amd64 arm64&lt;/supportedArchitectures&gt;</c>, what MSBuild's
+    /// <c>PreferNativeArm64</c> writes), UTF-8 or UTF-16.
+    /// </summary>
+    internal static bool ManifestNamesArm64(byte[] manifest) =>
+        NamesArm64(Encoding.UTF8.GetString(manifest)) || NamesArm64(Encoding.Unicode.GetString(manifest));
+
+    private static bool NamesArm64(string text)
+    {
+        const string Open = "supportedArchitectures>";
+        var start = text.IndexOf(Open, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return false;
+        }
+
+        start += Open.Length;
+        var end = text.IndexOf('<', start);
+        return end > start && text.AsSpan(start, end - start).Contains("arm64", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The application manifest in an executable's resources (<c>RT_MANIFEST</c>, type 24), as Windows reads it: the
+    /// resource directory's type, name and language levels down to the first data entry. Null when it has none. Only
+    /// the resources are read: the file's other bytes (its string literals) can hold the same words.
+    /// </summary>
+    internal static byte[]? Manifest(PEReader pe)
+    {
+        const int RtManifest = 24;
+        var directory = pe.PEHeaders.PEHeader?.ResourceTableDirectory ?? default;
+        if (directory.RelativeVirtualAddress == 0 || directory.Size == 0)
+        {
+            return null;
+        }
+
+        var resources = pe.GetSectionData(directory.RelativeVirtualAddress).GetContent().AsSpan().ToArray();
+        if (resources.Length < directory.Size)
+        {
+            return null;
+        }
+
+        // An IMAGE_RESOURCE_DIRECTORY (16 bytes, then its named and its numbered entries' counts at 12 and 14), whose
+        // 8-byte entries name an id (or a string) and an offset: its high bit set, another directory's.
+        int? Entry(int offset, int? id)
+        {
+            if (offset + 16 > resources.Length)
+            {
+                return null;
+            }
+
+            var count = BitConverter.ToUInt16(resources.AsSpan(offset + 12)) + BitConverter.ToUInt16(resources.AsSpan(offset + 14));
+            for (var i = 0; i < count; i++)
+            {
+                var at = offset + 16 + (i * 8);
+                if (at + 8 > resources.Length)
+                {
+                    return null;
+                }
+
+                var name = BitConverter.ToUInt32(resources.AsSpan(at));
+                if (id is null || ((name & 0x8000_0000) == 0 && name == id))
+                {
+                    return (int)BitConverter.ToUInt32(resources.AsSpan(at + 4));
+                }
+            }
+
+            return null;
+        }
+
+        if (Entry(0, RtManifest) is not { } names || (names & int.MinValue) == 0
+            || Entry(names & int.MaxValue, null) is not { } languages || (languages & int.MinValue) == 0
+            || Entry(languages & int.MaxValue, null) is not { } data || (data & int.MinValue) != 0 || data + 8 > resources.Length)
+        {
+            return null;
+        }
+
+        // An IMAGE_RESOURCE_DATA_ENTRY: the data's RVA and size.
+        var rva = (int)BitConverter.ToUInt32(resources.AsSpan(data));
+        var size = (int)BitConverter.ToUInt32(resources.AsSpan(data + 4));
+        var bytes = pe.GetSectionData(rva).GetContent().AsSpan();
+        return size > 0 && size <= bytes.Length ? bytes[..size].ToArray() : null;
+    }
+
+    /// <summary>
+    /// Why a managed executable can't be debugged by a debugger of this architecture on Windows on Arm (ICorDebug debugs
+    /// processes of its own architecture): an x64 program (<see cref="RunsAsX64OnArm64(string)"/>) under the Arm64
+    /// debugger, or an Arm64 one under the x64 debugger; null when it can, or the machine isn't Windows on Arm.
+    /// </summary>
+    public static string? ArchitectureProblem(string path, System.Runtime.InteropServices.Architecture debugger, System.Runtime.InteropServices.Architecture machine)
+    {
+        if (machine != System.Runtime.InteropServices.Architecture.Arm64 || Runs32Bit(path))
+        {
+            return null;
+        }
+
+        var name = Path.GetFileName(path);
+        var x64 = RunsAsX64OnArm64(path);
+        if (x64 && debugger == System.Runtime.InteropServices.Architecture.Arm64)
+        {
+            return $"{name} runs as x64 under emulation on Windows on Arm (as .NET Framework runs an AnyCPU program there unless it prefers Arm64), and the .NET Framework debugger here debugs Arm64 processes only. Install the debugger for x64 .NET Framework programs from the Components page, or set <PreferNativeArm64>true</PreferNativeArm64> (or PlatformTarget ARM64) to debug it.";
+        }
+
+        if (!x64 && debugger == System.Runtime.InteropServices.Architecture.X64)
+        {
+            return $"{name} runs as Arm64, and this .NET Framework debugger is the x64 one.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Why a managed executable can't be debugged by a debugger of this bitness (ICorDebug debugs processes of its own
     /// bitness): a 32-bit one (x86, or AnyCPU with Prefer32Bit) under a 64-bit debugger, or an x64 one under a 32-bit
     /// debugger; null when it can.

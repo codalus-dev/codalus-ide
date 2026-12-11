@@ -16,14 +16,14 @@ internal static class ExplorerFiles
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>Folders the project discovery never descends into.</summary>
-    public static FrozenSet<string> SkippedFolders { get; } = new[] { ".git", ".vs", ".idea", "node_modules" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    public static FrozenSet<string> SkippedFolders { get; } = new[] { ".git", ".vs", ".idea", "node_modules", ".godot" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Folders the tree never lists: version control's.</summary>
     private static readonly FrozenSet<string> s_hiddenFolders = new[] { ".git" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Everything under a folder, without version control's folder, up to a limit; with <see cref="ListTreeParams.Folders"/>,
-    /// going only into those folders. IDE and package folders (<c>.vs</c>, <c>.idea</c>, <c>node_modules</c>) are listed,
+    /// going only into those folders. IDE, package and Godot cache folders (<c>.vs</c>, <c>.idea</c>, <c>node_modules</c>, <c>.godot</c>) are listed,
     /// marked <see cref="DirectoryEntry.Skipped"/>, and gone into only when <see cref="ListTreeParams.Folders"/> names them:
     /// the Solution Explorer shows them dimmed, listed once they're expanded. They were left out, so neither Show All Files
     /// nor the folder view showed them at all (M57).

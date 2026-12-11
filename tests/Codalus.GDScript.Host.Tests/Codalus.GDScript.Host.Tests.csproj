@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" />
+    <ProjectReference Include="..\..\src\Codalus.LanguageServices.Client\Codalus.LanguageServices.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A small Godot project the tests copy to a temporary folder (tests/Shared/FixtureSdk.cs's rule). -->
+    <None Include="Fixture\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="Fixture" />
+  </ItemGroup>
+</Project>

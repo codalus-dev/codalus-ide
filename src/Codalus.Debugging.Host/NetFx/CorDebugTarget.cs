@@ -35,6 +35,15 @@ internal sealed class CorDebugger : IClrDebugger
             throw new ClrException(problem);
         }
 
+        // Windows on Arm runs an AnyCPU program as x64 under emulation, and ICorDebug of another architecture than the
+        // program's fails as it starts: the Arm64 debugger got DebuggerError (CORDBG_E_UNRECOVERABLE_ERROR) and nothing
+        // stopped (Windows on Arm smoke, netfx.projects, run 48689327718). The IDE picks the x64 debugger for such a
+        // program when it has one; without it, this says what to do instead.
+        if (DesktopClr.ArchitectureProblem(program, System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture) is { } mismatch)
+        {
+            throw new ClrException(mismatch);
+        }
+
         var metaHost = new CLRMetaHost();
         var version = RuntimeVersion(metaHost, program);
         var target = new CorDebugTarget(CreateCorDebug(metaHost, version), version, arguments.JustMyCode);
@@ -528,6 +537,14 @@ internal sealed class CorDebugTarget : IClrProcess
                 return;
             case EvalExceptionCorDebugManagedCallbackEventArgs:
                 _eval?.TrySetResult(false);
+                return;
+            case DebuggerErrorCorDebugManagedCallbackEventArgs error:
+                // The runtime's debugging services failed in the program: nothing more will stop it. It was continued in
+                // silence, and the IDE waited on a program that printed nothing (run 48689327718): now the Debug Console
+                // says so.
+                Continuing?.Invoke($"[clr] DebuggerError {error.ErrorHR} ({error.ErrorCode.ToString(CultureInfo.InvariantCulture)}){At}");
+                _events.Writer.TryWrite(new ClrNotice($"The .NET Framework debugger stopped working in this program ({error.ErrorHR}): breakpoints and stepping no longer work. Stop debugging, and start it again.") { Continued = true });
+                ContinueFromCallback(e);
                 return;
             case ExitProcessCorDebugManagedCallbackEventArgs:
                 // Said in the log: whether it came, and when, next to the launcher's word (FollowLauncherAsync).
@@ -1682,6 +1699,20 @@ internal sealed class CorModule(CorDebugModule module) : IClrModule
     public string Path { get; } = module.IsDynamic || module.IsInMemory ? string.Empty : module.Name ?? string.Empty;
 
     public bool IsDynamic { get; } = module.IsDynamic || module.IsInMemory;
+
+    public (ulong Address, int Size)? InMemoryImage { get; } = ImageOf(module);
+
+    private static (ulong Address, int Size)? ImageOf(CorDebugModule module)
+    {
+        try
+        {
+            return module.IsInMemory && !module.IsDynamic && module.BaseAddress != 0 && module.Size > 0 ? (module.BaseAddress, module.Size) : null;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
 }
 
 internal sealed class CorBreakpoint(CorDebugFunctionBreakpoint breakpoint) : IClrBreakpoint

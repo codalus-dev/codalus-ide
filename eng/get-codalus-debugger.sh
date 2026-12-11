@@ -6,8 +6,8 @@
 # source checkout: remote debugging there, and the tests of it (RemoteTests), which skip without the bundle locally and fail without it in CI.
 #
 # Usage: eng/get-codalus-debugger.sh [rid…]     default: this machine's; any of linux-x64, linux-arm64, osx-arm64, the
-#        two a package offers as components: osx-x64 (x64 programs on Apple silicon) and win-x86 (32-bit .NET
-#        Framework programs), and android-arm64 and android-x64 (CoreCLR apps on Android devices and emulators, ADR
+#        ones a package offers as components: osx-x64 (x64 programs on Apple silicon), win-x86 (32-bit .NET
+#        Framework programs) and win-x64 (x64 .NET Framework programs on Windows on Arm), and android-arm64 and android-x64 (CoreCLR apps on Android devices and emulators, ADR
 #        0116: built for linux-bionic on Android's runtime pack), and ios-arm64: the in-app debugger for iPhones and
 #        iPads (ADR 0117), CodalusDebugger.framework, which F5 puts into the app (src/Codalus.Debugging.Device, compiled
 #        ahead of time for iOS: it builds on macOS with Xcode only). The other bundles build on any OS.

@@ -36,6 +36,12 @@ public interface IDebugAdapter : IAsyncDisposable
     /// </summary>
     Task SettleAsync(TimeSpan wait) => Task.CompletedTask;
 
+    /// <summary>
+    /// How the adapter's own process ended, once it has: its exit code (or signal) and the last lines it wrote to stderr,
+    /// for a start that failed because the adapter went away. Null while it runs, and for adapters without a process.
+    /// </summary>
+    string? ExitSummary() => null;
+
     /// <summary>The adapters the session talks to: itself, or a compound session's live parts (M55: each Codalus debugger takes an edit).</summary>
     IReadOnlyList<IDebugAdapter> Adapters => [this];
 

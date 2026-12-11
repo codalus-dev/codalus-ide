@@ -1,0 +1,10 @@
+{
+  "displayName": "Modelos de Anthropic",
+  "description": "Asistencia de IA mediante la API Messages de Anthropic (modelos Claude). Inactivo hasta que lo elija; su clave se guarda en el almacén de credenciales del sistema operativo.",
+  "provider.anthropic.description": "Modelos Claude mediante la API de Anthropic, con su clave.",
+  "settings.title": "IA: Anthropic",
+  "setting.ai.anthropic.endpoint.title": "Punto de conexión",
+  "setting.ai.anthropic.endpoint.description": "La URL base de la API de Anthropic (o una puerta de enlace que sirva la API Messages).",
+  "setting.ai.anthropic.maxOutputTokens.title": "Máximo de tokens de salida",
+  "setting.ai.anthropic.maxOutputTokens.description": "El máximo de tokens que puede tener una respuesta, cuando una característica no pide menos."
+}

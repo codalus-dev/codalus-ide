@@ -1,0 +1,7 @@
+{
+  "description": "Merge requests, discussões de revisão, pipelines, problemas e publicação para o GitLab.com e o GitLab autogerenciado. Inativo até você entrar.",
+  "setting.gitlab.serverUrl.title": "Servidor",
+  "setting.gitlab.serverUrl.description": "O servidor do GitLab: https://gitlab.com ou o endereço de um GitLab autogerenciado.",
+  "setting.gitlab.oauthClientId.title": "ID do Aplicativo OAuth",
+  "setting.gitlab.oauthClientId.description": "A ID do aplicativo OAuth usado para entrar com um código de dispositivo (GitLab 17.2 ou posterior). O padrão é o aplicativo do Codalus IDE em gitlab.com; um GitLab autogerenciado precisa do seu próprio. Vazio: entrar com um token de acesso pessoal."
+}

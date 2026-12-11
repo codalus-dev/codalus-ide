@@ -177,10 +177,31 @@ public sealed class DebugService : IAsyncDisposable
     /// <summary>Whether a .NET Framework process to attach to is a 32-bit one.</summary>
     public Func<int, bool> Is32BitDesktopClrProcess { get; set; } = DesktopClr.Runs32Bit;
 
-    /// <summary>Starts the desktop-CLR adapter (the 32-bit one for a 32-bit program, when there is one), or says it isn't installed.</summary>
-    private async Task<DebugAdapter> StartDesktopClrAdapterAsync(CancellationToken cancellationToken, bool x86 = false)
+    /// <summary>
+    /// The .NET Framework debugger for programs that run as x64 on Windows on Arm (an AnyCPU program, which .NET
+    /// Framework runs there under emulation unless it prefers Arm64): the debugger's <c>win-x64</c> bundle, downloaded
+    /// on first use as <see cref="X86DesktopClrAdapter"/> is. Null here: this installation offers none, and the Arm64
+    /// adapter says what to change in the project.
+    /// </summary>
+    public Func<CancellationToken, Task<DebugAdapterStartInfo?>>? X64DesktopClrAdapter { get; set; }
+
+    /// <summary>Whether a .NET Framework program runs as x64 here: on Windows on Arm, one built for x64 or AnyCPU that doesn't prefer Arm64.</summary>
+    public Func<string, bool> IsX64DesktopClrProgramOnArm64 { get; set; } = path => IsWindowsOnArm && DesktopClr.RunsAsX64OnArm64(path);
+
+    /// <summary>Whether a .NET Framework process to attach to runs as x64 on Windows on Arm.</summary>
+    public Func<int, bool> IsX64DesktopClrProcessOnArm64 { get; set; } = processId => IsWindowsOnArm && DesktopClr.RunsAsX64OnArm64(processId);
+
+    private static bool IsWindowsOnArm =>
+        OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+
+    /// <summary>
+    /// Starts the desktop-CLR adapter (the 32-bit one for a 32-bit program, the x64 one for an x64 program on Windows on
+    /// Arm, when there is one), or says it isn't installed.
+    /// </summary>
+    private async Task<DebugAdapter> StartDesktopClrAdapterAsync(CancellationToken cancellationToken, bool x86 = false, bool x64 = false)
     {
         var info = (x86 && X86DesktopClrAdapter is { } resolve ? await resolve(cancellationToken).ConfigureAwait(false) : null)
+            ?? (x64 && X64DesktopClrAdapter is { } resolveX64 ? await resolveX64(cancellationToken).ConfigureAwait(false) : null)
             ?? DesktopClrAdapter()
             ?? throw new InvalidOperationException("The .NET Framework debugger (codalus-debughost) wasn't found next to Codalus IDE (debughost/), or in CODALUS_DEBUGHOST.");
         return await DebugAdapter.StartAsync(info, cancellationToken).ConfigureAwait(false);
@@ -938,7 +959,7 @@ public sealed class DebugService : IAsyncDisposable
                 launch.Name,
                 index,
                 new DebugProcess(launch.Name, null, window ? DebugProcess.ConsoleWindow : DebugProcess.Launched, null),
-                async ct => await StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProgram(launch.Plan.FileName)).ConfigureAwait(false),
+                async ct => await StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProgram(launch.Plan.FileName), IsX64DesktopClrProgramOnArm64(launch.Plan.FileName)).ConfigureAwait(false),
                 adapter => ((DebugAdapter)adapter).LaunchAsync(DesktopClrArguments(launch.Plan, window) with { StopAtEntry = launch.StopAtEntry }, DapJsonContext.Default.NetFxDebugArguments, cancellationToken));
         }
 
@@ -1301,7 +1322,7 @@ public sealed class DebugService : IAsyncDisposable
             // A .NET Framework process (M43b): the desktop-CLR adapter attaches.
             index = await StartOrJoinAsync(
                 process.Name,
-                ct => StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProcess(processId)),
+                ct => StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProcess(processId), IsX64DesktopClrProcessOnArm64(processId)),
                 adapter => adapter.AttachAsync(new NetFxDebugArguments(ProcessId: processId, JustMyCode: JustMyCode, EnableStepFiltering: StepFiltering, Request: "attach", ClientViews: CollectionViews.ViewedTypes, Symbols: Symbols?.Invoke()), DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
                 attached: true,
                 process,
@@ -1441,8 +1462,9 @@ public sealed class DebugService : IAsyncDisposable
 
     private Task<DebugAdapter> StartNetcoredbgAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? debuggee = null)
     {
-        var path = _resolveAdapter() ?? throw new InvalidOperationException(
-            "The debugger (netcoredbg) was not found. Install it next to Codalus IDE (debugger/), set CODALUS_NETCOREDBG, or run eng/get-netcoredbg.sh in a source checkout.");
+        var path = _resolveAdapter() ?? throw new InvalidOperationException(DebugAdapterLocator.HasBuildForThisMachine
+            ? "The debugger (netcoredbg) was not found. Install it next to Codalus IDE (debugger/), set CODALUS_NETCOREDBG, or run eng/get-netcoredbg.sh in a source checkout."
+            : "netcoredbg has no build for Windows on Arm: set debug.adapter to codalus, the Codalus debugger, which is the default.");
         return DebugAdapter.StartAsync(path, cancellationToken, AdapterEnvironment(debuggee));
     }
 
@@ -1687,8 +1709,23 @@ public sealed class DebugService : IAsyncDisposable
                 _ended.TrySetResult();
             }
 
-            throw ex is OperationCanceledException or InvalidOperationException ? ex : new InvalidOperationException(ex.Message, ex);
+            throw ex is OperationCanceledException or InvalidOperationException ? ex : new InvalidOperationException(await FailureAsync(ex, adapter).ConfigureAwait(false), ex);
         }
+    }
+
+    /// <summary>
+    /// What a failed start says. An adapter that went away says how its process ended and what it last wrote: "The debug
+    /// adapter exited." alone left a Godot game's failed start on Linux with nothing to go on.
+    /// </summary>
+    private static async Task<string> FailureAsync(Exception ex, IDebugAdapter? adapter)
+    {
+        if (ex is not DapConnectionLostException || adapter is null)
+        {
+            return ex.Message;
+        }
+
+        await adapter.SettleAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        return adapter.ExitSummary() is { } summary ? $"{ex.Message.TrimEnd('.')} ({summary})." : ex.Message;
     }
 
     /// <summary>

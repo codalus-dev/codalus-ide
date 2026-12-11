@@ -1,0 +1,42 @@
+@page "/whats-new"
+@inject ReleaseNotes Notes
+@inject Releases Releases
+@inject SiteOptions Site
+
+@if (Notes.Latest is { } note)
+{
+    <PageMeta Title="@($"What's new in {note.Version}")"
+              Description="@($"What Codalus IDE {note.Version} brings: its new features, and every fix and change since the release before it, with links to the user guide.")" />
+}
+else
+{
+    <PageMeta Title="What's new" Description="What each release of Codalus IDE brings: new features, fixes and changes." />
+}
+
+<div class="container">
+    <section class="page-intro rise">
+        <p class="eyebrow">What's new@(Notes.Latest is { } latest ? $" · {latest.Version}" : "")</p>
+        <h1 class="display display-l">@(Notes.Latest is { } shown ? $"Codalus IDE {shown.Version} is out" : "What's new in Codalus IDE")</h1>
+        <p class="lead">
+            Everything a release brings: what's new, then what's fixed and changed. Updates within 1.x keep your settings, the command line and your user data working (<a href="docs/compatibility/">what 1.x keeps stable</a>), and the guide keeps <a href="docs/whats-new/">the known limits</a>.
+        </p>
+        <div class="hero-actions">
+            <a class="button" href="download/"><Icon Name="download" Size="18" /><span>Download</span></a>
+            <a class="button button-quiet" href="@Releases.ReleaseUrl(Notes.Latest?.Version)">The release on GitHub</a>
+        </div>
+    </section>
+
+    <article class="whats-new rise rise-2">
+        @if (Notes.Latest is { } current)
+        {
+            <div class="prose">
+                @((MarkupString)current.Html)
+            </div>
+        }
+        else
+        {
+            <p class="lead">The first release isn't out yet. <a href="@Releases.ReleasesUrl">The releases page</a> lists the nightly builds.</p>
+        }
+        <p><a class="link-arrow" href="@Site.Blob("CHANGELOG.md")">Every release in the changelog <Icon Name="arrow" Size="16" /></a></p>
+    </article>
+</div>

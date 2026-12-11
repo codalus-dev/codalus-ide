@@ -35,6 +35,12 @@ public sealed class NewProjectService(ITemplateCli cli, PathRules? rules = null)
 
     private readonly PathRules _rules = rules ?? PathRules.Current;
 
+    /// <summary>
+    /// The release of the Godot that runs games here (<c>GodotLocator.FindAsync</c>), for a new Godot game's SDK version;
+    /// null, or a null answer, makes it for <see cref="GodotTemplates.DefaultRelease"/>.
+    /// </summary>
+    public Func<CancellationToken, Task<Version?>>? GodotRelease { get; init; }
+
     public async Task<NewProjectResult> CreateAsync(NewProjectPlan plan, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         var log = new StringBuilder();
@@ -103,6 +109,10 @@ public sealed class NewProjectService(ITemplateCli cli, PathRules? rules = null)
             log.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Wrote the .NET Framework project {Path.Combine(projectDirectory, name + ".csproj")} ({framework}).");
             filesToOpen = [Path.Combine(projectDirectory, files.Count > 1 ? files[1].Path : files[0].Path)];
         }
+        else if (request.Group.Kind == ProjectTemplateKind.Godot)
+        {
+            filesToOpen = [await WriteGodotGameAsync(projectDirectory, name, log, cancellationToken).ConfigureAwait(false)];
+        }
         else
         {
             await RunCliAsync(["new", .. plan.Arguments(_rules)], log, cancellationToken).ConfigureAwait(false);
@@ -119,6 +129,40 @@ public sealed class NewProjectService(ITemplateCli cli, PathRules? rules = null)
             ? await EnlistInAspireAsync(plan, project, progress, log, created, cancellationToken).ConfigureAwait(false)
             : null;
         return new NewProjectResult(solution, project, [.. projects.Where(p => p != project)], filesToOpen, log.ToString()) { Aspire = aspire };
+    }
+
+    /// <summary>
+    /// Writes a Godot game (<see cref="GodotTemplates"/>) for the installed Godot's release, or the default one when none
+    /// is found (the log says which); returns its script, the file to open.
+    /// </summary>
+    private async Task<string> WriteGodotGameAsync(string projectDirectory, string name, StringBuilder log, CancellationToken cancellationToken)
+    {
+        Version? found = null;
+        if (GodotRelease is { } release)
+        {
+            try
+            {
+                found = await release(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                log.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Godot's version couldn't be read: {ex.Message}");
+            }
+        }
+
+        var version = found ?? GodotTemplates.DefaultRelease;
+        Directory.CreateDirectory(projectDirectory);
+        var files = GodotTemplates.Files(name, version);
+        foreach (var (path, text) in files)
+        {
+            await File.WriteAllTextAsync(Path.Combine(projectDirectory, path), text, cancellationToken).ConfigureAwait(false);
+        }
+
+        var sdk = GodotTemplates.Sdk(version);
+        log.AppendLine(found is null
+            ? $"Wrote the Godot game {projectDirectory}. No Godot was found, so its project uses Godot.NET.Sdk {sdk}: change the version in {name}.csproj to the Godot you run it with."
+            : $"Wrote the Godot game {projectDirectory} for the Godot found, {sdk}.");
+        return Path.Combine(projectDirectory, "Main.cs");
     }
 
     /// <summary>

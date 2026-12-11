@@ -1,0 +1,7 @@
+{
+  "description": "Solicitudes de incorporación de cambios, comentarios de revisión, comprobaciones, problemas y publicación para GitHub y GitHub Enterprise Server. Inactivo hasta que inicie sesión.",
+  "setting.github.serverUrl.title": "Servidor",
+  "setting.github.serverUrl.description": "El servidor de GitHub: https://github.com o la dirección de un GitHub Enterprise Server.",
+  "setting.github.oauthClientId.title": "Id. de cliente de OAuth",
+  "setting.github.oauthClientId.description": "El id. de cliente de la aplicación de OAuth que se usa para iniciar sesión con un código de dispositivo. El valor predeterminado es la aplicación de Codalus IDE en github.com; un GitHub Enterprise Server necesita la suya. Vacío: iniciar sesión con un token de acceso personal."
+}
