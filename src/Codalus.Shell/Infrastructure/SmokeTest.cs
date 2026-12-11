@@ -4232,15 +4232,25 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             // ran out its 600 s after that, most of the smoke test's time left (Intel Mac, run 48707428435).
             var began = false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            // The server and its debugger's native stacks while the server hasn't stopped 40 s in: under netcoredbg on the
+            // Intel Mac its first request stalled for a minute right after Microsoft.Extensions.Validation loaded, so
+            // js-debug couldn't open the WebAssembly debugging proxy (run 48733025241), and Linux didn't (0.4 s).
+            string? sampled = null;
             await WaitAsync(
                 () =>
                 {
                     began |= shell.Debugger.State != DebugState.Idle;
+                    if (sampled is null && clock.Elapsed > TimeSpan.FromSeconds(40) && shell.Debugger.State == DebugState.Running)
+                    {
+                        sampled = SampleNative("blazor-compound-stall", shell.Debugger.Processes.Select(p => p.Id).OfType<int>()
+                            .Concat(System.Diagnostics.Process.GetProcessesByName("netcoredbg").Select(p => { using (p) { return p.Id; } }))) ?? string.Empty;
+                    }
+
                     return (shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0) || (began && shell.Debugger.State == DebugState.Idle);
                 },
-                () => "the server stops at the breakpoint (Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 2000) + ")",
+                () => $"the server stops at the breakpoint ({sampled}; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 2000) + ")",
                 600).ConfigureAwait(true);
-            Check(shell.Debugger.State == DebugState.Stopped, "the server stops at the breakpoint, but the session ended first (Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")");
+            Check(shell.Debugger.State == DebugState.Stopped, $"the server stops at the breakpoint, but the session ended first after {clock.Elapsed.TotalSeconds:F1} s ({sampled}; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")");
             Check(shell.Debugger.IsCompound && !Thread().StartsWith("Browser:", StringComparison.Ordinal), "the first stop is the server's: " + Thread());
             var first = shell.Debugger.CurrentStop;
             // When the server stopped, against js-debug's 60 s to open the WebAssembly debugging proxy: the page's stop never
@@ -4991,6 +5001,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 error += BuildWaitDiagnostics();
             }
 
+            error += $"\n(The machine: {MachineState()}.)";
             Report(id, milestone, title, "failed", Stopwatch.GetElapsedTime(start).TotalSeconds, error);
             Screenshot($"smoke-test-{id}.png", keepToasts: true); // the toasts may say why
             if (!_logsShown)
