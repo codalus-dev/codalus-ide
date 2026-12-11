@@ -35,7 +35,7 @@ Codalus IDE 1.0 is the first stable release. Since the first preview, 0.1.0, it 
 - **Plugins**: the plugin API is 1.x, with the Plugin Gallery, plugins as NuGet packages and `dotnet new codalus-plugin` ([plugins.md](../plugins.md)).
 - **Large solutions**: opening, analyzing, typing, Git and test runs with hundreds of projects and thousands of files stay responsive.
 - **No telemetry from the tools Codalus IDE runs**: builds, tests and the other tools it starts run with their telemetry turned off ([settings.md](settings.md#updates-and-network-access)).
-- **Installing**: the macOS installer and app are signed and notarized, Linux packages install from apt, dnf and zypper repositories, and Arch Linux has an install command ([getting-started.md](getting-started.md#installing)). From 1.4, Windows on Arm and Intel Macs have their own packages, the Mac installs with Homebrew (`brew install --cask codalus-dev/tap/codalus`), and Windows with winget once the package is published there.
+- **Installing**: the macOS installer and app are signed and notarized, Linux packages install from apt, dnf and zypper repositories, and Arch Linux has an install command ([getting-started.md](getting-started.md#installing)). From 1.4, Windows on Arm and Intel Macs have their own packages, the Mac installs with Homebrew (`brew install --cask codalus-dev/tap/codalus`), and Windows with winget once the package is published there. An x64 install on Windows on Arm keeps updating to x64 builds: run the arm64 installer once to switch to the native build.
 
 ## What 1.x keeps stable
 
