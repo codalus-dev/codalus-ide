@@ -5,7 +5,8 @@ namespace Codalus.Plugins;
 /// renders it with its own controls, in its theme, with no plugin UI code. Use the factory methods; <see cref="Kind"/>
 /// is one of <c>stack</c>, <c>text</c>, <c>button</c>, <c>textbox</c>, <c>checkbox</c>, <c>dropdown</c>,
 /// <c>table</c>, <c>toolbar</c> and <c>separator</c>, and since API 1.5.0 <c>tree</c>, its <c>item</c>s and
-/// <c>menubutton</c>. Elements the user acts on need an <see cref="Id"/>.
+/// <c>menubutton</c>, and since API 1.7.0 <c>split</c>, <c>progress</c> and <c>section</c>. Elements the user acts on
+/// need an <see cref="Id"/>.
 /// </summary>
 /// <param name="Kind">What the element is.</param>
 public sealed record ViewNode(string Kind)
@@ -16,7 +17,10 @@ public sealed record ViewNode(string Kind)
     /// <summary>A text's text, a button's or a check box's label.</summary>
     public string? Text { get; init; }
 
-    /// <summary>Text: <c>heading</c>, <c>muted</c> or <c>code</c>; button: <c>primary</c>.</summary>
+    /// <summary>
+    /// Text: <c>heading</c>, <c>muted</c>, <c>code</c> or (since 1.6.0) <c>error</c>; button: <c>primary</c>, <c>link</c>
+    /// (since 1.5.0), <c>icon</c> or <c>tile</c> (since 1.7.0).
+    /// </summary>
     public string? Style { get; init; }
 
     /// <summary>
@@ -78,15 +82,53 @@ public sealed record ViewNode(string Kind)
     /// <summary>
     /// A tree item's icon (since API 1.5.0): a name of the IDE's icon set (<c>folder</c>, <c>file</c>, <c>check</c>…), or
     /// <c>file:&lt;name&gt;</c> or <c>folder:&lt;name&gt;</c> for the icon theme's icon of that file or folder, as Solution
-    /// Explorer shows it (<c>file:Program.cs</c>).
+    /// Explorer shows it (<c>file:Program.cs</c>). Since API 1.7.0 also a button's, before its text, or alone for an
+    /// <see cref="IconButton"/>.
     /// </summary>
     public string? Icon { get; init; }
 
     /// <summary>A tree item's short value that the when-clauses of its row menu read as <c>viewRowContext</c> (since API 1.5.0).</summary>
     public string? Context { get; init; }
 
-    /// <summary>Whether a tree item with children starts expanded (since API 1.5.0; the default).</summary>
+    /// <summary>
+    /// Whether a tree item with children starts expanded (since API 1.5.0; the default), or a <see cref="Section"/> (since
+    /// API 1.7.0). An item or section the user expanded or collapsed keeps their choice when the view is set again with the
+    /// same value here (since API 1.7.0); a different value replaces it.
+    /// </summary>
     public bool? Expanded { get; init; }
+
+    /// <summary>
+    /// A tree item whose children aren't listed yet (since API 1.7.0): it shows an expander, and expanding it raises the
+    /// tree's <c>expand</c> event with the item's id; the plugin then sets the view again with the item's children. Every
+    /// item's expand and collapse raises <c>expand</c> or <c>collapse</c>, so a plugin can follow what's open.
+    /// </summary>
+    public bool HasChildren { get; init; }
+
+    /// <summary>
+    /// The element takes the height the elements before and after it leave, and scrolls on its own (since API 1.7.0): a
+    /// <see cref="Tree"/>, a <see cref="Table"/>, a <see cref="Split"/> or a <see cref="Stack"/> holding one. A view with one
+    /// fills its window and doesn't scroll as a whole: a toolbar above an explorer's panes, a list under a heading.
+    /// </summary>
+    public bool Fill { get; init; }
+
+    /// <summary>A <see cref="Split"/>'s first pane's width in pixels, until the user drags the splitter (since API 1.7.0).</summary>
+    public double? Size { get; init; }
+
+    /// <summary>A <see cref="Progress"/> bar's percentage, 0 to 100; null for one that runs without a measure (since API 1.7.0).</summary>
+    public double? Percent { get; init; }
+
+    /// <summary>
+    /// A table's icon per row, in the order of <see cref="Rows"/>, before its first cell (since API 1.7.0): a name of the
+    /// IDE's icon set, or <c>file:&lt;name&gt;</c> and <c>folder:&lt;name&gt;</c> as a <see cref="TreeItem"/>'s.
+    /// </summary>
+    public IReadOnlyList<string>? RowIcons { get; init; }
+
+    /// <summary>
+    /// A table's columns' widths in pixels, in the order of <see cref="Columns"/> (since API 1.7.0): with them the columns
+    /// resize from splitters on the header, and the IDE keeps the user's widths per view and table. A width of 0 marks the
+    /// column that takes what the others leave (the first, when none is 0). Without them, columns share the width equally.
+    /// </summary>
+    public IReadOnlyList<double>? ColumnWidths { get; init; }
 
     /// <summary>Elements one under the other.</summary>
     public static ViewNode Stack(params ViewNode[] children) => new("stack") { Children = children };
@@ -149,12 +191,47 @@ public sealed record ViewNode(string Kind)
 
     /// <summary>A line between elements.</summary>
     public static ViewNode Separator() => new("separator");
+
+    /// <summary>
+    /// Two panes side by side with a splitter between them (since API 1.7.0): an explorer's folders and the selected
+    /// folder's items. Each pane scrolls on its own, and a pane's last <see cref="Fill"/> element takes its height. The
+    /// first pane starts <paramref name="firstWidth"/> pixels wide (a third of the view when null); the IDE keeps the width
+    /// the user drags it to, by <paramref name="id"/>.
+    /// </summary>
+    public static ViewNode Split(string id, ViewNode first, ViewNode second, double? firstWidth = null) =>
+        new("split") { Id = id, Children = [first, second], Size = firstWidth, Fill = true };
+
+    /// <summary>
+    /// A thin progress bar with a line of muted text (since API 1.7.0): what the plugin is doing while the user waits,
+    /// "Reading $/Contoso/Main…". <paramref name="percent"/> 0 to 100, or null for a bar that runs without a measure.
+    /// </summary>
+    public static ViewNode Progress(string? text = null, double? percent = null) => new("progress") { Text = text, Percent = percent };
+
+    /// <summary>
+    /// A titled part of a view that the user expands and collapses (since API 1.7.0), as a Team Explorer page's sections:
+    /// expanded unless <see cref="Expanded"/> says not; its <c>expand</c> and <c>collapse</c> events name it.
+    /// </summary>
+    public static ViewNode Section(string id, string title, params ViewNode[] children) => new("section") { Id = id, Text = title, Children = children };
+
+    /// <summary>
+    /// A button showing only an icon (since API 1.7.0), its text as a tooltip and as what screen readers say: a toolbar's
+    /// Refresh. <paramref name="icon"/> is a name of the IDE's icon set.
+    /// </summary>
+    public static ViewNode IconButton(string id, string icon, string text) => new("button") { Id = id, Icon = icon, Text = text, Style = "icon" };
+
+    /// <summary>
+    /// A large button with an icon and a label (since API 1.7.0), as a Team Explorer home page's tiles: Pending Changes,
+    /// Source Control Explorer. Tiles in a <see cref="Row"/> wrap onto new lines in a narrow pane.
+    /// </summary>
+    public static ViewNode Tile(string id, string text, string icon) => new("button") { Id = id, Icon = icon, Text = text, Style = "tile" };
 }
 
 /// <summary>
 /// What the user did in a declarative view: <c>click</c> (a button), <c>change</c> (a text box's text when confirmed,
 /// a check box, a dropdown: <see cref="Value"/>), <c>select</c> (a table row, <see cref="Row"/>) or <c>activate</c>
-/// (a table row double-clicked or Enter).
+/// (a table row double-clicked or Enter). Since API 1.7.0: <c>expand</c> and <c>collapse</c> (a tree's, with the item's
+/// id as the value, or a <see cref="ViewNode.Section"/>'s), and <c>close</c> (a view document closed by the user, with
+/// the view's id as the element's).
 /// </summary>
 /// <param name="ElementId">The element's id.</param>
 /// <param name="Kind">What happened.</param>
@@ -205,4 +282,19 @@ public sealed record ToolbarItemState
 
     /// <summary>The text shown on hover.</summary>
     public string? Tooltip { get; init; }
+}
+
+/// <summary>A document tab of a declarative view, opened with <see cref="IWindow.ShowViewDocumentAsync"/> (since API 1.7.0).</summary>
+/// <param name="ViewId">The view's id, unique among the plugin's views: <c>tfvc.sourceControlExplorer</c>.</param>
+/// <param name="Title">The tab's title.</param>
+public sealed record ViewDocumentOptions(string ViewId, string Title)
+{
+    /// <summary>The tab's icon: a name of the IDE's icon set; null for the IDE's.</summary>
+    public string? Icon { get; init; }
+
+    /// <summary>The tab's tooltip; null for its title.</summary>
+    public string? Tooltip { get; init; }
+
+    /// <summary>Whether it opens as the active document (the default), or behind it.</summary>
+    public bool Activate { get; init; } = true;
 }

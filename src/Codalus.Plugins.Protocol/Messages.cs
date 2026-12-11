@@ -111,7 +111,18 @@ public sealed record ViewNodeDto(string Kind)
     public string? Icon { get; init; }
     public string? Context { get; init; }
     public bool? Expanded { get; init; }
+
+    // API 1.7.0
+    public bool HasChildren { get; init; }
+    public bool Fill { get; init; }
+    public double? Percent { get; init; }
+    public double? Size { get; init; }
+    public string[]? RowIcons { get; init; }
+    public double[]? ColumnWidths { get; init; }
 }
+
+/// <summary>A document tab of a declarative view (API 1.7.0).</summary>
+public sealed record ViewDocumentParams(string PluginId, string ViewId, string Title, string? Icon, string? Tooltip, bool Activate);
 
 public sealed record ViewSetParams(string PluginId, string ViewId, ViewNodeDto Root);
 

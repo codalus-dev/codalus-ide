@@ -218,6 +218,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Layout = new LayoutManager(Workbench.ToolWindows, CreateToolContent);
         InitializeReferences();
         InitializeCustomEditors();
+        InitializePluginViewDocuments();
         WireEditorToLayout();
         WireWinFormsDesigner();
 

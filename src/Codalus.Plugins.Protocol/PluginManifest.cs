@@ -396,6 +396,7 @@ public sealed record ManifestSetting(string Type)
 [JsonSerializable(typeof(ProgressIdParams))]
 [JsonSerializable(typeof(ViewSetParams))]
 [JsonSerializable(typeof(ViewEventParams))]
+[JsonSerializable(typeof(ViewDocumentParams))]
 [JsonSerializable(typeof(CustomEditorOpenParams))]
 [JsonSerializable(typeof(ViewIdParams))]
 [JsonSerializable(typeof(CustomEditorTextParams))]

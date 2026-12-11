@@ -383,6 +383,7 @@ interface Codalus.Plugins.ITreeDataProvider<T>
   GetChildrenAsync(T? element, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<T>>
   GetTreeItem(T element) -> Codalus.Plugins.TreeItem
 interface Codalus.Plugins.IWindow
+  CloseViewDocument(System.String viewId) -> System.Void
   CreateOutputChannel(System.String name) -> Codalus.Plugins.IOutputChannel
   CreateStatusBarItem(System.String id, Codalus.Plugins.StatusBarAlignment alignment = Left, System.Int32 priority = 0) -> Codalus.Plugins.IStatusBarItem
   OnViewEvent(System.String viewId, System.Func<Codalus.Plugins.ViewEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> handler) -> System.IDisposable
@@ -398,6 +399,7 @@ interface Codalus.Plugins.IWindow
   ShowMessageAsync(Codalus.Plugins.MessageOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   ShowNotificationAsync(Codalus.Plugins.NotificationSeverity severity, System.String message, System.Collections.Generic.IReadOnlyList<System.String>? actions = null, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   ShowQuickPickAsync(System.Collections.Generic.IReadOnlyList<Codalus.Plugins.QuickPickItem> items, System.String? placeholder = null, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<Codalus.Plugins.QuickPickItem?>
+  ShowViewDocumentAsync(Codalus.Plugins.ViewDocumentOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task
   WithProgressAsync<T>(System.String title, System.Func<System.IProgress<Codalus.Plugins.ProgressReport>, System.Threading.CancellationToken, System.Threading.Tasks.Task<T?>> work, System.Boolean cancellable = False, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<T?>
 interface Codalus.Plugins.IWorkspace
   DocumentsChanged event System.EventHandler<Codalus.Plugins.DocumentsChangedEventArgs>?
@@ -515,7 +517,7 @@ class Codalus.Plugins.ParameterOutline
   Type { get; init; } : System.String
 static class Codalus.Plugins.PluginApi
   DeprecationDiagnostic : System.String = CODALUS0001
-  Version : System.String = 1.6.0
+  Version : System.String = 1.7.0
 class Codalus.Plugins.PluginInfo
   .ctor(System.String Id, System.String Version, System.String InstallPath)
   Deconstruct(out System.String Id, out System.String Version, out System.String InstallPath) -> System.Void
@@ -1020,6 +1022,18 @@ class Codalus.Plugins.TypeOutline
   NestedName { get; init; } : System.String
   SelectedMethod { get; init; } : System.String?
   ToString() -> System.String
+class Codalus.Plugins.ViewDocumentOptions
+  .ctor(System.String ViewId, System.String Title)
+  Activate { get; init; } : System.Boolean
+  Deconstruct(out System.String ViewId, out System.String Title) -> System.Void
+  Equals(Codalus.Plugins.ViewDocumentOptions? other) -> System.Boolean
+  Equals(System.Object? obj) -> System.Boolean
+  GetHashCode() -> System.Int32
+  Icon { get; init; } : System.String?
+  Title { get; init; } : System.String
+  ToString() -> System.String
+  Tooltip { get; init; } : System.String?
+  ViewId { get; init; } : System.String
 class Codalus.Plugins.ViewEvent
   .ctor(System.String ElementId, System.String Kind, System.String? Value = null, System.Nullable<System.Int32> Row = null)
   Deconstruct(out System.String ElementId, out System.String Kind, out System.String? Value, out System.Nullable<System.Int32> Row) -> System.Void
@@ -1037,6 +1051,7 @@ class Codalus.Plugins.ViewNode
   CheckBox(System.String id, System.String text, System.Boolean isChecked) -> Codalus.Plugins.ViewNode
   Checked { get; init; } : System.Nullable<System.Boolean>
   Children { get; init; } : System.Collections.Generic.IReadOnlyList<Codalus.Plugins.ViewNode>?
+  ColumnWidths { get; init; } : System.Collections.Generic.IReadOnlyList<System.Double>?
   Columns { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
   Context { get; init; } : System.String?
   Deconstruct(out System.String Kind) -> System.Void
@@ -1046,9 +1061,12 @@ class Codalus.Plugins.ViewNode
   Equals(Codalus.Plugins.ViewNode? other) -> System.Boolean
   Equals(System.Object? obj) -> System.Boolean
   Expanded { get; init; } : System.Nullable<System.Boolean>
+  Fill { get; init; } : System.Boolean
   GetHashCode() -> System.Int32
+  HasChildren { get; init; } : System.Boolean
   Heading(System.String text) -> Codalus.Plugins.ViewNode
   Icon { get; init; } : System.String?
+  IconButton(System.String id, System.String icon, System.String text) -> Codalus.Plugins.ViewNode
   Id { get; init; } : System.String?
   Kind { get; init; } : System.String
   Label(System.String text, System.String? style = null) -> Codalus.Plugins.ViewNode
@@ -1057,18 +1075,25 @@ class Codalus.Plugins.ViewNode
   MultiSelect { get; init; } : System.Boolean
   Options { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
   Orientation { get; init; } : System.String?
+  Percent { get; init; } : System.Nullable<System.Double>
   Placeholder { get; init; } : System.String?
+  Progress(System.String? text = null, System.Nullable<System.Double> percent = null) -> Codalus.Plugins.ViewNode
   Row(params Codalus.Plugins.ViewNode[] children) -> Codalus.Plugins.ViewNode
   RowContexts { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
+  RowIcons { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
   RowIds { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
   Rows { get; init; } : System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.String>>?
+  Section(System.String id, System.String title, params Codalus.Plugins.ViewNode[] children) -> Codalus.Plugins.ViewNode
   Separator() -> Codalus.Plugins.ViewNode
+  Size { get; init; } : System.Nullable<System.Double>
+  Split(System.String id, Codalus.Plugins.ViewNode first, Codalus.Plugins.ViewNode second, System.Nullable<System.Double> firstWidth = null) -> Codalus.Plugins.ViewNode
   Stack(params Codalus.Plugins.ViewNode[] children) -> Codalus.Plugins.ViewNode
   Style { get; init; } : System.String?
   Table(System.String id, System.Collections.Generic.IReadOnlyList<System.String> columns, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.String>> rows) -> Codalus.Plugins.ViewNode
   Text { get; init; } : System.String?
   TextArea(System.String id, System.String? value = null, System.String? placeholder = null) -> Codalus.Plugins.ViewNode
   TextBox(System.String id, System.String? value = null, System.String? placeholder = null) -> Codalus.Plugins.ViewNode
+  Tile(System.String id, System.String text, System.String icon) -> Codalus.Plugins.ViewNode
   ToString() -> System.String
   Toolbar(params Codalus.Plugins.ViewNode[] buttons) -> Codalus.Plugins.ViewNode
   Tree(System.String id, params Codalus.Plugins.ViewNode[] items) -> Codalus.Plugins.ViewNode
