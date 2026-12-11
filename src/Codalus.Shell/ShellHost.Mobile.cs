@@ -141,9 +141,14 @@ public sealed partial class ShellHost
 
     public async Task RefreshDevicesAsync()
     {
+        var listing = Stopwatch.StartNew();
         try
         {
             await Mobile.RefreshAsync(CancellationToken.None).ConfigureAwait(true);
+            if (listing.Elapsed > TimeSpan.FromSeconds(5))
+            {
+                Workbench.Log.AppendLine($"[mobile] Listing the devices took {listing.Elapsed.TotalSeconds:0.0} s ({Mobile.LastListingTimes}).");
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {

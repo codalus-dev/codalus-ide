@@ -284,13 +284,15 @@ internal sealed class Dumps : IDisposable
         return false;
     }
 
-    /// <summary>How long a dump may take before the request fails.</summary>
+    /// <summary>How long a dump may go without its file growing (or appearing) before the request fails.</summary>
     public static readonly TimeSpan DumpTimeout = TimeSpan.FromMinutes(3);
 
     /// <summary>
     /// Create Dump: a dump of a running .NET process through its diagnostics port (the runtime starts createdump). A
-    /// createdump that doesn't finish in <paramref name="timeout"/> is ended: on macOS it waits while the system's
-    /// developer-tools password prompt is open.
+    /// createdump whose file doesn't appear, or stops growing, for <paramref name="timeout"/> is ended: on macOS it
+    /// waits while the system's developer-tools password prompt is open. One still writing goes on: a full dump on
+    /// macOS is about 5.7 GB even of a small program, and an Intel Mac runner wrote 3.9 GB of it in the 3 minutes that
+    /// used to be the whole limit (Intel Mac smoke, run 48707428435).
     /// </summary>
     public static async Task<CreateDumpResult> CreateAsync(int processId, string path, string kind, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -320,7 +322,7 @@ internal sealed class Dumps : IDisposable
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
-            await write.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            await WhileWritingAsync(write, path, timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
@@ -338,6 +340,39 @@ internal sealed class Dumps : IDisposable
         }
 
         return new CreateDumpResult(path, new FileInfo(path).Length);
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="write"/> while the dump at <paramref name="path"/> keeps growing; throws
+    /// <see cref="TimeoutException"/> once it hasn't appeared, or hasn't grown, for <paramref name="timeout"/>.
+    /// </summary>
+    internal static async Task WhileWritingAsync(Task write, string path, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var poll = timeout < TimeSpan.FromSeconds(1) ? timeout : TimeSpan.FromSeconds(1);
+        var size = -1L;
+        var grew = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                await write.WaitAsync(poll, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (TimeoutException)
+            {
+            }
+
+            var now = File.Exists(path) ? new FileInfo(path).Length : -1L;
+            if (now > size)
+            {
+                size = now;
+                grew = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            else if (System.Diagnostics.Stopwatch.GetElapsedTime(grew) >= timeout)
+            {
+                throw new TimeoutException();
+            }
+        }
     }
 
     /// <summary>How far a dump got: its file's size so far, and the request's createdump and how long it ran.</summary>

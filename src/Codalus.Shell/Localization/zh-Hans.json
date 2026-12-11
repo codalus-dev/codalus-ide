@@ -3252,6 +3252,7 @@
   "msg.components.codalusDebuggerForX64": "适用于 x64 程序的 Codalus 调试器",
   "msg.components.codalusDebuggerForX64OnArm": "适用于 x64 .NET Framework 程序的 Codalus 调试器",
   "msg.components.codalusDebuggerForX86": "适用于 32 位 .NET Framework 程序的 Codalus 调试器",
+  "msg.components.codalusDebuggerIntelMacDescription": "复制到你通过 SSH 调试的 Intel Mac，附带其自己的 .NET 运行时。首次调试时从此版本的发行版下载。",
   "msg.components.codalusDebuggerX64Description": "在 Apple 芯片上，调试通过 Rosetta 2 以 x64 运行的程序（.NET 5 及更早版本）。首次调试时从此版本的发行版下载。",
   "msg.components.codalusDebuggerX64OnArmDescription": "在 Windows on Arm 上，调试通过仿真以 x64 运行的 .NET Framework 程序：不优先使用 Arm64 的 AnyCPU 程序，以及为 x64 生成的程序。首次调试时从此版本的发行版下载。",
   "msg.components.codalusDebuggerX86Description": "在 Windows 上，调试为 x86 生成或使用 Prefer32Bit 生成的 .NET Framework 程序。首次调试时从此版本的发行版下载。",

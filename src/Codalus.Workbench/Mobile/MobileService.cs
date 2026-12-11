@@ -76,11 +76,19 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
     /// <summary>Reads every device, emulator and simulator this machine has.</summary>
     public async Task<IReadOnlyList<MobileDevice>> RefreshAsync(CancellationToken cancellationToken)
     {
+        // Android's and Apple's lists at once: on an Intel Mac runner the two took over 30 s one after the other
+        // (Intel Mac smoke, run 48707428435). How long each took is kept for the log.
         var devices = new List<MobileDevice>();
-        devices.AddRange(await AndroidDevicesAsync(Android(), cancellationToken).ConfigureAwait(false));
-        if (platform == PlatformKind.MacOS)
+        var android = Timed(AndroidDevicesAsync(Android(), cancellationToken));
+        var apple = platform == PlatformKind.MacOS ? Timed(AppleDevicesAsync(cancellationToken)) : null;
+        var (androidDevices, androidTime) = await android.ConfigureAwait(false);
+        devices.AddRange(androidDevices);
+        LastListingTimes = $"Android {androidTime.TotalSeconds:0.0} s";
+        if (apple is not null)
         {
-            devices.AddRange(await AppleDevicesAsync(cancellationToken).ConfigureAwait(false));
+            var (appleDevices, appleTime) = await apple.ConfigureAwait(false);
+            devices.AddRange(appleDevices);
+            LastListingTimes += $", Apple {appleTime.TotalSeconds:0.0} s";
             devices.Add(new MobileDevice(MobileTargets.ThisMacId, Localizer.Get("msg.mobileService.thisMac", "This Mac"), MobilePlatform.MacCatalyst, MobileDeviceKind.ThisMac, IsRunning: true));
         }
 
@@ -96,6 +104,16 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
 
         Changed?.Invoke(this, EventArgs.Empty);
         return devices;
+    }
+
+    /// <summary>How long the last refresh's lists took (Android's, and Apple's on a Mac), for the log.</summary>
+    public string? LastListingTimes { get; private set; }
+
+    private static async Task<(IReadOnlyList<MobileDevice> Devices, TimeSpan Time)> Timed(Task<IReadOnlyList<MobileDevice>> listing)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var devices = await listing.ConfigureAwait(false);
+        return (devices, System.Diagnostics.Stopwatch.GetElapsedTime(started));
     }
 
     private async Task<IReadOnlyList<MobileDevice>> AndroidDevicesAsync(AndroidToolchain.Locations locations, CancellationToken cancellationToken)

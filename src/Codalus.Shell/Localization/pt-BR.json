@@ -3252,6 +3252,7 @@
   "msg.components.codalusDebuggerForX64": "Depurador do Codalus para programas x64",
   "msg.components.codalusDebuggerForX64OnArm": "Depurador do Codalus para programas .NET Framework x64",
   "msg.components.codalusDebuggerForX86": "Depurador do Codalus para programas .NET Framework de 32 bits",
+  "msg.components.codalusDebuggerIntelMacDescription": "Copiado para os Macs Intel que você depura por SSH, com seu próprio runtime do .NET. Baixado da versão desta instalação na primeira vez que um é depurado.",
   "msg.components.codalusDebuggerX64Description": "No Apple silicon, depura os programas executados como x64 no Rosetta 2 (.NET 5 e anteriores). Baixado da versão desta instalação na primeira vez que um é depurado.",
   "msg.components.codalusDebuggerX64OnArmDescription": "No Windows on Arm, depura programas .NET Framework executados como x64 em emulação: os AnyCPU, a menos que prefiram Arm64, e os compilados para x64. Baixado da versão desta instalação na primeira vez que um é depurado.",
   "msg.components.codalusDebuggerX86Description": "No Windows, depura programas .NET Framework compilados para x86 ou com Prefer32Bit. Baixado da versão desta instalação na primeira vez que um é depurado.",

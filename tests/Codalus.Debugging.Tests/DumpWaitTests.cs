@@ -1,0 +1,63 @@
+using Codalus.Debugging.Host;
+
+namespace Codalus.Debugging.Tests;
+
+/// <summary>
+/// Create Dump waits while the dump keeps growing and fails once it stalls: a full dump on macOS is about 5.7 GB, and an
+/// Intel Mac runner had written 3.9 GB when a fixed 3 minutes ended it (Intel Mac smoke, run 48707428435).
+/// </summary>
+public sealed class DumpWaitTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("codalus-dumpwait-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    [Fact]
+    public async Task A_dump_that_keeps_growing_goes_on_past_the_limit()
+    {
+        var path = Path.Combine(_dir, "growing.dmp");
+        var limit = TimeSpan.FromMilliseconds(1500);
+        var write = Task.Run(async () =>
+        {
+            // Twelve writes 300 ms apart: about 3.6 s in all, past twice the limit, and a write five times as often as
+            // the limit, so a slow runner's late timer doesn't read as a stall. A fixed limit ended it after 1.5 s.
+            for (var i = 0; i < 12; i++)
+            {
+                await File.AppendAllTextAsync(path, new string('x', 1024), TestContext.Current.CancellationToken);
+                await Task.Delay(300, TestContext.Current.CancellationToken);
+            }
+        }, TestContext.Current.CancellationToken);
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        await Dumps.WhileWritingAsync(write, path, limit, TestContext.Current.CancellationToken);
+        Assert.True(write.IsCompletedSuccessfully);
+        Assert.True(waited.Elapsed > limit * 2, $"It waited {waited.Elapsed.TotalSeconds:0.0} s, past the limit: the dump grew all along.");
+    }
+
+    [Fact]
+    public async Task A_dump_that_stops_growing_times_out()
+    {
+        var path = Path.Combine(_dir, "stalled.dmp");
+        await File.WriteAllTextAsync(path, "partial", TestContext.Current.CancellationToken);
+        var never = new TaskCompletionSource();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAsync<TimeoutException>(() => Dumps.WhileWritingAsync(never.Task, path, TimeSpan.FromMilliseconds(800), TestContext.Current.CancellationToken));
+        Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), $"It took {waited.Elapsed.TotalSeconds:0.0} s to give up on a dump that never grew.");
+    }
+
+    [Fact]
+    public async Task A_dump_that_never_appears_times_out()
+    {
+        var never = new TaskCompletionSource();
+        await Assert.ThrowsAsync<TimeoutException>(() => Dumps.WhileWritingAsync(never.Task, Path.Combine(_dir, "none.dmp"), TimeSpan.FromMilliseconds(800), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_finished_dump_returns_and_a_cancelled_wait_throws()
+    {
+        await Dumps.WhileWritingAsync(Task.CompletedTask, Path.Combine(_dir, "done.dmp"), TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Dumps.WhileWritingAsync(new TaskCompletionSource().Task, Path.Combine(_dir, "none.dmp"), TimeSpan.FromMinutes(5), cancel.Token));
+    }
+}

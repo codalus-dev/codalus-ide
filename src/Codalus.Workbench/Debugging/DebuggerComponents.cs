@@ -7,7 +7,8 @@ namespace Codalus.Workbench.Debugging;
 /// The Codalus debugger's bundles for programs that this machine's own debugger can't debug (M58b, ADR 0094), which a
 /// package names as parts to download (ADR 0119) instead of carrying them:
 /// <list type="bullet">
-/// <item><c>osx-x64</c>: x64 programs on Apple silicon (.NET 5 and earlier under Rosetta 2), which an x64 debugger debugs;</item>
+/// <item><c>osx-x64</c>: x64 programs on Apple silicon (.NET 5 and earlier under Rosetta 2), which an x64 debugger debugs,
+/// and a remote Intel Mac (<see cref="Remote.RemoteDebuggers"/>), which netcoredbg has no current build for;</item>
 /// <item><c>win-x86</c>: 32-bit .NET Framework programs, which a 32-bit debugger debugs;</item>
 /// <item><c>win-x64</c>: on Windows on Arm, .NET Framework programs that run as x64 under emulation (AnyCPU ones, unless
 /// they prefer Arm64), which an x64 debugger debugs.</item>

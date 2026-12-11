@@ -90,14 +90,14 @@ fi
 # building the same asset would publish two different files under one name): the portable hosts, the Linux servers and
 # the Linux and Android debugger bundles on Linux, the osx-x64 and ios-arm64 ones on macOS, the win-x86 and win-x64 ones on Windows.
 # CODALUS_COMPONENTS names the folder of their indexes. Every package names the shared parts; the debugger bundles for
-# other programs of its own OS go only to that OS's packages: for x64 programs on Apple silicon (the osx-arm64 package
-# only), the in-app debugger for iOS on macOS, for 32-bit .NET Framework programs on Windows, and for x64 .NET Framework
+# other programs of its own OS go only to that OS's packages: for x64 programs on Apple silicon and remote Intel Macs (both macOS
+# packages), the in-app debugger for iOS on macOS, for 32-bit .NET Framework programs on Windows, and for x64 .NET Framework
 # programs on Windows on Arm (the win-arm64 package only). A release's builds
 # only: a dev or update-test build has no release to download from, and names none (`-p:CodalusRemoteParts=true`
 # publishes them into the app).
 names_component() {
   case "$1" in
-    debugger-osx-x64) [ "$rid" = osx-arm64 ] ;;
+    debugger-osx-x64) [[ "$rid" == osx-* ]] ;;
     debugger-ios-arm64) [[ "$rid" == osx-* ]] ;;
     debugger-win-x86) [[ "$rid" == win-* ]] ;;
     debugger-win-x64) [ "$rid" = win-arm64 ] ;;

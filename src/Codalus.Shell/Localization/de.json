@@ -3252,6 +3252,7 @@
   "msg.components.codalusDebuggerForX64": "Codalus-Debugger für x64-Programme",
   "msg.components.codalusDebuggerForX64OnArm": "Codalus-Debugger für x64-.NET Framework-Programme",
   "msg.components.codalusDebuggerForX86": "Codalus-Debugger für 32-Bit-.NET Framework-Programme",
+  "msg.components.codalusDebuggerIntelMacDescription": "Wird auf die Intel-Macs kopiert, die Sie über SSH debuggen, mit eigener .NET-Runtime. Wird beim ersten Debuggen eines solchen Macs aus dem Release dieser Version heruntergeladen.",
   "msg.components.codalusDebuggerX64Description": "Debuggt auf Apple Silicon die Programme, die unter Rosetta 2 als x64 ausgeführt werden (.NET 5 und früher). Wird beim ersten Debuggen eines solchen Programms aus dem Release dieser Version heruntergeladen.",
   "msg.components.codalusDebuggerX64OnArmDescription": "Debuggt unter Windows on Arm .NET Framework-Programme, die als x64 in der Emulation laufen: AnyCPU-Programme, sofern sie Arm64 nicht bevorzugen, und solche, die für x64 erstellt wurden. Wird beim ersten Debuggen eines solchen Programms aus dem Release dieser Version heruntergeladen.",
   "msg.components.codalusDebuggerX86Description": "Debuggt unter Windows .NET Framework-Programme, die für x86 oder mit Prefer32Bit erstellt wurden. Wird beim ersten Debuggen eines solchen Programms aus dem Release dieser Version heruntergeladen.",

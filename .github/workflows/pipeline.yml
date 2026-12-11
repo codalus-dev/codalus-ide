@@ -464,8 +464,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # The publish takes 10 to 31 minutes on a macOS runner and the smoke test up to its own 40 (55 on macOS): at 60, a slow
     # runner ran out of time in the middle of a passing smoke test (#111, run 39668401109). The Intel Mac runner
-    # (macos-15-intel) gets macOS's limits.
-    timeout-minutes: ${{ startsWith(matrix.os, 'macos') && 105 || 90 }}
+    # (macos-15-intel) is slower still: its first whole run (48707428435) took 35 minutes to the smoke test, whose steps
+    # that passed took 34 minutes, with the command sweep (12 minutes on Apple silicon) and two full dumps (5.7 GB each,
+    # about 21 MB/s there) still to come; it gets 135, and its smoke test 85 (below).
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 135 || startsWith(matrix.os, 'macos') && 105 || 90 }}
     steps:
       - uses: actions/checkout@v7
       - id: setup
@@ -499,6 +501,11 @@ jobs:
           if [[ "$rid" == win-arm64 ]]; then
             bash eng/get-codalus-debugger.sh win-x64
           fi
+          # An Intel Mac's remote stand-in (debug.remote) is an Intel Mac, which the debugger's osx-x64 bundle debugs:
+          # netcoredbg has no current build for it (run 48707428435).
+          if [[ "$rid" == osx-x64 ]]; then
+            bash eng/get-codalus-debugger.sh osx-x64
+          fi
       - name: Stack traces for a smoke test failure (dotnet-stack)
         # The smoke test prints the C# host's stacks when a step fails: a host that stopped answering says where it is;
         # and its own when its UI thread stops answering (SmokeTest.Hangs.cs). Windows' too: its runner went silent in
@@ -519,11 +526,11 @@ jobs:
         # macOS gets 55, as its test shards get 60 where the others get 40. A hang still stops here. The app's own
         # watchdog sits inside it, so the app reports before the step ends: at 40 it stopped a passing macOS smoke at 40
         # minutes anyway (dry run 44763395108).
-        timeout-minutes: ${{ startsWith(matrix.os, 'macos') && 55 || 40 }}
+        timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 85 || startsWith(matrix.os, 'macos') && 55 || 40 }}
         env:
           # Windows on Arm has none (netcoredbg has no build for it): the smoke test skips its netcoredbg steps there.
           CODALUS_NETCOREDBG: ${{ github.workspace }}/.work/netcoredbg
-          CODALUS_SMOKE_MINUTES: ${{ startsWith(matrix.os, 'macos') && 52 || 40 }}
+          CODALUS_SMOKE_MINUTES: ${{ matrix.os == 'macos-15-intel' && 80 || startsWith(matrix.os, 'macos') && 52 || 40 }}
         run: |
           live=artifacts/smoke-live/smoke
           mkdir -p "$live"

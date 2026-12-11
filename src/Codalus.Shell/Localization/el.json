@@ -3252,6 +3252,7 @@
   "msg.components.codalusDebuggerForX64": "Πρόγραμμα εντοπισμού σφαλμάτων Codalus για προγράμματα x64",
   "msg.components.codalusDebuggerForX64OnArm": "Πρόγραμμα εντοπισμού σφαλμάτων Codalus για προγράμματα .NET Framework x64",
   "msg.components.codalusDebuggerForX86": "Πρόγραμμα εντοπισμού σφαλμάτων Codalus για προγράμματα .NET Framework 32 bit",
+  "msg.components.codalusDebuggerIntelMacDescription": "Αντιγράφεται στους Mac με Intel όπου εντοπίζετε σφάλματα μέσω SSH, με δικό του χρόνο εκτέλεσης .NET. Γίνεται λήψη του από την κυκλοφορία αυτής της έκδοσης την πρώτη φορά που εντοπίζονται σφάλματα σε έναν.",
   "msg.components.codalusDebuggerX64Description": "Σε Apple silicon, εντοπίζει σφάλματα στα προγράμματα που εκτελούνται ως x64 μέσω Rosetta 2 (.NET 5 και παλαιότερα). Γίνεται λήψη του από την κυκλοφορία αυτής της έκδοσης την πρώτη φορά που εντοπίζονται σφάλματα σε ένα από αυτά.",
   "msg.components.codalusDebuggerX64OnArmDescription": "Σε Windows on Arm, εντοπίζει σφάλματα σε προγράμματα .NET Framework που εκτελούνται ως x64 μέσω εξομοίωσης: προγράμματα AnyCPU, εκτός αν προτιμούν Arm64, και όσα έχουν δομηθεί για x64. Γίνεται λήψη του από την κυκλοφορία αυτής της έκδοσης την πρώτη φορά που εντοπίζονται σφάλματα σε ένα από αυτά.",
   "msg.components.codalusDebuggerX86Description": "Σε Windows, εντοπίζει σφάλματα σε προγράμματα .NET Framework που έχουν δομηθεί για x86 ή με Prefer32Bit. Γίνεται λήψη του από την κυκλοφορία αυτής της έκδοσης την πρώτη φορά που εντοπίζονται σφάλματα σε ένα από αυτά.",

@@ -3252,6 +3252,7 @@
   "msg.components.codalusDebuggerForX64": "x64 プログラム用 Codalus デバッガー",
   "msg.components.codalusDebuggerForX64OnArm": "x64 .NET Framework プログラム用 Codalus デバッガー",
   "msg.components.codalusDebuggerForX86": "32 ビット .NET Framework プログラム用 Codalus デバッガー",
+  "msg.components.codalusDebuggerIntelMacDescription": "SSH 経由でデバッグする Intel Mac に、独自の .NET ランタイムと共にコピーされます。初めてデバッグするときに、このバージョンのリリースからダウンロードされます。",
   "msg.components.codalusDebuggerX64Description": "Apple シリコンで、Rosetta 2 上で x64 として動作するプログラム (.NET 5 以前) をデバッグします。初めてデバッグするときに、このバージョンのリリースからダウンロードされます。",
   "msg.components.codalusDebuggerX64OnArmDescription": "Windows on Arm で、エミュレーションにより x64 として実行される .NET Framework プログラムをデバッグします。Arm64 を優先しない AnyCPU プログラムと、x64 向けにビルドされたプログラムです。初めてデバッグするときに、このバージョンのリリースからダウンロードされます。",
   "msg.components.codalusDebuggerX86Description": "Windows で、x86 向けまたは Prefer32Bit を指定してビルドされた .NET Framework プログラムをデバッグします。初めてデバッグするときに、このバージョンのリリースからダウンロードされます。",

@@ -4226,7 +4226,18 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Run("debug.start");
         try
         {
-            await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0, () => "the server stops at the breakpoint (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")", 600).ConfigureAwait(true);
+            // A session that ends first fails the step then: the page's session failing ends the server's, and the wait
+            // ran out its 600 s after that, most of the smoke test's time left (Intel Mac, run 48707428435).
+            var began = false;
+            await WaitAsync(
+                () =>
+                {
+                    began |= shell.Debugger.State != DebugState.Idle;
+                    return (shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0) || (began && shell.Debugger.State == DebugState.Idle);
+                },
+                () => "the server stops at the breakpoint (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")",
+                600).ConfigureAwait(true);
+            Check(shell.Debugger.State == DebugState.Stopped, "the server stops at the breakpoint, but the session ended first (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 3000) + ")");
             Check(shell.Debugger.IsCompound && !Thread().StartsWith("Browser:", StringComparison.Ordinal), "the first stop is the server's: " + Thread());
             var first = shell.Debugger.CurrentStop;
             // Continue applies the edits first, and a rude edit asks before it goes on. Nothing is edited here, yet once
