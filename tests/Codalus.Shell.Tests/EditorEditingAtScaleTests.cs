@@ -585,7 +585,9 @@ public sealed class EditorEditingAtScaleTests
     public async Task Committing_never_waits_for_the_resolve_and_a_late_one_applies_only_while_nothing_was_typed()
     {
         // The UI thread waited up to 300 ms for the language service on each commit (M56). The resolve here answers from
-        // another thread after 50 ms: committing doesn't wait for it, and it applies when it comes if nothing was typed.
+        // another thread once the test lets it: committing doesn't wait for it, and it applies when it comes if nothing was
+        // typed. (It answered after a fixed 50 ms: on a loaded Windows runner the commit found it already answered and
+        // applied it at once, as it should, and the test's "not yet" failed: PR #729's run 48993161699.)
         await using var f = ShellFixture.Create();
         const string Text = "class C\n{\n    void M() { Li }\n}\n";
         var editor = await OpenAsync(f, "complete.txt", Text);
@@ -596,13 +598,8 @@ public sealed class EditorEditingAtScaleTests
             AdditionalTextEdits = [new TextEdit(new Range(new Position(0, 0), new Position(0, 0)), "using System.Collections.Generic;\n")],
         };
         var item = new LspCompletionItem("List<>") { Data = JsonElement.Parse("1") };
-        Task<LspCompletionItem> Slow(LspCompletionItem _) => Task.Run(async () =>
-        {
-            await Task.Delay(50);
-            return resolved;
-        });
 
-        // Opened as a list, the item's resolve starts when it's selected: held until the commit is done.
+        // The item's resolve answers from another thread once its gate opens: after the commit.
         var gate = new TaskCompletionSource();
         Task<LspCompletionItem> Held(LspCompletionItem _) => Task.Run(async () =>
         {
@@ -613,14 +610,16 @@ public sealed class EditorEditingAtScaleTests
 
         // Committed by Enter: the item's own text at once, then the resolve's edit and its using, undone in one step.
         editor.Editor.CaretOffset = Typed().EndOffset;
-        editor.NewCompletionData(item, Slow).Complete(Typed());
+        editor.NewCompletionData(item, Held).Complete(Typed());
         Assert.Contains("{ List<> }", document.Text, StringComparison.Ordinal);
+        gate.SetResult();
         await ShellFixture.PumpUntil(() => document.Text.StartsWith("using System.Collections.Generic;", StringComparison.Ordinal));
         Assert.Contains("{ List }", document.Text, StringComparison.Ordinal);
         editor.Editor.Undo();
         Assert.Equal(Text, document.Text);
 
         // Committed by a character, which the editor then types: the late resolve still applies.
+        gate = new TaskCompletionSource();
         editor.Editor.CaretOffset = Typed().EndOffset;
         editor.OpenCompletion(Typed().StartOffset, [editor.NewCompletionData(item, Held, commitCharacters: ";")]);
         Assert.True(editor.IsCompletionOpen);
@@ -638,9 +637,11 @@ public sealed class EditorEditingAtScaleTests
         Assert.Equal(Text, document.Text);
 
         // Typed on before it came: dropped.
+        gate = new TaskCompletionSource();
         editor.Editor.CaretOffset = Typed().EndOffset;
-        editor.NewCompletionData(item, Slow).Complete(Typed());
+        editor.NewCompletionData(item, Held).Complete(Typed());
         editor.Editor.TextArea.PerformTextInput("x");
+        gate.SetResult();
         await WaitAsync(400);
         Assert.Contains("{ List<>x }", document.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("using", document.Text, StringComparison.Ordinal);
@@ -676,9 +677,12 @@ public sealed class EditorEditingAtScaleTests
         var document = editor.Model.Text;
         var typedFrom = Text.IndexOf("ToS", StringComparison.Ordinal);
         TextSegment Typed() => new() { StartOffset = typedFrom, Length = 3 };
-        Func<LspCompletionItem, Task<LspCompletionItem>> Slow(LspCompletionItem resolved) => _ => Task.Run(async () =>
+        // The resolve answers from another thread once its gate opens, after the commit (a fixed delay can pass before
+        // the commit on a loaded runner, which then applies it at once).
+        var gate = new TaskCompletionSource();
+        Func<LspCompletionItem, Task<LspCompletionItem>> Held(LspCompletionItem resolved) => _ => Task.Run(async () =>
         {
-            await Task.Delay(50);
+            await gate.Task;
             return resolved;
         });
         var item = new LspCompletionItem("ToString()") { InsertText = "ToString", Data = JsonElement.Parse("1") };
@@ -688,8 +692,9 @@ public sealed class EditorEditingAtScaleTests
         };
 
         editor.Editor.CaretOffset = Typed().EndOffset;
-        editor.NewCompletionData(item, Slow(declaration)).Complete(Typed());
+        editor.NewCompletionData(item, Held(declaration)).Complete(Typed());
         Assert.Contains("    override ToString\n", document.Text, StringComparison.Ordinal);
+        gate.SetResult();
         await ShellFixture.PumpUntil(() => document.Text.Contains("=>", StringComparison.Ordinal));
         Assert.Equal("class C\n{\n    public override string ToString() => base.ToString();\n}\n", document.Text);
         editor.Editor.Undo();
@@ -700,8 +705,10 @@ public sealed class EditorEditingAtScaleTests
         {
             AdditionalTextEdits = [new TextEdit(new Range(new Position(0, 0), new Position(0, 0)), "using System;\n")],
         };
+        gate = new TaskCompletionSource();
         editor.Editor.CaretOffset = Typed().EndOffset;
-        editor.NewCompletionData(item, Slow(usingOnly)).Complete(Typed());
+        editor.NewCompletionData(item, Held(usingOnly)).Complete(Typed());
+        gate.SetResult();
         await ShellFixture.PumpUntil(() => document.Text.StartsWith("using System;", StringComparison.Ordinal));
         Assert.Equal("using System;\nclass C\n{\n    override ToString\n}\n", document.Text);
     }
