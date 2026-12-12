@@ -598,6 +598,63 @@ public sealed class GodotChecksTests : IDisposable
     // ------------------------------------------------------------------ helpers
 
     /// <summary>Player.cs: <paramref name="ready"/> in <c>_Ready</c>, <paramref name="extra"/> among its members.</summary>
+    [Fact]
+    public async Task Strings_complete_the_games_files_nodes_and_input_actions()
+    {
+        WriteGame(("Player.cs", Player("""
+            GD.Load<PackedScene>("res://|");
+            GD.Load<Texture2D>("|");
+            var name = "res://sp|";
+            GetNode<Node>("|");
+            Input.IsActionPressed("|");
+            InputMap.AddAction("|");
+            var plain = "|";
+            """)), ("sprites/player.png", string.Empty), ("sprites/player.png.import", string.Empty));
+
+        using var workspace = new AdhocWorkspace();
+        var project = workspace.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Create(), "Contoso", "Contoso", LanguageNames.CSharp,
+            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary), metadataReferences: s_references));
+        var path = Path.Combine(_root, "Player.cs");
+        var written = File.ReadAllText(path);
+        var carets = new List<int>();
+        for (var at = written.IndexOf('|', StringComparison.Ordinal); at >= 0; at = written.IndexOf('|', at, StringComparison.Ordinal))
+        {
+            carets.Add(at);
+            written = written.Remove(at, 1);
+        }
+
+        var document = workspace.AddDocument(DocumentInfo.Create(DocumentId.CreateNewId(project.Id), "Player.cs",
+            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(written), VersionStamp.Create())), filePath: path));
+
+        async Task<string[]?> LabelsAsync(int caret) =>
+            (await GodotCompletion.CompleteAsync(document, carets[caret], _games, Ct))?.Items.OrderBy(i => i.SortText, StringComparer.Ordinal).Select(i => i.Label).ToArray();
+
+        // GD.Load<PackedScene>: the scenes; the edit replaces the whole string and nothing typed commits it.
+        Assert.Equal(["res://Global.tscn", "res://Main.tscn", "res://Player.tscn"], (await LabelsAsync(0))!);
+        var scenes = (await GodotCompletion.CompleteAsync(document, carets[0], _games, Ct))!;
+        Assert.True(scenes.InCommentOrString);
+        Assert.All(scenes.Items, i => Assert.Empty(i.CommitCharacters!));
+        Assert.Equal(carets[0] - "res://".Length, Positions.ToOffset(await document.GetTextAsync(Ct), scenes.Items[0].TextEdit!.Range.Start));
+
+        // Any other load: every file and the folders, without Godot's .import files.
+        var loads = await LabelsAsync(1);
+        Assert.Equal("res://sprites/", loads![0]);
+        Assert.Contains("res://sprites/player.png", loads);
+        Assert.Contains("res://project.godot", loads);
+        Assert.DoesNotContain("res://sprites/player.png.import", loads);
+        Assert.Contains("res://sprites/player.png", (await LabelsAsync(2))!);
+
+        // GetNode on the object itself: the nodes under the Player node, unique names first.
+        Assert.Equal(["%Health", "Hitbox", "Hitbox/Health", "Hitbox/Shape", "Sprite"], (await LabelsAsync(3))!);
+
+        // Input actions: the game's, then Godot's built-in ones; AddAction makes a new one, and a plain string has none.
+        var actions = await LabelsAsync(4);
+        Assert.Equal("jump", actions![0]);
+        Assert.Contains("ui_accept", actions);
+        Assert.Null(await LabelsAsync(5));
+        Assert.Null(await LabelsAsync(6));
+    }
+
     private static string Player(string ready, string extra = "") => $$"""
         using Godot;
 

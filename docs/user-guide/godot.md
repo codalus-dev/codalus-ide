@@ -58,6 +58,13 @@ In a Godot game written in C#, Codalus reads the game's scenes and `project.godo
 | GODOT0005 | A signal name, in `EmitSignal("hit")`, `Connect`, `Disconnect`, `IsConnected` or `ToSignal(player, "hit")`, that the object doesn't have. Its signals are the class's `[Signal]` delegates (`HitEventHandler` is the signal `Hit`), those of its Godot base classes (`ready`, `body_entered`…), those of your classes derived from it, and those the file adds with `AddUserSignal`. Only calls on your own classes are checked: an object typed as one of Godot's classes may have a GDScript with signals of its own. The lightbulb offers **Change to …** for the nearest names. `SignalName.Hit` isn't checked here: the compiler checks it. |
 | GODOT0006 | A scene's signal connection (made in Godot's Node dock, a `[connection]` in the `.tscn`) to a method that the target node's C# script doesn't have, reported on the class's name: a method Godot can't call, so the signal does nothing. The lightbulb's **Generate method** adds it to the class, `private` and empty, with the signal's parameters (`private void OnHitboxBodyEntered(Node2D body)`). |
 
+**Completion in strings.** Inside a string, completion offers what Godot's names there are:
+- the game's files and folders, in a string that starts with `res://` or that's given to `GD.Load`, `ResourceLoader` or `ChangeSceneToFile` (only scenes for `GD.Load<PackedScene>`);
+- the nodes under the node the class's script is on, in every scene it's on, for `GetNode`, `GetNodeOrNull` and `HasNode` on the object itself, with `%UniqueName` nodes first;
+- the game's input actions, then Godot's built-in `ui_*` ones, for `Input`'s, `InputMap`'s and `InputEvent`'s action names.
+
+The item replaces the whole string. `/` and `:` don't commit it, so you can type a path on; press `Tab` or `Enter`.
+
 The checks run again when you save a scene, a resource, `project.godot` or a `.uid` file, or when files of the game are added, removed or renamed, even if the C# file itself hasn't changed.
 
 **Turning a check off.** These are ordinary C# diagnostics:
