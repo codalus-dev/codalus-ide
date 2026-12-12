@@ -37,6 +37,43 @@ public sealed partial class ShellHost
         Solutions.Moved += moves => Ui.Post(() => _ = OfferGodotPathUpdatesAsync(moves));
     }
 
+    /// <summary>The arguments Godot's editor passes to Codalus to open a script at its line and column.</summary>
+    public const string GodotExternalEditorFlags = "{file}:{line}:{col}";
+
+    /// <summary>
+    /// The values to paste into Godot's Editor Settings so that Godot's editor opens scripts in Codalus at their line
+    /// (<c>codalus file:line:col</c> opens in the running window): GDScript's external editor and C#'s.
+    /// </summary>
+    public async Task ShowGodotExternalEditorAsync()
+    {
+        var path = Environment.ProcessPath ?? "codalus";
+        var copyPath = Localizer.Get("msg.godot.copyPath", "Copy Path");
+        var copyFlags = Localizer.Get("msg.godot.copyArguments", "Copy Arguments");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.godot.externalEditorTitle", "Godot's External Editor"),
+            Localizer.Get("msg.godot.externalEditorMessage", "To open scripts from Godot's editor in Codalus at their line, set these in Godot's Editor Settings (Editor → Editor Settings…, with Advanced Settings on):"),
+            [copyPath, copyFlags, Localizer.Get("msg.godot.close", "Close")])
+        {
+            Details =
+            [
+                new DetailLine(Localizer.Get("msg.godot.externalEditorGdscript", "GDScript: Text Editor → External"), "header"),
+                new DetailLine(Localizer.Get("msg.godot.externalEditorUse", "Use External Editor: On")),
+                new DetailLine(Localizer.Format("msg.godot.externalEditorExecPath", "Exec Path: {0}", path)),
+                new DetailLine(Localizer.Format("msg.godot.externalEditorExecFlags", "Exec Flags: {0}", GodotExternalEditorFlags)),
+                new DetailLine(Localizer.Get("msg.godot.externalEditorDotnet", "C#: Dotnet → Editor"), "header"),
+                new DetailLine(Localizer.Get("msg.godot.externalEditorCustom", "External Editor: Custom")),
+                new DetailLine(Localizer.Format("msg.godot.externalEditorCustomPath", "Custom Exec Path: {0}", path)),
+                new DetailLine(Localizer.Format("msg.godot.externalEditorCustomArgs", "Custom Exec Path Args: {0}", GodotExternalEditorFlags)),
+            ],
+        }).ConfigureAwait(true);
+        var text = choice.Button == copyPath ? path : choice.Button == copyFlags ? GodotExternalEditorFlags : null;
+        if (text is not null && Window?.Clipboard is { } clipboard)
+        {
+            await SafeClipboard.TrySetTextAsync(clipboard, text).ConfigureAwait(true);
+            StatusBar.ShowMessage(Localizer.Format("msg.godot.copied", "Copied {0}", text), TimeSpan.FromSeconds(4));
+        }
+    }
+
     /// <summary>
     /// After a rename or move inside a Godot game: the <c>res://</c> paths that named the old place, in the game's scenes,
     /// resources, <c>project.godot</c>, GDScript and C# (<see cref="GodotPathUpdates"/>), offered in the preview of changes.

@@ -22,6 +22,12 @@ As for any project, the folder must be trusted to load and build its project and
 
 **Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text. GDScript also has a language service of its own, built on Godot's parser and analyzer: Godot's errors and warnings as you type, completion, Quick Info, navigation, rename and formatting ([GDScript](gdscript.md)).
 
+**Opening scripts from Godot's editor.** Godot's editor can open a script in Codalus at its line, when you double-click it or an error. Run **Godot: Use Codalus as Godot's External Editor…** from the command palette (`Ctrl+Shift+P`): it shows the values to set in Godot's **Editor → Editor Settings…** (with **Advanced Settings** on), with buttons that copy them:
+- for GDScript, under **Text Editor → External**: **Use External Editor** on, **Exec Path** the path of Codalus, **Exec Flags** `{file}:{line}:{col}`;
+- for C#, under **Dotnet → Editor**: **External Editor** set to **Custom**, **Custom Exec Path** the path of Codalus, **Custom Exec Path Args** `{file}:{line}:{col}`.
+
+The script opens in the Codalus window that's open, which comes to the front; when none is, a new window opens it.
+
 ## Finding Godot
 
 Codalus IDE looks for Godot in this order, and uses the first it finds:
