@@ -4852,6 +4852,7 @@
   "msg.godot.runningGamesFeature": "L'esecuzione dei giochi Godot",
   "msg.godot.sceneNotInGame": "{0} non si trova nel gioco Godot in {1}.",
   "msg.godot.scriptInNoScene": "{0} non è associato a nessun nodo di una scena. Aprire la scena per eseguirla.",
+  "msg.godot.updateResPaths": "Aggiorna percorsi res://",
   "msg.godot.version": "Godot {0}",
   "msg.hexViewer.bytes": "{0} byte",
   "msg.hexViewer.fileNoLongerExists": "Il file non esiste più.",

@@ -4852,6 +4852,7 @@
   "msg.godot.runningGamesFeature": "Η εκτέλεση παιχνιδιών Godot",
   "msg.godot.sceneNotInGame": "Το {0} δεν βρίσκεται στο παιχνίδι Godot στο {1}.",
   "msg.godot.scriptInNoScene": "Το {0} δεν είναι συνδεδεμένο σε κόμβο καμίας σκηνής. Ανοίξτε τη σκηνή για να την εκτελέσετε.",
+  "msg.godot.updateResPaths": "Ενημέρωση διαδρομών res://",
   "msg.godot.version": "Godot {0}",
   "msg.hexViewer.bytes": "{0} byte",
   "msg.hexViewer.fileNoLongerExists": "Το αρχείο δεν υπάρχει πλέον.",

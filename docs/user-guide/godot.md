@@ -18,6 +18,8 @@ As for any project, the folder must be trusted to load and build its project and
 
 **Companion files.** Godot 4.4 and later keep a `.uid` file beside each script and shader (`player.gd.uid`, `Main.cs.uid`), and an `.import` file beside each asset it imports (`icon.svg.import`). In a game, Solution Explorer nests each one under its file, and a file's companions go with it: renaming, moving or deleting the file renames, moves or deletes them in the same operation, as Godot's editor does, so the game's references by UID keep working. Copying a file doesn't copy them: Godot gives a copy a new UID when it sees it.
 
+**Paths that follow a rename.** After you rename or move a file or folder of a game in Solution Explorer, the Properties window or Open Folder, Codalus looks for the `res://` paths that named its old place, in the game's scenes, resources, `project.godot`, GDScript, shaders and C#, and shows them in the preview of changes. **Apply** changes them all (open files are changed in their editor, unsaved, so `Ctrl+Z` undoes it); **Cancel** leaves them as they are. A path to a subresource (`res://Level.tscn::Mesh_1`) is changed too. A path built at run time, or written in another case, isn't found.
+
 **Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text. GDScript also has a language service of its own, built on Godot's parser and analyzer: Godot's errors and warnings as you type, completion, Quick Info, navigation, rename and formatting ([GDScript](gdscript.md)).
 
 ## Finding Godot
@@ -88,4 +90,4 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 - Debugging GDScript (Godot's own debugger protocol): `F5` runs a GDScript game without the debugger.
 - Hot Reload into a running game: `dotnet watch` doesn't run Godot games, so Hot Reload says it isn't available for them.
 - Godot's shader compiler's checks, Godot's test frameworks (GdUnit4, GUT), and the running game's scene tree.
-- In a remote window, the companion files aren't renamed, moved or deleted with their file.
+- In a remote window, the companion files aren't renamed, moved or deleted with their file, and `res://` paths aren't updated after a rename.

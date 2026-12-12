@@ -4852,6 +4852,7 @@
   "msg.godot.runningGamesFeature": "运行 Godot 游戏",
   "msg.godot.sceneNotInGame": "{0} 不在 {1} 处的 Godot 游戏中。",
   "msg.godot.scriptInNoScene": "{0} 未附加到任何场景的节点。请打开场景以运行它。",
+  "msg.godot.updateResPaths": "更新 res:// 路径",
   "msg.godot.version": "Godot {0}",
   "msg.hexViewer.bytes": "{0} 字节",
   "msg.hexViewer.fileNoLongerExists": "文件已不存在。",

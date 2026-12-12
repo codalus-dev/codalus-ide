@@ -4852,6 +4852,7 @@
   "msg.godot.runningGamesFeature": "Godot ゲームの実行",
   "msg.godot.sceneNotInGame": "{0} は {1} の Godot ゲームの中にありません。",
   "msg.godot.scriptInNoScene": "{0} はどのシーンのノードにもアタッチされていません。実行するにはシーンを開いてください。",
+  "msg.godot.updateResPaths": "res:// パスを更新",
   "msg.godot.version": "Godot {0}",
   "msg.hexViewer.bytes": "{0} バイト",
   "msg.hexViewer.fileNoLongerExists": "ファイルは既に存在しません。",

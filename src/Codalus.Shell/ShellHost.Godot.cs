@@ -34,6 +34,34 @@ public sealed partial class ShellHost
         Runs.Godot = Godot;
         Solutions.SolutionChanged += (_, _) => RefreshGodotGame();
         Solutions.ProjectChanged += (_, _) => RefreshGodotGame();
+        Solutions.Moved += moves => Ui.Post(() => _ = OfferGodotPathUpdatesAsync(moves));
+    }
+
+    /// <summary>
+    /// After a rename or move inside a Godot game: the <c>res://</c> paths that named the old place, in the game's scenes,
+    /// resources, <c>project.godot</c>, GDScript and C# (<see cref="GodotPathUpdates"/>), offered in the preview of changes.
+    /// </summary>
+    private async Task OfferGodotPathUpdatesAsync(IReadOnlyList<(string From, string To)> moves)
+    {
+        try
+        {
+            if (!await Task.Run(() => moves.Any(m => Path.GetDirectoryName(m.To) is { } folder && GodotProject.FindRoot(folder) is not null)).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            // Open documents are searched as the editor has them: read here, on the UI thread.
+            var open = _models.Keys.ToDictionary(path => path, path => OpenTextOf(path), _models.Comparer);
+            var edit = await Task.Run(() => GodotPathUpdates.Find(moves, path => open.GetValueOrDefault(path))).ConfigureAwait(true);
+            if (edit.DocumentChanges.Length > 0)
+            {
+                await PreviewAndApplyAsync(Localizer.Get("msg.godot.updateResPaths", "Update res:// paths"), edit).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LanguageLog.AppendLine($"[godot] res:// paths after a move: {ex.Message}");
+        }
     }
 
     /// <summary>
