@@ -66,7 +66,9 @@ public sealed class DeclarativeViewTests
         await ShellFixture.PumpUntil(() => Text(f, document.ViewId).Contains("Done: Water the plants", StringComparison.Ordinal));
         await f.Shell.Plugins.SendViewEventAsync(new ViewEventParams(document.ViewId, "done", "change", "true", null), CancellationToken.None);
         await ShellFixture.PumpUntil(() => document.IsModified);
-        Assert.Contains("2 of 2 done", Text(f, document.ViewId), StringComparison.Ordinal);
+        // The plugin sends the file's text, then its view: two messages, so the label can lag the modified mark
+        // (Windows CI, run 48969221622).
+        await ShellFixture.PumpUntil(() => Text(f, document.ViewId).Contains("2 of 2 done", StringComparison.Ordinal));
 
         // A new item from the text box.
         await f.Shell.Plugins.SendViewEventAsync(new ViewEventParams(document.ViewId, "new", "change", "Call the vet", null), CancellationToken.None);
