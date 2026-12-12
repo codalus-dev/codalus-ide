@@ -81,6 +81,30 @@ public sealed class SessionEndTests
     }
 
     [Fact]
+    public async Task A_session_of_programs_whose_adapter_went_silent_says_how_that_adapter_ended()
+    {
+        // Every session is one of programs (a compound of one): its adapter's part counts as ended once its connection
+        // closes, and the diagnostic said "()" because it described only the parts still running (Linux CI, run
+        // 48988276202: the Codalus debugger's host went silent after ExitProcess). The ended part is described too,
+        // after its wait for the process to finish ending.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var debug = new DebugService(() => null);
+        var output = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        debug.Output += (_, o) => output.Enqueue(o.Text);
+        var ended = 0;
+        debug.Ended += (_, _) => Interlocked.Increment(ref ended);
+
+        var silent = new FakeAdapter([]);
+        var compound = new CompoundDebugAdapter(silent, "Main", independent: true); // as a launch makes it (DebugService)
+        await debug.StartAsync(_ => Task.FromResult<IDebugAdapter>(compound), _ => Task.CompletedTask, attached: false, processes: [], cancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+        silent.Close();
+        await WaitUntilAsync(() => Volatile.Read(ref ended) == 1, "the silent session to end", cancellationToken);
+        var diagnostic = Assert.Single(output, line => line.Contains("without reporting the program's exit code", StringComparison.Ordinal));
+        Assert.True(diagnostic.Contains("its connection closed (Main (ended): settled)", StringComparison.Ordinal), diagnostic);
+    }
+
+    [Fact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task An_adapter_whose_process_ends_after_its_connection_says_how_it_ended()
     {
