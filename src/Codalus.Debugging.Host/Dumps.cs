@@ -427,13 +427,18 @@ internal sealed class Dumps : IDisposable
 
                     using var sampler = System.Diagnostics.Process.Start(start)!;
                     _ = sampler.StandardOutput.ReadToEndAsync();
-                    _ = sampler.StandardError.ReadToEndAsync();
-                    if (!sampler.WaitForExit(TimeSpan.FromSeconds(20)))
+                    var error = sampler.StandardError.ReadToEndAsync();
+                    var exited = sampler.WaitForExit(TimeSpan.FromSeconds(20));
+                    if (!exited)
                     {
                         sampler.Kill();
                     }
 
-                    found.Add(File.Exists(file) ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})" : $"no sample of {process.Id}");
+                    // When sample writes nothing, say why: its exit code and its first line of errors (run 48949863481's
+                    // second createdump left no report and no reason).
+                    found.Add(File.Exists(file)
+                        ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})"
+                        : $"no sample of {process.Id} ({SamplerOutcome(exited, exited ? sampler.ExitCode : null, error)})");
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
@@ -443,6 +448,20 @@ internal sealed class Dumps : IDisposable
         }
 
         return found.Count == 0 ? string.Empty : "; createdump's stacks: " + string.Join(", ", found);
+    }
+
+    /// <summary>Why <c>sample</c> wrote no report: it ran out of time, or its exit code and the first line it wrote to stderr.</summary>
+    internal static string SamplerOutcome(bool exited, int? exitCode, Task<string> error)
+    {
+        if (!exited)
+        {
+            return "sample didn't finish in 20 s";
+        }
+
+        var line = error.IsCompletedSuccessfully
+            ? error.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+            : null;
+        return $"sample exited with {exitCode}" + (string.IsNullOrEmpty(line) ? ", nothing on stderr" : $": {line}");
     }
 
     /// <summary>The innermost frames of the first thread in a <c>sample</c> report: its deepest lines before the next thread.</summary>

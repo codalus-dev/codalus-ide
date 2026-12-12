@@ -85,4 +85,14 @@ public sealed class DumpWaitTests : IDisposable
             Dumps.MainThreadTop(report));
         Assert.Equal("no stack read", Dumps.MainThreadTop(["nothing here"]));
     }
+
+    [Fact]
+    public void A_sample_that_wrote_no_report_says_why()
+    {
+        Assert.Equal("sample didn't finish in 20 s", Dumps.SamplerOutcome(exited: false, null, Task.FromResult(string.Empty)));
+        Assert.Equal(
+            "sample exited with 1: sample cannot examine process 4242 for unknown reasons.",
+            Dumps.SamplerOutcome(exited: true, 1, Task.FromResult("\n  sample cannot examine process 4242 for unknown reasons.\nmore\n")));
+        Assert.Equal("sample exited with 0, nothing on stderr", Dumps.SamplerOutcome(exited: true, 0, Task.FromResult(string.Empty)));
+    }
 }
