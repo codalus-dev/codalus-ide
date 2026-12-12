@@ -18,10 +18,10 @@ public sealed class JsDebug(NodeRuntime node, string cacheFolder, HttpClient? ht
     /// proxy's handshake. Without the hook js-debug opens the page at once again, and the race that avoids is back
     /// (<c>BrowserDebugTests</c>' stand-in proxy fails then).
     /// </summary>
-    public const string Version = "1.140.1";
+    public const string Version = "1.151.0";
 
-    /// <summary>The SHA-256 of <c>js-debug-dap-v1.140.1.tar.gz</c>, pinned when the version was chosen.</summary>
-    internal const string Sha256 = "c72fab31bcbfdce6ad1f42adfd28eff8d4681dd3b03b5e2e6f9e72e6f9927faf";
+    /// <summary>The SHA-256 of <c>js-debug-dap-v1.151.0.tar.gz</c>, pinned when the version was chosen.</summary>
+    internal const string Sha256 = "e106f4b93e28240a6d02587709c9b243b866f0fa4a2db3fc44d6e7f69bef27d4";
 
     private readonly SemaphoreSlim _install = new(1, 1);
 
