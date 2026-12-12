@@ -89,6 +89,7 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 - Paths built at run time aren't checked: `"res://levels/" + name`, interpolated strings, `PathJoin`, `string.Format`, and paths containing wildcards.
 - Signal names are compared without case and underscores, so `"Ready"` for the signal `ready` isn't reported, though Godot names it exactly.
 - A connection to a method that a scene's own GDScript has, or that a base class defined in GDScript has, isn't known: only C# scripts are checked.
+- Completion's node paths are those under the nodes the class's own script is on, not those of scripts derived from it.
 - GDScript files are checked by the GDScript language service, not by these checks.
 
 ## Not available yet
