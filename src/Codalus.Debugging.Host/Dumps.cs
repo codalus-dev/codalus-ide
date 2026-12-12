@@ -288,6 +288,12 @@ internal sealed class Dumps : IDisposable
     public static readonly TimeSpan DumpTimeout = TimeSpan.FromMinutes(3);
 
     /// <summary>
+    /// How many times <see cref="DumpTimeout"/> a createdump that keeps working, but whose file hasn't appeared yet, may run
+    /// before the request fails all the same.
+    /// </summary>
+    internal const int WorkingCeiling = 10;
+
+    /// <summary>
     /// Create Dump: a dump of a running .NET process through its diagnostics port (the runtime starts createdump). A
     /// createdump whose file doesn't appear, or stops growing, for <paramref name="timeout"/> is ended: on macOS it
     /// waits while the system's developer-tools password prompt is open. One still writing goes on: a full dump on
@@ -322,7 +328,7 @@ internal sealed class Dumps : IDisposable
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
-            await WhileWritingAsync(write, path, timeout, cancellationToken, () => CreatedumpWork(processId)).ConfigureAwait(false);
+            await WhileWritingAsync(write, path, timeout, cancellationToken, () => CreatedumpProcessorTime(processId)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
@@ -343,20 +349,21 @@ internal sealed class Dumps : IDisposable
     }
 
     /// <summary>
-    /// Waits for <paramref name="write"/> while the dump at <paramref name="path"/> keeps growing; throws
-    /// <see cref="TimeoutException"/> once it hasn't appeared, or hasn't grown, for <paramref name="timeout"/>.
-    /// Before the file appears, createdump's own work counts too: <paramref name="work"/> is its CPU time so far (null
-    /// when it can't be read), and while that grows the wait goes on, for three times <paramref name="timeout"/> at most.
-    /// On the Intel Mac runner createdump spent over 3 minutes walking the program's memory, using the CPU all along
-    /// (2:42 of CPU time in 3:01, state R), before it opened the file (run 48972819811).
+    /// Waits for <paramref name="write"/> while the dump at <paramref name="path"/> keeps growing, or while createdump keeps
+    /// working (<paramref name="working"/>: its processor time so far); throws <see cref="TimeoutException"/> once neither
+    /// has moved for <paramref name="timeout"/>, or after <see cref="WorkingCeiling"/> times it in all with no file yet.
+    /// Before it opens its file, createdump checks the target's memory a page at a time: on the Intel Mac runner that took
+    /// more than 3 minutes of a full dump, its stacks in <c>CrashInfo::ReadProcessMemory</c> each time (Intel Mac smoke,
+    /// runs 48949863481 and 48959330291), and a wait that counted only the file's growth ended it while it worked. A
+    /// createdump waiting at the developer-tools password prompt uses no processor time, so it still times out.
     /// </summary>
-    internal static async Task WhileWritingAsync(Task write, string path, TimeSpan timeout, CancellationToken cancellationToken, Func<TimeSpan?>? work = null)
+    internal static async Task WhileWritingAsync(Task write, string path, TimeSpan timeout, CancellationToken cancellationToken, Func<TimeSpan?>? working = null)
     {
         var poll = timeout < TimeSpan.FromSeconds(1) ? timeout : TimeSpan.FromSeconds(1);
         var size = -1L;
+        var worked = TimeSpan.Zero;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var grew = started;
-        TimeSpan? worked = null;
         while (true)
         {
             try
@@ -369,52 +376,22 @@ internal sealed class Dumps : IDisposable
             }
 
             var now = File.Exists(path) ? new FileInfo(path).Length : -1L;
+            var busy = now < 0 ? working?.Invoke() : null;
             if (now > size)
             {
                 size = now;
                 grew = System.Diagnostics.Stopwatch.GetTimestamp();
-                continue;
             }
-
-            // No file yet: createdump still working (its CPU time grew by a tenth of the poll or more) is progress, until
-            // twice the limit, so a createdump that never writes fails by three times the limit.
-            if (now < 0 && work?.Invoke() is { } cpu)
+            else if (busy > worked && System.Diagnostics.Stopwatch.GetElapsedTime(started) < timeout * WorkingCeiling)
             {
-                var working = worked is { } before && cpu - before >= poll / 10;
-                worked = cpu;
-                if (working && System.Diagnostics.Stopwatch.GetElapsedTime(started) < timeout * 2)
-                {
-                    grew = System.Diagnostics.Stopwatch.GetTimestamp();
-                    continue;
-                }
+                worked = busy.Value;
+                grew = System.Diagnostics.Stopwatch.GetTimestamp();
             }
-
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(grew) >= timeout)
+            else if (System.Diagnostics.Stopwatch.GetElapsedTime(grew) >= timeout)
             {
                 throw new TimeoutException();
             }
         }
-    }
-
-    /// <summary>The CPU time of the request's createdump processes so far; null when there's none or it can't be read.</summary>
-    private static TimeSpan? CreatedumpWork(int processId)
-    {
-        TimeSpan? total = null;
-        foreach (var process in Createdumps(processId))
-        {
-            using (process)
-            {
-                try
-                {
-                    total = (total ?? TimeSpan.Zero) + process.TotalProcessorTime;
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-                {
-                }
-            }
-        }
-
-        return total;
     }
 
     /// <summary>How far a dump got: its file's size so far, and the request's createdump and how long it ran.</summary>
@@ -428,7 +405,7 @@ internal sealed class Dumps : IDisposable
             {
                 try
                 {
-                    running.Add($"{(DateTime.Now - process.StartTime).TotalSeconds:0} s");
+                    running.Add($"{(DateTime.Now - process.StartTime).TotalSeconds:0} s ({process.TotalProcessorTime.TotalSeconds:0} s of processor time)");
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
@@ -444,10 +421,7 @@ internal sealed class Dumps : IDisposable
     /// 2 seconds into <c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, and the innermost frames of its main thread are named.
     /// On the Intel Mac runner createdump now and then ran 3 minutes without creating its file, with developer tools
     /// access granted and the machine idle (memory 88% free, runs 48733025241 and 48769541126), where other runs wrote the
-    /// same 5.3 GB dump in under 2 minutes. When <c>sample</c> can't attach (run 48960027984 said only "no sample"), what it
-    /// wrote says why, and <c>ps</c> before and after it says whether createdump was working (its CPU time grew) or waiting
-    /// (its state). The last minutes of the system log about task port access, which createdump asks for before it opens
-    /// its file, go into <c>&lt;dump&gt;.createdump-log.txt</c>. Empty elsewhere.
+    /// same 5.3 GB dump in under 2 minutes. Empty elsewhere.
     /// </summary>
     private static string SampleCreatedumps(int processId, string path)
     {
@@ -461,79 +435,52 @@ internal sealed class Dumps : IDisposable
         {
             using (process)
             {
-                var id = process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var file = $"{path}.createdump-{id}.txt";
+                var file = $"{path}.createdump-{process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}.txt";
                 try
                 {
-                    var before = PsState(id);
-                    var (exit, output) = RunTool("/usr/bin/sample", [id, "2", "10", "-mayDie", "-file", file], TimeSpan.FromSeconds(90)); // 20 s ended it before its report, symbolicating (run 48972819811)
-                    var after = PsState(id);
+                    var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/sample") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                    foreach (var argument in new[] { process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), "2", "10", "-mayDie", "-file", file })
+                    {
+                        start.ArgumentList.Add(argument);
+                    }
+
+                    using var sampler = System.Diagnostics.Process.Start(start)!;
+                    _ = sampler.StandardOutput.ReadToEndAsync();
+                    var error = sampler.StandardError.ReadToEndAsync();
+                    var exited = sampler.WaitForExit(TimeSpan.FromSeconds(20));
+                    if (!exited)
+                    {
+                        sampler.Kill();
+                    }
+
+                    // When sample writes nothing, say why: its exit code and its first line of errors (run 48949863481's
+                    // second createdump left no report and no reason).
                     found.Add(File.Exists(file)
                         ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})"
-                        : $"no sample of {id} (sample {exit}: {output}); ps before and after it: {before} / {after}");
+                        : $"no sample of {process.Id} ({SamplerOutcome(exited, exited ? sampler.ExitCode : null, error)})");
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
-                    found.Add($"no sample of {id} ({ex.Message})");
+                    found.Add($"no sample of {process.Id} ({ex.Message})");
                 }
             }
         }
 
-        if (found.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var log = $"{path}.createdump-log.txt";
-        try
-        {
-            var (_, text) = RunTool(
-                "/usr/bin/log",
-                ["show", "--last", "5m", "--style", "compact", "--predicate", "process == \"taskgated\" OR process == \"taskgated-helper\" OR process == \"authd\" OR eventMessage CONTAINS[c] \"createdump\""],
-                TimeSpan.FromSeconds(30), keep: int.MaxValue);
-            File.WriteAllText(log, text);
-            found.Add($"the system log's task port lines: {Path.GetFileName(log)} ({text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length} lines)");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            found.Add($"no system log ({ex.Message})");
-        }
-
-        return "; createdump's stacks: " + string.Join(", ", found);
+        return found.Count == 0 ? string.Empty : "; createdump's stacks: " + string.Join(", ", found);
     }
 
-    /// <summary><c>ps</c>'s state, CPU time, wait channel and age of one process: "S 0:00.12 - 03:01", or what went wrong.</summary>
-    private static string PsState(string id)
+    /// <summary>Why <c>sample</c> wrote no report: it ran out of time, or its exit code and the first line it wrote to stderr.</summary>
+    internal static string SamplerOutcome(bool exited, int? exitCode, Task<string> error)
     {
-        var (exit, output) = RunTool("/bin/ps", ["-o", "stat=,time=,wchan=,etime=", "-p", id], TimeSpan.FromSeconds(10));
-        return exit == 0 ? output : $"ps {exit}: {output}";
-    }
-
-    /// <summary>
-    /// Runs a system tool to its end, or ends it after <paramref name="limit"/>: its exit code (-1 when it was ended) and
-    /// what it wrote, standard output then standard error, on one line, at most <paramref name="keep"/> characters.
-    /// </summary>
-    private static (int Exit, string Output) RunTool(string tool, IEnumerable<string> arguments, TimeSpan limit, int keep = 300)
-    {
-        var start = new System.Diagnostics.ProcessStartInfo(tool) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var process = System.Diagnostics.Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        var exited = process.WaitForExit(limit);
         if (!exited)
         {
-            process.Kill();
-            process.WaitForExit();
+            return "sample didn't finish in 20 s";
         }
 
-        var text = (output.Wait(TimeSpan.FromSeconds(5)) ? output.Result : string.Empty) + (error.Wait(TimeSpan.FromSeconds(5)) ? error.Result : string.Empty);
-        text = keep == int.MaxValue ? text : string.Join(' ', text.Split((char[])['\n', '\r'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-        return (exited ? process.ExitCode : -1, text.Length > keep ? text[..keep] + "…" : text);
+        var line = error.IsCompletedSuccessfully
+            ? error.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+            : null;
+        return $"sample exited with {exitCode}" + (string.IsNullOrEmpty(line) ? ", nothing on stderr" : $": {line}");
     }
 
     /// <summary>The innermost frames of the first thread in a <c>sample</c> report: its deepest lines before the next thread.</summary>
@@ -582,6 +529,27 @@ internal sealed class Dumps : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>The processor time of the request's createdump so far, or null when none runs (or it can't be read).</summary>
+    private static TimeSpan? CreatedumpProcessorTime(int processId)
+    {
+        TimeSpan? total = null;
+        foreach (var process in Createdumps(processId))
+        {
+            using (process)
+            {
+                try
+                {
+                    total = (total ?? TimeSpan.Zero) + process.TotalProcessorTime;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                {
+                }
+            }
+        }
+
+        return total;
     }
 
     /// <summary>

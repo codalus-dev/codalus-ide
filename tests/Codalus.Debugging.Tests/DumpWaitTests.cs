@@ -53,56 +53,51 @@ public sealed class DumpWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_createdump_that_keeps_working_before_its_file_appears_goes_on_past_the_limit()
+    {
+        // Intel Mac smoke (runs 48949863481, 48959330291): createdump read the target's memory for over 3 minutes before
+        // it opened its file, and a wait that counted only the file's growth ended it while it worked.
+        var path = Path.Combine(_dir, "late.dmp");
+        var limit = TimeSpan.FromMilliseconds(1500);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var write = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(path, "dump", TestContext.Current.CancellationToken);
+        }, TestContext.Current.CancellationToken);
+
+        await Dumps.WhileWritingAsync(write, path, limit, TestContext.Current.CancellationToken, () => clock.Elapsed);
+        Assert.True(write.IsCompletedSuccessfully);
+        Assert.True(clock.Elapsed > limit * 2, $"It waited {clock.Elapsed.TotalSeconds:0.0} s: createdump worked all along.");
+    }
+
+    [Fact]
+    public async Task A_createdump_that_does_no_work_and_writes_nothing_times_out()
+    {
+        // At the developer-tools password prompt createdump uses no processor time: the wait still ends.
+        var never = new TaskCompletionSource();
+        var idle = TimeSpan.FromSeconds(2);
+        await Assert.ThrowsAsync<TimeoutException>(() => Dumps.WhileWritingAsync(never.Task, Path.Combine(_dir, "idle.dmp"), TimeSpan.FromMilliseconds(800), TestContext.Current.CancellationToken, () => idle));
+    }
+
+    [Fact]
+    public async Task A_createdump_that_works_on_with_no_file_stops_at_the_ceiling()
+    {
+        var never = new TaskCompletionSource();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var limit = TimeSpan.FromMilliseconds(300);
+        await Assert.ThrowsAsync<TimeoutException>(() => Dumps.WhileWritingAsync(never.Task, Path.Combine(_dir, "endless.dmp"), limit, TestContext.Current.CancellationToken, () => clock.Elapsed));
+        Assert.True(clock.Elapsed >= limit * Dumps.WorkingCeiling, $"It gave up after {clock.Elapsed.TotalSeconds:0.0} s, before the ceiling.");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"It took {clock.Elapsed.TotalSeconds:0.0} s to give up.");
+    }
+
+    [Fact]
     public async Task A_finished_dump_returns_and_a_cancelled_wait_throws()
     {
         await Dumps.WhileWritingAsync(Task.CompletedTask, Path.Combine(_dir, "done.dmp"), TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Dumps.WhileWritingAsync(new TaskCompletionSource().Task, Path.Combine(_dir, "none.dmp"), TimeSpan.FromMinutes(5), cancel.Token));
-    }
-
-    /// <summary>
-    /// Before its file appears, createdump's CPU time is its progress: on the Intel Mac runner it walked the program's
-    /// memory for over 3 minutes, busy all along, before opening the file (run 48972819811).
-    /// </summary>
-    [Fact]
-    public async Task A_createdump_still_working_before_its_file_appears_goes_on_past_the_limit()
-    {
-        var path = Path.Combine(_dir, "working.dmp");
-        var limit = TimeSpan.FromMilliseconds(1500);
-        var busy = System.Diagnostics.Stopwatch.StartNew(); // CPU time that grows with the clock: a createdump that works
-        var write = Task.Run(async () =>
-        {
-            await Task.Delay(limit * 1.6, TestContext.Current.CancellationToken); // past the limit with no file
-            await File.WriteAllTextAsync(path, "dump", TestContext.Current.CancellationToken);
-        }, TestContext.Current.CancellationToken);
-
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        await Dumps.WhileWritingAsync(write, path, limit, TestContext.Current.CancellationToken, () => busy.Elapsed);
-        Assert.True(write.IsCompletedSuccessfully);
-        Assert.True(waited.Elapsed > limit, $"It waited {waited.Elapsed.TotalSeconds:0.0} s, past the limit: createdump worked all along.");
-    }
-
-    [Fact]
-    public async Task A_createdump_that_works_but_never_writes_fails_by_three_times_the_limit()
-    {
-        var limit = TimeSpan.FromMilliseconds(1500);
-        var busy = System.Diagnostics.Stopwatch.StartNew();
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        await Assert.ThrowsAsync<TimeoutException>(() =>
-            Dumps.WhileWritingAsync(new TaskCompletionSource().Task, Path.Combine(_dir, "never.dmp"), limit, TestContext.Current.CancellationToken, () => busy.Elapsed));
-        Assert.True(waited.Elapsed >= limit * 2, $"It gave up after {waited.Elapsed.TotalSeconds:0.0} s, while createdump still worked.");
-        Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), $"It took {waited.Elapsed.TotalSeconds:0.0} s to give up on a createdump that never wrote.");
-    }
-
-    [Fact]
-    public async Task A_createdump_that_stops_working_before_its_file_appears_times_out_at_the_limit()
-    {
-        var limit = TimeSpan.FromSeconds(3); // working, it would go on to 9 s
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        await Assert.ThrowsAsync<TimeoutException>(() =>
-            Dumps.WhileWritingAsync(new TaskCompletionSource().Task, Path.Combine(_dir, "idle.dmp"), limit, TestContext.Current.CancellationToken, () => TimeSpan.FromSeconds(3)));
-        Assert.True(waited.Elapsed < limit * 2, $"It waited {waited.Elapsed.TotalSeconds:0.0} s for a createdump whose CPU time never grew.");
     }
 
     /// <summary>A createdump that timed out is named by its main thread's innermost frames, read from macOS's sample report.</summary>
@@ -128,5 +123,15 @@ public sealed class DumpWaitTests : IDisposable
             "main thread: mach_msg  (in libsystem_kernel.dylib) + 19 ← CrashInfo::GatherCrashInfo(bool)  (in createdump) + 88 ← main  (in createdump) + 412 ← start  (in dyld) + 3056",
             Dumps.MainThreadTop(report));
         Assert.Equal("no stack read", Dumps.MainThreadTop(["nothing here"]));
+    }
+
+    [Fact]
+    public void A_sample_that_wrote_no_report_says_why()
+    {
+        Assert.Equal("sample didn't finish in 20 s", Dumps.SamplerOutcome(exited: false, null, Task.FromResult(string.Empty)));
+        Assert.Equal(
+            "sample exited with 1: sample cannot examine process 4242 for unknown reasons.",
+            Dumps.SamplerOutcome(exited: true, 1, Task.FromResult("\n  sample cannot examine process 4242 for unknown reasons.\nmore\n")));
+        Assert.Equal("sample exited with 0, nothing on stderr", Dumps.SamplerOutcome(exited: true, 0, Task.FromResult(string.Empty)));
     }
 }
