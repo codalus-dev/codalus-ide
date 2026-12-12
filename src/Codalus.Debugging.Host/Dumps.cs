@@ -322,7 +322,7 @@ internal sealed class Dumps : IDisposable
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
-            await WhileWritingAsync(write, path, timeout, cancellationToken).ConfigureAwait(false);
+            await WhileWritingAsync(write, path, timeout, cancellationToken, () => CreatedumpWork(processId)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
@@ -345,12 +345,18 @@ internal sealed class Dumps : IDisposable
     /// <summary>
     /// Waits for <paramref name="write"/> while the dump at <paramref name="path"/> keeps growing; throws
     /// <see cref="TimeoutException"/> once it hasn't appeared, or hasn't grown, for <paramref name="timeout"/>.
+    /// Before the file appears, createdump's own work counts too: <paramref name="work"/> is its CPU time so far (null
+    /// when it can't be read), and while that grows the wait goes on, for three times <paramref name="timeout"/> at most.
+    /// On the Intel Mac runner createdump spent over 3 minutes walking the program's memory, using the CPU all along
+    /// (2:42 of CPU time in 3:01, state R), before it opened the file (run 48972819811).
     /// </summary>
-    internal static async Task WhileWritingAsync(Task write, string path, TimeSpan timeout, CancellationToken cancellationToken)
+    internal static async Task WhileWritingAsync(Task write, string path, TimeSpan timeout, CancellationToken cancellationToken, Func<TimeSpan?>? work = null)
     {
         var poll = timeout < TimeSpan.FromSeconds(1) ? timeout : TimeSpan.FromSeconds(1);
         var size = -1L;
-        var grew = System.Diagnostics.Stopwatch.GetTimestamp();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var grew = started;
+        TimeSpan? worked = null;
         while (true)
         {
             try
@@ -367,12 +373,48 @@ internal sealed class Dumps : IDisposable
             {
                 size = now;
                 grew = System.Diagnostics.Stopwatch.GetTimestamp();
+                continue;
             }
-            else if (System.Diagnostics.Stopwatch.GetElapsedTime(grew) >= timeout)
+
+            // No file yet: createdump still working (its CPU time grew by a tenth of the poll or more) is progress, until
+            // twice the limit, so a createdump that never writes fails by three times the limit.
+            if (now < 0 && work?.Invoke() is { } cpu)
+            {
+                var working = worked is { } before && cpu - before >= poll / 10;
+                worked = cpu;
+                if (working && System.Diagnostics.Stopwatch.GetElapsedTime(started) < timeout * 2)
+                {
+                    grew = System.Diagnostics.Stopwatch.GetTimestamp();
+                    continue;
+                }
+            }
+
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(grew) >= timeout)
             {
                 throw new TimeoutException();
             }
         }
+    }
+
+    /// <summary>The CPU time of the request's createdump processes so far; null when there's none or it can't be read.</summary>
+    private static TimeSpan? CreatedumpWork(int processId)
+    {
+        TimeSpan? total = null;
+        foreach (var process in Createdumps(processId))
+        {
+            using (process)
+            {
+                try
+                {
+                    total = (total ?? TimeSpan.Zero) + process.TotalProcessorTime;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                {
+                }
+            }
+        }
+
+        return total;
     }
 
     /// <summary>How far a dump got: its file's size so far, and the request's createdump and how long it ran.</summary>
@@ -424,7 +466,7 @@ internal sealed class Dumps : IDisposable
                 try
                 {
                     var before = PsState(id);
-                    var (exit, output) = RunTool("/usr/bin/sample", [id, "2", "10", "-mayDie", "-file", file], TimeSpan.FromSeconds(20));
+                    var (exit, output) = RunTool("/usr/bin/sample", [id, "2", "10", "-mayDie", "-file", file], TimeSpan.FromSeconds(90)); // 20 s ended it before its report, symbolicating (run 48972819811)
                     var after = PsState(id);
                     found.Add(File.Exists(file)
                         ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})"

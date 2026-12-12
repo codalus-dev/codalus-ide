@@ -247,7 +247,7 @@ Hover over a variable or a member access (`app`, `app.Properties`) while the pro
   - **Threads**: each managed thread with its exception, if it had one, and its call stack. Frames map to source lines when the program's PDBs are next to its assemblies; double-click a frame to open the line.
   - **Heap**: the objects by type, with their count and size. Pick a type to list its instances, and an instance to see its fields; follow references to other objects, and go back.
 - Dumps open on the operating system that wrote them, because the runtime's debugging library has to load on the machine reading them. It comes from a .NET installation with the dump's runtime version (`dotnet --list-runtimes`): on Linux and macOS, a dump of a runtime that isn't installed (a self-contained app's) doesn't open.
-- On macOS, the first dump may make the system ask for your password (access to developer tools). The dump waits until you approve it, and is abandoned with a message after 3 minutes. A dump that is still being written goes on as long as it grows (a full dump on macOS is several GB, even of a small program); one that stops growing for 3 minutes is abandoned the same way.
+- On macOS, the first dump may make the system ask for your password (access to developer tools). The dump waits until you approve it, and is abandoned with a message after 3 minutes. A dump that is still being written goes on as long as it grows (a full dump on macOS is several GB, even of a small program); one that stops growing for 3 minutes is abandoned the same way. Before its file appears, the tool that writes it may spend minutes reading the program's memory (on an Intel Mac): while it's busy, the dump waits up to 9 minutes.
 
 ## The Codalus debugger
 
