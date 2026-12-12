@@ -53,6 +53,45 @@ public sealed class DumpWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_createdump_that_keeps_working_before_its_file_appears_goes_on_past_the_limit()
+    {
+        // Intel Mac smoke (runs 48949863481, 48959330291): createdump read the target's memory for over 3 minutes before
+        // it opened its file, and a wait that counted only the file's growth ended it while it worked.
+        var path = Path.Combine(_dir, "late.dmp");
+        var limit = TimeSpan.FromMilliseconds(1500);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var write = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(path, "dump", TestContext.Current.CancellationToken);
+        }, TestContext.Current.CancellationToken);
+
+        await Dumps.WhileWritingAsync(write, path, limit, TestContext.Current.CancellationToken, () => clock.Elapsed);
+        Assert.True(write.IsCompletedSuccessfully);
+        Assert.True(clock.Elapsed > limit * 2, $"It waited {clock.Elapsed.TotalSeconds:0.0} s: createdump worked all along.");
+    }
+
+    [Fact]
+    public async Task A_createdump_that_does_no_work_and_writes_nothing_times_out()
+    {
+        // At the developer-tools password prompt createdump uses no processor time: the wait still ends.
+        var never = new TaskCompletionSource();
+        var idle = TimeSpan.FromSeconds(2);
+        await Assert.ThrowsAsync<TimeoutException>(() => Dumps.WhileWritingAsync(never.Task, Path.Combine(_dir, "idle.dmp"), TimeSpan.FromMilliseconds(800), TestContext.Current.CancellationToken, () => idle));
+    }
+
+    [Fact]
+    public async Task A_createdump_that_works_on_with_no_file_stops_at_the_ceiling()
+    {
+        var never = new TaskCompletionSource();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var limit = TimeSpan.FromMilliseconds(300);
+        await Assert.ThrowsAsync<TimeoutException>(() => Dumps.WhileWritingAsync(never.Task, Path.Combine(_dir, "endless.dmp"), limit, TestContext.Current.CancellationToken, () => clock.Elapsed));
+        Assert.True(clock.Elapsed >= limit * Dumps.WorkingCeiling, $"It gave up after {clock.Elapsed.TotalSeconds:0.0} s, before the ceiling.");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"It took {clock.Elapsed.TotalSeconds:0.0} s to give up.");
+    }
+
+    [Fact]
     public async Task A_finished_dump_returns_and_a_cancelled_wait_throws()
     {
         await Dumps.WhileWritingAsync(Task.CompletedTask, Path.Combine(_dir, "done.dmp"), TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
