@@ -82,6 +82,37 @@ internal static class SceneOutlineFeature
         return [.. symbols.Select(s => nodes.Values.FirstOrDefault(n => ReferenceEquals(n.Placeholder, s)) is { } node ? node.Build() : s)];
     }
 
+    /// <summary>The file a scene's or resource's <c>res://</c> path at <paramref name="offset"/> names (Ctrl+click), at its start.</summary>
+    public static Location[] Definition(SourceText text, int offset, GodotProject project)
+    {
+        var line = text.PositionAt(offset).Line;
+        var start = text.LineStarts[line];
+        var content = text.Line(line);
+        var column = offset - start;
+        var from = column;
+        while (from > 0 && !Ends(content[from - 1]))
+        {
+            from--;
+        }
+
+        if (!content.AsSpan(from).StartsWith("res://", StringComparison.Ordinal))
+        {
+            return [];
+        }
+
+        var to = column;
+        while (to < content.Length && !Ends(content[to]) && !(content[to] == ':' && to + 1 < content.Length && content[to + 1] == ':'))
+        {
+            to++;
+        }
+
+        return project.FromResPath(content[from..to]) is { } file && File.Exists(file)
+            ? [new Location(DocumentUris.FromPath(file), new LanguageServices.Protocol.Range(new Position(0, 0), new Position(0, 0)))]
+            : [];
+
+        static bool Ends(char c) => c is '"' or '\'' or '(' or ')' or '[' or ']' or ',' or '=' || char.IsWhiteSpace(c);
+    }
+
     /// <summary>Each section folds from its heading to its last line that isn't blank.</summary>
     public static FoldingRange[] Folding(SourceText text) =>
         [.. Sections(text).Where(s => s.Section.Tag.Length > 0 && s.Range.End.Line > s.Range.Start.Line).Select(s => new FoldingRange(s.Range.Start.Line, s.Range.End.Line))];

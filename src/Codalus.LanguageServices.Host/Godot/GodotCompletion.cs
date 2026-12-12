@@ -15,7 +15,7 @@ namespace Codalus.LanguageServices.Host.Godot;
 /// <c>ChangeSceneToFile</c>), the nodes under the nodes a class's script is on (<c>GetNode</c>, <c>GetNodeOrNull</c>,
 /// <c>HasNode</c> on the object itself) and <c>project.godot</c>'s input actions (<c>Input</c>, <c>InputMap</c> and
 /// <c>InputEvent</c>'s <c>StringName</c> parameters). Each item replaces the whole string's text, and no commit character
-/// commits one (a path's <c>/</c> and <c>:</c> are typed on).
+/// commits one (a path's <c>/</c> and <c>:</c> are typed on). Go to Definition on a <c>res://</c> string opens its file.
 /// </summary>
 internal static class GodotCompletion
 {
@@ -69,6 +69,35 @@ internal static class GodotCompletion
         {
             InCommentOrString = true,
         };
+    }
+
+    /// <summary>
+    /// The file a <c>res://</c> string of a Godot game names, at its start (Go to Definition and Ctrl+click), or null when
+    /// the string at <paramref name="position"/> isn't one, or names no file of the game.
+    /// </summary>
+    public static async Task<Protocol.Location[]?> DefinitionAsync(Document document, int position, GodotGames games, CancellationToken cancellationToken)
+    {
+        if (document.Project.Language != LanguageNames.CSharp || await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
+        {
+            return null;
+        }
+
+        var token = root.FindToken(position);
+        if (!token.IsKind(SyntaxKind.StringLiteralToken) || token.ValueText is not { } value || !GodotPaths.IsResPath(value)
+            || position <= token.SpanStart || position >= token.Span.End)
+        {
+            return null;
+        }
+
+        document.Project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.GodotProjectDir", out var configured);
+        if (games.RootOf(configured, document.FilePath) is not { } gameRoot || games.Project(gameRoot) is not { } project
+            || project.ToDiskPath(GodotPaths.WithoutSubresource(value)) is not { } file || !File.Exists(file))
+        {
+            return null;
+        }
+
+        var start = new Protocol.Position(0, 0);
+        return [new Protocol.Location(Protocol.DocumentUris.FromPath(file), new Protocol.Range(start, start))];
     }
 
     /// <summary>A plain string literal whose text has the caret (after its opening quote, up to its closing one).</summary>

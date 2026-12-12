@@ -172,7 +172,10 @@ internal sealed class GDScriptServer
         _connection.OnRequest(Methods.SignatureHelp, (raw, ct) => Raw(raw, json.SignatureHelpParams, json.SignatureHelp, p =>
             Document(p.TextDocument.Uri) is { } d ? SignatureHelpFeature.Help(d.Project, d.Path, d.Text, d.Text.OffsetAt(p.Position)) : null, ct));
         _connection.OnRequest(Methods.Definition, json.TextDocumentPositionParams, json.LocationArray, (p, ct) => Run(() =>
-            Script(p.TextDocument.Uri) is { } s ? NavigationFeature.Definition(s, s.Text.OffsetAt(p.Position)) : [], ct));
+            SceneOutlineFeature.Serves(p.TextDocument.Uri)
+                ? Scene(p.TextDocument.Uri) is { } scene && DocumentUris.ToPath(p.TextDocument.Uri) is { } scenePath
+                    ? SceneOutlineFeature.Definition(scene, scene.OffsetAt(p.Position), _workspace.ProjectFor(Path.GetFullPath(scenePath))) : []
+                : Script(p.TextDocument.Uri) is { } s ? NavigationFeature.Definition(s, s.Text.OffsetAt(p.Position)) : [], ct));
         _connection.OnRequest(Methods.References, json.ReferenceParams, json.LocationArray, (p, ct) => Run(() =>
             Script(p.TextDocument.Uri) is { } s ? NavigationFeature.References(s, s.Text.OffsetAt(p.Position), p.Context.IncludeDeclaration, ct) : [], ct));
         _connection.OnRequest(Methods.PrepareRename, (raw, ct) => Raw(raw, json.TextDocumentPositionParams, json.PrepareRenameResult, p =>

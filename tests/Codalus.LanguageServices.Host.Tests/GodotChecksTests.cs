@@ -609,6 +609,7 @@ public sealed class GodotChecksTests : IDisposable
             Input.IsActionPressed("|");
             InputMap.AddAction("|");
             var plain = "|";
+            var scene = "res://Main.tscn::Node_1";
             """)), ("sprites/player.png", string.Empty), ("sprites/player.png.import", string.Empty));
 
         using var workspace = new AdhocWorkspace();
@@ -646,6 +647,12 @@ public sealed class GodotChecksTests : IDisposable
 
         // GetNode on the object itself: the nodes under the Player node, unique names first.
         Assert.Equal(["%Health", "Hitbox", "Hitbox/Health", "Hitbox/Shape", "Sprite"], (await LabelsAsync(3))!);
+
+        // Go to Definition on a path: its file; on a path to no file, or a string that isn't a path, nothing.
+        var main = Assert.Single((await GodotCompletion.DefinitionAsync(document, written.IndexOf("Main.tscn::", StringComparison.Ordinal), _games, Ct))!);
+        Assert.Equal(Codalus.LanguageServices.Protocol.DocumentUris.FromPath(Path.Combine(_root, "Main.tscn")), main.Uri);
+        Assert.Null(await GodotCompletion.DefinitionAsync(document, carets[2], _games, Ct)); // res://sp names no file
+        Assert.Null(await GodotCompletion.DefinitionAsync(document, carets[6], _games, Ct));
 
         // Input actions: the game's, then Godot's built-in ones; AddAction makes a new one, and a plain string has none.
         var actions = await LabelsAsync(4);

@@ -468,6 +468,11 @@ public sealed class LanguageFeaturesTests
         Assert.Equal(16, main.Range.End.Line); // to its last descendant's section
         Assert.Equal(SymbolKind.Event, outline[4].Kind);
 
+        // Ctrl+click on a path: its file.
+        var definition = Assert.Single(await session.Client.DefinitionAsync(uri, After(Text, "path=\"res://scripts/pl"), ct));
+        Assert.Equal(session.UriOf("scripts/player.gd"), definition.Uri);
+        Assert.Empty(await session.Client.DefinitionAsync(uri, After(Text, "path=\"res://enemy"), ct)); // no such file
+
         var folds = await session.Client.FoldingRangesAsync(uri, ct);
         Assert.Contains(folds, f => f is { StartLine: 5, EndLine: 6 });
         Assert.Contains(folds, f => f is { StartLine: 10, EndLine: 11 });
