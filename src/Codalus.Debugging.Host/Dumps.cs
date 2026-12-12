@@ -402,7 +402,10 @@ internal sealed class Dumps : IDisposable
     /// 2 seconds into <c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, and the innermost frames of its main thread are named.
     /// On the Intel Mac runner createdump now and then ran 3 minutes without creating its file, with developer tools
     /// access granted and the machine idle (memory 88% free, runs 48733025241 and 48769541126), where other runs wrote the
-    /// same 5.3 GB dump in under 2 minutes. Empty elsewhere.
+    /// same 5.3 GB dump in under 2 minutes. When <c>sample</c> can't attach (run 48960027984 said only "no sample"), what it
+    /// wrote says why, and <c>ps</c> before and after it says whether createdump was working (its CPU time grew) or waiting
+    /// (its state). The last minutes of the system log about task port access, which createdump asks for before it opens
+    /// its file, go into <c>&lt;dump&gt;.createdump-log.txt</c>. Empty elsewhere.
     /// </summary>
     private static string SampleCreatedumps(int processId, string path)
     {
@@ -416,33 +419,79 @@ internal sealed class Dumps : IDisposable
         {
             using (process)
             {
-                var file = $"{path}.createdump-{process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}.txt";
+                var id = process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var file = $"{path}.createdump-{id}.txt";
                 try
                 {
-                    var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/sample") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-                    foreach (var argument in new[] { process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), "2", "10", "-mayDie", "-file", file })
-                    {
-                        start.ArgumentList.Add(argument);
-                    }
-
-                    using var sampler = System.Diagnostics.Process.Start(start)!;
-                    _ = sampler.StandardOutput.ReadToEndAsync();
-                    _ = sampler.StandardError.ReadToEndAsync();
-                    if (!sampler.WaitForExit(TimeSpan.FromSeconds(20)))
-                    {
-                        sampler.Kill();
-                    }
-
-                    found.Add(File.Exists(file) ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})" : $"no sample of {process.Id}");
+                    var before = PsState(id);
+                    var (exit, output) = RunTool("/usr/bin/sample", [id, "2", "10", "-mayDie", "-file", file], TimeSpan.FromSeconds(20));
+                    var after = PsState(id);
+                    found.Add(File.Exists(file)
+                        ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})"
+                        : $"no sample of {id} (sample {exit}: {output}); ps before and after it: {before} / {after}");
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
-                    found.Add($"no sample of {process.Id} ({ex.Message})");
+                    found.Add($"no sample of {id} ({ex.Message})");
                 }
             }
         }
 
-        return found.Count == 0 ? string.Empty : "; createdump's stacks: " + string.Join(", ", found);
+        if (found.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var log = $"{path}.createdump-log.txt";
+        try
+        {
+            var (_, text) = RunTool(
+                "/usr/bin/log",
+                ["show", "--last", "5m", "--style", "compact", "--predicate", "process == \"taskgated\" OR process == \"taskgated-helper\" OR process == \"authd\" OR eventMessage CONTAINS[c] \"createdump\""],
+                TimeSpan.FromSeconds(30), keep: int.MaxValue);
+            File.WriteAllText(log, text);
+            found.Add($"the system log's task port lines: {Path.GetFileName(log)} ({text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length} lines)");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            found.Add($"no system log ({ex.Message})");
+        }
+
+        return "; createdump's stacks: " + string.Join(", ", found);
+    }
+
+    /// <summary><c>ps</c>'s state, CPU time, wait channel and age of one process: "S 0:00.12 - 03:01", or what went wrong.</summary>
+    private static string PsState(string id)
+    {
+        var (exit, output) = RunTool("/bin/ps", ["-o", "stat=,time=,wchan=,etime=", "-p", id], TimeSpan.FromSeconds(10));
+        return exit == 0 ? output : $"ps {exit}: {output}";
+    }
+
+    /// <summary>
+    /// Runs a system tool to its end, or ends it after <paramref name="limit"/>: its exit code (-1 when it was ended) and
+    /// what it wrote, standard output then standard error, on one line, at most <paramref name="keep"/> characters.
+    /// </summary>
+    private static (int Exit, string Output) RunTool(string tool, IEnumerable<string> arguments, TimeSpan limit, int keep = 300)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(tool) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        var exited = process.WaitForExit(limit);
+        if (!exited)
+        {
+            process.Kill();
+            process.WaitForExit();
+        }
+
+        var text = (output.Wait(TimeSpan.FromSeconds(5)) ? output.Result : string.Empty) + (error.Wait(TimeSpan.FromSeconds(5)) ? error.Result : string.Empty);
+        text = keep == int.MaxValue ? text : string.Join(' ', text.Split((char[])['\n', '\r'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return (exited ? process.ExitCode : -1, text.Length > keep ? text[..keep] + "…" : text);
     }
 
     /// <summary>The innermost frames of the first thread in a <c>sample</c> report: its deepest lines before the next thread.</summary>

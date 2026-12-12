@@ -118,7 +118,7 @@ public sealed class ToolTelemetryTests
     /// </summary>
     private static readonly Dictionary<string, string> s_notTools = new(StringComparer.Ordinal)
     {
-        ["Codalus.Debugging.Host/Dumps.cs"] = "macOS's sample, on a createdump that timed out, for its native stacks",
+        ["Codalus.Debugging.Host/Dumps.cs"] = "macOS's sample, ps and log, on a createdump that timed out, for its native stacks, its state and the system's task port lines",
         ["Codalus.Debugging.Host/CoreClr/AppleRuntime.cs"] = "Xcode's vtool, install_name_tool and codesign, on a simulator app's debugging libraries",
         ["Codalus.Debugging.Host/CoreClr/LaunchedProgram.cs"] = "the user's program, under the debugger",
         ["Codalus.Debugging.Host/CoreClr/RuntimeLocator.cs"] = "lsof, to find a program's runtime",
