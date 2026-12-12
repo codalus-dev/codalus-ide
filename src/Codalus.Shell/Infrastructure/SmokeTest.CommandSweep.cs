@@ -579,9 +579,11 @@ internal sealed partial class SmokeTest
                     return true;
 
                 case SweepScenario.Debug:
-                    if (DebugAdapterLocator.Resolve() is null)
+                    // Only when netcoredbg is the chosen debugger: the Codalus debugger, the default, needs none, and
+                    // Windows on Arm's package has none (its debug commands were never swept).
+                    if (!shell.Debugger.UsesCodalusAdapter && DebugAdapterLocator.Resolve() is null)
                     {
-                        Console.Out.WriteLine("  [sweep] no netcoredbg: the debug scenario is skipped");
+                        Console.Out.WriteLine("  [sweep] netcoredbg is the chosen debugger and isn't installed: the debug scenario is skipped");
                         return false;
                     }
 
