@@ -55,6 +55,8 @@ In a Godot game written in C#, Codalus reads the game's scenes and `project.godo
 | GODOT0002 | A `GetNode`, `GetNodeOrNull` or `HasNode` path, or an `[Export] NodePath` default, that names no node in any scene the script's class is on. `..`, `%UniqueName` and paths into instanced and inherited scenes are followed. `/root/Name/…` paths are looked up in the autoload `Name` or in the scene whose root is named `Name`. The message lists the scenes checked. A default is checked only in scenes that don't set the property. |
 | GODOT0003 | `GetNode<T>` where the node is not a `T` in any scene that has it. A node's type is its C# script's class, or else its Godot class. |
 | GODOT0004 | An input action, for example in `Input.IsActionPressed("dash")` or `InputMap.HasAction(...)`, that `project.godot` doesn't declare and that isn't one of Godot's built-in `ui_*` actions. An action the same file adds with `InputMap.AddAction` counts as declared. |
+| GODOT0005 | A signal name, in `EmitSignal("hit")`, `Connect`, `Disconnect`, `IsConnected` or `ToSignal(player, "hit")`, that the object doesn't have. Its signals are the class's `[Signal]` delegates (`HitEventHandler` is the signal `Hit`), those of its Godot base classes (`ready`, `body_entered`…), those of your classes derived from it, and those the file adds with `AddUserSignal`. Only calls on your own classes are checked: an object typed as one of Godot's classes may have a GDScript with signals of its own. The lightbulb offers **Change to …** for the nearest names. `SignalName.Hit` isn't checked here: the compiler checks it. |
+| GODOT0006 | A scene's signal connection (made in Godot's Node dock, a `[connection]` in the `.tscn`) to a method that the target node's C# script doesn't have, reported on the class's name: a method Godot can't call, so the signal does nothing. The lightbulb's **Generate method** adds it to the class, `private` and empty, with the signal's parameters (`private void OnHitboxBodyEntered(Node2D body)`). |
 
 The checks run again when you save a scene, a resource, `project.godot` or a `.uid` file, or when files of the game are added, removed or renamed, even if the C# file itself hasn't changed.
 
@@ -70,6 +72,8 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 - Some paths aren't checked: a path above a scene's root (`../Sibling` from a scene's own root), a path into a scene that can't be read, and a path under an autoload that is a script rather than a scene.
 - On a node other than `this`, such as `GetNode("Hitbox").GetNode("Shape")`, only absolute paths (`/root/…`) are checked.
 - Paths built at run time aren't checked: `"res://levels/" + name`, interpolated strings, `PathJoin`, `string.Format`, and paths containing wildcards.
+- Signal names are compared without case and underscores, so `"Ready"` for the signal `ready` isn't reported, though Godot names it exactly.
+- A connection to a method that a scene's own GDScript has, or that a base class defined in GDScript has, isn't known: only C# scripts are checked.
 - GDScript files are checked by the GDScript language service, not by these checks.
 
 ## Not available yet
