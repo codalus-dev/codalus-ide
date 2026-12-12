@@ -255,13 +255,18 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
 
     public IReadOnlyList<IDebugAdapter> Adapters => [.. Parts().SelectMany(p => p.Adapter.Adapters)];
 
-    /// <summary>Each part's adapter (<see cref="IDebugAdapter.Describe"/>).</summary>
-    public string Describe() => string.Join(" | ", Parts().Select(p => $"{p.Name}{(p.Starting ? " (starting)" : string.Empty)}: {p.Adapter.Describe()}"));
+    /// <summary>
+    /// Each part's adapter (<see cref="IDebugAdapter.Describe"/>), an ended one's too: it is the one whose end needs
+    /// saying. Taking only the live parts, a session whose adapter went silent after the program's end said nothing at
+    /// all, "(" ")", where it should have said how the adapter's process ended (Linux CI, run 48988276202).
+    /// </summary>
+    public string Describe() => string.Join(" | ", AllParts().Select(p => $"{p.Name}{(p.Ended ? " (ended)" : p.Starting ? " (starting)" : string.Empty)}: {p.Adapter.Describe()}"));
 
-    public Task SettleAsync(TimeSpan wait) => Task.WhenAll(Parts().Select(p => p.Adapter.SettleAsync(wait)));
+    /// <summary>Waits for every part's adapter, an ended one's too, to finish ending (<see cref="IDebugAdapter.SettleAsync"/>).</summary>
+    public Task SettleAsync(TimeSpan wait) => Task.WhenAll(AllParts().Select(p => p.Adapter.SettleAsync(wait)));
 
     /// <summary>The first part's adapter that ended, as it says (<see cref="IDebugAdapter.ExitSummary"/>).</summary>
-    public string? ExitSummary() => Parts().Select(p => p.Adapter.ExitSummary()).FirstOrDefault(s => s is not null);
+    public string? ExitSummary() => AllParts().Select(p => p.Adapter.ExitSummary()).FirstOrDefault(s => s is not null);
 
     private static DapJsonContext Json => DapJsonContext.Default;
 
@@ -620,6 +625,15 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
         lock (_gate)
         {
             return [.. _parts.Where(p => !p.Ended)];
+        }
+    }
+
+    /// <summary>Every adapter the session had, the ended ones too: for the diagnostics of how they ended.</summary>
+    private List<Part> AllParts()
+    {
+        lock (_gate)
+        {
+            return [.. _parts];
         }
     }
 
