@@ -390,6 +390,48 @@ public sealed class LanguageFeaturesTests
     }
 
     [Fact]
+    public async Task A_scenes_signal_connections_are_references_and_rename_changes_them()
+    {
+        await using var session = await StartAsync();
+        var ct = Timeout();
+        const string Level = """
+            [gd_scene load_steps=2 format=3]
+
+            [ext_resource type="Script" path="res://scripts/player.gd" id="1_pl"]
+
+            [node name="Hero" type="CharacterBody2D"]
+            script = ExtResource("1_pl")
+
+            [node name="Sprite2D" type="Sprite2D" parent="."]
+
+            [connection signal="died" from="." to="." method="take_damage"]
+            [connection signal="died" from="Sprite2D" to="." method="take_damage_later"]
+            [connection signal="texture_changed" from="Sprite2D" to="." method="take_damage"]
+            [connection signal="died" from="Sprite2D" to="Sprite2D" method="take_damage"]
+
+            """;
+        await File.WriteAllTextAsync(session.PathOf("scenes/level.tscn"), Level, ct);
+        var player = await File.ReadAllTextAsync(session.PathOf("scripts/player.gd"), ct);
+        var playerUri = await session.OpenAsync("scripts/player.gd", player);
+        var levelUri = session.UriOf("scenes/level.tscn");
+
+        // The method of the connections to the node with the script; not those to another node.
+        var references = await session.Client.ReferencesAsync(playerUri, At(player, "take_damage", 1), includeDeclaration: true, ct);
+        var inScene = references.Where(r => r.Uri == levelUri).Select(r => r.Range.Start).ToArray();
+        Assert.Equal([After(Level, "to=\".\" method=\""), After(Level, "to=\".\" method=\"", 2)], inScene);
+
+        // The signal of the connections from the node with the script.
+        var died = await session.Client.ReferencesAsync(playerUri, At(player, "died", 1), includeDeclaration: true, ct);
+        Assert.Equal([After(Level, "signal=\"")], died.Where(r => r.Uri == levelUri).Select(r => r.Range.Start));
+
+        var edit = await session.Client.RenameAsync(playerUri, At(player, "take_damage", 1), "hurt", ct);
+        var scene = Assert.Single(edit!.DocumentChanges, c => c.TextDocument.Uri == levelUri);
+        Assert.Equal(2, scene.Edits.Length);
+        Assert.All(scene.Edits, e => Assert.Equal("hurt", e.NewText));
+        Assert.All(scene.Edits, e => Assert.Equal("take_damage".Length, e.Range.End.Character - e.Range.Start.Character));
+    }
+
+    [Fact]
     public async Task Symbols_outline_the_script_and_search_the_project()
     {
         await using var session = await StartAsync();
