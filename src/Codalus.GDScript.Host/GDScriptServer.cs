@@ -24,6 +24,9 @@ internal sealed class GDScriptServer
 
     private readonly JsonRpcConnection _connection;
     private readonly Workspace _workspace = new();
+
+    /// <summary>The open scenes and resources, outlined but never analyzed (<see cref="SceneOutlineFeature"/>).</summary>
+    private readonly OpenDocuments _scenes = new();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _completionGate = new();
@@ -72,6 +75,13 @@ internal sealed class GDScriptServer
         _connection.OnNotification(Methods.DidChangeConfiguration, json.DidChangeConfigurationParams, p => Configure(p.Settings));
         _connection.OnNotification(Methods.DidOpen, json.DidOpenTextDocumentParams, p =>
         {
+            // Scenes and resources are served their outline and folding only (SceneOutlineFeature), never analyzed.
+            if (SceneOutlineFeature.Serves(p.TextDocument.Uri))
+            {
+                _scenes.Open(p.TextDocument);
+                return;
+            }
+
             if (_workspace.Documents.Open(p.TextDocument) is { } document)
             {
                 _workspace.ProjectFor(document.Path).DocumentChanged();
@@ -80,6 +90,12 @@ internal sealed class GDScriptServer
         });
         _connection.OnNotification(Methods.DidChange, json.DidChangeTextDocumentParams, p =>
         {
+            if (_scenes.Get(p.TextDocument.Uri) is { } scene)
+            {
+                scene.Apply(p.TextDocument.Version, p.ContentChanges);
+                return;
+            }
+
             if (_workspace.Documents.Get(p.TextDocument.Uri) is { } document)
             {
                 document.Apply(p.TextDocument.Version, p.ContentChanges);
@@ -89,6 +105,11 @@ internal sealed class GDScriptServer
         });
         _connection.OnNotification(Methods.DidClose, json.DidCloseTextDocumentParams, p =>
         {
+            if (_scenes.Close(p.TextDocument.Uri) is not null)
+            {
+                return;
+            }
+
             if (_workspace.Documents.Close(p.TextDocument.Uri) is { } document)
             {
                 _workspace.ProjectFor(document.Path).DocumentChanged();
@@ -178,11 +199,13 @@ internal sealed class GDScriptServer
             return NavigationFeature.Rename(s, target, p.NewName, _workspace.Documents, ct);
         }, ct));
         _connection.OnRequest(Methods.DocumentSymbol, json.DocumentSymbolParams, json.DocumentSymbolArray, (p, ct) => Run(() =>
-            Script(p.TextDocument.Uri) is { } s ? SymbolsFeature.Document(s) : [], ct));
+            SceneOutlineFeature.Serves(p.TextDocument.Uri) ? (Scene(p.TextDocument.Uri) is { } scene ? SceneOutlineFeature.Symbols(scene) : [])
+                : Script(p.TextDocument.Uri) is { } s ? SymbolsFeature.Document(s) : [], ct));
         _connection.OnRequest(Methods.WorkspaceSymbol, json.WorkspaceSymbolParams, json.SymbolInformationArray, (p, ct) => Run(() =>
             SymbolsFeature.Workspace(Projects(), p.Query, ct), ct));
         _connection.OnRequest(Methods.FoldingRange, json.FoldingRangeParams, json.FoldingRangeArray, (p, ct) => Run(() =>
-            Document(p.TextDocument.Uri) is { } d ? FoldingFeature.Ranges(d.Text) : [], ct));
+            SceneOutlineFeature.Serves(p.TextDocument.Uri) ? (Scene(p.TextDocument.Uri) is { } scene ? SceneOutlineFeature.Folding(scene) : [])
+                : Document(p.TextDocument.Uri) is { } d ? FoldingFeature.Ranges(d.Text) : [], ct));
         _connection.OnRequest(Methods.Formatting, json.DocumentFormattingParams, json.TextEditArray, (p, ct) => Run(() =>
             Document(p.TextDocument.Uri) is { } d ? FormattingFeature.Format(d.Text, p.Options) : [], ct));
     }
@@ -200,8 +223,31 @@ internal sealed class GDScriptServer
 
     private sealed record DocumentState(GodotProject Project, string Path, SourceText Text);
 
+    /// <summary>An open scene's or resource's text (<see cref="SceneOutlineFeature"/>), or the file's.</summary>
+    private SourceText? Scene(string uri)
+    {
+        if (_scenes.Get(uri) is { } open)
+        {
+            return open.Snapshot.Text;
+        }
+
+        try
+        {
+            return DocumentUris.ToPath(uri) is { } path && File.Exists(path) ? new SourceText(File.ReadAllText(path)) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private DocumentState? Document(string uri)
     {
+        if (SceneOutlineFeature.Serves(uri))
+        {
+            return null; // not a script: no completion, formatting or analysis
+        }
+
         if (_workspace.Documents.Get(uri) is { } open)
         {
             return new DocumentState(_workspace.ProjectFor(open.Path), open.Path, open.Snapshot.Text);
@@ -225,6 +271,11 @@ internal sealed class GDScriptServer
 
     private ScriptAnalysis? Script(string uri)
     {
+        if (SceneOutlineFeature.Serves(uri))
+        {
+            return null;
+        }
+
         var path = _workspace.Documents.Get(uri)?.Path ?? (DocumentUris.ToPath(uri) is { } p ? Path.GetFullPath(p) : null);
         return path is null ? null : _workspace.ProjectFor(path).Script(path);
     }
