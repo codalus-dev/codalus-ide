@@ -16,15 +16,6 @@ internal static class DataBreakpoints
     public const int Slots = 4;
 
     /// <summary>
-    /// <c>CODALUS_DATA_BREAKPOINTS_GC=notifications</c> (the spike's tests): a watched object is followed when a compacting
-    /// GC moves it (the runtime's <c>AfterGarbageCollection</c>), instead of being pinned where it is (the default).
-    /// </summary>
-    public const string GcVariable = "CODALUS_DATA_BREAKPOINTS_GC";
-
-    /// <summary>Whether watched objects are followed through the GC's notifications rather than pinned (<see cref="GcVariable"/>).</summary>
-    public static bool FollowsGc => Environment.GetEnvironmentVariable(GcVariable) == "notifications";
-
-    /// <summary>
     /// Why a program can't have data breakpoints; null when it can. <paramref name="processArchitecture"/> is the debugger's
     /// own, which is the program's (ICorDebug debugs programs of its own architecture); <paramref name="osArchitecture"/>
     /// tells an x64 debugger emulated on Windows on Arm.

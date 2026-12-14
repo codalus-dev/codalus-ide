@@ -10,9 +10,8 @@ namespace Codalus.Debugging.Tests;
 /// M68's spike (D60 (1), ADR 0123): data breakpoints in the Codalus debugger, against the real runtime
 /// (<c>samples/Debugging/DataBreakpointsDebuggee</c>). Where the runtime reports them (Windows x64 and x86), a watched
 /// field and a watched array element stop the program at each write that changes them: before a compacting collection,
-/// after it, and on a thread started after they were set; writes beside them and a write of the same value don't. Both
-/// of the spike's ways through the GC are run: the object pinned (the default) and followed through the GC's
-/// notifications (<c>CODALUS_DATA_BREAKPOINTS_GC=notifications</c>). Everywhere else the debugger refuses, with the
+/// after it, and on a thread started after they were set; writes beside them and a write of the same value don't, and
+/// the watched object stays pinned where it is through the collection. Everywhere else the debugger refuses, with the
 /// reason. Each platform runs one side or the other, never neither: there's no prerequisite to skip without.
 /// </summary>
 public sealed class DataBreakpointTests(DataBreakpointTests.Fixture fixture) : IClassFixture<DataBreakpointTests.Fixture>
@@ -30,13 +29,11 @@ public sealed class DataBreakpointTests(DataBreakpointTests.Fixture fixture) : I
 
     private int Line(string marker) => DebuggeeFixture.Line(Program, marker);
 
-    [Theory]
-    [InlineData("pin")]
-    [InlineData("notifications")]
-    public async Task A_watched_field_and_element_stop_the_program_at_each_change_through_a_compacting_gc_and_on_a_later_thread(string gc)
+    [Fact]
+    public async Task A_watched_field_and_element_stop_the_program_at_each_change_through_a_compacting_gc_and_on_a_later_thread()
     {
         Assert.SkipUnless(Supported, $"The runtime reports data breakpoints only on Windows x64 and x86; on {Platform} the refusal's test runs instead.");
-        var (adapter, events, stop) = await StartAsync(gc);
+        var (adapter, events, stop) = await StartAsync();
         await using var _ = adapter;
         Assert.True(adapter.Capabilities.SupportsDataBreakpoints);
         var main = stop.ThreadId!.Value;
@@ -73,19 +70,19 @@ public sealed class DataBreakpointTests(DataBreakpointTests.Fixture fixture) : I
         var later = await NextHitAsync("data-write-3", "Value changed from 2 to 3"); // the thread started since
         Assert.NotEqual(main, later.ThreadId);
 
-        // The same value written again isn't a change: the program runs to its end. Pinned, the counter stayed where it
-        // was; followed, the collection moved it, and the breakpoint went with it.
+        // The same value written again isn't a change: the program runs to its end, and the counter, pinned,
+        // stayed where it was through the collection.
         await adapter.ContinueAsync(later.ThreadId!.Value, Ct);
-        await events.OutputContainsAsync($"data done 3 20 5 moved {(gc == "pin" ? "False" : "True")}");
+        await events.OutputContainsAsync("data done 3 20 5 moved False");
         await events.NextAsync(DapEvents.Terminated);
-        Report($"Data breakpoints ({gc}) on {Platform}", timings);
+        Report($"Data breakpoints on {Platform}", timings);
     }
 
     [Fact]
     public async Task A_fifth_data_breakpoint_is_refused_with_the_cpus_limit()
     {
         Assert.SkipUnless(Supported, $"The runtime reports data breakpoints only on Windows x64 and x86; on {Platform} the refusal's test runs instead.");
-        var (adapter, _, stop) = await StartAsync("pin");
+        var (adapter, _, stop) = await StartAsync();
         await using var _ = adapter;
         var locals = await LocalsAsync(adapter, stop.ThreadId!.Value);
         var counter = locals["counter"].VariablesReference;
@@ -110,7 +107,7 @@ public sealed class DataBreakpointTests(DataBreakpointTests.Fixture fixture) : I
     public async Task Where_the_runtime_has_no_data_breakpoints_the_debugger_says_why_instead_of_setting_nothing()
     {
         Assert.SkipWhen(Supported, $"On {Platform} the runtime reports data breakpoints: the breakpoints' tests run instead.");
-        var (adapter, events, stop) = await StartAsync("pin");
+        var (adapter, events, stop) = await StartAsync();
         await using var _ = adapter;
         Assert.False(adapter.Capabilities.SupportsDataBreakpoints);
         var locals = await LocalsAsync(adapter, stop.ThreadId!.Value);
@@ -144,10 +141,9 @@ public sealed class DataBreakpointTests(DataBreakpointTests.Fixture fixture) : I
         Assert.Contains("data done 3 20 5 moved True", output, StringComparison.Ordinal);
     }
 
-    private async Task<(DebugAdapter Adapter, EventLog Events, StoppedEvent Stop)> StartAsync(string gc)
+    private async Task<(DebugAdapter Adapter, EventLog Events, StoppedEvent Stop)> StartAsync()
     {
-        var start = DebuggeeFixture.CodalusAdapter() with { Environment = new Dictionary<string, string> { [DataBreakpoints.GcVariable] = gc } };
-        var adapter = await DebugAdapter.StartAsync(start, Ct);
+        var adapter = await DebugAdapter.StartAsync(DebuggeeFixture.CodalusAdapter(), Ct);
         try
         {
             var events = new EventLog(adapter);

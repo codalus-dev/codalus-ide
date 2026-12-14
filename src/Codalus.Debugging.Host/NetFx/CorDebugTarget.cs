@@ -546,14 +546,6 @@ internal sealed partial class CorDebugTarget : IClrProcess
             case DataBreakpointCorDebugManagedCallbackEventArgs data:
                 DataBreakpointHit(data, evaluating);
                 return;
-            case BeforeGarbageCollectionCorDebugManagedCallbackEventArgs:
-                Continuing?.Invoke($"[clr] data breakpoints: a garbage collection starts{At}");
-                ContinueFromCallback(e);
-                return;
-            case AfterGarbageCollectionCorDebugManagedCallbackEventArgs:
-                FollowWatchedObjects();
-                ContinueFromCallback(e);
-                return;
             case DebuggerErrorCorDebugManagedCallbackEventArgs error:
                 // The runtime's debugging services failed in the program: nothing more will stop it. It was continued in
                 // silence, and the IDE waited on a program that printed nothing (run 48689327718): now the Debug Console

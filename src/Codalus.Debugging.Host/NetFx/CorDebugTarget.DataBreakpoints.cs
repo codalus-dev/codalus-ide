@@ -14,7 +14,6 @@ namespace Codalus.Debugging.Host.NetFx;
 internal sealed partial class CorDebugTarget
 {
     private readonly CorDataBreakpoint?[] _watches = new CorDataBreakpoint?[DataBreakpoints.Slots];
-    private bool _gcNotifications;
 
     /// <summary>A device's runtime (Android, iOS): no data breakpoints, whatever this machine is.</summary>
     public bool Device { get; init; }
@@ -51,7 +50,6 @@ internal sealed partial class CorDebugTarget
             throw new ClrException($"The CPU watches {DataBreakpoints.Slots.ToString(CultureInfo.InvariantCulture)} addresses at once, and {DataBreakpoints.Slots.ToString(CultureInfo.InvariantCulture)} are watched: remove one first.");
         }
 
-        var follow = DataBreakpoints.FollowsGc;
         var watch = Translate(() =>
         {
             if (owner.Opened.Raw is not ICorDebugHeapValue raw)
@@ -62,10 +60,9 @@ internal sealed partial class CorDebugTarget
             var heap = CorDebugHeapValue.New(raw);
 
             // Pinned, the object stays where it is through every GC, as dotnet/runtime's cordebug.idl advises
-            // (ICorDebugHeapValue4) over GC notifications, which "occasionally deadlocked debug sessions". Followed (the
-            // spike's other way, CODALUS_DATA_BREAKPOINTS_GC=notifications), a strong handle keeps it alive and the
-            // address moves with it after each GC.
-            var handle = follow ? heap.CreateHandle(CorDebugHandleType.HANDLE_STRONG) : heap.CreatePinnedHandle();
+            // (ICorDebugHeapValue4) over the GC's notifications, which "occasionally deadlocked debug sessions": turning
+            // them on (EnableGCNotificationEvents) at a stop never returned on Windows x64 (CI run 49193424929).
+            var handle = heap.CreatePinnedHandle();
             var objectAddress = owner.Address;
             var address = watched.Opened.Address.Value;
             var size = watched.Opened.Size;
@@ -82,7 +79,7 @@ internal sealed partial class CorDebugTarget
                 throw new ClrException("Only a value stored in its object can be watched (a field, not a property).");
             }
 
-            return new CorDataBreakpoint(this, slot, handle, address - objectAddress, address, size, follow);
+            return new CorDataBreakpoint(this, slot, handle, address - objectAddress, address, size);
         });
 
         lock (_gate)
@@ -90,15 +87,8 @@ internal sealed partial class CorDebugTarget
             _watches[slot] = watch;
         }
 
-        if (follow && !_gcNotifications)
-        {
-            var result = Process.TryEnableGCNotificationEvents(true);
-            _gcNotifications = result == HRESULT.S_OK;
-            Continuing?.Invoke($"[clr] data breakpoints: the GC's notifications turned on: {result}");
-        }
-
         Continuing?.Invoke($"[clr] data breakpoints: slot {slot.ToString(CultureInfo.InvariantCulture)} watches 0x{watch.Address:x} ({watch.Size.ToString(CultureInfo.InvariantCulture)} bytes, "
-            + $"{(follow ? "its object followed through the GC" : "its object pinned")})");
+            + "its object pinned)");
         WatchEverywhere("a data breakpoint set");
         return watch;
     }
@@ -299,47 +289,10 @@ internal sealed partial class CorDebugTarget
 
         Queue(new ClrDataBreakpointHit(Thread(e.Thread), hit), e, false);
     }
-
-    /// <summary>
-    /// After a GC (CODALUS_DATA_BREAKPOINTS_GC=notifications): each followed object's address read again from its handle,
-    /// and the registers written again on every thread when one moved. A GC's own writes as it moves objects aren't
-    /// reported: the runtime ignores data breakpoints while it's suspended for a GC (<c>m_isSuspendedForGarbageCollection</c>).
-    /// </summary>
-    private void FollowWatchedObjects()
-    {
-        CorDataBreakpoint[] followed;
-        lock (_gate)
-        {
-            followed = [.. _watches.OfType<CorDataBreakpoint>().Where(w => w.Follows)];
-        }
-
-        var moved = false;
-        foreach (var watch in followed)
-        {
-            try
-            {
-                var objectAddress = watch.Handle.Dereference().Address.Value;
-                var address = objectAddress + watch.Offset;
-                Continuing?.Invoke($"[clr] data breakpoints: after a garbage collection slot {watch.Slot.ToString(CultureInfo.InvariantCulture)}'s object is at 0x{objectAddress:x}"
-                    + (address == watch.Address ? " (not moved)" : $" (moved: 0x{watch.Address:x} is now 0x{address:x})"));
-                moved |= address != watch.Address;
-                watch.Address = address;
-            }
-            catch (COMException ex)
-            {
-                Continuing?.Invoke($"[clr] data breakpoints: after a garbage collection slot {watch.Slot.ToString(CultureInfo.InvariantCulture)}'s object couldn't be read: {Describe(ex)}");
-            }
-        }
-
-        if (moved)
-        {
-            WatchEverywhere("a watched object moved");
-        }
-    }
 }
 
 /// <summary>A watched address (<see cref="CorDebugTarget.WatchData"/>): its slot, its object's handle, and where it is in its object.</summary>
-internal sealed class CorDataBreakpoint(CorDebugTarget target, int slot, CorDebugHandleValue handle, ulong offset, ulong address, int size, bool follows) : IClrDataBreakpoint
+internal sealed class CorDataBreakpoint(CorDebugTarget target, int slot, CorDebugHandleValue handle, ulong offset, ulong address, int size) : IClrDataBreakpoint
 {
     public int Slot { get; } = slot;
 
@@ -347,10 +300,7 @@ internal sealed class CorDataBreakpoint(CorDebugTarget target, int slot, CorDebu
 
     public ulong Offset { get; } = offset;
 
-    /// <summary>Followed through the GC's notifications (a strong handle) rather than pinned.</summary>
-    public bool Follows { get; } = follows;
-
-    public ulong Address { get; set; } = address;
+    public ulong Address { get; } = address;
 
     public int Size { get; } = size;
 

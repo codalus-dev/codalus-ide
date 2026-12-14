@@ -177,8 +177,7 @@ internal interface IClrProcess : IDisposable
     /// <summary>
     /// Watches <paramref name="location"/> (a field of the object or an element of the array <paramref name="container"/>
     /// is) for writes on every thread, those started later too, with one of the CPU's debug registers: a write stops the
-    /// program with <see cref="ClrDataBreakpointHit"/>. The container is kept where it is (or followed when the GC moves
-    /// it, <see cref="DataBreakpoints.GcVariable"/>). Throws <see cref="ClrException"/> with the reason when it can't.
+    /// program with <see cref="ClrDataBreakpointHit"/>. The container is pinned where it is while it's watched. Throws <see cref="ClrException"/> with the reason when it can't.
     /// </summary>
     IClrDataBreakpoint WatchData(IClrValue container, IClrValue location) =>
         throw new ClrException(DataBreakpointsUnavailable ?? "This debugger can't watch the program's memory.");
