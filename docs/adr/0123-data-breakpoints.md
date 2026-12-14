@@ -55,10 +55,16 @@ The spike tried both. Followed (a strong handle, the GC notifications turned on,
 - **Windows arm64, Linux x64 and arm64, macOS:** the refusal test, with each platform's reason. (Linux arm64 runs it in `debug-codalus`, through `eng/ci-debug-parity.txt`.)
 - Not shown by CI: Windows x86 (no x86 .NET on the runners) and x64 emulated on Windows on Arm; both stay as their rows above say.
 
+### What CI showed
+
+- **Windows x64 (run 49198029034, `test (windows-latest, others)`):** all of it. The two changes of the field, the element's, the write after the compacting collection and the write on the thread started later each stopped the program at its line, the later one on that thread; the writes beside them and the same value didn't stop it; pinned, the fixture said `moved False` where without the debugger it says `moved True`; the fifth breakpoint was refused. From continue to the stop: 25, 2, 4 and 3 ms on a quiet runner, 185, 42, 104 and 273 ms with its CPU at 100%.
+- **Which way set the registers** (the adapter's log of run 49193424929, all four slots set): on the stopped thread, both ways (ICorDebug's context S_OK, and the OS thread's); on the two others, the OS thread's alone (ICorDebug's answered `CORDBG_E_CONTEXT_UNVAILABLE`: they weren't in managed code). The later thread's hit shows the OS thread's way is enough, and M68 keeps both: ICorDebug's for a thread it holds a context of, which the runtime writes back when the thread resumes.
+- **Followed through the GC's notifications:** hung at the first `setDataBreakpoints` (run 49193424929), so the spike dropped it (above).
+
 ## Decision (proposed for D60 (1))
 
 - **Data breakpoints on Windows x64 and x86 only**, the runtime's own limit, for .NET (Core) 3.0 and later. Windows arm64, Linux, macOS, devices and .NET Framework refuse with the reason the spike gives, and the user guide lists it as a limit. Nothing else would get them short of a native debugger of our own, which M68 doesn't plan.
-- **The watched object is pinned** while watched, as the runtime advises: its GC notifications hung the spike's session on Windows x64. A watched object then lives as long as its breakpoint: the Breakpoints window says so, and removing the breakpoint lets it go. (Ending the breakpoint when the object dies, the roadmap's wording, isn't possible while it's pinned; it ends with the debugging session.)
+- **The watched object is pinned** while watched, as the runtime advises: its GC notifications hung the spike's session on Windows x64, and pinned, CI's run passed. A watched object then lives as long as its breakpoint: the Breakpoints window says so, and removing the breakpoint lets it go. (Ending the breakpoint when the object dies, the roadmap's wording, isn't possible while it's pinned; it ends with the debugging session.)
 - **DAP's own requests**: `dataBreakpointInfo` and `setDataBreakpoints`, with no data ID and a reason where a value can't be watched; the IDE's Break When Value Changes asks for them. The stop says what changed, from what to what, and a write of the same value doesn't stop.
 - **M68 proper** adds references, a struct's fields in an object, a Watch row's expression and a Locals row with an address (a local's slot, while its frame lives), conditions and hit counts as other breakpoints have, the Breakpoints window, and the user guide. TODO(issue): the spike watches numbers, characters and Booleans in objects and arrays only.
 
