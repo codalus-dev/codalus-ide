@@ -123,7 +123,7 @@ internal sealed partial class CorDebugTarget
         Continuing?.Invoke($"[clr] data breakpoints: slot {watch.Slot.ToString(CultureInfo.InvariantCulture)} stops watching 0x{watch.Address:x}");
         if (!_exited)
         {
-            WatchEverywhere("a data breakpoint removed");
+            WatchEverywhere("a data breakpoint removed", always: true);
         }
     }
 
@@ -148,28 +148,52 @@ internal sealed partial class CorDebugTarget
     }
 
     /// <summary>Writes the watched slots into every managed thread's debug registers.</summary>
-    private void WatchEverywhere(string why)
+    private void WatchEverywhere(string why, bool always = false)
     {
-        foreach (var thread in Translate(() => Process.Threads))
+        CorDebugThread[] threads;
+        try
         {
-            WatchOn(thread, why);
+            threads = Process.Threads;
+        }
+        catch (Exception ex) when (ex is COMException or ClrException)
+        {
+            Continuing?.Invoke($"[clr] data breakpoints ({why}): the threads couldn't be listed: {ex.Message}");
+            return;
+        }
+
+        foreach (var thread in threads)
+        {
+            WatchOn(thread, why, always);
         }
     }
 
     /// <summary>
     /// Writes the watched slots into <paramref name="thread"/>'s debug registers, Dr6 cleared, both ways (the class's
-    /// comment). Does nothing while nothing is watched, unless a slot was just emptied (<paramref name="why"/>).
+    /// comment). Does nothing while nothing is watched, unless <paramref name="always"/> (a slot was just emptied).
     /// </summary>
-    private void WatchOn(CorDebugThread thread, string why)
+    private void WatchOn(CorDebugThread thread, string why, bool always = false)
     {
-        if (!OperatingSystem.IsWindows() || DataBreakpointsUnavailable is not null || (!Watching && why != "a data breakpoint removed"))
+        if (!OperatingSystem.IsWindows() || DataBreakpointsUnavailable is not null || (!Watching && !always))
         {
             return;
         }
 
+        // Never thrown into the callback that asked: a thread that can't be given the registers is said in the log, and
+        // its event (a thread's start, a hit) is handled as ever.
         var slots = Slots();
-        var id = thread.Id;
-        var managed = SetManagedContext(thread, slots);
+        int id;
+        string managed;
+        try
+        {
+            id = thread.Id;
+            managed = SetManagedContext(thread, slots);
+        }
+        catch (Exception ex) when (ex is COMException or ClrException)
+        {
+            Continuing?.Invoke($"[clr] data breakpoints ({why}): a thread's registers couldn't be set: {ex.Message}");
+            return;
+        }
+
         var os = SetOsContext(id, slots);
         Continuing?.Invoke($"[clr] data breakpoints on thread {id.ToString(CultureInfo.InvariantCulture)} ({why}): Dr7 0x{DataBreakpoints.Dr7(slots):x}; managed context: {managed}; OS context: {os}");
     }
