@@ -31,6 +31,10 @@ internal sealed partial class CorDebugTarget
             throw new ClrException(unavailable);
         }
 
+        // The session keeps its values live (ClrLiveValue, read again after the program ran): what ICorDebug has now is
+        // inside (Windows CI, run 49190107672: every watch was refused as no field or element without this).
+        container = ClrLiveValue.Unwrap(container);
+        location = ClrLiveValue.Unwrap(location);
         if (container is not CorValue owner || location is not CorValue watched || container.Kind is not (ClrValueKind.Object or ClrValueKind.Array) || container.IsValueType)
         {
             throw new ClrException("Only a field of an object or an element of an array can be watched.");
@@ -52,7 +56,7 @@ internal sealed partial class CorDebugTarget
         {
             if (owner.Opened.Raw is not ICorDebugHeapValue raw)
             {
-                throw new ClrException("Only a field of an object or an element of an array can be watched.");
+                throw new ClrException("The object holding the value can't be kept where it is, so the value can't be watched.");
             }
 
             var heap = CorDebugHeapValue.New(raw);
