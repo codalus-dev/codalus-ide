@@ -570,6 +570,71 @@ public sealed class TestingTests : IDisposable
         Assert.Empty(Node("P|m:Adds").Result?.Attachments ?? []);
     }
 
+    [Fact]
+    public void Trx_files_carry_a_tests_result_files()
+    {
+        var folder = Directory.CreateTempSubdirectory("codalus-trx-").FullName;
+        try
+        {
+            // Export: a test's files, as ResultFiles with their full paths; an import reads them back where they still are.
+            var picture = Path.Combine(folder, "Window 1 - Orders.png");
+            File.WriteAllBytes(picture, [0x89, 0x50, 0x4e, 0x47]);
+            _service.RunStarted(new TestRunStartedParams(Controller, "r1", "Run", null, "run"));
+            _service.RunUpdated(new TestRunUpdateParams("r1", [], [], [new TestAttachmentDto(new Uri(picture).AbsoluteUri, "Window 1 - Orders.png", "P|m:Fails")]));
+            Report("r1", ("P|m:Fails", TestStates.Failed, 12), ("P|m:Adds", TestStates.Passed, 3));
+            _service.RunEnded("r1");
+            var leaves = _service.Read(roots => roots.SelectMany(r => r.Leaves()).ToList());
+            var document = XDocument.Parse(Trx.Export(leaves, "Codalus IDE", DateTimeOffset.Now).ToString());
+            XNamespace ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
+            var exported = Assert.Single(document.Descendants(ns + "ResultFile"));
+            Assert.Equal(picture, (string?)exported.Attribute("path"));
+            Assert.Equal("Calc.Fails", ((string?)exported.Parent!.Parent!.Attribute("testName"))?.Split('.', 2)[1]);
+
+            var imported = Trx.Import(document, "import");
+            var fails = Assert.Single(imported, r => r.FullyQualifiedName == "Tests.Calc.Fails");
+            Assert.Equal([new Uri(picture).AbsoluteUri], fails.Result.Attachments.Select(a => a.Uri));
+            Assert.Equal(["Window 1 - Orders.png"], fails.Result.Attachments.Select(a => a.DisplayName));
+            Assert.Empty(Assert.Single(imported, r => r.FullyQualifiedName == "Tests.Calc.Adds").Result.Attachments);
+
+            // As dotnet test --logger trx writes it: relative paths under the run's deployment folder's In/<execution id>,
+            // and one under In itself; a file that's gone is left out.
+            var execution = Guid.NewGuid().ToString();
+            var deployment = "user_HOST_2026-12-16_10_00_00";
+            var underExecution = Path.Combine(folder, deployment, "In", execution, "HOST", "log.txt");
+            var underIn = Path.Combine(folder, deployment, "In", "shared.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(underExecution)!);
+            File.WriteAllText(underExecution, "log");
+            File.WriteAllText(underIn, "shared");
+            var trx = XDocument.Parse($"""
+                <TestRun id="{Guid.NewGuid()}" name="ci" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+                  <TestSettings name="default" id="{Guid.NewGuid()}"><Deployment runDeploymentRoot="{deployment}" /></TestSettings>
+                  <Results>
+                    <UnitTestResult executionId="{execution}" testId="t1" testName="Fails" outcome="Failed">
+                      <ResultFiles>
+                        <ResultFile path="HOST\log.txt" />
+                        <ResultFile path="shared.txt" />
+                        <ResultFile path="gone.png" />
+                      </ResultFiles>
+                    </UnitTestResult>
+                  </Results>
+                  <TestDefinitions>
+                    <UnitTest name="Fails" id="t1"><TestMethod className="Tests.Calc" name="Fails" /></UnitTest>
+                  </TestDefinitions>
+                </TestRun>
+                """);
+            var ci = Assert.Single(Trx.Import(trx, "import", folder));
+            Assert.Equal(["log.txt", "shared.txt"], ci.Result.Attachments.Select(a => a.DisplayName));
+            Assert.Equal([new Uri(underExecution).AbsoluteUri, new Uri(underIn).AbsoluteUri], ci.Result.Attachments.Select(a => a.Uri));
+
+            // Without the file's folder, relative paths have nothing to be relative to.
+            Assert.Empty(Assert.Single(Trx.Import(trx, "import")).Result.Attachments);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     private sealed class FakeConnection : ITestControllerConnection
     {
         public Func<TestRunParams, IReadOnlyList<string>> OnRun { get; set; } = _ => [];

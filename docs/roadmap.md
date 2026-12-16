@@ -1252,6 +1252,7 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 - **M74a** (built 2026-12-16, [m74a](checkpoints/m74a.md), [ADR 0138](adr/0138-continuous-testing.md)): continuous testing: `codalus/tests/impacted` in the language host, the saves' changed lines against the last tested text, one run at a time, edits it can't bound running their dependents' tests (a setting, not a question), the status bar item, the Test Explorer's toggle. No per-line stale marks or per-test coverage yet (`TODO(issue)`).
 - **M74b** (built 2026-12-16, [m74b](checkpoints/m74b.md), ADR 0138): the `Codalus.Testing.Avalonia` package, which attaches a picture of each window a failed headless test opened, offered by the Test Explorer to a failed headless test's project; per-test attachments through the plugin API (`TestAttachment.Item`, 1.7.0), MTP and VSTest, shown in the Test Explorer's details with pictures inline. No smoke step, and TRX files don't carry a test's attachments yet (`TODO(issue)`).
 - **M74c** (built 2026-12-16): the smoke test's `testing.continuous` step: in the shipped app, with continuous testing on, saving an edit in one test's body runs that test alone, and turning it off removes the status bar item. The pictures of failed tests have no smoke step yet (`TODO(issue)`).
+- **M74d** (built 2026-12-16): TRX files carry a test's attachments: Export Test Results writes them as the test's result files, and Import Test Results shows the ones it finds (absolute, or under the file's folder as `dotnet test` lays them out) with the test's result.
 
 **Scope.**
 1. **Continuous testing** (`testing.continuous`, off by default; a toggle on the Test Explorer's toolbar):
@@ -4432,3 +4433,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-16: M73b built ([m73b](checkpoints/m73b.md)): the Requests window follows compose services through their diagnostic port, Aspire resources and `dotnet watch` runs.
 - 2026-12-16: M74c built: a smoke step for continuous testing (`testing.continuous`).
 - 2026-12-16: M73c built: a smoke step for the Requests window (`web.requests`).
+- 2026-12-16: M74d built: a test's attachments in TRX files, exported and imported.

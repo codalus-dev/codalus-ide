@@ -134,6 +134,9 @@ A playlist is a saved set of tests: pick it in the Test Explorer's playlist box 
   `dotnet test --logger trx` writes.
 - **Import**: Test → Import Test Results (TRX)… shows a results file (from CI, for example) on the matching tests.
   Tests are matched by name; the notification says how many matched.
+- **A test's files** go both ways: an exported file lists each test's attachments (the pictures of a failed UI test,
+  for example) as its result files, and an imported one shows a test's result files with its result, when they are
+  still where the file says (next to it, in `dotnet test`'s `<run>/In/<execution id>` folders).
 
 ## Running tests in another environment
 
