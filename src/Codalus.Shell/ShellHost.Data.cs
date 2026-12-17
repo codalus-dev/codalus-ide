@@ -1012,6 +1012,11 @@ public sealed partial class ShellHost
             var maxRows = Math.Clamp(Workbench.Settings.GetInt32(MaxRowsSetting, 10_000), 1, 1_000_000);
             var result = await Data.ExecuteAsync(new ExecuteParams(id, query, database, editor.Model.Path, plan, maxRows), cancellation.Token).ConfigureAwait(true);
             QueryResults.Show(result);
+            if (ChangesSchema(query))
+            {
+                _ = RefreshSqlSchemaAsync(id, database);
+            }
+
             return result;
         }
         catch (OperationCanceledException)
@@ -1193,6 +1198,36 @@ public sealed partial class ShellHost
         catch (Exception ex) when (ex is Rpc.JsonRpcRemoteException or InvalidOperationException or Rpc.JsonRpcConnectionLostException or DataPasswordRequiredException or OperationCanceledException)
         {
             DataLog.AppendLine($"The SQL context of {Path.GetFileName(path)}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Whether a query may change the database's objects (<c>CREATE</c>, <c>ALTER</c>, <c>DROP</c>, <c>RENAME</c>): the
+    /// schema is read again after it, so completion knows a table made in the editor (found by hand: a table created
+    /// with a query wasn't offered until the editor was activated again with the explorer's catalog loaded). A word in
+    /// a string or a comment only costs a reload.
+    /// </summary>
+    internal static bool ChangesSchema(string query) => SchemaChange().IsMatch(query);
+
+    [GeneratedRegex(@"\b(CREATE|ALTER|DROP|RENAME)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SchemaChange();
+
+    /// <summary>Reads a database's objects again, and gives them to the SQL editors connected to it.</summary>
+    private async Task RefreshSqlSchemaAsync(string id, string? database)
+    {
+        try
+        {
+            await Data.SchemaAsync(id, database, refresh: true, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is Rpc.JsonRpcRemoteException or InvalidOperationException or Rpc.JsonRpcConnectionLostException or DataPasswordRequiredException or OperationCanceledException)
+        {
+            DataLog.AppendLine($"Reading the schema again after a query: {ex.Message}");
+            return;
+        }
+
+        foreach (var path in _queryConnections.Where(c => c.Value.Id == id && c.Value.Database == database).Select(c => c.Key).ToList())
+        {
+            await SendSqlContextAsync(path).ConfigureAwait(true);
         }
     }
 

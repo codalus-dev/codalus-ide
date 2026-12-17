@@ -159,7 +159,7 @@ Through a tunnel:
 
 ## SQL editing
 
-`.sql` files are colored for every dialect. With a connection, completion offers the dialect's keywords (each engine's own: DuckDB's `QUALIFY` and `read_parquet`, ClickHouse's `FINAL` and `PREWHERE`, Snowflake's `FLATTEN`, CQL's `ALLOW FILTERING`…), the database's tables, views and routines, and their columns (after `alias.` or `table.`, with the statement's aliases resolved); hovering a table shows its columns. SQL Server's T-SQL also gets syntax errors as you type and **Format Document**, from Microsoft's T-SQL parser (formatting is skipped for scripts with comments, which it would drop).
+`.sql` files are colored for every dialect. With a connection, completion offers the dialect's keywords (each engine's own: DuckDB's `QUALIFY` and `read_parquet`, ClickHouse's `FINAL` and `PREWHERE`, Snowflake's `FLATTEN`, CQL's `ALLOW FILTERING`…), the database's tables, views and routines, and their columns (after `alias.` or `table.`, with the statement's aliases resolved); hovering a table shows its columns. A query run from the editor that creates, alters, renames or drops something (`CREATE TABLE`, `ALTER`, `DROP`…) reloads the database's schema, so a new table is offered at once; **Refresh** on the connection does the same for changes made elsewhere. SQL Server's T-SQL also gets syntax errors as you type and **Format Document**, from Microsoft's T-SQL parser (formatting is skipped for scripts with comments, which it would drop).
 
 ## SQL database projects
 

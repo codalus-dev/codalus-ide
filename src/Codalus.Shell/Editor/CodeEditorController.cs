@@ -1739,9 +1739,12 @@ public sealed partial class CodeEditorController : IDisposable
             }
 
             Select();
-            if (window.TailLength > 0 && window.CompletionList.CurrentList.Count == 0)
+            if ((caret > start || window.TailLength > 0) && window.CompletionList.CurrentList.Count == 0)
             {
-                // Nothing matches the word with its rest: the list doesn't show, and typing goes on as typing.
+                // Nothing matches the typed word (with its rest): the list doesn't show, and typing goes on as typing.
+                // It showed as an empty box with only its filter buttons (SQL's `SELECT cus` before a FROM, found by hand),
+                // and a caret move already closes a list that matches nothing.
+                _services.Log($"{Model.Name}: completion not shown (nothing matches \"{Editor.Document.GetText(start, Editor.CaretOffset - start)}\" of {list.Items.Length} items)");
                 window.Close();
                 return;
             }

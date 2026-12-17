@@ -194,13 +194,21 @@ public sealed class DataService : IAsyncDisposable
     {
         var (stripped, embedded) = SplitPassword(connection.ConnectionString);
         password = password is { Length: > 0 } ? password : embedded ?? password;
+
+        // Only a connection saved with its password has one in the credential store: deleting one that never had
+        // it asked the store for nothing, and on Linux without libsecret warned that it couldn't be used when a
+        // DuckDB file's connection was saved (found by hand).
+        var stored = connection with { ConnectionString = stripped };
+        var mayHaveSecret = HadSavedPassword(stored.Id);
         if (password is { Length: 0 })
         {
             _sessionPasswords.TryRemove(connection.Id, out _);
-            await _secrets.DeleteAsync(SecretsOwner, "connection/" + connection.Id, cancellationToken).ConfigureAwait(false);
+            if (mayHaveSecret)
+            {
+                await _secrets.DeleteAsync(SecretsOwner, "connection/" + connection.Id, cancellationToken).ConfigureAwait(false);
+            }
         }
 
-        var stored = connection with { ConnectionString = stripped };
         lock (_connections)
         {
             _connections.RemoveAll(c => c.Id == stored.Id);
@@ -216,7 +224,7 @@ public sealed class DataService : IAsyncDisposable
             }
         }
 
-        if (!stored.SavePassword)
+        if (!stored.SavePassword && mayHaveSecret)
         {
             await _secrets.DeleteAsync(SecretsOwner, "connection/" + stored.Id, cancellationToken).ConfigureAwait(false);
         }
@@ -226,15 +234,29 @@ public sealed class DataService : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Whether the saved connection <paramref name="id"/> keeps its password in the credential store.</summary>
+    private bool HadSavedPassword(string id)
+    {
+        lock (_connections)
+        {
+            return _connections.Any(c => c.Id == id && c.SavePassword);
+        }
+    }
+
     public async Task RemoveAsync(string id, CancellationToken cancellationToken)
     {
+        var mayHaveSecret = HadSavedPassword(id);
         lock (_connections)
         {
             _connections.RemoveAll(c => c.Id == id);
         }
 
         _sessionPasswords.TryRemove(id, out _);
-        await _secrets.DeleteAsync(SecretsOwner, "connection/" + id, cancellationToken).ConfigureAwait(false);
+        if (mayHaveSecret)
+        {
+            await _secrets.DeleteAsync(SecretsOwner, "connection/" + id, cancellationToken).ConfigureAwait(false);
+        }
+
         SaveConnections();
         await DisconnectAsync(id).ConfigureAwait(false);
         Changed?.Invoke(this, EventArgs.Empty);

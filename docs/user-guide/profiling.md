@@ -101,7 +101,7 @@ Select a request to see its commands in order: when each started in the request,
 
 Agents read the same list with the `app_requests` tool ([ai.md](ai.md#the-ides-tools)).
 
-Not available yet: apps on a remote machine, apps the IDE didn't start, compose services on macOS and Windows or on an engine in WSL (Docker Desktop's file sharing doesn't carry the diagnostic port's socket), and apps `dotnet watch` runs with the .NET 10 SDK (its Hot Reload agent doesn't say the app's process id).
+Not available yet: apps on a remote machine, apps the IDE didn't start, compose services on macOS and Windows or on an engine in WSL (Docker Desktop's file sharing doesn't carry the diagnostic port's socket), and apps `dotnet watch` runs with the .NET 10 SDK (its Hot Reload agent doesn't say the app's process id) or in a console window or the integrated terminal (`run.console`, where the agent's word doesn't reach the IDE).
 
 ## Good to know
 

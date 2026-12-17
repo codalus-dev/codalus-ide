@@ -732,8 +732,13 @@ public class IntelliSensePopupTests
 
             // An item without a description (another server's): its detail and documentation.
             var plain = popup.Describe(new CompletionItem("ubuntu-latest") { Detail = "string", Documentation = MarkupContent.Markdown("The latest Ubuntu runner\\.") });
-            Assert.Contains(plain!.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "The latest Ubuntu runner.");
+            Assert.Contains(plain!.GetLogicalDescendants().OfType<TextBlock>(), t => DescriptionView.TextOf(t) == "The latest Ubuntu runner.");
             Assert.Null(popup.Describe(new CompletionItem("nothing")));
+
+            // Markdown is rendered, as the editor's hover does: a SQL table's columns as a table, no ** marks (found by hand).
+            var table = popup.Describe(new CompletionItem("orders") { Documentation = MarkupContent.Markdown("**main.orders** (table)\n\n| Column | Type |\n|---|---|\n| id (key) | `INTEGER` |\n") });
+            Assert.Single(table!.GetLogicalDescendants().OfType<MarkdownTable>());
+            Assert.DoesNotContain(table!.GetLogicalDescendants().OfType<TextBlock>(), t => DescriptionView.TextOf(t).Contains("**", StringComparison.Ordinal) || DescriptionView.TextOf(t).Contains("|---", StringComparison.Ordinal));
 
             // A type, as "class System.Threading.AbandonedMutexException".
             var type = popup.Describe(new CompletionItem("AbandonedMutexException")

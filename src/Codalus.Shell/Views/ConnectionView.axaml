@@ -53,7 +53,7 @@
         <Grid IsVisible="{Binding IsFile}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <TextBlock Text="{l:T connection.file}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
-          <controls:PathBox Grid.Column="1" Kind="File" Patterns="{Binding FilePatterns}" Text="{Binding File}" PlaceholderText="{l:T connection.pathToTheDbFile}" AutomationProperties.Name="{l:T connection.databaseFile}" />
+          <controls:PathBox Grid.Column="1" Kind="File" Patterns="{Binding FilePatterns}" Text="{Binding File}" PlaceholderText="{l:T connection.pathToTheDatabaseFile}" AutomationProperties.Name="{l:T connection.databaseFile}" />
         </Grid>
         <Grid IsVisible="{Binding ShowsServerName}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -100,7 +100,7 @@
       <Grid IsVisible="{Binding UseFields}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <TextBlock Text="{l:T connection.options}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
-        <TextBox Grid.Column="1" Text="{Binding Options}" PlaceholderText="{l:T connection.moreKeywordsSuchAsTrustservercertificateTrue}" AutomationProperties.Name="{l:T connection.connectionOptions}" />
+        <TextBox Grid.Column="1" Text="{Binding Options}" PlaceholderText="{Binding OptionsPlaceholder}" AutomationProperties.Name="{l:T connection.connectionOptions}" />
       </Grid>
       <StackPanel Spacing="8" IsVisible="{Binding SupportsTunnel}" Margin="0,10,0,0">
         <TextBlock Classes="subheading" Text="{l:T connection.tunnel}" />
