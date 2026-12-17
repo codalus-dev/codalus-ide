@@ -358,6 +358,8 @@ A frame in a library whose source isn't on your disk (a NuGet package's, the fra
 - **Source Link**: the PDB names where the source is online; the debugger downloads it when you open the frame, with **Navigation → Source Link** on (`navigation.sourceLink`, off by default because it downloads), as Go to Definition does.
 - **Decompiled**: otherwise, and for a module without a PDB, the C# language service decompiles the whole module, once, and the debugger reads it as the module's symbols. The frame shows its line, steps go through the decompiled code line by line, and a breakpoint set in it (`F9` or the margin) binds. A large module (the framework's own `System.Private.CoreLib`) takes a while, and the status bar says when it's done.
 
+Library code isn't built from your solution, so the errors and warnings the C# service would find in it (a decompiled file has many) aren't shown, in the editor or in the Error List.
+
 With **Just My Code** on, library frames stay [External Code] and steps go over them; double-click one in the Call Stack to open it. With it off, **Step Into** and **Step Into Specific** go into library code, and the editor shows it the same way.
 
 Kept sources and decompiled modules are in the cache folder (`library-sources` in Codalus's cache: `~/.cache/codalus` on Linux, `~/Library/Caches/Codalus` on macOS, `%LOCALAPPDATA%\Codalus\Cache` on Windows), by each module's build identity, so a later session reads them at once, and breakpoints set in them bind as the module loads. Delete the folder to start over.

@@ -34,6 +34,21 @@ public sealed class DiagnosticsStoreCountsTests
     }
 
     [Fact]
+    public void An_ignored_file_keeps_no_diagnostics_and_others_keep_theirs()
+    {
+        var store = new DiagnosticsStore { Ignores = path => path.StartsWith("/cache/library-sources/", StringComparison.Ordinal) };
+        var changed = new List<string>();
+        store.Changed += (_, path) => changed.Add(path);
+        store.Set("/cache/library-sources/Lib/Square.cs", "csharp", 1, [Item(DiagnosticSeverity.Error), Item(DiagnosticSeverity.Warning)]);
+        store.Set("/src/App/Program.cs", "csharp", 1, [Item(DiagnosticSeverity.Error)]);
+
+        Assert.Empty(store.For("/cache/library-sources/Lib/Square.cs"));
+        Assert.Equal(["/src/App/Program.cs"], store.All.Select(f => f.Path));
+        Assert.Equal((1, 0), store.Counts);
+        Assert.Equal(["/src/App/Program.cs"], changed);
+    }
+
+    [Fact]
     public async Task Concurrent_changes_leave_the_counts_of_what_is_held()
     {
         var store = new DiagnosticsStore();

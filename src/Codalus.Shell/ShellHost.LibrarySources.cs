@@ -24,6 +24,7 @@ public sealed partial class ShellHost
         Debugger.LibrarySources = Path.Combine(Paths.Cache, "library-sources");
         Debugger.SourceLink = () => Workbench.Settings.GetBoolean("navigation.sourceLink");
         Debugger.DecompileModule = DecompileModuleAsync;
+        Languages.Diagnostics.Ignores = IsLibrarySource; // a library's code isn't built from here: its errors aren't the solution's
     }
 
     /// <summary>
