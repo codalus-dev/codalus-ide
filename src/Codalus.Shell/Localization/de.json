@@ -6587,7 +6587,6 @@
   "msg.refactoring.changedOneFile": "1 Datei geändert.",
   "msg.refactoring.changesInFiles": "Änderungen in {0} Dateien:",
   "msg.refactoring.changesInOneFile": "Änderungen in 1 Datei:",
-  "msg.refactoring.enterADifferentName": "Geben Sie einen anderen Namen ein.",
   "msg.refactoring.enterAName": "Geben Sie einen Namen ein.",
   "msg.refactoring.fix": "Beheben",
   "msg.refactoring.lookingForCodeActions": "Codeaktionen werden gesucht…",

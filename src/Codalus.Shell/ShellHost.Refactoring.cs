@@ -133,12 +133,13 @@ public sealed partial class ShellHost
         var choice = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.refactoring.rename", "Rename"), Localizer.Format("msg.refactoring.newNameFor", "New name for '{0}':", placeholder), [preview, Localizer.Get("msg.refactoring.cancel", "Cancel")])
         {
             Input = placeholder,
-            Validate = name => name == placeholder ? Localizer.Get("msg.refactoring.enterADifferentName", "Enter a different name.")
+            // The name it has is no error (OK then renames nothing, as Cancel): the dialog opened showing one before anything was typed.
+            Validate = name => name == placeholder ? null
                 : string.IsNullOrWhiteSpace(name) ? Localizer.Get("msg.refactoring.enterAName", "Enter a name.")
                 : !csharp || IsIdentifier(name) ? null
                 : Localizer.Get("msg.refactoring.notAValidCSharpIdentifier", "Not a valid C# identifier."),
         }).ConfigureAwait(true);
-        if (choice.Button != preview || choice.Input is not { } newName)
+        if (choice.Button != preview || choice.Input is not { } newName || newName == placeholder)
         {
             return;
         }
