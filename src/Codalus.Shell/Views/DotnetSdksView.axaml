@@ -229,7 +229,7 @@
           </WrapPanel>
           <ProgressBar IsIndeterminate="True" Height="2" MinHeight="2" IsVisible="{Binding IsLoadingPreview}" />
           <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
-          <TextBlock Foreground="{DynamicResource Shell.Warning.Foreground}" Text="{Binding NoPlan}" TextWrapping="Wrap" IsVisible="{Binding HasNoPlan}" />
+          <TextBlock Classes="warning" Text="{Binding NoPlan}" TextWrapping="Wrap" IsVisible="{Binding HasNoPlan}" />
 
           <ItemsControl x:Name="Facts" ItemsSource="{Binding Facts}">
             <ItemsControl.ItemTemplate>

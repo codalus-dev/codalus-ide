@@ -58,7 +58,7 @@
                   </StackPanel>
                   <Panel controls:ColumnsPanel.Column="1">
                     <TextBlock Classes="tableCell" Text="{Binding Maintainability}" TextAlignment="Right" IsVisible="{Binding !IsLow}" />
-                    <TextBlock Classes="tableCell" Text="{Binding Maintainability}" TextAlignment="Right" Foreground="{DynamicResource Shell.Error.Foreground}" FontWeight="SemiBold" IsVisible="{Binding IsLow}" />
+                    <TextBlock Classes="tableCell error" Text="{Binding Maintainability}" TextAlignment="Right" FontWeight="SemiBold" IsVisible="{Binding IsLow}" />
                   </Panel>
                   <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Complexity}" TextAlignment="Right" />
                   <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Depth}" TextAlignment="Right" />

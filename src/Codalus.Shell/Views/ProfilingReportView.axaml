@@ -27,7 +27,7 @@
     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
       <TextBlock Classes="heading" Text="{Binding Title}" />
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Summary}" />
-      <TextBlock Foreground="{DynamicResource Shell.Error.Foreground}" TextWrapping="Wrap" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+      <TextBlock Classes="error" TextWrapping="Wrap" Text="{Binding Error}" IsVisible="{Binding HasError}" />
       <StackPanel IsVisible="{Binding HasCpu}" Spacing="4">
         <controls:SampleTimeline x:Name="Timeline" Samples="{Binding Timeline}" Height="56"
                                  SelectionStart="{Binding SelectionStart, Mode=TwoWay}" SelectionEnd="{Binding SelectionEnd, Mode=TwoWay}"
@@ -242,19 +242,26 @@
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding HeapSummary}" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
           <Grid ColumnDefinitions="3*,4,2*">
-            <ListBox x:Name="HeapTypeList" ItemsSource="{Binding HeapTypes}" SelectedItem="{Binding SelectedHeapType}" IsVisible="{Binding ShowTypes}" AutomationProperties.Name="{l:T profilingReport.typesInTheSnapshot}">
+            <ListBox x:Name="HeapTypeList" ScrollViewer.HorizontalScrollBarVisibility="Auto" ItemsSource="{Binding HeapTypes}" SelectedItem="{Binding SelectedHeapType}" IsVisible="{Binding ShowTypes}" AutomationProperties.Name="{l:T profilingReport.typesInTheSnapshot}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:HeapTypeRow">
-                  <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.Name="{Binding AccessibleName}">
-                    <TextBlock Text="{Binding Size}" Width="80" TextAlignment="Right" />
-                    <TextBlock Text="{Binding Count}" Width="80" TextAlignment="Right" Classes="muted" />
-                    <TextBlock Text="{Binding Retained}" Width="80" TextAlignment="Right" FontWeight="SemiBold" ToolTip.Tip="{l:T profilingReport.whatTheTypesObjectsKeepAlive}" IsVisible="{Binding Retained, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="{Binding SizeDiff}" Width="80" TextAlignment="Right" Foreground="{DynamicResource Shell.Error.Foreground}" IsVisible="{Binding SizeDiff, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="{Binding CountDiff}" Width="70" TextAlignment="Right" Classes="muted" IsVisible="{Binding CountDiff, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="{Binding Created}" Width="80" TextAlignment="Right" Foreground="{DynamicResource Shell.Error.Foreground}" ToolTip.Tip="{l:T profilingReport.objectsCreatedSinceTheBaseline}" IsVisible="{Binding Created, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="{Binding Freed}" Width="80" TextAlignment="Right" Classes="muted" ToolTip.Tip="{l:T profilingReport.objectsOfTheBaselineFreedSince}" IsVisible="{Binding Freed, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="{Binding Name}" MaxWidth="700" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
+                  <!--
+                    D40: the type first, in a column of its own (a long name ends in an ellipsis, whole in the tooltip),
+                    and the list scrolls sideways when it's narrower than the numbers: they cut the name to "Syste" when
+                    they came first, and a star column for it clipped it away in a 560 px list.
+                  -->
+                  <Grid ColumnDefinitions="260,Auto" AutomationProperties.Name="{Binding AccessibleName}">
+                    <TextBlock Text="{Binding Name}" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Size}" Width="80" TextAlignment="Right" />
+                      <TextBlock Text="{Binding Count}" Width="80" TextAlignment="Right" Classes="muted" />
+                      <TextBlock Text="{Binding Retained}" Width="80" TextAlignment="Right" FontWeight="SemiBold" ToolTip.Tip="{l:T profilingReport.whatTheTypesObjectsKeepAlive}" IsVisible="{Binding Retained, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <TextBlock Classes="error" Text="{Binding SizeDiff}" Width="80" TextAlignment="Right" IsVisible="{Binding SizeDiff, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <TextBlock Text="{Binding CountDiff}" Width="70" TextAlignment="Right" Classes="muted" IsVisible="{Binding CountDiff, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <TextBlock Classes="error" Text="{Binding Created}" Width="80" TextAlignment="Right" ToolTip.Tip="{l:T profilingReport.objectsCreatedSinceTheBaseline}" IsVisible="{Binding Created, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <TextBlock Text="{Binding Freed}" Width="80" TextAlignment="Right" Classes="muted" ToolTip.Tip="{l:T profilingReport.objectsOfTheBaselineFreedSince}" IsVisible="{Binding Freed, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                  </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
@@ -278,7 +285,7 @@
                   <DataTemplate x:DataType="vm:HeapHolderRow">
                     <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.Name="{Binding AccessibleName}">
                       <TextBlock Text="{Binding CreatedBytes}" Width="80" TextAlignment="Right" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Created}" Width="90" TextAlignment="Right" Foreground="{DynamicResource Shell.Error.Foreground}" />
+                      <TextBlock Classes="error" Text="{Binding Created}" Width="90" TextAlignment="Right" />
                       <TextBlock Text="{Binding Name}" MaxWidth="600" TextTrimming="CharacterEllipsis" />
                       <TextBlock Text="{Binding Address}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
                     </StackPanel>
@@ -485,7 +492,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:ActivityRow">
                 <Grid ColumnDefinitions="90,240,*" AutomationProperties.Name="{Binding AccessibleName}">
-                  <TextBlock Text="{Binding Duration}" TextAlignment="Right" Margin="0,0,8,0" Foreground="{DynamicResource Shell.Error.Foreground}" IsVisible="{Binding Failed}" />
+                  <TextBlock Classes="error" Text="{Binding Duration}" TextAlignment="Right" Margin="0,0,8,0" IsVisible="{Binding Failed}" />
                   <TextBlock Text="{Binding Duration}" TextAlignment="Right" Margin="0,0,8,0" IsVisible="{Binding !Failed}" />
                   <controls:SpanBar Grid.Column="1" Start="{Binding BarStart}" Length="{Binding BarLength}" Fill="{DynamicResource Shell.Info}" Height="14" Margin="0,0,8,0" />
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="{Binding Indent}">

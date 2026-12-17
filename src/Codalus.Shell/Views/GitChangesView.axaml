@@ -298,7 +298,7 @@
                   <Button Classes="link" Content="{l:T gitChanges.createAToken}" Command="{Binding CreateTokenCommand}" IsVisible="{Binding HasTokenUrl}" HorizontalAlignment="Left" />
                 </StackPanel>
                 <TextBlock Classes="small" Text="{l:T accounts.signingIn}" IsVisible="{Binding Row.IsSigningIn}" AutomationProperties.LiveSetting="Polite" />
-                <TextBlock Classes="small" Text="{Binding Row.Error}" IsVisible="{Binding Row.HasError}" Foreground="{DynamicResource Shell.Error.Foreground}" TextWrapping="Wrap" />
+                <TextBlock Classes="small error" Text="{Binding Row.Error}" IsVisible="{Binding Row.HasError}" TextWrapping="Wrap" />
               </StackPanel>
             </StackPanel>
           </DockPanel>

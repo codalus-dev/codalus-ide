@@ -27,7 +27,7 @@
       </Button>
       <TextBox Text="{Binding Filter}" PlaceholderText="{l:T resxEditor.search}" MinWidth="160" AutomationProperties.Name="{l:T resxEditor.search}" />
     </controls:ToolbarPanel>
-    <TextBlock DockPanel.Dock="Top" Foreground="{DynamicResource Shell.Error.Foreground}" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" Margin="8,4" />
+    <TextBlock Classes="error" DockPanel.Dock="Top" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" Margin="8,4" />
     <!-- The columns resize from the header's splitters and sort by its titles (1.4); the file keeps its own order. -->
     <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="resxEditor" Target="{Binding #List}" ItemsSource="{Binding Visible}">
       <controls:TableColumn Header="{l:T resxEditor.name}" Width="220" SortKey="name" />
