@@ -104,7 +104,7 @@ public sealed class PluginGalleryTests
         // Uninstall: at the next start, which the bar above the list and the plugin's details say.
         details.UninstallCommand.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen, seconds: 30);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await ShellFixture.PumpUntil(() => page.HasPending, describe: () => page.PendingText);
         Assert.Equal("At the next start: Fetcher is uninstalled.", page.PendingText);
         var selected = Assert.IsType<PluginEntryViewModel>(page.Selected); // still selected after the list was rebuilt

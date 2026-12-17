@@ -287,6 +287,16 @@ internal sealed class ShellFixture : IAsyncDisposable
     private static string Metadata(string key) =>
         typeof(ShellFixture).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;
 
+    /// <summary>
+    /// Clicks the action of an open confirmation of something that can't be undone (`ConfirmAsync(danger: true)`): Enter
+    /// cancels it, so it checks Cancel is the default (D38's question 1) and presses the other button.
+    /// </summary>
+    public static void ConfirmDanger(Codalus.Shell.ViewModels.DialogViewModel dialogs)
+    {
+        Assert.Equal("Cancel", Assert.Single(dialogs.Buttons, b => b.IsDefault).Label);
+        Assert.Single(dialogs.Buttons, b => b.Label != "Cancel").Command.Execute(null);
+    }
+
     /// <summary>Runs pending dispatcher work and a render tick.</summary>
     public static void Pump()
     {

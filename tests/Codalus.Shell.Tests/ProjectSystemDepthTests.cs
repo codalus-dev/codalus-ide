@@ -401,7 +401,7 @@ public sealed class ProjectSystemDepthTests
 
         var uninstalling = manager.UninstallAsync();
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await uninstalling;
         Assert.DoesNotContain(manager.Packages, p => p.Id.Contains("acme-core", StringComparison.OrdinalIgnoreCase));
     }
