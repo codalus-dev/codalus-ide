@@ -3053,6 +3053,8 @@
   "msg.aspire.appHostIsStarting": "{0} démarre…",
   "msg.aspire.couldNotDebug": "Impossible de déboguer {0} : {1}",
   "msg.aspire.couldNotStart": "Impossible de démarrer {0} : {1}",
+  "msg.aspire.dashboardNeedsAppHost": "Démarrez un projet AppHost Aspire (F5 ou Ctrl+F5) pour ouvrir son tableau de bord.",
+  "msg.aspire.dashboardNotRunningYet": "Le tableau de bord s'ouvre dès que l'AppHost l'a démarré.",
   "msg.aspire.internalUrl": "{0} (interne)",
   "msg.aspire.noAppHostRunning": "Aucun AppHost n'est en cours d'exécution. Démarrez un projet AppHost Aspire (F5 ou Ctrl+F5) pour voir ses ressources ici.",
   "msg.aspire.noAspireDashboardIsRunningStart": "Aucun tableau de bord Aspire n'est en cours d'exécution : démarrez d'abord un AppHost.",

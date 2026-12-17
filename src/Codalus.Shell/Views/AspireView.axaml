@@ -8,7 +8,7 @@
              x:DataType="vm:AspireViewModel">
   <DockPanel>
     <controls:ToolbarPanel DockPanel.Dock="Top">
-      <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="gauge" x:Name="Dashboard" Content="{l:T aspire.openDashboard}" IsEnabled="{Binding HasDashboard}" AutomationProperties.Name="{l:T aspire.openTheAspireDashboardInThe}" />
+      <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="gauge" x:Name="Dashboard" Content="{l:T aspire.openDashboard}" IsEnabled="{Binding HasDashboard}" ToolTip.Tip="{Binding DashboardTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{l:T aspire.openTheAspireDashboardInThe}" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="play" x:Name="Start" IsEnabled="{Binding HasSelection}" AutomationProperties.Name="{l:T aspire.startTheSelectedResource}" ToolTip.Tip="{l:T aspire.start}" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="stop" x:Name="Stop" IsEnabled="{Binding HasSelection}" AutomationProperties.Name="{l:T aspire.stopTheSelectedResource}" ToolTip.Tip="{l:T aspire.stop}" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="restart" x:Name="Restart" IsEnabled="{Binding HasSelection}" AutomationProperties.Name="{l:T aspire.restartTheSelectedResource}" ToolTip.Tip="{l:T aspire.restart}" />

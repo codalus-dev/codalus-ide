@@ -3053,6 +3053,8 @@
   "msg.aspire.appHostIsStarting": "Το {0} ξεκινά…",
   "msg.aspire.couldNotDebug": "Δεν ήταν δυνατός ο εντοπισμός σφαλμάτων στο {0}: {1}",
   "msg.aspire.couldNotStart": "Δεν ήταν δυνατή η εκκίνηση του {0}: {1}",
+  "msg.aspire.dashboardNeedsAppHost": "Εκκινήστε ένα έργο Aspire AppHost (F5 ή Ctrl+F5) για να ανοίξετε τον πίνακα εργαλείων του.",
+  "msg.aspire.dashboardNotRunningYet": "Ο πίνακας εργαλείων ανοίγει μόλις τον εκκινήσει το AppHost.",
   "msg.aspire.internalUrl": "{0} (εσωτερικό)",
   "msg.aspire.noAppHostRunning": "Δεν εκτελείται κανένα AppHost. Εκκινήστε ένα έργο Aspire AppHost (F5 ή Ctrl+F5) για να δείτε τους πόρους του εδώ.",
   "msg.aspire.noAspireDashboardIsRunningStart": "Δεν εκτελείται πίνακας εργαλείων Aspire: εκκινήστε πρώτα ένα AppHost.",

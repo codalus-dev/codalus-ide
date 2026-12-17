@@ -3053,6 +3053,8 @@
   "msg.aspire.appHostIsStarting": "{0} 正在启动…",
   "msg.aspire.couldNotDebug": "无法调试 {0}: {1}",
   "msg.aspire.couldNotStart": "无法启动 {0}: {1}",
+  "msg.aspire.dashboardNeedsAppHost": "启动 Aspire AppHost 项目（F5 或 Ctrl+F5）后即可打开其仪表板。",
+  "msg.aspire.dashboardNotRunningYet": "AppHost 启动仪表板后即可打开它。",
   "msg.aspire.internalUrl": "{0}（内部）",
   "msg.aspire.noAppHostRunning": "没有正在运行的 AppHost。启动 Aspire AppHost 项目（F5 或 Ctrl+F5）后，其资源将显示在此处。",
   "msg.aspire.noAspireDashboardIsRunningStart": "没有正在运行的 Aspire 仪表板：请先启动 AppHost。",
