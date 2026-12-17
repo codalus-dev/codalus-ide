@@ -6703,6 +6703,7 @@
   "msg.requests.failedCommandsMark": "failed commands ({0})",
   "msg.requests.failedMark": "failed",
   "msg.requests.following": "Following {0}: {1} requests",
+  "msg.requests.followingOne": "Following {0}: 1 request",
   "msg.requests.handledBy": "; handled by {0} ({1})",
   "msg.requests.idle": "Run, debug or profile an ASP.NET Core app to see the requests it serves.",
   "msg.requests.nPlusOne": "N+1",

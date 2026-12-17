@@ -6703,6 +6703,7 @@
   "msg.requests.failedCommandsMark": "失败的命令({0})",
   "msg.requests.failedMark": "失败",
   "msg.requests.following": "正在跟踪 {0}: {1} 个请求",
+  "msg.requests.followingOne": "正在跟踪 {0}: 1 个请求",
   "msg.requests.handledBy": "；由 {0} ({1}) 处理",
   "msg.requests.idle": "运行、调试或分析 ASP.NET Core 应用，以查看它处理的请求。",
   "msg.requests.nPlusOne": "N+1",

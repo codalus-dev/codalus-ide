@@ -6703,6 +6703,7 @@
   "msg.requests.failedCommandsMark": "comandos con errores ({0})",
   "msg.requests.failedMark": "con errores",
   "msg.requests.following": "Siguiendo {0}: {1} solicitudes",
+  "msg.requests.followingOne": "Siguiendo {0}: 1 solicitud",
   "msg.requests.handledBy": "; atendida por {0} ({1})",
   "msg.requests.idle": "Ejecute, depure o genere perfiles de una aplicación ASP.NET Core para ver las solicitudes que atiende.",
   "msg.requests.nPlusOne": "N+1",

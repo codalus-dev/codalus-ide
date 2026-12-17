@@ -48,6 +48,10 @@ public sealed class LayoutManager : ObservableObject
             {
                 document.PinCommand ??= new Infrastructure.RelayCommand(_ => SetPinned(document, !document.IsPinned));
             }
+            else if (e.Dockable is ToolWindowDockable tool && _registry.Find(tool.Id) is not null)
+            {
+                ToolWindowOpened?.Invoke(this, tool.Id);
+            }
         };
         _root = Build(DefaultTree())!;
     }
@@ -157,6 +161,12 @@ public sealed class LayoutManager : ObservableObject
 
     /// <summary>A tool window <see cref="ShowExtraToolWindow"/> opened was closed: it is gone for good.</summary>
     public event EventHandler<ToolWindowDockable>? ExtraToolWindowClosed;
+
+    /// <summary>
+    /// A registered tool window was added to the layout (its id), however it was opened: its own command, the generic
+    /// <c>workbench.view.*</c> one, or a drag to another group. A window that works only while open starts.
+    /// </summary>
+    public event EventHandler<string>? ToolWindowOpened;
 
     /// <summary>A registered tool window was closed (its id): a window that works only while open stops (M73).</summary>
     public event EventHandler<string>? ToolWindowClosed;

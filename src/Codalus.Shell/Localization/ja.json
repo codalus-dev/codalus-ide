@@ -6703,6 +6703,7 @@
   "msg.requests.failedCommandsMark": "失敗したコマンド ({0})",
   "msg.requests.failedMark": "失敗",
   "msg.requests.following": "{0} を追跡中: {1} 件の要求",
+  "msg.requests.followingOne": "{0} を追跡中: 1 件の要求",
   "msg.requests.handledBy": "; {0} ({1}) が処理",
   "msg.requests.idle": "ASP.NET Core アプリを実行、デバッグ、またはプロファイルすると、アプリが処理する要求が表示されます。",
   "msg.requests.nPlusOne": "N+1",
