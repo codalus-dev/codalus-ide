@@ -779,7 +779,11 @@ public sealed partial class ShellHost
         if (Debugger.SelectedFrame is { Source.Path: { } path } frame && await SourceExistsAsync(path).ConfigureAwait(true))
         {
             NoteLibrarySource(frame.Source);
-            await OpenFileAsync(path, preview: false, new Position(Math.Max(0, frame.Line - 1), Math.Max(0, frame.Column - 1))).ConfigureAwait(true);
+
+            // A call selected in the Timeline: the editor shows it, and the keyboard stays in the Timeline, so the arrow
+            // keys go on through the calls (the editor took it, and Enter there broke the line, 1.4 hand checks).
+            var keepFocus = Debugger.InRecordedHistory && Equals(Workbench.Context.GetValue("focusedView"), ViewModels.TimelineViewModel.ToolWindowId);
+            await OpenFileAsync(path, preview: false, new Position(Math.Max(0, frame.Line - 1), Math.Max(0, frame.Column - 1)), focus: !keepFocus).ConfigureAwait(true);
         }
         else if (Debugger.SelectedFrame is { } library && stop.ThrownAt is null && !Debugger.JustMyCode && Debugger.LibrarySources is not null)
         {

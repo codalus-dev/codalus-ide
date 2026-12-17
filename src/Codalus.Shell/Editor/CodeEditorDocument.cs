@@ -12,6 +12,9 @@ public sealed class CodeEditorDocument : ShellDocument
 {
     private readonly Func<CodeDocument, int> _viewCount;
     private Position? _pendingCaret;
+
+    /// <summary>Whether the pending caret's move takes the keyboard focus.</summary>
+    private bool _pendingFocus = true;
     private int _pendingSelection;
 
     public CodeEditorDocument(CodeDocument model, string id, Func<CodeDocument, int> viewCount, IEditorServices services, Infrastructure.EditorFont font)
@@ -54,17 +57,18 @@ public sealed class CodeEditorDocument : ShellDocument
 
     protected override bool NeedsSaveOnClose => Model.IsModified && _viewCount(Model) <= 1;
 
-    /// <summary>Moves the caret to <paramref name="position"/> now, or when the view is created.</summary>
-    public void Navigate(Position position, int selectLength = 0)
+    /// <summary>Moves the caret to <paramref name="position"/> now, or when the view is created; <paramref name="focus"/>: and takes the keyboard focus.</summary>
+    public void Navigate(Position position, int selectLength = 0, bool focus = true)
     {
         if (Controller is { } controller)
         {
-            controller.Navigate(position, selectLength);
+            controller.Navigate(position, selectLength, focus);
         }
         else
         {
             _pendingCaret = position;
             _pendingSelection = selectLength;
+            _pendingFocus = focus;
         }
     }
 
@@ -108,7 +112,7 @@ public sealed class CodeEditorDocument : ShellDocument
         if (_pendingCaret is { } caret)
         {
             _pendingCaret = null;
-            controller.Navigate(caret, _pendingSelection);
+            controller.Navigate(caret, _pendingSelection, _pendingFocus);
         }
     }
 

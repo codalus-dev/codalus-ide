@@ -3297,8 +3297,8 @@ public sealed partial class CodeEditorController : IDisposable
         }
     }
 
-    /// <summary>Moves the caret to an LSP position and scrolls it into view, centered.</summary>
-    public void Navigate(Position position, int selectLength = 0)
+    /// <summary>Moves the caret to an LSP position and scrolls it into view, centered; <paramref name="focus"/>: and takes the keyboard focus.</summary>
+    public void Navigate(Position position, int selectLength = 0, bool focus = true)
     {
         var offset = Model.OffsetAt(position);
         Editor.TextArea.ClearSelection();
@@ -3311,7 +3311,10 @@ public sealed partial class CodeEditorController : IDisposable
         var location = Model.Text.GetLocation(offset);
         Editor.ScrollTo(location.Line, location.Column);
         BringCaretIntoView(location.Line, attempts: 4);
-        Editor.TextArea.Focus();
+        if (focus)
+        {
+            Editor.TextArea.Focus();
+        }
     }
 
     /// <summary>

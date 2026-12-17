@@ -8,7 +8,7 @@ namespace Codalus.Workbench.Tests;
 /// M72b (ADR 0135): the live agent in MAUI apps, as a startup hook in a real MAUI app (the stand-in app's page, its XAML
 /// inflated at run time as a Debug build's is, drawn by Avalonia's MAUI backend on the headless platform), through the
 /// IDE's <see cref="LiveSession"/>: windows, the logical and visual trees, bindable properties with their sources, a
-/// value set and refused, the path Go to XAML resolves, failed bindings, and XAML Hot Reload.
+/// value set and refused, the highlight and pick mode, the path Go to XAML resolves, failed bindings, and XAML Hot Reload.
 /// </summary>
 public sealed class MauiLiveAgentTests(ITestOutputHelper output)
 {
@@ -93,7 +93,7 @@ public sealed class MauiLiveAgentTests(ITestOutputHelper output)
         session.Connected += (_, _) => connected.TrySetResult();
         session.BindingsFailed += (_, _) => bindingsFailed.TrySetResult();
 
-        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(FakeApp)! };
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(FakeApp)! };
         start.ArgumentList.Add(FakeApp);
         foreach (var (name, value) in session.Environment(null))
         {
@@ -103,7 +103,19 @@ public sealed class MauiLiveAgentTests(ITestOutputHelper output)
         // The app's output is written while the test runs: a line after it ends would throw on the thread pool.
         var appOutput = new System.Text.StringBuilder();
         using var app = Process.Start(start)!;
-        app.OutputDataReceived += (_, e) => { lock (appOutput) { appOutput.AppendLine("[app] " + e.Data); } };
+        var answers = System.Threading.Channels.Channel.CreateUnbounded<string>();
+        app.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is { } line && line.StartsWith("fake\t", StringComparison.Ordinal))
+            {
+                answers.Writer.TryWrite(line["fake\t".Length..]);
+            }
+
+            lock (appOutput)
+            {
+                appOutput.AppendLine("[app] " + e.Data);
+            }
+        };
         app.ErrorDataReceived += (_, e) => { lock (appOutput) { appOutput.AppendLine("[app] " + e.Data); } };
         app.BeginOutputReadLine();
         app.BeginErrorReadLine();
@@ -156,11 +168,35 @@ public sealed class MauiLiveAgentTests(ITestOutputHelper output)
             await Assert.ThrowsAsync<PreviewerException>(() => session.SetAsync(entry.Id, "IsFocused", "True", Ct));
             await Assert.ThrowsAsync<PreviewerException>(() => session.SetAsync(entry.Id, "Opacity", "not a number", Ct));
 
-            // The highlight and pick mode go on and off (drawn by the platform's window overlay).
+            // The highlight and pick mode. MAUI's window overlay draws nothing on Avalonia's backend and no tap reaches it,
+            // so there the agent puts an Avalonia adorner over the element and takes the window's presses (1.4 hand checks).
+            async Task<string> AskAppAsync(string command)
+            {
+                await app.StandardInput.WriteLineAsync(command.AsMemory(), Ct);
+                await app.StandardInput.FlushAsync(Ct);
+                return await answers.Reader.ReadAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            }
+
+            Assert.Equal(string.Empty, await AskAppAsync("adorned"));
             await session.HighlightAsync(button.Id, Ct);
+            Assert.Equal("AddButton", await AskAppAsync("adorned"));
+            await session.HighlightAsync(entry.Id, Ct);
+            Assert.Equal("NewItem", await AskAppAsync("adorned"));
             await session.HighlightAsync(null, Ct);
+            Assert.Equal(string.Empty, await AskAppAsync("adorned"));
+
+            var picked = new TaskCompletionSource<(int Hit, int Element)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            session.Picked += (_, pick) => picked.TrySetResult(pick);
+            await session.PickAsync(on: true, Ct);
+            Assert.Equal("ok", await AskAppAsync("tap AddButton"));
+            Assert.Equal((button.Id, button.Id), await picked.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct));
+            Assert.Equal("0", await AskAppAsync("clicks")); // the press picked the button; it didn't press it
+            Assert.Equal("ok", await AskAppAsync("tap AddButton")); // the pick ended pick mode: this press reaches it
+            Assert.Equal("1", await AskAppAsync("clicks"));
             await session.PickAsync(on: true, Ct);
             await session.PickAsync(on: false, Ct);
+            Assert.Equal("ok", await AskAppAsync("tap AddButton")); // pick mode turned off reaches it too
+            Assert.Equal("2", await AskAppAsync("clicks"));
 
             // Go to XAML's path: the XAML's class and the steps from its root, as the XAML declares them; an item the
             // list's template made is reported as the list.

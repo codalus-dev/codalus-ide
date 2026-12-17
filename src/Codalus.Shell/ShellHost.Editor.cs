@@ -351,7 +351,8 @@ public sealed partial class ShellHost : IEditorServices
     /// tab; <paramref name="at"/> moves the caret there.
     /// </summary>
     /// <param name="activate">False to add the tab behind the active one, its view made when it's first shown (a session restored).</param>
-    public async Task<CodeEditorDocument?> OpenFileAsync(string path, bool preview = false, Position? at = null, string? initialContent = null, bool textEditor = false, bool activate = true)
+    /// <param name="focus">False to leave the keyboard focus where it is (a recorded call shown from the Timeline).</param>
+    public async Task<CodeEditorDocument?> OpenFileAsync(string path, bool preview = false, Position? at = null, string? initialContent = null, bool textEditor = false, bool activate = true, bool focus = true)
     {
         path = Path.GetFullPath(path);
         if (initialContent is null && Views.ImageDocument.IsImage(path) && File.Exists(path))
@@ -402,10 +403,10 @@ public sealed partial class ShellHost : IEditorServices
 
         if (Editors.FirstOrDefault(e => SolutionPaths.Comparer.Equals(e.Model.Path, path) && e.Owner is not null) is { } open)
         {
-            Layout.OpenDocument(open, preview, focus: !preview, activate);
+            Layout.OpenDocument(open, preview, focus: focus && !preview, activate);
             if (at is { } position)
             {
-                open.Navigate(position);
+                open.Navigate(position, focus: focus);
             }
 
             return open;
@@ -417,7 +418,7 @@ public sealed partial class ShellHost : IEditorServices
             var created = CodeDocument.Create(path, initialContent);
             Track(created);
             view = CreateView(created, primary: true);
-            Layout.OpenDocument(view, preview, focus: !preview, activate);
+            Layout.OpenDocument(view, preview, focus: focus && !preview, activate);
         }
         else
         {
@@ -448,7 +449,7 @@ public sealed partial class ShellHost : IEditorServices
                     view = CreateView(model, primary: true);
                 }
 
-                Layout.OpenDocument(view, preview, focus: !preview, activate);
+                Layout.OpenDocument(view, preview, focus: focus && !preview, activate);
             }
             finally
             {
@@ -458,7 +459,7 @@ public sealed partial class ShellHost : IEditorServices
 
         if (at is { } caret)
         {
-            view.Navigate(caret);
+            view.Navigate(caret, focus: focus);
         }
 
         return view;
