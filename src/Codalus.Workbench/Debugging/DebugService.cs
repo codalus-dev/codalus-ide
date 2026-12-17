@@ -2178,7 +2178,10 @@ public sealed partial class DebugService : IAsyncDisposable
     /// <summary>Whether the stopped thread's debugger recorded the program's calls (the Codalus debugger with <c>debug.recording</c>).</summary>
     public bool CanStepBack => StoppedCapabilities?.SupportsStepBack == true;
 
-    /// <summary>The next stop is a move in the recorded history (or back to the live program): no time elapsed in the program.</summary>
+    /// <summary>
+    /// The next stop ran no code: a move in the recorded history (or back to the live program), or Set Next Statement's.
+    /// It has no PerfTip.
+    /// </summary>
     private int _historyStop;
 
     /// <summary>Step Back: shows the recorded call before the one shown, or the newest one. Returns why it couldn't, or null.</summary>
@@ -2319,7 +2322,18 @@ public sealed partial class DebugService : IAsyncDisposable
                 return Localizer.Get("msg.debugService.noCodeOnThatLine", "There's no code on that line.");
             }
 
-            await adapter.GotoAsync(thread, targets[0].Id, _session.Token).ConfigureAwait(false);
+            // The stop the goto ends in ran no code: no PerfTip, which would time the wait at the stop before it.
+            Volatile.Write(ref _historyStop, 1);
+            try
+            {
+                await adapter.GotoAsync(thread, targets[0].Id, _session.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                Volatile.Write(ref _historyStop, 0);
+                throw;
+            }
+
             return null;
         }
         catch (DapException ex)

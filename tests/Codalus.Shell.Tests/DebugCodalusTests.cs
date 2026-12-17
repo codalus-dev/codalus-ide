@@ -131,6 +131,7 @@ public sealed class DebugCodalusTests
         await f.RunAsync("debug.setNextStatement");
         await StoppedAtAsync(f, features, "features-nested");
         await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r is { Name: "count", Value: "3" }));
+        Assert.Null(f.Shell.Debugger.CurrentStop?.Elapsed); // no PerfTip: nothing ran (it timed the wait at the stop before)
 
         // A line of another method: refused, and the status bar says why.
         Assert.False(await f.Shell.SetNextStatementAsync(features, Line(features, "features-measure-body")));
@@ -143,6 +144,7 @@ public sealed class DebugCodalusTests
         await StoppedAtAsync(f, features, "features-loop");
         await DragArrowAsync(f, Line(features, "features-loop"), Line(features, "features-nested"));
         await StoppedAtAsync(f, features, "features-nested");
+        Assert.Null(f.Shell.Debugger.CurrentStop?.Elapsed);
         await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r is { Name: "count", Value: "3" }));
         await DragArrowAsync(f, Line(features, "features-nested"), Line(features, "features-nested"));
         Assert.NotNull(breakpoints.At(features, Line(features, "features-nested")));
