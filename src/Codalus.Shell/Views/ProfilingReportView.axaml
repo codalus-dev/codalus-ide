@@ -232,9 +232,10 @@
               <Button Content="{l:T profilingReport.retainedSizesOfTheFullDump}" Command="{Binding AnalyzeDumpHeapCommand}" IsVisible="{Binding CanAnalyzeDumpHeap}" />
             </WrapPanel>
             <WrapPanel Orientation="Horizontal">
-              <RadioButton GroupName="HeapView" IsChecked="{Binding ShowTypes}" Content="{l:T profilingReport.types}" Margin="0,0,12,0" />
-              <RadioButton GroupName="HeapView" IsChecked="{Binding ShowDominators}" IsEnabled="{Binding IsAnalyzed}" Content="{l:T profilingReport.dominatorTree}" Margin="0,0,12,0" />
-              <RadioButton GroupName="HeapView" IsChecked="{Binding ShowHolders}" IsEnabled="{Binding CanShowHolders}" IsVisible="{Binding HasBaseline}" Content="{l:T profilingReport.whatHoldsTheNewObjects}" Margin="0,0,16,0" />
+              <!-- Grouped by this panel, not by a GroupName: a window groups names across all its views, so two reports side by side unchecked each other's options and Dominator tree didn't take a click (the 1.4 QA pass). -->
+              <RadioButton IsChecked="{Binding ShowTypes}" Content="{l:T profilingReport.types}" Margin="0,0,12,0" />
+              <RadioButton IsChecked="{Binding ShowDominators}" IsEnabled="{Binding IsAnalyzed}" Content="{l:T profilingReport.dominatorTree}" Margin="0,0,12,0" />
+              <RadioButton IsChecked="{Binding ShowHolders}" IsEnabled="{Binding CanShowHolders}" IsVisible="{Binding HasBaseline}" Content="{l:T profilingReport.whatHoldsTheNewObjects}" Margin="0,0,16,0" />
               <CheckBox IsChecked="{Binding SortByRetained}" IsEnabled="{Binding IsAnalyzed}" IsVisible="{Binding !HasBaseline}" Content="{l:T profilingReport.sortByRetainedSize}" Margin="0,0,16,0" />
               <TextBlock Classes="muted" Text="{Binding AnalysisStatus}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="700" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite" />
               <Button Content="{l:T profilingReport.analyzeAnyway}" Command="{Binding AnalyzeAnywayCommand}" IsVisible="{Binding CanAnalyzeAnyway}" />
