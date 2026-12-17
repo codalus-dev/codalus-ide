@@ -28,7 +28,9 @@ public sealed partial class ShellHost
             return null;
         }
 
-        if (await PickSchemaSideAsync(Localizer.Format("msg.schemaCompare.pickTarget", "Compare {0} with: the target, the database to bring level", source.Label), null, allowProject: false).ConfigureAwait(true) is not { } target)
+        // A file database has one schema, so it isn't offered as its own target; a server's other databases are.
+        var sourceFile = source.Side.Id is { } sourceId && Data.Find(sourceId) is { } sourceConnection && DatabaseEngines.IsFile(sourceConnection.Engine) ? sourceConnection : null;
+        if (await PickSchemaSideAsync(Localizer.Format("msg.schemaCompare.pickTarget", "Compare {0} with: the target, the database to bring level", source.Label), null, allowProject: false, sourceFile).ConfigureAwait(true) is not { } target)
         {
             return null;
         }
@@ -58,9 +60,10 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// A side of a compare: a connection (the one selected in the Database Explorer first), then its database where
-    /// the server has more than one; or, for a source, a database project's <c>.sqlproj</c>.
+    /// the server has more than one; or, for a source, a database project's <c>.sqlproj</c>. <paramref name="leaveOut"/>
+    /// is a connection that isn't offered (the source, for a target).
     /// </summary>
-    private async Task<(SchemaSide Side, string Label)?> PickSchemaSideAsync(string placeholder, DbNodeViewModel? selected, bool allowProject)
+    private async Task<(SchemaSide Side, string Label)?> PickSchemaSideAsync(string placeholder, DbNodeViewModel? selected, bool allowProject, DataConnection? leaveOut = null)
     {
         var first = selected?.ConnectionId is { } selectedId ? Data.Find(selectedId) : null;
         var items = new List<QuickPickItem>();
@@ -74,7 +77,7 @@ public sealed partial class ShellHost
             items.Add(new QuickPickItem(Localizer.Get("msg.schemaCompare.databaseProject", "Database Project (.sqlproj)…")) { Tag = ProjectPick, Detail = Localizer.Get("msg.schemaCompare.databaseProjectDetail", "A SQL Server database project's .sql files") });
         }
 
-        items.AddRange(Data.Connections.Where(c => c != first).Select(c => new QuickPickItem(c.Label) { Tag = c, Detail = c.Description, Icon = "database" }));
+        items.AddRange(Data.Connections.Where(c => c != first && c != leaveOut).Select(c => new QuickPickItem(c.Label) { Tag = c, Detail = c.Description, Icon = "database" }));
         var item = await Palette.ShowAsync(items, placeholder).ConfigureAwait(true);
         switch (item?.Tag)
         {
