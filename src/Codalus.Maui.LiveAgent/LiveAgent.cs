@@ -33,13 +33,22 @@ namespace Codalus.Maui.LiveAgent;
 /// The rest (XAML breakpoints, Break When Value Changes, the style explanation, the agents' app tools) answer that MAUI
 /// apps don't have them yet.
 /// </summary>
-internal sealed class LiveAgent(Action<string> send)
+internal sealed class LiveAgent
 {
     private readonly ConditionalWeakTable<Element, object> _ids = new();
     private readonly Dictionary<int, WeakReference<Element>> _elements = [];
     private readonly HashSet<IWindowOverlay> _hooked = new(ReferenceEqualityComparer.Instance);
+    private readonly AvaloniaOverlay _avalonia;
     private int _next;
     private bool _picking;
+
+    public LiveAgent(Action<string> send)
+    {
+        _send = send;
+        _avalonia = new AvaloniaOverlay(() => _picking, Picked);
+    }
+
+    private readonly Action<string> _send;
 
     public string Handle(string[] request)
     {
@@ -178,14 +187,19 @@ internal sealed class LiveAgent(Action<string> send)
 
     // ------------------------------------------------------------------ highlight, pick, path
 
-    private static string Highlight(MauiApplication application, Element? element)
+    private string Highlight(MauiApplication application, Element? element)
     {
         foreach (var window in application.Windows)
         {
             window.VisualDiagnosticsOverlay?.RemoveAdorners();
         }
 
-        if (element is IVisualTreeElement visual && WindowOf(element) is { VisualDiagnosticsOverlay: { } overlay })
+        _avalonia.Highlight(null);
+        if (element is not null && AvaloniaOverlay.Draws(element))
+        {
+            _avalonia.Highlight(element); // Avalonia's MAUI backend: MAUI's overlay draws nothing there
+        }
+        else if (element is IVisualTreeElement visual && WindowOf(element) is { VisualDiagnosticsOverlay: { } overlay })
         {
             // MAUI's own adorner (a rectangle over the element), drawn by the window's overlay on each platform.
             overlay.Initialize();
@@ -213,6 +227,12 @@ internal sealed class LiveAgent(Action<string> send)
         _picking = on;
         foreach (var window in application.Windows)
         {
+            if (window.Page is { } page && AvaloniaOverlay.Draws(page))
+            {
+                _avalonia.Pick(window, on); // Avalonia's MAUI backend: no tap reaches MAUI's overlay there
+                continue;
+            }
+
             if (window.VisualDiagnosticsOverlay is not IWindowOverlay overlay)
             {
                 continue;
@@ -237,17 +257,21 @@ internal sealed class LiveAgent(Action<string> send)
 
     private void OnTapped(object? sender, WindowOverlayTappedEventArgs e)
     {
-        if (!_picking || Deepest(e.VisualTreeElements) is not { } hit)
+        if (_picking && Deepest(e.VisualTreeElements) is { } hit)
         {
-            return;
+            Picked(hit);
         }
+    }
 
+    /// <summary>A pick's element: pick mode ends, and the IDE selects it (and the element its XAML declares).</summary>
+    private void Picked(Element hit)
+    {
         if (MauiApplication.Current is { } application)
         {
             Pick(application, on: false);
         }
 
-        send("event\tpicked\t" + Text(IdOf(hit)) + "\t" + Text(IdOf(OutOfTemplates(hit))));
+        _send("event\tpicked\t" + Text(IdOf(hit)) + "\t" + Text(IdOf(OutOfTemplates(hit))));
     }
 
     private static string Path(Element element)

@@ -1,7 +1,12 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls.Maui.Platform;
+using AvaloniaControl = Avalonia.Controls.Control;
+using TopLevel = Avalonia.Controls.TopLevel;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Hosting;
@@ -20,6 +25,7 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        TestCommands.Start();
         AppBuilder.Configure<HostApplication>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -84,9 +90,70 @@ public partial class TodoPage : ContentPage
     {
         this.LoadFromXaml(Xaml);
         AddButton = this.FindByName<Button>(nameof(AddButton));
+        AddButton.Clicked += (_, _) => Interlocked.Increment(ref s_clicks);
         BindingContext = new TodoModel();
     }
 
+    private static int s_clicks;
+
+    /// <summary>How many times the page's first Add button was clicked.</summary>
+    public static int Clicks => Volatile.Read(ref s_clicks);
+
     /// <summary>The button the page's <c>x:Name</c> field points at now (a reload sets it to the new one).</summary>
     public Button? CurrentAddButton => AddButton;
+}
+
+/// <summary>
+/// What the tests ask the app itself, one line each on its standard input, answered on its output as
+/// <c>fake&lt;tab&gt;answer</c>: <c>adorned</c> (the page's named elements an Avalonia adorner covers, comma-separated),
+/// <c>tap name</c> (a mouse click at the named element's center) and <c>clicks</c> (the Add button's clicks so far).
+/// </summary>
+internal static class TestCommands
+{
+    private static readonly string[] s_names = ["Heading", "NewItem", "AddButton", "List"];
+
+    public static void Start() => new Thread(Run) { IsBackground = true, Name = "test commands" }.Start();
+
+    private static void Run()
+    {
+        while (Console.In.ReadLine() is { } line)
+        {
+            string reply;
+            try
+            {
+                reply = Dispatcher.UIThread.Invoke(() => Answer(line.Split(' ')));
+            }
+            catch (Exception ex)
+            {
+                reply = "error " + ex.Message;
+            }
+
+            Console.Out.WriteLine("fake\t" + reply);
+            Console.Out.Flush();
+        }
+    }
+
+    private static string Answer(string[] command)
+    {
+        var page = (MauiApplication.Current?.Windows is { Count: > 0 } windows ? windows[0].Page : null) as TodoPage
+            ?? throw new InvalidOperationException("No page yet.");
+        switch (command[0])
+        {
+            case "adorned":
+                var layer = AdornerLayer.GetAdornerLayer((Visual)page.Handler!.PlatformView!);
+                var adorned = layer?.Children.Select(AdornerLayer.GetAdornedElement).OfType<Visual>().ToHashSet() ?? [];
+                return string.Join(",", s_names.Where(n => page.FindByName<VisualElement>(n)?.Handler?.PlatformView is Visual v && adorned.Contains(v)));
+            case "tap":
+                var target = (AvaloniaControl)page.FindByName<VisualElement>(command[1]).Handler!.PlatformView!;
+                var top = TopLevel.GetTopLevel(target)!;
+                var point = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), top)!.Value;
+                top.MouseDown(point, MouseButton.Left);
+                top.MouseUp(point, MouseButton.Left);
+                return "ok";
+            case "clicks":
+                return TodoPage.Clicks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            default:
+                throw new InvalidOperationException("Unknown command " + command[0]);
+        }
+    }
 }
