@@ -893,7 +893,9 @@ public sealed partial class ShellHost : IEditorServices
     {
         foreach (var model in _models.Values.Where(m => !m.IsReadOnly).ToList())
         {
-            if (MovedPath(model.Path, moves) is not { } target || !File.Exists(target))
+            // A rename only in case, where paths ignore case (Windows, macOS), is the same file to the editor: its tab stays.
+            if (MovedPath(model.Path, moves) is not { } target || SolutionPaths.Comparer.Equals(target, model.Path) || !File.Exists(target)
+                || Editors.Any(e => SolutionPaths.Comparer.Equals(e.Model.Path, target)))
             {
                 continue;
             }
@@ -904,25 +906,38 @@ public sealed partial class ShellHost : IEditorServices
                 continue;
             }
 
-            var active = views.Contains(Layout.ActiveDocument);
-            var caret = views.Select(v => v.Controller).FirstOrDefault(c => c is not null) is { } controller ? model.PositionAt(controller.Editor.CaretOffset) : (Position?)null;
+            var carets = views.ToDictionary(v => v, v => v.Controller is { } controller ? model.PositionAt(controller.Editor.CaretOffset) : null);
             var unsaved = model.IsModified ? model.Text.Text : null;
-            if (await OpenFileAsync(target, at: caret, textEditor: true, activate: active, focus: active).ConfigureAwait(true) is not { } moved)
+            CodeDocument moved;
+            BeginModelRequest(target);
+            try
             {
-                continue;
+                moved = await ModelAsync(target).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue; // the old tab stays, shown as deleted, with its text
+            }
+            finally
+            {
+                EndModelRequest(target);
             }
 
-            if (unsaved is not null && moved.Model.Text.Text != unsaved)
+            if (unsaved is not null && moved.Text.Text != unsaved)
             {
-                moved.Model.Text.Text = unsaved; // still unsaved, now for the new path
+                moved.Text.Text = unsaved; // still unsaved, now for the new path
             }
 
-            foreach (var view in views)
+            // Each tab in its place, the active one still active; the keyboard stays where it is (the Solution Explorer).
+            foreach (var view in views.Where(v => v.Owner is not null))
             {
-                view.SkipSavePrompt(); // its changes went with it
+                var replacement = CreateView(moved, primary: view == views[0]);
+                Layout.ReplaceDocument(view, replacement);
+                if (carets[view] is { } caret)
+                {
+                    replacement.Navigate(caret, focus: false);
+                }
             }
-
-            Layout.CloseDocuments(views);
         }
     }
 

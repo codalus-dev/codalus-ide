@@ -39,12 +39,15 @@ public class RenameOpenFileTests
         Assert.True(moved.Model.IsModified);
         Assert.Equal("renamed.txt ●", moved.Title);
         Assert.Same(moved, f.Shell.ActiveEditor);
+        Assert.Equal(["readme.md", "renamed.txt ●"], Tabs()); // in its place
         Assert.Equal("first\nsecond\n", File.ReadAllText(renamed));
         Assert.False(f.Shell.Dialogs.IsOpen); // the old tab closed without asking to save
         await ShellFixture.PumpUntil(() => moved.Controller is not null);
         Assert.Equal(2, moved.Controller!.Caret.Line);
 
-        // A folder: the files open inside it follow it, unchanged ones unchanged.
+        // A folder: the files open inside it follow it, unchanged ones unchanged, and a tab behind the active one stays
+        // behind, in its place, pinned as it was.
+        f.Shell.Layout.SetPinned(readmeTab!, true);
         var guide = Path.Combine(folder, "guide");
         await f.Shell.Solutions.RenameAsync(Path.Combine(folder, "docs"), guide, TestContext.Current.CancellationToken);
         var movedReadme = Path.Combine(guide, "readme.md");
@@ -53,6 +56,10 @@ public class RenameOpenFileTests
         var readmeMoved = f.Shell.Editors.Single(e => e.Model.Path == movedReadme);
         Assert.False(readmeMoved.Model.IsModified);
         Assert.Equal("readme.md", readmeMoved.Title);
-        Assert.Equal(2, f.Shell.Editors.Count());
+        Assert.True(readmeMoved.IsPinned);
+        Assert.Equal(["readme.md", "renamed.txt ●"], Tabs());
+        Assert.Same(moved, f.Shell.ActiveEditor);
+
+        string[] Tabs() => [.. ((Dock.Model.Core.IDock)moved.Owner!).VisibleDockables!.OfType<Editor.CodeEditorDocument>().Select(d => d.Title)];
     }
 }
