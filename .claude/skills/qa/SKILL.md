@@ -28,7 +28,7 @@ bash eng/qa.sh stop
 ```
 
 `bash eng/qa.sh` with no command lists the rest (`hover` for tooltips, `drag`, `scroll`, `resize`, `--theme`,
-`--locale`, `--scale`, `--first-run`, `--setting`, `--keep`). Read every shot you take, at full size; crop to look closer at a
+`--locale`, `--scale`, `--first-run`, `--setting`, `--keep`, and `--plugin-dir` for a plugin you're working on, loaded from its build folder). Read every shot you take, at full size; crop to look closer at a
 detail (`ffmpeg -i in.png -vf crop=w:h:x:y out.png`). Use a fixture from `samples/` that has what the feature needs, or
 make a small one in the session's folder: never the maintainer's own projects, whose names must not reach a screenshot,
 a commit or a pull request (CLAUDE.md).
