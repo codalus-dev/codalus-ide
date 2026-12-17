@@ -26,6 +26,9 @@ public sealed partial class MainWindow : Window, IShellWindow
     private IInputElement? _focusBeforeCodeSearch;
     private IInputElement? _focusBeforeFind;
     private bool _chordPending;
+
+    // Set when a key went down with Alt held, until Alt is released (QA3).
+    private bool _altChord;
     private bool _closeConfirmed;
     private PixelPoint _normalPosition;
     private Size _normalSize;
@@ -871,6 +874,41 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        try
+        {
+            DispatchKey(e);
+        }
+        finally
+        {
+            NoteAltChord(e);
+        }
+    }
+
+    /// <summary>
+    /// Avalonia runs a window's tunneling handlers newest first, so these run before its access key handler, which the
+    /// window installs when it's created. A key that goes with Alt and that a key binding (or anything here) takes
+    /// never reaches that handler, so on Alt's release it took Alt for one pressed alone and opened the menu bar, which
+    /// then took the keys typed next (Alt+. or Alt+F6 in the editor, the 1.4 QA pass's Alt+[). It hears of a key that
+    /// went with Alt only as one going down, or Shift, Ctrl or the Windows key coming up, while Alt is down: so it's
+    /// told with Shift's release, raised on this window alone. And once Alt comes up after a key that went with it, the
+    /// menu's underlined letters go too (Avalonia's handler leaves them shown).
+    /// </summary>
+    private void NoteAltChord(KeyEventArgs e)
+    {
+        if ((e.KeyModifiers & KeyModifiers.Alt) == 0 || e.Key is Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LWin or Key.RWin)
+        {
+            return;
+        }
+
+        _altChord = true;
+        if (e.Handled)
+        {
+            RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift, KeyModifiers = KeyModifiers.Alt, Source = this });
+        }
+    }
+
+    private void DispatchKey(KeyEventArgs e)
+    {
         if (KeyInterceptor is { } intercept && intercept(e))
         {
             e.Handled = true;
@@ -953,9 +991,18 @@ public sealed partial class MainWindow : Window, IShellWindow
         }
     }
 
-    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected.</summary>
+    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key that went with it hides the menu's access keys.</summary>
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
+        if (_altChord && e.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            _altChord = false;
+            if (!MenuBar.IsOpen)
+            {
+                SetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty, false);
+            }
+        }
+
         if (_shell.Switcher.IsOpen && e.Key is Key.LeftCtrl or Key.RightCtrl)
         {
             _shell.Switcher.Commit();
