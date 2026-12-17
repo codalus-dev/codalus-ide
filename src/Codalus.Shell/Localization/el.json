@@ -7248,6 +7248,7 @@
   "msg.startupProjects.startLaunchesProjects": "Η Έναρξη εκκινεί {0} έργα.",
   "msg.startupProjects.theFirstExecutableProject": "το πρώτο εκτελέσιμο έργο",
   "msg.startupProjects.thereIsAlreadyALaunchProfile": "Υπάρχει ήδη προφίλ εκκίνησης με όνομα {0}.",
+  "msg.statusBar.ready": "Έτοιμο",
   "msg.symbolBrowser.assembly": "Συγκρότημα: {0}",
   "msg.symbolBrowser.couldNotLoad": "Δεν ήταν δυνατή η φόρτωση: {0}",
   "msg.symbolBrowser.loading": "Φόρτωση…",

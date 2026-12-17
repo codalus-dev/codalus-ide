@@ -82,6 +82,14 @@ public sealed partial class ShellHost : ICodeSearchHost
             Ui.Post(RefreshCodeSearchSoon);
         };
         Solutions.SolutionChanged += (_, _) => Interlocked.Increment(ref _codeSearchFilesVersion);
+        Solutions.FilesChanged += (_, _) =>
+        {
+            if (IsFolderMode)
+            {
+                Interlocked.Increment(ref _codeSearchFilesVersion); // a folder's files are its files on disk
+                Ui.Post(RefreshCodeSearchSoon);
+            }
+        };
     }
 
     private void ApplyCodeSearchSettings()
@@ -249,6 +257,9 @@ public sealed partial class ShellHost : ICodeSearchHost
     /// <summary>
     /// The files Code Search lists: the projects' items that exist (or the open files without a solution), and the
     /// saved index's while the projects evaluate. Checked on disk off the UI thread, once per change of the projects.
+    /// A folder opened without a solution lists its files on disk too, as Find in Files' Entire Workspace does (bin,
+    /// obj and dot folders left out): Go To All found none in one without projects, such as a GDScript game (the 1.4 QA
+    /// pass), and only the loaded projects' in the others.
     /// </summary>
     private async Task<IReadOnlyList<string>> CodeSearchFilesAsync()
     {
@@ -285,7 +296,17 @@ public sealed partial class ShellHost : ICodeSearchHost
             candidates = [.. set];
         }
 
-        var files = await Task.Run(() => (IReadOnlyList<string>)[.. candidates.Where(File.Exists).Order(StringComparer.OrdinalIgnoreCase)]).ConfigureAwait(true);
+        var workspaceFolder = Solutions.Solution is { IsFolder: true } workspace && !IsRemotePath(workspace.Directory) ? workspace.Directory : null;
+        var files = await Task.Run(() =>
+        {
+            var existing = candidates.Where(File.Exists);
+            if (workspaceFolder is not null)
+            {
+                existing = existing.Concat(WalkFolder(workspaceFolder, new FileTypeFilter(new FindInFilesOptions(string.Empty).FileTypes), workspaceFolder));
+            }
+
+            return (IReadOnlyList<string>)[.. existing.Distinct(SolutionService.PathComparer).Order(StringComparer.OrdinalIgnoreCase)];
+        }).ConfigureAwait(true);
         if (Solutions.Solution is not null && Solutions.Progress is { Completed: true })
         {
             _codeSearchFiles = (version, files); // while projects evaluate, every query looks again

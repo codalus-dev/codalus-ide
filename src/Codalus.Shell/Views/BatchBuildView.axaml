@@ -36,8 +36,7 @@
             <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Name}" ToolTip.Tip="{Binding Project}" />
             <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Configuration}" />
             <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Platform}" />
-            <TextBlock controls:ColumnsPanel.Column="4" Classes="tableCell" Text="{Binding Status}" Classes.muted="{Binding !Failed}"
-                       Foreground="{DynamicResource Shell.Error.Foreground}" ToolTip.Tip="{Binding Status}" />
+            <TextBlock controls:ColumnsPanel.Column="4" Classes="tableCell error" Text="{Binding Status}" Classes.muted="{Binding !Failed}" ToolTip.Tip="{Binding Status}" />
           </controls:ColumnsPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>

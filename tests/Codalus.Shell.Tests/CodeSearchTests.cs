@@ -178,6 +178,41 @@ public sealed class CodeSearchTests
     /// Shapes.cs, the stale one let go while the C# host started, left the host with an empty file (CI, Linux), so a
     /// search found only its file name and text lines.
     /// </summary>
+    /// <summary>
+    /// A folder opened without a solution (Open Folder) and without projects, such as a GDScript game: Go To All finds
+    /// its files on disk, leaves out bin, obj and dot folders, and finds a file added after the folder opened (the 1.4
+    /// QA pass found none).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Go_to_all_finds_the_files_of_a_folder_without_projects()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(f.UserData, "game");
+        Directory.CreateDirectory(Path.Combine(folder, "scenes"));
+        Directory.CreateDirectory(Path.Combine(folder, ".godot"));
+        Directory.CreateDirectory(Path.Combine(folder, "bin"));
+        var ct = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(Path.Combine(folder, "project.godot"), "config_version=5\n", ct);
+        await File.WriteAllTextAsync(Path.Combine(folder, "scenes", "player.gd"), "extends Node2D\n", ct);
+        await File.WriteAllTextAsync(Path.Combine(folder, "scenes", "player.tscn"), "[gd_scene format=3]\n", ct);
+        await File.WriteAllTextAsync(Path.Combine(folder, ".godot", "player_cache.gd"), "extends Node\n", ct);
+        await File.WriteAllTextAsync(Path.Combine(folder, "bin", "player_build.gd"), "extends Node\n", ct);
+        f.Shell.Trust.Trust(folder);
+        await f.Shell.OpenFolderWorkspaceAsync(folder);
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Solution is { IsFolder: true }, seconds: 60);
+        Assert.Empty(f.Shell.Solutions.Projects);
+
+        var search = f.Shell.CodeSearch;
+        f.Shell.Run("workbench.action.gotoAll");
+        await ShellFixture.PumpUntil(() => search is { IsOpen: true, IsCodeTab: true }, describe: () => State(f));
+        await SearchAsync(f, "player", () => search.Rows.Any(r => r.Name == "player.gd") && search.Rows.Any(r => r.Name == "player.tscn"));
+        Assert.DoesNotContain(search.Rows, r => r.Name is "player_cache.gd" or "player_build.gd");
+
+        // A file made after the folder opened, as the folder view shows it.
+        await File.WriteAllTextAsync(Path.Combine(folder, "scenes", "enemy.gd"), "extends Node2D\n", ct);
+        await SearchAsync(f, "enemy", () => search.Rows.Any(r => r.Name == "enemy.gd"), seconds: 60);
+    }
+
     [AvaloniaFact]
     public async Task Two_requests_for_a_files_model_at_once_share_it_and_one_letting_go_keeps_it_open()
     {

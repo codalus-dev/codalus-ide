@@ -11,6 +11,9 @@ namespace Codalus.Shell;
 /// <summary>Debugger commands, key bindings, menus, settings and tool windows (ADR 0007).</summary>
 internal static partial class BuiltIns
 {
+    // Alt+[ and Alt+] are bound for the whole debug session, not only where they work: unbound, the key reached the
+    // editor, which typed "[" into the source under another engine or without the recorder (the 1.4 QA pass). Now the
+    // status bar says the command isn't available.
     public const string DebugKeybindings = """
         [
           { "key": "f5", "command": "debug.start", "when": "!debugRunning" },
@@ -19,8 +22,8 @@ internal static partial class BuiltIns
           { "key": "f10", "command": "debug.stepOver", "when": "debugStopped" },
           { "key": "f11", "command": "debug.stepInto", "when": "debugStopped" },
           { "key": "shift+f11", "command": "debug.stepOut", "when": "debugStopped" },
-          { "key": "alt+[", "command": "debug.stepBack", "when": "debugCanStepBack" },
-          { "key": "alt+]", "command": "debug.stepForward", "when": "debugInRecordedHistory" },
+          { "key": "alt+[", "command": "debug.stepBack", "when": "debugActive" },
+          { "key": "alt+]", "command": "debug.stepForward", "when": "debugActive" },
           { "key": "ctrl+alt+pause", "mac": "cmd+alt+p", "command": "debug.pause", "when": "debugRunning" },
           { "key": "f9", "command": "debug.toggleBreakpoint", "when": "editorTextFocus" },
           { "key": "ctrl+f9", "command": "debug.toggleBreakpointEnabled", "when": "editorTextFocus" },

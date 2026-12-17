@@ -41,6 +41,8 @@ public sealed class LibrarySourcesShellTests
         Assert.StartsWith(f.Shell.Debugger.LibrarySources!, editor.Model.Path, StringComparison.Ordinal);
         Assert.True(editor.Model.IsReadOnly);
         Assert.Contains("Square", editor.Model.Text.Text, StringComparison.Ordinal);
+        // What the C# service reports about it (the 1.4 QA pass found 26 errors) stays out of the Error List.
+        Assert.True(f.Shell.Languages.Diagnostics.Ignores?.Invoke(editor.Model.Path));
 
         // The frames were read again: the library's frame has the file and line the tab shows.
         Assert.Equal(editor.Model.Path, f.Shell.Debugger.SelectedFrame?.Source?.Path);
@@ -56,5 +58,6 @@ public sealed class LibrarySourcesShellTests
 
         await f.RunAsync("debug.stop");
         await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
+        Assert.Empty(f.Shell.Languages.Diagnostics.For(editor.Model.Path));
     }
 }

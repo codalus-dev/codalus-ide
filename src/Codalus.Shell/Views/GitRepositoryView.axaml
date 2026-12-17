@@ -12,7 +12,7 @@
       <TextBox x:Name="FilterBox" DockPanel.Dock="Top" Margin="6,6,6,4" Text="{Binding Filter}" PlaceholderText="{l:T gitRepository.filter}"
                AutomationProperties.Name="{l:T gitRepository.filterBranchesAndTags}" />
       <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" IsVisible="{Binding IsLoading}" Height="2" MinHeight="2" Margin="6,0" />
-      <TextBlock DockPanel.Dock="Top" Margin="8,4" TextWrapping="Wrap" Foreground="{DynamicResource Shell.Error.Foreground}" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+      <TextBlock Classes="error" DockPanel.Dock="Top" Margin="8,4" TextWrapping="Wrap" Text="{Binding Error}" IsVisible="{Binding HasError}" />
       <!-- The tree's rows (M57): a virtualized list of the expanded nodes' rows, each indented by its level, as Git Changes'.
            Only a reveal scrolls: Avalonia's scroll to the selected row ran after every change to the rows (M56). -->
       <views:TreeRowsList x:Name="Tree" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoScrollToSelectedItem="False" Background="Transparent"

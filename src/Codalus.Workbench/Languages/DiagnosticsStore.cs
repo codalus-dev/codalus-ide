@@ -76,9 +76,21 @@ public sealed class DiagnosticsStore
     public FileDiagnostics? Get(string path, string languageId) =>
         _files.TryGetValue(path, out var sources) ? sources.GetValueOrDefault(languageId) : null;
 
+    /// <summary>
+    /// Files whose diagnostics aren't kept, as if none were reported: the shell's library code (decompiled or
+    /// downloaded for a debugger's frame), whose errors the C# service reports as it does any open file's, though the code
+    /// isn't built from there (the 1.4 QA pass found a decompiled file's 26 errors in the Error List after the session).
+    /// </summary>
+    public Func<string, bool>? Ignores { get; set; }
+
     /// <summary>Replaces what <paramref name="languageId"/> (a language service) reported for <paramref name="path"/>.</summary>
     public void Set(string path, string languageId, int? version, IReadOnlyList<Diagnostic> items)
     {
+        if (items.Count > 0 && Ignores?.Invoke(path) == true)
+        {
+            items = [];
+        }
+
         lock (_gate)
         {
             if (items.Count == 0)

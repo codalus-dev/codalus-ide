@@ -53,7 +53,7 @@
           </Button>
         </StackPanel>
       </DockPanel>
-      <TextBlock DockPanel.Dock="Top" Foreground="{DynamicResource Shell.Error.Foreground}" TextWrapping="Wrap" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+      <TextBlock Classes="error" DockPanel.Dock="Top" TextWrapping="Wrap" Text="{Binding Error}" IsVisible="{Binding HasError}" />
       <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{l:T gitCommit.message}" Margin="0,0,0,2" />
       <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" CornerRadius="{DynamicResource Shell.Control.CornerRadius}" Padding="6,4" MaxHeight="200">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">

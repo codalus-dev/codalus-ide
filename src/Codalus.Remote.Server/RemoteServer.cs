@@ -166,6 +166,10 @@ public sealed partial class RemoteServer(ChannelMultiplexer multiplexer, JsonRpc
             throw new JsonRpcHandlerException(JsonRpcConnection.InternalError, $"Couldn't start {p.FileName} on {Environment.MachineName}: {ex.Message}");
         }
 
+        // Read now: the exit watcher below disposes the process, which forgets its id, and a program that ends at once
+        // can be disposed before this answer is made ("No process is associated with this object": a paired machine's
+        // adb devices and dotnet --version answered nothing on a loaded Linux run, docs/ci-flakes.md).
+        var id = process.Id;
         _processes[p.Channel] = process;
         var stdout = Task.Run(async () =>
         {
@@ -223,7 +227,7 @@ public sealed partial class RemoteServer(ChannelMultiplexer multiplexer, JsonRpc
             process.Dispose();
             await Notify(RemoteMethods.Exited, new ExitedParams(p.Channel, code), Json.ExitedParams).ConfigureAwait(false);
         });
-        return new SpawnResult(process.Id);
+        return new SpawnResult(id);
     }
 
     /// <summary><c>dotnet</c> is this server's <see cref="Dotnet"/>; a <c>.dll</c> runs on it.</summary>

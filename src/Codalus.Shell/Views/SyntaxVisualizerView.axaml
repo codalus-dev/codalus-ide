@@ -13,16 +13,26 @@
           <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
           <Setter Property="MinHeight" Value="20" />
         </Style>
+        <!-- D40: by class, so the selected item's own header takes the selection's text (the accent was 1:1 on Harbor High contrast's). -->
+        <Style Selector="TextBlock.node">
+          <Setter Property="Foreground" Value="{DynamicResource Shell.Accent}" />
+        </Style>
+        <Style Selector="TextBlock.token">
+          <Setter Property="Foreground" Value="{DynamicResource Shell.Diff.Added}" />
+        </Style>
+        <Style Selector="TreeViewItem:selected > StackPanel > TextBlock.node, TreeViewItem:selected > StackPanel > TextBlock.token">
+          <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundSelected}" />
+        </Style>
+        <Style Selector="TreeView:not(:focus-within) TreeViewItem:selected > StackPanel > TextBlock.node, TreeView:not(:focus-within) TreeViewItem:selected > StackPanel > TextBlock.token">
+          <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+        </Style>
       </TreeView.Styles>
       <TreeView.ItemTemplate>
         <TreeDataTemplate x:DataType="vm:SyntaxItemViewModel" ItemsSource="{Binding Children}">
           <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent">
-            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12"
-                       Foreground="{DynamicResource Shell.Accent}" IsVisible="{Binding IsNode}" />
-            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12"
-                       Foreground="{DynamicResource Shell.Diff.Added}" IsVisible="{Binding IsToken}" />
-            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12"
-                       Foreground="{DynamicResource Shell.Warning.Foreground}" IsVisible="{Binding IsTrivia}" />
+            <TextBlock Classes="node" Text="{Binding Label}" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" IsVisible="{Binding IsNode}" />
+            <TextBlock Classes="token" Text="{Binding Label}" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" IsVisible="{Binding IsToken}" />
+            <TextBlock Classes="warning" Text="{Binding Label}" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" IsVisible="{Binding IsTrivia}" />
             <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Span}" VerticalAlignment="Center" />
           </StackPanel>
         </TreeDataTemplate>

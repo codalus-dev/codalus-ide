@@ -7248,6 +7248,7 @@
   "msg.startupProjects.startLaunchesProjects": "[開始] は {0} 個のプロジェクトを起動します。",
   "msg.startupProjects.theFirstExecutableProject": "最初の実行可能プロジェクト",
   "msg.startupProjects.thereIsAlreadyALaunchProfile": "{0} という名前の起動プロファイルが既にあります。",
+  "msg.statusBar.ready": "準備完了",
   "msg.symbolBrowser.assembly": "アセンブリ: {0}",
   "msg.symbolBrowser.couldNotLoad": "読み込めませんでした: {0}",
   "msg.symbolBrowser.loading": "読み込んでいます…",

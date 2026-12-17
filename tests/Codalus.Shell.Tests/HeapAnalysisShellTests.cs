@@ -1,4 +1,9 @@
 using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Headless.XUnit;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Settings;
@@ -79,6 +84,101 @@ public sealed class HeapAnalysisShellTests
             var counts = System.Text.RegularExpressions.Regex.Match(report.PathsSummary!, @"through (\d+) of its (\d+) referrers");
             Assert.True(counts.Success, report.PathsSummary);
             Assert.InRange(int.Parse(counts.Groups[1].Value, CultureInfo.InvariantCulture), 0, int.Parse(counts.Groups[2].Value, CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_gcdump_handed_to_the_running_window_opens_its_report()
+    {
+        // `codalus leaky.gcdump` with the IDE running hands the file over, and it opened in the hex viewer: the batch that
+        // opens such files together told a binary by its bytes before it looked for a heap snapshot (found by hand, 1.4).
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(Path.GetTempPath(), "codalus-heapshell-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            _ = f.Shell.OpenTogetherAsync(Fixture(folder), null);
+            await ShellFixture.PumpUntil(() => Report(f) is { IsAnalyzed: true }, seconds: 120,
+                describe: () => "documents: " + string.Join(", ", f.Shell.Layout.Documents.Select(d => $"{d.Title} ({d.GetType().Name})")));
+            Assert.DoesNotContain(f.Shell.Layout.Documents, d => d is Views.HexDocument);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task The_dominator_tree_option_takes_a_click_with_another_report_open()
+    {
+        // The 1.4 QA pass couldn't pick Dominator tree by mouse or keyboard: every report's view options shared one
+        // radio group name, and a window groups radio buttons by name across all its views.
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(Path.GetTempPath(), "codalus-heapshell-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = f.Shell.OpenHeapFile(Fixture(Path.Combine(folder, "first")));
+            await ShellFixture.PumpUntil(() => first.IsAnalyzed, seconds: 120);
+            var second = f.Shell.OpenHeapFile(Fixture(Path.Combine(folder, "second"))); // a report per folder
+            await ShellFixture.PumpUntil(() => second.IsAnalyzed, seconds: 120);
+            Assert.NotSame(first, second);
+            var window = f.Window;
+            await ShellFixture.PumpUntil(() => Dominators(second) is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }, describe: () => $"views: {Views().Count}");
+
+            var radio = Dominators(second)!;
+            var before = Radios();
+            ShellFixture.RenderFrame(window);
+            var center = radio.TranslatePoint(new Point(radio.Bounds.Width / 2, radio.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            await ShellFixture.PumpUntil(() => second.DominatorTree.Count > 0, describe: () => $"views: {Views().Count}; shown: {(second.ShowDominators ? "dominators" : second.ShowTypes ? "types" : "holders")}");
+            Assert.True(second.ShowDominators);
+            Assert.True(radio.IsChecked, Radios());
+            Assert.True(first.ShowTypes, $"the first report changed too: {(first.ShowDominators ? "dominators" : "holders")}; before the click: {before}; after: {Radios()}; active: {f.Shell.Layout.ActiveDocument?.Title}"); // the other report keeps its own
+
+            // Back to the first tab and again to the second: each keeps its own view.
+            f.Shell.Layout.OpenDocument(Document(first));
+            await ShellFixture.PumpUntil(() => Dominators(first) is { IsEffectivelyVisible: true }, describe: Radios);
+            Assert.True(first.ShowTypes, Radios());
+            Assert.False(Dominators(first)!.IsChecked);
+            f.Shell.Layout.OpenDocument(Document(second));
+            await ShellFixture.PumpUntil(() => Dominators(second) is { IsEffectivelyVisible: true }, describe: Radios);
+            Assert.True(second.ShowDominators, Radios());
+            Assert.True(Dominators(second)!.IsChecked, Radios());
+
+            // Side by side, both views in the window: a click in one changes only its own report.
+            f.Shell.Layout.OpenInNewGroup(Document(first), below: false);
+            await ShellFixture.PumpUntil(() => Dominators(first) is { IsEffectivelyVisible: true } && Dominators(second) is { IsEffectivelyVisible: true }, describe: Radios);
+            Click(Types(second)!);
+            await ShellFixture.PumpUntil(() => second.ShowTypes, describe: Radios);
+            Click(Dominators(first)!);
+            await ShellFixture.PumpUntil(() => first.ShowDominators && first.DominatorTree.Count > 0, describe: () => $"the first report shows {(first.ShowTypes ? "types" : "holders")}; {Radios()}");
+            Assert.True(second.ShowTypes, Radios());
+            Assert.True(Dominators(first)!.IsChecked, Radios());
+            Assert.True(Types(second)!.IsChecked, Radios());
+
+            void Click(RadioButton button)
+            {
+                ShellFixture.RenderFrame(window);
+                var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+            }
+
+            Docking.ShellDocument Document(ProfilingReportViewModel report) =>
+                f.Shell.Layout.Documents.OfType<SolutionManagementDocument>().Single(d => ReferenceEquals(d.ViewModel, report));
+            RadioButton? Types(ProfilingReportViewModel report) => Radio(report, "Types");
+
+            string Radios() => string.Join("; ", Views().Select(v => (ReferenceEquals(v.DataContext, first) ? "first" : ReferenceEquals(v.DataContext, second) ? "second" : "other")
+                + $" (visible {v.IsEffectivelyVisible}): " + string.Join(", ", v.GetVisualDescendants().OfType<RadioButton>().Select(r => $"{r.Content}={r.IsChecked}"))));
+            List<Views.ProfilingReportView> Views() => [.. window.GetVisualDescendants().OfType<Views.ProfilingReportView>()];
+            RadioButton? Dominators(ProfilingReportViewModel report) => Radio(report, "Dominator tree");
+            RadioButton? Radio(ProfilingReportViewModel report, string text) =>
+                Views().Where(v => ReferenceEquals(v.DataContext, report)).SelectMany(v => v.GetVisualDescendants().OfType<RadioButton>())
+                    .FirstOrDefault(r => Equals(r.Content, text));
         }
         finally
         {

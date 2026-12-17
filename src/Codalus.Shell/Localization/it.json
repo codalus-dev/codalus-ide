@@ -7248,6 +7248,7 @@
   "msg.startupProjects.startLaunchesProjects": "Avvia esegue {0} progetti.",
   "msg.startupProjects.theFirstExecutableProject": "il primo progetto eseguibile",
   "msg.startupProjects.thereIsAlreadyALaunchProfile": "Esiste già un profilo di avvio denominato {0}.",
+  "msg.statusBar.ready": "Pronto",
   "msg.symbolBrowser.assembly": "Assembly: {0}",
   "msg.symbolBrowser.couldNotLoad": "Impossibile caricare: {0}",
   "msg.symbolBrowser.loading": "Caricamento…",

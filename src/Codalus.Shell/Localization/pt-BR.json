@@ -7248,6 +7248,7 @@
   "msg.startupProjects.startLaunchesProjects": "Iniciar inicia {0} projeto(s).",
   "msg.startupProjects.theFirstExecutableProject": "o primeiro projeto executável",
   "msg.startupProjects.thereIsAlreadyALaunchProfile": "Já existe um perfil de inicialização chamado {0}.",
+  "msg.statusBar.ready": "Pronto",
   "msg.symbolBrowser.assembly": "Assembly: {0}",
   "msg.symbolBrowser.couldNotLoad": "Não foi possível carregar: {0}",
   "msg.symbolBrowser.loading": "Carregando…",

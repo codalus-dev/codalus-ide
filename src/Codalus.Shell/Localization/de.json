@@ -7248,6 +7248,7 @@
   "msg.startupProjects.startLaunchesProjects": "„Starten“ startet {0} Projekt(e).",
   "msg.startupProjects.theFirstExecutableProject": "das erste ausführbare Projekt",
   "msg.startupProjects.thereIsAlreadyALaunchProfile": "Es gibt bereits ein Startprofil namens {0}.",
+  "msg.statusBar.ready": "Bereit",
   "msg.symbolBrowser.assembly": "Assembly: {0}",
   "msg.symbolBrowser.couldNotLoad": "Konnte nicht geladen werden: {0}",
   "msg.symbolBrowser.loading": "Wird geladen…",

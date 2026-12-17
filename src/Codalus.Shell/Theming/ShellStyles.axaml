@@ -1340,6 +1340,24 @@
   <Style Selector="TextBlock.warning, SelectableTextBlock.warning">
     <Setter Property="Foreground" Value="{DynamicResource Shell.Warning.Foreground}" />
   </Style>
+  <!--
+    D40: an error or warning word on a selected row (a heap type's growth, a build's failure, a metric under its
+    threshold) is the selection's text, as muted text is: the error color was 1.4:1 on Harbor High contrast's selection.
+    A tree's own header only, not the rows under a selected one. Views give such text these classes, not a local
+    Foreground, which no style can change (StatusTextOnSelectedRowsTests).
+  -->
+  <Style Selector="ListBoxItem:selected TextBlock.error, ListBoxItem:selected TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Foreground}" />
+  </Style>
+  <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected TextBlock.error, ListBox:not(:focus-within) ListBoxItem:selected TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+  </Style>
+  <Style Selector="TreeViewItem:selected > :is(Panel) TextBlock.error, TreeViewItem:selected > :is(Panel) TextBlock.warning, TreeViewItem:selected > TextBlock.error, TreeViewItem:selected > TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundSelected}" />
+  </Style>
+  <Style Selector="TreeView:not(:focus-within) TreeViewItem:selected > :is(Panel) TextBlock.error, TreeView:not(:focus-within) TreeViewItem:selected > :is(Panel) TextBlock.warning, TreeView:not(:focus-within) TreeViewItem:selected > TextBlock.error, TreeView:not(:focus-within) TreeViewItem:selected > TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+  </Style>
 
   <!-- The status bar's color says the state: purple without a solution, the accent with one, orange while debugging. -->
   <Style Selector="Border#StatusBarHost">
