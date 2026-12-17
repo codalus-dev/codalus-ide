@@ -740,10 +740,38 @@ public sealed partial class ShellHost : IHostingActions
         var viewModel = new CreatePullRequestViewModel(match.Provider.Label, $"{match.Repository.Owner}/{match.Repository.Name}", branch, targets, defaultBranch, CreatePullRequestAsync)
         {
             WriteWithAi = form => WritePullRequestWithAiAsync(form, remote),
+            OpenUrl = OpenUrl,
+            ShowInPullRequests = pullRequest => _ = ShowPullRequestAsync(pullRequest),
         };
         var document = new CreatePullRequestDocument(viewModel);
         Layout.OpenDocument(document, focus: true);
+        await LoadExistingPullRequestsAsync(viewModel, match).ConfigureAwait(true);
         return document;
+    }
+
+    /// <summary>
+    /// The pull requests already open from the form's branch in this repository (not from forks), so the form disables
+    /// Create for a target that has one, which the host would refuse, and links to it instead.
+    /// </summary>
+    private async Task LoadExistingPullRequestsAsync(CreatePullRequestViewModel form, HostingMatch match)
+    {
+        try
+        {
+            var pullRequests = await Hosting.PullRequestsAsync(match, "all", CancellationToken.None).ConfigureAwait(true);
+            form.Existing = [.. pullRequests.Where(p => p.SourceBranch == form.SourceBranch && p.SourceRepository is null)];
+        }
+        catch (Exception ex) when (ex is HostingRequestException or HostingSignInRequiredException)
+        {
+            // Create stays offered: the host says so if a pull request already exists.
+            GitLog.AppendLine("[hosting] " + ex.Message);
+        }
+    }
+
+    /// <summary>Shows a pull request in the Pull Requests window, selected with its details.</summary>
+    private async Task ShowPullRequestAsync(PullRequestDto pullRequest)
+    {
+        Layout.ShowToolWindow(PullRequestsViewModel.ToolWindowId, focus: true);
+        await PullRequests.SelectAsync(pullRequest.Number).ConfigureAwait(true);
     }
 
     private async Task CreatePullRequestAsync(CreatePullRequestViewModel form)
@@ -771,7 +799,7 @@ public sealed partial class ShellHost : IHostingActions
             }
 
             var created = await Hosting.CreatePullRequestAsync(match, form.Title.Trim(), form.Description, form.SourceBranch, form.Target!, form.IsDraft, CancellationToken.None).ConfigureAwait(true);
-            form.Created = Localizer.Format("msg.hosting.created", "Created {0}: {1}", created.Reference, created.Title);
+            form.CreatedPullRequest = created;
             var openInBrowser = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser");
             var notification = Workbench.Notifications.Info(Localizer.Format("msg.hosting.createdPullRequest", "Created pull request {0}: {1}", created.Reference, created.Title), openInBrowser);
             _ = notification.Result.ContinueWith(t =>
@@ -783,10 +811,16 @@ public sealed partial class ShellHost : IHostingActions
             }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             await RefreshHostingAsync().ConfigureAwait(true);
             Layout.ShowToolWindow(PullRequestsViewModel.ToolWindowId, focus: false);
+            await PullRequests.SelectAsync(created.Number).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is GitException or HostingRequestException or HostingSignInRequiredException or InvalidOperationException)
         {
             form.Error = ex.Message;
+            if (ex is HostingRequestException)
+            {
+                // Someone may have opened one since the form did (the host refuses a second): link to it.
+                await LoadExistingPullRequestsAsync(form, match).ConfigureAwait(true);
+            }
         }
     }
 
