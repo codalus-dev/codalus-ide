@@ -39,7 +39,19 @@ internal static class ProviderCatalog
         language == LanguageNames.CSharp ? [Godot.GodotAnalyzer.Instance] : [];
 
     public static ImmutableArray<CodeRefactoringProvider> Refactorings(string language) =>
-        s_refactorings.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeRefactoringProvider>(a, t => IsRefactoring(t, l)))]);
+        s_refactorings.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeRefactoringProvider>(a, t => IsRefactoring(t, l) && !s_replacedRefactorings.Contains(t.Name)))]);
+
+    /// <summary>
+    /// Roslyn's refactorings that ask in a dialog of its own, which <see cref="OptionsRefactorings"/> offers with ours
+    /// (Generate overrides…, Extract interface…): both were listed, Roslyn's titled with three dots.
+    /// </summary>
+    private static readonly HashSet<string> s_replacedRefactorings = new(StringComparer.Ordinal)
+    {
+        "GenerateOverridesCodeRefactoringProvider",
+        "ExtractInterfaceCodeRefactoringProvider",
+        "ChangeSignatureCodeRefactoringProvider",
+        "GenerateEqualsAndGetHashCodeFromMembersCodeRefactoringProvider",
+    };
 
     /// <summary>Built-in code fixes plus those of the project's analyzer packages, for the project's language.</summary>
     public static IEnumerable<CodeFixProvider> CodeFixes(Project project) =>
