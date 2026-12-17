@@ -173,6 +173,40 @@ public sealed class RequestsWindowTests
     }
 
     [AvaloniaFact]
+    public async Task Another_app_starts_an_empty_list_and_a_restart_of_the_same_app_keeps_it()
+    {
+        // Found by hand: switching from the back compose service to the front kept the back's rows under "front: 2 requests".
+        await using var f = ShellFixture.Create();
+        var service = new DiagnosticsService(() => null);
+        var vm = new RequestsViewModel(service, () => new RequestThresholds(), _ => null);
+        var socket = Path.Combine(Path.GetTempPath(), "codalus-diag");
+        var back = new RequestTarget("back", 0, "/src/Back/Back.csproj", RequestTarget.Compose, null, Path.Combine(socket, "back.sock"));
+        var front = new RequestTarget("front", 0, "/src/Front/Front.csproj", RequestTarget.Compose, null, Path.Combine(socket, "front.sock"));
+        var monitor = new RequestMonitor(service, "r1", back.Diagnostics);
+        vm.Attach(back, monitor);
+        monitor.OnRequests([Request("a", "GET", "/", 200, 9), Request("b", "GET", "/missing", 404, 12, second: 1)]);
+        await ShellFixture.PumpUntil(() => vm.Rows.Count == 2, seconds: 10);
+
+        // The same app in a new process (dotnet watch restarted it): its requests stay.
+        var watch = new RequestTarget("App", 300, "/src/App/App.csproj", RequestTarget.Watch, null);
+        var watchMonitor = new RequestMonitor(service, "r2", watch.Diagnostics);
+        vm.Attach(watch, watchMonitor);
+        Assert.Empty(vm.Rows); // another app than the back
+        watchMonitor.OnRequests([Request("c", "GET", "/orders", 200, 5)]);
+        await ShellFixture.PumpUntil(() => vm.Rows.Count == 1, seconds: 10);
+        Assert.Equal("Following App (dotnet watch, 300): 1 request", vm.Status); // not "1 requests"
+        vm.SetTargets([watch with { ProcessId = 301 }]);
+        Assert.Equal(301, vm.Target!.ProcessId);
+        Assert.Equal(["/orders"], vm.Rows.Select(r => r.Path));
+
+        // Another app picked in the box: none of the first one's requests are listed under it.
+        vm.SetTargets([watch with { ProcessId = 301 }, front]);
+        vm.Target = front;
+        Assert.Empty(vm.Rows);
+        Assert.True(vm.IsEmpty);
+    }
+
+    [AvaloniaFact]
     public async Task Compose_services_aspire_resources_and_dotnet_watch_apps_are_targets_of_their_own()
     {
         // M73b: a compose service is reached through the diagnostic port its runtime connects to, the others by their id.
@@ -255,6 +289,42 @@ public sealed class RequestsWindowTests
                 Assert.True(response.IsSuccessStatusCode);
                 response.Dispose();
             }
+        }
+        finally
+        {
+            foreach (var running in f.Shell.Runs.Running)
+            {
+                await running.StopAsync();
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Opened_by_its_view_command_while_the_app_runs_the_window_follows_it()
+    {
+        // View: Requests (Feature Search, the palette) only showed the window: it stayed idle while the app ran, until the
+        // next one started. The same for Diagnostic Tools (the 1.4 hand check).
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample(Path.Combine("Diagnostics", "Requests"));
+        File.WriteAllText(Path.Combine(folder, "Properties", "launchSettings.json"),
+            """{ "profiles": { "http": { "commandName": "Project", "applicationUrl": "http://127.0.0.1:0", "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" } } } }""");
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Requests.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 1 && f.Shell.Solutions.Progress is { Completed: true }, seconds: 180);
+        f.Shell.SetStartupProject(Path.Combine(folder, "Requests.csproj"));
+        try
+        {
+            var started = await f.Shell.IdeToolAsync("run_project", JsonElement.Parse("{}"), "Claude", CancellationToken.None);
+            Assert.False(started.IsError, started.Text);
+            var program = f.Shell.Runs.Running.Single(p => !p.HasExited);
+            Assert.False(f.Shell.Layout.IsVisible(RequestsViewModel.ToolWindowId));
+
+            await f.Shell.Workbench.Commands.ExecuteAsync("workbench.view." + RequestsViewModel.ToolWindowId, CancellationToken.None);
+            await f.Shell.Workbench.Commands.ExecuteAsync("workbench.view." + DiagnosticToolsViewModel.ToolWindowId, CancellationToken.None);
+            await ShellFixture.PumpUntil(() => f.Shell.Requests.Target is not null && f.Shell.DiagnosticTools.ProcessName is { Length: > 0 }, seconds: 10,
+                () => $"Requests: {f.Shell.Requests.Target?.Title ?? "no target"} ({f.Shell.Requests.Status}); Diagnostic Tools: '{f.Shell.DiagnosticTools.ProcessName}'");
+            Assert.Equal(program.ProcessId, f.Shell.Requests.Target!.ProcessId);
+            Assert.Equal(program.Name, f.Shell.DiagnosticTools.ProcessName);
         }
         finally
         {

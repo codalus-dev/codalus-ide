@@ -41,6 +41,10 @@ public sealed record RequestTarget(string Name, int ProcessId, string? Project, 
         _ => Localizer.Get("msg.requests.run", "run"),
     };
 
+    /// <summary>Whether <paramref name="other"/> is this app, maybe in a new process (dotnet watch restarted it, it ran again).</summary>
+    public bool IsSameApp(RequestTarget other) =>
+        Name == other.Name && Kind == other.Kind && string.Equals(Project, other.Project, StringComparison.Ordinal);
+
     /// <summary>Where the diagnostics host reaches the app.</summary>
     public DiagnosticsTarget Diagnostics => Port is { } port ? DiagnosticsTarget.Socket(port) : DiagnosticsTarget.Process(ProcessId);
 
@@ -226,6 +230,9 @@ public sealed class RequestsViewModel : ObservableObject, IDisposable
     private readonly Func<RequestThresholds> _thresholds;
     private readonly Func<AppRequest, AspNetEndpoint?> _endpointOf;
     private readonly List<RequestRow> _all = [];
+
+    // The app whose requests _all holds.
+    private RequestTarget? _listed;
     private RequestMonitor? _monitor;
     private RequestTarget? _target;
     private RequestRow? _selected;
@@ -431,6 +438,8 @@ public sealed class RequestsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        ListFor(target);
+
         if (!_service.IsAvailable)
         {
             Status = Localizer.Get("msg.profiling.theDiagnosticsHostCodalusDiaghostWas", "The diagnostics host (codalus-diaghost) was not found.");
@@ -512,7 +521,9 @@ public sealed class RequestsViewModel : ObservableObject, IDisposable
     {
         if (_monitor is { } monitor && _target is { } target)
         {
-            Status = Localizer.Format("msg.requests.following", "Following {0}: {1} requests", target.Title, monitor.Total.ToString(CultureInfo.CurrentCulture));
+            Status = monitor.Total == 1
+                ? Localizer.Format("msg.requests.followingOne", "Following {0}: 1 request", target.Title)
+                : Localizer.Format("msg.requests.following", "Following {0}: {1} requests", target.Title, monitor.Total.ToString(CultureInfo.CurrentCulture));
         }
     }
 
@@ -549,10 +560,28 @@ public sealed class RequestsViewModel : ObservableObject, IDisposable
         SelectedCommand = CommandRows.FirstOrDefault(c => c.IsRepeated || c.IsSlow || c.IsFailed);
     }
 
+    /// <summary>
+    /// Another app's requests aren't this one's: its list starts empty (switching from one compose service to another kept
+    /// the first one's rows under the second's count, found by hand). A new process of the same app, as after dotnet watch
+    /// restarts it, keeps the list.
+    /// </summary>
+    private void ListFor(RequestTarget target)
+    {
+        if (_listed is { } listed && !listed.IsSameApp(target))
+        {
+            _all.Clear();
+            Selected = null;
+            Fill();
+        }
+
+        _listed = target;
+    }
+
     /// <summary>Follows <paramref name="target"/> through a monitor already started (tests).</summary>
     internal void Attach(RequestTarget target, RequestMonitor monitor)
     {
         _generation++;
+        ListFor(target);
         Targets.Add(target);
         _target = target;
         OnPropertyChanged(nameof(Target));

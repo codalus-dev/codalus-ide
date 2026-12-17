@@ -6703,6 +6703,7 @@
   "msg.requests.failedCommandsMark": "αποτυχημένες εντολές ({0})",
   "msg.requests.failedMark": "απέτυχε",
   "msg.requests.following": "Παρακολούθηση {0}: {1} αιτήματα",
+  "msg.requests.followingOne": "Παρακολούθηση {0}: 1 αίτημα",
   "msg.requests.handledBy": "· εξυπηρετήθηκε από {0} ({1})",
   "msg.requests.idle": "Εκτελέστε, εντοπίστε σφάλματα ή κάντε προφίλ σε μια εφαρμογή ASP.NET Core για να δείτε τα αιτήματα που εξυπηρετεί.",
   "msg.requests.nPlusOne": "N+1",

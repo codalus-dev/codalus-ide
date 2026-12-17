@@ -21,6 +21,9 @@ public sealed partial class ShellHost
 {
     public RequestsViewModel Requests { get; private set; } = null!;
 
+    /// <summary>The endpoints' refresh the Requests window started for its Route column, while it runs (once per opening).</summary>
+    private Task? _requestsEndpoints;
+
     private void InitializeRequests()
     {
         Requests = new RequestsViewModel(Profiling, RequestThresholdsSetting, EndpointOf)
@@ -50,15 +53,34 @@ public sealed partial class ShellHost
                 Requests.SetTargets([]);
             }
         };
+        // Opened another way than ShowRequests or ShowDiagnosticTools (View: Requests from the search box only shows the
+        // window), each still follows the app that runs: it stayed idle until the next app started.
+        Layout.ToolWindowOpened += (_, id) =>
+        {
+            if (id == RequestsViewModel.ToolWindowId)
+            {
+                Ui.Post(StartRequests);
+            }
+            else if (id == DiagnosticToolsViewModel.ToolWindowId)
+            {
+                Ui.Post(FollowPrograms);
+            }
+        };
     }
 
     /// <summary>Opens the Requests window and follows the app being run, debugged or profiled.</summary>
     public void ShowRequests(bool focus = true)
     {
         Layout.ShowToolWindow(RequestsViewModel.ToolWindowId, focus);
-        if (Endpoints.Endpoints.Count == 0)
+        StartRequests();
+    }
+
+    /// <summary>The open Requests window follows the app being run, debugged or profiled, its routes from the solution's endpoints.</summary>
+    private void StartRequests()
+    {
+        if (Endpoints.Endpoints.Count == 0 && _requestsEndpoints is not { IsCompleted: false })
         {
-            _ = Endpoints.RefreshAsync();
+            _requestsEndpoints = Endpoints.RefreshAsync();
         }
 
         FollowRequests();
