@@ -19,14 +19,20 @@
       <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
     </Style>
     <!-- TODO(issue): gaps of this view that D39's pictures show (docs/roadmap.md, Deferred work): Refresh's green icon is
-         2.96:1 in Classic Blue; the version badge's outline vanishes on a selected row in Classic Dark, and the version and
-         installed badges' outlines are faint on Harbor High contrast's selection; the status badges keep their warning and
-         error text on a selected row; a long Project URL (Button.link) is cut instead of trimmed. -->
+         2.96:1 in Classic Blue; a long Project URL (Button.link) is cut instead of trimmed. -->
     <Style Selector="Border.badge">
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Padding" Value="4,0" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!--
+      The status badges are outlined, their words on the row (D39): the control set's quiet badge fill (Shell.Badge) put
+      Classic Dark's error text at 4.25:1. Their text is in the warning and error text colors, and the selection's on a
+      selected row (below).
+    -->
+    <Style Selector="Border.badge.warning, Border.badge.error">
+      <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Border.badge.warning">
       <Setter Property="BorderBrush" Value="{DynamicResource Shell.Warning}" />
@@ -53,6 +59,26 @@
     </Style>
     <Style Selector="Border.badge.update > TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource Shell.AccentForeground}" />
+    </Style>
+    <!--
+      D39's gaps: on a selected row the status badges' text (prerelease, deprecated, vulnerable) and every badge's outline
+      are the selection's text, as muted text is since M34g. In their own colors the warning and error text fell under
+      4.5:1 (7:1 in High contrast) on several themes' selection, the version badge's outline vanished in Classic Dark
+      (Shell.Border and Shell.Selection are both #3F3F46) and the installed badge's green was faint on Harbor High
+      contrast's accent. The badge still says what it is: its word, and the installed badge's check. After the styles above,
+      which they override; without the focus, the inactive selection's text.
+    -->
+    <Style Selector="ListBoxItem:selected Border.badge">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.badge.warning > TextBlock, ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge.warning > TextBlock, ListBox:not(:focus-within) ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
     </Style>
     <Style Selector="Border.avatar">
       <Setter Property="Width" Value="32" />
