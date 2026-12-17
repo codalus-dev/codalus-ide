@@ -62,11 +62,15 @@ public sealed partial class ShellHost
         var detail = kind == ScopedCssCompletion.ClassName
             ? Localizer.Format("msg.scopedCss.classIn", "class in {0}", Path.GetFileName(component))
             : Localizer.Format("msg.scopedCss.idIn", "id in {0}", Path.GetFileName(component));
+        // Each name covers its "." or "#": the CSS server's list replaces the whole simple selector (".rel"), so a name
+        // without it matched nothing typed and the list showed empty (found by hand in the 1.4 QA pass).
+        var prefix = kind == ScopedCssCompletion.ClassName ? "." : "#";
+        var range = new LanguageServices.Protocol.Range(document.PositionAt(wordStart - 1), document.PositionAt(offset));
         return [.. (kind == ScopedCssCompletion.ClassName ? classes : ids).Select(name => new CompletionItem(name)
         {
             Kind = CompletionItemKind.Value,
-            InsertText = name,
-            FilterText = name,
+            TextEdit = new TextEdit(range, prefix + name),
+            FilterText = prefix + name,
             SortText = "0" + name,
             Detail = detail,
         })];

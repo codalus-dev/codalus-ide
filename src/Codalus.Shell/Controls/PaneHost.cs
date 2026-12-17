@@ -50,10 +50,12 @@ public sealed class PaneHost : Decorator
 
         // Content (a list, a tree, a text box) before buttons, never the toolbar's overflow button: focusing a toolbar or
         // empty-state button drew its keyboard focus border (seen in the gallery on the Mac), so a button takes the
-        // focus without it.
+        // focus without it. Never a divider: Schema Compare's list is empty while it compares (a ListBox itself takes
+        // no focus, only its items), and its splitter drew its focus border, a black bar between the panes (1.4 hand
+        // checks).
         var candidates = this.GetVisualDescendants()
             .OfType<InputElement>()
-            .Where(c => c != this && c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible && !c.Classes.Contains("overflow"))
+            .Where(c => c != this && c is not GridSplitter && c.Focusable && c.IsEffectivelyEnabled && c.IsEffectivelyVisible && !c.Classes.Contains("overflow"))
             .ToList();
         var first = candidates.FirstOrDefault(c => c is not Button) ?? candidates.FirstOrDefault();
         var method = first is Button ? NavigationMethod.Pointer : NavigationMethod.Tab;

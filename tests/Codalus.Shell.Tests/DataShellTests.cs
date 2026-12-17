@@ -114,6 +114,16 @@ public sealed class DataShellTests
         Assert.True(f.Shell.QueryResults.History.Count >= 3);
         Assert.Equal("SELECT * FROM Nowhere", f.Shell.QueryResults.History[0].Entry.Text);
 
+        // A table made with a query is offered at once: the schema is read again after it (found by hand, DuckDB).
+        editor.Model.Text.Text = "CREATE TABLE Shipments (ShipmentId INTEGER PRIMARY KEY, Carrier TEXT);";
+        await f.Shell.ExecuteQueryAsync();
+        editor.Model.Text.Text = "SELECT * FROM Ship";
+        await ShellFixture.PumpUntil(() => client.CompletionAsync(editor.Model.Uri, new Position(0, "SELECT * FROM Ship".Length), null, ShellFixture.RequestTimeout()).GetAwaiter().GetResult()
+            .Items.Any(i => i.Label == "Shipments"), seconds: 60);
+        Assert.True(ShellHost.ChangesSchema("drop view v;"));
+        Assert.True(ShellHost.ChangesSchema("ALTER TABLE t RENAME TO u"));
+        Assert.False(ShellHost.ChangesSchema("SELECT created_at, dropped FROM t"));
+
         // The statement at the caret.
         Assert.Equal("SELECT 2;", ShellHost.StatementAt("SELECT 1;\nSELECT 2;\nSELECT 3", 12));
         Assert.Equal("SELECT 3", ShellHost.StatementAt("SELECT 1;\nGO\nSELECT 3\n", 14));

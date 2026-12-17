@@ -1064,6 +1064,7 @@ public sealed class ConnectionFormViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsFile));
                 OnPropertyChanged(nameof(IsServer));
                 OnPropertyChanged(nameof(IsSqlServer));
+                OnPropertyChanged(nameof(OptionsPlaceholder));
                 OnPropertyChanged(nameof(IsSnowflake));
                 OnPropertyChanged(nameof(UsesKeyPair));
                 OnPropertyChanged(nameof(ShowsPort));
@@ -1097,6 +1098,11 @@ public sealed class ConnectionFormViewModel : ObservableObject
     public bool IsServer => !IsFile;
 
     public bool IsSqlServer => _engine == DataEngines.SqlServer;
+
+    /// <summary>The options box's hint: SQL Server's example keyword only for SQL Server (a DuckDB form offered it).</summary>
+    public string OptionsPlaceholder => IsSqlServer
+        ? Localizer.Get("connection.moreKeywordsSuchAsTrustservercertificateTrue", "More keywords, such as TrustServerCertificate=true")
+        : Localizer.Get("connection.moreKeywordsForTheConnectionString", "More keywords for the connection string");
 
     public bool IsSnowflake => _engine == DataEngines.Snowflake;
 

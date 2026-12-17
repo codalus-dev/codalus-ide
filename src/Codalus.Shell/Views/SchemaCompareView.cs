@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Codalus.Shell.Controls;
@@ -108,7 +109,24 @@ public sealed class SchemaCompareView : UserControl, IPaneView
 
     public SchemaCompareViewModel ViewModel => _vm;
 
-    public void FocusPrimary() => _list.Focus();
+    /// <summary>
+    /// The selected difference (the first), whose row takes the focus: a <see cref="ListBox"/> itself takes none. While
+    /// the compare runs there's none, so the pane keeps the focus (drawing no border) until the differences come.
+    /// </summary>
+    public void FocusPrimary()
+    {
+        if (_list.ContainerFromIndex(Math.Max(0, _list.SelectedIndex)) is { } row)
+        {
+            row.Focus(NavigationMethod.Tab);
+            return;
+        }
+
+        _focusWhenListed = true;
+        PaneHost.Of(this)?.Focus(); // no keyboard focus border: nothing was tabbed to
+    }
+
+    /// <summary>The page was focused before it had differences: the first takes the focus when they come.</summary>
+    private bool _focusWhenListed;
 
     public ListBox List => _list;
 
@@ -125,6 +143,19 @@ public sealed class SchemaCompareView : UserControl, IPaneView
         if (!ReferenceEquals(_list.SelectedItem, _vm.Selected))
         {
             _list.SelectedItem = _vm.Selected;
+        }
+
+        // Still the pane's focus (nothing else was clicked meanwhile): the first difference, once its row is made.
+        if (_focusWhenListed && !_vm.IsBusy && _vm.Differences.Count > 0)
+        {
+            _focusWhenListed = false;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (PaneHost.Of(this) is { IsFocused: true })
+                {
+                    FocusPrimary();
+                }
+            }, Avalonia.Threading.DispatcherPriority.Background);
         }
     }
 

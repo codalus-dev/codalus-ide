@@ -665,8 +665,8 @@ public sealed class CompletionPopup : IntelliSensePopup
     }
 
     /// <summary>
-    /// The tooltip's content: the classified description (the C# service), else the documentation as plain text under
-    /// the item's detail; null when there's nothing to say.
+    /// The tooltip's content: the classified description (the C# service), else the documentation (markdown rendered)
+    /// under the item's detail; null when there's nothing to say.
     /// </summary>
     internal Control? Describe(CompletionItem item)
     {
@@ -689,7 +689,11 @@ public sealed class CompletionPopup : IntelliSensePopup
 
         if (documentation is { Length: > 0 })
         {
-            panel.Children.Add(new TextBlock { Text = documentation, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+            // Markdown is rendered as the editor's hover renders it: a SQL table's columns came as a pipe table and
+            // **bold** marks in plain text (found by hand).
+            panel.Children.Add(item.Documentation is { Kind: "markdown" } markup
+                ? Codalus.Shell.Controls.MarkdownRenderer.Render(markup.Value, static _ => { })
+                : new TextBlock { Text = documentation, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         }
 
         return panel;

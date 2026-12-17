@@ -40,6 +40,7 @@ public sealed class SchemaCompareShellTests
         f.Shell.Palette.Accept(f.Shell.Palette.Rows.Single(r => r.Label == "Source"));
         await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen && f.Shell.Palette.Rows.Any(r => r.Label == "Target"));
         Assert.DoesNotContain(f.Shell.Palette.Rows, r => r.Label.Contains(".sqlproj", StringComparison.Ordinal));
+        Assert.DoesNotContain(f.Shell.Palette.Rows, r => r.Label == "Source"); // a file database isn't its own target
         f.Shell.Palette.Accept(f.Shell.Palette.Rows.Single(r => r.Label == "Target"));
         var document = await compare;
         Assert.NotNull(document);
@@ -76,5 +77,30 @@ public sealed class SchemaCompareShellTests
         vm.CompareCommand.Execute(null);
         await ShellFixture.PumpUntil(() => !vm.IsBusy && vm.Differences.Count == 1, seconds: 60);
         Assert.Equal("Old", Assert.Single(vm.Differences).Name);
+    }
+
+    [AvaloniaFact]
+    public async Task The_page_opened_before_its_compare_ends_does_not_focus_its_divider()
+    {
+        await using var f = ShellFixture.Create();
+        var ct = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(Path.Combine(f.UserData, "dbs"));
+        await f.Shell.Data.SaveAsync(new DataConnection("a", "A", DataEngines.Sqlite, "Data Source=" + Path.Combine(f.UserData, "dbs", "a.db")), null, ct);
+        await f.Shell.Data.SaveAsync(new DataConnection("b", "B", DataEngines.Sqlite, "Data Source=" + Path.Combine(f.UserData, "dbs", "b.db")), null, ct);
+
+        // The page as Compare Schemas opens it, focused, while its list is still empty (the compare hasn't answered).
+        var vm = new SchemaCompareViewModel(f.Shell.Data, new SchemaSide("a"), new SchemaSide("b"), "A", "B");
+        f.Shell.Layout.OpenDocument(new SchemaCompareDocument(vm), focus: true);
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<SchemaCompareView>().Any(v => v.IsKeyboardFocusWithin || Controls.PaneHost.Of(v) is { IsKeyboardFocusWithin: true }));
+        Assert.Empty(vm.Differences);
+        var focused = f.Window.FocusManager?.GetFocusedElement();
+        Assert.False(focused is Avalonia.Controls.GridSplitter, "the divider between the differences and the details took the focus and drew its focus border");
+        Assert.IsType<Controls.PaneHost>(focused); // nothing that draws a border (the details' scroller did) until there's a difference
+
+        // The differences come: the first takes the focus, for the arrow keys.
+        await f.Shell.Data.ExecuteAsync(new ExecuteParams("a", "CREATE TABLE T (Id INTEGER PRIMARY KEY);"), ct);
+        var page = f.Window.GetVisualDescendants().OfType<SchemaCompareView>().Single();
+        page.ViewModel.CompareCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => f.Window.FocusManager?.GetFocusedElement() is Avalonia.Controls.ListBoxItem, seconds: 30);
     }
 }

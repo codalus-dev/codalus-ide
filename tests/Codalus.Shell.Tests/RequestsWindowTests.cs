@@ -208,6 +208,64 @@ public sealed class RequestsWindowTests
     }
 
     [AvaloniaFact]
+    public async Task The_window_follows_the_app_start_with_hot_reload_runs()
+    {
+        // Start with Hot Reload runs the app under dotnet watch: the window follows the app's process, which the agent
+        // names, not the watcher's. It never did from the Output window (the agent wasn't asked to say it; the 1.4 QA pass).
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample(Path.Combine("Diagnostics", "Requests"));
+        File.WriteAllText(Path.Combine(folder, "Properties", "launchSettings.json"),
+            """{ "profiles": { "http": { "commandName": "Project", "applicationUrl": "http://127.0.0.1:0", "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" } } } }""");
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Requests.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 1 && f.Shell.Solutions.Progress is { Completed: true }, seconds: 180);
+        f.Shell.SetStartupProject(Path.Combine(folder, "Requests.csproj"));
+        try
+        {
+            f.Shell.ShowRequests();
+            await f.Shell.StartWithHotReloadAsync();
+            var program = f.Shell.Runs.Running.Single(p => !p.HasExited);
+            Assert.NotNull(program.HotReload);
+            var address = new Uri(await program.Listening.WaitAsync(TimeSpan.FromSeconds(180)));
+            await ShellFixture.PumpUntil(() => f.Shell.Requests.Target is { Kind: RequestTarget.Watch }, seconds: 60);
+            Assert.Equal(program.HotReload!.AppProcessId, f.Shell.Requests.Target!.ProcessId);
+            Assert.NotEqual(program.ProcessId, f.Shell.Requests.Target.ProcessId);
+
+            // A GET every 2 s until one is listed: the first may come before the window's session reaches the app.
+            using var http = new HttpClient { BaseAddress = address };
+            var sent = new List<Task<HttpResponseMessage>>();
+            var since = System.Diagnostics.Stopwatch.StartNew();
+            await ShellFixture.PumpUntil(() =>
+            {
+                if (f.Shell.Requests.Rows.Any(r => r.Path == "/orders"))
+                {
+                    return true;
+                }
+
+                if (sent.Count == 0 || since.Elapsed > TimeSpan.FromSeconds(2))
+                {
+                    sent.Add(http.GetAsync("/orders"));
+                    since.Restart();
+                }
+
+                return false;
+            }, seconds: 90, () => "the window didn't list GET /orders: " + f.Shell.Requests.Status);
+            foreach (var response in await Task.WhenAll(sent))
+            {
+                Assert.True(response.IsSuccessStatusCode);
+                response.Dispose();
+            }
+        }
+        finally
+        {
+            foreach (var running in f.Shell.Runs.Running)
+            {
+                await running.StopAsync();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task An_agent_reads_the_requests_of_the_app_run_from_the_ide()
     {
         await using var f = ShellFixture.Create();

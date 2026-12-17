@@ -402,6 +402,29 @@ public class EditingDepthTests
         Assert.DoesNotContain(await CompleteAsync("    exc", "Exception"), d => d.Item.Kind == LanguageServices.Protocol.CompletionItemKind.Snippet);
     }
 
+    /// <summary>
+    /// A list where nothing matches the typed word doesn't open: it showed as an empty box with only its filter buttons
+    /// (SQL's <c>SELECT cus</c> before a FROM, found by hand), while a caret move already closed such a list.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_list_where_nothing_matches_the_typed_word_does_not_open()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = await f.OpenLanguageFeaturesAsync();
+        var editor = await OpenAsync(f, Path.Combine(folder, "src", "Lib", "Shapes.cs"));
+        var text = editor.Model.Text;
+        var log = f.Shell.Workbench.Output.GetOrCreate("codalus.languages", "Language Services");
+        var line = "    static void Write() { zzqqx";
+        var at = text.GetLineByOffset(text.Text.IndexOf("public static double Scale(IShape", StringComparison.Ordinal)).Offset;
+        text.Insert(at, line + "\n");
+        editor.Editor.CaretOffset = at + line.Length;
+        editor.Editor.TextArea.Focus();
+        editor.ShowCompletion();
+        await ShellFixture.PumpUntil(() => log.GetText().Contains("completion not shown (nothing matches \"zzqqx\"", StringComparison.Ordinal), seconds: 90, describe: () => log.GetText());
+        Assert.Null(editor.CompletionWindow);
+        Assert.False(editor.IsCompletionOpen);
+    }
+
     [AvaloniaFact]
     public async Task Snippet_fields_follow_their_numbers_and_offer_their_choices()
     {

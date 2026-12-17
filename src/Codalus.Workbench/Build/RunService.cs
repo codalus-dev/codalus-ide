@@ -838,11 +838,6 @@ public sealed class RunService : IDisposable
             plan = plan with { BrowserUrl = null };
         }
 
-        if (hotReload)
-        {
-            plan = HotReloadPlan(projectPath, plan, profile?.CommandLineArgs, targetFramework, announceProcess);
-        }
-
         var console = externalConsole && OperatingSystem.IsWindows() && string.Equals(info.OutputType, "Exe", StringComparison.OrdinalIgnoreCase);
         HotReloadRelay? relay = null;
         if (hotReload && console)
@@ -853,7 +848,15 @@ public sealed class RunService : IDisposable
             {
                 console = false; // no startup hook: the Output window, whose output the session follows
             }
-            else
+        }
+
+        if (hotReload)
+        {
+            // In the Output window the agent's log always says the app's process id (its lines feed the session only), so
+            // the Requests window follows the app, not dotnet watch (M73b: it never did, found by hand in the 1.4 QA
+            // pass). In a console window the log would show there.
+            plan = HotReloadPlan(projectPath, plan, profile?.CommandLineArgs, targetFramework, announceProcess || !console);
+            if (relay is not null)
             {
                 plan = plan with { Environment = relay.Environment(plan.Environment) };
             }
