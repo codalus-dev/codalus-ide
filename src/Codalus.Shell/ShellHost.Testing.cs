@@ -570,7 +570,7 @@ public sealed partial class ShellHost
         {
             var (imported, unmatched) = await Task.Run(() =>
             {
-                var imported = Trx.Import(XDocument.Load(file), "import");
+                var imported = Trx.Import(XDocument.Load(file), "import", Path.GetDirectoryName(Path.GetFullPath(file)));
                 return (imported, Tests.ApplyImported(Path.GetFileName(file), imported));
             }).ConfigureAwait(true);
             Layout.ShowToolWindow(TestExplorerViewModel.ToolWindowId, focus: false);
