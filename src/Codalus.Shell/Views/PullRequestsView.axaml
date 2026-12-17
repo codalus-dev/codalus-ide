@@ -14,14 +14,20 @@
         <controls:Icon Kind="pull-request" />
       </Button>
       <ComboBox ItemsSource="{x:Static vm:PullRequestsViewModel.Filters}" SelectedIndex="{Binding FilterIndex}" MinWidth="150" Margin="4,0" AutomationProperties.Name="{l:T pullRequests.filterPullRequests}" />
-      <TextBlock Text="{Binding RepositoryText}" Classes="muted" VerticalAlignment="Center" Margin="6,0" />
     </controls:ToolbarPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding RepositoryText}" ToolTip.Tip="{Binding RepositoryText}" IsVisible="{Binding RepositoryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" TextTrimming="CharacterEllipsis" Margin="10,2,10,4" />
     <StackPanel DockPanel.Dock="Top" Margin="12,8" Spacing="8" IsVisible="{Binding HasMessage}">
       <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes="muted" />
       <Button Classes="accent" Content="{Binding SignInLabel}" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}" HorizontalAlignment="Left" />
     </StackPanel>
-    <Grid RowDefinitions="*,Auto,2*">
+    <Grid x:Name="Panes" RowDefinitions="*,Auto,0">
       <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="{l:T pullRequests.pullRequests}">
+        <ListBox.ContextMenu>
+          <ContextMenu IsEnabled="{Binding HasSelection}">
+            <MenuItem controls:MenuEntry.Icon="go-to" Header="{l:T pullRequests.checkOut}" Command="{Binding CheckOutCommand}" />
+            <MenuItem controls:MenuEntry.Icon="globe" Header="{l:T pullRequests.openInBrowser}" Command="{Binding OpenInBrowserCommand}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
         <ListBox.Styles>
           <Style Selector="ListBoxItem" x:DataType="vm:PullRequestRow">
             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
@@ -30,34 +36,73 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:PullRequestRow">
             <StackPanel Spacing="1">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                 <controls:Icon Kind="pull-request" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Reference}" Classes="muted" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <Border IsVisible="{Binding IsCurrent}" Background="{DynamicResource Shell.Accent}" CornerRadius="3" Padding="4,0" VerticalAlignment="Center">
+                <TextBlock Grid.Column="1" Text="{Binding Reference}" Classes="muted" VerticalAlignment="Center" Margin="6,0" />
+                <TextBlock Grid.Column="2" Text="{Binding Title}" ToolTip.Tip="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="3" IsVisible="{Binding IsCurrent}" Background="{DynamicResource Shell.Accent}" CornerRadius="3" Padding="4,0" Margin="6,0,0,0" VerticalAlignment="Center">
                   <TextBlock VerticalAlignment="Center" Text="{l:T pullRequests.currentBranch}" FontSize="{DynamicResource Shell.FontSize.Small}" Foreground="{DynamicResource Shell.AccentForeground}" />
                 </Border>
-              </StackPanel>
+              </Grid>
               <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Margin="22,0,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <GridSplitter Grid.Row="1" Height="4" ResizeDirection="Rows" Background="{DynamicResource Shell.Border}" IsVisible="{Binding HasDetails}" />
+      <GridSplitter Grid.Row="1" Height="5" ResizeDirection="Rows" Background="Transparent" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" IsVisible="{Binding HasDetails}" />
 
-      <ScrollViewer Grid.Row="2" IsVisible="{Binding HasDetails}" AutomationProperties.Name="{l:T pullRequests.pullRequestDetails}">
-        <StackPanel Margin="10,6" Spacing="8">
-          <SelectableTextBlock Text="{Binding DetailsTitle}" Classes="subheading" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding DetailsMeta}" Classes="muted" TextWrapping="Wrap" />
-          <StackPanel Orientation="Horizontal" Spacing="6">
+      <ScrollViewer Grid.Row="2" IsVisible="{Binding HasDetails}" AutomationProperties.Name="{l:T pullRequests.pullRequestDetails}" AutomationProperties.HelpText="{Binding DetailsMeta}">
+        <StackPanel Margin="12,8,12,12" Spacing="10">
+          <StackPanel Spacing="3">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <controls:Icon Kind="pull-request" VerticalAlignment="Center" />
+              <SelectableTextBlock Text="{Binding DetailsReference}" Classes="muted" VerticalAlignment="Center" />
+              <Border Classes="badge" IsVisible="{Binding DetailsIsDraft}">
+                <TextBlock Text="{l:T pullRequests.draft}" VerticalAlignment="Center" />
+              </Border>
+            </StackPanel>
+            <SelectableTextBlock Text="{Binding DetailsHeading}" Classes="subheading" TextWrapping="Wrap" AutomationProperties.Name="{Binding DetailsTitle}" />
+            <TextBlock Text="{Binding DetailsOpened}" Classes="muted small" TextWrapping="Wrap" />
+          </StackPanel>
+          <WrapPanel Orientation="Horizontal" AutomationProperties.Name="{l:T pullRequests.branches}">
+            <Border Classes="badge" Margin="0,0,0,4" ToolTip.Tip="{Binding DetailsSourceBranch}">
+              <TextBlock Text="{Binding DetailsSourceBranch}" TextTrimming="CharacterEllipsis" />
+            </Border>
+            <TextBlock Text="→" Classes="muted" VerticalAlignment="Center" Margin="6,0,6,4" />
+            <Border Classes="badge" Margin="0,0,0,4" ToolTip.Tip="{Binding DetailsTargetBranch}">
+              <TextBlock Text="{Binding DetailsTargetBranch}" TextTrimming="CharacterEllipsis" />
+            </Border>
+          </WrapPanel>
+          <StackPanel Spacing="4" IsVisible="{Binding HasReviewers}">
+            <TextBlock Text="{l:T pullRequests.reviewers}" Classes="muted small" />
+            <ItemsControl ItemsSource="{Binding Reviewers}" AutomationProperties.Name="{l:T pullRequests.reviewers}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Border Classes="badge" Margin="0,0,4,4" ToolTip.Tip="{Binding}">
+                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
             <Button Classes="accent" Content="{l:T pullRequests.checkOut}" Command="{Binding CheckOutCommand}" ToolTip.Tip="{l:T pullRequests.fetchThePullRequestSBranch}" />
             <Button Classes="iconText" controls:ButtonIcon.Kind="globe" Content="{l:T pullRequests.openInBrowser}" Command="{Binding OpenInBrowserCommand}" />
-          </StackPanel>
-          <Border BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0">
-            <ContentControl x:Name="DescriptionHost" />
+          </WrapPanel>
+          <Border BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+            <StackPanel Spacing="6">
+              <TextBlock Text="{l:T pullRequests.description}" FontWeight="SemiBold" />
+              <ContentControl x:Name="DescriptionHost" IsVisible="{Binding HasDescription}" />
+              <TextBlock Text="{l:T pullRequests.noDescription}" Classes="muted" FontStyle="Italic" IsVisible="{Binding !HasDescription}" />
+            </StackPanel>
           </Border>
-          <TextBlock Text="{l:T pullRequests.reviewComments}" FontWeight="SemiBold" IsVisible="{Binding HasThreads}" />
+          <TextBlock Text="{l:T pullRequests.reviewComments}" FontWeight="SemiBold" IsVisible="{Binding HasThreads}" Margin="0,6,0,0" />
           <ItemsControl ItemsSource="{Binding Threads}" AutomationProperties.Name="{l:T pullRequests.reviewComments}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ReviewThreadRow">
@@ -86,7 +131,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Text="{l:T pullRequests.conversation}" FontWeight="SemiBold" IsVisible="{Binding HasComments}" />
+          <TextBlock Text="{l:T pullRequests.conversation}" FontWeight="SemiBold" IsVisible="{Binding HasComments}" Margin="0,6,0,0" />
           <ItemsControl ItemsSource="{Binding Comments}" AutomationProperties.Name="{l:T pullRequests.conversation}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ReviewCommentRow">
