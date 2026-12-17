@@ -977,6 +977,11 @@ public sealed partial class ShellHost : IEditorServices
             CloseRazorHtml(model.Path);
         }
 
+        if (!model.IsReadOnly)
+        {
+            DeleteBackup(model.Path); // its last tab closed: its changes were saved or discarded
+        }
+
         model.Dispose();
     }
 

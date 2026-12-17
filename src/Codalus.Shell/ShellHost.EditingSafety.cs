@@ -372,28 +372,66 @@ public sealed partial class ShellHost
     private string BackupFile(string path) =>
         Path.Combine(BackupsDirectory, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..24] + ".json");
 
-    /// <summary>Every 30 s: writes the text of each modified document to the backups folder (setting <c>files.autoRecover</c>).</summary>
+    // The paths that have a backup, and for each path the number of times its backup was deleted: a write the timer
+    // started before a save, a Don't Save or an undo back to the file's text must not bring the backup back after it
+    // (found by hand: a change closed with Don't Save was "recovered" after the IDE was killed).
+    private readonly object _backupLock = new();
+    private readonly HashSet<string> _backedUp = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _backupDeletions = new(StringComparer.Ordinal);
+    private int _allBackupDeletions;
+
+    /// <summary>
+    /// Every 30 s: writes the text of each modified document to the backups folder (setting <c>files.autoRecover</c>),
+    /// and deletes the backups of documents that are no longer modified.
+    /// </summary>
     internal void BackUpModifiedDocuments()
     {
-        if (!Workbench.Settings.GetBoolean(AutoRecoverSetting, true))
+        var modified = Workbench.Settings.GetBoolean(AutoRecoverSetting, true)
+            ? _models.Values.Where(m => m.IsModified && !m.IsReadOnly).Select(m => new Backup(m.Path, m.Text.Text)).ToList()
+            : [];
+        List<string> stale;
+        lock (_backupLock)
+        {
+            stale = [.. _backedUp.Where(path => !modified.Any(m => m.Path == path))];
+        }
+
+        foreach (var path in stale)
+        {
+            DeleteBackup(path);
+        }
+
+        if (modified.Count == 0)
         {
             return;
         }
 
-        var modified = _models.Values.Where(m => m.IsModified && !m.IsReadOnly).Select(m => new Backup(m.Path, m.Text.Text)).ToList();
-        if (modified.Count == 0)
+        int all;
+        int[] deletions;
+        lock (_backupLock)
         {
-            return;
+            all = _allBackupDeletions;
+            deletions = [.. modified.Select(m => _backupDeletions.GetValueOrDefault(m.Path))];
         }
 
         _ = Task.Run(() =>
         {
             try
             {
-                Directory.CreateDirectory(BackupsDirectory);
-                foreach (var backup in modified)
+                for (var i = 0; i < modified.Count; i++)
                 {
-                    File.WriteAllText(BackupFile(backup.Path), JsonSerializer.Serialize(new Dictionary<string, string> { ["path"] = backup.Path, ["text"] = backup.Text }, Docking.ShellJsonContext.Default.DictionaryStringString));
+                    var backup = modified[i];
+                    var json = JsonSerializer.Serialize(new Dictionary<string, string> { ["path"] = backup.Path, ["text"] = backup.Text }, Docking.ShellJsonContext.Default.DictionaryStringString);
+                    lock (_backupLock)
+                    {
+                        if (_allBackupDeletions != all || _backupDeletions.GetValueOrDefault(backup.Path) != deletions[i])
+                        {
+                            continue; // saved, discarded or undone since
+                        }
+
+                        Directory.CreateDirectory(BackupsDirectory);
+                        File.WriteAllText(BackupFile(backup.Path), json);
+                        _backedUp.Add(backup.Path);
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -403,29 +441,40 @@ public sealed partial class ShellHost
         });
     }
 
+    /// <summary>The document's changes were saved or discarded: there's nothing of it to recover.</summary>
     private void DeleteBackup(string path)
     {
-        try
+        lock (_backupLock)
         {
-            File.Delete(BackupFile(path));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
+            _backupDeletions[path] = _backupDeletions.GetValueOrDefault(path) + 1;
+            _backedUp.Remove(path);
+            try
+            {
+                File.Delete(BackupFile(path));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 
     /// <summary>On a clean exit (the user saved or discarded every change): no backups are left.</summary>
     internal void DeleteAllBackups()
     {
-        try
+        lock (_backupLock)
         {
-            if (Directory.Exists(BackupsDirectory))
+            _allBackupDeletions++;
+            _backedUp.Clear();
+            try
             {
-                Directory.Delete(BackupsDirectory, recursive: true);
+                if (Directory.Exists(BackupsDirectory))
+                {
+                    Directory.Delete(BackupsDirectory, recursive: true);
+                }
             }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 

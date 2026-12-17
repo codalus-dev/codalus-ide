@@ -9199,7 +9199,7 @@
   "snapshots.location": "Location",
   "snapshots.method": "Method",
   "snapshots.noExpressions": "No expressions: list them in the snapshot point's settings.",
-  "snapshots.noSnapshots": "Captures appear here when a snapshot point is hit. Insert one with Debug > Insert Snapshot Point.",
+  "snapshots.noSnapshots": "Captures appear here when a snapshot point is hit. Insert one with Debug > Breakpoints > Insert Snapshot Point.",
   "snapshots.snapshots": "Snapshots",
   "snapshots.thread": "Thread",
   "snapshots.time": "Time",

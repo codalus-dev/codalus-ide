@@ -9199,7 +9199,7 @@
   "snapshots.location": "Emplacement",
   "snapshots.method": "Méthode",
   "snapshots.noExpressions": "Aucune expression : indiquez-les dans les paramètres du point d'instantané.",
-  "snapshots.noSnapshots": "Les captures apparaissent ici lorsqu'un point d'instantané est atteint. Insérez-en un avec Déboguer > Insérer un point d'instantané.",
+  "snapshots.noSnapshots": "Les captures apparaissent ici lorsqu'un point d'instantané est atteint. Insérez-en un avec Déboguer > Points d'arrêt > Insérer un point d'instantané.",
   "snapshots.snapshots": "Instantanés",
   "snapshots.thread": "Thread",
   "snapshots.time": "Heure",

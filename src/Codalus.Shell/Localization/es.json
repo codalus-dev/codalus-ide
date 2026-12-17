@@ -9199,7 +9199,7 @@
   "snapshots.location": "Ubicación",
   "snapshots.method": "Método",
   "snapshots.noExpressions": "Sin expresiones: indíquelas en la configuración del punto de instantánea.",
-  "snapshots.noSnapshots": "Las capturas aparecen aquí cuando se alcanza un punto de instantánea. Inserte uno con Depurar > Insertar punto de instantánea.",
+  "snapshots.noSnapshots": "Las capturas aparecen aquí cuando se alcanza un punto de instantánea. Inserte uno con Depurar > Puntos de interrupción > Insertar punto de instantánea.",
   "snapshots.snapshots": "Instantáneas",
   "snapshots.thread": "Subproceso",
   "snapshots.time": "Hora",

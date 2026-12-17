@@ -9199,7 +9199,7 @@
   "snapshots.location": "Local",
   "snapshots.method": "Método",
   "snapshots.noExpressions": "Nenhuma expressão: informe-as nas configurações do ponto de instantâneo.",
-  "snapshots.noSnapshots": "As capturas aparecem aqui quando um ponto de instantâneo é atingido. Insira um com Depurar > Inserir Ponto de Instantâneo.",
+  "snapshots.noSnapshots": "As capturas aparecem aqui quando um ponto de instantâneo é atingido. Insira um com Depurar > Pontos de Interrupção > Inserir Ponto de Instantâneo.",
   "snapshots.snapshots": "Instantâneos",
   "snapshots.thread": "Thread",
   "snapshots.time": "Hora",

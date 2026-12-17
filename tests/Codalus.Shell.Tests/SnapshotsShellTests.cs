@@ -46,6 +46,14 @@ public sealed class SnapshotsShellTests
         await ShellFixture.PumpUntil(() => f.Shell.BreakpointList.Rows.Count == 1);
         Assert.Contains("snapshot: depth 1, 10 captures, 20 ms", f.Shell.BreakpointList.Rows[0].Details, StringComparison.Ordinal);
 
+        // The window's files are in Debug > Breakpoints, beside the breakpoints' own, where its empty text and the user
+        // guide send you (they were only on its toolbar and in the palette, found by hand).
+        var breakpointsMenu = f.Shell.Workbench.Menus.Rules.Where(r => r.Location == BuiltIns.DebugBreakpointsMenu).Select(r => r.Command).ToList();
+        Assert.Contains("debug.insertSnapshotPoint", breakpointsMenu);
+        Assert.Contains("debug.exportSnapshots", breakpointsMenu);
+        Assert.Contains("debug.importSnapshots", breakpointsMenu);
+        Assert.Contains("debug.clearSnapshots", breakpointsMenu);
+
         // Nothing captured yet: no export.
         Assert.NotEqual(true, f.Shell.Workbench.Context.GetValue("hasSnapshots"));
 
