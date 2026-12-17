@@ -2365,16 +2365,23 @@ public sealed partial class CodeEditorController : IDisposable
     private void OnHoverTimer(object? sender, EventArgs e)
     {
         _hoverTimer.Stop();
+        _ = ShowQuickInfoAtAsync(_hoverPoint);
+    }
+
+    /// <summary>Quick Info at a point of the text view, as the pointer resting there asks (a diff's tests ask it too).</summary>
+    internal Task ShowQuickInfoAtAsync(Point at)
+    {
+        _hoverPoint = at;
         var view = Editor.TextArea.TextView;
-        if (view.GetPosition(_hoverPoint + view.ScrollOffset) is not { } position)
+        if (view.GetPosition(at + view.ScrollOffset) is not { } position)
         {
-            TraceQuickInfo($"no text at {_hoverPoint}");
-            return;
+            TraceQuickInfo($"no text at {at}");
+            return Task.CompletedTask;
         }
 
         var offset = Model.Text.GetOffset(position.Location);
-        TraceQuickInfo($"asked at {offset} ({_hoverPoint})");
-        _ = ShowQuickInfoAsync(offset, _hoverPoint, DefinitionLink.IdentifierAt(Editor, _hoverPoint));
+        TraceQuickInfo($"asked at {offset} ({at})");
+        return ShowQuickInfoAsync(offset, at, DefinitionLink.IdentifierAt(Editor, at));
     }
 
     /// <summary>Quick Info at the caret (Ctrl+K Ctrl+I).</summary>
