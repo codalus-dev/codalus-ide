@@ -361,7 +361,7 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         // A .gcdump opens in a profiling report's Memory tab (M69), unless the text editor was asked for.
-        if (initialContent is null && !textEditor && at is null && path.EndsWith(".gcdump", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+        if (initialContent is null && !textEditor && at is null && IsGcDump(path) && File.Exists(path))
         {
             OpenHeapFile(path);
             return null;
@@ -548,6 +548,9 @@ public sealed partial class ShellHost : IEditorServices
         return opened;
     }
 
+    /// <summary>A heap snapshot that opens in a profiling report's Memory tab (M69), not in the hex viewer.</summary>
+    private static bool IsGcDump(string path) => path.EndsWith(".gcdump", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>How <see cref="OpenFileAsync"/> opens a file, as far as its name and the disk tell (<see cref="OpenFilesAsync"/>).</summary>
     private enum FileOpening
     {
@@ -556,7 +559,7 @@ public sealed partial class ShellHost : IEditorServices
         Binary,
         Resources,
 
-        /// <summary>A form's designer, a plugin's editor, or a file that isn't there.</summary>
+        /// <summary>A form's designer, a plugin's editor, a heap snapshot's report, or a file that isn't there.</summary>
         Other,
     }
 
@@ -578,6 +581,11 @@ public sealed partial class ShellHost : IEditorServices
             if (Views.ImageDocument.IsImage(path) && exists)
             {
                 return (FileOpening.Image, false);
+            }
+
+            if (at[i] is null && exists && IsGcDump(path))
+            {
+                return (FileOpening.Other, false); // a report, as OpenFileAsync opens it: as a binary, it opened in hex (a .gcdump handed to the running window)
             }
 
             if (!tracked[i] && exists && Views.HexDocument.LooksBinary(path))

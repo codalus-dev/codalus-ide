@@ -92,6 +92,26 @@ public sealed class HeapAnalysisShellTests
     }
 
     [AvaloniaFact]
+    public async Task A_gcdump_handed_to_the_running_window_opens_its_report()
+    {
+        // `codalus leaky.gcdump` with the IDE running hands the file over, and it opened in the hex viewer: the batch that
+        // opens such files together told a binary by its bytes before it looked for a heap snapshot (found by hand, 1.4).
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(Path.GetTempPath(), "codalus-heapshell-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            _ = f.Shell.OpenTogetherAsync(Fixture(folder), null);
+            await ShellFixture.PumpUntil(() => Report(f) is { IsAnalyzed: true }, seconds: 120,
+                describe: () => "documents: " + string.Join(", ", f.Shell.Layout.Documents.Select(d => $"{d.Title} ({d.GetType().Name})")));
+            Assert.DoesNotContain(f.Shell.Layout.Documents, d => d is Views.HexDocument);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task The_dominator_tree_option_takes_a_click_with_another_report_open()
     {
         // The 1.4 QA pass couldn't pick Dominator tree by mouse or keyboard: every report's view options shared one
