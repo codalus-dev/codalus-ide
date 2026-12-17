@@ -6587,7 +6587,6 @@
   "msg.refactoring.changedOneFile": "已更改 1 个文件。",
   "msg.refactoring.changesInFiles": "{0} 个文件中的更改：",
   "msg.refactoring.changesInOneFile": "1 个文件中的更改：",
-  "msg.refactoring.enterADifferentName": "请输入其他名称。",
   "msg.refactoring.enterAName": "请输入名称。",
   "msg.refactoring.fix": "修复",
   "msg.refactoring.lookingForCodeActions": "正在查找代码操作…",

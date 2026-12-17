@@ -6587,7 +6587,6 @@
   "msg.refactoring.changedOneFile": "Άλλαξε 1 αρχείο.",
   "msg.refactoring.changesInFiles": "Αλλαγές σε {0} αρχεία:",
   "msg.refactoring.changesInOneFile": "Αλλαγές σε 1 αρχείο:",
-  "msg.refactoring.enterADifferentName": "Πληκτρολογήστε ένα διαφορετικό όνομα.",
   "msg.refactoring.enterAName": "Πληκτρολογήστε ένα όνομα.",
   "msg.refactoring.fix": "Διόρθωση",
   "msg.refactoring.lookingForCodeActions": "Αναζήτηση ενεργειών κώδικα…",
