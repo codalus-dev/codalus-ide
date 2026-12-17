@@ -291,6 +291,7 @@ public sealed partial class ShellHost : IEditorServices
         Solutions.CompilerInputsChanged += (_, _) => projectContexts.Request();
         Solutions.SolutionChanged += (_, _) => projectContexts.Request();
         Solutions.SolutionChanged += (_, _) => StartGDScriptForGodotWorkspace(Solutions.Solution?.Directory);
+        Solutions.Moved += moves => Ui.Post(() => _ = FollowMovedFilesAsync(moves));
         InitializeProfiles();
         InitializeSync();
         InitializeColors(); // before ThemeChanged's subscribers: they read the customized theme
@@ -881,6 +882,84 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         Forget(closed.Model); // the last view of the file
+    }
+
+    /// <summary>
+    /// Files renamed or moved in the IDE (the Solution Explorer's Rename, a drop, a folder's rename): their open tabs follow
+    /// them, with the caret and any unsaved changes. The tab stayed on the old path, shown as deleted, and its file stayed
+    /// open in the language service with no project, so the Error List showed its errors as if nothing resolved.
+    /// </summary>
+    private async Task FollowMovedFilesAsync(IReadOnlyList<(string From, string To)> moves)
+    {
+        foreach (var model in _models.Values.Where(m => !m.IsReadOnly).ToList())
+        {
+            // A rename only in case, where paths ignore case (Windows, macOS), is the same file to the editor: its tab stays.
+            if (MovedPath(model.Path, moves) is not { } target || SolutionPaths.Comparer.Equals(target, model.Path) || !File.Exists(target)
+                || Editors.Any(e => SolutionPaths.Comparer.Equals(e.Model.Path, target)))
+            {
+                continue;
+            }
+
+            var views = Editors.Where(e => e.Model == model && e.Owner is not null).ToList();
+            if (views.Count == 0)
+            {
+                continue;
+            }
+
+            var carets = views.ToDictionary(v => v, v => v.Controller is { } controller ? model.PositionAt(controller.Editor.CaretOffset) : null);
+            var unsaved = model.IsModified ? model.Text.Text : null;
+            CodeDocument moved;
+            BeginModelRequest(target);
+            try
+            {
+                moved = await ModelAsync(target).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue; // the old tab stays, shown as deleted, with its text
+            }
+            finally
+            {
+                EndModelRequest(target);
+            }
+
+            if (unsaved is not null && moved.Text.Text != unsaved)
+            {
+                moved.Text.Text = unsaved; // still unsaved, now for the new path
+            }
+
+            // Each tab in its place, the active one still active; the keyboard stays where it is (the Solution Explorer).
+            foreach (var view in views.Where(v => v.Owner is not null))
+            {
+                var replacement = CreateView(moved, primary: view == views[0]);
+                Layout.ReplaceDocument(view, replacement);
+                if (carets[view] is { } caret)
+                {
+                    replacement.Navigate(caret, focus: false);
+                }
+            }
+        }
+    }
+
+    /// <summary>Where <paramref name="path"/> is after <paramref name="moves"/>: moved itself, or inside a moved folder; null when it didn't move.</summary>
+    internal static string? MovedPath(string path, IReadOnlyList<(string From, string To)> moves)
+    {
+        foreach (var (from, to) in moves)
+        {
+            var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(from));
+            if (SolutionPaths.Comparer.Equals(path, source))
+            {
+                return Path.GetFullPath(to);
+            }
+
+            var folder = source + Path.DirectorySeparatorChar;
+            if (path.StartsWith(folder, SolutionPaths.Comparer == StringComparer.OrdinalIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                return Path.Combine(Path.GetFullPath(to), path[folder.Length..]);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Forgets a model no editor shows: the language service closes its file, and its watcher stops.</summary>

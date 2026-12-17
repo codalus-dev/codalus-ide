@@ -250,6 +250,12 @@ public sealed class ContainerEngineTests : IAsyncLifetime
         Assert.Contains("deleteOne(", preview.Statements[3], StringComparison.Ordinal);
         Assert.Equal(4, (await _data.CommitAsync(new CommitParams("db", null, table, changes), Timeout())).Affected);
 
+        // MongoDB never changes an _id: a cell that changes it is refused, not left out of $set to do nothing (a hand
+        // check, 2026-12-17); one left as it was is no change.
+        var moved = await Assert.ThrowsAsync<JsonRpcRemoteException>(() => _data.CommitPreviewAsync(new CommitParams("db", null, table, [new RowChange(RowChangeKinds.Update, new() { ["_id"] = "1" }, new() { ["_id"] = "7" })]), Timeout()));
+        Assert.Contains("_id can't change", moved.Message, StringComparison.Ordinal);
+        Assert.Empty((await _data.CommitPreviewAsync(new CommitParams("db", null, table, [new RowChange(RowChangeKinds.Update, new() { ["_id"] = "1" }, new() { ["_id"] = "1" })]), Timeout())).Statements);
+
         var stored = await _data.ExecuteAsync(new ExecuteParams("db", "db.products.find({}, { _id: 1, name: 1, price: 1, category_id: 1 }).sort({ _id: 1 })"), Timeout());
         var rows = stored.ResultSets[0].Rows;
         Assert.Equal(["1", "3", "4"], rows.Select(r => r[0]!));

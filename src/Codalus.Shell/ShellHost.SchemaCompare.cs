@@ -22,6 +22,12 @@ public sealed partial class ShellHost
             return null;
         }
 
+        if (!Data.Connections.Any(c => DatabaseEngines.ComparesSchemas(c.Engine)))
+        {
+            ShowMessage(Localizer.Get("msg.schemaCompare.noComparableConnections", "Compare Schemas compares SQL Server, PostgreSQL, MySQL and MariaDB, SQLite and DuckDB databases: add a connection to one in the Database Explorer."));
+            return null;
+        }
+
         var selected = DbExplorer.Selected;
         if (await PickSchemaSideAsync(Localizer.Get("msg.schemaCompare.pickSource", "Compare schemas: the source, what the target should become"), selected, allowProject: true).ConfigureAwait(true) is not { } source)
         {
@@ -65,7 +71,8 @@ public sealed partial class ShellHost
     /// </summary>
     private async Task<(SchemaSide Side, string Label)?> PickSchemaSideAsync(string placeholder, DbNodeViewModel? selected, bool allowProject, DataConnection? leaveOut = null)
     {
-        var first = selected?.ConnectionId is { } selectedId ? Data.Find(selectedId) : null;
+        // Only the engines a compare reads (ADR 0133): the others have no comparable DDL.
+        var first = selected?.ConnectionId is { } selectedId && Data.Find(selectedId) is { } found && DatabaseEngines.ComparesSchemas(found.Engine) ? found : null;
         var items = new List<QuickPickItem>();
         if (first is not null)
         {
@@ -77,7 +84,7 @@ public sealed partial class ShellHost
             items.Add(new QuickPickItem(Localizer.Get("msg.schemaCompare.databaseProject", "Database Project (.sqlproj)…")) { Tag = ProjectPick, Detail = Localizer.Get("msg.schemaCompare.databaseProjectDetail", "A SQL Server database project's .sql files") });
         }
 
-        items.AddRange(Data.Connections.Where(c => c != first && c != leaveOut).Select(c => new QuickPickItem(c.Label) { Tag = c, Detail = c.Description, Icon = "database" }));
+        items.AddRange(Data.Connections.Where(c => c != first && c != leaveOut && DatabaseEngines.ComparesSchemas(c.Engine)).Select(c => new QuickPickItem(c.Label) { Tag = c, Detail = c.Description, Icon = "database" }));
         var item = await Palette.ShowAsync(items, placeholder).ConfigureAwait(true);
         switch (item?.Tag)
         {

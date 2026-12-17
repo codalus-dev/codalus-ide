@@ -154,13 +154,24 @@ internal sealed class MongoEngine : DbEngine
                     var id = DocumentId(change);
                     if (replacement.TryGetValue("_id", out var replacementId) && replacementId != id)
                     {
-                        throw new FormatException("A document's _id can't change: copy it as a new document instead.");
+                        throw new FormatException(IdChanges);
                     }
 
                     text = target + ".replaceOne(" + MongoShell.Write(new BsonDocument("_id", id)) + ", " + MongoShell.Write(replacement) + ")";
                     break;
                 case RowChangeKinds.Update when change.Values is { Count: > 0 } values:
                     var key = DocumentId(change);
+                    if (values.TryGetValue("_id", out var newId) && (newId is null || MongoShell.Value(newId) != key))
+                    {
+                        // MongoDB never changes a document's _id: left out of $set, the edit would do nothing.
+                        throw new FormatException(IdChanges);
+                    }
+
+                    if (values.Count == 1 && values.ContainsKey("_id"))
+                    {
+                        continue;
+                    }
+
                     var filter = new BsonDocument("_id", key);
                     var stored = await (mongo.Session is { } session ? collection.Find(session, filter) : collection.Find(filter)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) ?? [];
                     var set = new BsonDocument(values.Where(v => v.Key != "_id").Select(v => new BsonElement(v.Key, Typed(v.Value, stored.GetValue(v.Key, BsonNull.Value)))));
@@ -180,6 +191,8 @@ internal sealed class MongoEngine : DbEngine
 
         return statements;
     }
+
+    private const string IdChanges = "A document's _id can't change: copy it as a new document instead.";
 
     /// <summary>An imported row as a document: each value the shell's JSON when it is JSON, else text.</summary>
     public override string? InsertText(DbTableRef table, IReadOnlyList<KeyValuePair<string, string?>> values) =>

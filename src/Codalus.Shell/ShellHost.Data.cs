@@ -53,6 +53,9 @@ public sealed partial class ShellHost
         {
             Workbench.Context.Set("dataNodeKind", node?.Kind);
             Workbench.Context.Set("dataConnectionDiscovered", node is { Kind: DbNodeKinds.Connection, ConnectionId: { } id } && Data.Find(id) is { IsDiscovered: true });
+            var engine = node?.ConnectionId is { } nodeId ? Data.Find(nodeId)?.Engine : null;
+            Workbench.Context.Set("dataScaffolds", DatabaseEngines.EfProvider(engine) is not null);
+            Workbench.Context.Set("dataComparesSchemas", DatabaseEngines.ComparesSchemas(engine));
         };
         Data.TunnelClosed += (_, e) => Ui.Post(() =>
         {
@@ -478,6 +481,12 @@ public sealed partial class ShellHost
         if (node?.ConnectionId is not { } id || Data.Find(id) is not { } connection)
         {
             ShowMessage(Localizer.Get("msg.data.selectAConnectionDatabaseOrTables", "Select a connection, a database or tables in the Database Explorer."));
+            return;
+        }
+
+        if (DatabaseEngines.EfProvider(connection.Engine) is null)
+        {
+            ShowMessage(Localizer.Format("msg.data.reverseEngineerEngine", "EF Core can't reverse engineer {0} databases: pick a SQL Server, PostgreSQL, MySQL/MariaDB or SQLite connection.", DatabaseEngines.DisplayName(connection.Engine)));
             return;
         }
 
