@@ -69,7 +69,8 @@ public sealed class RequestsWindowTests
 
             var orders = vm.Rows.Single(r => r.Path == "/orders");
             Assert.Equal("N+1 (6)", orders.Marks);
-            Assert.Equal("7 in 4.4 ms", orders.Commands);
+            // The UI's numbers are in the user's culture: "4,4 ms" in Greek or German.
+            Assert.Equal($"7 in {4.4.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)} ms", orders.Commands);
             Assert.Equal("/orders/{id:int}", vm.Rows.Single(r => r.Path == "/orders/2").Route);
             Assert.Equal("slow commands (1), slow", vm.Rows.Single(r => r.Path == "/slow").Marks);
             var failed = vm.Rows.Single(r => r.Path == "/fail");
