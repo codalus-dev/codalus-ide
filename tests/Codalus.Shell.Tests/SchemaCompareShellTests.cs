@@ -33,14 +33,33 @@ public sealed class SchemaCompareShellTests
             CREATE VIEW Named AS SELECT Name FROM Customers;
             """), ct);
 
+        // A key-value store has no comparable DDL, and EF Core doesn't scaffold it: neither is on its menu, its
+        // connection isn't offered as a side, and Reverse Engineer from the palette says why (a hand check, 2026-12-17).
+        await f.Shell.Data.SaveAsync(new DataConnection("cache", "Cache", DataEngines.Redis, "Host=127.0.0.1;Port=1"), null, ct);
+        f.Shell.ShowDatabaseExplorer();
+        await ShellFixture.PumpUntil(() => f.Shell.DbExplorer.Roots.Any(r => r.ConnectionId == "cache") && f.Shell.DbExplorer.Roots.Any(r => r.ConnectionId == "source"));
+        f.Shell.DbExplorer.Selected = f.Shell.DbExplorer.Roots.First(r => r.ConnectionId == "cache");
+        Assert.False((bool?)f.Shell.Workbench.Context.GetValue("dataComparesSchemas"));
+        Assert.False((bool?)f.Shell.Workbench.Context.GetValue("dataScaffolds"));
+        var documents = f.Shell.Layout.Documents.Count();
+        await f.Shell.ReverseEngineerFromDatabaseAsync();
+        Assert.StartsWith("EF Core can't reverse engineer Redis databases", f.Shell.StatusBar.Message ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal(documents, f.Shell.Layout.Documents.Count());
+        f.Shell.DbExplorer.Selected = f.Shell.DbExplorer.Roots.First(r => r.ConnectionId == "source");
+        Assert.True((bool?)f.Shell.Workbench.Context.GetValue("dataComparesSchemas"));
+        Assert.True((bool?)f.Shell.Workbench.Context.GetValue("dataScaffolds"));
+        f.Shell.DbExplorer.Selected = null;
+
         // The source, then the target, from the palette.
         var compare = f.Shell.CompareSchemasAsync();
         await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen && f.Shell.Palette.Rows.Any(r => r.Label == "Source"));
         Assert.Contains(f.Shell.Palette.Rows, r => r.Label.Contains(".sqlproj", StringComparison.Ordinal));
+        Assert.DoesNotContain(f.Shell.Palette.Rows, r => r.Label == "Cache");
         f.Shell.Palette.Accept(f.Shell.Palette.Rows.Single(r => r.Label == "Source"));
         await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen && f.Shell.Palette.Rows.Any(r => r.Label == "Target"));
         Assert.DoesNotContain(f.Shell.Palette.Rows, r => r.Label.Contains(".sqlproj", StringComparison.Ordinal));
         Assert.DoesNotContain(f.Shell.Palette.Rows, r => r.Label == "Source"); // a file database isn't its own target
+        Assert.DoesNotContain(f.Shell.Palette.Rows, r => r.Label == "Cache");
         f.Shell.Palette.Accept(f.Shell.Palette.Rows.Single(r => r.Label == "Target"));
         var document = await compare;
         Assert.NotNull(document);
