@@ -291,6 +291,7 @@ public sealed partial class ShellHost : IEditorServices
         Solutions.CompilerInputsChanged += (_, _) => projectContexts.Request();
         Solutions.SolutionChanged += (_, _) => projectContexts.Request();
         Solutions.SolutionChanged += (_, _) => StartGDScriptForGodotWorkspace(Solutions.Solution?.Directory);
+        Solutions.Moved += moves => Ui.Post(() => _ = FollowMovedFilesAsync(moves));
         InitializeProfiles();
         InitializeSync();
         InitializeColors(); // before ThemeChanged's subscribers: they read the customized theme
@@ -881,6 +882,69 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         Forget(closed.Model); // the last view of the file
+    }
+
+    /// <summary>
+    /// Files renamed or moved in the IDE (the Solution Explorer's Rename, a drop, a folder's rename): their open tabs follow
+    /// them, with the caret and any unsaved changes. The tab stayed on the old path, shown as deleted, and its file stayed
+    /// open in the language service with no project, so the Error List showed its errors as if nothing resolved.
+    /// </summary>
+    private async Task FollowMovedFilesAsync(IReadOnlyList<(string From, string To)> moves)
+    {
+        foreach (var model in _models.Values.Where(m => !m.IsReadOnly).ToList())
+        {
+            if (MovedPath(model.Path, moves) is not { } target || !File.Exists(target))
+            {
+                continue;
+            }
+
+            var views = Editors.Where(e => e.Model == model && e.Owner is not null).ToList();
+            if (views.Count == 0)
+            {
+                continue;
+            }
+
+            var active = views.Contains(Layout.ActiveDocument);
+            var caret = views.Select(v => v.Controller).FirstOrDefault(c => c is not null) is { } controller ? model.PositionAt(controller.Editor.CaretOffset) : (Position?)null;
+            var unsaved = model.IsModified ? model.Text.Text : null;
+            if (await OpenFileAsync(target, at: caret, textEditor: true, activate: active, focus: active).ConfigureAwait(true) is not { } moved)
+            {
+                continue;
+            }
+
+            if (unsaved is not null && moved.Model.Text.Text != unsaved)
+            {
+                moved.Model.Text.Text = unsaved; // still unsaved, now for the new path
+            }
+
+            foreach (var view in views)
+            {
+                view.SkipSavePrompt(); // its changes went with it
+            }
+
+            Layout.CloseDocuments(views);
+        }
+    }
+
+    /// <summary>Where <paramref name="path"/> is after <paramref name="moves"/>: moved itself, or inside a moved folder; null when it didn't move.</summary>
+    internal static string? MovedPath(string path, IReadOnlyList<(string From, string To)> moves)
+    {
+        foreach (var (from, to) in moves)
+        {
+            var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(from));
+            if (SolutionPaths.Comparer.Equals(path, source))
+            {
+                return Path.GetFullPath(to);
+            }
+
+            var folder = source + Path.DirectorySeparatorChar;
+            if (path.StartsWith(folder, SolutionPaths.Comparer == StringComparer.OrdinalIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                return Path.Combine(Path.GetFullPath(to), path[folder.Length..]);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Forgets a model no editor shows: the language service closes its file, and its watcher stops.</summary>
