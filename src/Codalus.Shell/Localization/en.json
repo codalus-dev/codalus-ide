@@ -7244,6 +7244,7 @@
   "msg.startupProjects.startLaunchesProjects": "Start launches {0} project(s).",
   "msg.startupProjects.theFirstExecutableProject": "the first executable project",
   "msg.startupProjects.thereIsAlreadyALaunchProfile": "There is already a launch profile named {0}.",
+  "msg.statusBar.ready": "Ready",
   "msg.symbolBrowser.assembly": "Assembly: {0}",
   "msg.symbolBrowser.couldNotLoad": "Could not load: {0}",
   "msg.symbolBrowser.loading": "Loading…",

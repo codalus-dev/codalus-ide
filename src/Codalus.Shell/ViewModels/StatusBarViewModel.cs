@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Input;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.StatusBar;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -118,7 +119,7 @@ public sealed class StatusBarViewModel : ObservableObject, IDisposable
     /// What the bar says: a running task's text ("Loading project 29 of 96: …"), else the message, else "Ready" (as
     /// the status bar of a classic IDE shows).
     /// </summary>
-    public string DisplayMessage => _progressText ?? (string.IsNullOrEmpty(_message) ? "Ready" : _message);
+    public string DisplayMessage => _progressText ?? (string.IsNullOrEmpty(_message) ? Localizer.Get("msg.statusBar.ready", "Ready") : _message);
 
     private string? _progressText;
     private double _progressValue;

@@ -7244,6 +7244,7 @@
   "msg.startupProjects.startLaunchesProjects": "“启动”将启动 {0} 个项目。",
   "msg.startupProjects.theFirstExecutableProject": "第一个可执行项目",
   "msg.startupProjects.thereIsAlreadyALaunchProfile": "已存在名为 {0} 的启动配置文件。",
+  "msg.statusBar.ready": "就绪",
   "msg.symbolBrowser.assembly": "程序集：{0}",
   "msg.symbolBrowser.couldNotLoad": "无法加载：{0}",
   "msg.symbolBrowser.loading": "正在加载…",
