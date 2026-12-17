@@ -148,7 +148,7 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Closes <paramref name="documents"/> together (M56), asking once about the unsaved ones among them; Cancel closes none.</summary>
-    private async Task CloseDocumentsAsync(IReadOnlyList<Docking.ShellDocument> documents)
+    internal async Task CloseDocumentsAsync(IReadOnlyList<Docking.ShellDocument> documents)
     {
         if (documents.Count > 0 && await AskBeforeClosingAsync(documents).ConfigureAwait(true))
         {
