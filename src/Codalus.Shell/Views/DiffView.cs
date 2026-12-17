@@ -765,6 +765,11 @@ public sealed class DiffView : UserControl, IPaneView
             return;
         }
 
+        if (_hoverPane == pane)
+        {
+            CloseQuickInfo(); // the diff's own Quick Info is a composed side's
+        }
+
         var transformers = pane.Editor.TextArea.TextView.LineTransformers;
         if (pane.LiveModel is not null)
         {
@@ -1914,19 +1919,29 @@ public sealed class DiffView : UserControl, IPaneView
             CloseQuickInfo();
         }
 
+        _hoverTimer.Stop();
+        if (view.LiveModel is not null)
+        {
+            // The editor owns the side: its own Quick Info answers there (the controller's, with the diagnostics, data
+            // tips and Razor's C#). The diff's opened as well, a second popup over the first (the maintainer's report).
+            return;
+        }
+
         _hoverPane = view;
         _hoverPoint = point;
-        _hoverTimer.Stop();
         if (_viewModel.Insights is not null)
         {
             _hoverTimer.Start();
         }
     }
 
-    /// <summary>Quick Info where the pointer rests, as the editor's: the symbol's description, or the service's Markdown.</summary>
+    /// <summary>
+    /// Quick Info where the pointer rests on a composed side, as the editor's: the symbol's description, or the service's
+    /// Markdown. A side the editor owns has the editor's own.
+    /// </summary>
     private async Task ShowQuickInfoAsync()
     {
-        if (_hoverPane is not { } view || _viewModel.Insights is not { } insights || _viewModel.OpenSideIsOld != false
+        if (_hoverPane is not { LiveModel: null } view || _viewModel.Insights is not { } insights || _viewModel.OpenSideIsOld != false
             || _viewModel.Services is not { } services || QuickInfoTarget(view, _hoverPoint) is not { } target)
         {
             return;
@@ -1935,7 +1950,7 @@ public sealed class DiffView : UserControl, IPaneView
         var version = ++_hoverVersion;
         var point = _hoverPoint;
         var hover = await insights.HoverAsync(target.Position, CancellationToken.None).ConfigureAwait(true);
-        if (version != _hoverVersion || _hoverPane != view || _hoverPoint != point || TopLevel.GetTopLevel(this) is null || !view.IsEffectivelyVisible)
+        if (version != _hoverVersion || _hoverPane != view || _hoverPoint != point || view.LiveModel is not null || TopLevel.GetTopLevel(this) is null || !view.IsEffectivelyVisible)
         {
             return;
         }
@@ -1948,7 +1963,12 @@ public sealed class DiffView : UserControl, IPaneView
 
         var markdown = !described && hover?.Contents.Value is { Length: > 0 } text ? MarkdownRenderer.Render(text, services.Editor.OpenLink) : null;
         var content = new QuickInfoView(described ? hover!.Description : null, markdown, [], services.Editor.Theme, new QuickInfoActions { OpenLink = services.Editor.OpenLink });
-        LastQuickInfo = content;
+        _lastQuickInfo = content;
+        foreach (var pane in new[] { _left, _right, _inline })
+        {
+            pane.Hover.IsOpen = false; // one Quick Info in the diff: a live pane's goes
+        }
+
         var border = new Border { Classes = { "editorHover", "intelliSense" }, MaxWidth = 640, Child = content };
         border.PointerExited += (_, e) =>
         {
@@ -2338,20 +2358,40 @@ public sealed class DiffView : UserControl, IPaneView
 
     // ------------------------------------------------------------------ tests and the smoke test
 
-    /// <summary>Whether Quick Info is showing, and the last one shown (tests, the smoke test).</summary>
-    public bool IsQuickInfoOpen => _hover.IsOpen;
+    /// <summary>Whether Quick Info is showing, the diff's own or a live pane's editor's (tests, the smoke test).</summary>
+    public bool IsQuickInfoOpen => QuickInfoPopupsOpen > 0;
 
-    internal QuickInfoView? LastQuickInfo { get; private set; }
+    /// <summary>How many Quick Info popups the diff shows: the diff's own and its live panes' (tests; never more than one).</summary>
+    internal int QuickInfoPopupsOpen => (_hover.IsOpen ? 1 : 0) + new[] { _left, _right, _inline }.Count(p => p.Hover.IsOpen);
 
-    /// <summary>Asks for Quick Info at a 1-based line and 0-based character of a side, as a pointer resting there does (tests).</summary>
+    /// <summary>Whether the diff's own Quick Info waits for the pointer to rest (tests).</summary>
+    internal bool IsQuickInfoPending => _hoverTimer.IsEnabled;
+
+    /// <summary>The Quick Info showing, or else the diff's own last one (tests).</summary>
+    internal QuickInfoView? LastQuickInfo =>
+        _hover.IsOpen ? _lastQuickInfo : new[] { _left, _right, _inline }.FirstOrDefault(p => p.Hover.IsOpen)?.Controller?.LastQuickInfo ?? _lastQuickInfo;
+
+    private QuickInfoView? _lastQuickInfo;
+
+    /// <summary>
+    /// Asks for Quick Info at a 1-based line and 0-based character of a side, as a pointer resting there does: the
+    /// editor's on a side it owns, the diff's on a composed one (tests).
+    /// </summary>
     internal Task ShowQuickInfoAtAsync(DiffPaneSide side, int line, int character)
     {
         var view = PaneOf(side);
         var textView = view.Editor.TextArea.TextView;
         textView.EnsureVisualLines();
         var point = textView.GetVisualPosition(new AvaloniaEdit.TextViewPosition(line, character + 1), VisualYPosition.LineMiddle) - textView.ScrollOffset;
+        point = new Point(point.X + 1, point.Y);
+        if (view.Controller is { } controller)
+        {
+            CloseQuickInfo();
+            return controller.ShowQuickInfoAtAsync(point);
+        }
+
         _hoverPane = view;
-        _hoverPoint = new Point(point.X + 1, point.Y);
+        _hoverPoint = point;
         return ShowQuickInfoAsync();
     }
 

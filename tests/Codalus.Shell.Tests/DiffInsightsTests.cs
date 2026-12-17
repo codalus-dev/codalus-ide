@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Shell.Editor;
@@ -92,10 +93,33 @@ public sealed class DiffInsightsTests
         var visualBefore = textView.GetVisualLine(shapeLine - 1)!;
         Assert.Same(visualBefore.TextLines[0], visualBefore.GetTextLine(area.Caret.Position.VisualColumn, area.Caret.Position.IsAtEndOfLine));
 
-        // Quick Info on the working-tree side.
+        // Quick Info on the working-tree side, with the pointer resting on the symbol. The side is the editor's, so the
+        // Quick Info is the editor's, and only it. The diff's own was asked too, on a timer as long as the editor's: in
+        // C# the editor's usually opened first and its light dismiss took the pointer from the text, which stopped the
+        // diff's timer; in a Razor file the editor asks the Razor service, then its C#, so the diff's opened first and
+        // the editor's a moment later over it (the maintainer's report).
+        Assert.True(view.IsLive(DiffPaneSide.New));
         var areaLine = Line(right, "double Area();");
-        await view.ShowQuickInfoAtAsync(DiffPaneSide.New, areaLine, right.Split('\n')[areaLine - 1].IndexOf("Area", StringComparison.Ordinal));
-        await ShellFixture.PumpUntil(() => view.IsQuickInfoOpen && view.LastQuickInfo?.Symbol is not null, seconds: 60);
+        var areaAt = right.Split('\n')[areaLine - 1].IndexOf("Area", StringComparison.Ordinal);
+        var newText = view.EditorOf(DiffPaneSide.New).TextArea.TextView;
+        area.Caret.Offset = area.Document.GetLineByNumber(areaLine).Offset; // the line's end above scrolled the narrow pane right
+        area.Caret.BringCaretToView();
+        var pointer = default(Point);
+        var rested = System.Diagnostics.Stopwatch.StartNew();
+        for (var moves = 0; !view.IsQuickInfoOpen; moves++)
+        {
+            Assert.True(moves < 6, $"no Quick Info after {moves} rests on Area at {pointer}, the text view at {newText.TranslatePoint(default, f.Window)}, scrolled {newText.ScrollOffset}: {view.ControllerOf(DiffPaneSide.New)?.QuickInfoTrace}");
+            ShellFixture.RenderFrame(f.Window);
+            var visual = newText.GetVisualPosition(new AvaloniaEdit.TextViewPosition(areaLine, areaAt + 2), AvaloniaEdit.Rendering.VisualYPosition.LineMiddle) - newText.ScrollOffset;
+            pointer = newText.TranslatePoint(visual, f.Window)!.Value;
+            f.Window.MouseMove(new Point(pointer.X + moves % 2, pointer.Y), Avalonia.Input.RawInputModifiers.None); // a move asks again
+            Assert.False(view.IsQuickInfoPending, "the diff's own Quick Info waits on a side the editor owns");
+            rested.Restart();
+            await ShellFixture.PumpUntil(() => view.IsQuickInfoOpen || rested.Elapsed >= TimeSpan.FromSeconds(10), seconds: 15);
+        }
+
+        await ShellFixture.PumpUntil(() => rested.Elapsed >= TimeSpan.FromSeconds(2)); // past the diff's own hover delay and its answer
+        Assert.Equal(1, view.QuickInfoPopupsOpen);
         Assert.Contains("Area", DescriptionView.TextOf(view.LastQuickInfo!.Symbol!.SignatureBlock!), StringComparison.Ordinal);
         NavigationDepthTests.Screenshot(f, "diff-quick-info");
 
