@@ -353,6 +353,15 @@ public sealed partial class CodeEditorController : IDisposable
     /// <summary>Raised when the caret or selection moves.</summary>
     public event EventHandler? CaretChanged;
 
+    /// <summary>
+    /// Raised when the editor's options change: the settings, or the <c>.editorconfig</c>'s from the language service
+    /// (the status bar's indentation follows them).
+    /// </summary>
+    public event EventHandler? OptionsApplied;
+
+    /// <summary>Whether the language service has answered <c>codalus/documentOptions</c> for the document (tests wait on it).</summary>
+    internal bool DocumentOptionsLoaded { get; private set; }
+
     /// <summary>Raised when semantic tokens were applied (first highlight, benchmarks).</summary>
     public event EventHandler? TokensApplied;
 
@@ -445,6 +454,7 @@ public sealed partial class CodeEditorController : IDisposable
         Editor.WordWrap = options.WordWrap;
         Editor.ShowLineNumbers = options.LineNumbers;
         OrderMargins();
+        OptionsApplied?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
@@ -759,6 +769,7 @@ public sealed partial class CodeEditorController : IDisposable
             if (!_disposed)
             {
                 ApplyOptions();
+                DocumentOptionsLoaded = true;
             }
         }
         catch (Exception ex) when (IsTransient(ex))
@@ -1330,11 +1341,32 @@ public sealed partial class CodeEditorController : IDisposable
             return;
         }
 
-        var indentation = opening[..(opening.Length - opening.TrimStart().Length)];
-        var inner = indentation + Editor.Options.IndentationString;
+        // In the editor's tabs or spaces, by columns: a line indented with the other kind doesn't get both (#788).
+        var columns = Columns(opening[..(opening.Length - opening.TrimStart().Length)]);
+        var inner = Indentation(columns + Editor.Options.IndentationSize);
         var newLine = document.GetText(previous.EndOffset, previous.DelimiterLength);
-        document.Replace(line.Offset, caret - line.Offset, inner + newLine + indentation);
+        document.Replace(line.Offset, caret - line.Offset, inner + newLine + Indentation(columns));
         Editor.CaretOffset = line.Offset + inner.Length;
+    }
+
+    /// <summary>The columns leading whitespace takes, a tab going to the next tab stop.</summary>
+    private int Columns(string whitespace)
+    {
+        var size = Math.Max(1, Editor.Options.IndentationSize);
+        var columns = 0;
+        foreach (var c in whitespace)
+        {
+            columns = c == '\t' ? (columns / size + 1) * size : columns + 1;
+        }
+
+        return columns;
+    }
+
+    /// <summary>Leading whitespace that takes <paramref name="columns"/> columns, in tabs (and spaces for the rest) or spaces as the editor's options say.</summary>
+    private string Indentation(int columns)
+    {
+        var size = Math.Max(1, Editor.Options.IndentationSize);
+        return Editor.Options.ConvertTabsToSpaces ? new string(' ', columns) : new string('\t', columns / size) + new string(' ', columns % size);
     }
 
     /// <summary>Comments or uncomments the selected lines (or the caret's line) with the language's comment syntax.</summary>

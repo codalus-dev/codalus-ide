@@ -221,6 +221,9 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
 
         var options = await fixture.Client.DocumentOptionsAsync(Uri(Shapes), Ct);
         Assert.Equal(new DocumentOptions(InsertSpaces: true, TabSize: 4, IndentSize: 4, NewLine: "\n"), options);
+
+        // The .editorconfig's indentation (four spaces) wins over the editor's tabs: formatted text stays (#788).
+        Assert.Empty(await fixture.Client.FormatAsync(Uri(Shapes), null, new FormattingOptions(2, false), Ct));
     }
 
     [Fact]
@@ -444,6 +447,76 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
         Assert.Contains("    public static int Two()", text, StringComparison.Ordinal);
         Assert.Contains("return 1 + 1;", text, StringComparison.Ordinal);
         await fixture.Languages.CloseAsync(path);
+    }
+
+    /// <summary>
+    /// A file without an <c>.editorconfig</c> (one outside the solution's folder) is indented as the editor's settings
+    /// say (<c>editor.insertSpaces</c>, <c>editor.tabSize</c>): documentOptions leaves them unset, and formatting
+    /// follows the request's, not Roslyn's four spaces (#788). What an <c>.editorconfig</c> leaves unset is
+    /// <see cref="The_editorconfigs_indentation_leaves_what_it_doesnt_set_to_the_editor"/>.
+    /// </summary>
+    [Fact]
+    public async Task Without_an_editorconfig_the_editors_indentation_applies()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(fixture.Fixture)!, "NoEditorConfig");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Indented.cs");
+        var source = "internal static class Indented\n{\npublic static int Two() {\nreturn 2;\n}\n}\n";
+        await File.WriteAllTextAsync(path, source, Ct);
+        await fixture.OpenAsync(path);
+        try
+        {
+            var options = await fixture.Client.DocumentOptionsAsync(Uri(path), Ct);
+            Assert.Equal(new DocumentOptions(InsertSpaces: null, TabSize: null, IndentSize: null, NewLine: null), options);
+
+            var tabs = Apply(source, await fixture.Client.FormatAsync(Uri(path), null, new FormattingOptions(4, false), Ct));
+            Assert.Contains("\tpublic static int Two()\n\t{\n\t\treturn 2;\n\t}\n", tabs, StringComparison.Ordinal);
+            var spaces = Apply(source, await fixture.Client.FormatAsync(Uri(path), null, new FormattingOptions(2, true), Ct));
+            Assert.Contains("  public static int Two()\n  {\n    return 2;\n  }\n", spaces, StringComparison.Ordinal);
+
+            // Typing the closing brace indents the block it closes with tabs too.
+            var onType = Apply(source, await fixture.Client.FormatOnTypeAsync(Uri(path), fixture.At(path, "return 2;\n}", "return 2;\n}".Length), "}", new FormattingOptions(4, false), Ct));
+            Assert.Contains("Two() {\n\t\treturn 2;\n\t}\n", onType, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await fixture.Languages.CloseAsync(path);
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, null, null, null, null, null)]
+    [InlineData("tab", null, null, false, null, null)]
+    [InlineData("space", "2", null, true, 2, 2)]
+    [InlineData("TAB", null, "8", false, 8, 8)]
+    [InlineData(null, "tab", "4", null, 4, 4)]
+    [InlineData("unset", "unset", null, null, null, null)]
+    [InlineData("space", "2", "8", true, 8, 2)]
+    public void The_editorconfigs_indentation_leaves_what_it_doesnt_set_to_the_editor(string? style, string? indentSize, string? tabWidth, bool? insertSpaces, int? tabSize, int? indent)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (style is not null)
+        {
+            values["indent_style"] = style;
+        }
+
+        if (indentSize is not null)
+        {
+            values["indent_size"] = indentSize;
+        }
+
+        if (tabWidth is not null)
+        {
+            values["tab_width"] = tabWidth;
+        }
+
+        Assert.Equal((insertSpaces, tabSize, indent), Codalus.LanguageServices.Host.Features.FormattingFeature.EditorConfigIndentation(new ConfigOptions(values)));
+    }
+
+    private sealed class ConfigOptions(Dictionary<string, string> values) : Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) => values.TryGetValue(key, out value);
     }
 
     [Fact]

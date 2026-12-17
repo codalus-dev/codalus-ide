@@ -78,6 +78,22 @@ public sealed partial class ShellHost : IEditorServices
 
     EditorOptions IEditorServices.Options => EditorOptions;
 
+    /// <summary>
+    /// The indentation a formatting request carries for a file: its open editor's (the <c>.editorconfig</c>'s, else
+    /// the settings'), or the settings' for its language when it isn't open. The host follows the <c>.editorconfig</c>
+    /// first, and these where it says nothing (#788).
+    /// </summary>
+    internal FormattingOptions FormattingOptionsFor(string path)
+    {
+        if (Editors.FirstOrDefault(e => string.Equals(e.Model.Path, path, StringComparison.Ordinal))?.Controller?.Editor.Options is { } editor)
+        {
+            return new FormattingOptions(editor.IndentationSize, editor.ConvertTabsToSpaces);
+        }
+
+        var options = EditorOptions.For(Languages.LanguageIdOf(path));
+        return new FormattingOptions(options.TabSize, options.InsertSpaces);
+    }
+
     EditorTheme IEditorServices.Theme => EditorTheme;
 
     /// <summary>TextMate grammars and language configurations (ADR 0016).</summary>
@@ -1593,6 +1609,8 @@ public sealed partial class ShellHost : IEditorServices
         {
             controller.CaretChanged -= OnCaretChanged;
             controller.CaretChanged += OnCaretChanged;
+            controller.OptionsApplied -= OnCaretChanged;
+            controller.OptionsApplied += OnCaretChanged;
             controller.CaretChanged -= OnHistoryCaretChanged;
             controller.CaretChanged += OnHistoryCaretChanged;
             controller.CaretChanged -= OnPreviewCaretChanged;
@@ -1609,7 +1627,8 @@ public sealed partial class ShellHost : IEditorServices
 
     /// <summary>
     /// The caret moves on every keystroke: the status bar follows at most every 100 ms, after the frame showing the
-    /// keystroke has rendered (typing latency budget, ADR 0002).
+    /// keystroke has rendered (typing latency budget, ADR 0002). The editor's options changing (the settings, the
+    /// <c>.editorconfig</c>'s once the language service answers) updates its indentation the same way.
     /// </summary>
     private void OnCaretChanged(object? sender, EventArgs e)
     {

@@ -30,7 +30,7 @@ Tools → Options… lists every setting in a tree of groups (Environment, Text 
   }
   ```
 
-  "Configure Language-Specific Settings…" in the command palette picks a language (the active document's first), adds its block to your settings and opens the file there. The `editor.*` settings, Format on Save and Code Cleanup on Save follow the block; an `.editorconfig` file still overrides the tab size and indentation.
+  "Configure Language-Specific Settings…" in the command palette picks a language (the active document's first), adds its block to your settings and opens the file there. The `editor.*` settings, Format on Save and Code Cleanup on Save follow the block; an `.editorconfig` file that sets the tab size or indentation style still overrides them.
 
 Settings you may want first:
 
