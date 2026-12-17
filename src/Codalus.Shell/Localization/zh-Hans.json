@@ -5388,6 +5388,7 @@
   "msg.launchSets.multipleStartupProjects": "<多个启动项目>",
   "msg.launchSets.startupProjects": "启动项目",
   "msg.launchSets.startupProjectsActive": "启动项目，活动",
+  "msg.layout.noDocumentsOpen": "没有打开的文档",
   "msg.layouts.aNameForThisLayout": "此布局的名称",
   "msg.layouts.applyAWindowLayout": "应用窗口布局",
   "msg.layouts.default": "默认",

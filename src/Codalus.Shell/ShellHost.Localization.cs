@@ -79,7 +79,7 @@ public sealed partial class ShellHost
     internal static IReadOnlyList<DisplayLanguage> Offered(IEnumerable<string> locales, Func<string, string?> name) =>
         [.. locales.Select(l => (Locale: l, Name: name(l))).Where(l => l.Locale == "en" || l.Name is not null).Select(l => new DisplayLanguage(l.Locale, l.Name ?? l.Locale))];
 
-    private static Stream? Catalog(string locale) =>
+    internal static Stream? Catalog(string locale) =>
         typeof(ShellHost).Assembly.GetManifestResourceStream(CatalogPrefix + locale + ".json");
 
     /// <summary>

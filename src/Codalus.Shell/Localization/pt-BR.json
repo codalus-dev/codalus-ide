@@ -5388,6 +5388,7 @@
   "msg.launchSets.multipleStartupProjects": "<Vários Projetos de Inicialização>",
   "msg.launchSets.startupProjects": "projetos de inicialização",
   "msg.launchSets.startupProjectsActive": "projetos de inicialização, ativo",
+  "msg.layout.noDocumentsOpen": "Nenhum documento aberto",
   "msg.layouts.aNameForThisLayout": "Um nome para este layout",
   "msg.layouts.applyAWindowLayout": "Aplicar um layout de janela",
   "msg.layouts.default": "Padrão",
