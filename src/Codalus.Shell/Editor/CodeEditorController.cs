@@ -1659,6 +1659,12 @@ public sealed partial class CodeEditorController : IDisposable
             {
                 list = list with { Items = [.. list.Items.Where(i => i.Kind != CompletionItemKind.Snippet)] };
             }
+            else if (DisabledSnippetPrefixes() is { Count: > 0 } disabled && list.Items.Any(i => i.Kind == CompletionItemKind.Snippet && disabled.Contains(i.Label)))
+            {
+                // A snippet turned off isn't offered under its name by the server either: the C# service has its own cw, prop and
+                // ctor, and the 1.4 QA pass found cw still in the list after turning it off.
+                list = list with { Items = [.. list.Items.Where(i => i.Kind != CompletionItemKind.Snippet || !disabled.Contains(i.Label))] };
+            }
 
             var inCommentOrString = offerSnippets && InCommentOrString(requestedAt, list.InCommentOrString);
             List<LanguageServices.Protocol.CompletionItem> snippetItems = offerSnippets && !inCommentOrString ? [.. SnippetItems(triggerCharacter)] : [];
@@ -1877,6 +1883,14 @@ public sealed partial class CodeEditorController : IDisposable
             SortText = prefix,
             Documentation = MarkupContent.Markdown((s.Description is { Length: > 0 } d ? d + "\n\n" : string.Empty) + "```\n" + Codalus.Workbench.Snippets.SnippetParser.ToPlainText(s.Body) + "\n```"),
         }));
+    }
+
+    /// <summary>The prefixes of the language's snippets that are turned off (and of no snippet that's on).</summary>
+    private HashSet<string> DisabledSnippetPrefixes()
+    {
+        var all = _services.Snippets.For(Model.LanguageId, includeDisabled: true);
+        var on = all.Where(s => !_services.Snippets.IsDisabled(s)).SelectMany(s => s.Prefixes).ToHashSet(StringComparer.Ordinal);
+        return [.. all.Where(_services.Snippets.IsDisabled).SelectMany(s => s.Prefixes).Where(p => !on.Contains(p))];
     }
 
     /// <summary>Inserts a snippet at the caret, or around the selection (Surround With).</summary>
