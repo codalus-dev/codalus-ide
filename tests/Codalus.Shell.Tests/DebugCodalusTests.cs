@@ -290,11 +290,25 @@ public sealed class DebugCodalusTests
         await ShellFixture.PumpUntil(() => timeline.Rows.Count > 1);
 
         // Selecting Shout enters the recording at its call: its line, its argument in Locals (which shares the Timeline's
-        // place, so it shows them once it's shown), and the Timeline around it.
-        timeline.Selected = timeline.Rows.Single(r => r.Call.Name == "Debuggee.Features.Shout");
+        // place, so it shows them once it's shown), and the Timeline around it. It's selected as a click does, its row
+        // focused: the keyboard stays in the Timeline, for the arrow keys (the editor took it, and Enter broke a line there).
+        var view = f.Window.GetVisualDescendants().OfType<TimelineView>().Single();
+        var shoutRow = timeline.Rows.Single(r => r.Call.Name == "Debuggee.Features.Shout");
+        view.List.ScrollIntoView(shoutRow);
+        await ShellFixture.PumpUntil(() => view.List.ContainerFromItem(shoutRow) is Avalonia.Controls.Control row && row.Focus());
+        await ShellFixture.PumpUntil(() => Equals(f.Shell.Workbench.Context.GetValue("focusedView"), TimelineViewModel.ToolWindowId));
+        timeline.Selected = shoutRow;
         await ShellFixture.PumpUntil(() => f.Shell.Debugger.InRecordedHistory);
         await StoppedAtAsync(f, features, "features-shout");
         await ShellFixture.PumpUntil(() => timeline.Rows.Any(r => r is { IsCurrent: true, Call.Name: "Debuggee.Features.Shout" }));
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
+        var focused = f.Window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        Assert.True(focused?.FindAncestorOfType<TimelineView>(includeSelf: true) is not null, "the keyboard focus left the Timeline for " + focused);
         Assert.Empty(f.Shell.ActiveEditor!.Controller!.CodeThatWontRunLines); // a recorded call isn't the live program's
         await f.RunAsync("workbench.view." + VariablesViewModel.LocalsWindowId);
         await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r is { Name: "value", Value: "\"a-bb\"" }));
