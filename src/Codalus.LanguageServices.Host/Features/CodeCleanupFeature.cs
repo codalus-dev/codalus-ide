@@ -37,7 +37,8 @@ internal sealed class CodeCleanupFeature(DiagnosticsService diagnostics, Action<
 
         if (parameters.Format != false)
         {
-            document = await Formatter.FormatAsync(document, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var options = await FormattingFeature.OptionsAsync(document, parameters.Options, cancellationToken).ConfigureAwait(false);
+            document = await Formatter.FormatAsync(document, options, cancellationToken).ConfigureAwait(false);
         }
 
         return await WorkspaceEdits.ComputeAsync(original.Project.Solution, document.Project.Solution, versionOf, cancellationToken).ConfigureAwait(false);

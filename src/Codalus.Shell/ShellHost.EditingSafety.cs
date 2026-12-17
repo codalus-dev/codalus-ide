@@ -244,7 +244,7 @@ public sealed partial class ShellHost
     private async Task<bool> CleanUpAsync(LanguageServices.Client.LanguageHostClient client, CodeDocument model)
     {
         var fixes = Workbench.Settings.GetStrings(CodeCleanupFixesSetting);
-        var edit = await client.CodeCleanupAsync(model.Uri, fixes.Count > 0 ? [.. fixes] : null, CancellationToken.None).ConfigureAwait(true);
+        var edit = await client.CodeCleanupAsync(model.Uri, fixes.Count > 0 ? [.. fixes] : null, FormattingOptionsFor(model.Path), CancellationToken.None).ConfigureAwait(true);
         if (edit is not { DocumentChanges.Length: > 0 })
         {
             return false;
@@ -286,9 +286,7 @@ public sealed partial class ShellHost
 
         try
         {
-            var controller = Editors.FirstOrDefault(e => e.Model == model)?.Controller;
-            var options = new LanguageServices.Protocol.FormattingOptions(controller?.Editor.Options.IndentationSize ?? 4, controller?.Editor.Options.ConvertTabsToSpaces ?? true);
-            var edits = await client.FormatAsync(model.Uri, null, options, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            var edits = await client.FormatAsync(model.Uri, null, FormattingOptionsFor(model.Path), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
             if (edits.Length > 0)
             {
                 model.ApplyEdits(edits);

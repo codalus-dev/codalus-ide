@@ -252,10 +252,14 @@ internal sealed class ShellFixture : IAsyncDisposable
         return ignored;
     }
 
-    /// <summary>Opens samples/LanguageFeatures trusted and waits until the C# language service has loaded both projects.</summary>
-    public async Task<string> OpenLanguageFeaturesAsync()
+    /// <summary>
+    /// Opens samples/LanguageFeatures trusted and waits until the C# language service has loaded both projects.
+    /// <paramref name="prepare"/> changes the copy (its folder) before it opens.
+    /// </summary>
+    public async Task<string> OpenLanguageFeaturesAsync(Action<string>? prepare = null)
     {
         var folder = CopySample("LanguageFeatures");
+        prepare?.Invoke(folder);
         Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
         await Shell.OpenSolutionAsync(Path.Combine(folder, "LanguageFeatures.slnx"));
         await PumpUntil(() => Shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: "ready", Projects: 2 }, seconds: 180);

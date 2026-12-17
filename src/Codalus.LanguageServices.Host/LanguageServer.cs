@@ -214,7 +214,7 @@ internal sealed class LanguageServer : IAsyncDisposable
             razor: async (mapping, p, ct) => await Razor.RazorClassifier.TokensAsync(mapping, p.Range, ct).ConfigureAwait(false), semantics: Semantics.Analysis,
             cold: (document, p, ct) => SemanticTokensFeature.SyntacticAsync(document, p.Range, ct), answered: t => t.Data.Length > 0);
         OnDocument(Methods.DocumentOptions, json.DocumentOptionsParams, json.DocumentOptions, p => p.TextDocument,
-            DocumentOptionsAsync, new DocumentOptions(true, 4, 4, null));
+            DocumentOptionsAsync, new DocumentOptions(null, null, null, null));
         OnPosition(Methods.References, json.ReferenceParams, json.LocationArray, p => (p.TextDocument, p.Position),
             async (document, offset, p, ct) => await ReferencesFeature.ReferencesAsync(document, offset, p.Context.IncludeDeclaration, ct).ConfigureAwait(false), [],
             async (mapping, offset, p, ct) => mapping.ToGenerated(offset) is { } generated
@@ -236,15 +236,15 @@ internal sealed class LanguageServer : IAsyncDisposable
         _connection.OnRequest(Methods.CodeActionResolve, json.CodeAction, json.CodeAction, (action, ct) => _codeActions.ResolveAsync(action, _workspace.Version, ct));
         _connection.OnRequest(Methods.CodeActionOptions, json.CodeActionOptionsParams, json.CodeActionOptions, (p, _) => Task.FromResult(_codeActions.Options(p.Action)!));
         OnDocument(Methods.Formatting, json.DocumentFormattingParams, json.TextEditArray, p => p.TextDocument,
-            async (document, _, ct) => await FormattingFeature.FormatAsync(document, null, ct).ConfigureAwait(false), [],
+            async (document, p, ct) => await FormattingFeature.FormatAsync(document, null, p.Options, ct).ConfigureAwait(false), [],
             (xaml, p, _) => Task.FromResult<TextEdit[]?>(Xaml.XamlAnalysis.Format(xaml, null, p.Options)));
         OnDocument(Methods.RangeFormatting, json.DocumentRangeFormattingParams, json.TextEditArray, p => p.TextDocument, async (document, p, ct) =>
         {
             var text = await document.GetTextAsync(ct).ConfigureAwait(false);
-            return await FormattingFeature.FormatAsync(document, Positions.ToSpan(text, p.Range), ct).ConfigureAwait(false);
+            return await FormattingFeature.FormatAsync(document, Positions.ToSpan(text, p.Range), p.Options, ct).ConfigureAwait(false);
         }, [], (xaml, p, _) => Task.FromResult<TextEdit[]?>(Xaml.XamlAnalysis.Format(xaml, p.Range, p.Options)));
         OnPosition(Methods.OnTypeFormatting, json.DocumentOnTypeFormattingParams, json.TextEditArray, p => (p.TextDocument, p.Position),
-            async (document, offset, p, ct) => await FormattingFeature.OnTypeAsync(document, offset, p.Ch, ct).ConfigureAwait(false), []);
+            async (document, offset, p, ct) => await FormattingFeature.OnTypeAsync(document, offset, p.Ch, p.Options, ct).ConfigureAwait(false), []);
         _connection.OnRequest(Methods.WorkspaceSymbol, json.WorkspaceSymbolParams, json.SymbolInformationArray, (p, ct) =>
             WorkspaceSymbolsFeature.SearchAsync(_workspace.CurrentSolution, _workspace.MiscellaneousProjectId, p.Query, ct));
         _connection.OnRequest(Methods.SymbolIndex, json.SymbolIndexParams, json.SymbolIndexResult, (p, ct) =>
@@ -688,10 +688,9 @@ internal sealed class LanguageServer : IAsyncDisposable
             return null;
         }
 
+        // What the .editorconfig doesn't set stays null: the editor's settings apply (#788).
         var options = document.Project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree);
-        var insertSpaces = !(options.TryGetValue("indent_style", out var style) && style.Equals("tab", StringComparison.OrdinalIgnoreCase));
-        var tabSize = options.TryGetValue("tab_width", out var tabWidth) && int.TryParse(tabWidth, out var width) && width > 0 ? width : 4;
-        var indentSize = options.TryGetValue("indent_size", out var indent) && int.TryParse(indent, out var size) && size > 0 ? size : tabSize;
+        var (insertSpaces, tabSize, indentSize) = FormattingFeature.EditorConfigIndentation(options);
         string? newLine = options.TryGetValue("end_of_line", out var eol) ? eol.ToLowerInvariant() switch
         {
             "lf" => "\n",

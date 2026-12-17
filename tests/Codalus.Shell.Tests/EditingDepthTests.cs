@@ -1,7 +1,9 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Codalus.Shell.Editor;
+using Codalus.Workbench.Settings;
 using Codalus.Workbench.Snippets;
+using Codalus.Workbench.StatusBar;
 
 namespace Codalus.Shell.Tests;
 
@@ -17,6 +19,54 @@ public class EditingDepthTests
     }
 
     private static string Snippet(ShellFixture f, string name) => f.Shell.Workbench.Snippets.For("csharp").Single(s => s.Name == name).Body;
+
+    /// <summary>
+    /// #788: with <c>editor.insertSpaces</c> off and an <c>.editorconfig</c> that doesn't set the indentation, a C#
+    /// file indents with tabs (the status bar says so, Tab inserts one, Enter between braces and Format Document use
+    /// them), where the C# service's answer used to turn it back to four spaces.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Without_indentation_in_the_editorconfig_a_csharp_file_indents_as_the_settings_say()
+    {
+        await using var f = ShellFixture.Create();
+        await f.Shell.Workbench.Settings.SetAsync(EditorOptions.InsertSpacesKey, false, SettingScope.User, CancellationToken.None);
+        var folder = await f.OpenLanguageFeaturesAsync(folder =>
+        {
+            var editorConfig = Path.Combine(folder, ".editorconfig");
+            File.WriteAllLines(editorConfig, File.ReadAllLines(editorConfig).Where(l => !l.StartsWith("indent_", StringComparison.Ordinal)));
+        });
+        var editor = await OpenAsync(f, Path.Combine(folder, "src", "Lib", "Shapes.cs"));
+        await ShellFixture.PumpUntil(() => editor.DocumentOptionsLoaded, seconds: 90);
+
+        Assert.False(editor.Editor.Options.ConvertTabsToSpaces);
+        Assert.Equal(4, editor.Editor.Options.IndentationSize);
+        Assert.Equal("\t", editor.Editor.Options.IndentationString);
+        string Indentation() => f.Shell.Workbench.StatusBar.GetItems(StatusBarAlignment.Right).Single(i => i.Id == "codalus.editor.indentation").Text;
+        await ShellFixture.PumpUntil(() => Indentation() == "Tab Size: 4", describe: Indentation);
+
+        // Enter between braces on a line indented with spaces: the new lines are indented with tabs, not both.
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.RunningClient("csharp")?.Capabilities?.DocumentOnTypeFormattingProvider is not null, seconds: 60);
+        var text = editor.Model.Text;
+        var at = text.Text.IndexOf("public double Radius", StringComparison.Ordinal);
+        text.Insert(at, "\n    ");
+        editor.Editor.CaretOffset = at;
+        editor.Editor.TextArea.Focus();
+        f.Type("public void Grow() ");
+        f.Type("{");
+        f.Press(Key.Enter);
+        const string Expected = "    public void Grow()\n\t{\n\t\t\n\t}\n";
+        await ShellFixture.PumpUntil(() => text.Text.Contains(Expected, StringComparison.Ordinal), seconds: 30, describe: () => text.GetText(at, 60));
+
+        // Format Document indents with tabs.
+        editor.Editor.TextArea.Focus();
+        await f.RunAsync("editor.action.formatDocument");
+        await ShellFixture.PumpUntil(() => editor.Model.Text.Text.Contains("\n\tdouble Area();\n", StringComparison.Ordinal), seconds: 60, describe: () => editor.Model.Text.Text[..200]);
+        Assert.DoesNotContain("\n    ", editor.Model.Text.Text, StringComparison.Ordinal);
+
+        // The setting back on: four spaces again, in the editor and the status bar.
+        await f.Shell.Workbench.Settings.SetAsync(EditorOptions.InsertSpacesKey, true, SettingScope.User, CancellationToken.None);
+        await ShellFixture.PumpUntil(() => editor.Editor.Options.ConvertTabsToSpaces && Indentation() == "Spaces: 4", describe: Indentation);
+    }
 
     [AvaloniaFact]
     public async Task Editing_commands_history_autorecover_and_format_on_save()

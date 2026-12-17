@@ -226,7 +226,7 @@ public sealed partial class LanguageServiceTests
         try
         {
             await fixture.EditAsync(path, original, "using System.Text;\nusing System.Collections.Generic;\nusing System;\n" + original.Replace("record Person(string Name);", "record  Person( string Name ) ;", StringComparison.Ordinal));
-            var edit = await fixture.Client.CodeCleanupAsync(Uri(path), null, Ct);
+            var edit = await fixture.Client.CodeCleanupAsync(Uri(path), null, null, Ct);
 
             Assert.NotNull(edit);
             var cleaned = Apply(fixture.Text(path).Text, Assert.Single(edit.DocumentChanges).Edits);
