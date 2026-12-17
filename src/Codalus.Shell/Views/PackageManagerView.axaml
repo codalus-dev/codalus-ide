@@ -19,7 +19,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
     </Style>
     <!-- TODO(issue): gaps of this view that D39's pictures show (docs/roadmap.md, Deferred work): Refresh's green icon is
-         2.96:1 in Classic Blue; a long Project URL (Button.link) is cut instead of trimmed. -->
+         2.96:1 in Classic Blue. -->
     <Style Selector="Border.badge">
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Padding" Value="4,0" />
@@ -276,7 +276,7 @@
                 <ItemsControl ItemsSource="{Binding AdvisoryUrls}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
-                      <Button Classes="link" Content="{Binding}" Command="{Binding $parent[ItemsControl].((vm:PackageDetailsViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="link" Content="{Binding}" ToolTip.Tip="{Binding}" Command="{Binding $parent[ItemsControl].((vm:PackageDetailsViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding}" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -306,7 +306,7 @@
               <TextBlock Grid.Row="4" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.downloads}" />
               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DownloadsText}" />
               <TextBlock Grid.Row="5" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.projectUrl}" />
-              <Button Grid.Row="5" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Content="{Binding ProjectUrl}" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}" IsVisible="{Binding HasProjectUrl}" />
+              <Button x:Name="ProjectUrlLink" Grid.Row="5" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Content="{Binding ProjectUrl}" ToolTip.Tip="{Binding ProjectUrl}" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}" IsVisible="{Binding HasProjectUrl}" />
               <TextBlock Grid.Row="6" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.source}" />
               <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Source}" />
             </Grid>

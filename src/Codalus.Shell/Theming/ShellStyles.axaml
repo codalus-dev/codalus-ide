@@ -1641,6 +1641,13 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
+  <!--
+    A link longer than its room (a package's Project URL in a narrow details pane, D39) ends in an ellipsis instead of
+    being cut mid-character; where a link can be long, its view gives it a tooltip with the whole text.
+  -->
+  <Style Selector="Button.link /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
   <!-- A link navigates, never runs a command: underlined under the pointer (thicker while pressed), no fill. -->
   <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
