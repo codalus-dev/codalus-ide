@@ -9199,7 +9199,7 @@
   "snapshots.location": "Speicherort",
   "snapshots.method": "Methode",
   "snapshots.noExpressions": "Keine Ausdrücke: Geben Sie sie in den Einstellungen des Snapshotpunkts an.",
-  "snapshots.noSnapshots": "Erfassungen erscheinen hier, wenn ein Snapshotpunkt erreicht wird. Fügen Sie einen über Debuggen > Snapshotpunkt einfügen ein.",
+  "snapshots.noSnapshots": "Erfassungen erscheinen hier, wenn ein Snapshotpunkt erreicht wird. Fügen Sie einen über Debuggen > Haltepunkte > Snapshotpunkt einfügen ein.",
   "snapshots.snapshots": "Snapshots",
   "snapshots.thread": "Thread",
   "snapshots.time": "Zeit",

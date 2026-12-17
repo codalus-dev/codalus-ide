@@ -9199,7 +9199,7 @@
   "snapshots.location": "位置",
   "snapshots.method": "方法",
   "snapshots.noExpressions": "没有表达式：请在快照点的设置中列出。",
-  "snapshots.noSnapshots": "命中快照点时，捕获会显示在此处。可通过“调试”>“插入快照点”插入。",
+  "snapshots.noSnapshots": "命中快照点时，捕获会显示在此处。可通过“调试”>“断点”>“插入快照点”插入。",
   "snapshots.snapshots": "快照",
   "snapshots.thread": "线程",
   "snapshots.time": "时间",

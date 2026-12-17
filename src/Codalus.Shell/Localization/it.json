@@ -9199,7 +9199,7 @@
   "snapshots.location": "Posizione",
   "snapshots.method": "Metodo",
   "snapshots.noExpressions": "Nessuna espressione: indicarle nelle impostazioni del punto di snapshot.",
-  "snapshots.noSnapshots": "Le acquisizioni compaiono qui quando viene raggiunto un punto di snapshot. Inserirne uno con Debug > Inserisci punto di snapshot.",
+  "snapshots.noSnapshots": "Le acquisizioni compaiono qui quando viene raggiunto un punto di snapshot. Inserirne uno con Debug > Punti di interruzione > Inserisci punto di snapshot.",
   "snapshots.snapshots": "Snapshot",
   "snapshots.thread": "Thread",
   "snapshots.time": "Ora",

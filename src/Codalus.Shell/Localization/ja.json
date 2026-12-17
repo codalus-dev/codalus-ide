@@ -9199,7 +9199,7 @@
   "snapshots.location": "場所",
   "snapshots.method": "メソッド",
   "snapshots.noExpressions": "式はありません。スナップショット ポイントの設定で指定してください。",
-  "snapshots.noSnapshots": "スナップショット ポイントにヒットすると、ここにキャプチャが表示されます。[デバッグ] > [スナップショット ポイントの挿入] で挿入します。",
+  "snapshots.noSnapshots": "スナップショット ポイントにヒットすると、ここにキャプチャが表示されます。[デバッグ] > [ブレークポイント] > [スナップショット ポイントの挿入] で挿入します。",
   "snapshots.snapshots": "スナップショット",
   "snapshots.thread": "スレッド",
   "snapshots.time": "時刻",
