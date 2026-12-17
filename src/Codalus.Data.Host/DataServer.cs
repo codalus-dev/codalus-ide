@@ -424,12 +424,31 @@ internal sealed class DataServer : IAsyncDisposable
                 }
             });
             using var interrupt = engine.OnCancel(session.Connection, cancellationToken);
-            Task<List<ResultSetInfo>> Read(DbCommand command) => ReadAllAsync(command, parameters.MaxRows, cancellationToken);
+            Task<List<ResultSetInfo>> Read(DbCommand command) => ReadAllAsync(command, parameters.MaxRows, cancellationToken, engine);
+            void Add(List<ResultSetInfo>? sets)
+            {
+                // Each batch's count in the order the batches ran, before a later batch's error.
+                foreach (var set in sets ?? [])
+                {
+                    if (set.Columns.Length > 0)
+                    {
+                        results.Add(set);
+                    }
+                    else if (set.RecordsAffected >= 0)
+                    {
+                        lock (messages)
+                        {
+                            messages.Add(new QueryMessage("info", set.RecordsAffected == 1 ? "1 row affected." : $"{set.RecordsAffected} rows affected."));
+                        }
+                    }
+                }
+            }
+
             if (parameters.Plan is PlanKinds.Estimated or PlanKinds.Actual)
             {
                 var (found, sets) = await engine.PlanAsync(session.Connection, parameters.Text, parameters.Plan == PlanKinds.Actual, Read, cancellationToken).ConfigureAwait(false);
                 plan = found;
-                results.AddRange(sets ?? []);
+                Add(sets);
             }
             else
             {
@@ -441,7 +460,7 @@ internal sealed class DataServer : IAsyncDisposable
                     command.CommandTimeout = 0;
                     try
                     {
-                        results.AddRange(await Read(command).ConfigureAwait(false));
+                        Add(await Read(command).ConfigureAwait(false));
                     }
                     catch (DbException ex) when (!cancellationToken.IsCancellationRequested)
                     {
@@ -469,22 +488,17 @@ internal sealed class DataServer : IAsyncDisposable
         }
 
         var elapsed = watch.Elapsed.TotalMilliseconds;
-        foreach (var set in results.Where(r => r.Columns.Length == 0 && r.RecordsAffected >= 0))
-        {
-            messages.Add(new QueryMessage("info", set.RecordsAffected == 1 ? "1 row affected." : $"{set.RecordsAffected} rows affected."));
-        }
-
         QueryMessage[] all;
         lock (messages)
         {
             all = [.. messages];
         }
 
-        return new ExecuteResult([.. results.Where(r => r.Columns.Length > 0)], all, elapsed, plan);
+        return new ExecuteResult([.. results], all, elapsed, plan);
     }
 
     /// <summary>Every result set of a command, each cut at <paramref name="maxRows"/> rows.</summary>
-    public static async Task<List<ResultSetInfo>> ReadAllAsync(DbCommand command, int maxRows, CancellationToken cancellationToken)
+    public static async Task<List<ResultSetInfo>> ReadAllAsync(DbCommand command, int maxRows, CancellationToken cancellationToken, DbEngine? engine = null)
     {
         var sets = new List<ResultSetInfo>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -519,10 +533,13 @@ internal sealed class DataServer : IAsyncDisposable
         while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
 
         // Rows changed by the batch's statements (the providers sum them): one empty set carries the count.
+        // A query's own 0 isn't one: ClickHouse's provider (and the document engines') count 0 for a SELECT, which said
+        // "0 rows affected." under its rows (found by hand). An UPDATE that matched nothing still says so.
         await reader.CloseAsync().ConfigureAwait(false);
-        if (reader.RecordsAffected >= 0)
+        var affected = engine?.RecordsAffected(command, reader.RecordsAffected) ?? reader.RecordsAffected;
+        if (affected > 0 || (affected == 0 && sets.Count == 0))
         {
-            sets.Add(new ResultSetInfo([], [], false, reader.RecordsAffected));
+            sets.Add(new ResultSetInfo([], [], false, affected));
         }
 
         return sets;

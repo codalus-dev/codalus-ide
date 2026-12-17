@@ -258,6 +258,12 @@ internal abstract class DbEngine
     public virtual IReadOnlyList<string> Batches(string text) => [text];
 
     /// <summary>
+    /// The rows a batch changed, from its reader's count (-1: none to tell). An engine whose provider counts elsewhere
+    /// says so here.
+    /// </summary>
+    public virtual int RecordsAffected(DbCommand command, int fromReader) => fromReader;
+
+    /// <summary>
     /// Interrupts the connection's running statement when the token is cancelled, for providers whose commands don't
     /// watch the token themselves (SQLite).
     /// </summary>

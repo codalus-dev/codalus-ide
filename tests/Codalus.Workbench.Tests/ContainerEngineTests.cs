@@ -133,6 +133,16 @@ public sealed class ContainerEngineTests : IAsyncLifetime
             slow: "SELECT sleepEachRow(1) FROM numbers(60) SETTINGS max_block_size = 1",
             insertId: false,
             new Abilities(Identity: false, ForeignKeys: false, Indexes: false, Edits: false, ActualPlan: false, Sizes: false));
+
+        // A query's rows aren't "0 rows affected." (the provider counts 0 for a SELECT, found by hand), and each statement's
+        // messages come in the order they ran: the INSERT's count before the next statement's error.
+        var query = await _data.ExecuteAsync(new ExecuteParams("db", "SELECT count() FROM products"), Timeout());
+        Assert.Single(query.ResultSets);
+        Assert.Empty(query.Messages);
+        var script = await _data.ExecuteAsync(new ExecuteParams("db", "INSERT INTO categories VALUES (7, 'Cocoa'); SELECT count() FROM products; SELECT nope FROM products"), Timeout());
+        Assert.Single(script.ResultSets);
+        Assert.Equal(["info", "error"], script.Messages.Select(m => m.Kind));
+        Assert.Equal("1 row affected.", script.Messages[0].Text);
     }
 
     [Fact]

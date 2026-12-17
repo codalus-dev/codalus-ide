@@ -42,6 +42,14 @@ internal sealed class ClickHouseEngine : DbEngine
 
     public override IReadOnlyList<string> Batches(string text) => Statements.Split(text, backslashEscapes: true);
 
+    /// <summary>
+    /// The rows an INSERT wrote, from the response's summary: the driver's reader counts 0 for every statement, which
+    /// said "0 rows affected." under a SELECT's rows and after an INSERT (found by hand). Nothing for the rest (DDL, and
+    /// ALTER TABLE … UPDATE/DELETE, whose mutation runs after the statement returns).
+    /// </summary>
+    public override int RecordsAffected(DbCommand command, int fromReader) =>
+        command is ClickHouseCommand { QueryStats.WrittenRows: > 0 and var written } ? (int)Math.Min(int.MaxValue, written) : -1;
+
     public override string Quote(string identifier) => "`" + identifier.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("`", "\\`", StringComparison.Ordinal) + "`";
 
     public override string Literal(object? value) => value switch
