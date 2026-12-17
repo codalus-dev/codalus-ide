@@ -2071,6 +2071,7 @@ Windows and macOS get the tests that need no engine.
 **Built.**
 - **M73a** (built 2026-12-16, [m73a](checkpoints/m73a.md), [ADR 0137](adr/0137-requests-window.md)): the Requests window and `app_requests`, for apps run, debugged or profiled on this machine: requests from ASP.NET Core's hosting events, EF Core's and SqlClient's commands and the `ActivitySource`s' database spans, parameters when the app logs them, N+1, slow and failed marks, the route from the Endpoints Explorer. Compose services, Aspire resources, `dotnet watch` runs, remote machines and a smoke step are M73b's (`TODO(issue)`).
 - **M73b** (built 2026-12-16, [m73b](checkpoints/m73b.md)): the window follows compose services in fast mode through their diagnostic port (Linux), Aspire project resources, and apps under `dotnet watch` by the id the Hot Reload agent reports (SDK 11 on); targets are told apart by port or process id. Remote machines, compose services on engines that can't share a socket, apps the IDE didn't start and a smoke step stay deferred (`TODO(issue)`).
+- **M73c** (built 2026-12-16): the smoke test's `web.requests` step: in the shipped app, the Requests window follows the running web fixture, lists a request sent to it with its status, and closing the window ends the session.
 
 **Scope.**
 1. **Debug → Windows → Requests**. While it's shown it follows the ASP.NET Core app the IDE runs (`Ctrl+F5`), debugs (`F5`) or profiles, a compose service in fast mode, or an Aspire project resource (a picker when there are several). Each request the app serves, the newest first: method, path and route template, status, duration, the number of commands and their total time, exceptions.
@@ -4430,3 +4431,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-16: M75b built ([m75b](checkpoints/m75b.md)): waits on the UI thread, workbench events that touch a control off `Ui.Post`, and literal UI text in code are analyzers too, which completes M75.
 - 2026-12-16: M73b built ([m73b](checkpoints/m73b.md)): the Requests window follows compose services through their diagnostic port, Aspire resources and `dotnet watch` runs.
 - 2026-12-16: M74c built: a smoke step for continuous testing (`testing.continuous`).
+- 2026-12-16: M73c built: a smoke step for the Requests window (`web.requests`).

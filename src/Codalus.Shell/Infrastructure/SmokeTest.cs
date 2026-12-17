@@ -1102,6 +1102,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             }
         }).ConfigureAwait(true);
 
+        // M73a (ADR 0137): the Requests window on the running web app, through the diagnostics host's EventPipe session.
+        await StepAsync("web.requests", "M73a", "Debug → Windows → Requests follows the running web app and lists a request sent to it with its status; closing the window ends the session", RequestsStepAsync, "web.http").ConfigureAwait(true);
+
         await StepAsync("web.hotReload", "M15", "Hot Reload applies a saved edit to the running web app (dotnet watch)", async () =>
         {
             await WaitAsync(() => shell.Runs.Running.Count == 0, "the previous run has stopped", 60).ConfigureAwait(true);
@@ -4821,6 +4824,44 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var settings = Path.Combine(target, "BlazorApp", "Properties", "launchSettings.json");
         File.WriteAllText(settings, File.ReadAllText(settings).Replace("5280", port, StringComparison.Ordinal));
         return (Path.Combine(target, "Blazor.slnx"), port);
+    }
+
+    private async Task RequestsStepAsync()
+    {
+        var http = Path.Combine(Work, "Web", "WebApi", "WebApi.http");
+        var editor = await OpenAsync(http).ConfigureAwait(true);
+        shell.Run("diagnostics.showRequests");
+        await WaitAsync(() => shell.Layout.IsVisible(RequestsViewModel.ToolWindowId), "the Requests window shows").ConfigureAwait(true);
+
+        await shell.StartWithoutDebuggingAsync().ConfigureAwait(true);
+        try
+        {
+            await WaitAsync(() => shell.Runs.Running.Count == 1 && shell.Runs.Running[0].Channel?.GetText().Contains("Now listening on", StringComparison.Ordinal) == true, "the web app listens", 240).ConfigureAwait(true);
+            var program = shell.Runs.Running[0];
+            await WaitAsync(() => shell.Requests.Target?.ProcessId == program.ProcessId && shell.Requests.Monitor is not null, () => $"the window follows the app (target {shell.Requests.Target?.Title ?? "none"}, status {shell.Requests.Status})", 60).ConfigureAwait(true);
+
+            // The EventPipe session sees the requests that start after the runtime has begun sending its events, which the
+            // session's start doesn't wait for: requests are sent until one is listed, as RequestsWindowTests does.
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (!shell.Requests.Rows.Any(r => r is { Method: "GET", Path: "/", Status: "200" }))
+            {
+                Check(DateTime.UtcNow < deadline, $"Requests lists GET / with 200 (rows: {string.Join(", ", shell.Requests.Rows.Select(r => $"{r.Method} {r.Path} {r.Status}"))}; status {shell.Requests.Status})");
+                await shell.SendHttpRequestAsync(http, editor.Model.Text.Text, editor.HttpMargin.RequestLines[0]).ConfigureAwait(true);
+                await Task.Delay(1000).ConfigureAwait(true);
+            }
+
+            shell.Requests.Selected = shell.Requests.Rows.First(r => r is { Method: "GET", Path: "/" });
+            shell.ShowRequests(); // the run brought Output to the front of the bottom group
+            await WaitAsync(() => window.GetVisualDescendants().OfType<RequestsView>().Any(v => v.IsEffectivelyVisible), "the Requests window renders").ConfigureAwait(true);
+            Screenshot("smoke-test-requests.png");
+        }
+        finally
+        {
+            shell.StopRunning();
+        }
+
+        shell.Layout.CloseToolWindow(RequestsViewModel.ToolWindowId);
+        await WaitAsync(() => shell.Requests.Monitor is null && shell.Requests.Target is null, "closing the window ends the session").ConfigureAwait(true);
     }
 
     /// <summary>samples/Web with a free port in its launch profile and .http file.</summary>
