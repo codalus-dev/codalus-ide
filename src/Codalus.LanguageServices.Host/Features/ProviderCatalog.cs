@@ -36,7 +36,14 @@ internal static class ProviderCatalog
         s_ideAnalyzers.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<DiagnosticAnalyzer>(a, t => IsAnalyzer(t, l))), .. HostAnalyzers(l)]);
 
     private static IEnumerable<DiagnosticAnalyzer> HostAnalyzers(string language) =>
-        language == LanguageNames.CSharp ? [Godot.GodotAnalyzer.Instance] : [];
+        language == LanguageNames.CSharp ? [Godot.GodotAnalyzer.Instance, Godot.GodotSuppressor.Instance] : [];
+
+    /// <summary>
+    /// The host's suppressors of analyzers' advice, for a pass that runs a project's analyzers without the IDE's: a Godot
+    /// scene's connected methods aren't "can be static" (CA1822).
+    /// </summary>
+    public static ImmutableArray<DiagnosticAnalyzer> HostSuppressors(string language) =>
+        language == LanguageNames.CSharp ? [Godot.GodotSuppressor.Instance] : [];
 
     public static ImmutableArray<CodeRefactoringProvider> Refactorings(string language) =>
         s_refactorings.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeRefactoringProvider>(a, t => IsRefactoring(t, l) && !s_replacedRefactorings.Contains(t.Name)))]);

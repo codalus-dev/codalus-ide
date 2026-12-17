@@ -1070,7 +1070,7 @@ internal sealed class DiagnosticsService : IDisposable
         var own = includeProject ? [.. project.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(project.Language))] : ImmutableArray<DiagnosticAnalyzer>.Empty;
         var compiler = compilerDiagnostics && own.Any(a => a is DiagnosticSuppressor s && Suppressors.HidesCompilerDiagnostics(s, project.Language)) ? Suppressors.CompilerAnalyzer(project.Language) : null;
         var analyzers = own
-            .Concat(includeIde ? Features.ProviderCatalog.IdeAnalyzers(project.Language) : [])
+            .Concat(includeIde ? Features.ProviderCatalog.IdeAnalyzers(project.Language) : own.IsEmpty ? [] : Features.ProviderCatalog.HostSuppressors(project.Language))
             .Concat(compiler is not null ? [compiler] : [])
             .ToImmutableArray();
         if (analyzers.IsEmpty)
