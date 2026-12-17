@@ -145,7 +145,7 @@ public class SolutionTests
         f.Shell.Workbench.Context.Set("focusedView", SolutionExplorerViewModel.ToolWindowId);
         await f.RunAsync("explorer.delete");
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await ShellFixture.PumpUntil(() => !File.Exists(Path.Combine(appDir, "settings.json")));
         Assert.True(File.Exists(Path.Combine(f.UserData, "trash", "settings.json")));
     }

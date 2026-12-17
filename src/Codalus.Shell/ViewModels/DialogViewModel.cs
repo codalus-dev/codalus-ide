@@ -620,11 +620,10 @@ public sealed class DialogViewModel : ObservableObject
 
     // ------------------------------------------------------------------ common dialogs
 
-    // TODO(issue): D38's question 1 makes a destructive action a plain button with Cancel the default (Discard, Delete, as
-    // ui-guidelines.md now says); ConfirmAsync(danger: true)'s callers (Solution Explorer's Delete and Remove, Remove
-    // Connection, Uninstall Template Package and others) still make the action the accented default, so Enter deletes there.
+    // A dangerous action (Delete, Remove, Uninstall) is a plain button named for what it does and Cancel is the default, so
+    // Enter never destroys (D38's question 1, ui-guidelines.md); on macOS Cancel moves to the trailing edge, after it.
     public async Task<bool> ConfirmAsync(string title, string message, string action, bool danger = false) =>
-        (await ShowAsync(new DialogRequest(title, message, [action, "Cancel"]) { IsDanger = danger }).ConfigureAwait(true)).Button == action;
+        (await ShowAsync(new DialogRequest(title, message, [action, "Cancel"]) { IsDanger = danger, DefaultButton = danger ? "Cancel" : null }).ConfigureAwait(true)).Button == action;
 
     public async Task<string?> InputAsync(string title, string message, string initial, Func<string, string?>? validate = null, (int, int)? selection = null, Controls.PathKind? browse = null, string? browseFolder = null)
     {

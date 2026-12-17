@@ -215,7 +215,7 @@ public class EditingDepthTests
         manager.Selected = yours;
         var removing = manager.RemoveAsync();
         ShellFixture.Pump();
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await removing;
         ShellFixture.Pump();
         Assert.False(Assert.Single(manager.Snippets, s => s.Name == "prop").IsUser);

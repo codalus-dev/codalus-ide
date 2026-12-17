@@ -199,7 +199,7 @@ public sealed class DotnetSdkManagerShellTests
         // 11.0.100 stays, so 10.0.110 isn't the last SDK; its runtime isn't the newest of .NET 10 but the only one: it stays.
         var removing = model.RemoveAsync();
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await removing;
 
         Assert.False(Directory.Exists(Path.Combine(machine.Root, "sdk", "10.0.110")));

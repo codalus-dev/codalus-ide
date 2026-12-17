@@ -258,7 +258,7 @@ public sealed class AndroidToolsShellTests : IDisposable
         manager.DeleteCommand.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
         Assert.Equal("Delete Emulator", f.Shell.Dialogs.Title);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await ShellFixture.PumpUntil(() => manager.Emulators.Count == 0);
         Assert.False(File.Exists(Path.Combine(avdHome, "Pixel_7_API_35.ini")));
         Assert.Contains("New creates one", manager.Status, StringComparison.Ordinal);

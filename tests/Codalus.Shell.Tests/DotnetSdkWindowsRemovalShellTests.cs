@@ -53,11 +53,11 @@ public sealed class DotnetSdkWindowsRemovalShellTests
         await model.PreviewTask;
     }
 
-    /// <summary>Accepts the removal's confirmation, and waits for the removal to end.</summary>
+    /// <summary>Clicks the removal's confirmation (Enter cancels it, D38), and waits for the removal to end.</summary>
     private static async Task AcceptAsync(ShellFixture f, Task removing)
     {
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await removing;
     }
 
@@ -82,7 +82,7 @@ public sealed class DotnetSdkWindowsRemovalShellTests
             var removing = model.RemoveAsync();
             await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
             Assert.Contains("/uninstall /quiet /norestart", f.Shell.Dialogs.Message, StringComparison.Ordinal);
-            f.Shell.Dialogs.Accept();
+            ShellFixture.ConfirmDanger(f.Shell.Dialogs);
             await removing;
 
             Assert.Equal([$@"{Cache}\dotnet-sdk-10.0.110-win-x64.exe /uninstall /quiet /norestart"], ran);
