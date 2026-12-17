@@ -130,6 +130,7 @@ internal sealed class RecordedValues(ClrTypeSystem types, Func<ulong, ClrType?> 
     private static string Raw(byte[] bytes, RecordedType? type) => type switch
     {
         RecordedPrimitive primitive when Primitive(bytes, primitive.Code) is { } text => text,
+        RecordedNamed when WellKnown(bytes, type) is { } known => known.Text,
         RecordedNamed { IsValueType: true } => Hex(bytes),
         _ => Hex(bytes),
     };
@@ -213,6 +214,11 @@ internal sealed class RecordedValues(ClrTypeSystem types, Func<ulong, ClrType?> 
     /// <summary>A struct's bytes: an enum by its member, a struct by its fields (when their layout is known), else its type.</summary>
     private (string Text, string? Type, Func<IReadOnlyList<Variable>>? Fields) Struct(byte[] bytes, RecordedType? type)
     {
+        if (WellKnown(bytes, type) is { } known)
+        {
+            return (known.Text, known.Type, null);
+        }
+
         if (type is not RecordedNamed named || Definition(named) is not var (info, token))
         {
             return ("{" + (type?.Name ?? "struct") + "}", type?.Name, null);
@@ -231,9 +237,44 @@ internal sealed class RecordedValues(ClrTypeSystem types, Func<ulong, ClrType?> 
         return ("{" + named.Name + "}", named.Name, () => [.. fields.Select(f => Field(f, bytes))]);
     }
 
+    /// <summary>
+    /// A decimal, a DateTime or a TimeSpan as the Variables window shows them live (<see cref="ClrTypeSystem"/>): their
+    /// fields are private and laid out as the runtime likes, so they were shown as <c>{System.Decimal}</c> (the 1.4 QA
+    /// pass). A decimal is its flags, then the high 32 bits, then the low 64, in .NET and in .NET Framework alike.
+    /// </summary>
+    internal static (string Text, string Type)? WellKnown(byte[] bytes, RecordedType? type)
+    {
+        switch ((type as RecordedNamed)?.FullName)
+        {
+            case "System.Decimal" when bytes.Length >= 16:
+                var flags = BinaryPrimitives.ReadInt32LittleEndian(bytes);
+                if ((flags & 0x7F00FFFF) != 0 || ((flags >> 16) & 0xFF) > 28)
+                {
+                    return null;
+                }
+
+                int[] bits = [BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)), BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(12)), BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)), flags];
+                return (new decimal(bits).ToString(CultureInfo.InvariantCulture), "decimal");
+            case "System.DateTime" when bytes.Length >= 8:
+                var ticks = (long)(BinaryPrimitives.ReadUInt64LittleEndian(bytes) & 0x3FFFFFFFFFFFFFFF);
+                return ticks > DateTime.MaxValue.Ticks
+                    ? null
+                    : ("{" + new DateTime(ticks).ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture).TrimEnd('.') + "}", "System.DateTime");
+            case "System.TimeSpan" when bytes.Length >= 8:
+                return ("{" + TimeSpan.FromTicks(BinaryPrimitives.ReadInt64LittleEndian(bytes)).ToString("c", CultureInfo.InvariantCulture) + "}", "System.TimeSpan");
+            default:
+                return null;
+        }
+    }
+
     private Variable Field((string Name, int Offset, RecordedType Type) field, byte[] bytes)
     {
         var slice = field.Offset < bytes.Length ? bytes[field.Offset..] : [];
+        if (WellKnown(slice, field.Type) is { } known)
+        {
+            return new Variable(field.Name, known.Text, known.Type, 0);
+        }
+
         if (field.Type is RecordedPrimitive primitive)
         {
             return new Variable(field.Name, Primitive(slice, primitive.Code) ?? "?", field.Type.Name, 0);
