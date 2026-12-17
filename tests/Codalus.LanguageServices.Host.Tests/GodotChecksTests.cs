@@ -537,6 +537,61 @@ public sealed class GodotChecksTests : IDisposable
         Assert.Equal(string.Empty, found[1].Properties[GodotAnalyzer.ParametersProperty]);
     }
 
+    /// <summary>
+    /// A method a scene connects to isn't "can be static" (CA1822), "remove unused parameter" (IDE0060) or "unused"
+    /// (IDE0051): Godot calls it, so Generate Method's own methods drew all three (found by hand). A method no scene
+    /// connects to keeps them.
+    /// </summary>
+    [Fact]
+    public async Task A_connected_method_is_not_advised_static_or_unused()
+    {
+        WriteGame(("Player.tscn", PlayerScene + """
+
+            [connection signal="body_entered" from="Hitbox" to="." method="OnHitboxBodyEntered"]
+            """), ("Player.cs", Player(string.Empty, extra: """
+            private void OnHitboxBodyEntered(Node2D body) { }
+
+            private void Unconnected(Node2D body) { }
+            """)));
+
+        var trees = Directory.GetFiles(_root, "*.cs").Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f), path: f, cancellationToken: Ct));
+        var compilation = CSharpCompilation.Create("Contoso", trees, s_references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var found = await compilation.WithAnalyzers([new Advice(), new GodotSuppressor(_games)]).GetAnalyzerDiagnosticsAsync(Ct);
+        Assert.Equal(["CA1822 Unconnected", "IDE0051 Unconnected", "IDE0060 Unconnected"],
+            found.Select(d => $"{d.Id} {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}").Order(StringComparer.Ordinal));
+        Assert.Contains(Features.ProviderCatalog.IdeAnalyzers(LanguageNames.CSharp), a => a is GodotSuppressor);
+    }
+
+    // A test's analyzer, run by the test alone: the rules for analyzers that compilers load don't apply.
+#pragma warning disable RS1036, RS1038, RS1041
+
+    /// <summary>Stands in for the SDK's CA1822 and Roslyn's IDE0051 and IDE0060: each on every method, with its name.</summary>
+    [DiagnosticAnalyzer(LanguageNames.CSharp)]
+    private sealed class Advice : DiagnosticAnalyzer
+    {
+        private static readonly DiagnosticDescriptor[] s_rules = [.. new[] { "CA1822", "IDE0051", "IDE0060" }.Select(id => new DiagnosticDescriptor(id, id, "{0}", "Test", Microsoft.CodeAnalysis.DiagnosticSeverity.Info, isEnabledByDefault: true))];
+
+        public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [.. s_rules];
+
+        public override void Initialize(AnalysisContext context)
+        {
+            context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+            context.EnableConcurrentExecution();
+            context.RegisterSymbolAction(symbol =>
+            {
+                if (symbol.Symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary, Name: not "_Ready" } method)
+                {
+                    foreach (var rule in s_rules)
+                    {
+                        symbol.ReportDiagnostic(Diagnostic.Create(rule, method.Locations[0], method.Name));
+                    }
+                }
+            }, Microsoft.CodeAnalysis.SymbolKind.Method);
+        }
+    }
+
+#pragma warning restore RS1036, RS1038, RS1041
+
     [Fact]
     public async Task The_fixes_change_a_signal_name_and_generate_a_connected_method()
     {

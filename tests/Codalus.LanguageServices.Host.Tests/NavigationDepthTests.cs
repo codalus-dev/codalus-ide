@@ -183,6 +183,8 @@ public sealed partial class LanguageServiceTests
             var at = fixture.At(Shapes, marker, delta);
             var actions = await fixture.Client.CodeActionsAsync(Uri(Shapes), new Protocol.Range(at, at), [], Ct);
             var action = actions.Single(a => a.Title == title);
+            // Not Roslyn's own as well, titled with three dots (found by hand on a Godot script's class).
+            Assert.DoesNotContain(actions, a => a.Title == title.Replace("…", "...", StringComparison.Ordinal));
             return (action, (await fixture.Client.CodeActionOptionsAsync(action, Ct))!);
         }
 

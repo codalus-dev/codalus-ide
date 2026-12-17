@@ -464,6 +464,34 @@ public sealed class LayoutManager : ObservableObject
     }
 
     /// <summary>
+    /// Puts <paramref name="replacement"/> in <paramref name="document"/>'s place, in its group at its position, pinned,
+    /// preview and selected as it was, and closes <paramref name="document"/> without asking to save: a file's tab
+    /// following its rename.
+    /// </summary>
+    public void ReplaceDocument(ShellDocument document, ShellDocument replacement)
+    {
+        if (document.Owner is not IDock { VisibleDockables: { } tabs } dock)
+        {
+            return;
+        }
+
+        using (DeferActiveDocument())
+        {
+            var selected = dock.ActiveDockable == document;
+            Factory.InsertDockable(dock, replacement, tabs.IndexOf(document));
+            replacement.IsPinned = document.IsPinned;
+            replacement.IsPreview = document.IsPreview;
+            if (selected)
+            {
+                Factory.SetActiveDockable(replacement);
+            }
+
+            document.SkipSavePrompt();
+            Factory.CloseDockable(document);
+        }
+    }
+
+    /// <summary>
     /// Pins or unpins <paramref name="document"/> (M34d). Pinned tabs stay at the left of their group in the order they
     /// were pinned; an unpinned tab moves to the first place after them. Pinning keeps a preview tab open.
     /// </summary>

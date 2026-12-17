@@ -207,7 +207,7 @@ The light bulb also offers, for each diagnostic, **Suppress with #pragma** and *
 
 ## Safety nets
 
-- **AutoRecover**: unsaved changes are backed up every 30 seconds. After a crash, Codalus IDE offers to restore them when it starts again (setting **Files → Auto Recover**).
+- **AutoRecover**: unsaved changes are backed up every 30 seconds. After a crash, Codalus IDE offers to restore them when it starts again (setting **Files → Auto Recover**). Changes you saved, closed with **Don't Save** or undid aren't offered.
 - **Local History** (File → Show Local History): every save keeps the previous version of the file, independent of Git (the last 50). Pick a version to compare it with the file, then restore it if you want.
 
 ## Bookmarks and the Task List

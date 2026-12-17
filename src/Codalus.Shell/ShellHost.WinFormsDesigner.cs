@@ -310,6 +310,7 @@ public sealed partial class ShellHost
         }
 
         _models.Remove(model.Path);
+        DeleteBackup(model.Path);
         lock (_snapshots)
         {
             _snapshots.Remove(model);

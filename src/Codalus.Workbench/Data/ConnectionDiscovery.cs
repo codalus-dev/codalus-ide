@@ -43,6 +43,12 @@ public static class DatabaseEngines
     /// <summary>Engines whose databases are files on this machine (no server, no tunnel).</summary>
     public static bool IsFile(string? engine) => engine is Sqlite or DuckDb;
 
+    /// <summary>
+    /// Engines whose schemas Compare Schemas reads and scripts (ADR 0133): the others have no comparable DDL, so they
+    /// aren't offered.
+    /// </summary>
+    public static bool ComparesSchemas(string? engine) => engine is SqlServer or PostgreSql or MySql or Sqlite or DuckDb;
+
     /// <summary>Engines whose native library a package downloads on first use instead of carrying it (DuckDB's, ADR 0130).</summary>
     public static bool NeedsLibrary(string? engine) => engine is DuckDb;
 
