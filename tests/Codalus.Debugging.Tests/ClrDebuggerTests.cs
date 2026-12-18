@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
 using System.Text;
+using System.Text.RegularExpressions;
 using Codalus.Platform;
 
 namespace Codalus.Debugging.Tests;
@@ -232,6 +233,62 @@ public sealed class ClrDebuggerTests(DebuggeeFixture fixture) : IClassFixture<De
     }
 
     /// <summary>
+    /// The adapter's log says what happened during a step: each callback that came during it (a thread's start, during a step over its Join), with the
+    /// stepper's state and where the stepping thread was; and a program that ends with a step outstanding, with what was
+    /// seen of it last. On Windows on Arm CI (run 49147042017) a Step Over after Set Next Statement never completed and
+    /// the program ran to its end, and the log said nothing of the stepper. Here a step over the end of Main is the step
+    /// the program ends in.
+    /// </summary>
+    [Fact]
+    public async Task The_log_says_the_callbacks_during_a_step_and_a_step_the_program_ended_in()
+    {
+        var logs = Directory.CreateTempSubdirectory("codalus-clr-dap-").FullName;
+        try
+        {
+            var start = Array.FindIndex(File.ReadAllLines(fixture.Program), l => l.Trim() == "worker.Start();") + 1;
+            int thread = 0;
+            await WithAdapterLogAsync(logs, async () =>
+            {
+                await using var adapter = await DebugAdapter.StartAsync(Adapter() with { Environment = new Dictionary<string, string> { ["CODALUS_CLR_DEBUGGER_LOG"] = logs } }, Ct);
+                var events = new EventLog(adapter);
+                await adapter.LaunchAsync(new NetFxDebugArguments(DebuggeeFixture.DotnetHost, ["exec", fixture.Dll], fixture.Folder, Type: "coreclr"), s_json.NetFxDebugArguments, Ct);
+                await adapter.Initialized.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+                await adapter.SetBreakpointsAsync(fixture.Program, [new SourceBreakpoint(start)], Ct);
+                await adapter.ConfigurationDoneAsync(Ct);
+                thread = (await events.StoppedAsync()).ThreadId!.Value;
+
+                // Over worker.Start(), then over worker.Join(): the worker's thread has started before Join returns, so
+                // its start is said during the second step at the latest.
+                await adapter.NextAsync(thread, Ct);
+                Assert.Equal("step", (await events.StoppedAsync()).Reason);
+                await adapter.NextAsync(thread, Ct);
+                Assert.Equal("step", (await events.StoppedAsync()).Reason);
+
+                // On to the last lines, and over Main's end: the program ends during that step.
+                await adapter.SetBreakpointsAsync(fixture.Program, [new SourceBreakpoint(Line("done"))], Ct);
+                await adapter.ContinueAsync(thread, Ct);
+                await events.StoppedAsync();
+                await adapter.NextAsync(thread, Ct);
+                Assert.Equal("step", (await events.StoppedAsync()).Reason);
+                await adapter.NextAsync(thread, Ct);
+                Assert.Equal(15, (await events.NextAsync(DapEvents.Exited)).Body.GetProperty("exitCode").GetInt32());
+            });
+
+            var log = await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(logs, "clr-dap-*.log")), Ct);
+            var id = thread.ToString(CultureInfo.InvariantCulture);
+            // The stepper may be active or not: a step that has completed already, its StepComplete queued behind the
+            // thread's start in the same stop, says "not active" (macOS CI, run 49171880861: step 1 over worker.Start()).
+            Assert.True(Regex.IsMatch(log, $@"\[clr\] CreateThread during step [12] \(thread {id}: (active|not active), the thread ")
+                && log.Contains($"[clr] the program ended during step 4 on thread {id}: never completed nor cancelled (", StringComparison.Ordinal),
+                "The adapter's log:\n" + log);
+        }
+        finally
+        {
+            Directory.Delete(logs, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A module that loads, a thread that starts or ends, and a log message are continued from the runtime's callback
     /// thread once the session has handled them, not by the session from its own thread: a continue from there as the
     /// program ended crashed mscordbi's transport thread on macOS (CI runs 43344309044 and 45578318597; the adapter's
@@ -245,8 +302,9 @@ public sealed class ClrDebuggerTests(DebuggeeFixture fixture) : IClassFixture<De
         var logs = Directory.CreateTempSubdirectory("codalus-clr-dap-").FullName;
         try
         {
-            await using (var adapter = await DebugAdapter.StartAsync(Adapter() with { Environment = new Dictionary<string, string> { ["CODALUS_CLR_DEBUGGER_LOG"] = logs } }, Ct))
+            await WithAdapterLogAsync(logs, async () =>
             {
+                await using var adapter = await DebugAdapter.StartAsync(Adapter() with { Environment = new Dictionary<string, string> { ["CODALUS_CLR_DEBUGGER_LOG"] = logs } }, Ct);
                 var events = new EventLog(adapter);
                 await adapter.LaunchAsync(new NetFxDebugArguments(DebuggeeFixture.DotnetHost, ["exec", fixture.Dll], fixture.Folder, Type: "coreclr"), s_json.NetFxDebugArguments, Ct);
                 await adapter.Initialized.WaitAsync(TimeSpan.FromSeconds(60), Ct);
@@ -254,7 +312,7 @@ public sealed class ClrDebuggerTests(DebuggeeFixture fixture) : IClassFixture<De
 
                 Assert.Equal(15, (await events.NextAsync(DapEvents.Exited)).Body.GetProperty("exitCode").GetInt32());
                 await events.NextAsync(DapEvents.Terminated);
-            }
+            });
 
             var log = await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(logs, "clr-dap-*.log")), Ct);
             Assert.True(log.Contains("[clr] continue after LoadModule", StringComparison.Ordinal)
@@ -281,6 +339,24 @@ public sealed class ClrDebuggerTests(DebuggeeFixture fixture) : IClassFixture<De
         finally
         {
             Directory.Delete(logs, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Runs a session whose adapter logs to <paramref name="logs"/>, and puts the adapter's log in the failure if the session
+    /// fails: the test deletes the folder, and the log is what says which continue raced the program's exit when the adapter
+    /// crashes in mscordbi's transport thread (macOS CI, PR 708's run 48427494414: "No 'exited' event", the adapter ended
+    /// by signal 11, and its log was gone with the folder).
+    /// </summary>
+    private static async Task WithAdapterLogAsync(string logs, Func<Task> session)
+    {
+        try
+        {
+            await session();
+        }
+        catch (Exception e) when (Directory.GetFiles(logs, "clr-dap-*.log") is [var file])
+        {
+            throw new Xunit.Sdk.XunitException($"{e.Message}\nThe adapter's log ({Path.GetFileName(file)}):\n{await File.ReadAllTextAsync(file)}", e);
         }
     }
 

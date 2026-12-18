@@ -547,6 +547,9 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _detailsCts;
     private int _filterIndex;
     private PullRequestRow? _selected;
+
+    // The pull request SelectAsync asked for, selected by the next reload that lists them.
+    private string? _selectAfterLoad;
     private string? _message;
     private bool _isLoading;
     private string _repositoryText = string.Empty;
@@ -666,7 +669,16 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(HasDetails));
                 OnPropertyChanged(nameof(DetailsTitle));
                 OnPropertyChanged(nameof(DetailsMeta));
+                OnPropertyChanged(nameof(DetailsReference));
+                OnPropertyChanged(nameof(DetailsHeading));
+                OnPropertyChanged(nameof(DetailsOpened));
+                OnPropertyChanged(nameof(DetailsSourceBranch));
+                OnPropertyChanged(nameof(DetailsTargetBranch));
+                OnPropertyChanged(nameof(DetailsIsDraft));
+                OnPropertyChanged(nameof(Reviewers));
+                OnPropertyChanged(nameof(HasReviewers));
                 OnPropertyChanged(nameof(Description));
+                OnPropertyChanged(nameof(HasDescription));
                 DescriptionChanged?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -686,7 +698,33 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
         }
         : string.Empty;
 
-    public string Description => _details?.Description is { Length: > 0 } text ? text : Localizer.Get("msg.hostingViewModels.noDescription", "*No description.*");
+    /// <summary>The details' header: the reference (<c>#4</c>, <c>!97021</c>), above the title.</summary>
+    public string DetailsReference => _details?.PullRequest.Reference ?? string.Empty;
+
+    public string DetailsHeading => _details?.PullRequest.Title ?? string.Empty;
+
+    /// <summary>"Opened by ada on 12/3/2026 4:05 PM".</summary>
+    public string DetailsOpened => _details?.PullRequest switch
+    {
+        null => string.Empty,
+        { CreatedAt: { } created } p => Localizer.Format("msg.hostingViewModels.openedByOn", "Opened by {0} on {1}", p.Author, created.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)),
+        var p => Localizer.Format("msg.hostingViewModels.openedBy", "Opened by {0}", p.Author),
+    };
+
+    public string DetailsSourceBranch => _details?.PullRequest.SourceBranch ?? string.Empty;
+
+    public string DetailsTargetBranch => _details?.PullRequest.TargetBranch ?? string.Empty;
+
+    public bool DetailsIsDraft => _details?.PullRequest.IsDraft == true;
+
+    public IReadOnlyList<string> Reviewers => _details?.PullRequest.Reviewers ?? [];
+
+    public bool HasReviewers => Reviewers.Count > 0;
+
+    /// <summary>The description's Markdown; empty when it has none.</summary>
+    public string Description => _details?.Description ?? string.Empty;
+
+    public bool HasDescription => !string.IsNullOrWhiteSpace(_details?.Description);
 
     public ObservableCollection<ReviewThreadRow> Threads { get; } = [];
 
@@ -712,6 +750,34 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
     public void OpenThread(ReviewThreadRow row) => _ = _actions.OpenFileAsync(row.Thread.Path, row.Thread.Line);
 
     public void OpenLink(string url) => _actions.OpenUrl(url);
+
+    /// <summary>
+    /// Selects a pull request, with its details: read again when it isn't listed (just created, or outside the filter,
+    /// which goes back to All open).
+    /// </summary>
+    /// <summary>
+    /// Selects a pull request, reading the list again when it isn't in it. The reload that ends up filling the list
+    /// selects it, whichever that is: the window's first opening starts one of its own, which cancelled this one's, so
+    /// Show in Pull Requests selected nothing (HostingShellTests on Windows, PR #808's run 50245418367).
+    /// </summary>
+    public async Task SelectAsync(string number)
+    {
+        if (Rows.FirstOrDefault(r => r.PullRequest.Number == number) is { } listed)
+        {
+            _selectAfterLoad = null;
+            Selected = listed;
+            return;
+        }
+
+        _selectAfterLoad = number;
+        if (_filterIndex != 0)
+        {
+            _filterIndex = 0;
+            OnPropertyChanged(nameof(FilterIndex));
+        }
+
+        await ReloadAsync().ConfigureAwait(true);
+    }
 
     /// <summary>Reads the pull requests again (the repository, the account or the filter changed).</summary>
     public async Task ReloadAsync()
@@ -742,12 +808,16 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            var selected = _selected?.PullRequest.Number;
+            // The one asked for (SelectAsync), once; else the one selected before.
+            var selected = _selectAfterLoad ?? _selected?.PullRequest.Number;
+            _selectAfterLoad = null;
             Rows.Clear();
             var branch = _actions.CurrentBranch;
-            foreach (var pullRequest in pullRequests)
+
+            // The current branch's pull request first, then in the host's order.
+            foreach (var pullRequest in pullRequests.OrderBy(p => p.SourceBranch == branch && p.SourceRepository is null ? 0 : 1))
             {
-                Rows.Add(new PullRequestRow(pullRequest, pullRequest.SourceBranch == branch));
+                Rows.Add(new PullRequestRow(pullRequest, pullRequest.SourceBranch == branch && pullRequest.SourceRepository is null));
             }
 
             Message = Rows.Count == 0 ? (FilterIndex == 0 ? Localizer.Get("msg.hostingViewModels.noOpenPullRequests", "No open pull requests.") : Localizer.Get("msg.hostingViewModels.noneMatchTheFilter", "None match the filter.")) : null;
@@ -834,7 +904,11 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
     }
 }
 
-/// <summary>Create Pull Request (a document): title, description, the base branch and draft.</summary>
+/// <summary>
+/// Create Pull Request (a document): title, description, the base branch and draft. Once created, the form is done: its
+/// fields lock and it links to the new pull request. A pull request already open from the branch into the chosen target
+/// (<see cref="Existing"/>) disables Create and is linked instead, as the host would refuse a second one.
+/// </summary>
 public sealed class CreatePullRequestViewModel : ObservableObject
 {
     private readonly Func<CreatePullRequestViewModel, Task> _create;
@@ -844,7 +918,8 @@ public sealed class CreatePullRequestViewModel : ObservableObject
     private bool _isDraft;
     private bool _isBusy;
     private string? _error;
-    private string? _created;
+    private PullRequestDto? _createdPullRequest;
+    private IReadOnlyList<PullRequestDto> _existing = [];
 
     public CreatePullRequestViewModel(string providerLabel, string repository, string sourceBranch, IReadOnlyList<string> targets, string? defaultTarget, Func<CreatePullRequestViewModel, Task> create)
     {
@@ -857,6 +932,20 @@ public sealed class CreatePullRequestViewModel : ObservableObject
         _title = TitleFromBranch(sourceBranch);
         CreateCommand = new RelayCommand(() => _ = CreateAsync());
         WriteWithAiCommand = new RelayCommand(() => _ = WriteWithAi?.Invoke(this));
+        OpenInBrowserCommand = new RelayCommand(() =>
+        {
+            if (Result is { } pullRequest)
+            {
+                OpenUrl?.Invoke(pullRequest.WebUrl);
+            }
+        });
+        ShowInPullRequestsCommand = new RelayCommand(() =>
+        {
+            if (Result is { } pullRequest)
+            {
+                ShowInPullRequests?.Invoke(pullRequest);
+            }
+        });
     }
 
     public string ProviderLabel { get; }
@@ -872,7 +961,17 @@ public sealed class CreatePullRequestViewModel : ObservableObject
     /// <summary>Writes the title and description with AI (M28b), set by the shell.</summary>
     public Func<CreatePullRequestViewModel, Task>? WriteWithAi { get; set; }
 
+    /// <summary>Opens a pull request's page on the host, set by the shell.</summary>
+    public Action<string>? OpenUrl { get; set; }
+
+    /// <summary>Selects a pull request in the Pull Requests window, set by the shell.</summary>
+    public Action<PullRequestDto>? ShowInPullRequests { get; set; }
+
     public ICommand WriteWithAiCommand { get; }
+
+    public ICommand OpenInBrowserCommand { get; }
+
+    public ICommand ShowInPullRequestsCommand { get; }
 
     public string Title
     {
@@ -889,7 +988,13 @@ public sealed class CreatePullRequestViewModel : ObservableObject
     public string? Target
     {
         get => _target;
-        set => SetField(ref _target, value);
+        set
+        {
+            if (SetField(ref _target, value))
+            {
+                OnResultChanged();
+            }
+        }
     }
 
     public bool IsDraft
@@ -901,7 +1006,13 @@ public sealed class CreatePullRequestViewModel : ObservableObject
     public bool IsBusy
     {
         get => _isBusy;
-        set => SetField(ref _isBusy, value);
+        set
+        {
+            if (SetField(ref _isBusy, value))
+            {
+                OnStateChanged();
+            }
+        }
     }
 
     public string? Error
@@ -918,20 +1029,59 @@ public sealed class CreatePullRequestViewModel : ObservableObject
 
     public bool HasError => _error is not null;
 
-    /// <summary>"Created #4" once done.</summary>
-    public string? Created
+    /// <summary>The pull request this form created: the form is done.</summary>
+    public PullRequestDto? CreatedPullRequest
     {
-        get => _created;
+        get => _createdPullRequest;
         set
         {
-            if (SetField(ref _created, value))
+            if (SetField(ref _createdPullRequest, value))
             {
+                OnPropertyChanged(nameof(Created));
                 OnPropertyChanged(nameof(HasCreated));
+                OnStateChanged();
+                OnResultChanged();
             }
         }
     }
 
-    public bool HasCreated => _created is not null;
+    /// <summary>"Created #4: Add login" once done.</summary>
+    public string? Created => _createdPullRequest is { } created ? Localizer.Format("msg.hosting.created", "Created {0}: {1}", created.Reference, created.Title) : null;
+
+    public bool HasCreated => _createdPullRequest is not null;
+
+    /// <summary>The pull requests already open from <see cref="SourceBranch"/> in this repository, set by the shell.</summary>
+    public IReadOnlyList<PullRequestDto> Existing
+    {
+        get => _existing;
+        set
+        {
+            _existing = value ?? [];
+            OnPropertyChanged();
+            OnResultChanged();
+        }
+    }
+
+    /// <summary>The open pull request from the branch into the chosen target, which a second one would duplicate.</summary>
+    public PullRequestDto? ExistingForTarget => _target is { } target ? _existing.FirstOrDefault(p => p.TargetBranch == target) : null;
+
+    /// <summary>The pull request the form links to: the one it created, or the one already open into the target.</summary>
+    public PullRequestDto? Result => _createdPullRequest ?? ExistingForTarget;
+
+    public bool HasResult => Result is not null;
+
+    /// <summary>What the result line says.</summary>
+    public string? ResultText => _createdPullRequest is not null ? Created
+        : ExistingForTarget is { } existing ? Localizer.Format("msg.hostingViewModels.pullRequestAlreadyOpen", "Pull request {0} ({1}) is already open from {2} into {3}: push to the branch to update it, or choose another branch to merge into.", existing.Reference, existing.Title, SourceBranch, existing.TargetBranch)
+        : null;
+
+    /// <summary>The title, description, target and draft can change until the pull request is created.</summary>
+    public bool IsEditable => !_isBusy && _createdPullRequest is null;
+
+    /// <summary>Create is offered until the pull request is created; it's disabled while one is open into the target.</summary>
+    public bool ShowCreate => _createdPullRequest is null;
+
+    public bool CanCreate => IsEditable && ExistingForTarget is null;
 
     public ICommand CreateCommand { get; }
 
@@ -944,6 +1094,11 @@ public sealed class CreatePullRequestViewModel : ObservableObject
 
     public async Task CreateAsync()
     {
+        if (!CanCreate)
+        {
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(Title) || Target is null)
         {
             Error = Localizer.Get("msg.hostingViewModels.enterATitleAndBranch", "Enter a title and choose the branch to merge into.");
@@ -960,6 +1115,22 @@ public sealed class CreatePullRequestViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    private void OnStateChanged()
+    {
+        OnPropertyChanged(nameof(IsEditable));
+        OnPropertyChanged(nameof(ShowCreate));
+        OnPropertyChanged(nameof(CanCreate));
+    }
+
+    private void OnResultChanged()
+    {
+        OnPropertyChanged(nameof(ExistingForTarget));
+        OnPropertyChanged(nameof(Result));
+        OnPropertyChanged(nameof(HasResult));
+        OnPropertyChanged(nameof(ResultText));
+        OnPropertyChanged(nameof(CanCreate));
     }
 }
 

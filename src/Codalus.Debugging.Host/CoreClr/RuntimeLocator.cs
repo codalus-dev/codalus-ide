@@ -193,6 +193,7 @@ internal static partial class RuntimeLocator
     private static unsafe partial int proc_pidinfo(int pid, int flavor, ulong argument, byte* buffer, int size);
 
     /// <summary>The files <paramref name="processId"/> has open or mapped, as <c>lsof</c> lists them (the user's own tool, one run).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "lsof, to find a program's runtime")]
     internal static List<string> Lsof(int processId)
     {
         var start = new ProcessStartInfo("/usr/sbin/lsof")

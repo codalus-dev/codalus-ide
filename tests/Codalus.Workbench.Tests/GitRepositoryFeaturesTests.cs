@@ -428,5 +428,13 @@ public sealed class GitRepositoryFeaturesTests : IAsyncLifetime
         var hostKey = new AskpassPrompt("The authenticity of host 'h' can't be established.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ");
         Assert.True(hostKey.IsConfirmation);
         Assert.False(hostKey.IsSecret);
+        Assert.True(hostKey.IsSsh);
+        Assert.True(new AskpassPrompt("Enter passphrase for key 'k': ").IsSsh);
+        var sshPassword = new AskpassPrompt("ada@build-box's password: ");
+        Assert.True(sshPassword.IsSsh);
+        Assert.True(sshPassword.IsSecret);
+        Assert.Equal("SSH Password", sshPassword.Title);
+        Assert.False(new AskpassPrompt("Password for 'https://ada@github.com': ").IsSsh);
+        Assert.Equal("Git: Password", new AskpassPrompt("Password for 'https://ada@github.com': ").Title);
     }
 }

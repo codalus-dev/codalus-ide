@@ -80,8 +80,8 @@ public class UxPassTests
                 busy.Set("explorerItemKind", kind);
                 foreach (var location in AllLocations(menus, scope))
                 {
-                    var count = menus.GetItems(location, scope).Count;
-                    Assert.True(count <= MaxEntries, $"{location} has {count} entries ({kind})");
+                    var items = menus.GetItems(location, scope);
+                    Assert.True(items.Count <= MaxEntries, $"{location} has {items.Count} entries ({kind}): {string.Join(", ", items.Select(i => i.Title))}");
                 }
             }
         }

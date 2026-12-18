@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
@@ -14,6 +18,18 @@ namespace Codalus.Shell.Tests;
 /// </summary>
 public sealed class DebugCodalusTests
 {
+    /// <summary>
+    /// Step Back's recorder, next to the debugger's host when <c>eng/build-recorder.sh</c> has built it: without it the
+    /// session isn't recorded, so the Step Back tests skip locally (they timed out instead, a worktree without it,
+    /// 2026-12-14) and fail in CI, as the debugger's own recorder tests do.
+    /// </summary>
+    private static void SkipWithoutTheRecorder()
+    {
+        var name = OperatingSystem.IsWindows() ? "codalus_recorder.dll" : OperatingSystem.IsMacOS() ? "libcodalus_recorder.dylib" : "libcodalus_recorder.so";
+        var built = File.Exists(Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Debugging.Host", "bin", ShellFixture.Configuration, Codalus.Tests.RepoBuild.TargetFramework, name));
+        Assert.SkipWhen(!built && Environment.GetEnvironmentVariable("CI") != "true", "The call recorder isn't built (eng/build-recorder.sh, which needs Rust).");
+    }
+
     private static int Line(string file, string marker) =>
         Array.FindIndex(File.ReadAllLines(file), l => l.Contains($"// [{marker}]", StringComparison.Ordinal)) + 1;
 
@@ -61,6 +77,32 @@ public sealed class DebugCodalusTests
         ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Stopped && f.Shell.ActiveEditor is { Controller: { } c } editor
             && string.Equals(editor.Model.Path, file, StringComparison.OrdinalIgnoreCase) && c.CurrentDebugLine() == Line(file, marker), seconds);
 
+    /// <summary>Presses the current statement's arrow in the breakpoint margin, drags it to <paramref name="to"/> and lets go there.</summary>
+    private static async Task DragArrowAsync(ShellFixture f, int from, int to)
+    {
+        var controller = f.Shell.ActiveEditor!.Controller!;
+        var margin = controller.BreakpointMargin;
+        var view = controller.Editor.TextArea.TextView;
+        controller.Editor.ScrollToLine(Math.Min(from, to));
+        ShellFixture.Pump();
+        view.EnsureVisualLines();
+        Avalonia.Point At(int line)
+        {
+            var visual = view.GetVisualLine(line) ?? throw new InvalidOperationException($"Line {line} isn't shown.");
+            var y = visual.GetTextLineVisualYPosition(visual.TextLines[0], AvaloniaEdit.Rendering.VisualYPosition.LineMiddle) - view.VerticalOffset;
+            return Avalonia.VisualExtensions.TranslatePoint(margin, new Avalonia.Point(margin.Bounds.Width / 2, y), f.Window)!.Value;
+        }
+
+        f.Window.MouseMove(At(from));
+        f.Window.MouseDown(At(from), Avalonia.Input.MouseButton.Left);
+        f.Window.MouseMove(At(to));
+        ShellFixture.Pump();
+        Assert.Equal(from == to ? null : to, margin.DragTarget);
+        f.Window.MouseUp(At(to), Avalonia.Input.MouseButton.Left);
+        ShellFixture.Pump();
+        Assert.Null(margin.DragTarget);
+    }
+
     [AvaloniaFact]
     public async Task Set_next_statement_step_into_specific_returned_values_and_frozen_threads_work_from_their_commands()
     {
@@ -89,10 +131,24 @@ public sealed class DebugCodalusTests
         await f.RunAsync("debug.setNextStatement");
         await StoppedAtAsync(f, features, "features-nested");
         await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r is { Name: "count", Value: "3" }));
+        Assert.Null(f.Shell.Debugger.CurrentStop?.Elapsed); // no PerfTip: nothing ran (it timed the wait at the stop before)
 
         // A line of another method: refused, and the status bar says why.
         Assert.False(await f.Shell.SetNextStatementAsync(features, Line(features, "features-measure-body")));
         Assert.Contains("a line of the method the thread is in", f.Shell.StatusBar.Message, StringComparison.Ordinal);
+        Assert.Equal(Line(features, "features-nested"), f.Shell.ActiveEditor!.Controller!.CurrentDebugLine());
+
+        // The arrow dragged in the margin: up to the loop's line and back down, nothing run in between. Pressed and
+        // released where it is, it's a click, which toggles the line's breakpoint.
+        await DragArrowAsync(f, Line(features, "features-nested"), Line(features, "features-loop"));
+        await StoppedAtAsync(f, features, "features-loop");
+        await DragArrowAsync(f, Line(features, "features-loop"), Line(features, "features-nested"));
+        await StoppedAtAsync(f, features, "features-nested");
+        Assert.Null(f.Shell.Debugger.CurrentStop?.Elapsed);
+        await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r is { Name: "count", Value: "3" }));
+        await DragArrowAsync(f, Line(features, "features-nested"), Line(features, "features-nested"));
+        Assert.NotNull(breakpoints.At(features, Line(features, "features-nested")));
+        breakpoints.Clear();
         Assert.Equal(Line(features, "features-nested"), f.Shell.ActiveEditor!.Controller!.CurrentDebugLine());
 
         // Step Into Specific: the line's three calls; into the outermost, the two inner ones run without a stop.
@@ -143,6 +199,169 @@ public sealed class DebugCodalusTests
         await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
         Assert.Contains("features done 3", f.Shell.DebugLog.GetText(), StringComparison.Ordinal);
         Assert.Contains("exited with code 3", f.Shell.DebugLog.GetText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Step Back (M67a, ADR 0122) from its commands: the recorder next to the debugger records the program's calls, so
+    /// at a stop the calls that already returned are shown with their values, the step commands move in the recording,
+    /// Return to Live shows the stop again, and <c>debug.recording</c> off leaves the next session unrecorded.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Step_back_shows_the_calls_before_a_stop_and_return_to_live_shows_the_stop_again()
+    {
+        SkipWithoutTheRecorder();
+        await using var f = ShellFixture.Create();
+        var features = await OpenAsync(f);
+        f.Shell.Debugger.Breakpoints.Set(new BreakpointSpec(features, Line(features, "features-measure")));
+        await f.RunAsync("debug.start");
+        await StoppedAtAsync(f, features, "features-measure", seconds: 180);
+        await ShellFixture.PumpUntil(() => Equals(f.Shell.Workbench.Context.GetValue("debugCanStepBack"), true));
+        Assert.Equal(false, f.Shell.Workbench.Context.GetValue("debugInRecordedHistory"));
+        Assert.Contains("Recording the calls of Debuggee for Step Back", f.Shell.DebugLog.GetText(), StringComparison.Ordinal);
+
+        // The newest recorded call: Shout's return, with its value, marked as recorded, where nothing can be changed.
+        await f.RunAsync("debug.stepBack");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.InRecordedHistory && f.Shell.Locals.Roots.Any(r => r is { Name: "Shout returned", Value: "\"A-BB!\"" }));
+        await StoppedAtAsync(f, features, "features-shout");
+        Assert.Contains("Step Back goes by your code's calls, not lines:", f.Shell.StatusBar.Message, StringComparison.Ordinal);
+        Assert.Contains("Shout is the last one before this stop.", f.Shell.StatusBar.Message, StringComparison.Ordinal);
+        Assert.Equal(true, f.Shell.Workbench.Context.GetValue("debugInRecordedHistory"));
+        Assert.True(f.Shell.Toolbar.IsInRecordedHistory);
+        Assert.Null(f.Shell.Debugger.CurrentStop?.Elapsed); // no PerfTip: the program didn't run
+        Assert.NotNull(await f.Shell.Debugger.SetNextStatementAsync(features, Line(features, "features-shout")));
+
+        // Back once more: Shout's call, with its argument; Step Out goes to where it returned.
+        await f.RunAsync("debug.stepBack");
+        await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r is { Name: "value", Value: "\"a-bb\"" }) && !f.Shell.Locals.Roots.Any(r => r.Name == "Shout returned"));
+        await f.RunAsync("debug.stepOut");
+        await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r.Name == "Shout returned"));
+
+        // Return to Live: the stop as it was, and the step commands step the program again.
+        await f.RunAsync("debug.returnToLive");
+        await ShellFixture.PumpUntil(() => !f.Shell.Debugger.InRecordedHistory);
+        await StoppedAtAsync(f, features, "features-measure");
+        Assert.Equal(false, f.Shell.Workbench.Context.GetValue("debugInRecordedHistory"));
+        Assert.False(f.Shell.Toolbar.IsInRecordedHistory);
+        await f.RunAsync("debug.stop");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
+
+        // Recording off: the next session's program isn't recorded, and Step Back isn't offered.
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.RecordingSetting, false, SettingScope.User, CancellationToken.None);
+        await f.RunAsync("debug.start");
+        await StoppedAtAsync(f, features, "features-measure", seconds: 180);
+        Assert.Equal(false, f.Shell.Workbench.Context.GetValue("debugCanStepBack"));
+        await f.RunAsync("debug.stop");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
+    }
+
+    [AvaloniaFact]
+    public async Task The_timeline_lists_the_calls_around_the_stop_and_selecting_one_shows_it()
+    {
+        SkipWithoutTheRecorder();
+        await using var f = ShellFixture.Create();
+        var features = await OpenAsync(f);
+        f.Shell.Debugger.Breakpoints.Set(new BreakpointSpec(features, Line(features, "features-measure")));
+        await f.RunAsync("debug.start");
+        await StoppedAtAsync(f, features, "features-measure", seconds: 180);
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.CanShowTimeline);
+
+        // The code Run can't reach any more from the stop is faded: what ran before it, the loop included.
+        var editor = f.Shell.ActiveEditor!.Controller!;
+        int[] before = [Line(features, "features-start"), Line(features, "features-start") + 1, Line(features, "features-loop"), Line(features, "features-nested")];
+        await ShellFixture.PumpUntil(() => editor.CodeThatWontRunLines.Order().SequenceEqual(before), describe: () => "faded: " + string.Join(", ", editor.CodeThatWontRunLines.Order()) + " (" + editor.CodeThatWontRunOutcome + ")");
+
+        // Debug → Windows → Timeline: the stopped method's call (shown, still running) and the calls it made, in order.
+        await f.RunAsync("workbench.view." + TimelineViewModel.ToolWindowId);
+        var timeline = f.Shell.Timeline;
+        await ShellFixture.PumpUntil(() => timeline.Rows.Count > 0);
+        Assert.Contains("Debuggee.Features.Run", timeline.Summary, StringComparison.Ordinal);
+        var current = Assert.Single(timeline.Rows, r => r.IsCurrent);
+        Assert.Equal(timeline.Rows[0], current);
+        Assert.Equal(current, timeline.Selected);
+        Assert.Equal("running", current.Result);
+        var made = timeline.Rows.Skip(1).Select(r => r.Call.Name).ToList();
+        Assert.Equal(["Debuggee.Features.Twice", "Debuggee.Features.Join", "Debuggee.Features.Shout"], made);
+        var shout = timeline.Rows.Single(r => r.Call.Name == "Debuggee.Features.Shout");
+        Assert.Equal(("  Debuggee.Features.Shout(value: \"a-bb\")", "\"A-BB!\""), (shout.Text, shout.Result));
+
+        // A search goes through the whole recording.
+        timeline.Filter = "A-BB!";
+        await ShellFixture.PumpUntil(() => timeline.Rows.Count == 1);
+        Assert.Equal("Debuggee.Features.Shout", timeline.Rows[0].Call.Name);
+        timeline.Filter = string.Empty;
+        await ShellFixture.PumpUntil(() => timeline.Rows.Count > 1);
+
+        // Selecting Shout enters the recording at its call: its line, its argument in Locals (which shares the Timeline's
+        // place, so it shows them once it's shown), and the Timeline around it. It's selected as a click does, its row
+        // focused: the keyboard stays in the Timeline, for the arrow keys (the editor took it, and Enter broke a line there).
+        var view = f.Window.GetVisualDescendants().OfType<TimelineView>().Single();
+        var shoutRow = timeline.Rows.Single(r => r.Call.Name == "Debuggee.Features.Shout");
+        view.List.ScrollIntoView(shoutRow);
+        await ShellFixture.PumpUntil(() => view.List.ContainerFromItem(shoutRow) is Avalonia.Controls.Control row && row.Focus());
+        await ShellFixture.PumpUntil(() => Equals(f.Shell.Workbench.Context.GetValue("focusedView"), TimelineViewModel.ToolWindowId));
+        timeline.Selected = shoutRow;
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.InRecordedHistory);
+        await StoppedAtAsync(f, features, "features-shout");
+        await ShellFixture.PumpUntil(() => timeline.Rows.Any(r => r is { IsCurrent: true, Call.Name: "Debuggee.Features.Shout" }));
+        for (var i = 0; i < 20; i++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
+        var focused = f.Window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
+        Assert.True(focused?.FindAncestorOfType<TimelineView>(includeSelf: true) is not null, "the keyboard focus left the Timeline for " + focused);
+        Assert.Empty(f.Shell.ActiveEditor!.Controller!.CodeThatWontRunLines); // a recorded call isn't the live program's
+        await f.RunAsync("workbench.view." + VariablesViewModel.LocalsWindowId);
+        await ShellFixture.PumpUntil(() => f.Shell.Locals.Roots.Any(r => r is { Name: "value", Value: "\"a-bb\"" }));
+
+        await f.RunAsync("debug.returnToLive");
+        await ShellFixture.PumpUntil(() => !f.Shell.Debugger.InRecordedHistory);
+        await StoppedAtAsync(f, features, "features-measure");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor!.Controller!.CodeThatWontRunLines.Count == before.Length);
+        await f.RunAsync("debug.stop");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle && timeline.IsEmpty, seconds: 60);
+    }
+
+    [AvaloniaFact]
+    public async Task Agents_read_the_recorded_calls_and_step_back_through_them()
+    {
+        SkipWithoutTheRecorder();
+        await using var f = ShellFixture.Create();
+        var features = await OpenAsync(f);
+        f.Shell.Debugger.Breakpoints.Set(new BreakpointSpec(features, Line(features, "features-measure")));
+        await f.RunAsync("debug.start");
+        await StoppedAtAsync(f, features, "features-measure", seconds: 180);
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.CanShowTimeline);
+        async Task<string> CallAsync(string tool, string json = "{}")
+        {
+            var result = await f.Shell.IdeToolAsync(tool, JsonElement.Parse(json), "Claude", CancellationToken.None);
+            Assert.False(result.IsError, result.Text);
+            return result.Text;
+        }
+
+        // The stopped method's call, still running, and the calls it made with their values.
+        var timeline = await CallAsync("debug_get_timeline");
+        Assert.Contains("Calls of Debuggee.Features.Run", timeline, StringComparison.Ordinal);
+        Assert.Matches(@"#\d+ Debuggee\.Features\.Run\(.*\) \(running\)  ← shown", timeline);
+        Assert.Contains("Debuggee.Features.Shout(value: \"a-bb\") → \"A-BB!\"", timeline, StringComparison.Ordinal);
+        Assert.DoesNotContain("Debuggee.Features.Twice", await CallAsync("debug_get_timeline", """{"filter":"A-BB!"}"""), StringComparison.Ordinal);
+
+        // Shout's call, as it was: its line and its argument.
+        var shout = Regex.Match(timeline, @"#(\d+) +Debuggee\.Features\.Shout").Groups[1].Value;
+        var shown = await CallAsync("debug_step_back", $$"""{"position":{{shout}}}""");
+        Assert.Contains("Showing recorded call", shown, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"Debuggee/Features.cs:{Line(features, "features-shout")}"), shown, StringComparison.Ordinal);
+        Assert.Contains("value = \"a-bb\"", await CallAsync("debug_get_variables"), StringComparison.Ordinal);
+
+        // A step back from there, then back to the live program at its stop.
+        Assert.Contains("Showing recorded call", await CallAsync("debug_step_back"), StringComparison.Ordinal);
+        var live = await CallAsync("debug_step_forward", """{"live":true}""");
+        Assert.DoesNotContain("Showing recorded call", live, StringComparison.Ordinal);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture, $"Debuggee/Features.cs:{Line(features, "features-measure")}"), live, StringComparison.Ordinal);
+
+        await f.RunAsync("debug.stop");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
     }
 
     private static async Task<IReadOnlyList<VariableNode>> ExpandAsync(VariableNode node)
@@ -464,5 +683,42 @@ public sealed class DebugCodalusTests
         Assert.Contains("can't set the next statement", f.Shell.StatusBar.Message, StringComparison.Ordinal);
         await f.RunAsync("debug.stop");
         await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
+    }
+
+    /// <summary>
+    /// An exception nothing catches, thrown after an await, stops with only the runtime's frames on the stack (it's
+    /// rethrown by the task's awaiter): the editor showed nothing. It opens the line that threw it, marked, with the
+    /// exception helper, and the status bar says the program is paused in external code.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task An_exception_unhandled_after_an_await_shows_the_line_that_threw_it()
+    {
+        await using var f = ShellFixture.Create();
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.DebugAdapterSetting, DebugService.CodalusAdapter, SettingScope.User, CancellationToken.None);
+        var folder = f.CopySample("Debugging");
+        var properties = Path.Combine(folder, "AsyncDebuggee", "Properties");
+        Directory.CreateDirectory(properties);
+        await File.WriteAllTextAsync(Path.Combine(properties, "launchSettings.json"), """
+            { "profiles": { "Crash": { "commandName": "Project", "commandLineArgs": "crash" } } }
+            """, TestContext.Current.CancellationToken);
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Async.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 4 && f.Shell.Solutions.Progress is { Completed: true }, seconds: 90);
+        f.Shell.Runs.SetStartupProject(Path.Combine(folder, "AsyncDebuggee", "AsyncDebuggee.csproj"));
+        var thrower = Path.Combine(folder, "AsyncDebuggee", "Thrower.cs");
+
+        await f.RunAsync("debug.start");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger is { State: DebugState.Stopped, CurrentStop.Reason: "exception" }, seconds: 180);
+        Assert.True(f.Shell.Debugger.Frames.All(frame => frame.Source?.Path is null), "A frame of the stopped thread has source.");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor is { Controller: { } c } editor
+            && string.Equals(editor.Model.Path, thrower, StringComparison.OrdinalIgnoreCase) && c.ThrowSiteLine() == Line(thrower, "throw"));
+        var controller = f.Shell.ActiveEditor!.Controller!;
+        Assert.Null(controller.CurrentDebugLine()); // the program isn't stopped there: no arrow
+        await ShellFixture.PumpUntil(() => controller.IsExceptionHelperOpen);
+        await ShellFixture.PumpUntil(() => f.Shell.StatusBar.Message?.Contains("AsyncDebuggee.Thrower.FailLaterAsync(", StringComparison.Ordinal) == true, 20, () => f.Shell.StatusBar.Message ?? "(no message)");
+
+        await f.RunAsync("debug.stop");
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 60);
+        Assert.Null(controller.ThrowSiteLine());
     }
 }

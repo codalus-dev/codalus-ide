@@ -98,6 +98,12 @@ public sealed class HotReloadOutputTests
         session.OnLine("[codalus-hot-reload-agent] Posix signal handlers registered.");
         Assert.Equal([processId], started);
         Assert.Equal(processId, session.AppProcessId);
+        Assert.True(session.IsAppRunning);
+
+        // The app ends, and dotnet watch waits for an edit: the Requests window stops offering it (M73b).
+        session.OnLine("dotnet watch ⌚ Exited");
+        session.OnLine("dotnet watch ⏳ Waiting for a file to change before restarting ...");
+        Assert.False(session.IsAppRunning);
     }
 
     [Fact]

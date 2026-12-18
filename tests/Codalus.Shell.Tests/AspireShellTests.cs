@@ -151,6 +151,9 @@ public sealed class AspireShellTests
         {
             await f.Shell.StartDebuggingAsync();
             await RunningAsync(f);
+            // #759: under the debugger too, whose output events are cut wherever its reads end.
+            await ShellFixture.PumpUntil(() => f.Shell.AspireWindow.HasDashboard, seconds: 60, () => "the dashboard's address: " + Describe(f));
+            Assert.Contains("/login?t=", f.Shell.AspireWindow.DashboardUrl, StringComparison.Ordinal);
             await ShellFixture.PumpUntil(() => f.Shell.Debugger.Processes.Count == 3 && f.Shell.Debugger.Processes.All(p => p.Id is not null), seconds: 120);
             Assert.Equal(["Api", "AppHost", "Frontend"], f.Shell.Debugger.Processes.Select(p => p.Name).Order(StringComparer.Ordinal));
 

@@ -62,6 +62,9 @@ public static class Methods
     public const string Browse = "codalus/browse";
     public const string BrowseDescribe = "codalus/browse/describe";
     public const string MetadataText = "codalus/metadataText";
+
+    /// <summary>A module decompiled whole into a portable PDB that embeds the decompiled text, for the debugger (M68a).</summary>
+    public const string DecompileModule = "codalus/decompileModule";
     public const string WorkspaceStatus = "codalus/workspaceStatus";
     public const string TestCandidates = "codalus/testCandidates";
     public const string TypeOutline = "codalus/typeOutline";
@@ -80,6 +83,9 @@ public static class Methods
 
     /// <summary>ASP.NET Core endpoints in the solution: minimal API routes and controller actions (M15a).</summary>
     public const string AspNetEndpoints = "codalus/aspnet/endpoints";
+
+    /// <summary>The tests an edit reaches through the call graph (M74a, continuous testing).</summary>
+    public const string ImpactedTests = "codalus/tests/impacted";
 
     /// <summary>EF Core DbContext types in the solution, with their provider and connection name (M27a).</summary>
     public const string EfContexts = "codalus/ef/contexts";
@@ -119,4 +125,7 @@ public static class Methods
     /// debugger's own evaluator doesn't read (lambdas, LINQ, Visual Basic).
     /// </summary>
     public const string CompileExpression = "codalus/debug/compileExpression";
+
+    /// <summary>The lines of the stopped method the program can't reach any more from a stop (M67b): <c>Range[]</c>, whole lines.</summary>
+    public const string CodeThatWontRun = "codalus/debug/codeThatWontRun";
 }

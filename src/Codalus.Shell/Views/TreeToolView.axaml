@@ -11,7 +11,10 @@
     <!-- TODO(issue): a tree view isn't virtualized (Avalonia's keeps a stack panel): every expanded node gets a container,
          built on the UI thread, so a plugin's tree of thousands of items makes thousands (M56; the Solution Explorer's and
          the Document Outline's flattened rows in a list box are the way). -->
-    <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" Background="Transparent" AutomationProperties.Name="{Binding ViewId}">
+    <!-- Rows trim to the pane, as the Solution Explorer's do, with the whole text in the row's tooltip: a tree that
+         scrolled sideways cut its rows off at the pane's edge with no ellipsis (the QA pass's narrow window). -->
+    <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" Background="Transparent" AutomationProperties.Name="{Binding ViewId}"
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
       <TreeView.Styles>
         <Style Selector="TreeViewItem" x:DataType="vm:TreeNodeViewModel">
           <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -21,11 +24,12 @@
       </TreeView.Styles>
       <TreeView.ItemTemplate>
         <TreeDataTemplate x:DataType="vm:TreeNodeViewModel" ItemsSource="{Binding Children}">
-          <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
-            <controls:Icon Kind="{Binding Icon}" IsVisible="{Binding HasIcon}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Classes.muted="{Binding IsPlaceholder}" />
-            <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Description}" IsVisible="{Binding HasDescription}" VerticalAlignment="Center" />
-          </StackPanel>
+          <!-- A DockPanel, not a horizontal stack panel, so the label and then the description trim in their cell. -->
+          <DockPanel Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+            <controls:Icon DockPanel.Dock="Left" Margin="0,0,6,0" Kind="{Binding Icon}" IsVisible="{Binding HasIcon}" VerticalAlignment="Center" />
+            <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes.muted="{Binding IsPlaceholder}" />
+            <TextBlock Margin="6,0,0,0" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Description}" IsVisible="{Binding HasDescription}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
         </TreeDataTemplate>
       </TreeView.ItemTemplate>
     </TreeView>

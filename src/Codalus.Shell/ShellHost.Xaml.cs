@@ -40,6 +40,9 @@ public sealed partial class ShellHost
     /// <summary>The XAML file the previewer shows, or null.</summary>
     public string? PreviewedPath => _previewed?.Path;
 
+    /// <summary>What the previewed file was resolved to (its dialect, its assembly), once it was.</summary>
+    public PreviewTarget? PreviewedTarget => _previewTarget;
+
     private void InitializeXaml()
     {
         Previewer = new PreviewService(Solutions, path => Trust.IsTrusted(path), BuildForPreviewAsync, PreviewPropertiesAsync)
@@ -237,7 +240,7 @@ public sealed partial class ShellHost
                 }
             }
 
-            XamlPreview.SupportsThemes = _previewTarget.Dialect == PreviewDialect.Avalonia;
+            XamlPreview.SupportsThemes = _previewTarget.Dialect != PreviewDialect.Wpf;
             var text = model.Text.Text;
             var result = await Previewer.ShowAsync(_previewTarget, text, CancellationToken.None).ConfigureAwait(true);
             if (model != _previewed)

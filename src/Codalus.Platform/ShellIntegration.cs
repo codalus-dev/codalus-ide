@@ -5,6 +5,7 @@ namespace Codalus.Platform;
 /// <summary>Hands work to the OS shell (default browser, file manager).</summary>
 public static class ShellIntegration
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Opens a URL or a file with the OS")]
     public static void OpenUrl(Uri url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -25,6 +26,7 @@ public static class ShellIntegration
     /// Opens a page of Windows' Settings app (<c>ms-settings:developers</c>, M44). Only a page name (letters, digits,
     /// hyphens) is accepted, and only on Windows.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Opens a URL or a file with the OS")]
     public static void OpenWindowsSettings(string page)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -44,6 +46,7 @@ public static class ShellIntegration
     /// <summary>Shows a file or folder in Explorer, Finder or the default Linux file manager.</summary>
     public static void RevealInFileManager(string path) => Start(RevealStartInfo(Path.GetFullPath(path), PlatformInfo.Current));
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Opens a URL or a file with the OS")]
     internal static ProcessStartInfo RevealStartInfo(string full, PlatformKind platform) => platform switch
     {
         // Explorer reads its own command line and knows the switch only unquoted: ArgumentList would quote all of
@@ -54,6 +57,7 @@ public static class ShellIntegration
         _ => Args("xdg-open", Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full),
     };
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Opens a URL or a file with the OS")]
     private static ProcessStartInfo Args(string file, params string[] arguments)
     {
         var psi = new ProcessStartInfo(file) { UseShellExecute = false };
@@ -65,8 +69,26 @@ public static class ShellIntegration
         return psi;
     }
 
-    private static void Start(ProcessStartInfo psi)
+    internal static void Start(ProcessStartInfo psi)
     {
-        using var _ = Process.Start(psi);
+        try
+        {
+            using var _ = Process.Start(psi);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (!psi.UseShellExecute && ex.NativeErrorCode == 2)
+        {
+            // ENOENT (ERROR_FILE_NOT_FOUND on Windows): the opener itself is missing, as xdg-open is on a minimal Linux.
+            throw new OpenerNotFoundException(psi.FileName, ex);
+        }
     }
+}
+
+/// <summary>
+/// The program that hands a URL or a folder to the desktop isn't installed (<c>xdg-open</c>, from xdg-utils, on a
+/// minimal Linux, a container or WSL), so nothing could be opened.
+/// </summary>
+public sealed class OpenerNotFoundException(string opener, Exception innerException)
+    : InvalidOperationException($"'{opener}' isn't installed, so nothing can open it.", innerException)
+{
+    public string Opener { get; } = opener;
 }

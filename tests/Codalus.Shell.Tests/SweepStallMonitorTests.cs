@@ -20,6 +20,13 @@ public sealed class SweepStallMonitorTests
         var stall = new SmokeTest.SweepStallMonitor();
         try
         {
+            // A blocking GC stops every thread, the UI thread too, and the monitor counts it, as the command sweep
+            // should: in a full shell-1 run on Windows (4 cores) a 663 ms and a 752 ms collection were all but the
+            // whole "stall" (runs 48698321572, 48140368111). The heap the earlier tests left is collected first, and
+            // the pool's part is the stall without the GC's pause.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
             await PumpForAsync(TimeSpan.FromMilliseconds(200));
             stall.Reset();
 
@@ -44,7 +51,7 @@ public sealed class SweepStallMonitorTests
             // A 5.1 s stall here in a full local run (4 cores, every shell test before it) that passes alone: the
             // releaser's wake-up and the phase's length say whether the whole process was starved or the UI thread ran
             // something, and the job and GC pause what (docs/ci-flakes.md).
-            Assert.True(stall.MaxMilliseconds < 500,
+            Assert.True(stall.MaxMilliseconds - stall.GcPauseOfMaxMilliseconds < 500,
                 $"A busy thread pool read as a UI stall of {stall.MaxMilliseconds:0} ms ({stall.GcPauseOfMaxMilliseconds:0} ms of it GC; the UI thread ran {stall.JobOfMax ?? "nothing sampled"}; "
                 + $"{stall.Probes} probe(s)). The releaser woke after {Interlocked.Read(ref released)} ms of its 1500, the blockers ended after {unblocked} ms and the phase took {phase.ElapsedMilliseconds} ms; "
                 + $"the pool has {ThreadPool.ThreadCount} thread(s) and {ThreadPool.PendingWorkItemCount} queued item(s) on {Environment.ProcessorCount} core(s).");
@@ -111,11 +118,18 @@ public sealed class SweepStallMonitorTests
             await PumpUntilRecordedAsync(stall);
             // macOS reads no page faults (Mach's thread_info and host_statistics give the rest, macOS CI run 46511221495).
             var faults = OperatingSystem.IsMacOS() ? string.Empty : @", \d+ (page fault\(s\) in the process|major page fault\(s\) on the UI thread)";
-            var match = System.Text.RegularExpressions.Regex.Match(stall.CpuOfMax ?? string.Empty, @"^the UI thread ran (\d+) ms of it, the machine's cores were (\d+)% busy" + faults + "$");
+            // A machine 90% busy or more also names its busiest processes (M68d): the macOS runner's were 97% busy while
+            // this test spun its UI thread (develop's run 50267967392).
+            var match = System.Text.RegularExpressions.Regex.Match(stall.CpuOfMax ?? string.Empty, @"^the UI thread ran (\d+) ms of it \((\d+) ms in the kernel\), the machine's cores were (\d+)% busy" + faults + "(; the busiest processes: .+)?$");
             Assert.True(match.Success, $"The stall of {stall.MaxMilliseconds:0} ms said: {stall.CpuOfMax ?? "nothing"}.");
             var ran = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-            var busy = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            var kernel = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            var busy = int.Parse(match.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
             Assert.True(ran >= 200 && ran <= stall.MaxMilliseconds + 50, $"The UI thread spun for 700 ms of a {stall.MaxMilliseconds:0} ms stall: {stall.CpuOfMax}.");
+
+            // A spin in the app's own code is user time, not the kernel's (the Intel Mac's stalls, run 49586618813, ran
+            // hundreds of ms in what every sample showed as the run loop's mach_msg wait: this tells the two apart).
+            Assert.True(kernel * 2 <= ran, $"The UI thread spun in user code, yet the kernel had most of it: {stall.CpuOfMax}.");
             Assert.InRange(busy, 0, 100);
         }
         finally

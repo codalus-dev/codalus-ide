@@ -74,6 +74,7 @@ internal sealed class MtpRunner(IDebug debug, Action<string> log)
     {
         await using var session = await StartAsync(target, options, extra, cancellationToken).ConfigureAwait(false);
         session.Output += (_, text) => reporter.Output(text);
+        var reported = new HashSet<(string Uid, string Path)>();
         await session.RequestAsync("testing/runTests", runId => Params(runId, tests?.Select(t => (JsonElement)t.Payload)), (node, _) =>
         {
             var uid = node.TryGetProperty("uid", out var u) ? u.GetString() : null;
@@ -99,6 +100,7 @@ internal sealed class MtpRunner(IDebug debug, Action<string> log)
                 return;
             }
 
+            ReportAttachments(node, test, reported, reporter);
             switch (state)
             {
                 case "in-progress":
@@ -129,6 +131,24 @@ internal sealed class MtpRunner(IDebug debug, Action<string> log)
         }
 
         return JsonSerializer.SerializeToElement(parameters, JsonOptions);
+    }
+
+    /// <summary>
+    /// A test's files (<c>attachments.N.uri</c>, a full path, and <c>attachments.N.display-name</c>): xUnit v3 writes those
+    /// a test adds with <c>TestContext.AddAttachment</c> as files, each once, though an update may repeat them.
+    /// </summary>
+    internal static void ReportAttachments(JsonElement node, RunnerTest test, HashSet<(string Uid, string Path)> reported, IRunReporter reporter)
+    {
+        for (var i = 0; node.TryGetProperty($"attachments.{i}.uri", out var uri); i++)
+        {
+            if (uri.GetString() is not { Length: > 0 } path || !Path.IsPathFullyQualified(path) || !reported.Add((test.Key, path)))
+            {
+                continue;
+            }
+
+            var name = node.TryGetProperty($"attachments.{i}.display-name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+            reporter.Attachment(test, path, name);
+        }
     }
 
     private static TimeSpan? Duration(JsonElement node) =>

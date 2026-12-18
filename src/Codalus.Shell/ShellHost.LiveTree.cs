@@ -5,12 +5,14 @@ using Codalus.Workbench.Build;
 using Codalus.Workbench.Previewer;
 using Codalus.Workbench.Projects;
 using Codalus.Workbench.Localization;
+using Codalus.Workbench.WinForms;
 
 namespace Codalus.Shell;
 
 /// <summary>
-/// The Live Visual Tree and Live Property Explorer (M19b, ADR 0052; WPF in M40b, ADR 0072): an Avalonia or WPF app run
-/// or debugged from here gets its live agent (a startup hook: Avalonia's, or the WPF previewer's on Windows) and a
+/// The Live Visual Tree and Live Property Explorer (M19b, ADR 0052; WPF in M40b, ADR 0072; MAUI in M72b, ADR 0135): an
+/// Avalonia, WPF or MAUI app run or debugged from here gets its live agent (a startup hook: Avalonia's, the WPF
+/// previewer's on Windows, or MAUI's) and a
 /// <see cref="LiveSession"/> it connects to; the two tool windows show its elements and their properties, highlight the
 /// selection in the app, pick an element by clicking it, set values and go to the XAML.
 /// </summary>
@@ -24,6 +26,9 @@ public sealed partial class ShellHost
     public LivePropertiesViewModel LiveProperties { get; private set; } = null!;
 
     private LiveSession? _live;
+
+    /// <summary>The project whose app the live session is for (M72c: which kind of app it is).</summary>
+    private volatile string? _liveProject;
 
     /// <summary>The live session of the last Avalonia app run (null before one, or with the setting off).</summary>
     public LiveSession? Live => Volatile.Read(ref _live);
@@ -45,22 +50,56 @@ public sealed partial class ShellHost
         Solutions.Projects.TryGetValue(projectPath, out var project)
         && project.References.Any(r => r.Kind == ReferenceKinds.Package && r.Name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether a project is a .NET MAUI app (<c>UseMaui</c>, or MAUI's controls as a package).</summary>
+    private bool IsMauiApp(string projectPath) =>
+        Solutions.Projects.TryGetValue(projectPath, out var project) && PreviewService.IsMaui(project);
+
     /// <summary>
-    /// The live agent for a project's app: Avalonia's for an Avalonia app; for a WPF app on Windows (D31) the WPF
-    /// previewer's, when its .NET is one the agent loads into; else none.
+    /// The live agent for a project's app: MAUI's for a MAUI app (M72b); Avalonia's for an Avalonia app; for a WPF app
+    /// on Windows (D31) the WPF previewer's, when its .NET is one the agent loads into; else none.
     /// </summary>
     internal string? LiveAgentFor(string projectPath)
     {
+        if (IsMauiApp(projectPath))
+        {
+            // MAUI's agent (M72b, ADR 0135), on any platform MAUI runs the app with here (a MAUI app on Avalonia's
+            // backend included: its elements are the XAML's, Avalonia's controls are their drawing).
+            return PreviewService.ResolveMauiLiveAgent();
+        }
+
         if (IsAvaloniaApp(projectPath))
         {
             return PreviewService.ResolveAgent();
         }
 
-        return OperatingSystem.IsWindows() && Solutions.Projects.TryGetValue(projectPath, out var project) && project.UsesWpf
-            && PreviewService.WpfFrameworkProblem(project) is null
-            ? PreviewService.ResolveWpfPreviewer()
-            : null;
+        if (!OperatingSystem.IsWindows() || !Solutions.Projects.TryGetValue(projectPath, out var project))
+        {
+            return null;
+        }
+
+        if (project.UsesWpf)
+        {
+            return PreviewService.WpfFrameworkProblem(project) is null ? PreviewService.ResolveWpfPreviewer() : null;
+        }
+
+        // Windows Forms and WinUI 3 (M72c, ADR 0136): one agent for both, on the app's .NET 8 or later; a packaged WinUI
+        // app is started by Windows, which doesn't pass the IDE's environment.
+        return IsWindowsLiveApp(project) ? PreviewService.ResolveWindowsLiveAgent() : null;
     }
+
+    /// <summary>Whether a project is a Windows Forms app or an unpackaged WinUI 3 app on .NET (not .NET Framework).</summary>
+    private static bool IsWindowsLiveApp(ProjectInfo project) =>
+        (project.UsesWinUI && !WindowsApps.IsPackaged(project.WindowsPackageType) || project.UsesWindowsForms)
+        && PreviewService.WpfFrameworkProblem(project) is null;
+
+    /// <summary>Whether the app the live tools are connected to is a Windows Forms app (Go to XAML goes to its designer code).</summary>
+    private bool LiveAppIsWindowsForms() =>
+        _liveProject is { } path && Solutions.Projects.TryGetValue(path, out var project) && project.UsesWindowsForms && !project.UsesWpf && !project.UsesWinUI;
+
+    /// <summary>Whether the connected app takes XAML Hot Reload: WinUI 3 and Windows Forms apps don't (M72c).</summary>
+    private bool LiveAppTakesXaml() =>
+        _liveProject is not { } path || !Solutions.Projects.TryGetValue(path, out var project) || project.UsesWpf || !(project.UsesWinUI || project.UsesWindowsForms)
+        || IsMauiApp(path) || IsAvaloniaApp(path);
 
     /// <summary>
     /// An Avalonia or WPF app's plan that is about to start (<see cref="RunService.ProgramPlan"/>) gets its live agent and
@@ -81,6 +120,7 @@ public sealed partial class ShellHost
         // Swapped atomically: of two starts at once, each ends the session it replaced, so none stays open outside Live
         // (with a read, then a write, both ended the same old session and one of theirs was neither in Live nor ended).
         var previous = Interlocked.Exchange(ref _live, session);
+        _liveProject = info.Path;
         session.Connected += (_, _) => Ui.Post(() => _ = LiveTree.RefreshAsync());
         session.Disconnected += (_, _) => Ui.Post(() =>
         {
@@ -103,7 +143,7 @@ public sealed partial class ShellHost
             environment[name] = value;
         }
 
-        if (!IsAvaloniaApp(info.Path))
+        if (Solutions.Projects.TryGetValue(info.Path, out var wpf) && wpf.UsesWpf && !IsMauiApp(info.Path) && !IsAvaloniaApp(info.Path))
         {
             // WPF (M64b): its XAML's file and lines at run time (a Debug build's BAML has them), and the visual tree's
             // notifications, which XAML breakpoints on elements stop at; WPF reads both before its first XAML.
@@ -128,6 +168,12 @@ public sealed partial class ShellHost
         try
         {
             var path = await session.PathAsync(node.Id, CancellationToken.None).ConfigureAwait(true);
+            if (LiveAppIsWindowsForms())
+            {
+                await GoToDesignerCodeAsync(path).ConfigureAwait(true);
+                return;
+            }
+
             if (await Task.Run(() => XamlFileOf(path.WindowType)).ConfigureAwait(true) is not { } file)
             {
                 StatusBar.ShowMessage(Localizer.Format("msg.liveTree.noXamlFileDeclaresXClass", "No XAML file declares {0} (x:Class).", path.WindowType), TimeSpan.FromSeconds(6));
@@ -158,6 +204,50 @@ public sealed partial class ShellHost
         catch (Exception ex) when (ex is PreviewerException or OperationCanceledException)
         {
             StatusBar.ShowMessage(Localizer.Format("msg.liveTree.goToXamlFailed", "Go to XAML: {0}", ex.Message), TimeSpan.FromSeconds(6));
+        }
+    }
+
+    /// <summary>
+    /// Go to XAML in a Windows Forms app (M72c): the line of the form's (or user control's) <c>InitializeComponent</c>
+    /// that creates the control, or the method itself for a form.
+    /// </summary>
+    private async Task GoToDesignerCodeAsync(LivePath path)
+    {
+        var name = path.Steps.Count > 1 ? path.Steps[^1].Name : null;
+        var files = Solutions.Projects.Values.SelectMany(p => p.Items).Select(i => i.Path)
+            .Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".vb", StringComparison.OrdinalIgnoreCase))
+            .Distinct(SolutionService.PathComparer).ToList();
+        var found = await Task.Run(() => WinFormsSourceLocator.Find(
+            files.Select(f => (Path: f, Text: File.Exists(f) ? TryReadText(f) : null)).Where(f => f.Text is not null).Select(f => (f.Path, f.Text!)),
+            path.WindowType, name)).ConfigureAwait(true);
+        if (found is not { } location)
+        {
+            StatusBar.ShowMessage(Localizer.Format("msg.liveTree.noDesignerCode", "No InitializeComponent of {0} was found in the solution.", path.WindowType), TimeSpan.FromSeconds(6));
+            return;
+        }
+
+        if (await OpenFileAsync(location.Path, preview: false, new Codalus.LanguageServices.Protocol.Position(location.Line - 1, 0)).ConfigureAwait(true) is { } editor
+            && await editor.ControllerAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true) is { } controller)
+        {
+            // The line's statement selected, as Go to XAML selects the element's tag.
+            var document = editor.Model.Text;
+            var line = document.GetLineByNumber(Math.Clamp(location.Line, 1, document.LineCount));
+            var text = document.GetText(line.Offset, line.Length);
+            var start = line.Offset + (text.Length - text.TrimStart().Length);
+            controller.Editor.Select(start, text.Trim().Length);
+            controller.Editor.ScrollTo(location.Line, 1);
+        }
+    }
+
+    private static string? TryReadText(string path)
+    {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

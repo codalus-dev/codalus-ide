@@ -40,6 +40,7 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
     private string? _status = Localizer.Get("msg.aspire.noAppHostRunning", "No AppHost is running. Start an Aspire AppHost project (F5 or Ctrl+F5) to see its resources here.");
     private OutputChannel? _console;
     private string? _dashboard;
+    private string? _dashboardToken;
     private CancellationTokenSource? _logWatch;
 
     /// <summary>Each resource's state, by name, as the log watch reads it off the UI thread.</summary>
@@ -92,7 +93,10 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
     /// <summary>The console's text without its escape sequences (tests).</summary>
     internal string Logs => _console is { } console ? PlainText(console.GetText()) : string.Empty;
 
-    /// <summary>The dashboard's login URL, once the AppHost printed it.</summary>
+    /// <summary>
+    /// The dashboard's login URL while the AppHost runs: from its resource in the resource service once it runs, or from
+    /// the line the AppHost prints (#759).
+    /// </summary>
     public string? DashboardUrl
     {
         get => _dashboard;
@@ -101,12 +105,19 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
             if (SetField(ref _dashboard, value))
             {
                 OnPropertyChanged(nameof(HasDashboard));
+                OnPropertyChanged(nameof(DashboardTip));
                 UpdateStatus();
             }
         }
     }
 
     public bool HasDashboard => _dashboard is not null;
+
+    /// <summary>Open Dashboard's tooltip: what it opens, or why it can't yet (#759: a disabled button said nothing).</summary>
+    public string DashboardTip =>
+        _dashboard is not null ? Localizer.Get("aspire.openTheAspireDashboardInThe", "Open the Aspire dashboard in the browser")
+        : _client is not null ? Localizer.Get("msg.aspire.dashboardNotRunningYet", "The dashboard opens once the AppHost has started it.")
+        : Localizer.Get("msg.aspire.dashboardNeedsAppHost", "Start an Aspire AppHost project (F5 or Ctrl+F5) to open its dashboard.");
 
     public string? Status
     {
@@ -122,24 +133,51 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
 
     public bool HasStatus => _status is not null;
 
-    /// <summary>An AppHost started: its resources come from <paramref name="client"/>.</summary>
-    public void Attach(string appHost, AspireResourceClient client)
+    /// <summary>
+    /// An AppHost started: its resources come from <paramref name="client"/>, and its dashboard takes
+    /// <paramref name="dashboardToken"/> (null when it takes none).
+    /// </summary>
+    public void Attach(string appHost, AspireResourceClient client, string? dashboardToken = null)
     {
         _client = client;
+        _dashboardToken = dashboardToken;
         AppHost = appHost;
         DashboardUrl = null;
         Resources.Clear();
         Selected = null;
         OnPropertyChanged(nameof(IsRunning));
+        OnPropertyChanged(nameof(DashboardTip));
         UpdateStatus();
     }
 
-    /// <summary>The AppHost ended: the last resources stay listed, greyed by their state.</summary>
+    /// <summary>
+    /// The AppHost ended: the last resources stay listed, and those it left running, starting or waiting say
+    /// <c>Exited</c> (Aspire's own state), as stopping the AppHost ends them; its dashboard has ended with it.
+    /// </summary>
     public void Detach()
     {
         _logWatch?.Cancel();
         _client = null;
+        DashboardUrl = null;
+        for (var i = 0; i < Resources.Count; i++)
+        {
+            var row = Resources[i];
+            if (IsLiveState(row.Resource.State))
+            {
+                var ended = new AspireResourceRow(row.Resource with { State = "Exited", StateStyle = null });
+                Resources[i] = ended;
+                if (ReferenceEquals(_selected, row))
+                {
+                    _selected = ended;
+                    OnPropertyChanged(nameof(Selected));
+                    ShowProperties();
+                }
+            }
+        }
+
+        _states.Clear();
         OnPropertyChanged(nameof(IsRunning));
+        OnPropertyChanged(nameof(DashboardTip));
         Status = AppHost is null ? Status : Localizer.Format("msg.aspire.appHostHasStopped", "{0} has stopped.", AppHost);
     }
 
@@ -156,6 +194,14 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
     public void Apply(AspireResourceChange change)
     {
         var restarted = false;
+        foreach (var resource in change.Initial ?? (change.Upsert is { } one ? [one] : []))
+        {
+            if (DashboardUrl is null && AspireDashboard.LoginUrl(resource, _dashboardToken) is { } url)
+            {
+                DashboardUrl = url;
+            }
+        }
+
         if (change.Initial is { } initial)
         {
             _states.Clear();

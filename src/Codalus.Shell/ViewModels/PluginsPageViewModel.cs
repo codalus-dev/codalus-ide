@@ -30,6 +30,7 @@ public sealed class PluginsPageViewModel : ObservableObject
     private bool _isBusy;
     private string? _status;
     private bool _browsed;
+    private bool _checkingUpdates;
     private IReadOnlyList<GalleryPlugin> _results = [];
     private IReadOnlyList<PluginUpdate> _updates = [];
     private int _searchGeneration;
@@ -70,6 +71,11 @@ public sealed class PluginsPageViewModel : ObservableObject
             {
                 _browsed = true;
                 _ = SearchNowAsync();
+            }
+            else if (value == UpdatesTab && !_checkingUpdates)
+            {
+                // The startup check runs at most once a day: a version published since then shows here as on Browse.
+                _ = CheckUpdatesAsync(_shell.ListPluginUpdatesAsync);
             }
         }
     }
@@ -320,22 +326,28 @@ public sealed class PluginsPageViewModel : ObservableObject
                 await SearchNowAsync().ConfigureAwait(true);
                 break;
             case UpdatesTab:
-                IsLoading = true;
-                Changed();
-                try
-                {
-                    await _shell.CheckPluginUpdatesAsync(interactive: true).ConfigureAwait(true);
-                }
-                finally
-                {
-                    IsLoading = false;
-                    Rebuild();
-                }
-
+                await CheckUpdatesAsync(() => _shell.CheckPluginUpdatesAsync(interactive: true)).ConfigureAwait(true);
                 break;
             default:
                 Installed.Refresh();
                 break;
+        }
+    }
+
+    private async Task CheckUpdatesAsync(Func<Task> check)
+    {
+        _checkingUpdates = true;
+        IsLoading = true;
+        Changed();
+        try
+        {
+            await check().ConfigureAwait(true);
+        }
+        finally
+        {
+            _checkingUpdates = false;
+            IsLoading = false;
+            Rebuild();
         }
     }
 

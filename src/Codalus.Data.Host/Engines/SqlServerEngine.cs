@@ -24,7 +24,44 @@ internal sealed partial class SqlServerEngine : DbEngine
         return new SqlConnection(builder.ConnectionString);
     }
 
+    /// <summary>Azure SQL's and Microsoft Fabric's Entra ID scope.</summary>
+    public override string? AzureScope => "https://database.windows.net/.default";
+
+    /// <summary>
+    /// Entra ID's token as the connection's access token (SqlClient's own Entra ID modes need a package of their own, and
+    /// would choose the account themselves): the connection string loses its user, password and authentication mode.
+    /// </summary>
+    public override async Task<DbConnection> CreateSignedInAsync(string connectionString, string? database, DataSignIn signIn, CancellationToken cancellationToken)
+    {
+        if (!SignInMethods.IsAzure(signIn.Method))
+        {
+            return await base.CreateSignedInAsync(connectionString, database, signIn, cancellationToken).ConfigureAwait(false);
+        }
+
+        var token = await Cloud.CloudSignIn.AzureTokenAsync(signIn, AzureScope!, cancellationToken).ConfigureAwait(false);
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        builder.Remove("User ID");
+        builder.Remove("Password");
+        builder.Remove("Authentication");
+        builder.IntegratedSecurity = false;
+        var connection = (SqlConnection)Create(builder.ConnectionString, database);
+        connection.AccessToken = token;
+        return connection;
+    }
+
     public override string Quote(string identifier) => "[" + identifier.Replace("]", "]]", StringComparison.Ordinal) + "]";
+
+    public override string? DefaultSchema => "dbo";
+
+    protected override string EmptySelect(DbTableRef table) => "SELECT TOP (0) * FROM " + Qualified(table);
+
+    public override string Literal(object? value) => value switch
+    {
+        bool b => b ? "1" : "0",
+        byte[] bytes => "0x" + Convert.ToHexString(bytes),
+        string text => "N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'",
+        _ => base.Literal(value),
+    };
 
     public override string Page(DbTableRef table, string? filter, IReadOnlyList<string> order, bool descending, int offset, int count)
     {
@@ -128,6 +165,16 @@ internal sealed partial class SqlServerEngine : DbEngine
             """, cancellationToken).ConfigureAwait(false);
         var schema = Text(await ScalarAsync(connection, "SELECT SCHEMA_NAME()", cancellationToken).ConfigureAwait(false));
         return new SchemaResult(connection.Database, schema, Assemble(objects, columns, constraints, indexes));
+    }
+
+    public override async Task<Dictionary<string, string>> DefinitionsAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        var rows = await RowsAsync(connection, """
+            SELECT s.name, o.name, m.definition FROM sys.sql_modules m
+            JOIN sys.objects o ON o.object_id = m.object_id JOIN sys.schemas s ON s.schema_id = o.schema_id
+            WHERE o.is_ms_shipped = 0 AND o.type IN ('V', 'P', 'FN', 'IF', 'TF') AND m.definition IS NOT NULL
+            """, cancellationToken).ConfigureAwait(false);
+        return Definitions(rows.Select(r => ((string?)Text(r[0]), Text(r[1]), Text(r[2]))));
     }
 
     public override async Task<(PlanInfo Plan, List<ResultSetInfo>? Results)> PlanAsync(DbConnection connection, string text, bool actual, Func<DbCommand, Task<List<ResultSetInfo>>> read, CancellationToken cancellationToken)

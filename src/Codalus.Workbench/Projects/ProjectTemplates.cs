@@ -14,6 +14,9 @@ public enum ProjectTemplateKind
 
     /// <summary>A template package that isn't installed: choosing it installs it (<see cref="TemplatePacks"/>).</summary>
     Pack,
+
+    /// <summary>A Godot game in C# the IDE writes itself (<see cref="GodotTemplates"/>).</summary>
+    Godot,
 }
 
 /// <summary>A target framework a template offers, with its support label (<see cref="DotnetSupport.FrameworkLabel"/>).</summary>

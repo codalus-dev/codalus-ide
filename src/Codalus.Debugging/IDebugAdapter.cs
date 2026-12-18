@@ -36,6 +36,12 @@ public interface IDebugAdapter : IAsyncDisposable
     /// </summary>
     Task SettleAsync(TimeSpan wait) => Task.CompletedTask;
 
+    /// <summary>
+    /// How the adapter's own process ended, once it has: its exit code (or signal) and the last lines it wrote to stderr,
+    /// for a start that failed because the adapter went away. Null while it runs, and for adapters without a process.
+    /// </summary>
+    string? ExitSummary() => null;
+
     /// <summary>The adapters the session talks to: itself, or a compound session's live parts (M55: each Codalus debugger takes an edit).</summary>
     IReadOnlyList<IDebugAdapter> Adapters => [this];
 
@@ -48,6 +54,9 @@ public interface IDebugAdapter : IAsyncDisposable
     /// browser's adapter).
     /// </summary>
     bool AppliesBreakpointBehaviors(int threadId) => Capabilities.AppliesBreakpointBehaviors;
+
+    /// <summary>Whether the adapter of <paramref name="threadId"/> captures snapshot points itself (M68b), so a hit doesn't stop the program.</summary>
+    bool CapturesSnapshots(int threadId) => Capabilities.AppliesBreakpointBehaviors && Capabilities.SupportsSnapshotPoints;
 
     /// <summary>The capabilities of the adapter <paramref name="threadId"/> belongs to (a compound session's parts differ).</summary>
     Capabilities CapabilitiesOf(int threadId) => Capabilities;
@@ -100,6 +109,12 @@ public interface IDebugAdapter : IAsyncDisposable
     /// </summary>
     Task<bool> LoadSymbolsAsync(string moduleId, CancellationToken cancellationToken) => Task.FromResult(false);
 
+    /// <summary>
+    /// A library frame's source when the program's files don't have it (<see cref="Capabilities.SupportsFrameSources"/>,
+    /// M68a); null from a debugger that doesn't say.
+    /// </summary>
+    Task<FrameSourceResponse?> FrameSourceAsync(int frameId, CancellationToken cancellationToken) => Task.FromResult<FrameSourceResponse?>(null);
+
     /// <summary>A frame's registers (<see cref="Capabilities.SupportsRegisters"/>).</summary>
     Task<RegisterValue[]> RegistersAsync(int frameId, CancellationToken cancellationToken) => Task.FromResult<RegisterValue[]>([]);
 
@@ -117,6 +132,21 @@ public interface IDebugAdapter : IAsyncDisposable
 
     /// <summary>Keeps a thread from running when the program runs on, or lets it run again (<see cref="Capabilities.SupportsFreezingThreads"/>).</summary>
     Task FreezeThreadAsync(int threadId, bool frozen, CancellationToken cancellationToken) => throw new DapException("codalus/freezeThread", "This debugger can't freeze threads.");
+
+    /// <summary>
+    /// A move in the recorded history (M67a, <see cref="Capabilities.SupportsStepBack"/>): the program doesn't run; the
+    /// adapter answers with a <c>stopped</c> event for the place it shows, after a <see cref="RecordedPositionEvent"/>.
+    /// </summary>
+    Task HistoryStepAsync(int threadId, HistoryStep move, CancellationToken cancellationToken) => throw new DapException("stepBack", "This debugger has no recorded history.");
+
+    /// <summary>The Timeline (M67b): a thread's recorded calls (<see cref="Capabilities.SupportsRecordedHistory"/>).</summary>
+    Task<TimelineResponse> TimelineAsync(TimelineArguments arguments, CancellationToken cancellationToken) => throw new DapException("codalus/timeline", "This debugger has no recorded history.");
+
+    /// <summary>
+    /// Shows the thread's recorded history at a position (a call the Timeline lists): as a history move, the adapter
+    /// answers with a <see cref="RecordedPositionEvent"/> and a <c>stopped</c> event.
+    /// </summary>
+    Task ShowRecordedAsync(int threadId, int position, CancellationToken cancellationToken) => throw new DapException("codalus/showRecorded", "This debugger has no recorded history.");
 
     Task PauseAsync(int threadId, CancellationToken cancellationToken);
 
@@ -141,4 +171,23 @@ public interface IDebugAdapter : IAsyncDisposable
 
     /// <summary>Ends the session: terminates a launched program, or detaches from an attached one.</summary>
     Task DisconnectAsync(bool terminateDebuggee, CancellationToken cancellationToken);
+}
+
+/// <summary>A move in the recorded history (M67a).</summary>
+public enum HistoryStep
+{
+    /// <summary>Step Back: the event before (from the live program, the newest).</summary>
+    Back,
+
+    /// <summary>Step Forward: the event after; past the newest, the live program.</summary>
+    Forward,
+
+    /// <summary>Where the call shown returns.</summary>
+    Out,
+
+    /// <summary>The oldest event (<c>reverseContinue</c>).</summary>
+    Oldest,
+
+    /// <summary>Return to Live: the live program, as it is stopped.</summary>
+    Live,
 }

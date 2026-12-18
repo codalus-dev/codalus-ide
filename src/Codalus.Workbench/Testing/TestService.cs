@@ -543,7 +543,10 @@ public sealed class TestService : ITestSink, IDisposable
 
             foreach (var attachment in update.Attachments)
             {
-                run.AddAttachment(attachment);
+                if (attachment.ItemId is null)
+                {
+                    run.AddAttachment(attachment);
+                }
             }
 
             var stamp = ++_stamp;
@@ -571,17 +574,53 @@ public sealed class TestService : ITestSink, IDisposable
                     _resultOutput[(run.RunId, key)] = testOutput; // output after the result goes on from it, its count kept
                 }
 
+                _pendingAttachments.Remove((run.RunId, key), out var attached);
                 var result = new TestResult(
                     outcome,
                     state.DurationMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null,
                     state.Messages ?? [],
                     testOutput?.ToString() ?? string.Empty,
                     DateTimeOffset.Now,
-                    run.RunId);
+                    run.RunId)
+                {
+                    Attachments = attached ?? [],
+                };
                 node.Pending = TestOutcome.None;
                 node.Result = result;
                 run.Results[key] = result;
                 AddHistory(key, result);
+            }
+
+            // A test's files: with its result when it has one (a framework writes them as the test ends, before or after
+            // the result comes), kept for it until then.
+            foreach (var attachment in update.Attachments)
+            {
+                if (attachment.ItemId is not { } itemId || !controller.Index.TryGetValue(itemId, out var node))
+                {
+                    continue;
+                }
+
+                var key = node.Key;
+                if (run.Results.TryGetValue(key, out var finished))
+                {
+                    var updated = finished with { Attachments = [.. finished.Attachments, attachment] };
+                    run.Results[key] = updated;
+                    if (ReferenceEquals(node.Result, finished))
+                    {
+                        node.Result = updated;
+                    }
+
+                    ReplaceHistory(key, finished, updated); // glyphs and CodeLens don't show files: no document changes
+                }
+                else
+                {
+                    if (!_pendingAttachments.TryGetValue((run.RunId, key), out var list))
+                    {
+                        _pendingAttachments[(run.RunId, key)] = list = [];
+                    }
+
+                    list.Add(attachment);
+                }
             }
         }
 
@@ -592,6 +631,9 @@ public sealed class TestService : ITestSink, IDisposable
 
         ScheduleChanged();
     }
+
+    // A test's files that came before its result, by run and test.
+    private readonly Dictionary<(string RunId, string Key), List<TestAttachmentDto>> _pendingAttachments = [];
 
     private readonly Dictionary<string, PendingOutput> _pendingOutput = new(StringComparer.Ordinal);
 
@@ -678,6 +720,16 @@ public sealed class TestService : ITestSink, IDisposable
                 _resultOutput.Remove(kept);
             }
 
+            // Files of tests that got no result are the run's, not lost.
+            foreach (var kept in _pendingAttachments.Keys.Where(k => k.RunId == runId).ToList())
+            {
+                _pendingAttachments.Remove(kept, out var files);
+                foreach (var file in files!)
+                {
+                    run.AddAttachment(file);
+                }
+            }
+
             if (_controllers.TryGetValue(run.ControllerId, out var controller))
             {
                 // Tests still queued or running when the run ended did not run.
@@ -749,7 +801,14 @@ public sealed class TestService : ITestSink, IDisposable
     /// <paramref name="kind"/>. Returns false when no controller can run that kind. One request at a time per call;
     /// <see cref="Cancel"/> cancels it.
     /// </summary>
-    public async Task<bool> RunAsync(TestRunKind kind, IReadOnlyList<string>? include, CancellationToken cancellationToken = default)
+    public Task<bool> RunAsync(TestRunKind kind, IReadOnlyList<string>? include, CancellationToken cancellationToken = default) =>
+        RunCoreAsync(kind, include, continuous: false, cancellationToken);
+
+    /// <summary>A continuous testing run (M74a): as <see cref="RunAsync"/>, but not the run Repeat Last repeats.</summary>
+    public Task<bool> RunContinuousAsync(TestRunKind kind, IReadOnlyList<string> include, CancellationToken cancellationToken) =>
+        RunCoreAsync(kind, include, continuous: true, cancellationToken);
+
+    private async Task<bool> RunCoreAsync(TestRunKind kind, IReadOnlyList<string>? include, bool continuous, CancellationToken cancellationToken)
     {
         var profiles = DefaultProfiles(kind);
         var requests = new List<(TestControllerInfo Controller, TestRunParams Params)>();
@@ -781,7 +840,10 @@ public sealed class TestService : ITestSink, IDisposable
         lock (_gate)
         {
             _current = cancellation;
-            _last = (kind, include);
+            if (!continuous)
+            {
+                _last = (kind, include);
+            }
         }
 
         Interlocked.Increment(ref _activeRequests);

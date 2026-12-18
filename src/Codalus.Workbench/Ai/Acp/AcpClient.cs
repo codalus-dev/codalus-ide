@@ -209,6 +209,7 @@ public sealed class AcpClient : IAsyncDisposable
     /// (<see cref="AcpAgentConfig.NodeFolder"/>) its folder goes first on the PATH and <c>npx</c>, <c>npm</c> and
     /// <c>node</c> are its own.
     /// </remarks>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "An external agent")]
     public static ProcessLaunchInfo Launch(AcpAgentConfig config, string workingDirectory, Func<string, string?>? environment = null)
     {
         environment ??= Environment.GetEnvironmentVariable;

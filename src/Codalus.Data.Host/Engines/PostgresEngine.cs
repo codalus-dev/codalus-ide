@@ -5,7 +5,7 @@ using Npgsql;
 namespace Codalus.Data.Host.Engines;
 
 /// <summary>PostgreSQL through Npgsql. Another database is another connection (PostgreSQL can't switch).</summary>
-internal sealed class PostgresEngine : DbEngine
+internal class PostgresEngine : DbEngine
 {
 
     public override string Id => DataEngines.PostgreSql;
@@ -16,7 +16,9 @@ internal sealed class PostgresEngine : DbEngine
     /// </summary>
     private static readonly string[] s_removedKeywords = ["Multiplexing", "WriteCoalescingBufferThresholdBytes"];
 
-    public override DbConnection Create(string connectionString, string? database)
+    public override DbConnection Create(string connectionString, string? database) => new NpgsqlConnection(Builder(connectionString, database).ConnectionString);
+
+    protected static NpgsqlConnectionStringBuilder Builder(string connectionString, string? database)
     {
         var builder = new NpgsqlConnectionStringBuilder(WithoutRemovedKeywords(connectionString));
         if (database is { Length: > 0 })
@@ -24,7 +26,7 @@ internal sealed class PostgresEngine : DbEngine
             builder.Database = database;
         }
 
-        return new NpgsqlConnection(builder.ConnectionString);
+        return builder;
     }
 
     /// <summary><paramref name="connectionString"/> without <see cref="s_removedKeywords"/> (spelled with or without spaces).</summary>
@@ -47,7 +49,24 @@ internal sealed class PostgresEngine : DbEngine
         return parsed.ConnectionString;
     }
 
+    /// <summary>Azure Database for PostgreSQL's Entra ID scope (flexible server).</summary>
+    public override string? AzureScope => "https://ossrdbms-aad.database.windows.net/.default";
+
+    /// <summary>RDS and Aurora PostgreSQL take an IAM token as the password (over TLS, which Npgsql prefers).</summary>
+    public override bool RdsIam => true;
+
+    protected override (string Host, int Port, string User)? Endpoint(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(WithoutRemovedKeywords(connectionString));
+        return builder.Host is { Length: > 0 } host && builder.Username is { Length: > 0 } user ? (host, builder.Port, user) : null;
+    }
+
+    protected override string WithPassword(string connectionString, string password) =>
+        new NpgsqlConnectionStringBuilder(WithoutRemovedKeywords(connectionString)) { Password = password }.ConnectionString;
+
     public override string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
+    public override string? DefaultSchema => "public";
 
     public override IDisposable? Listen(DbConnection connection, Action<QueryMessage> message)
     {
@@ -104,13 +123,28 @@ internal sealed class PostgresEngine : DbEngine
         return new SchemaResult(connection.Database, schema, Assemble(objects, columns, constraints, indexes));
     }
 
+    public override Task AfterFailureAsync(DbConnection connection, bool? wasInTransaction) => RollBackAsync(connection);
+
+    public override async Task<Dictionary<string, string>> DefinitionsAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        // Views as CREATE VIEW over pg_get_viewdef's text; functions and procedures as pg_get_functiondef writes them,
+        // but not those an extension made.
+        var rows = await RowsAsync(connection, $"""
+            SELECT schemaname, viewname, 'CREATE VIEW ' || quote_ident(schemaname) || '.' || quote_ident(viewname) || ' AS' || chr(10) || definition FROM pg_views WHERE {Where("schemaname")}
+            UNION ALL
+            SELECT n.nspname, p.proname, pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE p.prokind IN ('f', 'p') AND {Where("n.nspname")} AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+            """, cancellationToken).ConfigureAwait(false);
+        return Definitions(rows.Select(r => ((string?)Text(r[0]), Text(r[1]), Text(r[2]))));
+    }
+
     public override async Task<(PlanInfo Plan, List<ResultSetInfo>? Results)> PlanAsync(DbConnection connection, string text, bool actual, Func<DbCommand, Task<List<ResultSetInfo>>> read, CancellationToken cancellationToken)
     {
         var json = Text(await ScalarAsync(connection, (actual ? "EXPLAIN (ANALYZE, FORMAT JSON) " : "EXPLAIN (FORMAT JSON) ") + text.Trim().TrimEnd(';'), cancellationToken).ConfigureAwait(false));
         return (new PlanInfo("json", json, Plans.Postgres(json), actual), null);
     }
 
-    private sealed class Unsubscribe(Action action) : IDisposable
+    protected sealed class Unsubscribe(Action action) : IDisposable
     {
         public void Dispose() => action();
     }

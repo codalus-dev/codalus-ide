@@ -154,6 +154,18 @@
     const label = link.querySelector("[data-label]");
     if (label) label.textContent = "Download for " + osNames[os];
   }
+  // The other architecture's file (data-windows-arm, data-macos-x86) where the browser says which the machine is
+  // (Chromium's client hints); elsewhere the default stays: x64 on Windows, Apple silicon on a Mac.
+  if (os && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    navigator.userAgentData.getHighEntropyValues(["architecture"]).then((hints) => {
+      const arch = { arm: "Arm", x86: "X86" }[hints.architecture];
+      if (!arch) return;
+      for (const link of document.querySelectorAll("[data-download-os]")) {
+        const file = link.dataset[os + arch];
+        if (file) link.href = file;
+      }
+    }, () => {});
+  }
 
   // Copy buttons on command blocks.
   if (navigator.clipboard) {

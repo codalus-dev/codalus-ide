@@ -229,4 +229,12 @@ public sealed partial class TestExplorerView : UserControl, IPaneView
     }
 
     private void OnOpenSource(object? sender, RoutedEventArgs e) => _ = ViewModel?.OpenSelectedAsync();
+
+    private void OnOpenAttachment(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: AttachmentRow row })
+        {
+            ViewModel?.OpenAttachmentCommand.Execute(row);
+        }
+    }
 }

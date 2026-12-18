@@ -218,6 +218,8 @@ public static class CommandIcons
         ["step-into"] = Blue,
         ["step-out"] = Blue,
         ["step-over"] = Blue,
+        ["step-back"] = Purple,
+        ["live"] = Blue,
         ["restart"] = Blue,
         ["pause"] = Blue,
         ["check"] = Green,
@@ -483,6 +485,8 @@ public static class CommandIcons
         ["git.unstage"] = new("subtract"),
         ["git.discard"] = new("discard"),
         ["git.openMergeEditor"] = new("merge", Git),
+        ["git.takeIncoming"] = new("arrow-left"), // the merge editor's sides: incoming on the left, current on the right
+        ["git.takeCurrent"] = new("arrow-right"),
         ["git.renameBranch"] = new("rename"),
         ["git.deleteBranch"] = new("trash"),
         ["git.compareBranch"] = new("compare"),
@@ -568,6 +572,8 @@ public static class CommandIcons
         ["run.startWithoutDebugging"] = new("play-outline", Run),
         ["run.startProjectWithoutDebugging"] = new("play-outline", Run),
         ["debug.startNewInstance"] = new("play", Run),
+        ["godot.runCurrentScene"] = new("play-outline", Run),
+        ["godot.debugCurrentScene"] = new("play", Run),
         ["run.startWithHotReload"] = new("flame"),
         ["run.applyCodeChanges"] = new("flame"),
         ["debug.pause"] = new("pause", Navigate),
@@ -584,11 +590,15 @@ public static class CommandIcons
         ["debug.stepIntoNewInstance"] = new("step-into", Navigate),
         ["debug.stepOver"] = new("step-over", Navigate),
         ["debug.stepOut"] = new("step-out", Navigate),
+        ["debug.stepBack"] = new("step-back"),
+        ["debug.stepForward"] = new("step-over", Navigate),
+        ["debug.returnToLive"] = new("live", Navigate),
         ["debug.runToCursor"] = new("caret"),
         ["debug.setNextStatement"] = new("go-to", Navigate),
         ["debug.stepIntoSpecific"] = new("step-into", Navigate),
         ["debug.toggleBreakpoint"] = new("breakpoint", Stop),
         ["debug.toggleBreakpointEnabled"] = new("breakpoint-outline", Stop),
+        ["debug.insertSnapshotPoint"] = new("snapshot"),
         ["debug.deleteAllBreakpoints"] = new("cancel"),
         ["debug.quickWatch"] = new("watch"),
         ["debug.addWatch"] = new("watch"),
@@ -606,6 +616,7 @@ public static class CommandIcons
         ["testing.runFailed"] = new("play", Test),
         ["testing.repeatLast"] = new("restart", Test),
         ["testing.cancel"] = new("stop", Stop),
+        ["testing.toggleContinuous"] = new("live", Test),
         ["workbench.view.testExplorer"] = new("beaker", Test),
         ["testing.refresh"] = new("refresh"),
         ["workbench.view.coverageResults"] = new("coverage", Test),
@@ -620,6 +631,7 @@ public static class CommandIcons
         ["data.explorer"] = new("database"),
         ["data.addConnection"] = new("link-add"),
         ["data.newQuery"] = new("file-add"),
+        ["data.compareSchemas"] = new("compare"),
         ["tools.templates"] = new("templates"),
         ["tools.externalTools"] = new("tools"),
         ["workbench.openPluginsFolder"] = new("extensions"),
@@ -685,6 +697,8 @@ public static class CommandIcons
         ["mobile.archiveManager"] = new("archive"),
         ["android.adbPrompt"] = new("terminal"),
         ["mobile.deviceLog"] = new("phone-log"),
+        ["mobile.pairMachine"] = new("plug"), // Pair to Mac (M68c)
+        ["mobile.unpairMachine"] = new("plug-disconnected"),
         ["ios.openSimulator"] = new("simulator"),
         ["ios.openXcode"] = new("build"),
         ["run.setStartupProject"] = new("play-outline", Run),
@@ -694,18 +708,24 @@ public static class CommandIcons
         ["welcome.toggleShowOnStartup"] = new("home"),
     };
 
-    /// <summary>The icon for <paramref name="command"/>, or null. <paramref name="toolWindowIcon"/> answers <c>workbench.view.*</c>.</summary>
-    public static CommandIcon? For(string command, Func<string, string?>? toolWindowIcon = null)
+    /// <summary>
+    /// The icon for <paramref name="command"/>, or null: the IDE's own, else the one <paramref name="contributedIcon"/> answers
+    /// for the command (a plugin command's manifest icon, a tool window's for its <c>workbench.view.*</c>;
+    /// <see cref="ShellHost.ContributedIcon"/>) when the icon set has it.
+    /// </summary>
+    public static CommandIcon? For(string command, Func<string, string?>? contributedIcon = null)
     {
         if (s_icons.TryGetValue(command, out var icon))
         {
             return icon.Accent is null ? icon with { Accent = ColorOf(icon.Kind) } : icon;
         }
 
-        if (toolWindowIcon is not null && command.StartsWith(BuiltIns.ViewCommandPrefix, StringComparison.Ordinal)
-            && toolWindowIcon(command[BuiltIns.ViewCommandPrefix.Length..]) is { } kind && (IconSet.GetFilled(kind) is not null || IconSet.Get(kind) is not null))
+        // A name the set doesn't have draws nothing, so the entry stays without one; "kind@Family" (a family's color) is drawn
+        // by Icon itself.
+        if (contributedIcon?.Invoke(command) is { Length: > 0 } kind
+            && kind.Split('@')[0] is var bare && (IconSet.GetFilled(bare) is not null || IconSet.Get(bare) is not null))
         {
-            return new CommandIcon(kind, ColorOf(kind));
+            return new CommandIcon(kind, ColorOf(bare));
         }
 
         return null;
@@ -728,9 +748,9 @@ public static class CommandIcons
     public static IReadOnlyDictionary<string, CommandIcon> All => s_icons;
 
     /// <summary>A 16×16 icon control for a command, colored by its family; null when the command has none.</summary>
-    public static Icon? Create(string command, Func<string, string?>? toolWindowIcon = null)
+    public static Icon? Create(string command, Func<string, string?>? contributedIcon = null)
     {
-        if (For(command, toolWindowIcon) is not { } icon)
+        if (For(command, contributedIcon) is not { } icon)
         {
             return null;
         }

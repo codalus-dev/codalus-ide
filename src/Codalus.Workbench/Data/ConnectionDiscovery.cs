@@ -10,8 +10,17 @@ public static class DatabaseEngines
     public const string PostgreSql = "postgresql";
     public const string Sqlite = "sqlite";
     public const string MySql = "mysql";
+    public const string DuckDb = "duckdb";
+    public const string ClickHouse = "clickhouse";
+    public const string Redshift = "redshift";
+    public const string Snowflake = "snowflake";
+    public const string Cassandra = "cassandra";
+    public const string MongoDb = "mongodb";
+    public const string Redis = "redis";
+    public const string CosmosDb = "cosmosdb";
+    public const string DynamoDb = "dynamodb";
 
-    public static IReadOnlyList<string> All { get; } = [SqlServer, PostgreSql, MySql, Sqlite];
+    public static IReadOnlyList<string> All { get; } = [SqlServer, PostgreSql, MySql, Sqlite, DuckDb, ClickHouse, Redshift, Snowflake, Cassandra, MongoDb, Redis, CosmosDb, DynamoDb];
 
     public static string DisplayName(string? engine) => engine switch
     {
@@ -19,8 +28,46 @@ public static class DatabaseEngines
         PostgreSql => "PostgreSQL",
         Sqlite => "SQLite",
         MySql => "MySQL/MariaDB",
+        DuckDb => "DuckDB",
+        ClickHouse => "ClickHouse",
+        Redshift => "Amazon Redshift",
+        Snowflake => "Snowflake",
+        Cassandra => "Apache Cassandra",
+        MongoDb => "MongoDB",
+        Redis => "Redis",
+        CosmosDb => "Azure Cosmos DB",
+        DynamoDb => "Amazon DynamoDB",
         _ => "Unknown",
     };
+
+    /// <summary>Engines whose databases are files on this machine (no server, no tunnel).</summary>
+    public static bool IsFile(string? engine) => engine is Sqlite or DuckDb;
+
+    /// <summary>
+    /// Engines whose schemas Compare Schemas reads and scripts (ADR 0133): the others have no comparable DDL, so they
+    /// aren't offered.
+    /// </summary>
+    public static bool ComparesSchemas(string? engine) => engine is SqlServer or PostgreSql or MySql or Sqlite or DuckDb;
+
+    /// <summary>Engines whose native library a package downloads on first use instead of carrying it (DuckDB's, ADR 0130).</summary>
+    public static bool NeedsLibrary(string? engine) => engine is DuckDb;
+
+    /// <summary>
+    /// Engines whose commits run without a transaction: the statements are shown first, and apply one by one (D62).
+    /// MongoDB's are transactional on a replica set or a sharded cluster only, which the host tells when it previews them;
+    /// Redis's run in one MULTI/EXEC, which applies them all but doesn't roll back one that fails.
+    /// </summary>
+    public static bool Transactional(string? engine) => engine is not (Cassandra or ClickHouse or MongoDb or Redis or CosmosDb or DynamoDb);
+
+    /// <summary>Engines of documents or keys rather than tables of rows (ADR 0131): MongoDB's, Cosmos DB's and DynamoDB's items show beside their JSON.</summary>
+    public static bool IsDocuments(string? engine) => engine is MongoDb or CosmosDb or DynamoDb;
+
+    /// <summary>Whether a connection string is a URL (MongoDB's <c>mongodb://</c>, Redis's <c>redis://</c>) rather than keywords.</summary>
+    public static bool IsUrl(string connectionString) =>
+        connectionString.TrimStart().StartsWith("mongodb://", StringComparison.OrdinalIgnoreCase)
+        || connectionString.TrimStart().StartsWith("mongodb+srv://", StringComparison.OrdinalIgnoreCase)
+        || connectionString.TrimStart().StartsWith("redis://", StringComparison.OrdinalIgnoreCase)
+        || connectionString.TrimStart().StartsWith("rediss://", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The engine of an EF Core provider package (<c>Microsoft.EntityFrameworkCore.Sqlite</c> → sqlite).</summary>
     public static string? FromEfProvider(string? provider) => provider switch
@@ -48,9 +95,60 @@ public static class DatabaseEngines
     /// </summary>
     public static string? Guess(string connectionString)
     {
+        var trimmed = connectionString.TrimStart();
+        if (trimmed.StartsWith("mongodb://", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("mongodb+srv://", StringComparison.OrdinalIgnoreCase))
+        {
+            return MongoDb;
+        }
+
+        if (trimmed.StartsWith("redis://", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("rediss://", StringComparison.OrdinalIgnoreCase))
+        {
+            return Redis;
+        }
+
         var keys = Parse(connectionString);
         string? Value(params string[] names) => names.Select(n => keys.GetValueOrDefault(n)).FirstOrDefault(v => v is not null);
         var source = Value("data source", "datasource", "filename");
+        if (source is not null && (source.EndsWith(".duckdb", StringComparison.OrdinalIgnoreCase) || source.EndsWith(".ddb", StringComparison.OrdinalIgnoreCase)))
+        {
+            return DuckDb;
+        }
+
+        if (keys.ContainsKey("account"))
+        {
+            return Snowflake;
+        }
+
+        if (keys.ContainsKey("accountendpoint"))
+        {
+            return CosmosDb;
+        }
+
+        if (keys.ContainsKey("accesskeyid") || (keys.ContainsKey("region") && !keys.ContainsKey("host") && !keys.ContainsKey("server")))
+        {
+            return DynamoDb;
+        }
+
+        if (keys.ContainsKey("contact points") || keys.ContainsKey("contactpoints") || keys.ContainsKey("keyspace"))
+        {
+            return Cassandra;
+        }
+
+        if (Value("port") == "6379")
+        {
+            return Redis;
+        }
+
+        if (Value("host", "server") is { } server && server.Contains(".redshift", StringComparison.OrdinalIgnoreCase) || Value("port") == "5439")
+        {
+            return Redshift;
+        }
+
+        if (Value("port") is "8123" or "8443" || keys.ContainsKey("protocol") && keys.ContainsKey("host"))
+        {
+            return ClickHouse;
+        }
+
         if (source is not null && (source.EndsWith(".db", StringComparison.OrdinalIgnoreCase) || source.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase)
             || source.EndsWith(".sqlite3", StringComparison.OrdinalIgnoreCase) || source.Equals(":memory:", StringComparison.OrdinalIgnoreCase) || keys.ContainsKey("filename")))
         {
@@ -167,14 +265,14 @@ public static class ConnectionDiscovery
         }
     }
 
-    /// <summary>Replaces password values (<c>Password</c>, <c>Pwd</c>) with <c>•••</c>.</summary>
+    /// <summary>Replaces password values (<c>Password</c>, <c>Pwd</c>, Snowflake's <c>Private_Key_Pwd</c>) with <c>•••</c>.</summary>
     public static string Mask(string connectionString)
     {
         var parts = connectionString.Split(';');
         for (var i = 0; i < parts.Length; i++)
         {
             var equals = parts[i].IndexOf('=', StringComparison.Ordinal);
-            if (equals > 0 && parts[i][..equals].Trim().ToLowerInvariant() is "password" or "pwd")
+            if (equals > 0 && parts[i][..equals].Trim().ToLowerInvariant() is "password" or "pwd" or "private_key_pwd")
             {
                 parts[i] = parts[i][..(equals + 1)] + "•••";
             }

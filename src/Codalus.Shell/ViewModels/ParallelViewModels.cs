@@ -94,8 +94,17 @@ public sealed class ParallelStacksViewModel : ObservableObject, IShownAware
     }
 }
 
-public sealed record ParallelWatchRow(int ThreadId, string Thread, string Frame, string Value)
+public sealed record ParallelWatchRow(int ThreadId, string Thread, string Frame, string Value) : Controls.ISortableRow
 {
+    /// <summary>Its value in a column of the Parallel Watch window's table, to sort by.</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "thread" => ThreadId,
+        "frame" => Frame,
+        "value" => Value,
+        _ => null,
+    };
+
     public string AccessibleName => Localizer.Format("msg.parallelViewModels.watchRow", "Thread {0}, {1}: {2}", Thread, Frame, Value);
 }
 

@@ -116,6 +116,7 @@ public sealed partial class JsDebugAdapter : IDebugAdapter
     /// Starts <paramref name="serverScript"/> (<c>js-debug/src/dapDebugServer.js</c>) on <paramref name="node"/>,
     /// connects to it and sends <c>initialize</c>. <paramref name="adapterId"/> is the launch type (<c>pwa-chrome</c>).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The browser debugger (Node)")]
     public static async Task<JsDebugAdapter> StartAsync(string node, string serverScript, string adapterId, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(node)
@@ -526,6 +527,8 @@ public sealed partial class JsDebugAdapter : IDebugAdapter
 
     /// <summary>js-debug has hit conditions and logpoints of its own, in JavaScript's terms: the session applies the IDE's.</summary>
     public bool AppliesBreakpointBehaviors(int threadId) => false;
+
+    public bool CapturesSnapshots(int threadId) => false;
 
     public async Task<Breakpoint[]> SetBreakpointsAsync(string path, SourceBreakpoint[] breakpoints, CancellationToken cancellationToken)
     {

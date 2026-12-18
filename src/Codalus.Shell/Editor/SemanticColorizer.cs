@@ -7,8 +7,8 @@ namespace Codalus.Shell.Editor;
 
 /// <summary>
 /// Applies language-service semantic tokens to visible lines. Only a window of lines around the viewport is kept, so
-/// memory stays proportional to the viewport even for 100k-line files. While an edit is in flight, tokens of the edited
-/// lines are dropped and later lines shift, so colors stay roughly aligned until fresh tokens arrive.
+/// memory stays proportional to the viewport even for 100k-line files. While an edit is in flight, the tokens move with
+/// the text (<see cref="OnDocumentChanging"/>), so colors stay put until fresh tokens arrive.
 /// </summary>
 public sealed class SemanticColorizer : DocumentColorizingTransformer, IMinimapColors
 {
@@ -124,36 +124,157 @@ public sealed class SemanticColorizer : DocumentColorizingTransformer, IMinimapC
         Version++;
     }
 
-    /// <summary>Called before the document changes: drops tokens of the edited lines, shifts later ones.</summary>
+    /// <summary>
+    /// Called before the document changes: moves the tokens with the text until fresh ones arrive. Tokens before the
+    /// edit stay, tokens after it shift (along the line and down or up), a token the edit is inside grows or shrinks,
+    /// and only tokens inside the replaced text go. Dropping the edited line's tokens instead drew it in the plain
+    /// color on every keystroke until the service answered: a comment being typed blinked (C# has no grammar under
+    /// its tokens, issue #710).
+    /// </summary>
     public void OnDocumentChanging(DocumentChangeEventArgs e, TextDocument document)
     {
         // A group's edited lines: a group over most of a long document replaces all of it (DocumentEdits).
         Version++;
         var (offset, removal, insertion) = DocumentEdits.EditedSpan(e);
-        var editedLine = document.GetLineByOffset(Math.Min(offset, document.TextLength)).LineNumber - 1;
-        var removedLines = CountNewlines(e.RemovedText.Text.AsSpan(offset - e.Offset, removal));
-        var delta = CountNewlines(e.InsertedText.Text.AsSpan(offset - e.Offset, insertion)) - removedLines;
-        if (delta == 0 && removedLines == 0)
-        {
-            _lines.Remove(editedLine);
-            return;
-        }
+        offset = Math.Min(offset, document.TextLength);
+        removal = Math.Min(removal, document.TextLength - offset);
+        var first = document.GetLineByOffset(offset);
+        var last = document.GetLineByOffset(offset + removal);
+        var (startLine, startColumn) = (first.LineNumber - 1, offset - first.Offset);
+        var (endLine, endColumn) = (last.LineNumber - 1, offset + removal - last.Offset);
+        var inserted = e.InsertedText.Text.AsSpan(offset - e.Offset, insertion);
+        var (breaks, lastLineLength) = LineBreaks(inserted);
+        var delta = breaks - (endLine - startLine);
 
         var shifted = new Dictionary<int, LineToken[]>(_lines.Count);
         foreach (var (line, tokens) in _lines)
         {
-            if (line < editedLine)
+            if (line < startLine)
             {
                 shifted[line] = tokens;
             }
-            else if (line > editedLine + removedLines)
+            else if (line > endLine)
             {
                 shifted[line + delta] = tokens;
             }
         }
 
+        if (startLine == endLine && breaks == 0)
+        {
+            // Within one line (typing, deleting a character): the line's tokens move with its text.
+            if (_lines.TryGetValue(startLine, out var tokens))
+            {
+                shifted[startLine] = EditLine(tokens, startColumn, endColumn, inserted, document, first);
+            }
+        }
+        else
+        {
+            // Lines split or joined: what's before the edit stays on its line, what's after it goes to the line the
+            // inserted text ends on, after that text; the lines in between start over.
+            var before = _lines.TryGetValue(startLine, out var head) ? Before(head, startColumn) : [];
+            var after = _lines.TryGetValue(endLine, out var tail) ? After(tail, endColumn, breaks == 0 ? startColumn + insertion : lastLineLength) : [];
+            foreach (var (line, tokens) in breaks == 0 ? [(startLine, [.. before, .. after])] : new[] { (startLine, before), (startLine + breaks, after) })
+            {
+                if (tokens.Length > 0)
+                {
+                    shifted[line] = tokens;
+                }
+            }
+        }
+
         _lines = shifted;
         _covered = (_covered.Start, Math.Max(_covered.Start, _covered.End + delta));
+    }
+
+    /// <summary>
+    /// The tokens of <paramref name="line"/> after its columns [<paramref name="start"/>, <paramref name="end"/>) are
+    /// replaced by <paramref name="inserted"/>.
+    /// </summary>
+    private static LineToken[] EditLine(LineToken[] tokens, int start, int end, ReadOnlySpan<char> inserted, TextDocument document, DocumentLine line)
+    {
+        var insertion = inserted.Length;
+        var diff = insertion - (end - start);
+        var result = new List<LineToken>(tokens.Length);
+        foreach (var token in tokens)
+        {
+            var tokenEnd = token.Start + token.Length;
+            var newStart = token.Start < start ? token.Start : token.Start >= end ? token.Start + diff : start + insertion;
+            var newEnd = tokenEnd > end ? tokenEnd + diff : tokenEnd <= start ? tokenEnd : start;
+            if (insertion > 0 && end == start && tokenEnd == start && token.Start < start && TakesIn(token, inserted, document, line))
+            {
+                newEnd += insertion; // typing at the token's end: more of the comment, more of the name
+            }
+
+            if (newEnd > newStart)
+            {
+                result.Add(token with { Start = newStart, Length = newEnd - newStart });
+            }
+        }
+
+        return [.. result];
+    }
+
+    /// <summary>
+    /// Whether text typed right after a token is more of it until the service says otherwise: anything at the end of a
+    /// line comment, and a word's characters after a word (a name, a keyword, a comment's last word).
+    /// </summary>
+    private static bool TakesIn(LineToken token, ReadOnlySpan<char> inserted, TextDocument document, DocumentLine line)
+    {
+        var tokenEnd = token.Start + token.Length;
+        if ((token.Type == Comment || token.Type == XmlDocText) && tokenEnd == line.Length
+            && !document.GetText(line.Offset + token.Start, token.Length).EndsWith("*/", StringComparison.Ordinal))
+        {
+            return true; // a line comment (a block comment's end is no longer the comment)
+        }
+
+        if (!IsWord(document.GetCharAt(line.Offset + tokenEnd - 1)))
+        {
+            return false;
+        }
+
+        foreach (var c in inserted)
+        {
+            if (!IsWord(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+    private static readonly int Comment = TokenTypes.IndexOf("comment");
+    private static readonly int XmlDocText = TokenTypes.IndexOf("xmlDocText");
+
+    /// <summary>The tokens, cut at <paramref name="column"/>, before it.</summary>
+    private static LineToken[] Before(LineToken[] tokens, int column) =>
+        [.. tokens.Where(t => t.Start < column).Select(t => t with { Length = Math.Min(t.Length, column - t.Start) })];
+
+    /// <summary>The tokens, cut at <paramref name="column"/>, after it, moved to start at <paramref name="to"/> instead.</summary>
+    private static LineToken[] After(LineToken[] tokens, int column, int to) =>
+        [.. tokens.Where(t => t.Start + t.Length > column).Select(t =>
+        {
+            var start = Math.Max(t.Start, column);
+            return new LineToken(start - column + to, t.Start + t.Length - start, t.Type);
+        })];
+
+    /// <summary>The line breaks in <paramref name="text"/> (\r\n, \n or \r, as the document counts them) and the length of its last line.</summary>
+    private static (int Breaks, int LastLineLength) LineBreaks(ReadOnlySpan<char> text)
+    {
+        var breaks = 0;
+        var lastLineStart = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\n' || (text[i] == '\r' && (i + 1 == text.Length || text[i + 1] != '\n')))
+            {
+                breaks++;
+                lastLineStart = i + 1;
+            }
+        }
+
+        return (breaks, text.Length - lastLineStart);
     }
 
     protected override void ColorizeLine(DocumentLine line)
@@ -189,8 +310,6 @@ public sealed class SemanticColorizer : DocumentColorizingTransformer, IMinimapC
             ChangeLinePart(start, end, element => element.TextRunProperties.SetForegroundBrush(brush));
         }
     }
-
-    private static int CountNewlines(ReadOnlySpan<char> text) => text.Count('\n');
 
     private static string[]? s_lastLegend;
     private static int[]? s_lastMap;

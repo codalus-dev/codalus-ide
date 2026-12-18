@@ -24,6 +24,7 @@ public sealed partial class ShellHost
     private void InitializeHotReload()
     {
         InitializeDebugHotReload();
+        InitializeDebugRecording();
         Runs.DotnetRoot = Terminals.DotnetRoot;
         Solutions.SolutionChanged += (_, _) => Runs.DotnetRoot = Terminals.DotnetRoot;
         Runs.RunningChanged += (_, _) => Ui.Post(UpdateHotReloadStatus);
@@ -50,6 +51,13 @@ public sealed partial class ShellHost
             return Localizer.Format("msg.windowsApps.noHotReload", "Hot Reload isn't available for {0}: it's a packaged (MSIX) app, which dotnet watch can't start. Set WindowsPackageType to None to use it.", info.Name);
         }
 
+        if (info.IsGodot)
+        {
+            // dotnet watch runs the project's own program, and a Godot game is run by Godot (ADR 0121).
+            // TODO(issue): Hot Reload into a running Godot game.
+            return Localizer.Format("msg.godot.noHotReload", "Hot Reload isn't available for {0}: it's a Godot game, which Godot runs, not dotnet watch.", info.Name);
+        }
+
         var framework = Solutions.ActiveFramework(project) ?? info.TargetFrameworks.FirstOrDefault();
         return DotnetFrameworks.HotReloadUnsupportedReason(framework, info.Name);
     }
@@ -68,6 +76,13 @@ public sealed partial class ShellHost
         {
             // Under the Codalus debugger (M55): the editors' text as it is, saved or not.
             await ApplyDebugEditsAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (HotReloadProgram is null && Debugger.DebugsAnotherMachinesBuild)
+        {
+            // TODO(issue): edits while debugging on a paired machine (M68d): the baseline is that machine's build.
+            ShowMessage(Localizer.Get("msg.hotReload.notOnPairedMachine", "Edits don't apply while debugging on a paired machine yet: its app was built there. Start with Hot Reload (without debugging) applies them there."));
             return;
         }
 

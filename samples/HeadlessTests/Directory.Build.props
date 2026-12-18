@@ -1,0 +1,11 @@
+<Project>
+  <!-- Standalone fixture (see README.md): nothing is inherited from the repository. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- The tests pack Codalus.Testing.Avalonia into feed/ with a version of their own and set it here. -->
+    <CodalusTestingAvaloniaVersion Condition="'$(CodalusTestingAvaloniaVersion)' == ''">1.0.0</CodalusTestingAvaloniaVersion>
+  </PropertyGroup>
+</Project>

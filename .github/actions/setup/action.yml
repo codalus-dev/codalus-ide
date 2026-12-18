@@ -1,8 +1,8 @@
 name: Setup
 description: >-
-  The .NET SDK of global.json, and what a job asks for: the extra SDKs, the NuGet cache, the debugger, the macOS
-  developer tools access and a display (Xvfb on Linux, a 1920x1080 screen on Windows). Every workflow's jobs set up
-  through it, so each pin lives here once.
+  The .NET SDK of global.json, and what a job asks for: the extra SDKs, the NuGet cache, the debugger, Godot, the call
+  recorder, the macOS developer tools access and a display (Xvfb on Linux, a 1920x1080 screen on Windows). Every
+  workflow's jobs set up through it, so each pin lives here once.
 inputs:
   extra-sdks:
     description: >-
@@ -15,7 +15,21 @@ inputs:
       packing a cache that another job was already saving)
     default: "false"
   netcoredbg:
-    description: The debugger (eng/get-netcoredbg.sh, pinned and checksummed) in .work/netcoredbg
+    description: >-
+      The debugger (eng/get-netcoredbg.sh, pinned and checksummed) in .work/netcoredbg; nothing on Windows on Arm, which
+      netcoredbg has no build for
+    default: "false"
+  godot:
+    description: >-
+      Godot's .NET build (eng/get-godot.sh, pinned and checksummed) in .work/godot, for the tests that run and debug
+      samples/Godot (ADR 0121); they find it there
+    default: "false"
+  recorder:
+    description: >-
+      The call recorder (M67; eng/build-recorder.sh) in .work/recorder, built with the runner's Rust, for the tests that
+      run a program recorded (tests/Codalus.Debugging.Tests/RecorderTests.cs), and for the builds that ship it next to
+      codalus-debughost (M67a: Codalus.Debugging.Host.csproj takes it from there); a runner without Rust gets rustup's
+      minimal toolchain first
     default: "false"
   devtools:
     description: macOS developer tools access, for dumps (createdump) and attaching (netcoredbg)
@@ -34,6 +48,12 @@ inputs:
       Node.js and vscode-js-debug from the cache (CODALUS_DOWNLOAD_CACHE, set for the job's later steps), so the tests
       and the smoke test don't wait on nodejs.org and github.com: a stalled download of Node.js failed the macOS smoke
       test (run 40632085595). On a miss eng/get-downloads.sh fetches them; the job saves the folder with the outputs below
+    default: "false"
+  containers:
+    description: >-
+      On Linux, Docker pulls Docker Hub's images through Google's mirror of it (mirror.gcr.io), and from Docker Hub
+      itself only for an image the mirror doesn't have: Docker Hub answered every pull of the container tests' images
+      with "429 Too Many Requests" (Linux others, run 49897834288). Elsewhere nothing
     default: "false"
 outputs:
   nuget-cache-key:
@@ -99,22 +119,72 @@ runs:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'eng/warm-nuget-cache.sh', 'samples/*/.config/dotnet-tools.json') }}
         restore-keys: nuget-${{ runner.os }}-
-    - if: inputs.netcoredbg == 'true'
+    - if: inputs.netcoredbg == 'true' && !(runner.os == 'Windows' && runner.arch == 'ARM64')
       id: netcoredbg-key
       # The key from the script's own hash, not hashFiles: the cache's post step evaluates its key again after the job,
       # and hashFiles walks the whole workspace, which failed on Windows while processes the tests left were still
       # changing files there ("Fail to hash files under directory", develop's run 39927358842).
       shell: bash
       run: echo "hash=$(sha256sum eng/get-netcoredbg.sh | cut -c1-64)" >> "$GITHUB_OUTPUT"
-    - if: inputs.netcoredbg == 'true'
+    - if: inputs.netcoredbg == 'true' && !(runner.os == 'Windows' && runner.arch == 'ARM64')
       uses: actions/cache@v6
       with:
         path: .work/netcoredbg
         key: netcoredbg-${{ runner.os }}-${{ runner.arch }}-${{ steps.netcoredbg-key.outputs.hash }}
+    - name: Docker Hub's images through mirror.gcr.io (Linux)
+      # The container tests (tests/Shared/ContainerDatabase.cs) pull their databases' images from Docker Hub. Its token
+      # service answered every pull of a run's twelve with "429 Too Many Requests" (Linux others, run 49897834288),
+      # Docker Hub's limit for anonymous pulls from the runner's address, so they failed before any of their code ran.
+      # Google's mirror serves the same images without that limit; Docker goes to Docker Hub for one it doesn't have.
+      if: inputs.containers == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        if ! systemctl is-active --quiet docker; then
+          echo "Docker isn't running: nothing to set."
+          exit 0
+        fi
+        config=/etc/docker/daemon.json
+        current="$(sudo cat "$config" 2>/dev/null || true)"
+        echo "${current:-"{}"}" | jq '.["registry-mirrors"] = ["https://mirror.gcr.io"]' | sudo tee "$config.new" > /dev/null
+        sudo mv "$config.new" "$config"
+        sudo systemctl restart docker
+        docker info --format 'Registry mirrors: {{json .RegistryConfig.Mirrors}}'
     - name: Debugger (netcoredbg, pinned and checksummed)
-      if: inputs.netcoredbg == 'true'
+      if: inputs.netcoredbg == 'true' && !(runner.os == 'Windows' && runner.arch == 'ARM64')
       shell: bash
       run: eng/get-netcoredbg.sh
+    - if: inputs.godot == 'true'
+      id: godot-key
+      # As netcoredbg's: the key from the script's own hash.
+      shell: bash
+      run: echo "hash=$(sha256sum eng/get-godot.sh | cut -c1-64)" >> "$GITHUB_OUTPUT"
+    - if: inputs.godot == 'true'
+      uses: actions/cache@v6
+      with:
+        path: .work/godot
+        key: godot-${{ runner.os }}-${{ runner.arch }}-${{ steps.godot-key.outputs.hash }}
+    - name: Godot (.NET build, pinned and checksummed)
+      # CODALUS_GODOT for the job's later steps: the smoke test's app finds Godot through it (the tests look in .work/godot too).
+      if: inputs.godot == 'true'
+      shell: bash
+      run: |
+        eng/get-godot.sh
+        echo "CODALUS_GODOT=$GITHUB_WORKSPACE/.work/godot/$(cat .work/godot/.executable)" >> "$GITHUB_ENV"
+    - name: Call recorder (Rust, from src/Codalus.Recorder)
+      if: inputs.recorder == 'true'
+      shell: bash
+      run: |
+        if ! command -v cargo > /dev/null 2>&1 && [[ ! -x "$HOME/.cargo/bin/cargo" ]]; then
+          # Not every image has Rust (the partner images may not): rustup's minimal stable toolchain, for this job only.
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            arch=$([[ "$RUNNER_ARCH" == ARM64 ]] && echo aarch64 || echo x86_64)
+            curl -fsSL -o "$RUNNER_TEMP/rustup-init.exe" "https://static.rust-lang.org/rustup/dist/$arch-pc-windows-msvc/rustup-init.exe"
+            "$RUNNER_TEMP/rustup-init.exe" -y --profile minimal --component clippy,rustfmt
+          else
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy,rustfmt
+          fi
+        fi
+        eng/build-recorder.sh
     - if: inputs.downloads == 'true'
       id: downloads-key
       # The pinned versions and checksums are in these two files (the key from their own hash, as netcoredbg's above).

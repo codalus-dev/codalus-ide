@@ -212,6 +212,7 @@ internal static partial class AppleRuntime
     }
 
     /// <summary>Runs one of the user's tools and waits for it: its exit code and what it wrote to standard error.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Xcode's vtool, install_name_tool and codesign, on a simulator app's debugging libraries")]
     private static (int ExitCode, string Error) Run(string fileName, IReadOnlyList<string> arguments)
     {
         var start = new ProcessStartInfo(fileName) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };

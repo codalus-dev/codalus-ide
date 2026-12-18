@@ -1,0 +1,11 @@
+{
+  "description": "Azure DevOps のプル要求、レビュー コメント、パイプライン、作業項目、公開。サインインするまで無効です。",
+  "setting.azureDevOps.serverUrl.title": "サーバー",
+  "setting.azureDevOps.serverUrl.description": "Azure DevOps サーバー: https://dev.azure.com、または Azure DevOps Server のアドレス (コレクションを除く) (https://tfs.contoso.com/tfs)。リモートが Azure DevOps Server にあるリポジトリからサインインすると設定されます。",
+  "setting.azureDevOps.authorityUrl.title": "サインイン機関",
+  "setting.azureDevOps.authorityUrl.description": "デバイス コードでサインインするための Microsoft Entra ID 機関。",
+  "setting.azureDevOps.profileUrl.title": "プロファイル サービス",
+  "setting.azureDevOps.profileUrl.description": "Azure DevOps のプロファイル サービス (サインインしているユーザーとその組織)。",
+  "setting.azureDevOps.oauthClientId.title": "OAuth クライアント ID",
+  "setting.azureDevOps.oauthClientId.description": "デバイス コードでのサインインに使用する Microsoft Entra ID アプリのクライアント ID。既定は Azure DevOps Services (dev.azure.com) 用の Codalus IDE のアプリです。Azure DevOps Server では、代わりに Windows アカウントまたはトークンでサインインします。空の場合: 個人用アクセス トークンでサインインします。"
+}

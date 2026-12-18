@@ -10,8 +10,8 @@ namespace Codalus.LanguageServices.Host.Features;
 /// <summary>
 /// Visual Basic's document symbols and folding ranges (M35), from its syntax as <see cref="DocumentSymbolsFeature"/>
 /// and <see cref="FoldingFeature"/> do for C#: namespaces, types (classes, modules, structures, interfaces, enums),
-/// members, and the blocks that fold (types, methods, properties and their accessors, multi-line lambdas,
-/// <c>#Region</c>, groups of <c>Imports</c>, comment blocks).
+/// members, and the blocks that fold (types, methods, properties and their accessors, multi-line lambdas, statements'
+/// blocks, multi-line initializers, <c>#Region</c>, groups of <c>Imports</c>, comment blocks).
 /// </summary>
 internal static class VisualBasicStructure
 {
@@ -153,7 +153,55 @@ internal static class VisualBasicStructure
                 case XmlNodeSyntax when node.Parent is not XmlNodeSyntax:
                     Add(node.SpanStart, node.Span.End); // an XML literal
                     break;
+
+                // Statements' blocks, as C#'s fold. A block of parts (If, ElseIf, Else; Try, Catch, Finally) folds part by
+                // part, each up to the line before the next part, so collapsing one leaves the next in sight.
+                case MultiLineIfBlockSyntax block:
+                    SyntaxNode? afterIf = block.ElseIfBlocks.Count > 0 ? block.ElseIfBlocks[0] : block.ElseBlock;
+                    Part(block.SpanStart, afterIf, block.Span.End);
+                    for (var i = 0; i < block.ElseIfBlocks.Count; i++)
+                    {
+                        Part(block.ElseIfBlocks[i].SpanStart, i + 1 < block.ElseIfBlocks.Count ? block.ElseIfBlocks[i + 1] : block.ElseBlock, block.Span.End);
+                    }
+
+                    if (block.ElseBlock is { } elseBlock)
+                    {
+                        Part(elseBlock.SpanStart, null, block.Span.End);
+                    }
+
+                    break;
+                case TryBlockSyntax block:
+                    SyntaxNode? afterTry = block.CatchBlocks.Count > 0 ? block.CatchBlocks[0] : block.FinallyBlock;
+                    Part(block.SpanStart, afterTry, block.Span.End);
+                    for (var i = 0; i < block.CatchBlocks.Count; i++)
+                    {
+                        Part(block.CatchBlocks[i].SpanStart, i + 1 < block.CatchBlocks.Count ? block.CatchBlocks[i + 1] : block.FinallyBlock, block.Span.End);
+                    }
+
+                    if (block.FinallyBlock is { } finallyBlock)
+                    {
+                        Part(finallyBlock.SpanStart, null, block.Span.End);
+                    }
+
+                    break;
+                case ForOrForEachBlockSyntax or WhileBlockSyntax or DoLoopBlockSyntax or SelectBlockSyntax or CaseBlockSyntax
+                    or UsingBlockSyntax or SyncLockBlockSyntax or WithBlockSyntax:
+                    Add(node.SpanStart, node.Span.End); // a Case to its last statement, so the next Case stays in sight
+                    break;
+                case ObjectMemberInitializerSyntax initializer: // New Order With { … }, New With { … }
+                    Add(initializer.OpenBraceToken.SpanStart, initializer.Span.End);
+                    break;
+                case CollectionInitializerSyntax initializer: // From { … }, { … }
+                    Add(initializer.OpenBraceToken.SpanStart, initializer.Span.End);
+                    break;
             }
+        }
+
+        // A part of a block: from its first line to the line before the next part, or to the block's end.
+        void Part(int start, SyntaxNode? next, int blockEnd)
+        {
+            var nextLine = next is null ? -1 : text.Lines.GetLineFromPosition(next.SpanStart).LineNumber;
+            Add(start, nextLine > 0 ? text.Lines[nextLine - 1].End : blockEnd);
         }
 
         // Groups of Imports.

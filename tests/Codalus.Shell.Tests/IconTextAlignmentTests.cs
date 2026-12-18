@@ -46,11 +46,15 @@ public sealed partial class IconTextAlignmentTests
     public void The_error_lists_row_centers_its_text_on_the_severity_icon()
     {
         var view = File.ReadAllText(Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "Views", "ErrorListView.axaml"));
-        var row = view[view.IndexOf("<Grid ColumnDefinitions=\"28,90,*,140,200,130\"", StringComparison.Ordinal)..];
-        row = row[..row.IndexOf("</Grid>", StringComparison.Ordinal)];
+        var row = view[view.IndexOf("<controls:ColumnsPanel", StringComparison.Ordinal)..];
+        row = row[..row.IndexOf("</controls:ColumnsPanel>", StringComparison.Ordinal)];
         var blocks = TextBlockTag().Matches(row);
         Assert.Equal(5, blocks.Count);
-        Assert.All(blocks, b => Assert.Contains("VerticalAlignment=\"Center\"", b.Value, StringComparison.Ordinal));
+        // A table's cell (TextBlock.tableCell) is centered by its style (ShellStyles.axaml).
+        Assert.All(blocks, b => Assert.Matches("VerticalAlignment=\"Center\"|Classes=\"tableCell", b.Value));
+        var styles = File.ReadAllText(Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "Theming", "ShellStyles.axaml"));
+        var cell = styles[styles.IndexOf("<Style Selector=\"TextBlock.tableCell\">", StringComparison.Ordinal)..];
+        Assert.Contains("<Setter Property=\"VerticalAlignment\" Value=\"Center\" />", cell[..cell.IndexOf("</Style>", StringComparison.Ordinal)], StringComparison.Ordinal);
     }
 
     [GeneratedRegex("<StackPanel[^>]*Orientation=\"Horizontal\"[^>]*>(.*?)</StackPanel>", RegexOptions.Singleline)]

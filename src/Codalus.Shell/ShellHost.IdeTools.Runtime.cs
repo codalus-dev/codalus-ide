@@ -34,6 +34,8 @@ public sealed partial class ShellHost
             "profile_start" => await ProfileStartToolAsync(args, cancellationToken).ConfigureAwait(true),
             "profile_stop" => await ProfileStopToolAsync(args, root, cancellationToken).ConfigureAwait(true),
             "memory_snapshot" => await MemorySnapshotToolAsync(args, cancellationToken).ConfigureAwait(true),
+            "memory_compare" => await MemoryCompareToolAsync(args, cancellationToken).ConfigureAwait(true),
+            "app_requests" => await AppRequestsToolAsync(args, cancellationToken).ConfigureAwait(true),
             _ => throw new McpException($"There is no tool '{tool}'."),
         };
         return result with { Text = result.Text.ReplaceLineEndings("\n") };
@@ -420,6 +422,47 @@ public sealed partial class ShellHost
             return IdeToolResult.Error("The diagnostics host (codalus-diaghost) isn't installed with this IDE, so it can't take a heap snapshot.");
         }
 
+        var (target, unreachable) = HeapToolTarget(args);
+        if (target is null)
+        {
+            return IdeToolResult.Error(unreachable!);
+        }
+
+        var top = Math.Clamp(Int(args, "top") ?? 20, 1, 100);
+        AgentHeapBaseline? taken = null;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMinutes(5));
+            taken = await TakeAgentBaselineAsync(target, timeout.Token).ConfigureAwait(true);
+            var snapshot = await Profiling.OpenHeapSnapshotAsync(taken.Snapshot, timeout.Token).ConfigureAwait(true);
+            string text;
+            await using (snapshot.ConfigureAwait(true))
+            {
+                text = await HeapSummaryTextAsync(snapshot, target.Name, target.ProcessId, top, timeout.Token).ConfigureAwait(true)
+                    + await HeapAnalysisTextAsync(snapshot, HeapAnalysisLimit(), Math.Min(top, 10), timeout.Token).ConfigureAwait(true);
+            }
+
+            await ReplaceAgentBaselineAsync(taken).ConfigureAwait(true);
+            taken = null;
+            return new(text + "\n\n" + BaselineNote(_agentHeapBaseline!));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return IdeToolResult.Error("The heap snapshot took more than 5 minutes; it was abandoned.");
+        }
+        finally
+        {
+            if (taken is not null)
+            {
+                await taken.DisposeAsync().ConfigureAwait(true);
+            }
+        }
+    }
+
+    /// <summary>The program (or compose service) a memory tool reads, or why there's none.</summary>
+    private (AgentHeapTarget? Target, string? Error) HeapToolTarget(JsonElement args)
+    {
         var service = Str(args, "service") is { Length: > 0 } named ? named : null;
         DiagnosticsTarget snapshotTarget;
         string snapshotName;
@@ -430,48 +473,26 @@ public sealed partial class ShellHost
             // A compose service in fast mode, through its diagnostic port (M63b).
             if (ComposeProfileTarget(service) is not { } socket)
             {
-                return IdeToolResult.Error("The compose service can't be reached" + (NotificationSince(notified) is { } why ? ": " + why : "."));
+                return (null, "The compose service can't be reached" + (NotificationSince(notified) is { } why ? ": " + why : "."));
             }
 
             (snapshotTarget, snapshotName, snapshotId) = (DiagnosticsTarget.Socket(socket), service, 0);
         }
         else if (AgentProgram() is not { } program)
         {
-            return IdeToolResult.Error("No program runs: start it with run_project or debug_start first.");
+            return (null, "No program runs: start it with run_project or debug_start first.");
         }
         else if (program.Debugged && Debugger.State == DebugState.Stopped)
         {
             // The snapshot's full garbage collection needs the program's threads to run.
-            return IdeToolResult.Error("The program is stopped under the debugger, and a heap snapshot needs it running: debug_continue first.");
+            return (null, "The program is stopped under the debugger, and a heap snapshot needs it running: debug_continue first.");
         }
         else
         {
             (snapshotTarget, snapshotName, snapshotId) = (DiagnosticsTarget.Process(program.ProcessId), program.Name, program.ProcessId);
         }
 
-        var top = Math.Clamp(Int(args, "top") ?? 20, 1, 100);
-        var folder = Path.Combine(Path.GetTempPath(), "codalus-heap-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        try
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromMinutes(5));
-            var file = Path.Combine(folder, "heap.nettrace");
-            await Profiling.TakeHeapSnapshotAsync(snapshotTarget, file, timeout.Token).ConfigureAwait(true);
-            var snapshot = await Profiling.OpenHeapSnapshotAsync(file, timeout.Token).ConfigureAwait(true);
-            await using (snapshot.ConfigureAwait(true))
-            {
-                return new(await HeapSummaryTextAsync(snapshot, snapshotName, snapshotId, top, timeout.Token).ConfigureAwait(true));
-            }
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return IdeToolResult.Error("The heap snapshot took more than 5 minutes; it was abandoned.");
-        }
-        finally
-        {
-            TryDeleteFolder(folder);
-        }
+        return (new AgentHeapTarget(snapshotTarget, snapshotName, snapshotId, service is null ? "process:" + snapshotId.ToString(CultureInfo.InvariantCulture) : "service:" + service), null);
     }
 
     /// <summary>The largest types of a snapshot, and for the first few the heaviest path of referrers to a GC root.</summary>
@@ -539,6 +560,43 @@ public sealed partial class ShellHost
             }
 
             sb.Append("  ").Append(type.Name).Append(" ← ").Append(string.Join(" ← ", chain)).AppendLine(reachedRoot ? "" : " …");
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// The snapshot's analysis for an agent (M69): the types and the single objects that keep the most alive, and the
+    /// shortest path from each of those objects to its root. Above the memory limit, only that it wasn't computed.
+    /// </summary>
+    internal static async Task<string> HeapAnalysisTextAsync(HeapSnapshot snapshot, long limit, int top, CancellationToken cancellationToken)
+    {
+        var analysis = await snapshot.AnalyzeAsync(limit, cancellationToken).ConfigureAwait(true);
+        var sb = new StringBuilder().AppendLine().AppendLine();
+        if (!analysis.Done)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"Retained sizes weren't computed: they need about {HeapBytes(analysis.NeededBytes)} of memory, more than the limit of {HeapBytes(limit)} (the setting {HeapAnalysisLimitSetting}). The user can compute them in the profiler's Memory tab.");
+            return sb.ToString().TrimEnd();
+        }
+
+        var types = await snapshot.TypesAsync(null, null, 0, top, sortByRetained: true, cancellationToken).ConfigureAwait(true);
+        sb.Append(CultureInfo.InvariantCulture, $"Retained sizes ({analysis.ReachableObjects} objects, {HeapBytes(analysis.ReachableBytes)} reachable from a root). The types that keep the most alive (what a collection would free without their objects):").AppendLine();
+        foreach (var type in types.Types)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"  {HeapBytes(type.Retained ?? 0),10} retained  {HeapBytes(type.Bytes),10} own  {type.Count,9} objects  {type.Name}").AppendLine();
+        }
+
+        var dominators = await snapshot.DominatorsAsync(null, 0, Math.Min(top, 5), cancellationToken).ConfigureAwait(true);
+        sb.AppendLine().AppendLine("The single objects that keep the most alive (the top of the dominator tree), each with its shortest path to a GC root:");
+        foreach (var obj in dominators.Objects)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"  {HeapBytes(obj.Retained),10} retained  {obj.TypeName} {obj.Address}").AppendLine();
+            var paths = await snapshot.PathsAsync(obj.Id, 1, cancellationToken).ConfigureAwait(true);
+            if (paths.Paths.Count > 0 && paths.Paths[0] is { } path)
+            {
+                var steps = path.Steps.Select((step, i) => step.Object.TypeName + (i > 0 && path.Steps[i - 1].Field is { } field ? "." + field : string.Empty));
+                sb.Append("    path: ").Append(string.Join(" ← ", steps)).Append(" ← ").AppendLine(path.Root);
+            }
         }
 
         return sb.ToString().TrimEnd();

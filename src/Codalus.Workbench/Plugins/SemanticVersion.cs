@@ -65,9 +65,43 @@ public sealed record SemanticVersion(int Major, int Minor, int Patch, string? Pr
             (null, null) => 0,
             (null, _) => 1,
             (_, null) => -1,
-            _ => string.CompareOrdinal(Prerelease, other.Prerelease),
+            _ => ComparePrerelease(Prerelease, other.Prerelease),
         };
     }
+
+    /// <summary>
+    /// SemVer's precedence of prerelease tags: identifier by identifier, numbers by value (<c>preview.9</c> before
+    /// <c>preview.10</c>) and before words, and a tag that is a prefix of the other before it.
+    /// </summary>
+    private static int ComparePrerelease(string left, string right)
+    {
+        var a = left.Split('.');
+        var b = right.Split('.');
+        for (var i = 0; i < Math.Min(a.Length, b.Length); i++)
+        {
+            var leftNumber = IsNumber(a[i]);
+            var rightNumber = IsNumber(b[i]);
+            var c = (leftNumber, rightNumber) switch
+            {
+                (true, true) => CompareNumbers(a[i].TrimStart('0'), b[i].TrimStart('0')),
+                (true, false) => -1,
+                (false, true) => 1,
+                _ => string.CompareOrdinal(a[i], b[i]),
+            };
+            if (c != 0)
+            {
+                return c;
+            }
+        }
+
+        return a.Length.CompareTo(b.Length);
+    }
+
+    /// <summary>Digits of any length, without leading zeros: the longer is larger, else the first digit that differs.</summary>
+    private static int CompareNumbers(string a, string b) =>
+        a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
+
+    private static bool IsNumber(string identifier) => identifier.Length > 0 && identifier.All(char.IsAsciiDigit);
 
     public static bool operator <(SemanticVersion left, SemanticVersion right) => left.CompareTo(right) < 0;
 

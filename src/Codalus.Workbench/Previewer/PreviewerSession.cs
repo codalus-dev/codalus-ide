@@ -22,6 +22,12 @@ public sealed record PreviewerLaunch(string HostApp, string AppAssembly, string?
     /// <summary>The <c>dotnet</c> that runs it (default: <c>DOTNET_HOST_PATH</c>, else <c>dotnet</c> on the PATH).</summary>
     public string? Dotnet { get; init; }
 
+    /// <summary>
+    /// The designer host runs on its own runtimeconfig and deps (the MAUI previewer, ADR 0134): a MAUI app's own output
+    /// is for a device, so the host carries its MAUI and loads <see cref="AppAssembly"/> (when not empty) by its path.
+    /// </summary>
+    public bool OwnRuntime { get; init; }
+
     public string RuntimeConfig => Path.ChangeExtension(AppAssembly, ".runtimeconfig.json");
 
     public string DepsFile => Path.ChangeExtension(AppAssembly, ".deps.json");
@@ -155,7 +161,10 @@ public sealed class PreviewerSession : IAsyncDisposable
     /// </summary>
     public static async Task<PreviewerSession> StartAsync(PreviewerLaunch launch, double scale, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        foreach (var required in new[] { launch.HostApp, launch.AppAssembly, launch.RuntimeConfig, launch.DepsFile })
+        string[] requirements = launch.OwnRuntime
+            ? [launch.HostApp, .. launch.AppAssembly.Length > 0 ? [launch.AppAssembly] : Array.Empty<string>()]
+            : [launch.HostApp, launch.AppAssembly, launch.RuntimeConfig, launch.DepsFile];
+        foreach (var required in requirements)
         {
             if (!File.Exists(required))
             {
@@ -177,22 +186,26 @@ public sealed class PreviewerSession : IAsyncDisposable
             RedirectStandardError = true,
             RedirectStandardInput = true,
             CreateNoWindow = true,
-            WorkingDirectory = Path.GetDirectoryName(launch.AppAssembly)!,
+            WorkingDirectory = Path.GetDirectoryName(launch.OwnRuntime || launch.AppAssembly.Length == 0 ? launch.HostApp : launch.AppAssembly)!,
         };
         var sessionId = Guid.NewGuid().ToString("N");
 
         // TODO(issue): start on a BuildOutputShadowCopy of the app's output, as the Windows Forms designer does (#66): on the
         // output's own deps file the app's assemblies load from bin/, so on Windows a build while the previewer runs can't replace them.
-        foreach (var argument in new[]
-                 {
-                     "exec", "--runtimeconfig", launch.RuntimeConfig, "--depsfile", launch.DepsFile, launch.HostApp,
+        string[] runtime = launch.OwnRuntime ? ["exec", launch.HostApp] : ["exec", "--runtimeconfig", launch.RuntimeConfig, "--depsfile", launch.DepsFile, launch.HostApp];
+        foreach (var argument in runtime.Concat(
+                 [
                      "--transport", $"tcp-bson://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}/",
                      "--session-id", sessionId,
                      "--method", "avalonia-remote",
-                     launch.AppAssembly,
-                 })
+                 ]))
         {
             start.ArgumentList.Add(argument);
+        }
+
+        if (launch.AppAssembly.Length > 0)
+        {
+            start.ArgumentList.Add(launch.AppAssembly);
         }
 
         if (launch.Environment is { } environment)

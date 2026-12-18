@@ -1,0 +1,7 @@
+<Project>
+  <!-- Every test of the project that references the package takes pictures of its windows when it fails; set
+       CodalusPicturesOfFailedTests to false to apply [PicturesOfFailedTests] to some classes or methods only. -->
+  <ItemGroup Condition="'$(CodalusPicturesOfFailedTests)' != 'false' And '$(Language)' == 'C#'">
+    <AssemblyAttribute Include="Codalus.Testing.Avalonia.PicturesOfFailedTestsAttribute" />
+  </ItemGroup>
+</Project>

@@ -75,6 +75,9 @@ internal interface IRunReporter
 
     /// <summary>A coverage report (Cobertura XML) the run produced.</summary>
     void CoverageFile(string path);
+
+    /// <summary>A file the test produced (a picture of its windows when it failed), shown with its result.</summary>
+    void Attachment(RunnerTest test, string path, string? displayName);
 }
 
 internal enum RunnerOutcome

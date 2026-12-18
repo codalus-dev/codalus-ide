@@ -27,17 +27,6 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Shell.Grid.Rule}" />
       <Setter Property="BorderThickness" Value="0,1" />
     </Style>
-    <Style Selector="Border.findColumns">
-      <Setter Property="Height" Value="24" />
-      <Setter Property="Background" Value="{DynamicResource Shell.Grid.Header}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Grid.Rule}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-    </Style>
-    <Style Selector="Border.findColumns TextBlock">
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="8,0" />
-    </Style>
     <Style Selector="Border.findStatus">
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="Padding" Value="10,2" />
@@ -60,7 +49,7 @@
       <Setter Property="TextAlignment" Value="Right" />
       <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" />
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="Margin" Value="4,0" />
     </Style>
   </UserControl.Styles>
 
@@ -118,21 +107,14 @@
           <controls:CountsText Source="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Summary}" AutomationProperties.LiveSetting="Polite" />
         </DockPanel>
       </Border>
-      <Border DockPanel.Dock="Top" Classes="findColumns">
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="*" MaxWidth="220" />
-            <ColumnDefinition Width="52" />
-            <ColumnDefinition Width="44" />
-          </Grid.ColumnDefinitions>
-          <TextBlock Classes="muted" Text="{l:T findResults.code}" TextTrimming="CharacterEllipsis" />
-          <TextBlock Grid.Column="1" Classes="muted" Text="{l:T findResults.file}" TextTrimming="CharacterEllipsis" />
-          <TextBlock Grid.Column="2" Classes="muted" Text="{l:T findResults.line}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-          <TextBlock Grid.Column="3" Classes="muted" Text="{l:T findResults.col}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-        </Grid>
-      </Border>
-      <ListBox x:Name="List" Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutomationProperties.Name="{l:T findResults.findResults}">
+      <!-- The columns: Code takes what the others leave; the splitters resize the others (1.4). -->
+      <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="findResults" Target="{Binding #List}">
+        <controls:TableColumn Header="{l:T findResults.code}" />
+        <controls:TableColumn Header="{l:T findResults.file}" Width="200" />
+        <controls:TableColumn Header="{l:T findResults.line}" Width="52" AlignRight="True" />
+        <controls:TableColumn Header="{l:T findResults.col}" Width="44" AlignRight="True" />
+      </controls:TableHeader>
+      <ListBox x:Name="List" Classes="rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T findResults.findResults}">
         <ListBox.Styles>
           <Style Selector="ListBoxItem" x:DataType="vm:FindResultRow">
             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
@@ -140,14 +122,8 @@
         </ListBox.Styles>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:FindResultRow">
-            <Grid Height="22" Opacity="{Binding IsReplaced, Converter={x:Static vm:FindResultsStyles.ReplacedOpacity}}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="3*" />
-                <ColumnDefinition Width="*" MaxWidth="220" />
-                <ColumnDefinition Width="52" />
-                <ColumnDefinition Width="44" />
-              </Grid.ColumnDefinitions>
-              <DockPanel Grid.ColumnSpan="{Binding Span}" Margin="{Binding Indent}">
+            <controls:ColumnsPanel Height="22" Opacity="{Binding IsReplaced, Converter={x:Static vm:FindResultsStyles.ReplacedOpacity}}">
+              <DockPanel controls:ColumnsPanel.ColumnSpan="{Binding Span}" Margin="{Binding Indent}">
                 <!-- A group's chevron: clicking it (or Left and Right, or a double-click on the header) collapses and expands it. -->
                 <Border DockPanel.Dock="Left" Classes="groupToggle" IsVisible="{Binding IsCollapsible}" Background="Transparent" Cursor="Hand" Width="16" Height="22">
                   <controls:Icon Kind="{Binding Chevron}" Width="12" Height="12" Foreground="{DynamicResource Shell.MutedForeground}" />
@@ -165,10 +141,10 @@
                 <controls:CodeLine Source="{Binding Code}" Highlights="{Binding Highlights}" Path="{Binding Path}" IsVisible="{Binding !IsHeader}"
                                    FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Code}" />
               </DockPanel>
-              <TextBlock Grid.Column="1" Classes="muted" Text="{Binding FileName}" IsVisible="{Binding !IsHeader}" Margin="8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
-              <TextBlock Grid.Column="2" Classes="muted findNumber" Text="{Binding LineLabel}" IsVisible="{Binding !IsHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="3" Classes="muted findNumber" Text="{Binding ColumnLabel}" IsVisible="{Binding !IsHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </Grid>
+              <TextBlock controls:ColumnsPanel.Column="1" Classes="muted tableCell" Text="{Binding FileName}" IsVisible="{Binding !IsHeader}" ToolTip.Tip="{Binding Path}" />
+              <TextBlock controls:ColumnsPanel.Column="2" Classes="muted findNumber" Text="{Binding LineLabel}" IsVisible="{Binding !IsHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <TextBlock controls:ColumnsPanel.Column="3" Classes="muted findNumber" Text="{Binding ColumnLabel}" IsVisible="{Binding !IsHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </controls:ColumnsPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>

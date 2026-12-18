@@ -1,3 +1,4 @@
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.ToolWindows;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
@@ -50,6 +51,9 @@ public sealed class ShellDockFactory : Factory
         if (dockable is Dock.Model.Controls.IDocumentDock documents)
         {
             documents.TabsLayout = TabsLayout;
+            // Dock's own placeholder is English ("No documents open"): the display language's instead. The language
+            // applies at the next start, so a group takes it once, as it joins the layout.
+            documents.EmptyContent = Localizer.Get("msg.layout.noDocumentsOpen", "No documents open");
         }
     }
 
@@ -150,7 +154,7 @@ public sealed class ToolWindowDockable : Tool, IShellTab
     /// A tab too narrow for its title shows only this icon.
     /// </summary>
     public string? TabIcon => Controls.CommandIcons.For(BuiltIns.ViewCommandPrefix + Descriptor.Id, _ => Descriptor.Icon) is { } icon
-        ? icon.Accent is { } accent ? $"{icon.Kind}@{char.ToUpperInvariant(accent[0])}{accent[1..]}" : icon.Kind
+        ? icon.Accent is { } accent && !icon.Kind.Contains('@', StringComparison.Ordinal) ? $"{icon.Kind}@{char.ToUpperInvariant(accent[0])}{accent[1..]}" : icon.Kind
         : null;
 
     public bool HasTabIcon => TabIcon is not null;
@@ -236,7 +240,7 @@ public abstract class ShellDocument : Document, IShellTab
     /// <summary>The file the document shows, for its project's color (null for pages).</summary>
     public virtual string? FilePath => null;
 
-    public string? TabToolTip => FilePath;
+    public virtual string? TabToolTip => FilePath;
 
     /// <summary>Whether closing must ask to save first (by default: when modified).</summary>
     protected virtual bool NeedsSaveOnClose => IsModified;

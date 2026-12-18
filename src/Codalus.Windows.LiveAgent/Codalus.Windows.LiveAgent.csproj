@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!--
+      The live agent in Windows Forms and WinUI 3 apps (M72c, ADR 0136): a startup hook loaded into the user's app, on
+      the app's own .NET. Windows Forms is the framework's (net8.0-windows, the oldest the IDE supports); WinUI is the
+      app's own Windows App SDK, reached by reflection, so nothing of it is referenced or shipped. It builds on every OS
+      (EnableWindowsTargeting) and ships only on Windows, in wpfpreviewer/liveagent/ next to the shell.
+    -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Codalus IDE: the live agent in Windows Forms and WinUI 3 apps (M72c, ADR 0136): the Live Visual Tree and the Live Property Explorer.</Description>
+    <IsTrimmable>false</IsTrimmable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Codalus.Workbench.Tests" />
+  </ItemGroup>
+</Project>

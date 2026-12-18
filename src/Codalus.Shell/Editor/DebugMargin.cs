@@ -30,6 +30,13 @@ internal static class DebugColors
 
     public static IBrush CurrentLine(Control control) => Find(control, "Shell.Editor.CurrentStatement") ?? s_currentLine;
 
+    /// <summary>The statement of a recorded call shown by Step Back (M67a): not where the program is.</summary>
+    public static IBrush RecordedLine(Control control) => Find(control, "Shell.Editor.RecordedStatement") ?? s_recordedLine;
+
+    public static readonly IBrush Recorded = new ImmutableSolidColorBrush(Color.FromRgb(0x9B, 0x7B, 0xE0));
+    public static readonly IPen RecordedOutline = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0x4B, 0x2E, 0x83)), 1);
+    private static readonly IBrush s_recordedLine = new ImmutableSolidColorBrush(Color.FromArgb(0x55, 0x9B, 0x7B, 0xE0));
+
     /// <summary>The breakpoint glyph's outline, in its color.</summary>
     public static IPen Outline(Control control)
     {
@@ -50,8 +57,9 @@ internal static class DebugColors
 /// <summary>
 /// The breakpoint margin (ADR 0007): a filled circle per breakpoint, hollow when disabled or not verified by the
 /// debugger, a diamond for logpoints, a dot inside for conditions and hit counts; an arrow on the current statement.
-/// Clicking toggles a breakpoint; Ctrl+click runs to the line while paused (Run to Click); right-clicking a breakpoint
-/// opens its menu; the pointer over a line without one shows a faint breakpoint where a click puts one. With
+/// Clicking toggles a breakpoint; Ctrl+click runs to the line while paused (Run to Click); dragging the arrow to another
+/// line sets the next statement there; right-clicking a breakpoint opens its menu; the pointer over a line without one
+/// shows a faint breakpoint where a click puts one. With
 /// <paramref name="relocate"/>, breakpoints follow edits to the document.
 /// </summary>
 public sealed class BreakpointMargin : AbstractMargin
@@ -66,6 +74,11 @@ public sealed class BreakpointMargin : AbstractMargin
     private TextDocument? _document;
     private int? _hoverLine;
 
+    /// <summary>The arrow's line while it is being dragged (pressed on it), and where the pointer has taken it.</summary>
+    private int? _dragFrom;
+    private int? _dragTo;
+    private bool _dragged;
+
     public BreakpointMargin(Func<string> path, BreakpointStore store, Func<int?> currentLine, bool relocate)
     {
         _path = path;
@@ -77,8 +90,20 @@ public sealed class BreakpointMargin : AbstractMargin
         store.StatesChanged += OnStoreChanged;
     }
 
+    /// <summary>Whether the current statement is a recorded call's (Step Back, M67a): its arrow is drawn in the recording's color.</summary>
+    public Func<bool>? Recorded { get; init; }
+
     /// <summary>Run to Click: runs to the line, or returns null when that isn't possible now (the program isn't paused).</summary>
     public Func<int, Task?>? RunToLine { get; init; }
+
+    /// <summary>Whether the arrow can be dragged now: the next statement of the stopped thread can be set.</summary>
+    public Func<bool>? CanMoveCurrentStatement { get; init; }
+
+    /// <summary>Set Next Statement to a line: the arrow was dragged there.</summary>
+    public Func<int, Task>? MoveCurrentStatement { get; init; }
+
+    /// <summary>The line the arrow is being dragged to (one-based, tests); null when it isn't being dragged.</summary>
+    internal int? DragTarget => _dragFrom is not null && _dragged ? _dragTo : null;
 
     /// <summary>Opens the context menu of the breakpoint on a line.</summary>
     public Action<int, Avalonia.Controls.Control>? ShowMenu { get; init; }
@@ -199,11 +224,67 @@ public sealed class BreakpointMargin : AbstractMargin
     {
         base.OnPointerMoved(e);
         var line = TextView is { } view ? LineAt(e.GetPosition(view).Y + view.VerticalOffset) : null;
+        if (_dragFrom is { } from)
+        {
+            if (line != _dragTo)
+            {
+                _dragTo = line;
+                _dragged |= line != from;
+                InvalidateVisual();
+            }
+
+            return;
+        }
+
         if (line != _hoverLine)
         {
             _hoverLine = line;
             InvalidateVisual();
         }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_dragFrom is not { } from)
+        {
+            return;
+        }
+
+        var to = _dragTo;
+        var dragged = _dragged;
+        EndDrag();
+        e.Pointer.Capture(null);
+        e.Handled = true;
+        if (!dragged)
+        {
+            // Pressed and released on the arrow's line: a click, which toggles its breakpoint.
+            _store.Toggle(_path(), from);
+        }
+        else if (to is { } line && line != from)
+        {
+            MoveCurrentStatement?.Invoke(line);
+        }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        EndDrag();
+    }
+
+    private void EndDrag()
+    {
+        if (_dragFrom is null)
+        {
+            return;
+        }
+
+        _dragFrom = null;
+        _dragTo = null;
+        _dragged = false;
+        Cursor = new Cursor(StandardCursorType.Hand);
+        InvalidateVisual();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -234,7 +315,7 @@ public sealed class BreakpointMargin : AbstractMargin
             var height = line.GetTextLineVisualYPosition(line.TextLines[0], VisualYPosition.LineBottom) - view.VerticalOffset - top;
             var center = new Point(Size / 2, top + (height / 2));
             var radius = Math.Min(Size, height) / 2 - 2;
-            if (number == _hoverLine && !breakpoints.ContainsKey(number))
+            if (number == _hoverLine && _dragFrom is null && !breakpoints.ContainsKey(number))
             {
                 // Where a click puts a breakpoint.
                 using (context.PushOpacity(0.35))
@@ -247,7 +328,17 @@ public sealed class BreakpointMargin : AbstractMargin
             {
                 var verified = _store.StateOf(breakpoint)?.Verified ?? true;
                 var filled = breakpoint.Enabled && verified;
-                if (breakpoint.IsLogpoint)
+                if (breakpoint.IsSnapshotPoint)
+                {
+                    // A camera (M68b): its body, its viewfinder on top, and a lens.
+                    var body = new Rect(center.X - radius, center.Y - (radius * 0.55), radius * 2, radius * 1.4);
+                    var finder = new Rect(center.X - (radius * 0.45), center.Y - (radius * 0.9), radius * 0.9, radius * 0.4);
+                    var fill = filled ? DebugColors.Breakpoint(this) : null;
+                    context.DrawRectangle(fill, DebugColors.Outline(this), finder);
+                    context.DrawRectangle(fill, DebugColors.Outline(this), body, radius * 0.25, radius * 0.25);
+                    context.DrawEllipse(filled ? Brushes.White : null, DebugColors.Outline(this), new Point(center.X, center.Y + (radius * 0.15)), radius * 0.38, radius * 0.38);
+                }
+                else if (breakpoint.IsLogpoint)
                 {
                     var diamond = new PolylineGeometry(
                         [new Point(center.X, center.Y - radius), new Point(center.X + radius, center.Y), new Point(center.X, center.Y + radius), new Point(center.X - radius, center.Y)],
@@ -259,7 +350,7 @@ public sealed class BreakpointMargin : AbstractMargin
                     context.DrawEllipse(filled ? DebugColors.Breakpoint(this) : null, DebugColors.Outline(this), center, radius, radius);
                 }
 
-                if (breakpoint.Condition is not null || breakpoint.HitCondition is not null)
+                if (!breakpoint.IsSnapshotPoint && (breakpoint.Condition is not null || breakpoint.HitCondition is not null))
                 {
                     context.DrawEllipse(Brushes.White, null, center, radius / 3, radius / 3);
                 }
@@ -267,13 +358,24 @@ public sealed class BreakpointMargin : AbstractMargin
 
             if (number == current)
             {
-                var arrow = new PolylineGeometry(
-                    [new Point(2, center.Y - 4), new Point(8, center.Y - 4), new Point(8, center.Y - 7), new Point(14, center.Y), new Point(8, center.Y + 7), new Point(8, center.Y + 4), new Point(2, center.Y + 4)],
-                    isFilled: true);
-                context.DrawGeometry(DebugColors.Current, DebugColors.ArrowOutline, arrow);
+                var recorded = Recorded?.Invoke() == true;
+                context.DrawGeometry(recorded ? DebugColors.Recorded : DebugColors.Current, recorded ? DebugColors.RecordedOutline : DebugColors.ArrowOutline, Arrow(center.Y));
+            }
+
+            if (number == DragTarget && number != current)
+            {
+                // Where the dragged arrow goes: the next statement once it's dropped.
+                using (context.PushOpacity(0.5))
+                {
+                    context.DrawGeometry(DebugColors.Current, DebugColors.ArrowOutline, Arrow(center.Y));
+                }
             }
         }
     }
+
+    private static PolylineGeometry Arrow(double y) => new(
+        [new Point(2, y - 4), new Point(8, y - 4), new Point(8, y - 7), new Point(14, y), new Point(8, y + 7), new Point(8, y + 4), new Point(2, y + 4)],
+        isFilled: true);
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -306,13 +408,30 @@ public sealed class BreakpointMargin : AbstractMargin
             return;
         }
 
+        if (number == _currentLine() && MoveCurrentStatement is not null && CanMoveCurrentStatement?.Invoke() == true)
+        {
+            // The arrow: dragged, it sets the next statement where it's dropped; released where it was, it's a click.
+            _dragFrom = number;
+            _dragTo = number;
+            _dragged = false;
+            _hoverLine = null;
+            Cursor = new Cursor(StandardCursorType.DragMove);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            InvalidateVisual();
+            return;
+        }
+
         _store.Toggle(_path(), number);
         e.Handled = true;
     }
 }
 
-/// <summary>Line backgrounds: breakpoints (red) and the current statement (yellow, drawn last so it wins).</summary>
-public sealed class DebugLineRenderer(Func<string> path, BreakpointStore store, Func<int?> currentLine) : IBackgroundRenderer
+/// <summary>
+/// Line backgrounds: breakpoints (red) and the current statement (yellow, drawn last so it wins; violet for a recorded
+/// call's, M67a).
+/// </summary>
+public sealed class DebugLineRenderer(Func<string> path, BreakpointStore store, Func<int?> currentLine, Func<bool>? recorded = null) : IBackgroundRenderer
 {
     public KnownLayer Layer => KnownLayer.Background;
 
@@ -323,7 +442,7 @@ public sealed class DebugLineRenderer(Func<string> path, BreakpointStore store, 
             return;
         }
 
-        var lines = store.For(path()).Where(b => b.Enabled && !b.IsLogpoint).Select(b => b.Line).ToHashSet();
+        var lines = store.For(path()).Where(b => b.Enabled && !b.IsLogpoint && !b.IsSnapshotPoint).Select(b => b.Line).ToHashSet();
         var current = currentLine();
         if (lines.Count == 0 && current is null)
         {
@@ -333,7 +452,7 @@ public sealed class DebugLineRenderer(Func<string> path, BreakpointStore store, 
         foreach (var line in textView.VisualLines)
         {
             var number = line.FirstDocumentLine.LineNumber;
-            var brush = number == current ? DebugColors.CurrentLine(textView) : lines.Contains(number) ? DebugColors.BreakpointLine(textView) : null;
+            var brush = number == current ? (recorded?.Invoke() == true ? DebugColors.RecordedLine(textView) : DebugColors.CurrentLine(textView)) : lines.Contains(number) ? DebugColors.BreakpointLine(textView) : null;
             if (brush is null)
             {
                 continue;

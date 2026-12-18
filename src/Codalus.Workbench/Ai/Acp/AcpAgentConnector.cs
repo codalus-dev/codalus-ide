@@ -1002,10 +1002,12 @@ public sealed partial class AcpAgentConnector(SettingsService settings, AiServic
     // ------------------------------------------------------------------ processes
 
     /// <summary>How <paramref name="program"/> starts: on Windows a script through <see cref="WindowsCommand"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "An external agent: its telemetry is the user's choice")]
     private static ProcessLaunchInfo Start(string program, IReadOnlyList<string> arguments, string? path) =>
         OperatingSystem.IsWindows() ? WindowsCommand.Launch(program, arguments, path) : new ProcessLaunchInfo(program, arguments);
 
     /// <summary>Runs a program to its end within <paramref name="limit"/>, each line of its output and errors to <paramref name="line"/>; its exit code and lines.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "An external agent: its telemetry is the user's choice")]
     private static async Task<(int? Exit, IReadOnlyList<string> Lines)> RunAsync(ProcessLaunchInfo launch, Action<string>? line, TimeSpan limit, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(launch.FileName)

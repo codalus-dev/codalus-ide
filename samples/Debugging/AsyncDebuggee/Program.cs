@@ -3,7 +3,7 @@ namespace AsyncDebuggee;
 /// <summary>
 /// The async debugging fixture (M61, ADR 0100). Built twice from these files: AsyncDebuggee (state machines) and
 /// AsyncDebuggee.RuntimeAsync (runtime async, .NET 11). An argument picks one scenario (steps, chain, throw, mixed,
-/// race, held, handed); none runs them all but held and handed. Tests find lines by the markers.
+/// race, held, handed, crash); none runs them all but held, handed and crash. Tests find lines by the markers.
 /// </summary>
 public static class Program
 {
@@ -54,6 +54,12 @@ public static class Program
         if (scenario is "handed")
         {
             total += await Handed.HandAsync(3);
+        }
+
+        // Not in "all": nothing catches the exception, so the program ends in it.
+        if (scenario is "crash")
+        {
+            await Thrower.FailLaterAsync("crash"); // [main-crash]
         }
 
         Console.WriteLine($"async total={total}"); // [main-end]

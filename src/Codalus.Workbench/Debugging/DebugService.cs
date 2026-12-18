@@ -25,9 +25,19 @@ public enum DebugState
 
 /// <summary>
 /// Why the program stopped. <see cref="Exception"/> is set for exception stops. <see cref="Elapsed"/> is the time
-/// from resuming the program (or starting it) to this stop, for PerfTips.
+/// from resuming the program (or starting it) to this stop, for PerfTips. <see cref="ThrownAt"/> is where an exception
+/// stop's exception was thrown, when the stopped frame has no source to show (see <see cref="ThrowSite"/>).
 /// </summary>
-public sealed record StopInfo(string Reason, int ThreadId, string? Description, ExceptionInfoResponse? Exception, TimeSpan? Elapsed = null);
+public sealed record StopInfo(string Reason, int ThreadId, string? Description, ExceptionInfoResponse? Exception, TimeSpan? Elapsed = null, ThrowSite? ThrownAt = null);
+
+/// <summary>
+/// The line an exception was thrown at, read from its stack trace: the stop shows it when none of the stopped thread's
+/// frames has source. An exception that goes unhandled after an <c>await</c> is rethrown by the task's awaiter in the
+/// runtime's code, under the compiler's async entry point (<c>&lt;Main&gt;</c>), so the thread's stack is the runtime's
+/// alone; the exception's own stack trace still names the user's line that threw it. <see cref="Method"/> is the
+/// frame's method as the stack trace names it.
+/// </summary>
+public sealed record ThrowSite(string Path, int Line, string Method);
 
 /// <summary>
 /// A stop another part of the IDE explains (M64b: the live agent's XAML breakpoints, which break into the debugger
@@ -79,7 +89,7 @@ public sealed record DebugOutput(string Category, string Text)
 /// stepping, threads, frames, variables and evaluation. One session at a time, which may span a server and its page
 /// in the browser (a compound session, ADR 0027). Events may be raised on any thread.
 /// </summary>
-public sealed class DebugService : IAsyncDisposable
+public sealed partial class DebugService : IAsyncDisposable
 {
     public const string ExceptionsAll = "all";
     public const string ExceptionsUserUnhandled = "user-unhandled";
@@ -89,6 +99,9 @@ public sealed class DebugService : IAsyncDisposable
     private readonly Lock _gate = new();
     private readonly Dictionary<int, BreakpointSpec> _adapterBreakpoints = [];
     private readonly Dictionary<BreakpointSpec, int> _hits = [];
+
+    /// <summary>The captures the IDE took of each snapshot point in the session (an adapter that doesn't capture, M68b).</summary>
+    private readonly Dictionary<BreakpointSpec, int> _captures = [];
     private readonly Dictionary<int, FunctionBreakpointSpec> _adapterFunctionBreakpoints = [];
     private readonly HashSet<int> _runToIds = [];
     private readonly List<BreakpointLocation> _hitLocations = [];
@@ -140,6 +153,9 @@ public sealed class DebugService : IAsyncDisposable
 
     public BreakpointStore Breakpoints { get; } = new();
 
+    /// <summary>The snapshot points' captures (M68b): kept after a session ends, until the next one starts.</summary>
+    public DebugSnapshots Snapshots { get; } = new();
+
     /// <summary>Data tips pinned to source lines, evaluated again at each pause (M14b).</summary>
     public PinnedDataTipStore PinnedTips { get; } = new();
 
@@ -177,10 +193,31 @@ public sealed class DebugService : IAsyncDisposable
     /// <summary>Whether a .NET Framework process to attach to is a 32-bit one.</summary>
     public Func<int, bool> Is32BitDesktopClrProcess { get; set; } = DesktopClr.Runs32Bit;
 
-    /// <summary>Starts the desktop-CLR adapter (the 32-bit one for a 32-bit program, when there is one), or says it isn't installed.</summary>
-    private async Task<DebugAdapter> StartDesktopClrAdapterAsync(CancellationToken cancellationToken, bool x86 = false)
+    /// <summary>
+    /// The .NET Framework debugger for programs that run as x64 on Windows on Arm (an AnyCPU program, which .NET
+    /// Framework runs there under emulation unless it prefers Arm64): the debugger's <c>win-x64</c> bundle, downloaded
+    /// on first use as <see cref="X86DesktopClrAdapter"/> is. Null here: this installation offers none, and the Arm64
+    /// adapter says what to change in the project.
+    /// </summary>
+    public Func<CancellationToken, Task<DebugAdapterStartInfo?>>? X64DesktopClrAdapter { get; set; }
+
+    /// <summary>Whether a .NET Framework program runs as x64 here: on Windows on Arm, one built for x64 or AnyCPU that doesn't prefer Arm64.</summary>
+    public Func<string, bool> IsX64DesktopClrProgramOnArm64 { get; set; } = path => IsWindowsOnArm && DesktopClr.RunsAsX64OnArm64(path);
+
+    /// <summary>Whether a .NET Framework process to attach to runs as x64 on Windows on Arm.</summary>
+    public Func<int, bool> IsX64DesktopClrProcessOnArm64 { get; set; } = processId => IsWindowsOnArm && DesktopClr.RunsAsX64OnArm64(processId);
+
+    private static bool IsWindowsOnArm =>
+        OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+
+    /// <summary>
+    /// Starts the desktop-CLR adapter (the 32-bit one for a 32-bit program, the x64 one for an x64 program on Windows on
+    /// Arm, when there is one), or says it isn't installed.
+    /// </summary>
+    private async Task<DebugAdapter> StartDesktopClrAdapterAsync(CancellationToken cancellationToken, bool x86 = false, bool x64 = false)
     {
         var info = (x86 && X86DesktopClrAdapter is { } resolve ? await resolve(cancellationToken).ConfigureAwait(false) : null)
+            ?? (x64 && X64DesktopClrAdapter is { } resolveX64 ? await resolveX64(cancellationToken).ConfigureAwait(false) : null)
             ?? DesktopClrAdapter()
             ?? throw new InvalidOperationException("The .NET Framework debugger (codalus-debughost) wasn't found next to Codalus IDE (debughost/), or in CODALUS_DEBUGHOST.");
         return await DebugAdapter.StartAsync(info, cancellationToken).ConfigureAwait(false);
@@ -289,9 +326,12 @@ public sealed class DebugService : IAsyncDisposable
     /// </summary>
     public Func<CompileExpressionArguments, CancellationToken, Task<CompileExpressionResponse>>? ExpressionCompiler { get; set; }
 
-    /// <summary>Codalus IDE's CoreCLR adapter's launch arguments for a plan (M54): the desktop-CLR adapter's, as a launch of .NET.</summary>
+    /// <summary>
+    /// Codalus IDE's CoreCLR adapter's launch arguments for a plan (M54): the desktop-CLR adapter's, as a launch of .NET,
+    /// with the call recorder when it's on (M67a).
+    /// </summary>
     public NetFxDebugArguments CoreClrArguments(LaunchPlan plan) =>
-        DesktopClrArguments(plan with { Environment = WithHotReloadAgent(plan.Environment) }, newConsole: false) with { Name = ".NET", Type = "coreclr" };
+        DesktopClrArguments(plan with { Environment = WithHotReloadAgent(plan.Environment) }, newConsole: false) with { Name = ".NET", Type = "coreclr", Recording = Recording?.Invoke() };
 
     /// <summary>
     /// The pipe the programs this debugger launches report to for Hot Reload (ADR 0090): through the startup hook, they
@@ -381,7 +421,7 @@ public sealed class DebugService : IAsyncDisposable
     public NetFxDebugArguments DesktopClrArguments(LaunchPlan plan, bool newConsole) =>
         new(plan.FileName, [.. plan.SplitArguments()], plan.WorkingDirectory, new Dictionary<string, string>(plan.Environment), JustMyCode: JustMyCode, EnableStepFiltering: StepFiltering, NewConsole: newConsole,
             ClientViews: CollectionViews.ViewedTypes,
-            Symbols: Symbols?.Invoke());
+            Symbols: Symbols?.Invoke()) { LibrarySources = LibrarySources, SourceLink = SourceLink?.Invoke() ?? false };
 
     /// <summary>
     /// Whether a stop in one of several startup projects' programs pauses the others (M58, <c>debug.breakAllProcesses</c>),
@@ -595,12 +635,14 @@ public sealed class DebugService : IAsyncDisposable
     /// session ends the program. Throws when the debugger isn't installed, the program never reports, or
     /// <paramref name="cancellationToken"/> is cancelled (its start failed).
     /// </summary>
-    public Task LaunchWaitingAsync(string name, string waitFolder, CancellationToken cancellationToken) =>
+    /// <param name="project">The app's project, for Hot Reload (M68d): null, every project counts as running.</param>
+    /// <param name="outputFolder">Where the app's build went, relative to each project's folder (<see cref="DebugProcess.OutputFolder"/>).</param>
+    public Task LaunchWaitingAsync(string name, string waitFolder, CancellationToken cancellationToken, string? project = null, string? outputFolder = null) =>
         StartAsync(
             async ct => await StartCoreClrAdapterAsync(ct).ConfigureAwait(false),
             adapter => adapter.LaunchAsync(WaitingArguments(name, waitFolder), DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
             attached: false,
-            [new DebugProcess(name, null, DebugProcess.Launched, null)],
+            [new DebugProcess(name, null, DebugProcess.Launched, null) { Project = project, OutputFolder = outputFolder }],
             cancellationToken);
 
     /// <summary>
@@ -608,12 +650,19 @@ public sealed class DebugService : IAsyncDisposable
     /// there (through adb), and it waits for the app that reports in <paramref name="waitFolder"/>, a folder of the
     /// device's. The sources and the symbol options are this machine's, as for a remote target.
     /// </summary>
-    public Task LaunchWaitingAsync(string name, string waitFolder, DebugAdapterStartInfo adapter, CancellationToken cancellationToken) =>
+    /// <param name="map">
+    /// The program's sources on its machine and here (M68c: a paired machine builds a copy of the solution): breakpoints
+    /// go there with its paths, and frames come back with this machine's. Null: the paths are this machine's.
+    /// </param>
+    /// <param name="project">The app's project, for Hot Reload (M68d): null, every project counts as running.</param>
+    public Task LaunchWaitingAsync(string name, string waitFolder, DebugAdapterStartInfo adapter, CancellationToken cancellationToken, SourceMap? map = null, string? project = null) =>
         StartAsync(
-            async ct => await DebugAdapter.StartAsync(adapter, ct, terminal: null, ExpressionCompiler).ConfigureAwait(false),
-            started => started.LaunchAsync(WaitingArguments(name, waitFolder) with { Symbols = null, SourcesOnClient = true }, DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
+            async ct => map is null
+                ? (IDebugAdapter)await DebugAdapter.StartAsync(adapter, ct, terminal: null, ExpressionCompiler).ConfigureAwait(false)
+                : await StartRemoteAdapterAsync(adapter, map, ct).ConfigureAwait(false),
+            started => Unwrapped(started).LaunchAsync(WaitingArguments(name, waitFolder) with { Symbols = null, SourcesOnClient = true }, DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
             attached: false,
-            [new DebugProcess(name, null, DebugProcess.Launched, null)],
+            [new DebugProcess(name, null, DebugProcess.Launched, null) { Project = project }],
             cancellationToken);
 
     /// <summary>
@@ -621,13 +670,21 @@ public sealed class DebugService : IAsyncDisposable
     /// to it: the session is the Codalus debugger's, its launch attaches to the app's own process, and the app's
     /// sources are this machine's. Stopping the session ends the app. Throws when the launch fails.
     /// </summary>
-    public Task LaunchInAppAsync(string name, InAppConnection connection, string device, CancellationToken cancellationToken) =>
+    /// <param name="map">The app's sources where it was built and here (M68c: on a paired Mac); null when it was built here.</param>
+    /// <param name="project">The app's project, for Hot Reload (M68d): null, every project counts as running.</param>
+    /// <param name="outputFolder">Where the app's build went, relative to each project's folder (<see cref="DebugProcess.OutputFolder"/>).</param>
+    public Task LaunchInAppAsync(string name, InAppConnection connection, string device, CancellationToken cancellationToken, SourceMap? map = null, string? project = null, string? outputFolder = null) =>
         StartAsync(
-            async ct => await DebugAdapter.StartAsync(connection.Adapter(device), ct, terminal: null, ExpressionCompiler).ConfigureAwait(false),
-            adapter => adapter.LaunchAsync(InAppArguments(name), DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
+            async ct => map is null
+                ? (IDebugAdapter)await DebugAdapter.StartAsync(connection.Adapter(device), ct, terminal: null, ExpressionCompiler).ConfigureAwait(false)
+                : await StartRemoteAdapterAsync(connection.Adapter(device), map, ct).ConfigureAwait(false),
+            adapter => Unwrapped(adapter).LaunchAsync(InAppArguments(name), DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
             attached: false,
-            [new DebugProcess(name, null, DebugProcess.Launched, null)],
+            [new DebugProcess(name, null, DebugProcess.Launched, null) { Project = project, OutputFolder = outputFolder }],
             cancellationToken);
+
+    /// <summary>The adapter that takes <c>launch</c> (its arguments are the target's), under a path mapping one.</summary>
+    private static DebugAdapter Unwrapped(IDebugAdapter adapter) => adapter is PathMappingDebugAdapter mapped ? mapped.Inner : (DebugAdapter)adapter;
 
     /// <summary>The in-app debugger's launch arguments for the app <paramref name="name"/>.</summary>
     internal NetFxDebugArguments InAppArguments(string name) =>
@@ -635,7 +692,7 @@ public sealed class DebugService : IAsyncDisposable
 
     /// <summary>The Codalus debugger's launch arguments for a program that reports in <paramref name="waitFolder"/>.</summary>
     internal NetFxDebugArguments WaitingArguments(string name, string waitFolder) =>
-        new(name, JustMyCode: JustMyCode, EnableStepFiltering: StepFiltering, Name: ".NET", Type: "coreclr", ClientViews: CollectionViews.ViewedTypes, Symbols: Symbols?.Invoke()) { WaitFolder = waitFolder };
+        new(name, JustMyCode: JustMyCode, EnableStepFiltering: StepFiltering, Name: ".NET", Type: "coreclr", ClientViews: CollectionViews.ViewedTypes, Symbols: Symbols?.Invoke()) { WaitFolder = waitFolder, LibrarySources = LibrarySources, SourceLink = SourceLink?.Invoke() ?? false };
 
     /// <summary>Starts <paramref name="plan"/> under the debugger. Throws when no adapter is installed or the launch fails.</summary>
     public Task LaunchAsync(LaunchPlan plan, CancellationToken cancellationToken) =>
@@ -938,7 +995,7 @@ public sealed class DebugService : IAsyncDisposable
                 launch.Name,
                 index,
                 new DebugProcess(launch.Name, null, window ? DebugProcess.ConsoleWindow : DebugProcess.Launched, null),
-                async ct => await StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProgram(launch.Plan.FileName)).ConfigureAwait(false),
+                async ct => await StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProgram(launch.Plan.FileName), IsX64DesktopClrProgramOnArm64(launch.Plan.FileName)).ConfigureAwait(false),
                 adapter => ((DebugAdapter)adapter).LaunchAsync(DesktopClrArguments(launch.Plan, window) with { StopAtEntry = launch.StopAtEntry }, DapJsonContext.Default.NetFxDebugArguments, cancellationToken));
         }
 
@@ -1301,8 +1358,8 @@ public sealed class DebugService : IAsyncDisposable
             // A .NET Framework process (M43b): the desktop-CLR adapter attaches.
             index = await StartOrJoinAsync(
                 process.Name,
-                ct => StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProcess(processId)),
-                adapter => adapter.AttachAsync(new NetFxDebugArguments(ProcessId: processId, JustMyCode: JustMyCode, EnableStepFiltering: StepFiltering, Request: "attach", ClientViews: CollectionViews.ViewedTypes, Symbols: Symbols?.Invoke()), DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
+                ct => StartDesktopClrAdapterAsync(ct, Is32BitDesktopClrProcess(processId), IsX64DesktopClrProcessOnArm64(processId)),
+                adapter => adapter.AttachAsync(new NetFxDebugArguments(ProcessId: processId, JustMyCode: JustMyCode, EnableStepFiltering: StepFiltering, Request: "attach", ClientViews: CollectionViews.ViewedTypes, Symbols: Symbols?.Invoke()) { LibrarySources = LibrarySources, SourceLink = SourceLink?.Invoke() ?? false }, DapJsonContext.Default.NetFxDebugArguments, cancellationToken),
                 attached: true,
                 process,
                 cancellationToken).ConfigureAwait(false);
@@ -1441,8 +1498,9 @@ public sealed class DebugService : IAsyncDisposable
 
     private Task<DebugAdapter> StartNetcoredbgAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? debuggee = null)
     {
-        var path = _resolveAdapter() ?? throw new InvalidOperationException(
-            "The debugger (netcoredbg) was not found. Install it next to Codalus IDE (debugger/), set CODALUS_NETCOREDBG, or run eng/get-netcoredbg.sh in a source checkout.");
+        var path = _resolveAdapter() ?? throw new InvalidOperationException(DebugAdapterLocator.HasBuildForThisMachine
+            ? "The debugger (netcoredbg) was not found. Install it next to Codalus IDE (debugger/), set CODALUS_NETCOREDBG, or run eng/get-netcoredbg.sh in a source checkout."
+            : "netcoredbg has no build for Windows on Arm: set debug.adapter to codalus, the Codalus debugger, which is the default.");
         return DebugAdapter.StartAsync(path, cancellationToken, AdapterEnvironment(debuggee));
     }
 
@@ -1525,9 +1583,11 @@ public sealed class DebugService : IAsyncDisposable
         _exitReported = false;
         ProcessId = null;
         _process = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Snapshots.Clear(); // the last session's captures are kept until this one starts (M68b)
         lock (_gate)
         {
             _hits.Clear();
+            _captures.Clear();
             _adapterBreakpoints.Clear();
             _adapterFunctionBreakpoints.Clear();
             _runToIds.Clear();
@@ -1687,8 +1747,23 @@ public sealed class DebugService : IAsyncDisposable
                 _ended.TrySetResult();
             }
 
-            throw ex is OperationCanceledException or InvalidOperationException ? ex : new InvalidOperationException(ex.Message, ex);
+            throw ex is OperationCanceledException or InvalidOperationException ? ex : new InvalidOperationException(await FailureAsync(ex, adapter).ConfigureAwait(false), ex);
         }
+    }
+
+    /// <summary>
+    /// What a failed start says. An adapter that went away says how its process ended and what it last wrote: "The debug
+    /// adapter exited." alone left a Godot game's failed start on Linux with nothing to go on.
+    /// </summary>
+    private static async Task<string> FailureAsync(Exception ex, IDebugAdapter? adapter)
+    {
+        if (ex is not DapConnectionLostException || adapter is null)
+        {
+            return ex.Message;
+        }
+
+        await adapter.SettleAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        return adapter.ExitSummary() is { } summary ? $"{ex.Message.TrimEnd('.')} ({summary})." : ex.Message;
     }
 
     /// <summary>
@@ -1742,11 +1817,13 @@ public sealed class DebugService : IAsyncDisposable
         _exitReported = false;
         ProcessId = null;
         _process = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Snapshots.Clear();
         lock (_gate)
         {
             _processes.Clear();
             _processes.AddRange(processes);
             _hits.Clear();
+            _captures.Clear();
             _adapterBreakpoints.Clear();
             _adapterFunctionBreakpoints.Clear();
             _runToIds.Clear();
@@ -2030,6 +2107,7 @@ public sealed class DebugService : IAsyncDisposable
         SelectedThreadId = null;
         _runTo = null;
         _process.TrySetCanceled();
+        SetRecordedPosition(null);
         Breakpoints.ClearStates();
         SetState(DebugState.Idle);
         Ended?.Invoke(this, _exitCode);
@@ -2049,11 +2127,14 @@ public sealed class DebugService : IAsyncDisposable
 
     public Task ContinueAsync() => ResumeAsync(a => a.ContinueAsync(CurrentThread, _session.Token));
 
-    public Task StepOverAsync() => ResumeAsync(a => a.NextAsync(CurrentThread, _session.Token));
+    /// <summary>Step Over, or a step forward in the recorded history while one of its calls is shown (M67a).</summary>
+    public Task StepOverAsync() => InRecordedHistory ? MoveInHistoryAsync(HistoryStep.Forward) : ResumeAsync(a => a.NextAsync(CurrentThread, _session.Token));
 
-    public Task StepIntoAsync() => ResumeAsync(a => a.StepInAsync(CurrentThread, _session.Token));
+    /// <summary>Step Into, or a step forward in the recorded history while one of its calls is shown (M67a).</summary>
+    public Task StepIntoAsync() => InRecordedHistory ? MoveInHistoryAsync(HistoryStep.Forward) : ResumeAsync(a => a.StepInAsync(CurrentThread, _session.Token));
 
-    public Task StepOutAsync() => ResumeAsync(a => a.StepOutAsync(CurrentThread, _session.Token));
+    /// <summary>Step Out, or in the recorded history to where the shown call returns (M67a).</summary>
+    public Task StepOutAsync() => InRecordedHistory ? MoveInHistoryAsync(HistoryStep.Out) : ResumeAsync(a => a.StepOutAsync(CurrentThread, _session.Token));
 
     public async Task PauseAsync()
     {
@@ -2076,6 +2157,145 @@ public sealed class DebugService : IAsyncDisposable
 
     /// <summary>Whether the session's debugger freezes threads (the Codalus debugger).</summary>
     public bool CanFreezeThreads => _adapter is { } adapter && State != DebugState.Idle && adapter.CapabilitiesOf(CurrentThread).SupportsFreezingThreads;
+
+    // ------------------------------------------------------------------ recorded history: Step Back (M67a, ADR 0122)
+
+    /// <summary>
+    /// The recorder's options for the programs the Codalus debugger launches, read at each launch: their calls into your
+    /// code are recorded, for Step Back. Null: nothing is recorded (<c>debug.recording</c> off).
+    /// </summary>
+    public Func<RecordingOptions?>? Recording { get; set; }
+
+    /// <summary>Where in the recorded history the stopped thread is shown; null while the live program is.</summary>
+    public RecordedPositionEvent? RecordedPosition { get; private set; }
+
+    /// <summary>Whether a recorded call is shown, not the live program: steps move in the history, and nothing can be changed.</summary>
+    public bool InRecordedHistory => RecordedPosition is not null;
+
+    /// <summary>Raised when the shown position moves into, within or out of the recorded history (on any thread).</summary>
+    public event EventHandler? RecordedPositionChanged;
+
+    /// <summary>Whether the stopped thread's debugger recorded the program's calls (the Codalus debugger with <c>debug.recording</c>).</summary>
+    public bool CanStepBack => StoppedCapabilities?.SupportsStepBack == true;
+
+    /// <summary>
+    /// The next stop ran no code: a move in the recorded history (or back to the live program), or Set Next Statement's.
+    /// It has no PerfTip.
+    /// </summary>
+    private int _historyStop;
+
+    /// <summary>Step Back: shows the recorded call before the one shown, or the newest one. Returns why it couldn't, or null.</summary>
+    public Task<string?> StepBackAsync() => MoveInHistoryAsync(HistoryStep.Back);
+
+    /// <summary>Step Forward: the recorded call after the one shown; past the newest, the live program again.</summary>
+    public Task<string?> StepForwardAsync() => MoveInHistoryAsync(HistoryStep.Forward);
+
+    /// <summary>Return to Live: shows the live program again, stopped where it was.</summary>
+    public Task<string?> ReturnToLiveAsync() => MoveInHistoryAsync(HistoryStep.Live);
+
+    /// <summary>
+    /// A move in the recorded history. The program doesn't run, so nothing is applied before it (Hot Reload) and the
+    /// session stays stopped: the adapter's position and stop events show where it moved.
+    /// </summary>
+    private async Task<string?> MoveInHistoryAsync(HistoryStep move)
+    {
+        if (_adapter is not { } adapter || State != DebugState.Stopped)
+        {
+            return Localizer.Get("msg.debugService.programIsntStopped", "The program isn't stopped.");
+        }
+
+        if (move != HistoryStep.Live && !CanStepBack)
+        {
+            return Localizer.Get("msg.debugService.notRecorded", "The program's calls aren't recorded: Step Back needs the Codalus debugger with recording on (debug.recording).");
+        }
+
+        try
+        {
+            await adapter.HistoryStepAsync(CurrentThread, move, _session.Token).ConfigureAwait(false);
+            return null;
+        }
+        catch (DapException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException or NotSupportedException)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>Whether the stop's recorded calls can be listed (the Timeline, M67b): a recorded launch, stopped.</summary>
+    public bool CanShowTimeline => StoppedCapabilities?.SupportsRecordedHistory == true;
+
+    /// <summary>
+    /// The Timeline (M67b): the current thread's recorded calls around the method shown, or all of them, the newest
+    /// <paramref name="count"/> that contain <paramref name="filter"/>. The problem's message when they can't be listed.
+    /// </summary>
+    public async Task<(TimelineResponse? Timeline, string? Problem)> GetTimelineAsync(bool allCalls, string? filter, int? count = null, CancellationToken cancellationToken = default)
+    {
+        if (_adapter is not { } adapter || State != DebugState.Stopped)
+        {
+            return (null, Localizer.Get("msg.debugService.programIsntStopped", "The program isn't stopped."));
+        }
+
+        if (!CanShowTimeline)
+        {
+            return (null, Localizer.Get("msg.debugService.notRecorded", "The program's calls aren't recorded: Step Back needs the Codalus debugger with recording on (debug.recording)."));
+        }
+
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_session.Token, cancellationToken);
+            return (await adapter.TimelineAsync(new TimelineArguments(CurrentThread, allCalls, filter, count), linked.Token).ConfigureAwait(false), null);
+        }
+        catch (DapException ex)
+        {
+            return (null, ex.Message);
+        }
+        catch (Exception ex) when (ex is DapConnectionLostException or NotSupportedException)
+        {
+            return (null, ex.Message);
+        }
+    }
+
+    /// <summary>Shows the current thread's recorded history at a call the Timeline listed (M67b); the problem, or null.</summary>
+    public async Task<string?> ShowRecordedCallAsync(int position)
+    {
+        if (_adapter is not { } adapter || State != DebugState.Stopped)
+        {
+            return Localizer.Get("msg.debugService.programIsntStopped", "The program isn't stopped.");
+        }
+
+        if (!CanShowTimeline)
+        {
+            return Localizer.Get("msg.debugService.notRecorded", "The program's calls aren't recorded: Step Back needs the Codalus debugger with recording on (debug.recording).");
+        }
+
+        try
+        {
+            await adapter.ShowRecordedAsync(CurrentThread, position, _session.Token).ConfigureAwait(false);
+            return null;
+        }
+        catch (DapException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException or NotSupportedException)
+        {
+            return ex.Message;
+        }
+    }
+
+    private void SetRecordedPosition(RecordedPositionEvent? position)
+    {
+        if (RecordedPosition == position)
+        {
+            return;
+        }
+
+        RecordedPosition = position;
+        RecordedPositionChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// Set Next Statement: moves the current thread's next statement to <paramref name="line"/> of <paramref name="path"/>
@@ -2102,7 +2322,18 @@ public sealed class DebugService : IAsyncDisposable
                 return Localizer.Get("msg.debugService.noCodeOnThatLine", "There's no code on that line.");
             }
 
-            await adapter.GotoAsync(thread, targets[0].Id, _session.Token).ConfigureAwait(false);
+            // The stop the goto ends in ran no code: no PerfTip, which would time the wait at the stop before it.
+            Volatile.Write(ref _historyStop, 1);
+            try
+            {
+                await adapter.GotoAsync(thread, targets[0].Id, _session.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                Volatile.Write(ref _historyStop, 0);
+                throw;
+            }
+
             return null;
         }
         catch (DapException ex)
@@ -2238,6 +2469,12 @@ public sealed class DebugService : IAsyncDisposable
         ? [.. adapter.Adapters.Select(a => a is PathMappingDebugAdapter { LocalBuild: true } remote ? remote.Inner : a).OfType<DebugAdapter>().Where(a => a.IsCodalus)]
         : [];
 
+    /// <summary>
+    /// Whether the session debugs a build made on another machine (M68c: a paired machine's, its sources mapped to this
+    /// machine's): edits made here don't apply to it while debugging (M68d), as its baseline isn't here.
+    /// </summary>
+    public bool DebugsAnotherMachinesBuild => _adapter is { } adapter && adapter.Adapters.Any(a => a is PathMappingDebugAdapter { LocalBuild: false });
+
     private async Task ResumeAsync(Func<IDebugAdapter, Task> resume)
     {
         if (_adapter is not { } adapter || State != DebugState.Stopped)
@@ -2279,6 +2516,7 @@ public sealed class DebugService : IAsyncDisposable
 
     private void MarkRunning()
     {
+        SetRecordedPosition(null);
         Interlocked.Increment(ref _stops);
         _resumedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         CurrentStop = null;
@@ -2498,6 +2736,76 @@ public sealed class DebugService : IAsyncDisposable
     /// settings at each start): symbol paths, symbol servers and their cache. Null, or nothing listed: nowhere.
     /// </summary>
     public Func<Codalus.Debugging.Symbols.SymbolOptions?>? Symbols { get; set; }
+
+    /// <summary>
+    /// Where the Codalus debugger keeps library sources on this machine (M68a: embedded, downloaded through Source Link,
+    /// decompiled); the shell sets it to the user's cache folder. Null: library frames get no source. Local sessions
+    /// only: TODO(issue): remote, container and device sessions, through <c>codalus-server</c>.
+    /// </summary>
+    public string? LibrarySources { get; set; }
+
+    /// <summary>Whether library sources may be downloaded through their PDBs' Source Link (the setting <c>navigation.sourceLink</c>, read at each start).</summary>
+    public Func<bool>? SourceLink { get; set; }
+
+    /// <summary>
+    /// Decompiles a module whole into a PDB at a path (M68a: the C# language host's <c>codalus/decompileModule</c>); the
+    /// shell sets it. Returns why it couldn't, or null when the PDB is there.
+    /// </summary>
+    public Func<string, string, CancellationToken, Task<string?>>? DecompileModule { get; set; }
+
+    /// <summary>
+    /// A library frame's source (M68a): the file and statement the Codalus debugger has for it, decompiling the module
+    /// first when it has nothing else (through <see cref="DecompileModule"/>). Null with the reason when there's none.
+    /// </summary>
+    public async Task<(FrameSourceResponse? Source, string? Reason)> FrameSourceAsync(StackFrame frame, CancellationToken cancellationToken)
+    {
+        if (_adapter is not { } adapter || State != DebugState.Stopped)
+        {
+            return (null, Localizer.Get("msg.debugService.noDebugSession", "There's no debug session."));
+        }
+
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _session.Token);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                if (await adapter.FrameSourceAsync(frame.Id, linked.Token).ConfigureAwait(false) is not { } answer)
+                {
+                    return (null, Localizer.Get("msg.debugService.noLibrarySources", "This debugger doesn't show library code without its source (the Codalus debugger does, on this machine)."));
+                }
+
+                if (answer.Path is not null)
+                {
+                    return (answer, null);
+                }
+
+                if (answer.DecompileModule is not { } module || answer.DecompileTo is not { } pdb || attempt > 0)
+                {
+                    return (null, answer.Reason ?? Localizer.Get("msg.debugService.noSourceForFrame", "There's no source for this frame."));
+                }
+
+                if (DecompileModule is not { } decompile)
+                {
+                    return (null, Localizer.Get("msg.debugService.cantDecompile", "Library code can't be decompiled here."));
+                }
+
+                if (await decompile(module, pdb, linked.Token).ConfigureAwait(false) is { } problem)
+                {
+                    return (null, problem);
+                }
+            }
+
+            return (null, Localizer.Get("msg.debugService.noSourceForFrame", "There's no source for this frame."));
+        }
+        catch (DapException ex)
+        {
+            return (null, ex.Message);
+        }
+        catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
+        {
+            return (null, null);
+        }
+    }
 
     /// <summary>Whether the session's debugger looks symbols up on demand (the Codalus debugger).</summary>
     public bool CanLoadSymbols => _adapter is { } adapter && State != DebugState.Idle && adapter.Adapters.Any(a => a.Capabilities.SupportsSymbolLoading);
@@ -2813,7 +3121,8 @@ public sealed class DebugService : IAsyncDisposable
         // With everything it does: an adapter that applies hit counts, messages, filters and dependencies itself (the
         // Codalus debugger, M58) takes them, and the others drop them (netcoredbg, the browser's) and stop at every hit.
         var sent = specs.Select(b => new SourceBreakpoint(b.Line, Condition: b.Condition, HitCondition: b.HitCondition, LogMessage: b.LogMessage, Filter: b.Filter,
-            DependsOn: b.DependsOn is { } dependency ? new BreakpointDependency(dependency.Path, dependency.Line) : null)).ToList();
+            DependsOn: b.DependsOn is { } dependency ? new BreakpointDependency(dependency.Path, dependency.Line) : null,
+            Snapshot: b.Snapshot?.ToOptions())).ToList();
 
         // Run to Cursor's hidden breakpoint, unless a breakpoint without a condition is already on that line.
         var runTo = _runTo is { } target && SolutionService.PathComparer.Equals(target.Location.Path, path)
@@ -2908,6 +3217,18 @@ public sealed class DebugService : IAsyncDisposable
             case DapEvents.Stopped when DebugAdapter.Read(e.Body, DapJsonContext.Default.StoppedEvent) is { } stopped:
                 await OnStoppedAsync(stopped).ConfigureAwait(false);
                 break;
+            case DapEvents.Snapshot when DebugAdapter.Read(e.Body, DapJsonContext.Default.SnapshotEvent) is { } snapshot:
+                Snapshots.Add(new DebugSnapshot(snapshot));
+                if (snapshot.Capture == 1 || snapshot.Last)
+                {
+                    RecordHit(new BreakpointLocation(snapshot.Path, snapshot.Line));
+                }
+
+                break;
+            case DapEvents.RecordedPosition when DebugAdapter.Read(e.Body, DapJsonContext.Default.RecordedPositionEvent) is { } position:
+                Volatile.Write(ref _historyStop, 1);
+                SetRecordedPosition(position.Recorded ? position : null);
+                break;
             case DapEvents.Continued:
                 if (State == DebugState.Stopped)
                 {
@@ -2985,7 +3306,8 @@ public sealed class DebugService : IAsyncDisposable
             return;
         }
 
-        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(_resumedAt);
+        var stoppedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        TimeSpan? elapsed = Interlocked.Exchange(ref _historyStop, 0) == 1 ? null : System.Diagnostics.Stopwatch.GetElapsedTime(_resumedAt);
         Interlocked.Increment(ref _stops);
         try
         {
@@ -3018,8 +3340,16 @@ public sealed class DebugService : IAsyncDisposable
 
             var breakpoint = stopped.Reason == "breakpoint" ? FindBreakpoint(stopped, frames) : null;
             if (breakpoint is { NeedsClientHandling: true } && !atRunTarget && !adapter.AppliesBreakpointBehaviors(threadId)
-                && !await ShouldBreakAsync(adapter, breakpoint, frames, threadId).ConfigureAwait(false))
+                && !await ShouldBreakAsync(adapter, breakpoint, frames, threadId, stoppedAt).ConfigureAwait(false))
             {
+                await adapter.ContinueAsync(threadId, _session.Token).ConfigureAwait(false);
+                return;
+            }
+
+            if (breakpoint is { Snapshot: { } settings } && !atRunTarget && adapter.AppliesBreakpointBehaviors(threadId) && !adapter.CapturesSnapshots(threadId))
+            {
+                // An adapter that applies the rest but can't capture (M68b): it stopped once the hit counted.
+                await CaptureOnClientAsync(adapter, breakpoint, settings, frames, threadId, stoppedAt).ConfigureAwait(false);
                 await adapter.ContinueAsync(threadId, _session.Token).ConfigureAwait(false);
                 return;
             }
@@ -3062,8 +3392,14 @@ public sealed class DebugService : IAsyncDisposable
 
             SelectedThreadId = threadId;
             Frames = frames;
-            SelectedFrame = frames.FirstOrDefault(f => f.Source?.Path is not null) ?? (frames.Length > 0 ? frames[0] : null);
-            var info = new StopInfo(stopped.Reason, threadId, stopped.Description ?? stopped.Text, exception, elapsed);
+
+            // A step into a library without its source, Just My Code off (M68a): that frame, which the shell opens from
+            // the library's kept source or decompiled; elsewhere the innermost frame that has a file.
+            SelectedFrame = stopped.Reason == "step" && !JustMyCode && LibrarySources is not null && frames is [var library, ..] && library.Source?.Path is null
+                ? frames[0]
+                : frames.FirstOrDefault(f => f.Source?.Path is not null) ?? (frames.Length > 0 ? frames[0] : null);
+            var thrownAt = stopped.Reason == "exception" ? await ThrowSiteAsync(SelectedFrame, exception, _session.Token).ConfigureAwait(false) : null;
+            var info = new StopInfo(stopped.Reason, threadId, stopped.Description ?? stopped.Text, exception, elapsed, thrownAt);
             CurrentStop = info;
             Values.NextStop();
             SetState(DebugState.Stopped);
@@ -3073,6 +3409,57 @@ public sealed class DebugService : IAsyncDisposable
         catch (Exception ex) when (ex is DapException or DapConnectionLostException or OperationCanceledException)
         {
             Output?.Invoke(this, DebugOutput.Diagnostic($"Could not read the stopped program's state: {ex.Message}\n"));
+        }
+    }
+
+    /// <summary>
+    /// Where an exception stop's exception was thrown (<see cref="ThrowSite"/>), when the frame the stop selected has no
+    /// source to show: the first frame of the exception's stack trace with a location whose file exists, the outer
+    /// exception's first, then its inner exceptions' (an <see cref="AggregateException"/>'s own trace may name none).
+    /// Through the file system that holds the path: a remote window's sources are its server's (M21).
+    /// </summary>
+    internal static async Task<ThrowSite?> ThrowSiteAsync(StackFrame? selected, ExceptionInfoResponse? exception, CancellationToken cancellationToken)
+    {
+        if (exception?.Details is not { } details
+            || (selected?.Source?.Path is { } shown && await ExistsAsync(shown, cancellationToken).ConfigureAwait(false)))
+        {
+            return null;
+        }
+
+        var traces = new List<ExceptionDetails>();
+        var pending = new Queue<ExceptionDetails>([details]);
+        while (pending.TryDequeue(out var next) && traces.Count < 16)
+        {
+            traces.Add(next);
+            foreach (var inner in next.InnerException ?? [])
+            {
+                pending.Enqueue(inner);
+            }
+        }
+
+        foreach (var trace in traces)
+        {
+            foreach (var frame in Testing.StackTraces.Parse(trace.StackTrace))
+            {
+                if (frame is { File: { } file, Line: > 0 } && await ExistsAsync(file, cancellationToken).ConfigureAwait(false))
+                {
+                    return new ThrowSite(file, frame.Line, Testing.StackTraces.Method(frame.Text));
+                }
+            }
+        }
+
+        return null;
+
+        static async Task<bool> ExistsAsync(string path, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await FileSystem.FileSystems.FileExistsAsync(path, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
     }
 
@@ -3237,7 +3624,7 @@ public sealed class DebugService : IAsyncDisposable
         return new BreakpointFilterContext(adapter.DisplayThreadId(threadId), threadName, ProcessId, processName);
     }
 
-    private async Task<bool> ShouldBreakAsync(IDebugAdapter adapter, BreakpointSpec breakpoint, StackFrame[] frames, int threadId)
+    private async Task<bool> ShouldBreakAsync(IDebugAdapter adapter, BreakpointSpec breakpoint, StackFrame[] frames, int threadId, long stoppedAt)
     {
         if (breakpoint.Filter is { } filterText && BreakpointFilter.TryParse(filterText, out var filter, out _)
             && !filter.Matches(await FilterContextAsync(adapter, threadId).ConfigureAwait(false)))
@@ -3258,6 +3645,12 @@ public sealed class DebugService : IAsyncDisposable
 
         if (breakpoint.HitCondition is { } condition && !BreakpointStore.HitConditionMet(condition, hits))
         {
+            return false;
+        }
+
+        if (breakpoint.Snapshot is { } settings)
+        {
+            await CaptureOnClientAsync(adapter, breakpoint, settings, frames, threadId, stoppedAt).ConfigureAwait(false);
             return false;
         }
 

@@ -834,6 +834,54 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
+  <!--
+    A sortable, resizable table's header (controls:TableHeader, 1.4): its titles flat on the header, a title that sorts
+    showing the pointer over it, the ▲ or ▼ of the column sorted by after its title, and a splitter at each right edge.
+  -->
+  <Style Selector="Border.tableHeader">
+    <Setter Property="Height" Value="24" />
+  </Style>
+  <Style Selector="Border.tableHeader Button.tableColumn">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.tableHeader Button.tableColumn /template/ ContentPresenter#Cell">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.tableHeader Button.tableColumn:pointerover /template/ ContentPresenter#Cell">
+    <Setter Property="Background" Value="{DynamicResource Shell.Hover}" />
+  </Style>
+  <Style Selector="Border.tableHeader Button.tableColumn:focus-visible /template/ ContentPresenter#Cell">
+    <Setter Property="BorderBrush" Value="{DynamicResource Shell.Accent}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.tableHeader Border.tableColumn">
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.tableHeader TextBlock.sortGlyph">
+    <Setter Property="FontSize" Value="{DynamicResource Shell.FontSize.Small}" />
+    <Setter Property="Margin" Value="4,0,2,0" />
+  </Style>
+  <!-- A table row's cell (in a ColumnsPanel): its text inset as the header's title above it. -->
+  <Style Selector="TextBlock.tableCell">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="4,0" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <!-- A column's splitter: a rule at its right edge, wider to grab (the References window's and every table's). -->
+  <Style Selector="Thumb.columnSplitter">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="Margin" Value="0,0,-3,0" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent">
+          <Border Width="1" HorizontalAlignment="Center" Margin="0,4" Background="{DynamicResource Shell.Grid.Rule}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
   <Style Selector="Border.chip">
     <Setter Property="Height" Value="20" />
     <Setter Property="Padding" Value="7,0" />
@@ -1080,9 +1128,11 @@
   <!--
     The Toolbox's groups as the classic IDE draws them (#460): a plain header, its chevron on the left (right while
     closed, down while open), no bar; Shell.Toolbar.Hover under the pointer, the theme's text in every state, a focus
-    edge from the keyboard. The header is the group's toggle, as Expander's own is.
+    edge from the keyboard. The header is the group's toggle, as Expander's own is. A declarative view's section (plugin
+    API 1.7.0, Expander.section) is drawn the same way, as the classic IDE's Team Explorer draws its sections (#809): Fluent's
+    own Expander is a box with a tall header and a content area in its own color, grey in High Contrast.
   -->
-  <Style Selector=":is(UserControl).toolbox Expander">
+  <Style Selector=":is(UserControl).toolbox Expander, Expander.section">
     <Setter Property="Template">
       <ControlTemplate>
         <DockPanel>
@@ -1099,8 +1149,13 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector=":is(UserControl).toolbox Expander:expanded /template/ controls|Icon#PART_Chevron">
+  <Style Selector=":is(UserControl).toolbox Expander:expanded /template/ controls|Icon#PART_Chevron, Expander.section:expanded /template/ controls|Icon#PART_Chevron">
     <Setter Property="Kind" Value="chevron-down" />
+  </Style>
+  <!-- A section's content starts under its title (the header's border, padding, chevron and spacing), with room before the next section. -->
+  <Style Selector="Expander.section">
+    <Setter Property="Padding" Value="21,2,0,8" />
+    <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="ToggleButton.toolboxGroup">
     <Setter Property="Background" Value="Transparent" />
@@ -1292,6 +1347,24 @@
   <Style Selector="TextBlock.warning, SelectableTextBlock.warning">
     <Setter Property="Foreground" Value="{DynamicResource Shell.Warning.Foreground}" />
   </Style>
+  <!--
+    D40: an error or warning word on a selected row (a heap type's growth, a build's failure, a metric under its
+    threshold) is the selection's text, as muted text is: the error color was 1.4:1 on Harbor High contrast's selection.
+    A tree's own header only, not the rows under a selected one. Views give such text these classes, not a local
+    Foreground, which no style can change (StatusTextOnSelectedRowsTests).
+  -->
+  <Style Selector="ListBoxItem:selected TextBlock.error, ListBoxItem:selected TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Foreground}" />
+  </Style>
+  <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected TextBlock.error, ListBox:not(:focus-within) ListBoxItem:selected TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+  </Style>
+  <Style Selector="TreeViewItem:selected > :is(Panel) TextBlock.error, TreeViewItem:selected > :is(Panel) TextBlock.warning, TreeViewItem:selected > TextBlock.error, TreeViewItem:selected > TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForegroundSelected}" />
+  </Style>
+  <Style Selector="TreeView:not(:focus-within) TreeViewItem:selected > :is(Panel) TextBlock.error, TreeView:not(:focus-within) TreeViewItem:selected > :is(Panel) TextBlock.warning, TreeView:not(:focus-within) TreeViewItem:selected > TextBlock.error, TreeView:not(:focus-within) TreeViewItem:selected > TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+  </Style>
 
   <!-- The status bar's color says the state: purple without a solution, the accent with one, orange while debugging. -->
   <Style Selector="Border#StatusBarHost">
@@ -1342,10 +1415,18 @@
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <!-- Its minimize, maximize and close buttons (Windows, and Linux's merged title bar, #619) take the title bar's text and
-       hover colors, as the menu's items do; close turns red under the pointer, as in the classic IDE. Fluent fills their
-       glyphs from a resource of its own, so the glyphs are set here. -->
-  <Style Selector="WindowDrawnDecorations /template/ Button Path">
+       hover colors, as the menu's items do; close turns red under the pointer, as in the classic IDE. Their template
+       (Dock's, which replaces Fluent's) fills the glyphs from a resource of its own, black or white by the theme's mode,
+       so the glyphs are set here (Harbor Light's navy title bar had black glyphs). The template's value outranks a plain
+       style, so the selector is a trigger; full screen's popover draws its buttons on a bar of its own, in Dock's colors. -->
+  <Style Selector="WindowDrawnDecorations:not(:fullscreen) /template/ Button Path">
     <Setter Property="Fill" Value="{DynamicResource Shell.TitleBar.Foreground}" />
+  </Style>
+  <!-- Close's X fills the 10 px glyph box as minimize's line and maximize's square do, with 1 px arms. The template draws
+       it from DockIconCloseGeometry, which is the document tab's smaller X (see above), so it came out about 6 px. The
+       selectors are triggers, which outrank the template's value; the full-screen popover has a close button of its own. -->
+  <Style Selector="WindowDrawnDecorations:not(:fullscreen) /template/ Button#PART_CloseButton Path, WindowDrawnDecorations:fullscreen /template/ Button#PART_PopoverCloseButton Path">
+    <Setter Property="Data" Value="M0,0.7 L0.7,0 L5,4.3 L9.3,0 L10,0.7 L5.7,5 L10,9.3 L9.3,10 L5,5.7 L0.7,10 L0,9.3 L4.3,5 Z" />
   </Style>
   <Style Selector="WindowDrawnDecorations /template/ Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, WindowDrawnDecorations /template/ Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Shell.TitleBar.Hover}" />
@@ -1584,6 +1665,13 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <!--
+    A link longer than its room (a package's Project URL in a narrow details pane, D39) ends in an ellipsis instead of
+    being cut mid-character; where a link can be long, its view gives it a tooltip with the whole text.
+  -->
+  <Style Selector="Button.link /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
   <!-- A link navigates, never runs a command: underlined under the pointer (thicker while pressed), no fill. -->
   <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">

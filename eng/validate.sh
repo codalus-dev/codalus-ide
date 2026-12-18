@@ -53,6 +53,11 @@ if [ "$(uname -sm)" = "Darwin arm64" ]; then
   bash eng/get-dotnet-x64.sh
 fi
 
+# Godot's .NET build (ADR 0121), for the tests that run and debug samples/Godot.
+echo "== godot"
+bash eng/get-godot.sh
+export CODALUS_GODOT="$repo/.work/godot/$(cat "$repo/.work/godot/.executable")"
+
 # The target framework matrix (M33, ADR 0030): .NET Core 2.0 to .NET 10 and older SDKs, pinned, in .work/dotnet-compat.
 # The first run downloads about 1.5 GB; Codalus.TargetFrameworks.Tests runs against it.
 echo "== target framework matrix"

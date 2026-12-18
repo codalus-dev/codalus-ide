@@ -1,6 +1,8 @@
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.VisualTree;
+using Codalus.Shell.Controls;
 using Codalus.Shell.Editor;
 using Codalus.Workbench.Settings;
 
@@ -225,6 +227,19 @@ public class CodeLensStyleTests
         await ShellFixture.PumpUntil(() => popup.IsOpen && popup.Title == "Usages of 'IShape'", describe: () => popup.Title);
         Assert.Equal(2, popup.Items.Count); // Shape's base list and Geometry.Scale's parameter
         Assert.Contains(popup.Items, i => i.Name.Contains("abstract class Shape : IShape", StringComparison.Ordinal) && i.Detail!.StartsWith("Shapes.cs:", StringComparison.Ordinal));
+
+        // Each use's code as the References window draws it: in the editor's colors, the symbol highlighted, the first
+        // row (selected) in the selection's color.
+        Assert.All(popup.Items, i => Assert.True(i.IsCode && i.Highlights is { Count: 6 } h && i.Name.Substring(h[0], 6) == "IShape", i.Name));
+        CodeLine[] lines = [];
+        await ShellFixture.PumpUntil(() => (lines = [.. popup.Popup.Child!.GetVisualDescendants().OfType<CodeLine>()]).Length == 2 && lines.Count(l => l.IsPlain) == 1,
+            describe: () => string.Join(", ", lines.Select(l => $"'{l.Source}' plain {l.IsPlain}")));
+        var unselected = lines.Single(l => !l.IsPlain);
+        var theme = CodeColors.ThemeFor(unselected.ActualThemeVariant);
+        var runs = unselected.Inlines!.OfType<Avalonia.Controls.Documents.Run>().ToList();
+        Assert.True(unselected.TokenAt(0) >= 0, unselected.Source); // "public", by the C# grammar
+        Assert.Contains(runs, r => r.Text == "public" && r.Foreground is not null && ReferenceEquals(r.Foreground, theme.Token(unselected.TokenAt(0))));
+        Assert.Contains(runs, r => r.Text == "IShape" && r.FontWeight == Avalonia.Media.FontWeight.Bold);
 
         // The header's button shows them in the References window instead.
         popup.OpenWindow();

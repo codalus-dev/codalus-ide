@@ -76,6 +76,7 @@ public sealed partial class ShellHost
                 [("tests", Tests.Read(roots => roots.Sum(r => r.Leaves().Count()))), ("controllers", Tests.Controllers.Count)]);
         }
         Tests.RunFinished += (_, run) => Ui.Post(() => OnTestRunFinished(run));
+        InitializeContinuousTesting();
 
         // The runs' output goes to Output > Tests as it comes, from the controller's thread (the channel is thread-safe and
         // capped): read whole at a run's end, on the UI thread, a verbose run froze the window (M56).
@@ -217,6 +218,7 @@ public sealed partial class ShellHost
             return;
         }
 
+        await MakeWayForTestRunAsync().ConfigureAwait(true);
         if (Tests.IsRunning)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.testing.testsAreAlreadyRunning", "Tests are already running."), TimeSpan.FromSeconds(4));
@@ -568,7 +570,7 @@ public sealed partial class ShellHost
         {
             var (imported, unmatched) = await Task.Run(() =>
             {
-                var imported = Trx.Import(XDocument.Load(file), "import");
+                var imported = Trx.Import(XDocument.Load(file), "import", Path.GetDirectoryName(Path.GetFullPath(file)));
                 return (imported, Tests.ApplyImported(Path.GetFileName(file), imported));
             }).ConfigureAwait(true);
             Layout.ShowToolWindow(TestExplorerViewModel.ToolWindowId, focus: false);

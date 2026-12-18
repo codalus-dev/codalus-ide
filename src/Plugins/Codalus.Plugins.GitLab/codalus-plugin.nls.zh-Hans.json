@@ -1,0 +1,7 @@
+{
+  "description": "为 GitLab.com 和自管理 GitLab 提供合并请求、评审讨论、管道、问题和发布。在你登录之前处于未激活状态。",
+  "setting.gitlab.serverUrl.title": "服务器",
+  "setting.gitlab.serverUrl.description": "GitLab 服务器：https://gitlab.com，或自管理 GitLab 的地址。",
+  "setting.gitlab.oauthClientId.title": "OAuth 应用程序 ID",
+  "setting.gitlab.oauthClientId.description": "用于通过设备代码登录的 OAuth 应用程序的应用程序 ID（GitLab 17.2 或更高版本）。默认为 gitlab.com 上 Codalus IDE 的应用程序；自管理 GitLab 需要自己的应用程序。留空：使用个人访问令牌登录。"
+}

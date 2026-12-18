@@ -50,6 +50,7 @@ public static class RemoteTargets
             .Where(f => f.Length >= 3 && f[0].Length > 0)
             .Select(f => new ContainerInfo(f[0], f[1], f[2]))];
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "ssh, docker or wsl, a transport")]
     internal static async Task<(int Code, string Output)> RunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken, string? whatToDo = null)
     {
         var start = new ProcessStartInfo(program, arguments)

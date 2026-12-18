@@ -19,6 +19,7 @@ internal sealed partial class SmokeTest
     internal const double ControlSetWidth = 1280, ControlSetHeight = 1650;
 
     /// <summary>The control set's page in every theme, as <c>controls-set-{theme}.png</c>.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0004", Justification = "The smoke test's own window, never shown to users.")]
     private async Task GalleryControlSetAsync()
     {
         var page = new Window

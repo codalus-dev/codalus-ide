@@ -27,4 +27,30 @@
     <!-- The version of the next release (M31, D21). Release builds stamp it with -p:Version; local builds add -dev. -->
     <CodalusVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</CodalusVersion>
   </PropertyGroup>
+
+  <!-- CLAUDE.md's architecture rules as analyzers (M75, ADR 0139, CONTRIBUTING.md): every C# project under src/ (every
+       rule) and tests/ (CDL0001 and CDL0008) builds with src/Codalus.Analyzers, in the build and in the editor. Vendored
+       code (src/ThirdParty) isn't ours; samples/ don't import this file; the analyzers' own tests reference them as code. -->
+  <PropertyGroup>
+    <_CodalusProjectDir>$([MSBuild]::MakeRelative($(MSBuildThisFileDirectory), $(MSBuildProjectDirectory)).Replace('\', '/'))/</_CodalusProjectDir>
+    <CodalusArchitectureScope Condition="$(_CodalusProjectDir.StartsWith('src/')) and !$(_CodalusProjectDir.StartsWith('src/ThirdParty/'))">src</CodalusArchitectureScope>
+    <CodalusArchitectureScope Condition="$(_CodalusProjectDir.StartsWith('tests/'))">tests</CodalusArchitectureScope>
+    <CodalusArchitectureScope Condition="'$(MSBuildProjectExtension)' != '.csproj' or '$(MSBuildProjectName)' == 'Codalus.Analyzers' or '$(MSBuildProjectName)' == 'Codalus.Analyzers.Tests'"></CodalusArchitectureScope>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CodalusArchitectureScope)' != ''">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src/Codalus.Analyzers/Codalus.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot" />
+    <CompilerVisibleProperty Include="CodalusArchitectureScope" />
+    <CompilerVisibleProperty Include="IsAotCompatible" />
+    <CompilerVisibleProperty Include="PublishAot" />
+  </ItemGroup>
+
+  <!-- Native AOT for Intel Macs: .NET's own libSystem.Net.Security.Native.a has an unaligned pointer, which Apple's linker
+       refuses to write as a chained fixup ("ld: unaligned pointer(s) for architecture x86_64", the osx-x64 smoke on
+       macos-15-intel, PR #717's run 48624992218). Without chained fixups (the older rebase opcodes) it links. An item's
+       condition sees the project's final RuntimeIdentifier, so this holds for a project that sets its own. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64'">
+    <LinkerArg Include="-Wl,-no_fixup_chains" />
+  </ItemGroup>
 </Project>

@@ -222,7 +222,7 @@ public sealed record TestStateDto(string ItemId, string State, double? DurationM
 
 public sealed record TestOutputDto(string? ItemId, string Text);
 
-public sealed record TestAttachmentDto(string Uri, string? DisplayName);
+public sealed record TestAttachmentDto(string Uri, string? DisplayName, string? ItemId = null);
 
 /// <summary>A batch of state changes and output, in the order the plugin reported them.</summary>
 public sealed record TestRunUpdateParams(string RunId, TestStateDto[] States, TestOutputDto[] Output, TestAttachmentDto[] Attachments);

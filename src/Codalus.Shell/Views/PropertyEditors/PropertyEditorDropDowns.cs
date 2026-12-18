@@ -614,6 +614,7 @@ internal sealed class MultilineTextDropDown : Border, IPropertyDropDown
 }
 
 /// <summary>A menu item's shortcut keys (#68): Ctrl, Shift and Alt, a key from KeysConverter's values, and Reset; it commits "Ctrl+Shift+S" when it closes.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0004", Justification = "Windows Forms' key names, in which the property's value is written (Ctrl+Shift+S).")]
 internal sealed class ShortcutKeysDropDown : Border, IPropertyDropDown
 {
     private readonly CheckBox _ctrl = new() { Content = "Ctrl" };

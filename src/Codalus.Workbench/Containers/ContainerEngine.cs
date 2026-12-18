@@ -122,6 +122,7 @@ public sealed class ContainerEngine(IReadOnlyList<string> tool)
     public (string Program, IReadOnlyList<string> Arguments) Command(params IReadOnlyList<string> arguments) => (Tool[0], [.. Tool.Skip(1), .. arguments]);
 
     /// <summary>Runs one command to its end. <paramref name="onLine"/> hears each line as it arrives (builds, pulls).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Docker or podman, the user's CLI")]
     public async Task<ContainerResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken, Action<string>? onLine = null, string? workingDirectory = null)
     {
         // docker or podman on the login shell's PATH (M56): a restored Containers window lists them while it comes in.

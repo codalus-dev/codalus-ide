@@ -34,7 +34,7 @@ internal sealed partial class UserGuide(SiteOptions options)
 {
     public const string Folder = "docs/user-guide";
 
-    private static readonly MarkdownPipeline s_pipeline = new MarkdownPipelineBuilder()
+    internal static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
         .UsePipeTables()
         .UseEmphasisExtras()
@@ -91,7 +91,7 @@ internal sealed partial class UserGuide(SiteOptions options)
 
     /// <summary>The guide pages the README links to, in its order.</summary>
     private static List<string> ListedPages(string readme) =>
-        Markdown.Parse(readme, s_pipeline).Descendants<LinkInline>()
+        Markdown.Parse(readme, Pipeline).Descendants<LinkInline>()
             .Select(link => (link.Url ?? "").Split('#')[0])
             .Where(url => url.EndsWith(".md", StringComparison.Ordinal) && !url.Contains('/', StringComparison.Ordinal) && !url.Contains(':', StringComparison.Ordinal))
             .Distinct()
@@ -100,12 +100,12 @@ internal sealed partial class UserGuide(SiteOptions options)
     private GuidePage RenderPage(string file, List<string> errors)
     {
         var source = File.ReadAllText(Path.Combine(GuideDir, file)).ReplaceLineEndings("\n");
-        var document = Markdown.Parse(source, s_pipeline);
+        var document = Markdown.Parse(source, Pipeline);
         var slug = SlugOf(file);
 
         foreach (var link in document.Descendants<LinkInline>())
         {
-            link.Url = RewriteLink(file, slug, link.Url ?? "", link.IsImage, errors);
+            link.Url = RewriteLink(GuideDir, $"{Folder}/{file}", GuidePage.GuideUrl(slug), link.Url ?? "", link.IsImage, errors);
         }
 
         var title = file == "README.md"
@@ -123,18 +123,26 @@ internal sealed partial class UserGuide(SiteOptions options)
             .Where(h => h.Level == 2 && h.GetAttributes().Id is { Length: > 0 })
             .Select(h => new GuideHeading(InlineText(h.Inline), h.GetAttributes().Id!))
             .ToList();
-        return new GuidePage(slug, $"{Folder}/{file}", title, description, document.ToHtml(s_pipeline), Sections(document, source), outline);
+        return new GuidePage(slug, $"{Folder}/{file}", title, description, document.ToHtml(Pipeline), Sections(document, source), outline);
     }
 
     /// <summary>
-    /// Every link on the site is relative to its <c>&lt;base href&gt;</c>, so a link within the page carries the page's
-    /// address too (<c>docs/git/#stash</c>, not <c>#stash</c>).
+    /// A link in a Markdown file of the repository outside the guide (<c>CHANGELOG.md</c>, at <paramref name="source"/>)
+    /// as the site has it, on the page at <paramref name="pageUrl"/>: as a guide page's own links are.
     /// </summary>
-    private string RewriteLink(string file, string slug, string url, bool isImage, List<string> errors)
+    public string SiteLink(string source, string pageUrl, string url, bool isImage, List<string> errors) =>
+        RewriteLink(Path.GetDirectoryName(Path.Combine(options.RepoRoot, source))!, source, pageUrl, url, isImage, errors);
+
+    /// <summary>
+    /// Every link on the site is relative to its <c>&lt;base href&gt;</c>, so a link within the page carries the page's
+    /// address too (<c>docs/git/#stash</c>, not <c>#stash</c>). <paramref name="directory"/> is the folder of
+    /// <paramref name="source"/>, the file the link is in, which relative links start from.
+    /// </summary>
+    private string RewriteLink(string directory, string source, string pageUrl, string url, bool isImage, List<string> errors)
     {
         if (url.StartsWith('#'))
         {
-            return GuidePage.GuideUrl(slug) + url;
+            return pageUrl + url;
         }
 
         if (url.Length == 0 || UrlScheme().IsMatch(url))
@@ -145,11 +153,11 @@ internal sealed partial class UserGuide(SiteOptions options)
         var hash = url.IndexOf('#', StringComparison.Ordinal);
         var path = Uri.UnescapeDataString(hash < 0 ? url : url[..hash]);
         var fragment = hash < 0 ? "" : url[hash..];
-        var full = Path.GetFullPath(Path.Combine(GuideDir, path));
+        var full = Path.GetFullPath(Path.Combine(directory, path));
         var relative = Path.GetRelativePath(options.RepoRoot, full).Replace('\\', '/');
         if (relative.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(relative))
         {
-            errors.Add($"{Folder}/{file}: the link {url} leaves the repository");
+            errors.Add($"{source}: the link {url} leaves the repository");
             return url;
         }
 
@@ -169,7 +177,7 @@ internal sealed partial class UserGuide(SiteOptions options)
             return options.Tree(relative);
         }
 
-        errors.Add($"{Folder}/{file}: the link {url} points at {relative}, which doesn't exist");
+        errors.Add($"{source}: the link {url} points at {relative}, which doesn't exist");
         return url;
     }
 
@@ -200,7 +208,7 @@ internal sealed partial class UserGuide(SiteOptions options)
 
         void Add(int end)
         {
-            var text = end > start ? Collapse(Markdown.ToPlainText(source[start..end], s_pipeline)) : "";
+            var text = end > start ? Collapse(Markdown.ToPlainText(source[start..end], Pipeline)) : "";
             if (text.Length > 0 || heading.Length > 0)
             {
                 sections.Add(new SearchSection(heading, id, text));
@@ -208,7 +216,7 @@ internal sealed partial class UserGuide(SiteOptions options)
         }
     }
 
-    private static string InlineText(ContainerInline? container)
+    internal static string InlineText(ContainerInline? container)
     {
         var text = new StringBuilder();
         foreach (var inline in container?.Descendants<Inline>() ?? [])
@@ -230,7 +238,7 @@ internal sealed partial class UserGuide(SiteOptions options)
         return text.ToString().Trim();
     }
 
-    private static string Collapse(string text) => Whitespace().Replace(text, " ").Trim();
+    internal static string Collapse(string text) => Whitespace().Replace(text, " ").Trim();
 
     [GeneratedRegex(@"^[a-zA-Z][a-zA-Z0-9+.-]*:")]
     private static partial Regex UrlScheme();

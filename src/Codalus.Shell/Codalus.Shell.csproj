@@ -38,10 +38,12 @@
     <HelperProcess Include="..\Codalus.LanguageServices.Host\Codalus.LanguageServices.Host.csproj" Folder="lshost" />
     <HelperProcess Include="..\Codalus.Interactive.Host\Codalus.Interactive.Host.csproj" Folder="replhost" />
     <HelperProcess Include="..\Codalus.Markup.Host\Codalus.Markup.Host.csproj" Folder="markuphost" />
+    <HelperProcess Include="..\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" Folder="gdscripthost" />
     <HelperProcess Include="..\Codalus.Data.Host\Codalus.Data.Host.csproj" Folder="datahost" />
     <HelperProcess Include="..\Codalus.Debugging.Host\Codalus.Debugging.Host.csproj" Folder="debughost" />
     <HelperProcess Include="..\Codalus.TextTemplating.Host\Codalus.TextTemplating.Host.csproj" Folder="t4host" />
     <HelperProcess Include="..\Codalus.Diagnostics.Host\Codalus.Diagnostics.Host.csproj" Folder="diaghost" />
+    <HelperProcess Include="..\Codalus.Previewer.Maui\Codalus.Previewer.Maui.csproj" Folder="mauipreviewer" />
     <ProjectReference Include="@(HelperProcess)" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot" />
     <!-- The remote development server (M21, ADR 0050): remote/server/ (framework-dependent, any OS) and remote/<rid>/ (self-contained). -->
     <RemoteServer Include="..\Codalus.Remote.Server\Codalus.Remote.Server.csproj" />
@@ -106,6 +108,9 @@
     <None Include="Grammars\http.tmLanguage.json" Link="grammars\http.tmLanguage.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="Grammars\t4.tmLanguage.json" Link="grammars\t4.tmLanguage.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="Grammars\proto.tmLanguage.json" Link="grammars\proto.tmLanguage.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Grammars\gdscript.tmLanguage.json" Link="grammars\gdscript.tmLanguage.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Grammars\gdresource.tmLanguage.json" Link="grammars\gdresource.tmLanguage.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Grammars\gdshader.tmLanguage.json" Link="grammars\gdshader.tmLanguage.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="ShellIntegration\codalus-bash.sh" Link="terminal\codalus-bash.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="ShellIntegration\codalus.ps1" Link="terminal\codalus.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="ShellIntegration\zsh\.zshrc" Link="terminal\zsh\.zshrc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -119,11 +124,14 @@
       lshost/                     codalus-lshost, the C# language service (likewise)
       replhost/                   codalus-replhost, C# Interactive (likewise)
       markuphost/                 codalus-markuphost, JSON/XML/MSBuild/YAML/.editorconfig (likewise)
+      gdscripthost/               codalus-gdscripthost, GDScript for Godot projects (likewise)
       datahost/                   codalus-datahost, databases and the SQL language server (likewise)
       debughost/                  codalus-debughost, the debug companion: debugger attributes, dumps (likewise),
                                   Codalus.Debugging.StartupHook.dll for programs debugged in the terminal, and
                                   Codalus.Previewer.Agent.dll for Avalonia's designer host (the XAML previewer)
-      wpfpreviewer/               codalus-wpfpreviewer, the WPF previewer's designer host and the WPF live agent (Windows only)
+      wpfpreviewer/               codalus-wpfpreviewer, the WPF previewer's designer host and the WPF live agent (Windows only);
+                                  liveagent/, the live agent in Windows Forms and WinUI 3 apps
+      mauipreviewer/              codalus-mauipreviewer, the .NET MAUI previewer's designer host: MAUI drawn by Avalonia (likewise)
       winformsdesigner/           codalus-winformsdesigner, the Windows Forms designer's host (Windows only)
       diaghost/                   codalus-diaghost, EventPipe sessions and trace processing for the profiler (likewise)
       plugins/<plugin id>/        built-in plugins
@@ -257,15 +265,19 @@
   <Target Name="CodalusWpfPreviewerFiles">
     <ItemGroup>
       <_CodalusWpfPreviewerFiles Include="$(MSBuildThisFileDirectory)..\Codalus.Previewer.Wpf\bin\$(Configuration)\net8.0-windows\codalus-wpfpreviewer.*" />
+      <!-- M72c, ADR 0136: the live agent in Windows Forms and WinUI 3 apps, in its liveagent/. -->
+      <_CodalusWindowsLiveAgentFiles Include="$(MSBuildThisFileDirectory)..\Codalus.Previewer.Wpf\bin\$(Configuration)\net8.0-windows\liveagent\*" />
     </ItemGroup>
   </Target>
 
   <Target Name="CodalusCopyWpfPreviewer" AfterTargets="Build" DependsOnTargets="CodalusWpfPreviewerFiles" Condition="'$(DesignTimeBuild)' != 'true' And '$(OS)' == 'Windows_NT'">
     <Copy SourceFiles="@(_CodalusWpfPreviewerFiles)" DestinationFolder="$(OutDir)wpfpreviewer" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_CodalusWindowsLiveAgentFiles)" DestinationFolder="$(OutDir)wpfpreviewer\liveagent" SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="CodalusPublishWpfPreviewer" AfterTargets="Publish" DependsOnTargets="CodalusWpfPreviewerFiles" Condition="$(RuntimeIdentifier.StartsWith('win'))">
     <Copy SourceFiles="@(_CodalusWpfPreviewerFiles)" DestinationFolder="$(PublishDir)wpfpreviewer" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_CodalusWindowsLiveAgentFiles)" DestinationFolder="$(PublishDir)wpfpreviewer\liveagent" SkipUnchangedFiles="true" />
   </Target>
 
   <!--

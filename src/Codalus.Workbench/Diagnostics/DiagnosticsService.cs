@@ -40,6 +40,7 @@ public sealed class DiagnosticsService : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<string, CounterMonitor> _monitors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TraceRecordingHandle> _recordings = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RequestMonitor> _requestMonitors = new(StringComparer.Ordinal);
     private SupervisedProcess? _process;
     private int _generation;
 
@@ -131,6 +132,55 @@ public sealed class DiagnosticsService : IAsyncDisposable
         finally
         {
             _monitors.TryRemove(monitor.Id, out _);
+            monitor.OnEnded(null);
+        }
+    }
+
+    /// <summary>
+    /// Starts following an ASP.NET Core app's requests (M73): its requests arrive on the monitor as they end, with their
+    /// database commands, spans and exceptions. Nothing listens in the app until this is called, and nothing after the stop.
+    /// </summary>
+    public async Task<RequestMonitor> StartRequestsAsync(DiagnosticsTarget target, CancellationToken cancellationToken)
+    {
+        var host = await HostAsync(cancellationToken).ConfigureAwait(false);
+        var id = "requests-" + Guid.NewGuid().ToString("N");
+        var monitor = new RequestMonitor(this, id, target);
+        _requestMonitors[id] = monitor;
+        try
+        {
+            var started = await host.InvokeAsync(DiagnosticsMethods.RequestsStart, new RequestsStartParams(id, target.ProcessId, target.Port), Json.RequestsStartParams, Json.SessionStartResult, cancellationToken).ConfigureAwait(false);
+            monitor.ProcessName = started.ProcessName;
+            return monitor;
+        }
+        catch
+        {
+            _requestMonitors.TryRemove(id, out _);
+            throw;
+        }
+    }
+
+    /// <summary>Stops a requests session; the requests the host still held arrive before its end (as <see cref="StopCountersAsync"/>).</summary>
+    internal async Task StopRequestsAsync(RequestMonitor monitor, CancellationToken cancellationToken)
+    {
+        if (!_requestMonitors.ContainsKey(monitor.Id))
+        {
+            return;
+        }
+
+        try
+        {
+            if (_process is { IsRunning: true } running)
+            {
+                await running.Connection.InvokeAsync(DiagnosticsMethods.RequestsStop, new SessionParams(monitor.Id), Json.SessionParams, Json.DiagnosticsEmpty, cancellationToken).ConfigureAwait(false);
+                await monitor.Ended.WaitAsync(StopEndWait, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is JsonRpcRemoteException or JsonRpcConnectionLostException or ObjectDisposedException or InvalidOperationException or TimeoutException)
+        {
+        }
+        finally
+        {
+            _requestMonitors.TryRemove(monitor.Id, out _);
             monitor.OnEnded(null);
         }
     }
@@ -271,11 +321,22 @@ public sealed class DiagnosticsService : IAsyncDisposable
                 monitor.OnEvents(update.Events);
             }
         });
+        connection.OnNotification(DiagnosticsMethods.RequestsUpdate, Json.RequestsUpdate, update =>
+        {
+            if (_requestMonitors.TryGetValue(update.Session, out var monitor))
+            {
+                monitor.OnRequests(update.Requests);
+            }
+        });
         connection.OnNotification(DiagnosticsMethods.SessionEnded, Json.SessionEndedParams, ended =>
         {
             if (_monitors.TryRemove(ended.Session, out var monitor))
             {
                 monitor.OnEnded(ended.Error);
+            }
+            else if (_requestMonitors.TryRemove(ended.Session, out var requests))
+            {
+                requests.OnEnded(ended.Error);
             }
             else if (_recordings.TryGetValue(ended.Session, out var recording))
             {
@@ -300,6 +361,14 @@ public sealed class DiagnosticsService : IAsyncDisposable
             }
         }
 
+        foreach (var id in _requestMonitors.Keys.ToList())
+        {
+            if (_requestMonitors.TryRemove(id, out var requests))
+            {
+                requests.OnEnded(error);
+            }
+        }
+
         foreach (var id in _recordings.Keys.ToList())
         {
             if (_recordings.TryRemove(id, out var recording))
@@ -317,6 +386,12 @@ public sealed class DiagnosticsService : IAsyncDisposable
         }
 
         _monitors.Clear();
+        foreach (var requests in _requestMonitors.Values.ToList())
+        {
+            requests.OnEnded(null);
+        }
+
+        _requestMonitors.Clear();
         if (Interlocked.Exchange(ref _process, null) is { } process)
         {
             await process.DisposeAsync().ConfigureAwait(false);

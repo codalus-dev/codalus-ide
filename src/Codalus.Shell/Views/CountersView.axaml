@@ -5,8 +5,7 @@
              xmlns:vm="using:Codalus.Shell.ViewModels"
              x:Class="Codalus.Shell.Views.CountersView"
              x:DataType="vm:CountersViewModel">
-  <!-- The value and unit columns size to their widest cell, shared by the header and the rows (M34h). -->
-  <DockPanel Grid.IsSharedSizeScope="True">
+  <DockPanel>
     <!--
       The control set's toolbar (M34h): the process id box and the list of running .NET processes are one editable combo
       box (type an id or a name, or pick one; it lists them when it opens), Start keeps its label, Export is a split
@@ -49,35 +48,22 @@
       </Grid>
       <TextBlock Classes="muted small" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
-    <Border DockPanel.Dock="Top" Classes="gridHeader">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="2*" />
-          <ColumnDefinition Width="3*" />
-          <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="counterValue" />
-          <ColumnDefinition Width="Auto" MinWidth="40" SharedSizeGroup="counterUnit" />
-        </Grid.ColumnDefinitions>
-        <TextBlock Text="{l:T counters.provider}" ToolTip.Tip="{l:T counters.provider}" />
-        <TextBlock Grid.Column="1" Text="{l:T counters.counter}" ToolTip.Tip="{l:T counters.counter}" />
-        <TextBlock Grid.Column="2" Text="{l:T counters.value}" TextAlignment="Right" ToolTip.Tip="{l:T counters.value}" />
-        <TextBlock Grid.Column="3" Text="{l:T counters.unit}" Margin="6,0,0,0" ToolTip.Tip="{l:T counters.unit}" />
-      </Grid>
-    </Border>
-    <ListBox ItemsSource="{Binding Rows}" Background="Transparent" AutomationProperties.Name="{l:T counters.countersAndTheirLatestValues}">
+    <!-- The columns resize from the header's splitters and sort by its titles (1.4); the value column fits a large value and the unit a long one (M34h). -->
+    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="counters" Target="{Binding #List}" ItemsSource="{Binding Rows}">
+      <controls:TableColumn Header="{l:T counters.provider}" Width="200" SortKey="provider" />
+      <controls:TableColumn Header="{l:T counters.counter}" SortKey="counter" />
+      <controls:TableColumn Header="{l:T counters.value}" Width="130" SortKey="value" AlignRight="True" />
+      <controls:TableColumn Header="{l:T counters.unit}" Width="100" SortKey="unit" />
+    </controls:TableHeader>
+    <ListBox x:Name="List" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T counters.countersAndTheirLatestValues}">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:CounterRowViewModel">
-          <Grid AutomationProperties.Name="{Binding AccessibleName}">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="2*" />
-              <ColumnDefinition Width="3*" />
-              <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="counterValue" />
-              <ColumnDefinition Width="Auto" MinWidth="40" SharedSizeGroup="counterUnit" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Provider}" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Provider}" />
-            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-            <TextBlock Grid.Column="2" Text="{Binding Value}" TextAlignment="Right" FontWeight="SemiBold" Margin="6,0,0,0" />
-            <TextBlock Grid.Column="3" Text="{Binding Unit}" Classes="muted" Margin="6,0,0,0" />
-          </Grid>
+          <controls:ColumnsPanel AutomationProperties.Name="{Binding AccessibleName}">
+            <TextBlock Text="{Binding Provider}" Classes="tableCell muted" ToolTip.Tip="{Binding Provider}" />
+            <TextBlock controls:ColumnsPanel.Column="1" Text="{Binding Name}" Classes="tableCell" ToolTip.Tip="{Binding Name}" />
+            <TextBlock controls:ColumnsPanel.Column="2" Text="{Binding Value}" Classes="tableCell" TextAlignment="Right" FontWeight="SemiBold" ToolTip.Tip="{Binding Value}" />
+            <TextBlock controls:ColumnsPanel.Column="3" Text="{Binding Unit}" Classes="tableCell muted" ToolTip.Tip="{Binding Unit}" />
+          </controls:ColumnsPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>

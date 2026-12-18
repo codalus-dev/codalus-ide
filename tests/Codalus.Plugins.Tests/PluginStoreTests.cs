@@ -27,11 +27,12 @@ public sealed class PluginStoreTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    private PluginStore Store(string policy = "none", Func<string, CancellationToken, Task<PackageSignature>>? verify = null) =>
+    private PluginStore Store(string policy = "none", Func<string, CancellationToken, Task<PackageSignature>>? verify = null, bool prerelease = false) =>
         new(_manager, new PluginGallery(_http), new PluginInstaller(PluginsDir, PlatformInfo.Current) { Verify = verify ?? PluginInstaller.VerifyWithSdkAsync }, PluginsDir, PlatformInfo.Current)
         {
             Sources = () => [_feed.Source],
             SignaturePolicy = () => policy,
+            Prerelease = () => prerelease,
         };
 
     [Fact]
@@ -80,6 +81,29 @@ public sealed class PluginStoreTests : IAsyncLifetime
         Assert.Contains("\"1.1.0\"", File.ReadAllText(Path.Combine(PluginsDir, "contoso.greeter", "codalus-plugin.json")), StringComparison.Ordinal);
         Assert.Empty(new PluginInstaller(PluginsDir, PlatformInfo.Current).Pending);
         Assert.False(Directory.Exists(Path.Combine(PluginsDir, ".staging")) && Directory.EnumerateDirectories(Path.Combine(PluginsDir, ".staging")).Any());
+    }
+
+    /// <summary>
+    /// An installed prerelease updates to the next one by SemVer's order (<c>preview.10</c> after <c>preview.9</c>, not
+    /// before it as text), and to its release, which is offered with or without prereleases.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "0.1.0-preview.10", "0.1.0-preview.10")]
+    [InlineData(true, "0.1.0-preview.10 0.1.0", "0.1.0")]
+    [InlineData(false, "0.1.0-preview.10 0.1.0", "0.1.0")]
+    [InlineData(false, "0.1.0-preview.10", null)]
+    public async Task An_installed_prerelease_updates_by_SemVer_precedence(bool prerelease, string published, string? expected)
+    {
+        _feed.AddPlugin("contoso.greeter", "0.1.0-preview.9");
+        var store = Store(prerelease: prerelease);
+        Assert.True(store.Install(await store.DownloadAsync(new GalleryPlugin("contoso.greeter", "0.1.0-preview.9", null, null, null, 0, null, [], _feed.Source), "0.1.0-preview.9", Ct)));
+        foreach (var version in published.Split(' '))
+        {
+            _feed.AddPlugin("contoso.greeter", version);
+        }
+
+        var updates = await store.CheckUpdatesAsync(Ct);
+        Assert.Equal(expected, Assert.Single(updates.Select(u => u.Available).DefaultIfEmpty()));
     }
 
     [Fact]

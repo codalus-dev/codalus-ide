@@ -52,7 +52,27 @@ public static partial class WebAssemblyDebugProxy
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException)
         {
-            return $"The app's WebAssembly debugging proxy ({where}) didn't answer: {ex.Message}";
+            // The cause (refused, reset, timed out) and whether the app answers at all: "An error occurred while sending
+            // the request" alone didn't say which (Intel Mac smoke, run 48707428435).
+            var cause = ex.InnerException is { } inner ? $"{ex.Message} ({inner.Message})" : ex.Message;
+            return $"The app's WebAssembly debugging proxy ({where}) didn't answer: {cause}. {await AppAnswersAsync(url, cancellationToken).ConfigureAwait(false)}";
+        }
+    }
+
+    /// <summary>Whether the app answers at its root, beside its proxy that didn't.</summary>
+    private static async Task<string> AppAnswersAsync(Uri url, CancellationToken cancellationToken)
+    {
+        var root = new Uri(url.GetLeftPart(UriPartial.Authority) + "/");
+        try
+        {
+            using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+            using var response = await client.GetAsync(root, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            return $"The app answers {(int)response.StatusCode} {response.ReasonPhrase} at {root}.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException)
+        {
+            return $"The app doesn't answer at {root} either: {(ex.InnerException is { } inner ? $"{ex.Message} ({inner.Message})" : ex.Message)}.";
         }
     }
 

@@ -152,6 +152,7 @@ public static class Prettier
     /// Formats <paramref name="text"/> as <paramref name="file"/> with <paramref name="prettier"/> on <paramref name="node"/>
     /// (stdin to stdout, so the file's configuration and ignore rules apply). Throws with Prettier's message when it fails.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Node tools")]
     public static async Task<string> FormatAsync(string node, string prettier, string file, string text, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(node)

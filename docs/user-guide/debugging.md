@@ -1,6 +1,6 @@
 # Debugging
 
-Codalus IDE debugs .NET programs with **its own debugger**, the Codalus debugger, built on .NET's own debugging API ([below](#the-codalus-debugger)). It debugs programs of every .NET version from .NET Core 2.0. On Apple silicon, the programs of .NET 5 and earlier run as x64 under Rosetta 2, and are debugged by the debugger's x64 build, which Codalus IDE downloads the first time you debug one; those of .NET Core 2.0 and 2.1 are attached to once they run, not held at their start ([Older .NET versions](dotnet-versions.md)). **netcoredbg**, the open-source .NET debugger from Samsung that Codalus IDE used before, is still bundled as a fallback, supported in 1.0 ([below](#the-codalus-debugger)): set `debug.adapter` to `netcoredbg` if something goes wrong, and please report it.
+Codalus IDE debugs .NET programs with **its own debugger**, the Codalus debugger, built on .NET's own debugging API ([below](#the-codalus-debugger)). It debugs programs of every .NET version from .NET Core 2.0. On Apple silicon, the programs of .NET 5 and earlier run as x64 under Rosetta 2, and are debugged by the debugger's x64 build, which Codalus IDE downloads the first time you debug one; those of .NET Core 2.0 and 2.1 are attached to once they run, not held at their start ([Older .NET versions](dotnet-versions.md)). **netcoredbg**, the open-source .NET debugger from Samsung that Codalus IDE used before, is still bundled as a supported fallback on Windows x64, macOS and Linux ([below](#the-codalus-debugger)): set `debug.adapter` to `netcoredbg` if something goes wrong, and please report it. It has no build for Windows on Arm, so the Windows Arm64 package has only the Codalus debugger.
 
 On Windows, **.NET Framework** programs (and their tests) are debugged by Codalus IDE's own .NET Framework debugger, through the .NET Framework's debugging API: F5 on a .NET Framework app, Attach to Process on a .NET Framework process and Debug Test choose it by themselves, and the windows and commands below work the same. What it does and doesn't do is on the [.NET Framework](net-framework.md#debugging-on-windows) page. .NET MAUI apps on Android and iOS use the Mono debugger up to .NET 10, and from .NET 11 the Codalus debugger ([.NET MAUI](maui.md)).
 
@@ -46,6 +46,7 @@ F5 then builds the solution once and starts the projects in that order. Those se
 - each program stops at its own breakpoints. Under [the Codalus debugger](#the-codalus-debugger), a stop in one program (a breakpoint, a step's end, an exception) pauses the others too, as the classic IDE's "Break all processes when one process breaks": their threads and values can be read while you're stopped, and they go on when you continue or step (during a step they run, and pause again at its end). A program that is still starting isn't paused. Turn it off with `debug.breakAllProcesses`. Programs under netcoredbg keep running;
 - Break All stops every program except a later one that is still starting, which keeps running (Break All waits for the first program to be attached to, as above);
 - each program has a console of its own: an integrated terminal on Linux and macOS, a console window on Windows ([`debug.console`](#the-programs-console)). What the programs write to the **Debug Console** (all their output with `internalConsole`, and a desktop app's) starts each line with the program's name, `[Partner] partner says hello`. The program picker at the top of the Debug Console, shown once the session has two programs, chooses **All programs** or one program: its output alone, without the prefix, with what the debugger says about that program (a pause that failed for it), the debugger's other lines and the expressions you evaluate. The choice stays until the next session;
+- a web app whose launch profile opens a browser (`launchBrowser`) gets its page once it listens at its address, each at its own, whichever console it has;
 - the session ends when the last program ends.
 
 The choice is saved with the solution, for you only, in `.codalus/state/` next to it (not in the solution file; see [What a solution reopens with](solutions.md#what-a-solution-reopens-with)).
@@ -73,7 +74,7 @@ Debug → **Attach to Process on a Remote Machine** debugs a .NET program runnin
 - **WSL distribution** (Windows): pick a distribution.
 
 Then pick the process (.NET processes come first). The first time, Codalus IDE offers to copy the debugger to the machine: into `~/.codalus/netcoredbg`, or `/tmp/.codalus/netcoredbg` in a container (the folder keeps its first name). The machine needs `tar` and `gzip`, but no internet access.
-- On **Linux, x64 and Arm64**, it is the Codalus debugger, as a bundle with its own .NET runtime (about 15 MB to copy, 40 MB there), so the machine needs only the program's runtime. The bundle isn't in the package: the first time, it is downloaded from your version's release after a question ([Components](settings.md#components)); without it, netcoredbg debugs there. Everything the Codalus debugger does locally works there too, `[DebuggerDisplay]` and the members' icons included; the symbol settings and Hot Reload are for local programs.
+- On **Linux, x64 and Arm64**, and **Intel Macs**, it is the Codalus debugger, as a bundle with its own .NET runtime (about 15 MB to copy, 40 MB there), so the machine needs only the program's runtime. The bundle isn't in the package: the first time, it is downloaded from your version's release after a question ([Components](settings.md#components)); without it, netcoredbg debugs there. Everything the Codalus debugger does locally works there too, `[DebuggerDisplay]` and the members' icons included; the symbol settings and Hot Reload are for local programs.
 - On **macOS on Apple silicon**, and with `debug.adapter` set to `netcoredbg`, it is netcoredbg (about 15 MB), and the Debug Console says so.
 
 A **remote window** ([Remote development](remote.md)) debugs the same way: the first `F5` there asks to copy the debugger to the machine, and the server starts it.
@@ -149,6 +150,17 @@ Programs started after you turn it on are covered. Turning it off removes the va
 - **XAML breakpoints**: in an Avalonia `.axaml` file (or a WPF `.xaml` file on Windows), a breakpoint stops at an element's creation or an attribute's set, through the app's live agent, not the debugger: see [XAML breakpoints](avalonia.md#xaml-breakpoints). The Live Property Explorer's **Break When Value Changes** is the data breakpoint of a XAML property, and `debug.breakOnFailedBinding` stops at a failed binding.
 - **Who counts the hits**: under [the Codalus debugger](#the-codalus-debugger) the debugger itself applies hit counts, filters, dependencies and logpoints, so the program doesn't stop for a hit that doesn't count and a logpoint in a loop costs little. Under netcoredbg, Codalus IDE stops the program at each hit and continues it.
 
+### Snapshot points
+
+A snapshot point is a breakpoint that doesn't break: at each hit it captures the thread's call stack and its values, and the program goes on. Use one where stopping would change what you're looking at (a timeout, a UI, a request under load), or to see a value on many passes without stepping through them.
+
+- **Add one**: Debug → Breakpoints → Insert Snapshot Point (`Shift+Alt+F9`, `S`), or Breakpoint → Insert Snapshot Point in the editor's context menu, on the caret's line. A camera marks it in the margin. An existing breakpoint on the line becomes a snapshot point and keeps its condition.
+- **What it captures**: the stack, then each of your code's frames' arguments and locals, with their fields one level deep, then the properties whose getters run in the program, while time is left. By default a point captures at most **10** times, and each capture reads for at most **20 ms** (a getter still running then holds the program until it returns); Breakpoint Conditions and Actions has a **Snapshot** step that sets the depth (0 to 4), the number of captures (1 to 1000) and the milliseconds (1 to 10000), and the C# expressions to capture as well, in the top frame, separated by `;`. Conditions, hit counts and filters apply as to a breakpoint: only the hits they let through are captured.
+- **The time budget**: a capture always has the stack and the top frame's own arguments and locals; what's read after them stops when the time is up, and the capture is marked **partial**. Library frames (the framework's, packages') are listed without their values. A session's first capture takes longer than the next ones, as the runtime reads the types and symbols for the first time.
+- **The Snapshots window** (Debug → Windows → Snapshots) lists the captures: where, which of the point's captures, the method, the thread, how long it held the program, and when. Select one to see its Call Stack, the selected frame's values and the expressions, as a stop shows them; double-click a frame, or a capture, to open its line.
+- **Kept until the next session**: starting debugging again clears them. **Export** (Debug → Breakpoints → Export Snapshots…, or the window's toolbar) saves them to a JSON file, and **Import** reads such a file back, for another time or another person. Captures hold the program's values: check what a file holds before you share it. **Clear All** on its toolbar (Debug → Breakpoints → Clear Snapshots) empties the window.
+- **Who captures**: [the Codalus debugger](#the-codalus-debugger) captures in the debugger, on this machine, on remote machines and in containers. Under netcoredbg, Codalus IDE stops the program at each hit, reads the values and continues it, which holds it longer; such captures say **read by the IDE**.
+
 ## Running to a line
 
 - **Run to Cursor** (`Ctrl+F10`): continues to the caret's line. It stops earlier at a breakpoint on the way. With no debug session, it starts debugging and stops at the line.
@@ -161,11 +173,12 @@ Codalus IDE comes to the front when the program stops, even when the program's w
 
 - **Stepping**: Step Over (`F10`), Step Into (`F11`), Step Out (`Shift+F11`), Continue (`F5`).
 - Under [the Codalus debugger](#the-codalus-debugger) also:
-  - **Set Next Statement** (`Ctrl+Shift+F10`, or the editor's context menu): moves the current statement to the caret's line without running the code between. The line has to be in the method the thread is in, and the status bar says why when a line can't be chosen.
+  - **Set Next Statement** (`Ctrl+Shift+F10`, or the editor's context menu): moves the current statement to the caret's line without running the code between. Or drag the yellow arrow in the breakpoint margin to the line; a click on the arrow still toggles the line's breakpoint. The line has to be in the method the thread is in, and the status bar says why when a line can't be chosen.
   - **Step Into Specific** (`Shift+Alt+F11`): lists the calls of the current line and steps into the one you pick, past the others (`Shout(Join("a", Twice("b")))` offers `Twice`, `Join` and `Shout`).
   - **Returned values**: after Step Out, or a step that leaves a method at its end, Locals shows what the method returned as its first row (`Shout returned`), and `$ReturnValue` reads it in Watch.
-- **The current statement** is highlighted, with a yellow arrow in the margin.
-- **PerfTips**: the time since the program was resumed appears in gray at the end of the current line, e.g. `≤ 12 ms elapsed`. It includes the debugger's own overhead, so use it to compare steps, not as a profiler. Turn it off with the `debug.perfTips` setting.
+  - **Step Back** (`Alt+[`): the calls your code made before the stop, as they were, and the **Timeline** of them: see [Step Back](#step-back).
+- **The current statement** is highlighted, with a yellow arrow in the margin. In C#, the lines of the method the program can't reach any more from it are faded: see [Code that won't run](#code-that-wont-run).
+- **PerfTips**: the time since the program was resumed appears in gray at the end of the current line, e.g. `≤ 12 ms elapsed`. It includes the debugger's own overhead, so use it to compare steps, not as a profiler. A stop that ran no code (Set Next Statement, Step Back) has none. Turn it off with the `debug.perfTips` setting.
 - **Locals** and **Autos**: Autos shows the variables used on the current and previous lines. Expand objects to see their members: they show as rows under the Name | Value | Type header, each level indented inside the Name column so values and types stay in their columns (drag the header's edges to resize them). What you expanded stays expanded when you step. `Right` and `Left` expand and collapse the selected row; `Ctrl+C` copies its value. At a session's first stop, Locals comes to the front of the tabs it shares with the Call Stack.
 - **Watch**: add expressions in the box at the top, or with Debug → Add Watch on the selection. They are evaluated at every stop while the window shows (see [Windows behind other tabs](#windows-behind-other-tabs)) and saved with the solution. An expression that doesn't evaluate shows the error icon and the debugger's message in the error color; `Delete` removes the selected watch.
 - **QuickWatch** (`Shift+F9`): evaluates the selection, or the expression under the caret, with its members as rows, as in Locals. Change the expression and press Enter to evaluate another; **Add Watch** copies it to Watch.
@@ -178,7 +191,7 @@ Codalus IDE comes to the front when the program stops, even when the program's w
 - **Display attributes**: objects whose type has `[DebuggerDisplay]` show its text (`Order 7: Ada (1 lines)` instead of `{MyApp.Order}`), and members marked `[DebuggerBrowsable(Never)]` are hidden, in Locals, Autos, Watch, QuickWatch and data tips.
 - **Call Stack** (`Ctrl+Alt+C`): the frames of the selected thread. Pick another thread at the top. Double-click a frame to see its source and its variables.
 - **Threads** (`Ctrl+Alt+H`): every thread with its id, name and location. Double-click to switch to a thread; flag threads and show only the flagged ones. Under the Codalus debugger, the context menu's **Freeze** keeps a thread from running when the program goes on, and **Thaw** lets it run again. While an expression is evaluated, only its thread runs; an evaluation that hasn't returned after a second (one that waits for a lock another thread holds) lets the other threads run until it does, except frozen ones, and a breakpoint they reach meanwhile doesn't stop.
-- **Modules** (`Ctrl+Alt+U`): the loaded modules with their symbol status and path. Under the Codalus debugger, **Load Symbols** in a module's context menu looks its PDB up now (see [Symbols](#symbols)).
+- **Modules** (`Ctrl+Alt+U`): the loaded modules with their symbol status and path. As in Threads and Processes, click a column's title to sort by it and drag its edge to resize it ([tables](settings.md#window-layouts)). Under the Codalus debugger, **Load Symbols** in a module's context menu looks its PDB up now (see [Symbols](#symbols)).
 - **Object IDs**: under the Codalus debugger, a value's context menu has **Make Object ID**: the object gets a name (`$1`, shown as `{$1}` after its value) that Watch and conditions can use while it is out of scope, for as long as the program keeps it or you **Delete Object ID**. `$exception` is the thread's current exception.
 - **Disassembly, Registers and Memory** (Debug → Windows), under the Codalus debugger: see [The machine's side](#the-machines-side).
 - **Data tips**: hover over a variable or a member access to see its value; see [Data tips](#data-tips).
@@ -202,6 +215,14 @@ While the program is stopped, each line of the stopped method, from its start to
 - **Long values** are cut to the editor's width with `…`; hover the variable in the code for its data tip.
 - **Languages:** C# and Visual Basic through the IDE's own language service, and any language whose language server answers LSP's `textDocument/inlineValue`.
 - **Off:** `debug.inlineValues` (Options › Debugging › Inline values), for every language, or for one in its language settings (`"[vb]": { "debug.inlineValues": false }`).
+
+### Code that won't run
+
+While the program is stopped in C#, the lines of the stopped method it can't reach any more from the current statement are faded, as unused code is. In a loop, that's the code before the loop; past a `throw` or a `return` the method can't get beyond, the rest of the method; at a method's closing brace, all of it. So you see at a glance what's left to run in this call.
+
+- **How it's decided:** by the method's control flow alone, with any debugger: a branch counts as possible whatever the values, so a faded line won't run again in this call, and a line that isn't faded may still not. In a `try`, its `catch` and `finally` stay unfaded; in a lambda or a local function, only its own lines count.
+- **Which frame:** the one selected in the Call Stack, as for inline values. Nothing is faded while a [recorded call](#step-back) is shown, and the fading clears when the program goes on.
+- **Off:** `debug.grayCodeThatWontRun` (Options › Debugging › Gray code that won't run).
 
 ## Data tips
 
@@ -234,6 +255,7 @@ Hover over a variable or a member access (`app`, `app.Properties`) while the pro
   - **View Details** opens `$exception` in QuickWatch.
   - **Copy Details** copies the types, messages and stack traces.
   - **Break when this exception type is thrown** turns that type on or off in the exception settings.
+- **Where it was thrown**: when the program stops on an exception in code without source, such as an exception nothing catches after an `await` (the runtime throws it again from its own code, so every frame of the call stack is external code), the editor opens the line that threw it, read from the exception's stack trace, marked with the exception helper, and the status bar names the method. The program is paused in the runtime's code, not on that line: Locals and the Call Stack show where it is paused, and the classic IDE's break at the `throw` itself, with that method's variables, isn't available yet (see [Known limitations](#known-limitations)).
 - **Exception Settings** (`Ctrl+Alt+E`) lists the common runtime exceptions. A checked type breaks when it is thrown, even if it is caught. **All other exception types** covers the types not in the list. Add your own types by their full name. User-unhandled exceptions always break. The settings are saved with the solution.
 - Types match exactly: checking `System.ArgumentException` doesn't break on `System.ArgumentNullException`.
 - **Module conditions**: the box next to a type limits it to some modules: `MyApp.dll`, `MyApp.*`, several separated by commas, or `!System.*` to leave modules out. A thrown exception then breaks only when the code that threw it is in a matching module.
@@ -243,20 +265,22 @@ Hover over a variable or a member access (`app`, `app.Properties`) while the pro
 - **Debug → Create Dump** writes a full dump of the program being debugged into the `logs/dumps` folder of your user data, and offers to open it.
 - **Debug → Open Dump File** opens a dump (`.dmp` on Windows, a core dump on Linux and macOS) of a .NET program:
   - **Threads**: each managed thread with its exception, if it had one, and its call stack. Frames map to source lines when the program's PDBs are next to its assemblies; double-click a frame to open the line.
-  - **Heap**: the objects by type, with their count and size. Pick a type to list its instances, and an instance to see its fields; follow references to other objects, and go back.
+  - **Heap**: the objects by type, with their count and size. Pick a type to list its instances, and an instance to see its fields; follow references to other objects, and go back. **Retained Sizes and Paths to Roots** opens the dump's heap in a profiling report's Memory tab: what each type and object keeps alive, the dominator tree, and each object's shortest paths to its roots with the fields that hold it ([the Memory tab](profiling.md#the-memory-tab)).
 - Dumps open on the operating system that wrote them, because the runtime's debugging library has to load on the machine reading them. It comes from a .NET installation with the dump's runtime version (`dotnet --list-runtimes`): on Linux and macOS, a dump of a runtime that isn't installed (a self-contained app's) doesn't open.
-- On macOS, the first dump may make the system ask for your password (access to developer tools). The dump waits until you approve it, and is abandoned with a message after 3 minutes.
+- On macOS, the first dump may make the system ask for your password (access to developer tools). The dump waits until you approve it, and is abandoned with a message after 3 minutes. A dump that is still being written goes on as long as it grows (a full dump on macOS is several GB, even of a small program); one that stops growing for 3 minutes is abandoned the same way. Before its file appears, the dump goes on while it works (it reads the program's memory first, which on a slow Mac takes minutes), for up to 30 minutes.
 
 ## The Codalus debugger
 
 The Codalus debugger is Codalus IDE's own .NET debugger, on .NET's own debugging API (the one its .NET Framework debugger uses, through the runtime's `dbgshim`). It is the default: Start Debugging, Attach to Process, debugging tests, several startup projects, remote targets and containers use it, and the first line in the Debug Console says which debugger a session uses.
 
-**netcoredbg is the fallback**, supported in 1.0: set **`debug.adapter`** to `netcoredbg` (Options › Debugging › **Debugger for .NET programs**) and the next session uses it. It's the one exception to [what 1.x keeps stable](compatibility.md#netcoredbg): a 1.x minor version may deprecate it, with a warning in Options and the release notes, and a later one may remove it once the Codalus debugger passes the same tests on every operating system. So tell us what made you switch.
+**netcoredbg is the fallback**, a supported one: set **`debug.adapter`** to `netcoredbg` (Options › Debugging › **Debugger for .NET programs**) and the next session uses it. It's the one exception to [what 1.x keeps stable](compatibility.md#netcoredbg): a 1.x minor version may deprecate it, with a warning in Options and the release notes, and a later one may remove it once the Codalus debugger passes the same tests on every operating system. So tell us what made you switch.
 
 What the Codalus debugger does that netcoredbg doesn't:
 - **Hot Reload and Edit and Continue**: edits apply to the program you're debugging, and the method you're stopped in goes on in its new code ([below](#hot-reload-while-debugging))
 - hit counts, filters, dependencies and logpoints applied by the debugger, with no stop for a hit that doesn't count ([Breakpoints](#breakpoints))
 - Set Next Statement, Step Into Specific, returned values, frozen threads and object IDs ([While stopped](#while-stopped))
+- Step Back through the calls your code made before a stop, with their arguments and the values they returned, and the Timeline of those calls ([Step Back](#step-back))
+- [snapshot points](#snapshot-points) captured in the debugger itself, so the program is held a few milliseconds a capture
 - the whole of C# in Watch, QuickWatch, data tips and conditions, and Visual Basic in Visual Basic code ([Expressions](#expressions))
 - `[DebuggerTypeProxy]`, Results View and Raw View ([Data tips](#data-tips))
 - with several startup projects, a stop in one program pauses the others
@@ -267,13 +291,14 @@ What the Codalus debugger does that netcoredbg doesn't:
 - exception module conditions on .NET 11 programs
 
 Where netcoredbg still debugs, and the Debug Console says why:
-- remote machines running macOS (the Codalus debugger's bundle is built for Linux x64 and Arm64)
+- remote Macs with Apple silicon (the Codalus debugger's remote bundles are for Linux x64 and Arm64, and Intel Macs, which netcoredbg has no current build for: those get the debugger's x64 build, a download)
 - remote Linux machines, when you decline the download of the Codalus debugger's bundle for them
 - x64 programs on Apple silicon, when you decline the download of the debugger's x64 build
 
 **The debugger's other builds** are downloaded when they are first needed, after you agree, from the release of your version (about 15 MB each), as are the builds for remote Linux machines, Android and iOS; the [Components page](settings.md#components) lists them, and can install, import or remove them:
 - on Apple silicon, the **x64 build**, for programs that run as x64 under Rosetta 2 (.NET 5 and earlier);
-- on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows)).
+- on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows));
+- on Windows on Arm, the **x64 build**, for .NET Framework programs that run as x64 under emulation: those built for `x64`, and AnyCPU ones unless they set `PreferNativeArm64`.
 
 **A slow start starts again.** The Codalus debugger gives a program 30 seconds to start and its .NET runtime 30 seconds to report. The first start of a program you've just built can be slower than that, mostly on macOS, which checks a new executable the first time it runs, and in a virtual machine. When it is, the debugger ends the program, and the Debug Console says which limit it ran past and that the session is starting again (up to 3 tries). The next start is usually quick.
 
@@ -283,6 +308,7 @@ Where netcoredbg still debugs, and the Debug Console says why:
 
 The debugger reads most expressions itself, at once: names, members, indexers, method calls (generic ones too), operators, `?:`, `??`, casts, `new`, and its own names (`$exception`, `$ReturnValue`, object IDs like `$1`). What it doesn't read, it has the C# language service compile against the place you're stopped at and runs the result in your program: **lambdas and LINQ** (`orders.Where(o => o.Total > 100).Count()`), extension methods, collection and object initializers, pattern matching, string interpolation, and the rest of C#. Private members can be used, as everywhere in the debugger.
 
+- **Captured variables** keep their names: a local or a parameter that a lambda or a local function uses lives in an object the compiler makes for it, and Locals, Watch, the Debug Console, data tips and inline values read it from there, in the method, inside its lambdas and in async methods. So `builder` in an ASP.NET Core app's top-level statements, whose lambdas use it, reads as any variable, and a captured parameter has the value its lambdas see. The Mono debugger reads them the same way ([.NET MAUI](maui.md#debugging-on-a-device)).
 - In **Visual Basic** code, expressions are Visual Basic (`names.Where(Function(n) n.Length > 3).Count()`, `If(x Is Nothing, 0, x.Length)`).
 - Compiling needs the program's project loaded in the solution. Attached to a program whose project isn't open, the debugger's own reader still works. Right after you open a solution, while its projects are still loading, such an expression says so: ask again in a moment, and it's compiled then.
 - A compiled expression is a small assembly loaded into your program; it stays until the program ends, and the Modules window leaves it out.
@@ -298,6 +324,21 @@ Debug → Windows has three windows for the code as the JIT compiled it. They sh
 
 There are no data breakpoints and no mixed-mode (native) debugging.
 
+### Step Back
+
+The Codalus debugger records each call your code makes in the programs it starts: the call's arguments, `this`, and the value it returned or the exception it threw. So at a stop you can go back over the calls that already returned, which the call stack no longer has, without a breakpoint further up and a restart. It's most useful at an exception: the calls that made the bad value are there.
+
+- **Step Back** (`Alt+[`, Debug → Step Back, or the toolbar's button): shows the newest recorded call of the stopped thread, then the one before it each time. The editor marks its line in violet instead of yellow, the Call Stack shows the call with its callers at their calls of it, and the status bar says **Recorded call 12 of 340** (click it to return). Step Back goes by calls, not lines, so the first one from a stop leaves the stopped line: for the last call your code made before the stop, or for the start of the stopped method when it made none, and the status bar says which (*… is the last one before this stop*, *… called none of them before this stop, so this is where it began*). To go back a line within the method, use [Set Next Statement](#while-stopped) instead, which doesn't undo what the line did.
+- At a recorded call, **Locals** shows what the recording has: `Add returned 5` when the call returned (or `$exception` when it threw), `this` and the arguments. An object shows as its type and a number, `{Order} #3`, the same number wherever the recording has that object; a struct shows its fields, and a long string is cut at `…`. Watch and data tips read these names; anything else isn't in the recording, and says so.
+- **Step Forward** (`Alt+]`), and Step Over and Step Into, go to the next recorded call; past the newest, the live program is shown again. **Step Out** goes to where the shown call returned.
+- Where a program isn't recorded (netcoredbg debugs it, or recording is turned off), the menu item and the button are grayed, and `Alt+[` and `Alt+]` say so in the status bar.
+- **Return to Live** (Debug → Return to Live, the toolbar's button, or the status bar) shows the live program again, stopped where it was. **Continue** returns to it and runs on.
+- **The Timeline** (Debug → Windows → Timeline) lists the recorded calls of the stopped method and the calls they made, in order: each with its arguments, the value it returned or the exception it threw (marked), how long it took and when, the stopped method's own call first and marked as running. **All calls** lists every recorded call of the thread, at their depth, and the search box finds a call by its name, an argument or its result in the whole recording. Select a call to show it, as Step Back does: the Timeline then marks it, and Step Back and Step Forward go on from there. At an exception stop, the Timeline selects the call that threw; `Enter` shows it.
+- **Agents** read the recording too, as they read the variables ([AI](ai.md)): `debug_get_timeline` lists the calls, and `debug_step_back` and `debug_step_forward` show a call and return to live.
+- While a recorded call is shown, nothing can change the program: editing a value, Set Next Statement, Make Object ID and the Registers and Disassembly windows say to return to live first.
+- **What's recorded**: the calls of your own projects' debug builds (the program's own assemblies with symbols, not optimized), not the framework's or packages'. The newest calls that fit in the recording are kept: 64 MB by default (`debug.recording.sizeMegabytes`), hundreds of thousands of calls with their values; a bigger recording reaches further back. Strings keep their first 256 characters (`debug.recording.stringCharacters`).
+- **What it costs**: a recorded call takes the program about 40 to 150 nanoseconds more, on CI's machines; a program that makes millions of calls a second slows down noticeably. The Debug Console says when a program is recorded, and names the setting: turn **`debug.recording`** off (Options › Debugging › **Record calls for Step Back**) for programs that are too slow recorded. Calls into the framework and packages cost nothing.
+
 ### Symbols
 
 The debugger reads the PDB next to a module, the one the module embeds, or the one still where the build wrote it, in the portable format and in Windows' older one. For a module without one, **Options › Debugging** has the classic IDE's symbol settings:
@@ -308,6 +349,20 @@ The debugger reads the PDB next to a module, the one the module embeds, or the o
 - **Which modules**: every module but those in `debug.symbols.exclude`, or with `debug.symbols.loadOnlySpecified` only those in `debug.symbols.include` (`Newtonsoft.*.dll`). With Just My Code on, servers are asked by themselves only for the modules you list; **Load Symbols** in the Modules window asks for any module, and its symbol status says where the PDB was found or why not.
 
 Symbol paths and the cache are read as a module loads; servers are asked in the background, and the module's status changes when its PDB arrives.
+
+### Library code
+
+A frame in a library whose source isn't on your disk (a NuGet package's, the framework's) still opens in the editor, read-only, its tab labeled with where the text came from:
+
+- **Embedded source**: the library's PDB holds its source, and the debugger shows it at once.
+- **Source Link**: the PDB names where the source is online; the debugger downloads it when you open the frame, with **Navigation → Source Link** on (`navigation.sourceLink`, off by default because it downloads), as Go to Definition does. Turned on after a frame was shown decompiled, the next session downloads it instead; when the download fails, the decompiled code is shown.
+- **Decompiled**: otherwise, and for a module without a PDB, the C# language service decompiles the whole module, once, and the debugger reads it as the module's symbols. The frame shows its line, steps go through the decompiled code line by line, and a breakpoint set in it (`F9` or the margin) binds. A large module (the framework's own `System.Private.CoreLib`) takes a while, and the status bar says when it's done.
+
+Library code isn't built from your solution, so the errors and warnings the C# service would find in it (a decompiled file has many) aren't shown, in the editor or in the Error List; nor is CodeLens, whose usages would count none of your solution's calls.
+
+With **Just My Code** on, library frames stay [External Code] and steps go over them; double-click one in the Call Stack to open it. With it off, **Step Into** and **Step Into Specific** go into library code, and the editor shows it the same way.
+
+Kept sources and decompiled modules are in the cache folder (`library-sources` in Codalus's cache: `~/.cache/codalus` on Linux, `~/Library/Caches/Codalus` on macOS, `%LOCALAPPDATA%\Codalus\Cache` on Windows), by each module's build identity, so a later session reads them at once, and breakpoints set in them bind as the module loads. Delete the folder to start over.
 
 ### Hot Reload while debugging
 
@@ -327,7 +382,7 @@ An edit applied **while the program runs** is Hot Reload's: a changed method run
 
 Some edits can't be applied to a running program (changing a class's base type, say). Codalus IDE then asks: **Restart** builds and debugs the program again, and **Continue with the Old Code** goes on with the code it started with. The edit's diagnostics are in the Error List, under the source *Hot Reload*. Code that doesn't compile isn't applied: its errors are there too. Such an edit in a project the program doesn't use (another app of the solution, or one you started into the session with **Start New Instance**) asks nothing: the Debug Console says it takes effect when that project is built again.
 
-Edits apply to programs started in the Debug Console, the integrated terminal or a console window, to tests you debug, and to a library the program hasn't loaded yet (they apply as it loads). After each one, the program's `[MetadataUpdateHandler]`s run, as under `dotnet watch`: Blazor components re-render with the new code, and other frameworks that refresh on Hot Reload do too.
+Edits apply to programs started in the Debug Console, the integrated terminal or a console window, to tests you debug, to .NET 11 MAUI apps on this machine's simulators, devices and Mac Catalyst ([.NET 11 apps](maui.md#net-11-apps)), and to a library the program hasn't loaded yet (they apply as it loads). After each one, the program's `[MetadataUpdateHandler]`s run, as under `dotnet watch`: Blazor components re-render with the new code, and other frameworks that refresh on Hot Reload do too.
 
 A **Blazor Web App** takes edits in its server and in the browser ([ADR 0090](../adr/0090-blazor-web-app-edits-under-the-codalus-debugger.md)): `F5` starts the server under the Codalus debugger (no `dotnet watch`, so breakpoints in its startup code stop), and Codalus IDE sends edits to code that runs in the browser, its WebAssembly components and the projects they use, to every open page. The status bar says where the edit went: *(server and browser)*, *(no page open)* (a page opened later gets it), or that the browser couldn't apply it, with **Restart** offered. This needs WebAssembly components that target .NET 10 or later, and a .NET 10 SDK (SDK 11's browser tools aren't supported yet). Otherwise, edits to the server still apply, and edits to code that runs in the browser say they need a restart.
 
@@ -342,7 +397,7 @@ The Codalus debugger steps through `async` methods as you read them, whether the
 - **Step Over an `await`** stops on the method's next line once it resumes, on whichever thread it resumes on: the Threads window and the Call Stack follow it there. Code that runs meanwhile (the caller, other requests) doesn't stop the step, but a breakpoint does.
 - **Step Into** an awaited method stops on its opening brace; for a state machine the compiler's code that starts it is stepped through.
 - **Step Out** of an async method, or a step over its closing brace, goes back to the method that awaited it once that resumes, also when the method itself had resumed after an await (its caller is then the thread pool, not the awaiting method). For a state machine, Locals' first row and `$ReturnValue` show the value it returned.
-- **Breakpoints and Run to Cursor** after an `await` stop there, with the method's parameters, locals and `this`; so does an exception thrown after one, with the throwing method on top of the call stack.
+- **Breakpoints and Run to Cursor** after an `await` stop there, with the method's parameters, locals and `this`; so does an exception thrown after one, with the throwing method on top of the call stack, when the exception settings break on it where it's thrown. One that nothing catches stops where the runtime throws it again, in external code, and the editor shows the line that threw it ([Exceptions](#exceptions)).
 - **The call stack** of a resumed method starts with it; the thread pool's and the runtime's frames below it are folded into [External Code] under Just My Code.
 - **The async call stack** (state machines): below those frames, the methods awaiting the stopped one, each as `[Async] Type.Method` at the line of its `await`, the method that awaits it first and on out to `Main`. Select one to see its parameters and variables in Locals and to evaluate in its scope in Watch and the Debug Console; it is waiting, so Set Next Statement doesn't move it. Under Just My Code an awaiting method that isn't your code is dimmed as external code. The chain ends at an `await` of something other than another async method's task: `Task.WhenAll` and `Task.WhenAny`, `ContinueWith`, or a blocking wait.
 - **Set Next Statement** moves within the method after an `await` as anywhere else.
@@ -357,16 +412,18 @@ Edit and Continue after an `await` and the profiler's .NET Async view haven't be
 
 ## Settings
 
-- `debug.adapter`: the debugger for .NET programs, `codalus` ([the Codalus debugger](#the-codalus-debugger), the default) or `netcoredbg` (the fallback, supported in 1.0; [compatibility.md](compatibility.md#netcoredbg)).
+- `debug.adapter`: the debugger for .NET programs, `codalus` ([the Codalus debugger](#the-codalus-debugger), the default) or `netcoredbg` (the supported fallback; [compatibility.md](compatibility.md#netcoredbg)).
 - `debug.hotReload` (Hot Reload while debugging): saving a file applies the edit to the program being debugged ([under the Codalus debugger](#hot-reload-while-debugging); a Blazor app's WebAssembly components under either debugger). Off, a Blazor Web App's WebAssembly edits wait for a restart.
 - `debug.codalusOffer`: offer the Codalus debugger when you save an edit while netcoredbg debugs.
 - `debug.breakAllProcesses`: with several startup projects, a stop in one program pauses the others (the Codalus debugger's programs; on by default).
 - `debug.symbols.*`: symbol paths, symbol servers (off by default), the cache and the modules to look up, for [the Codalus debugger](#symbols).
 - `debug.breakOnFailedBinding`: a binding that fails in the Avalonia app (or WPF app) being debugged stops it, at its XAML ([XAML breakpoints](avalonia.md#xaml-breakpoints); off by default).
 - `debug.justMyCode` (Just My Code): step through and break in your own code only.
+- `debug.recording` (Record calls for Step Back): record your code's calls in the programs the Codalus debugger starts, for [Step Back](#step-back) (on by default); `debug.recording.sizeMegabytes` is the recording's size (64), and `debug.recording.stringCharacters` how much of each string it keeps (256).
 - `debug.stepOverPropertiesAndOperators`: Step Into steps over property accessors and operators.
 - `debug.perfTips`: the PerfTips at the end of the current line.
 - `debug.inlineValues`: [inline values](#inline-values) after each line of the stopped method (on by default; per language too).
+- `debug.grayCodeThatWontRun`: fade the [code that won't run](#code-that-wont-run) from the current statement (on by default).
 - `debug.console`: where a debugged console or web app's console is: `internalConsole` (the Debug Console), `integratedTerminal` (the default on Linux and macOS), or `externalConsole` (a console window; Windows' default).
 - `debug.containerTool`: the container command for attaching in containers (`docker`, `podman`, …); empty (the default) uses the Containers window's engine.
 - `debug.sourceFileMap`: source folders of programs on other machines, as `"/folder/there=C:\\folder\\here"`.
@@ -377,21 +434,26 @@ Blazor WebAssembly apps, and the pages of ASP.NET Core apps, are debugged in the
 
 The Codalus debugger's own limits:
 - no data breakpoints and no mixed-mode (native) debugging; the Disassembly, Registers and Memory windows show managed code
-- remote machines running macOS are debugged by netcoredbg; Hot Reload and the symbol settings are for local programs
-- symbols found on a server give a module its lines and names; its source files still come from your disk (embedded sources and Source Link aren't read by the debugger yet)
+- remote Macs with Apple silicon are debugged by netcoredbg (remote Intel Macs by the Codalus debugger's x64 build); Hot Reload and the symbol settings are for local programs (and this machine's MAUI devices); a paired machine's devices get edits with Start with Hot Reload
+- [library code](#library-code) without its source is shown for programs on this machine, not on remote machines, in containers or on devices; a module loaded from memory isn't decompiled, Windows PDBs' embedded sources aren't read, and a decompiled document opened by Go to Definition doesn't take breakpoints
 - F# expressions are read as C#'s subset
 - Edit and Continue doesn't cover modules built with Windows PDBs
 - a web app that joins a running session ([Starting another project while you debug](#starting-another-project-while-you-debug)) has no Hot Reload while debugging, and a session whose web app runs under `dotnet watch` takes no other programs
+- an exception thrown in an `async` method and caught by no code of yours stops where it ends unhandled, not where it's thrown: the editor shows the line that threw it, but without that method's variables ([Exceptions](#exceptions))
 - the async call stack is for state machines only, and ends at `Task.WhenAll`, `Task.WhenAny` and `ContinueWith`; runtime async has none, and its limits for Step Out of a resumed method ([Async code](#async-code-and-runtime-async-net-11))
+- on **Windows on Arm**, it is the only debugger (netcoredbg has no build for it), and it debugs Arm64 programs: those that run as x64 under emulation (built for `x64`, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) aren't debugged yet (.NET Framework programs that run as x64 are, by the debugger's x64 build)
+- a Godot game's C# is debugged, its GDScript isn't yet, and a game has no Hot Reload ([Godot games](godot.md#not-available-yet))
+- a [snapshot point](#snapshot-points)'s getters and expressions run in the program: one that's still running when the capture's time is up is stopped only when it returns, so a slow getter holds the program until then (the capture still ends there, marked partial)
+- [Step Back](#step-back) shows the calls, not the lines between them: a recorded call has its arguments and its returned value, not its local variables, and objects as their type and identity, not their fields. Only programs the debugger starts on this machine are recorded: not programs it attaches to, remote machines and containers, .NET Framework programs, Android, iOS and Mac Catalyst apps, nor programs run by the debugger's x64 and 32-bit builds
 
 These are netcoredbg's, when you choose it as the fallback; [the Codalus debugger](#the-codalus-debugger) does the first eight:
 - no Edit and Continue, and no hot reload while debugging a program netcoredbg runs: the .NET runtime refuses Hot Reload's updates while a debugger is attached, so Start with Hot Reload and Start Debugging are separate runs (see [ADR 0040](../adr/0040-hot-reload-while-debugging.md)). Blazor WebAssembly components are the exception, standalone or in a Blazor Web App: they run in the browser, and Hot Reload applies edits to them while you debug ([Web development](web.md#hot-reload)). A Blazor Web App's server still follows the runtime's rule: edits to it take effect after Restart.
 - no Set Next Statement and no Step Into Specific
 - no Memory, Disassembly or Registers windows
 - debugger type proxies (`[DebuggerTypeProxy]`) aren't applied: showing one means creating it, which netcoredbg can't evaluate. `List<T>`, `Dictionary<TKey, TValue>`, `HashSet<T>`, `Queue<T>` and `Stack<T>` show their elements anyway (see [Data tips](#data-tips)); other collections show their own members, and the Grid Visualizer shows the ones with a `ToArray()`. There's no Results View
-- no Make Object ID, no return values after Step Out, and no freezing of threads
+- no Make Object ID, no return values after Step Out, no freezing of threads, and no Step Back
 - no symbol servers or symbol paths: the debugger reads the PDBs next to the assemblies, and library sources come from embedded sources and Source Link
-- no `new`, lambdas or generic methods in expressions, and hit counts and logpoints stop the program at each hit
+- no `new`, lambdas or generic methods in expressions, and hit counts, logpoints and [snapshot points](#snapshot-points) stop the program at each hit
 - with several startup projects, a stop in one program doesn't pause the others (on Windows, a program netcoredbg paused that way didn't always go on)
 - no data breakpoints and no mixed-mode debugging
 - Detach All applies to attached programs and to programs launched in the integrated terminal or a console window: a program launched with the Debug Console has the debugger's console, so it can't keep running without it
@@ -399,7 +461,7 @@ These are netcoredbg's, when you choose it as the fallback; [the Codalus debugge
 - no console input for a program debugged with the Debug Console (set `debug.console` to `integratedTerminal`)
 - remote debugging covers Linux and macOS targets with `sh`, `tar` and `gzip`; not Windows machines over SSH, nor Windows containers
 - on macOS, the program's exit code is reported as 0
-- no debugger for macOS on Intel
+- not on Windows on Arm, which netcoredbg has no build for; on an Intel Mac, the package's netcoredbg is 3.1.3, its last release with a build for Intel Macs, and remote Intel Macs have none (the Codalus debugger's x64 build debugs there). That build can be slow to answer each line a program writes through `Debugger.Log`, which ASP.NET Core's Debug logger does for every log message while a debugger is attached: a web app that logs a lot can stall under it. Its Debug Console shows the console logger's lines anyway, so turning the Debug logger off in the app's development settings (`"Logging": { "Debug": { "LogLevel": { "Default": "None" } } }`) loses nothing there; the Codalus debugger, the default, isn't affected
 - on Apple silicon, .NET Core 2.0 and 2.1 programs run as x64 under Rosetta 2 and are left to netcoredbg's x64 build, which can end as it starts them on some macOS versions; later versions are debugged by the Codalus debugger
 - an evaluation that runs past netcoredbg's limit (a property getter blocked in native code) can leave a collection's elements, and an exception's inner exceptions, unshown; the Codalus debugger shows both
 - the last lines a program writes just before it exits are now and then missing from the Debug Console: netcoredbg drops output it already read when both of the program's streams end at once (a fix is proposed upstream)
@@ -407,4 +469,4 @@ These are netcoredbg's, when you choose it as the fallback; [the Codalus debugge
 
 Under netcoredbg, hit counts, logpoints, filters and dependent breakpoints are implemented by the IDE, so each hit pauses the program briefly; temporary breakpoints, exception module conditions and Run to Cursor are the IDE's under both debuggers.
 
-The .NET Framework debugger (Windows) has these limits of its own: 32-bit apps (x86 or `Prefer32Bit`) need the debugger's 32-bit build, a download; no integrated terminal (the Debug Console or a console window), and Edit and Continue, data breakpoints and mixed-mode debugging aren't available. It shares the Codalus debugger's code, so it offers the same breakpoints, stepping, expressions and windows; of those, Codalus's CI tests on .NET Framework what the [.NET Framework](net-framework.md#debugging-on-windows) page lists.
+The .NET Framework debugger (Windows) has these limits of its own: 32-bit apps (x86 or `Prefer32Bit`) need the debugger's 32-bit build, a download, and on Windows on Arm, apps that run as x64 (`x64`, or AnyCPU without `PreferNativeArm64`) its x64 build; no integrated terminal (the Debug Console or a console window), and Edit and Continue, Step Back, data breakpoints and mixed-mode debugging aren't available. It shares the Codalus debugger's code, so it offers the same breakpoints, stepping, expressions and windows; of those, Codalus's CI tests on .NET Framework what the [.NET Framework](net-framework.md#debugging-on-windows) page lists.

@@ -14,6 +14,8 @@ using LspCompletionItem = Codalus.LanguageServices.Protocol.CompletionItem;
 using LspCompletionList = Codalus.LanguageServices.Protocol.CompletionList;
 using CompletionContext = Codalus.LanguageServices.Protocol.CompletionContext;
 using CompletionTriggerKind = Codalus.LanguageServices.Protocol.CompletionTriggerKind;
+using CSharpKind = Microsoft.CodeAnalysis.CSharp.SyntaxKind;
+using VisualBasicKind = Microsoft.CodeAnalysis.VisualBasic.SyntaxKind;
 
 namespace Codalus.LanguageServices.Host.Features;
 
@@ -109,7 +111,83 @@ internal sealed class CompletionFeature
 
     public static CompletionOptions Options => new(TriggerCharacters: [".", " ", "<", "#", "(", "[", ",", "\"", ":", "~", "@", "$"], AllCommitCharacters: s_commitCharacters, ResolveProvider: true);
 
+    /// <summary>The list at a position, saying whether it's in a comment or a string (<see cref="InCommentOrStringAsync"/>).</summary>
     public async Task<LspCompletionList> CompleteAsync(Document document, int position, CompletionContext? context, CancellationToken cancellationToken)
+    {
+        // In a Godot game's string: its res:// files, its nodes or its input actions (Roslyn has nothing there).
+        if (await Godot.GodotCompletion.CompleteAsync(document, position, Godot.GodotGames.Shared, cancellationToken).ConfigureAwait(false) is { } godot)
+        {
+            return godot;
+        }
+
+        var list = await CompleteCoreAsync(document, position, context, cancellationToken).ConfigureAwait(false);
+        return list with { InCommentOrString = await InCommentOrStringAsync(document, position, cancellationToken).ConfigureAwait(false) };
+    }
+
+    /// <summary>
+    /// Whether the word before <paramref name="position"/> is in a comment, a documentation comment or a string's text
+    /// (not an interpolation's code), from the syntax alone: the editor offers no snippets there (#692). Null for
+    /// languages other than C# and Visual Basic.
+    /// </summary>
+    internal static async Task<bool?> InCommentOrStringAsync(Document document, int position, CancellationToken cancellationToken)
+    {
+        if (document.Project.Language is not (LanguageNames.CSharp or LanguageNames.VisualBasic)
+            || await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
+        {
+            return null;
+        }
+
+        return InCommentOrString(root, position);
+    }
+
+    /// <inheritdoc cref="InCommentOrStringAsync"/>
+    internal static bool InCommentOrString(SyntaxNode root, int position)
+    {
+        // The character before the caret: the typed word's last, or what comes before an empty word.
+        var at = position - 1;
+        if (at < 0 || at >= root.FullSpan.End)
+        {
+            return false;
+        }
+
+        if (root.FindTrivia(at) is var trivia && trivia.Span.Contains(at) && IsComment(trivia))
+        {
+            return true;
+        }
+
+        var token = root.FindToken(at);
+        if (!token.Span.Contains(at) || !IsStringText(token))
+        {
+            return false;
+        }
+
+        // Right after a string's closing quote is outside it.
+        var text = token.Text;
+        var closed = token.Span.Length >= 2 && at == token.Span.End - 1 && text[^1] is '"' or '\''
+            && !IsStringStart(token);
+        return !closed;
+    }
+
+    private static bool IsComment(SyntaxTrivia trivia) => trivia.Language == LanguageNames.CSharp
+        ? (CSharpKind)trivia.RawKind is CSharpKind.SingleLineCommentTrivia or CSharpKind.MultiLineCommentTrivia
+            or CSharpKind.SingleLineDocumentationCommentTrivia or CSharpKind.MultiLineDocumentationCommentTrivia
+        : (VisualBasicKind)trivia.RawKind is VisualBasicKind.CommentTrivia or VisualBasicKind.DocumentationCommentTrivia;
+
+    private static bool IsStringText(SyntaxToken token) => IsStringStart(token) || (token.Language == LanguageNames.CSharp
+        ? (CSharpKind)token.RawKind is CSharpKind.StringLiteralToken or CSharpKind.Utf8StringLiteralToken or CSharpKind.CharacterLiteralToken
+            or CSharpKind.SingleLineRawStringLiteralToken or CSharpKind.MultiLineRawStringLiteralToken
+            or CSharpKind.Utf8SingleLineRawStringLiteralToken or CSharpKind.Utf8MultiLineRawStringLiteralToken
+            or CSharpKind.InterpolatedStringTextToken
+        : (VisualBasicKind)token.RawKind is VisualBasicKind.StringLiteralToken or VisualBasicKind.CharacterLiteralToken
+            or VisualBasicKind.InterpolatedStringTextToken);
+
+    /// <summary>An interpolated string's opening (<c>$"</c>, <c>$@"</c>, <c>$"""</c>): what follows is the string's text.</summary>
+    private static bool IsStringStart(SyntaxToken token) => token.Language == LanguageNames.CSharp
+        ? (CSharpKind)token.RawKind is CSharpKind.InterpolatedStringStartToken or CSharpKind.InterpolatedVerbatimStringStartToken
+            or CSharpKind.InterpolatedSingleLineRawStringStartToken or CSharpKind.InterpolatedMultiLineRawStringStartToken
+        : (VisualBasicKind)token.RawKind is VisualBasicKind.DollarSignDoubleQuoteToken;
+
+    private async Task<LspCompletionList> CompleteCoreAsync(Document document, int position, CompletionContext? context, CancellationToken cancellationToken)
     {
         var service = CompletionService.GetService(document);
         if (service is null)

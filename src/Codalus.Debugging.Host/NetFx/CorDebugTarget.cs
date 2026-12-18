@@ -35,6 +35,15 @@ internal sealed class CorDebugger : IClrDebugger
             throw new ClrException(problem);
         }
 
+        // Windows on Arm runs an AnyCPU program as x64 under emulation, and ICorDebug of another architecture than the
+        // program's fails as it starts: the Arm64 debugger got DebuggerError (CORDBG_E_UNRECOVERABLE_ERROR) and nothing
+        // stopped (Windows on Arm smoke, netfx.projects, run 48689327718). The IDE picks the x64 debugger for such a
+        // program when it has one; without it, this says what to do instead.
+        if (DesktopClr.ArchitectureProblem(program, System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture) is { } mismatch)
+        {
+            throw new ClrException(mismatch);
+        }
+
         var metaHost = new CLRMetaHost();
         var version = RuntimeVersion(metaHost, program);
         var target = new CorDebugTarget(CreateCorDebug(metaHost, version), version, arguments.JustMyCode);
@@ -176,7 +185,7 @@ internal sealed class CorDebugger : IClrDebugger
 /// One debugged process through ICorDebug: the desktop CLR's (M43b), or CoreCLR's through dbgshim (M54, ADR 0086).
 /// Its callbacks become <see cref="ClrEvent"/>s.
 /// </summary>
-internal sealed class CorDebugTarget : IClrProcess
+internal sealed partial class CorDebugTarget : IClrProcess
 {
     private readonly CorDebug _corDebug;
     private readonly CorDebugManagedCallback _callback = new();
@@ -191,6 +200,13 @@ internal sealed class CorDebugTarget : IClrProcess
     private System.Diagnostics.Process? _os;
     private CorDebugStepper? _stepper;
     private TaskCompletionSource<bool>? _eval;
+
+    // A func-eval still running after both aborts, given up on (Windows CI, run 49500745771: a getter of a snapshot
+    // point at a load of 57). Its completion comes later and stops the program in a callback; it's continued when the
+    // session's last word was to run on (the snapshot's continue, which the running program refused), or left stopped
+    // when the session thinks the program is stopped. Under _gate.
+    private bool _evalAbandoned;
+    private bool _runOnAfterLateEval;
     private readonly List<string> _evalCallbacks = [];
     private long _evalStarted;
     private volatile bool _exited;
@@ -477,6 +493,10 @@ internal sealed class CorDebugTarget : IClrProcess
         {
             RecordEvalCallback(e);
         }
+        else if (_stepper is not null && e is not (StepCompleteCorDebugManagedCallbackEventArgs or ExitProcessCorDebugManagedCallbackEventArgs))
+        {
+            LogDuringStep(e);
+        }
 
         switch (e)
         {
@@ -509,6 +529,7 @@ internal sealed class CorDebugTarget : IClrProcess
 
                 return;
             case CreateThreadCorDebugManagedCallbackEventArgs thread:
+                WatchOn(thread.Thread, "a thread started"); // M68: a thread started after a data breakpoint was set watches it too
                 QueueThenContinue(new ClrThreadStarted(Thread(thread.Thread)), e, evaluating);
                 return;
             case ExitThreadCorDebugManagedCallbackEventArgs exit:
@@ -524,10 +545,21 @@ internal sealed class CorDebugTarget : IClrProcess
                 QueueThenContinue(new ClrLogMessage(message.Message), e, evaluating);
                 return;
             case EvalCompleteCorDebugManagedCallbackEventArgs:
-                _eval?.TrySetResult(true);
+                EvalEnded(e, true);
                 return;
             case EvalExceptionCorDebugManagedCallbackEventArgs:
-                _eval?.TrySetResult(false);
+                EvalEnded(e, false);
+                return;
+            case DataBreakpointCorDebugManagedCallbackEventArgs data:
+                DataBreakpointHit(data, evaluating);
+                return;
+            case DebuggerErrorCorDebugManagedCallbackEventArgs error:
+                // The runtime's debugging services failed in the program: nothing more will stop it. It was continued in
+                // silence, and the IDE waited on a program that printed nothing (run 48689327718): now the Debug Console
+                // says so.
+                Continuing?.Invoke($"[clr] DebuggerError {error.ErrorHR} ({error.ErrorCode.ToString(CultureInfo.InvariantCulture)}){At}");
+                _events.Writer.TryWrite(new ClrNotice($"The .NET Framework debugger stopped working in this program ({error.ErrorHR}): breakpoints and stepping no longer work. Stop debugging, and start it again.") { Continued = true });
+                ContinueFromCallback(e);
                 return;
             case ExitProcessCorDebugManagedCallbackEventArgs:
                 // Said in the log: whether it came, and when, next to the launcher's word (FollowLauncherAsync).
@@ -602,6 +634,11 @@ internal sealed class CorDebugTarget : IClrProcess
             // follows this line (Linux CI, run 46055339275: a thread's exit between an exception's two stages came
             // between the first stage's line and the second's continue, which the log didn't name).
             Continuing?.Invoke("[clr] to the session: " + EventName(e));
+            lock (_gate)
+            {
+                _runOnAfterLateEval = false; // the session decides again: it continues, or the program stays stopped
+            }
+
             _events.Writer.TryWrite(clrEvent);
         }
     }
@@ -653,6 +690,54 @@ internal sealed class CorDebugTarget : IClrProcess
     private static string EventName(CorDebugManagedCallbackEventArgs e) =>
         e.GetType().Name.Replace("CorDebugManagedCallbackEventArgs", string.Empty, StringComparison.Ordinal);
 
+    /// <summary>
+    /// A func-eval's end: the waiting evaluation's result, or the late end of one given up on (<see cref="_evalAbandoned"/>),
+    /// which nobody waits for: the program stopped for it, and it ran on with no word from anyone (CI run 49500745771).
+    /// </summary>
+    private void EvalEnded(CorDebugManagedCallbackEventArgs e, bool completed)
+    {
+        bool late;
+        var runOn = false;
+        lock (_gate)
+        {
+            late = _evalAbandoned;
+            if (late)
+            {
+                runOn = _runOnAfterLateEval;
+                _evalAbandoned = false;
+                _runOnAfterLateEval = false;
+            }
+            else
+            {
+                _eval?.TrySetResult(completed);
+            }
+        }
+
+        if (!late)
+        {
+            return;
+        }
+
+        try
+        {
+            // Its end released the other threads only if the program was stopped then; it is now.
+            Process.SetAllThreadsDebugState(CorDebugThreadState.THREAD_RUN, null);
+        }
+        catch (COMException)
+        {
+        }
+
+        if (runOn)
+        {
+            Continuing?.Invoke($"[clr] a func-eval given up on ended ({(completed ? "returned" : "threw")}): the session had continued, so the program runs on");
+            ContinueFromCallback(e);
+        }
+        else
+        {
+            Continuing?.Invoke($"[clr] a func-eval given up on ended ({(completed ? "returned" : "threw")}): the program stays stopped, as the session has it");
+        }
+    }
+
     private void ContinueFromCallback(CorDebugManagedCallbackEventArgs e)
     {
         try
@@ -676,6 +761,13 @@ internal sealed class CorDebugTarget : IClrProcess
         }
 
         _exited = true;
+        if (_stepper is { } stepper)
+        {
+            // A step that never completed (Windows on Arm CI, run 49147042017: a Step Over after Set Next Statement, and the
+            // program ran to its end): what the stepper said last, and where its thread was last seen during it.
+            Continuing?.Invoke($"[clr] the program ended during step {_stepperNumber.ToString(CultureInfo.InvariantCulture)} on thread {_stepThread?.Id.ToString(CultureInfo.InvariantCulture) ?? "?"}: "
+                + $"never completed nor cancelled ({_stepSeen})");
+        }
 
         // Each step said in the log, with its time: on Linux arm64 CI (run 46956989021, ClrDebuggerFeatureTests'
         // frozen thread) the log ended with "ExitProcess" and the session never sent exited, though every wait here
@@ -720,7 +812,16 @@ internal sealed class CorDebugTarget : IClrProcess
     {
         ReleaseHandles();
         Generation++;
-        Continuing?.Invoke("[clr] continue (the session's)");
+        bool waitsForEval;
+        lock (_gate)
+        {
+            // A func-eval given up on still runs: the program isn't stopped, so this continue is refused
+            // (CORDBG_E_SUPERFLOUS_CONTINUE); the eval's end continues it instead.
+            waitsForEval = _evalAbandoned;
+            _runOnAfterLateEval |= waitsForEval;
+        }
+
+        Continuing?.Invoke(waitsForEval ? "[clr] continue (the session's; also when the func-eval given up on ends)" : "[clr] continue (the session's)");
         Translate(() => Process.Continue(false));
     }
 
@@ -922,6 +1023,8 @@ internal sealed class CorDebugTarget : IClrProcess
 
             _stepper = stepper;
             _stepperNumber = ++_steppers;
+            _stepThread = (CorThread)thread;
+            _stepSeen = "it started " + Place(corThread);
             ReleaseHandles();
             Generation++;
             Continuing?.Invoke($"[clr] continue (step {_stepperNumber.ToString(CultureInfo.InvariantCulture)}, {step.Kind.ToString().ToLowerInvariant()}{(step.JustMyCode ? ", Just My Code" : "")}, on thread {thread.Id.ToString(CultureInfo.InvariantCulture)}){At}");
@@ -962,6 +1065,7 @@ internal sealed class CorDebugTarget : IClrProcess
             }
 
             _stepper = null;
+            var active = Active(stepper);
             try
             {
                 stepper.Deactivate();
@@ -969,6 +1073,73 @@ internal sealed class CorDebugTarget : IClrProcess
             catch (COMException)
             {
             }
+
+            // What this side did to a step (Windows on Arm CI, run 49147042017: a step was lost, and the log couldn't say
+            // whether the session had cancelled it).
+            Continuing?.Invoke($"[clr] step {_stepperNumber.ToString(CultureInfo.InvariantCulture)} cancelled ({active})");
+        }
+    }
+
+    /// <summary>The thread of the step that runs (<see cref="_stepper"/>), and the stepper's state and that thread's place when last seen during it.</summary>
+    private CorThread? _stepThread;
+    private string? _stepSeen;
+
+    /// <summary>
+    /// A callback that came during a step (a module's load, a thread's start, on any thread), said in the log with the
+    /// stepper's state and where the stepping thread is. On Windows on Arm CI (run 49147042017) a Step Over after Set
+    /// Next Statement never completed, with no stop, while three modules loaded during it (as they did in the runs that
+    /// passed): the program ran to its end. Next time the log says whether the runtime still had the stepper active and
+    /// where the thread was at each stop during the step. Read while the program is stopped in the callback. "Not active"
+    /// followed by the step's completion is a step that had completed already, its StepComplete queued behind this
+    /// callback in the same stop (macOS CI, run 49171880861); "active" at the program's end is a step the runtime lost.
+    /// </summary>
+    private void LogDuringStep(CorDebugManagedCallbackEventArgs e)
+    {
+        if (_stepper is not { } stepper || _stepThread is not { } thread)
+        {
+            return;
+        }
+
+        _stepSeen = $"{Active(stepper)}, the thread {Place(thread.Raw)}, at {EventName(e)}";
+        Continuing?.Invoke($"[clr] {EventName(e)} during step {_stepperNumber.ToString(CultureInfo.InvariantCulture)} (thread {thread.Id.ToString(CultureInfo.InvariantCulture)}: {_stepSeen})");
+    }
+
+    private static string Active(CorDebugStepper stepper)
+    {
+        try
+        {
+            return stepper.IsActive ? "active" : "not active";
+        }
+        catch (COMException ex)
+        {
+            return "active unknown: 0x" + ex.HResult.ToString("X8", CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>A thread's innermost frame for the log: its method's token and module, its IL offset and its native one.</summary>
+    private static string Place(CorDebugThread thread)
+    {
+        try
+        {
+            var frame = thread.ActiveFrame;
+            if (frame?.Raw is not ICorDebugILFrame raw)
+            {
+                // In the runtime, a stub or native code: the innermost chain's reason and the thread's instruction pointer.
+                var chain = thread.ActiveChain;
+                var pointer = chain is null ? null : CorThread.InstructionPointer(chain);
+                return (frame is null ? "outside managed code" : "in a frame that isn't IL")
+                    + (chain is null ? string.Empty : $" ({chain.Reason}{(pointer is { } at ? ", at 0x" + at.ToString("x", CultureInfo.InvariantCulture) : string.Empty)})");
+            }
+
+            var il = new CorDebugILFrame(raw);
+            var ip = il.IP;
+            var function = il.Function;
+            var native = frame.Raw is ICorDebugNativeFrame nativeFrame ? ", native +0x" + new CorDebugNativeFrame(nativeFrame).IP.ToString("x", CultureInfo.InvariantCulture) : string.Empty;
+            return $"in 0x{function.Token.Value.ToString("X8", CultureInfo.InvariantCulture)} of {Path.GetFileName(function.Module.Name)} at IL 0x{ip.pnOffset.ToString("x", CultureInfo.InvariantCulture)} ({ip.pMappingResult}{native})";
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return "somewhere unknown: 0x" + ex.HResult.ToString("X8", CultureInfo.InvariantCulture);
         }
     }
 
@@ -1187,6 +1358,14 @@ internal sealed class CorDebugTarget : IClrProcess
             return null;
         });
 
+    public ClrType? TypeOfMethodTable(ulong methodTable)
+    {
+        // COR_TYPEID's first token is the type's handle: its method table (ICorDebugProcess5, as GetTypeID makes one).
+        return methodTable != 0 && Process.TryGetTypeForTypeID(new COR_TYPEID { token1 = (long)methodTable }, out var type) == HRESULT.S_OK
+            ? CorValue.TypeOf(this, type)
+            : null;
+    }
+
     public unsafe byte[] ReadMemory(ulong address, int count)
     {
         if (count <= 0)
@@ -1299,6 +1478,14 @@ internal sealed class CorDebugTarget : IClrProcess
     private CorValue? Evaluate(IClrThread thread, TimeSpan timeout, Action<CorDebugEval> start)
     {
         var corThread = ((CorThread)thread).Raw;
+        lock (_gate)
+        {
+            if (_evalAbandoned)
+            {
+                throw new ClrException("A function evaluation that timed out still runs in the program: no other can start until it ends.");
+            }
+        }
+
         CorDebugEval eval;
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
@@ -1333,8 +1520,17 @@ internal sealed class CorDebugTarget : IClrProcess
             {
                 if (!WaitForEval(completion, thread, timeout))
                 {
-                    var threads = ThreadsOfTimedOutEval();
+                    var threads = EvalTimeoutsExpected ? string.Empty : ThreadsOfTimedOutEval();
                     var abort = TryAbort(eval, completion);
+                    lock (_gate)
+                    {
+                        if (!completion.Task.IsCompleted)
+                        {
+                            _evalAbandoned = true;
+                            _runOnAfterLateEval = false;
+                        }
+                    }
+
                     var diagnostic = EvalTimeoutDiagnostic(thread, timeout, abort) + threads;
                     EvalTimedOut?.Invoke(diagnostic);
                     throw new ClrEvalTimeoutException(diagnostic);
@@ -1494,6 +1690,9 @@ internal sealed class CorDebugTarget : IClrProcess
     /// </summary>
     public Func<string>? DumpWhileStopped { get; set; }
 
+    /// <inheritdoc/>
+    public bool EvalTimeoutsExpected { get; set; }
+
     /// <summary>Told every func-eval that timed out, from any request: what it saw, how the abort went, and the threads.</summary>
     public Action<string>? EvalTimedOut { get; set; }
 
@@ -1541,10 +1740,10 @@ internal sealed class CorDebugTarget : IClrProcess
     }
 
     /// <summary>Aborts a func-eval that ran too long, and says how that went (the timeout's diagnostic).</summary>
-    // TODO(issue): an eval still running after the rude abort (Thread.Sleep(-1) on Linux, whose managed wait doesn't take
-    // it) leaves the program running while the session thinks it's stopped: the next evaluation fails with
-    // CORDBG_E_PROCESS_NOT_SYNCHRONIZED. Stop the program again, and refuse evaluations until it runs on, as the classic
-    // IDE does ("a previous function evaluation timed out").
+    // An eval still running after the rude abort (a managed wait takes neither abort until it ends) is given up on
+    // (_evalAbandoned): no other starts until it ends, and its end stops or continues the program as the session has it.
+    // TODO(issue): one that never ends (Thread.Sleep(-1)) leaves the program running while the session thinks it's
+    // stopped; stop the program again, as the classic IDE does ("a previous function evaluation timed out").
     private static string TryAbort(CorDebugEval eval, TaskCompletionSource<bool> completion)
     {
         try
@@ -1682,6 +1881,20 @@ internal sealed class CorModule(CorDebugModule module) : IClrModule
     public string Path { get; } = module.IsDynamic || module.IsInMemory ? string.Empty : module.Name ?? string.Empty;
 
     public bool IsDynamic { get; } = module.IsDynamic || module.IsInMemory;
+
+    public (ulong Address, int Size)? InMemoryImage { get; } = ImageOf(module);
+
+    private static (ulong Address, int Size)? ImageOf(CorDebugModule module)
+    {
+        try
+        {
+            return module.IsInMemory && !module.IsDynamic && module.BaseAddress != 0 && module.Size > 0 ? (module.BaseAddress, module.Size) : null;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
 }
 
 internal sealed class CorBreakpoint(CorDebugFunctionBreakpoint breakpoint) : IClrBreakpoint
@@ -1740,7 +1953,7 @@ internal sealed class CorThread(CorDebugTarget target, CorDebugThread thread) : 
     });
 
     /// <summary>The instruction pointer of a native chain's innermost frame, or null when its registers can't be read.</summary>
-    private static ulong? InstructionPointer(CorDebugChain chain)
+    internal static ulong? InstructionPointer(CorDebugChain chain)
     {
         try
         {
@@ -2044,6 +2257,9 @@ internal sealed class CorValue : IClrValue
     }
 
     public ClrValueKind Kind { get; }
+
+    /// <summary>The value as ICorDebug has it now, opened: an object's heap value, a field's or an element's storage (M68's data breakpoints).</summary>
+    internal CorDebugValue Opened => Value;
 
     public ulong Address
     {

@@ -11,27 +11,29 @@ Codalus IDE is a free, open-source (MIT) IDE for .NET on Windows, macOS and Linu
 5. [Building and running](build-and-run.md)
 6. [Debugging](debugging.md)
 7. [Web development: HTML, CSS and JavaScript, Hot Reload, Razor and Blazor, endpoints, .http files, certificates and secrets](web.md)
-8. [Data: Entity Framework Core, the Database Explorer, table data, queries and SQL projects](data.md)
-9. [Testing](testing.md)
+8. [Data: Entity Framework Core, the Database Explorer, table data, queries, SQL projects and schema compare](data.md)
+9. [Testing: the Test Explorer, coverage, continuous testing and pictures of failed UI tests](testing.md)
 10. [Git](git.md)
 11. [Terminal and C# Interactive](terminal.md)
 12. [The window, settings, themes and keyboard shortcuts](settings.md)
 13. [Troubleshooting, logs and crash reports, and reporting a problem or suggesting a feature](troubleshooting.md)
 14. [Older .NET versions: .NET Core 2.0 to .NET 10, and older SDKs in global.json](dotnet-versions.md)
 15. [Containers, Aspire and publishing](containers.md)
-16. [Profiling and diagnostics: the Performance Profiler, Diagnostic Tools and .NET Counters](profiling.md)
+16. [Profiling and diagnostics: the Performance Profiler, Diagnostic Tools, .NET Counters and the Requests window](profiling.md)
 17. [Keyboard shortcuts on each operating system: completion keys, and the shortcuts Windows, Linux and macOS keep](keyboard.md)
 18. [Avalonia: XAML editing, the XAML Previewer, the Live Visual Tree and Live Property Explorer, new Avalonia projects](avalonia.md)
 19. [Remote development: SSH, WSL, containers and Dev Containers](remote.md)
 20. [AI assistance: AI Chat with the provider you choose, inline and next edit suggestions, AI actions, agent mode, MCP, external agents over ACP, and what is never sent](ai.md)
-21. [.NET MAUI: devices, emulators and simulators, running and debugging on Android and iOS, the workloads and the Android SDK, MAUI XAML](maui.md)
+21. [.NET MAUI: devices, emulators and simulators, running and debugging on Android and iOS, the workloads and the Android SDK, MAUI XAML, its previewer and the Live Visual Tree](maui.md)
 22. [Visual Basic: editing, mixed C# and VB solutions, what the editor adds as you type, project options, tests and debugging](visual-basic.md)
 23. [F#: editing with FsAutoComplete and Fantomas, the compile order, F# Interactive, scripts, type providers, analyzers, Expecto tests and debugging](fsharp.md)
-24. [WCF: Add Service Reference with dotnet-svcutil, CoreWCF services, the WCF Test Client, and system.serviceModel in configuration files](wcf.md)
-25. [WPF, Windows Forms and WinUI 3: opening and building them on every OS, running, debugging and testing on Windows, WPF and WinUI XAML editing, packaged apps, new projects and items](windows-desktop.md)
-26. [.NET Framework: SDK-style and non-SDK-style projects on every OS, packages.config, the reference assemblies, Convert to SDK-style, running, debugging and tests on Windows](net-framework.md)
-27. [Compatibility: what 1.x keeps stable, from settings and the command line to profiles, layouts and Settings Sync](compatibility.md)
-28. [Plugin API reference: every type and member of the plugin API](plugin-api.md)
+24. [Godot games: making, opening, running and debugging games in C# and GDScript, Run Current Scene, finding Godot, the companion files, `res://` paths after a rename, Godot's external editor, and C# checked against your scenes](godot.md)
+25. [GDScript: Godot projects' scripts with Godot's errors and warnings, completion, Quick Info, navigation, rename and formatting, and the Godot 4.8 class reference](gdscript.md)
+26. [WCF: Add Service Reference with dotnet-svcutil, CoreWCF services, the WCF Test Client, and system.serviceModel in configuration files](wcf.md)
+27. [WPF, Windows Forms and WinUI 3: opening and building them on every OS, running, debugging and testing on Windows, WPF and WinUI XAML editing, the Live Visual Tree, packaged apps, new projects and items](windows-desktop.md)
+28. [.NET Framework: SDK-style and non-SDK-style projects on every OS, packages.config, the reference assemblies, Convert to SDK-style, running, debugging and tests on Windows](net-framework.md)
+29. [Compatibility: what 1.x keeps stable, from settings and the command line to profiles, layouts and Settings Sync](compatibility.md)
+30. [Plugin API reference: every type and member of the plugin API](plugin-api.md)
 
 Writing plugins is covered in [plugins.md](../plugins.md), with the [API reference](plugin-api.md).
 
@@ -73,6 +75,7 @@ Writing plugins is covered in [plugins.md](../plugins.md), with the [API referen
 | Debugging | `F5` | Start debugging, continue |
 | | `Shift+F5`, `Ctrl+Shift+F5` | Stop, restart |
 | | `F10`, `F11`, `Shift+F11` | Step over, into, out |
+| | `Alt+[`, `Alt+]` | Step back, step forward through the recorded calls |
 | | `F9`, `Ctrl+F9` | Toggle a breakpoint, enable or disable it |
 | | `Ctrl+Alt+P` | Attach to process |
 | | `Shift+Alt+P` | Reattach to the last process |

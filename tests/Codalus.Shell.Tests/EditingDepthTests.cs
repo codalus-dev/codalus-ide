@@ -1,7 +1,9 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Codalus.Shell.Editor;
+using Codalus.Workbench.Settings;
 using Codalus.Workbench.Snippets;
+using Codalus.Workbench.StatusBar;
 
 namespace Codalus.Shell.Tests;
 
@@ -17,6 +19,54 @@ public class EditingDepthTests
     }
 
     private static string Snippet(ShellFixture f, string name) => f.Shell.Workbench.Snippets.For("csharp").Single(s => s.Name == name).Body;
+
+    /// <summary>
+    /// #788: with <c>editor.insertSpaces</c> off and an <c>.editorconfig</c> that doesn't set the indentation, a C#
+    /// file indents with tabs (the status bar says so, Tab inserts one, Enter between braces and Format Document use
+    /// them), where the C# service's answer used to turn it back to four spaces.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Without_indentation_in_the_editorconfig_a_csharp_file_indents_as_the_settings_say()
+    {
+        await using var f = ShellFixture.Create();
+        await f.Shell.Workbench.Settings.SetAsync(EditorOptions.InsertSpacesKey, false, SettingScope.User, CancellationToken.None);
+        var folder = await f.OpenLanguageFeaturesAsync(folder =>
+        {
+            var editorConfig = Path.Combine(folder, ".editorconfig");
+            File.WriteAllLines(editorConfig, File.ReadAllLines(editorConfig).Where(l => !l.StartsWith("indent_", StringComparison.Ordinal)));
+        });
+        var editor = await OpenAsync(f, Path.Combine(folder, "src", "Lib", "Shapes.cs"));
+        await ShellFixture.PumpUntil(() => editor.DocumentOptionsLoaded, seconds: 90);
+
+        Assert.False(editor.Editor.Options.ConvertTabsToSpaces);
+        Assert.Equal(4, editor.Editor.Options.IndentationSize);
+        Assert.Equal("\t", editor.Editor.Options.IndentationString);
+        string Indentation() => f.Shell.Workbench.StatusBar.GetItems(StatusBarAlignment.Right).Single(i => i.Id == "codalus.editor.indentation").Text;
+        await ShellFixture.PumpUntil(() => Indentation() == "Tab Size: 4", describe: Indentation);
+
+        // Enter between braces on a line indented with spaces: the new lines are indented with tabs, not both.
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.RunningClient("csharp")?.Capabilities?.DocumentOnTypeFormattingProvider is not null, seconds: 60);
+        var text = editor.Model.Text;
+        var at = text.Text.IndexOf("public double Radius", StringComparison.Ordinal);
+        text.Insert(at, "\n    ");
+        editor.Editor.CaretOffset = at;
+        editor.Editor.TextArea.Focus();
+        f.Type("public void Grow() ");
+        f.Type("{");
+        f.Press(Key.Enter);
+        const string Expected = "    public void Grow()\n\t{\n\t\t\n\t}\n";
+        await ShellFixture.PumpUntil(() => text.Text.Contains(Expected, StringComparison.Ordinal), seconds: 30, describe: () => text.GetText(at, 60));
+
+        // Format Document indents with tabs.
+        editor.Editor.TextArea.Focus();
+        await f.RunAsync("editor.action.formatDocument");
+        await ShellFixture.PumpUntil(() => editor.Model.Text.Text.Contains("\n\tdouble Area();\n", StringComparison.Ordinal), seconds: 60, describe: () => editor.Model.Text.Text[..200]);
+        Assert.DoesNotContain("\n    ", editor.Model.Text.Text, StringComparison.Ordinal);
+
+        // The setting back on: four spaces again, in the editor and the status bar.
+        await f.Shell.Workbench.Settings.SetAsync(EditorOptions.InsertSpacesKey, true, SettingScope.User, CancellationToken.None);
+        await ShellFixture.PumpUntil(() => editor.Editor.Options.ConvertTabsToSpaces && Indentation() == "Spaces: 4", describe: Indentation);
+    }
 
     [AvaloniaFact]
     public async Task Editing_commands_history_autorecover_and_format_on_save()
@@ -215,10 +265,215 @@ public class EditingDepthTests
         manager.Selected = yours;
         var removing = manager.RemoveAsync();
         ShellFixture.Pump();
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await removing;
         ShellFixture.Pump();
         Assert.False(Assert.Single(manager.Snippets, s => s.Name == "prop").IsUser);
+    }
+
+    [AvaloniaFact]
+    public async Task Snippets_turned_off_in_the_manager_are_offered_nowhere_until_turned_on_again()
+    {
+        await using var f = ShellFixture.Create();
+        var settingsFile = f.Shell.Workbench.Paths.SettingsFile;
+        string? Settings() => ShellFixture.ReadJson(settingsFile); // null while the shell writes it
+        var manager = f.Shell.OpenSnippetsManager();
+        await manager.LoadAsync();
+        Assert.True(manager.SnippetSuggestions);
+
+        // Clearing a row's check box turns the snippet off: still listed (dimmed), gone from what's offered, in the settings.
+        var exception = Assert.Single(manager.Snippets, s => s.Name == "exception");
+        Assert.True(exception.IsEnabled);
+        exception.IsEnabled = false;
+        Assert.DoesNotContain(f.Shell.Workbench.Snippets.For("csharp"), s => s.Name == "exception");
+        Assert.Contains(f.Shell.Workbench.Snippets.For("csharp", includeDisabled: true), s => s.Name == "exception");
+        await ShellFixture.PumpUntil(() => Settings()?.Contains("\"csharp/exception\"", StringComparison.Ordinal) == true, describe: () => Settings() ?? "(being written)");
+        Assert.Equal(["csharp/exception"], f.Shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting));
+        ShellFixture.Pump();
+        exception = Assert.Single(manager.Snippets, s => s.Name == "exception");
+        Assert.False(exception.IsEnabled);
+        Assert.Contains("off", exception.AccessibleName, StringComparison.Ordinal);
+        Assert.Contains("1 turned off", manager.Status, StringComparison.Ordinal);
+
+        // Space on its row turns it on again; the setting goes.
+        manager.Selected = exception;
+        manager.ToggleSelected();
+        Assert.True(exception.IsEnabled);
+        Assert.Contains(f.Shell.Workbench.Snippets.For("csharp"), s => s.Name == "exception");
+        await ShellFixture.PumpUntil(() => Settings()?.Contains(ShellHost.DisabledSnippetsSetting, StringComparison.Ordinal) == false, describe: () => Settings() ?? "(being written)");
+
+        // The setting written elsewhere (by hand, Settings Sync) turns them off too, the row with it; yours of the same name as well.
+        manager.Selected = manager.Snippets.Single(s => s.Name == "prop");
+        manager.CopyToUser();
+        ShellFixture.Pump();
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.DisabledSnippetsSetting, System.Text.Json.JsonElement.Parse("[\"csharp/prop\"]"), Workbench.Settings.SettingScope.User, CancellationToken.None);
+        await ShellFixture.PumpUntil(() => !Assert.Single(manager.Snippets, s => s.Name == "prop").IsEnabled);
+        Assert.True(Assert.Single(manager.Snippets, s => s.Name == "prop").IsUser);
+        Assert.DoesNotContain(f.Shell.Workbench.Snippets.For("csharp"), s => s.Name == "prop");
+
+        // The check box above the list turns the completion list's snippets off (editor.snippetSuggestions: none) and on.
+        manager.SnippetSuggestions = false;
+        await ShellFixture.PumpUntil(() => !f.Shell.SnippetSuggestions && !manager.SnippetSuggestions);
+        await ShellFixture.PumpUntil(() => Settings()?.Contains("\"editor.snippetSuggestions\": \"none\"", StringComparison.Ordinal) == true, describe: () => Settings() ?? "(being written)");
+        await ShellFixture.PumpUntil(() => !f.Shell.EditorOptions.For("csharp").SnippetSuggestions);
+        manager.SnippetSuggestions = true;
+        await ShellFixture.PumpUntil(() => f.Shell.SnippetSuggestions && f.Shell.EditorOptions.For("csharp").SnippetSuggestions);
+        await ShellFixture.PumpUntil(() => Settings()?.Contains("editor.snippetSuggestions", StringComparison.Ordinal) == false, describe: () => Settings() ?? "(being written)");
+    }
+
+    [AvaloniaFact]
+    public async Task A_snippet_turned_off_and_on_again_quickly_is_offered_as_its_setting_says()
+    {
+        // The setting's handler read editor.snippets.disabled and then set the registry: two reloads' handlers, on two
+        // threads, could read the off and on values in one order and set them in the other, so the registry kept a
+        // snippet off that the setting had on (macOS smoke, the nightly's run 48291954956).
+        await using var f = ShellFixture.Create();
+        var manager = f.Shell.OpenSnippetsManager();
+        await manager.LoadAsync();
+        var exception = Assert.Single(manager.Snippets, s => s.Name == "exception");
+
+        // What the setting and the registry went through, for the failure's message: whether they disagreed only while
+        // the writes were still coming in, or for good.
+        var settings = f.Shell.Workbench.Settings;
+        var registry = f.Shell.Workbench.Snippets;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var history = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var lastChange = 0L;
+        var togglesEnded = long.MaxValue;
+        settings.Changed += (_, e) =>
+        {
+            if (e.Affects(ShellHost.DisabledSnippetsSetting))
+            {
+                Interlocked.Exchange(ref lastChange, clock.ElapsedMilliseconds);
+                history.Enqueue($"{clock.ElapsedMilliseconds} ms setting [{string.Join(", ", settings.GetStrings(ShellHost.DisabledSnippetsSetting))}]");
+            }
+        };
+        registry.Changed += (_, _) => history.Enqueue($"{clock.ElapsedMilliseconds} ms registry [{string.Join(", ", registry.Disabled)}]");
+        string State() =>
+            $"after {clock.ElapsedMilliseconds} ms: turned off [{string.Join(", ", registry.Disabled)}]; editor.snippets.disabled " +
+            $"[{string.Join(", ", settings.GetStrings(ShellHost.DisabledSnippetsSetting))}]; the row's check box {exception.IsEnabled}; " +
+            $"the toggles ended at {togglesEnded} ms; since then: {string.Join("; ", history.Where(h => long.Parse(h[..h.IndexOf(' ', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture) >= togglesEnded).TakeLast(12))}";
+        for (var i = 0; i < 40; i++)
+        {
+            exception.IsEnabled = false;
+            await Task.Delay(i % 4);
+            exception.IsEnabled = true;
+            await Task.Delay(i % 3);
+        }
+
+        togglesEnded = clock.ElapsedMilliseconds;
+
+        // The toggles' writes and reloads may go on after the loop, and the registry follows each of the setting's changes
+        // a moment after it. Checked at a fixed 0.5 s, a run read the setting with the snippet on and the registry with it
+        // still off (Linux shell-2, PR #765's run 49902254661, during a build in the same job); whether only for that
+        // moment isn't known (docs/ci-flakes.md). What counts is that they agree once the changes stop: the snippet on in
+        // both, with no change of the setting for 0.5 s; a failure says what each went through since the toggles.
+        await ShellFixture.PumpUntil(
+            () => settings.GetStrings(ShellHost.DisabledSnippetsSetting).Count == 0 && registry.Disabled.Count == 0
+                && clock.ElapsedMilliseconds - Interlocked.Read(ref lastChange) >= 500,
+            seconds: 15,
+            describe: State);
+        Assert.Contains(registry.For("csharp"), s => s.Name == "exception");
+    }
+
+    [Theory]
+    [InlineData(true, "source.js", "comment.line.double-slash.js")]
+    [InlineData(true, "source.js", "comment.block.documentation.js", "punctuation.definition.comment.begin.js")]
+    [InlineData(true, "source.ts", "string.quoted.double.ts")]
+    [InlineData(true, "text.html.basic", "meta.tag.html", "string.quoted.double.html")]
+    [InlineData(true, "source.ts", "string.template.ts", "punctuation.definition.string.template.begin.ts")]
+    [InlineData(false, "source.ts", "string.template.ts", "meta.template.expression.ts", "punctuation.definition.template-expression.begin.ts")]
+    [InlineData(false, "source.ts", "string.template.ts", "meta.embedded.line.ts")]
+    [InlineData(false, "source.cs", "string.quoted.double.cs", "meta.interpolation.cs", "variable.other.cs")]
+    [InlineData(false, "source.js", "string.quoted.double.js", "punctuation.definition.string.end.js")]
+    [InlineData(false, "text.html.basic", "string.quoted.double.html", "source.js")]
+    [InlineData(false, "source.js", "meta.function.js", "entity.name.function.js")]
+    [InlineData(false, "source.js")]
+    public void A_grammars_innermost_comment_or_string_scope_decides_where_snippets_are_left_out(bool expected, params string[] scopes) =>
+        Assert.Equal(expected, CodeEditorController.InCommentOrString(scopes));
+
+    [AvaloniaFact]
+    public async Task Completion_offers_no_snippets_in_documentation_comments_nor_when_they_are_turned_off()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = await f.OpenLanguageFeaturesAsync();
+        var editor = await OpenAsync(f, Path.Combine(folder, "src", "Lib", "Shapes.cs"));
+        var text = editor.Model.Text;
+        bool OurSnippet(CompletionData d) => d.Item is { Kind: LanguageServices.Protocol.CompletionItemKind.Snippet, Data: null };
+        string Describe() => $"window {(editor.CompletionWindow is { } window ? string.Join(", ", window.CompletionList.CompletionData.OfType<CompletionData>().Take(20).Select(d => $"{d.Text} ({d.Item.Kind})")) : "none")}; log:\n"
+            + f.Shell.Workbench.Output.GetOrCreate("codalus.languages", "Language Services").GetText();
+
+        async Task<IReadOnlyList<CompletionData>> CompleteAsync(string line, string expected)
+        {
+            editor.CompletionWindow?.Close();
+            var at = text.GetLineByOffset(text.Text.IndexOf("public static double Scale(IShape", StringComparison.Ordinal)).Offset;
+            text.Insert(at, line + "\n");
+            editor.Editor.CaretOffset = at + line.Length;
+            editor.Editor.TextArea.Focus();
+            editor.ShowCompletion();
+            await ShellFixture.PumpUntil(() => editor.CompletionWindow?.CompletionList.CompletionData.Any(d => d.Text.StartsWith(expected, StringComparison.Ordinal)) == true, seconds: 90, describe: Describe);
+            var items = editor.CompletionWindow!.CompletionList.CompletionData.OfType<CompletionData>().ToList();
+            editor.CompletionWindow.Close();
+            text.Remove(at, line.Length + 1);
+            return items;
+        }
+
+        // In code the snippet comes after the C# service's items (Exception, the class); in a documentation comment, the
+        // service's <exception> tag only (#692).
+        Assert.Contains(await CompleteAsync("    exc", "Exception"), d => OurSnippet(d) && d.Text == "exception");
+        Assert.DoesNotContain(await CompleteAsync("    /// <exc", "exception"), OurSnippet);
+
+        // In a comment the service has nothing, and the snippets that would have come alone don't either.
+        var log = f.Shell.Workbench.Output.GetOrCreate("codalus.languages", "Language Services");
+        int NotShown() => log.GetText().Split('\n').Count(l => l.Contains("completion not shown (0 items, 0 snippets (in a comment or string)", StringComparison.Ordinal));
+        var before = NotShown();
+        var comment = "    // a comment about exc";
+        var at = text.GetLineByOffset(text.Text.IndexOf("public static double Scale(IShape", StringComparison.Ordinal)).Offset;
+        text.Insert(at, comment + "\n");
+        editor.Editor.CaretOffset = at + comment.Length;
+        editor.ShowCompletion();
+        await ShellFixture.PumpUntil(() => NotShown() > before, seconds: 90, describe: Describe);
+        Assert.Null(editor.CompletionWindow);
+        text.Remove(at, comment.Length + 1);
+
+        // cw turned off, in a method: neither ours nor the C# service's own cw snippet is offered (the 1.4 QA pass found the service's).
+        var cw = Assert.Single(f.Shell.Workbench.Snippets.For("csharp"), s => s.Prefixes.Contains("cw"));
+        var withCw = await CompleteAsync("    static void Write() { cw", "cw");
+        // Once, ours: the C# service's own cw gave way to it (found by hand: cw was listed twice, the service's at the top).
+        Assert.Single(withCw, d => d.Item.Kind == LanguageServices.Protocol.CompletionItemKind.Snippet && d.Text == "cw");
+        Assert.Contains(withCw, d => OurSnippet(d) && d.Text == "cw");
+        f.Shell.Workbench.Snippets.SetDisabled([Workbench.Snippets.SnippetRegistry.KeyOf(cw)]);
+        var withoutCw = await CompleteAsync("    static void Write() { cw", "c");
+        Assert.DoesNotContain(withoutCw, d => d.Item.Kind == LanguageServices.Protocol.CompletionItemKind.Snippet && d.Text == "cw");
+        f.Shell.Workbench.Snippets.SetDisabled([]);
+
+        // editor.snippetSuggestions: none leaves them out in code too.
+        await f.Shell.Workbench.Settings.SetAsync(EditorOptions.SnippetSuggestionsKey, EditorOptions.SnippetSuggestionsNone, Workbench.Settings.SettingScope.User, CancellationToken.None);
+        await ShellFixture.PumpUntil(() => !f.Shell.EditorOptions.For("csharp").SnippetSuggestions);
+        Assert.DoesNotContain(await CompleteAsync("    exc", "Exception"), d => d.Item.Kind == LanguageServices.Protocol.CompletionItemKind.Snippet);
+    }
+
+    /// <summary>
+    /// A list where nothing matches the typed word doesn't open: it showed as an empty box with only its filter buttons
+    /// (SQL's <c>SELECT cus</c> before a FROM, found by hand), while a caret move already closed such a list.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_list_where_nothing_matches_the_typed_word_does_not_open()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = await f.OpenLanguageFeaturesAsync();
+        var editor = await OpenAsync(f, Path.Combine(folder, "src", "Lib", "Shapes.cs"));
+        var text = editor.Model.Text;
+        var log = f.Shell.Workbench.Output.GetOrCreate("codalus.languages", "Language Services");
+        var line = "    static void Write() { zzqqx";
+        var at = text.GetLineByOffset(text.Text.IndexOf("public static double Scale(IShape", StringComparison.Ordinal)).Offset;
+        text.Insert(at, line + "\n");
+        editor.Editor.CaretOffset = at + line.Length;
+        editor.Editor.TextArea.Focus();
+        editor.ShowCompletion();
+        await ShellFixture.PumpUntil(() => log.GetText().Contains("completion not shown (nothing matches \"zzqqx\"", StringComparison.Ordinal), seconds: 90, describe: () => log.GetText());
+        Assert.Null(editor.CompletionWindow);
+        Assert.False(editor.IsCompletionOpen);
     }
 
     [AvaloniaFact]

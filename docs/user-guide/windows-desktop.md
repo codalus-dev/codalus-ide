@@ -1,6 +1,6 @@
 # WPF, Windows Forms and WinUI 3
 
-Codalus IDE opens, edits and builds WPF and Windows Forms projects on modern .NET (`net8.0-windows` and later) on Windows, Linux and macOS. They run, debug, test and use Hot Reload on Windows, where WPF XAML also gets a previewer, running WPF apps the Live Visual Tree, and forms the Windows Forms designer. On Linux and macOS, starting one says that it runs only on Windows. [WinUI 3](#winui-3) apps (the Windows App SDK) open and edit everywhere, and build, run and debug on Windows, packaged or not. Windows Forms and WPF apps on .NET Framework (`net48`) are covered in [.NET Framework](net-framework.md).
+Codalus IDE opens, edits and builds WPF and Windows Forms projects on modern .NET (`net8.0-windows` and later) on Windows, Linux and macOS. They run, debug, test and use Hot Reload on Windows, where WPF XAML also gets a previewer, running WPF, Windows Forms and WinUI 3 apps the Live Visual Tree, and forms the Windows Forms designer. On Linux and macOS, starting one says that it runs only on Windows. [WinUI 3](#winui-3) apps (the Windows App SDK) open and edit everywhere, and build, run and debug on Windows, packaged or not. Windows Forms and WPF apps on .NET Framework (`net48`) are covered in [.NET Framework](net-framework.md).
 
 | | Windows | Linux and macOS |
 |---|---|---|
@@ -11,6 +11,7 @@ Codalus IDE opens, edits and builds WPF and Windows Forms projects on modern .NE
 | WPF XAML Previewer, Live Visual Tree and Live Property Explorer, XAML Hot Reload, failed bindings | ✓ | Windows only |
 | WPF XAML rename across C# and XAML, Extract Resource and Style, generate from use | ✓ | ✓ |
 | Windows Forms designer and Toolbox | ✓ | Windows only (forms open as code) |
+| Live Visual Tree and Live Property Explorer for Windows Forms and WinUI 3 apps | ✓ | Windows only |
 | WinUI 3: open the project, IntelliSense, WinUI XAML editing | ✓ | ✓ |
 | WinUI 3: build, run, debug, Hot Reload, packaged (MSIX) apps | ✓ | Windows only |
 
@@ -87,7 +88,16 @@ On Windows, run or debug a WPF app (`Ctrl+F5` or `F5`) and open Debug → Window
 - **Live Visual Tree** shows the app's windows and the elements your XAML declares (WPF's logical tree); **Show Visual Tree** adds the parts that control and data templates make, in gray. Selecting an element highlights it in the app. **Select Element in the App** makes your next click in the app select the element under it, without clicking it. **Go to XAML** opens the window's `.xaml` file with the element's tag selected.
 - **Live Property Explorer** lists the selected element's dependency properties, and the attached properties set on it (`Grid.Row`, `DockPanel.Dock`), with where each value comes from: **Local** (set on the element, or bound, in bold), **Style**, **Style trigger**, **Implicit style**, **Theme style**, **Template**, **Template trigger**, **Inherited** or **Default**. Type a new value to set it in the running app, written as in XAML (`8,4`, `Red`, `Auto`, `Center`). It isn't written back to your XAML.
 
-Running or debugging a WPF app loads a small agent into it (a .NET startup hook). It connects only to this IDE, on this machine, and your app needs no package or code for it. It needs .NET 8 or later. To turn it off, set **Live Visual Tree for Avalonia and WPF apps** off (Settings → Debugging, `debug.liveVisualTree`). While the app is paused in the debugger, the tree can't refresh.
+Running or debugging a WPF app loads a small agent into it (a .NET startup hook). It connects only to this IDE, on this machine, and your app needs no package or code for it. It needs .NET 8 or later. To turn it off, set **Live Visual Tree for running apps** off (Settings → Debugging, `debug.liveVisualTree`). While the app is paused in the debugger, the tree can't refresh.
+
+## The Live Visual Tree for Windows Forms and WinUI 3 apps
+
+On Windows, run or debug a Windows Forms app, or a WinUI 3 app that isn't packaged (`Ctrl+F5` or `F5`), and open Debug → Windows → **Live Visual Tree** and **Live Property Explorer**:
+- **Live Visual Tree** shows a Windows Forms app's open forms with their controls (a user control's own controls under it, a tool strip's items), and a WinUI app's windows with the elements their XAML declares (a window's content, a page's, a panel's children); **Show Visual Tree** adds the parts WinUI's control templates make, in gray. Selecting one outlines it in the app; **Select Element in the App** makes your next click in the app select what's under it, without clicking it.
+- **Go to XAML** opens a WinUI element's tag in the `.xaml` file of the window, page or user control that declares it. For a Windows Forms control it opens the line of its form's (or user control's) `InitializeComponent` that creates it (`okButton = new Button();`, in `Form1.Designer.cs`), or the method itself for a form.
+- **Live Property Explorer** lists a Windows Forms control's properties, as the Properties window has them, with where each value comes from: **Binding** (one of its data bindings), **Local** (a value the designer would write) or **Default**; and a WinUI element's dependency properties and the attached ones set on it (`Grid.Row`), with **Binding**, **Local**, **Style** or **Default**. Type a new value to set it in the running app, written as in the Properties window (`12, 80`, `Red`) or in XAML (`8,4`, `Center`). It isn't written back to your code.
+
+The agent that serves them is the same small startup hook as for WPF apps, and needs .NET 8 or later; **Live Visual Tree for running apps** turns it off. A WinUI app's windows are the ones your `App` keeps in a field (as a new app's `App` keeps its main window), and the windows those keep. A packaged WinUI app is started by Windows, which doesn't pass the agent on, so it has no live tree. XAML Hot Reload, failed bindings, XAML breakpoints, Break When Value Changes, the style explanation and the [desktop-app tools for agents](ai.md) aren't there for Windows Forms and WinUI apps yet.
 
 ## XAML Hot Reload, failed bindings and XAML breakpoints for WPF apps
 
@@ -310,8 +320,9 @@ There's no WinUI previewer (Microsoft has none either), and XAML Hot Reload isn'
 ## Not available yet
 
 - XAML Hot Reload for WinUI 3, and for WPF resource dictionaries without an `x:Class`.
+- The Live Visual Tree for packaged WinUI 3 apps; and for Windows Forms and WinUI 3 apps, failed bindings, XAML breakpoints, Break When Value Changes and the style explanation.
 - A WinUI 3 previewer, WinUI templates in New Project, and building WinUI apps on Linux and macOS.
-- The WPF previewer and the Live Visual Tree on Linux and macOS (through a Windows machine), and for WPF on .NET Framework.
+- The WPF previewer and the Live Visual Tree on Linux and macOS (through a Windows machine), and for WPF and Windows Forms on .NET Framework.
 - The Windows Forms designer on Linux and macOS (through a Windows machine).
 - Running and debugging these apps from Linux and macOS through a Windows machine.
 - The Windows Forms designer with .NET Framework apps hasn't been validated yet ([.NET Framework](net-framework.md#not-supported)).

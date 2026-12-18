@@ -2,8 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Chrome;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -26,6 +28,9 @@ public sealed partial class MainWindow : Window, IShellWindow
     private IInputElement? _focusBeforeCodeSearch;
     private IInputElement? _focusBeforeFind;
     private bool _chordPending;
+
+    // Set when a key went down with Alt held, until Alt is released (QA3).
+    private bool _altChord;
     private bool _closeConfirmed;
     private PixelPoint _normalPosition;
     private Size _normalSize;
@@ -291,8 +296,11 @@ public sealed partial class MainWindow : Window, IShellWindow
     /// <summary>Where the focus was when the terminal card opened over a dialog here.</summary>
     private IInputElement? _focusBeforeTerminalCard;
 
-    /// <summary>Where the focus was when the first in-window dialog here opened (the dialog, Connect, Feedback).</summary>
-    private IInputElement? _focusBeforeModal;
+    /// <summary>
+    /// Where the focus was when the first in-window dialog here opened (the dialog, Connect, Feedback), then the list it
+    /// was a row of, for when the dialog's action took the row away.
+    /// </summary>
+    private Visual[] _focusBeforeModal = [];
 
     /// <summary>Whether an in-window dialog was open here at the last change.</summary>
     private bool _modalWasOpen;
@@ -315,7 +323,7 @@ public sealed partial class MainWindow : Window, IShellWindow
     {
         if (_shell.OverlayWindow is not null)
         {
-            _focusBeforeModal = null;
+            _focusBeforeModal = [];
             _modalWasOpen = false;
             return;
         }
@@ -323,22 +331,32 @@ public sealed partial class MainWindow : Window, IShellWindow
         var modal = _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen;
         if (modal && !_modalWasOpen)
         {
-            _focusBeforeModal = FocusManager?.GetFocusedElement() is Visual focused && !ModalLayers.IsVisualAncestorOf(focused) ? focused as IInputElement : null;
+            _focusBeforeModal = FocusManager?.GetFocusedElement() is Visual focused && !ModalLayers.IsVisualAncestorOf(focused) && FocusOwner(focused) is { } owner
+                ? owner.FindLogicalAncestorOfType<ItemsControl>() is { } list ? [owner, list] : [owner]
+                : [];
         }
         else if (!modal && _modalWasOpen)
         {
             var now = FocusManager?.GetFocusedElement() as Visual;
-            if (_focusBeforeModal is Visual previous && TopLevel.GetTopLevel(previous) == this && previous.IsEffectivelyVisible
+            if (Array.Find(_focusBeforeModal, v => TopLevel.GetTopLevel(v) == this && v.IsEffectivelyVisible && v is InputElement { Focusable: true }) is InputElement previous
                 && (now is null || now == this || !now.IsEffectivelyVisible || ModalLayers.IsVisualAncestorOf(now)))
             {
-                _focusBeforeModal.Focus();
+                previous.Focus();
             }
 
-            _focusBeforeModal = null;
+            _focusBeforeModal = [];
         }
 
         _modalWasOpen = modal;
     }
+
+    /// <summary>
+    /// The element here the focus goes back to: the focused one, or, for an item of a context menu (whose popup is gone
+    /// once the dialog it asked for closes), what the menu was opened on.
+    /// </summary>
+    private InputElement? FocusOwner(Visual focused) =>
+        focused.FindLogicalAncestorOfType<Popup>() is not { } popup ? focused as InputElement
+        : popup.GetLogicalAncestors().OfType<InputElement>().FirstOrDefault(e => e is { Focusable: true } and not MenuItem and not Menu && e != this && e.FindLogicalAncestorOfType<Popup>() is null);
 
     private void ShowOverlaysHere(bool here)
     {
@@ -688,6 +706,26 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     public void RequestClose() => Close();
 
+    /// <summary>
+    /// The system ends the IDE (a logout, <c>kill</c>, <c>Ctrl+C</c> in the terminal that started it; <c>SIGTERM</c>,
+    /// <c>SIGHUP</c> or <c>SIGINT</c> on Linux and macOS): it closes as when the user closes the window, so the shell's
+    /// shutdown ends what it started (a database's SSH or Kubernetes tunnel, the hosts, the programs it ran), which the
+    /// default handling left running. It doesn't ask about unsaved documents, as nobody may be there to answer: their
+    /// changes are backed up first, and AutoRecover offers them at the next start (found by hand: a tunnel's
+    /// <c>kubectl port-forward</c> outlived a killed IDE).
+    /// </summary>
+    internal void EndForSignal(string signal)
+    {
+        if (_shuttingDown || _shell.IsClosing)
+        {
+            return;
+        }
+
+        _shell.Workbench.Log.AppendLine($"[exit] {signal}: closing, the unsaved documents kept for AutoRecover.");
+        _shell.BackUpModifiedDocuments(now: true);
+        CloseWithoutConfirming();
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
@@ -871,6 +909,57 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        try
+        {
+            DispatchKey(e);
+        }
+        finally
+        {
+            NoteAltChord(e);
+            HideAltFromAccessKeys(e);
+        }
+    }
+
+    /// <summary>
+    /// On macOS the menus are in the global menu bar (<see cref="MenuBuilder"/>), and the window's hidden, empty menu bar
+    /// is still Avalonia's main menu: Option pressed alone "opened" it, nothing in it could take the focus, so Esc never
+    /// reached it, and while it counted as open the keys typed next were taken for access keys (AltChordMenuTests on
+    /// macOS, develop's run 50232387652). Mac apps have neither, so Option's own press and release are handled here,
+    /// before Avalonia's access key handler, which skips handled keys. Option with another key is untouched.
+    /// </summary>
+    private void HideAltFromAccessKeys(KeyEventArgs e)
+    {
+        if (_shell.Workbench.Platform == Codalus.Platform.PlatformKind.MacOS && e.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Avalonia runs a window's tunneling handlers newest first, so these run before its access key handler, which the
+    /// window installs when it's created. A key that goes with Alt and that a key binding (or anything here) takes
+    /// never reaches that handler, so on Alt's release it took Alt for one pressed alone and opened the menu bar, which
+    /// then took the keys typed next (Alt+. or Alt+F6 in the editor, the 1.4 QA pass's Alt+[). It hears of a key that
+    /// went with Alt only as one going down, or Shift, Ctrl or the Windows key coming up, while Alt is down: so it's
+    /// told with Shift's release, raised on this window alone. And once Alt comes up after a key that went with it, the
+    /// menu's underlined letters go too (Avalonia's handler leaves them shown).
+    /// </summary>
+    private void NoteAltChord(KeyEventArgs e)
+    {
+        if ((e.KeyModifiers & KeyModifiers.Alt) == 0 || e.Key is Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LWin or Key.RWin)
+        {
+            return;
+        }
+
+        _altChord = true;
+        if (e.Handled)
+        {
+            RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift, KeyModifiers = KeyModifiers.Alt, Source = this });
+        }
+    }
+
+    private void DispatchKey(KeyEventArgs e)
+    {
         if (KeyInterceptor is { } intercept && intercept(e))
         {
             e.Handled = true;
@@ -906,8 +995,11 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
-        // A modal dialog owns the keyboard.
-        if (e.Handled || _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
+        // A modal dialog owns the keyboard. The open menu bar owns Esc, which closes it rather than running Hide
+        // Notifications while a toast shows (macOS nightly, run 50232387652, where one showed at the start); only Esc,
+        // since a menu opened and closed item by item leaves the bar marked open (PR #807's smoke, run 50246397167).
+        if (e.Handled || _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || (MenuBar.IsOpen && e.Key == Key.Escape)
+            || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
         {
             return;
         }
@@ -953,9 +1045,19 @@ public sealed partial class MainWindow : Window, IShellWindow
         }
     }
 
-    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected.</summary>
+    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key that went with it hides the menu's access keys.</summary>
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
+        HideAltFromAccessKeys(e);
+        if (_altChord && e.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            _altChord = false;
+            if (!MenuBar.IsOpen)
+            {
+                SetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty, false);
+            }
+        }
+
         if (_shell.Switcher.IsOpen && e.Key is Key.LeftCtrl or Key.RightCtrl)
         {
             _shell.Switcher.Commit();

@@ -23,6 +23,9 @@ public sealed class EditorOptions : ObservableObject
     public const string HighlightCurrentLineKey = "editor.highlightCurrentLine";
     public const string FormatOnTypeKey = "editor.formatOnType";
     public const string CommitOnSpaceKey = "editor.completion.commitOnSpace";
+    public const string SnippetSuggestionsKey = "editor.snippetSuggestions";
+    public const string SnippetSuggestionsBottom = "bottom";
+    public const string SnippetSuggestionsNone = "none";
     public const string AutoClosingBracketsKey = "editor.autoClosingBrackets";
     public const string InlayParameterNamesKey = "editor.inlayHints.parameterNames";
     public const string InlayTypesKey = "editor.inlayHints.types";
@@ -39,6 +42,7 @@ public sealed class EditorOptions : ObservableObject
     public const string NavigationBarKey = "editor.navigationBar";
     public const string PerfTipsKey = "debug.perfTips";
     public const string InlineValuesKey = "debug.inlineValues";
+    public const string CodeThatWontRunKey = "debug.grayCodeThatWontRun";
 
     private readonly SettingsService _settings;
     private readonly string? _languageId;
@@ -50,7 +54,7 @@ public sealed class EditorOptions : ObservableObject
         Read();
         settings.Changed += (_, e) =>
         {
-            if (e.Affects("editor") || e.Affects(PerfTipsKey) || e.Affects(InlineValuesKey))
+            if (e.Affects("editor") || e.Affects(PerfTipsKey) || e.Affects(InlineValuesKey) || e.Affects(CodeThatWontRunKey))
             {
                 Ui.Post(() =>
                 {
@@ -121,6 +125,12 @@ public sealed class EditorOptions : ObservableObject
     /// <summary>Space commits the completion list's selected item, as the other commit characters do (a classic IDE's default).</summary>
     public bool CommitOnSpace { get; private set; } = true;
 
+    /// <summary>
+    /// The completion list offers snippets (<c>editor.snippetSuggestions</c> isn't <c>none</c>, #692): ours and the language
+    /// service's. Insert Snippet and Surround With offer them either way.
+    /// </summary>
+    public bool SnippetSuggestions { get; private set; } = true;
+
     /// <summary>Insert the closing bracket or quote of the language's pairs (ADR 0016).</summary>
     public bool AutoClosingBrackets { get; private set; }
 
@@ -164,6 +174,9 @@ public sealed class EditorOptions : ObservableObject
     /// <summary>Draw each line's values after it while the debugger is stopped (M62, ADR 0101); per language too.</summary>
     public bool InlineValues { get; private set; }
 
+    /// <summary>Fade the code the stopped program can't reach any more from the current statement (M67b).</summary>
+    public bool GrayCodeThatWontRun { get; private set; }
+
     private void Read()
     {
         var settings = _settings.ForLanguage(_languageId);
@@ -182,6 +195,7 @@ public sealed class EditorOptions : ObservableObject
         NavigationBar = settings.GetBoolean(NavigationBarKey, true);
         PerfTips = settings.GetBoolean(PerfTipsKey, true);
         InlineValues = settings.GetBoolean(InlineValuesKey, true);
+        GrayCodeThatWontRun = settings.GetBoolean(CodeThatWontRunKey, true);
         TabSize = Math.Clamp(settings.GetInt32(TabSizeKey, 4), 1, 16);
         InsertSpaces = settings.GetBoolean(InsertSpacesKey, true);
         WordWrap = settings.GetBoolean(WordWrapKey);
@@ -191,6 +205,7 @@ public sealed class EditorOptions : ObservableObject
         HighlightCurrentLine = settings.GetBoolean(HighlightCurrentLineKey, true);
         FormatOnType = settings.GetBoolean(FormatOnTypeKey, true);
         CommitOnSpace = settings.GetBoolean(CommitOnSpaceKey, true);
+        SnippetSuggestions = settings.GetString(SnippetSuggestionsKey, SnippetSuggestionsBottom) != SnippetSuggestionsNone;
         AutoClosingBrackets = settings.GetBoolean(AutoClosingBracketsKey, true);
         Rulers = [.. settings.GetStrings(RulersKey).Select(r => int.TryParse(r, NumberStyles.Integer, CultureInfo.InvariantCulture, out var column) ? column : 0).Where(c => c > 0)];
     }
@@ -273,6 +288,12 @@ public interface IEditorServices
     bool ExpectsCodeLens(CodeDocument document) => false;
 
     /// <summary>
+    /// Whether a document shows CodeLens at all: not a library's code the debugger or Go to Definition opened, whose
+    /// usages in the solution aren't counted (it said "0 usages" over a method the program calls).
+    /// </summary>
+    bool ShowsCodeLens(CodeDocument document) => true;
+
+    /// <summary>
     /// Whether a document's language service will list its symbols, before it answers (the C# host's languages, F#,
     /// JavaScript and TypeScript, style sheets; not once its service failed or if it has none): the navigation bar keeps
     /// its room from the first frame when the text declares a type.
@@ -332,6 +353,9 @@ public interface IEditorServices
 
     /// <summary>Run to Click: runs the paused program to a line.</summary>
     Task RunToLineAsync(string path, int line);
+
+    /// <summary>Set Next Statement to a line (the arrow dragged there); false, with the reason in the status bar, when it can't be.</summary>
+    Task<bool> SetNextStatementAsync(string path, int line);
 
     /// <summary>The breakpoint glyph's context menu.</summary>
     void ShowBreakpointMenu(string path, int line, Avalonia.Controls.Control anchor);

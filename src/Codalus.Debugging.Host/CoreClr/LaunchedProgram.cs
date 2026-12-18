@@ -36,6 +36,7 @@ internal sealed class LaunchedProgram : IDisposable
 
     /// <summary>Starts the launcher, which starts the program suspended; returns once it has reported the program's id.</summary>
     /// <param name="runInTerminal">The client's <c>runInTerminal</c>, for <see cref="NetFxDebugArguments.Console"/>'s terminals.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The user's program, under the debugger")]
     public static LaunchedProgram Start(NetFxDebugArguments arguments, Action<string, string> output, Func<RunInTerminalRequestArguments, int?>? runInTerminal = null)
     {
         var program = arguments.Program!;

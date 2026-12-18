@@ -204,6 +204,8 @@ public sealed class PathMappingDebugAdapter : IDebugAdapter
 
     public Task SettleAsync(TimeSpan wait) => Inner.SettleAsync(wait);
 
+    public string? ExitSummary() => Inner.ExitSummary();
+
     private static DapJsonContext Json => DapJsonContext.Default;
 
     private Task OnEventAsync(DapEvent e)
@@ -214,6 +216,10 @@ public sealed class PathMappingDebugAdapter : IDebugAdapter
                 JsonSerializer.SerializeToElement(changed with { Breakpoint = Local(changed.Breakpoint) }, Json.BreakpointEvent),
             DapEvents.Output when DebugAdapter.Read(e.Body, Json.OutputEvent) is { Source.Path: { } path } output =>
                 JsonSerializer.SerializeToElement(output with { Source = output.Source with { Path = Map.ToLocal(path) } }, Json.OutputEvent),
+            DapEvents.Snapshot when DebugAdapter.Read(e.Body, Json.SnapshotEvent) is { } snapshot =>
+                JsonSerializer.SerializeToElement(
+                    snapshot with { Path = Map.ToLocal(snapshot.Path), Frames = [.. snapshot.Frames.Select(f => f.Path is { } framePath ? f with { Path = Map.ToLocal(framePath) } : f)] },
+                    Json.SnapshotEvent),
             _ => e.Body,
         };
         return EventReceived?.Invoke(new DapEvent(e.Name, body)) ?? Task.CompletedTask;
@@ -247,6 +253,8 @@ public sealed class PathMappingDebugAdapter : IDebugAdapter
 
     public bool AppliesBreakpointBehaviors(int threadId) => ((IDebugAdapter)Inner).AppliesBreakpointBehaviors(threadId);
 
+    public bool CapturesSnapshots(int threadId) => ((IDebugAdapter)Inner).CapturesSnapshots(threadId);
+
     public Capabilities CapabilitiesOf(int threadId) => ((IDebugAdapter)Inner).CapabilitiesOf(threadId);
 
     public Task<StepInTarget[]> StepInTargetsAsync(int frameId, CancellationToken cancellationToken) => Inner.StepInTargetsAsync(frameId, cancellationToken);
@@ -278,6 +286,12 @@ public sealed class PathMappingDebugAdapter : IDebugAdapter
     public Task DeleteObjectIdAsync(string name, int? frameId, CancellationToken cancellationToken) => Inner.DeleteObjectIdAsync(name, frameId, cancellationToken);
 
     public Task FreezeThreadAsync(int threadId, bool frozen, CancellationToken cancellationToken) => Inner.FreezeThreadAsync(threadId, frozen, cancellationToken);
+
+    public Task HistoryStepAsync(int threadId, HistoryStep move, CancellationToken cancellationToken) => Inner.HistoryStepAsync(threadId, move, cancellationToken);
+
+    public Task<TimelineResponse> TimelineAsync(TimelineArguments arguments, CancellationToken cancellationToken) => Inner.TimelineAsync(arguments, cancellationToken);
+
+    public Task ShowRecordedAsync(int threadId, int position, CancellationToken cancellationToken) => Inner.ShowRecordedAsync(threadId, position, cancellationToken);
 
     public Task PauseAsync(int threadId, CancellationToken cancellationToken) => Inner.PauseAsync(threadId, cancellationToken);
 

@@ -114,6 +114,7 @@ internal sealed partial class SmokeTest
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "This app, headless, as an agent starts it; CI sets the variables for the run")]
     private Process StartHeadless(string program, string? assembly, string userData)
     {
         var start = new ProcessStartInfo(program)

@@ -1,5 +1,6 @@
 @page "/"
 @inject Releases Releases
+@inject ReleaseNotes Notes
 @inject SiteOptions Site
 
 <PageMeta Exact="true" Software="true" Title="Codalus IDE: the open-source .NET IDE for Windows, macOS and Linux"
@@ -10,7 +11,7 @@
         <div class="hero-main">
             @if (Releases.Stable is { } stable)
             {
-                <a class="pill rise" href="@Releases.ReleaseUrl(stable)"><span class="pill-tag">NEW</span>Version @stable is out: see what's in it <Icon Name="arrow" Size="14" /></a>
+                <a class="pill rise" href="@(Notes.Latest is null ? Releases.ReleaseUrl(stable) : ReleaseNotes.Url)"><span class="pill-tag">NEW</span>Version @stable is out: see what's in it <Icon Name="arrow" Size="14" /></a>
             }
             else if (Releases.OnlyNightly)
             {
@@ -27,8 +28,8 @@
             </div>
         </div>
         <dl class="facts rise rise-4" aria-label="Platforms">
-            <div><dt>Windows</dt><dd>11 x64</dd></div>
-            <div><dt>macOS</dt><dd>15+ Apple silicon</dd></div>
+            <div><dt>Windows</dt><dd>11 x64 and arm64</dd></div>
+            <div><dt>macOS</dt><dd>15+ Apple silicon and Intel</dd></div>
             <div><dt>Linux</dt><dd>x64 and arm64</dd></div>
             <div><dt>Needs</dt><dd>.NET 11 SDK</dd></div>
             <div class="facts-link"><dt class="visually-hidden">More</dt><dd><a href="download/">Other downloads and package repositories</a></dd></div>
@@ -41,6 +42,29 @@
             <figcaption><strong>Editor</strong><span>Roslyn-powered C# with IntelliSense and inlay hints, and the debugger one key away.</span></figcaption>
         </figure>
     </section>
+
+    @if (Notes.Latest is { Highlights.Count: > 0 } note)
+    {
+        <section class="section" aria-labelledby="new">
+            <div class="head-row">
+                <div class="section-head">
+                    <p class="eyebrow">New in @note.Version</p>
+                    <h2 class="heading" id="new">Codalus IDE @note.Version is out.</h2>
+                </div>
+                <a class="link-arrow" href="@ReleaseNotes.Url">Everything in @note.Version <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="grid grid-wide">
+                @foreach (var highlight in note.Highlights)
+                {
+                    <div class="card lift reveal">
+                        <h3>@highlight.Title</h3>
+                        <p>@highlight.Summary</p>
+                        <a class="link-arrow" href="@(highlight.Link ?? ReleaseNotes.Url)">@(highlight.InGuide ? "In the guide" : highlight.Link is null ? "In the release notes" : "In the docs")<span class="visually-hidden">: @highlight.Title</span> <Icon Name="arrow" Size="16" /></a>
+                    </div>
+                }
+            </div>
+        </section>
+    }
 
     <section class="spotlight reveal" aria-labelledby="app-models">
         <div class="section-head">
@@ -138,18 +162,19 @@
                 <div class="group-item"><h4>A real project system</h4><p>.sln and .slnx, SDK-style and .NET Framework projects on MSBuild, property pages, configurations, multi-targeting and NuGet.</p></div>
                 <div class="group-item"><h4>Web, Razor and Blazor</h4><p>C# inside .razor and .cshtml, .http files, an Endpoints Explorer, and HTML, CSS and TypeScript servers.</p></div>
                 <div class="group-item"><h4>Avalonia XAML</h4><p>Completion and binding paths in .axaml files, XAML diagnostics, and a live previewer beside the code.</p></div>
+                <div class="group-item"><h4>Godot and GDScript</h4><p>Godot 4 games in C# and GDScript, with a GDScript language service ported from Godot's own parser and analyzer.</p></div>
             </div>
             <div class="card group lift reveal">
                 <div class="group-head"><span class="group-icon group-icon-amber"><Icon Name="bug" Size="20" /></span><h3>Run and fix</h3></div>
-                <div class="group-item"><h4>Debugging</h4><p>Conditional breakpoints and logpoints, data tips, Watch, visualizers, PerfTips, and Blazor in the browser.</p></div>
-                <div class="group-item"><h4>Testing</h4><p>A Test Explorer for xUnit, NUnit, MSTest and TUnit, test margins in the editor, and coverage with Coverlet.</p></div>
-                <div class="group-item"><h4>Profiling</h4><p>Live .NET counters, CPU traces with flame graphs and hot lines in the editor, memory snapshots and .NET Async, through EventPipe.</p></div>
+                <div class="group-item"><h4>Debugging</h4><p>Conditional breakpoints, logpoints and snapshot points, Step Back and the Timeline of the calls before a stop, data tips, Watch, visualizers, PerfTips, and Blazor in the browser.</p></div>
+                <div class="group-item"><h4>Testing</h4><p>A Test Explorer for xUnit, NUnit, MSTest and TUnit, test margins in the editor, coverage with Coverlet, continuous testing on save, and pictures of failed UI tests.</p></div>
+                <div class="group-item"><h4>Profiling</h4><p>Live .NET counters, CPU traces with flame graphs and hot lines in the editor, memory snapshots with retained sizes, paths to roots and the objects created between two, and .NET Async, through EventPipe.</p></div>
                 <div class="group-item"><h4>Containers and Aspire</h4><p>Run and debug in a container with docker or podman, and debug an Aspire AppHost with all its projects.</p></div>
             </div>
             <div class="card group lift reveal">
                 <div class="group-head"><span class="group-icon"><Icon Name="branch" Size="20" /></span><h3>Ship and extend</h3></div>
                 <div class="group-item"><h4>Git and pull requests</h4><p>Hunk staging, a history graph, branch management, a 3-way merge editor, interactive rebase, every repository of a solution in one window, and GitHub, Azure DevOps and GitLab.</p></div>
-                <div class="group-item"><h4>Data and EF Core</h4><p>Migrations and model views on your own dotnet-ef, and a Database Explorer for SQL Server, PostgreSQL, MySQL and SQLite.</p></div>
+                <div class="group-item"><h4>Data and EF Core</h4><p>Migrations and model views on your own dotnet-ef, and a Database Explorer for SQL Server, PostgreSQL, MySQL, SQLite, DuckDB, ClickHouse, Redshift, Snowflake, Cassandra, MongoDB, Redis, Cosmos DB and DynamoDB, signed in with your Azure or AWS account, over SSH and Kubernetes tunnels too, and schema compare with the script that brings a database level.</p></div>
                 <div class="group-item"><h4>Terminal and C# Interactive</h4><p>Your own shells with clickable file:line links, and a C# REPL that loads NuGet packages and your project.</p></div>
                 <div class="group-item"><h4>Plugins</h4><p>A versioned, out-of-process plugin API, and any LSP language server added without writing code.</p></div>
             </div>
@@ -223,14 +248,17 @@
 
     /// <summary>
     /// The offered release's recommended file for Windows and macOS: site.js points the Download buttons at the
-    /// visitor's, so a click downloads it. Linux has none: the button leads to the Download page's Linux tab, which
+    /// visitor's, so a click downloads it (the arm64 Setup.exe or the Intel Mac's .pkg where the browser says the
+    /// machine is one). Linux has none: the button leads to the Download page's Linux tab, which
     /// recommends the visitor's distribution's package, and the AppImage for the others. Without a release (or without
     /// script) the buttons lead to the Download page.
     /// </summary>
     private Dictionary<string, object> DownloadFiles => Releases.Offered is null ? [] : new()
     {
         ["data-windows"] = Releases.AssetUrl("win-x64-setup.exe"),
+        ["data-windows-arm"] = Releases.AssetUrl("win-arm64-setup.exe"),
         ["data-macos"] = Releases.AssetUrl("osx-arm64.pkg"),
+        ["data-macos-x86"] = Releases.AssetUrl("osx-x64.pkg"),
     };
 
     /// <summary>
@@ -302,9 +330,9 @@
         new("maui", ".NET MAUI", "mobile", "maui.png",
             "A .NET MAUI page's XAML in the editor, the device picker on the toolbar, and the Devices window with the Android toolchain",
             ["A device picker, the Android Device Manager, SDK Manager and Device Log, and an Archive Manager that signs for the stores",
-             "Debugging on Android, iOS simulators and Mac Catalyst with our own Mono debugger, and .NET 11 apps on iPhones and iPads too with the Codalus debugger",
-             "MAUI XAML with compiled binding paths from x:DataType"],
-            "Android on every desktop; iOS simulators, iPhones and Mac Catalyst on macOS; the Windows target on Windows.", "docs/maui/"),
+             "Debugging on Android, iOS simulators, iPhones and Mac Catalyst, with Hot Reload on the device",
+             "MAUI XAML with compiled binding paths from x:DataType, a XAML Previewer on every OS, and the Live Visual Tree and XAML Hot Reload in apps on this machine"],
+            "Android on every desktop; iOS simulators, iPhones and Mac Catalyst on macOS, or from Windows and Linux through a paired Mac; the Windows target on Windows.", "docs/maui/"),
         new("wpf", "WPF", ".xaml", "wpf.png",
             "A WPF window's XAML in the editor, with the XAML Previewer drawing it beside the code",
             ["XAML completion for controls, properties, markup extensions, styles and resources",
@@ -321,7 +349,7 @@
             "A WinUI 3 page's XAML in the editor, with x:Bind bindings, and the build's output below",
             ["x:Bind paths checked against the page's class",
              "Packaged (MSIX) apps registered, started by Windows and attached to",
-             "Hot Reload, and WinUI's compiler errors in their files"],
+             "Hot Reload, WinUI's compiler errors in their files, and the Live Visual Tree"],
             "Build, run and debug on Windows; open and edit everywhere.", "docs/windows-desktop/#winui-3", "winui.mp4"),
         new("avalonia", "Avalonia", ".axaml", "xaml-preview.png",
             "An Avalonia .axaml file in the editor with the XAML Previewer rendering it beside the code",

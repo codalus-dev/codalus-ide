@@ -27,25 +27,26 @@
     </StackPanel>
     <TextBox DockPanel.Dock="Bottom" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="160" Text="{Binding Output}" IsVisible="{Binding HasOutput}"
              FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" AutomationProperties.Name="{l:T dotnetTools.dotnetToolOutput}" />
-    <Grid RowDefinitions="Auto,*">
-      <Grid ColumnDefinitions="*,120,*,80" Margin="8,2">
-        <TextBlock Classes="muted" Text="{l:T dotnetTools.packageId}" />
-        <TextBlock Grid.Column="1" Classes="muted" Text="{l:T dotnetTools.version}" />
-        <TextBlock Grid.Column="2" Classes="muted" Text="{l:T dotnetTools.commands}" />
-        <TextBlock Grid.Column="3" Classes="muted" Text="{l:T dotnetTools.scope}" />
-      </Grid>
-      <ListBox Grid.Row="1" ItemsSource="{Binding Tools}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T dotnetTools.netTools2}">
+    <!-- The columns resize from the header's splitters and sort by a title (1.4). -->
+    <DockPanel>
+      <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="dotnetTools" Target="{Binding #List}" ItemsSource="{Binding Tools}">
+        <controls:TableColumn Header="{l:T dotnetTools.packageId}" SortKey="id" />
+        <controls:TableColumn Header="{l:T dotnetTools.version}" Width="120" SortKey="version" />
+        <controls:TableColumn Header="{l:T dotnetTools.commands}" Width="200" SortKey="commands" />
+        <controls:TableColumn Header="{l:T dotnetTools.scope}" Width="80" SortKey="scope" />
+      </controls:TableHeader>
+      <ListBox x:Name="List" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T dotnetTools.netTools2}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:DotnetToolRow">
-            <Grid ColumnDefinitions="*,120,*,80">
-              <TextBlock Text="{Binding Id}" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="1" Text="{Binding Version}" />
-              <TextBlock Grid.Column="2" Text="{Binding Commands}" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="3" Classes="muted" Text="{Binding Scope}" />
-            </Grid>
+            <controls:ColumnsPanel>
+              <TextBlock Classes="tableCell" Text="{Binding Id}" ToolTip.Tip="{Binding Id}" />
+              <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Version}" />
+              <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Commands}" ToolTip.Tip="{Binding Commands}" />
+              <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell muted" Text="{Binding Scope}" />
+            </controls:ColumnsPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-    </Grid>
+    </DockPanel>
   </DockPanel>
 </UserControl>

@@ -168,7 +168,11 @@ public sealed partial class ShellHost
 
             var items = classified.Items
                 .Where(i => i.Kind != ReferenceItemKinds.Declaration)
-                .Select(i => new LensResultItem("references", i.LineText, Place(i.Location), i.Project, i.Location))
+                .Select(i => new LensResultItem("references", i.LineText, Place(i.Location), i.Project, i.Location)
+                {
+                    IsCode = true,
+                    Highlights = LensResultItem.Span(i.LineText, i.TextStart, SingleLineLength(i.Location.Range)),
+                })
                 .ToList();
             return (classified.SymbolName, items, () => ShowReferences(classified.SymbolName, classified.Items));
         }
@@ -266,15 +270,24 @@ public sealed partial class ShellHost
         return [.. locations.Select(l =>
         {
             var path = DocumentUris.ToPath(l.Uri);
-            var line = path is not null && lines.TryGetValue(path, out var text) && l.Range.Start.Line < text.Length ? text[l.Range.Start.Line].Trim() : string.Empty;
+            var raw = path is not null && lines.TryGetValue(path, out var text) && l.Range.Start.Line < text.Length ? text[l.Range.Start.Line] : string.Empty;
+            var line = raw.Trim();
             return new LensResultItem(
                 icon is int kind ? SymbolNodeViewModel.IconFor(kind) : "references",
                 line.Length > 0 ? line : Place(l),
                 Place(l),
                 path is null ? null : projects.GetValueOrDefault(path),
-                l);
+                l)
+            {
+                IsCode = line.Length > 0,
+                Highlights = LensResultItem.Span(line, l.Range.Start.Character - (raw.Length - raw.TrimStart().Length), SingleLineLength(l.Range)),
+            };
         })];
     }
+
+    /// <summary>The length of a range on one line; 0 for one that spans lines (nothing is highlighted).</summary>
+    private static int SingleLineLength(Codalus.LanguageServices.Protocol.Range range) =>
+        range.End.Line == range.Start.Line ? Math.Max(0, range.End.Character - range.Start.Character) : 0;
 
     /// <summary><c>Shapes.cs:12</c>.</summary>
     private static string Place(Location location) =>

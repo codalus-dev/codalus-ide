@@ -63,6 +63,11 @@ public sealed class LocalizationTests
         Assert.True(text.Length > "Fonts and Colors".Length * 1.25);
         Assert.Contains("{0}", Localizer.Pseudo("Saved {0} files"), StringComparison.Ordinal);
         Assert.Contains("$(bell)", Localizer.Pseudo("$(bell) Notifications"), StringComparison.Ordinal);
+        // A leading icon stays in front, where the status bar reads it (it showed as text, the QA pass).
+        Assert.StartsWith("$(refresh) [Åñåļýžîñĝ", Localizer.Pseudo("$(refresh) Analyzing C# projects…"), StringComparison.Ordinal);
+        Assert.Equal("$(bell)", Localizer.Pseudo("$(bell)"));
+        Assert.Equal(Localizer.Pseudo("$(bell) Notifications"), Localizer.Pseudo(Localizer.Pseudo("$(bell) Notifications")));
+        Assert.StartsWith("[$(Resource) îš", Localizer.Pseudo("$(Resource) is missing"), StringComparison.Ordinal); // not an icon's name: inside
         Assert.False(pseudo.IsRightToLeft);
         Assert.True(LocalizationCatalog.Load(Localizer.PseudoMirroredLocale, s_catalogs).IsRightToLeft);
     }

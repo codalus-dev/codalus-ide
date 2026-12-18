@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Codalus.Godot\Codalus.Godot.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A Godot game (Godot's demo "Dodge the Creeps with C#", MIT): read as files, its C# never compiled here. -->
+    <Compile Remove="Fixtures\**" />
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -36,7 +36,13 @@ public sealed partial class ShellHost
     private CrashDumpWatcher? _crashWatcher;
     private (RemoteTarget Target, RemoteProcess Process)? _lastRemote;
     private string _lastSshDestination = string.Empty;
-    private readonly Queue<string> _pendingBrowserUrls = new();
+
+    /// <summary>
+    /// The pages of a session of several startup projects still to open, one per web app debugged (#709): each opens
+    /// when its server says it listens at its address in the Debug Console, or once the address answers (a program in a
+    /// terminal or a console window of its own, whose output the Debug Console doesn't see). Locked: probes read it.
+    /// </summary>
+    private readonly List<string> _pendingBrowserUrls = [];
 
     /// <summary>Starts debugged programs in the integrated terminal.</summary>
     public TerminalLauncher DebugTerminal { get; private set; } = null!;
@@ -150,7 +156,11 @@ public sealed partial class ShellHost
 
         var launches = new List<DebugLaunch>();
         ClearDebugLogForNewSession();
-        _pendingBrowserUrls.Clear();
+        lock (_pendingBrowserUrls)
+        {
+            _pendingBrowserUrls.Clear();
+        }
+
         foreach (var target in targets)
         {
             var name = Path.GetFileNameWithoutExtension(target.Project);
@@ -185,7 +195,10 @@ public sealed partial class ShellHost
                     DebugLog.AppendLine($"[{name}] > {plan.FileName} {plan.Arguments}".TrimEnd());
                     if (plan.BrowserUrl is { } url)
                     {
-                        _pendingBrowserUrls.Enqueue(url);
+                        lock (_pendingBrowserUrls)
+                        {
+                            _pendingBrowserUrls.Add(url);
+                        }
                     }
 
                     launches.Add(launch with { Project = target.Project });
@@ -224,6 +237,84 @@ public sealed partial class ShellHost
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)
         {
             Workbench.Notifications.Error(Localizer.Format("msg.debugSessions.couldNotStartDebugging", "Could not start debugging {0}: {1}", launches[0].Name, ex.Message));
+            return;
+        }
+
+        OpenBrowsersLater();
+    }
+
+    /// <summary>
+    /// The pages of a session of several startup projects whose servers haven't said they listen (#709): each opens once
+    /// its address answers, as one program's does (<see cref="OpenBrowserLater"/>). Before, they waited for "Now
+    /// listening on" in the Debug Console, which a program in a terminal or a console window of its own (the default:
+    /// <c>debug.console</c>) never writes there, so no page opened.
+    /// </summary>
+    private void OpenBrowsersLater()
+    {
+        List<string> pending;
+        lock (_pendingBrowserUrls)
+        {
+            pending = [.. _pendingBrowserUrls];
+        }
+
+        foreach (var url in pending)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var address))
+            {
+                continue;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                if (await ServerProbe.WaitUntilListeningAsync(address, TimeSpan.FromMinutes(2), () => Debugger.State != DebugState.Idle && IsBrowserPending(url), CancellationToken.None).ConfigureAwait(false)
+                    && ClaimBrowserUrl(url))
+                {
+                    Ui.Post(() => TryOpenExternalUrl(address));
+                }
+            });
+        }
+    }
+
+    private bool IsBrowserPending(string url)
+    {
+        lock (_pendingBrowserUrls)
+        {
+            return _pendingBrowserUrls.Contains(url);
+        }
+    }
+
+    /// <summary>Takes a page off the list to open it: false when it was opened already (or the session ended).</summary>
+    private bool ClaimBrowserUrl(string url)
+    {
+        lock (_pendingBrowserUrls)
+        {
+            return _pendingBrowserUrls.Remove(url);
+        }
+    }
+
+    /// <summary>
+    /// The page of a session of several whose server said it listens at <paramref name="line"/>'s address ("Now
+    /// listening on: http://localhost:5000"): the one with that port. Null for another line, or an address no page has
+    /// (its probe opens it, or nothing does when the server listens elsewhere).
+    /// </summary>
+    private string? ClaimBrowserUrlListeningAt(string line)
+    {
+        const string Marker = "Now listening on:";
+        var at = line.IndexOf(Marker, StringComparison.Ordinal);
+        if (at < 0 || !Uri.TryCreate(line[(at + Marker.Length)..].Trim(), UriKind.Absolute, out var listening))
+        {
+            return null;
+        }
+
+        lock (_pendingBrowserUrls)
+        {
+            var url = _pendingBrowserUrls.FirstOrDefault(u => Uri.TryCreate(u, UriKind.Absolute, out var page) && page.Port == listening.Port);
+            if (url is not null)
+            {
+                _pendingBrowserUrls.Remove(url);
+            }
+
+            return url;
         }
     }
 

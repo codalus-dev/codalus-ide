@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -40,6 +41,16 @@ public sealed partial class GitChangesView : UserControl, IPaneView
                 }
             }, RoutingStrategies.Tunnel);
         }
+
+        // The two lists' headers are one table (gitChanges): a splitter moved in one moves in the other (headers with
+        // the same Id share their widths), and the conflicts' list, which has no header, takes their widths too.
+        ChangesHeader.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TableHeader.TableWidthProperty)
+            {
+                ColumnsPanel.SetWidths(ConflictList, ChangesHeader.Widths);
+            }
+        };
 
         // A tree's rows expand and collapse as a tree view's, with the other trees' code (M57, TreeRows): the chevron, Enter,
         // Left and Right (Ctrl: the folders under it too), + and -, * and / for every folder under it; Enter and a
@@ -484,14 +495,6 @@ public sealed partial class GitChangesView : UserControl, IPaneView
 
     /// <summary>The drop-down's content (tests and the smoke test).</summary>
     internal GitBranchPickerView BranchPickerView => BranchPicker;
-
-    private void OnSortColumn(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is GitChangesViewModel vm && sender is Button { Tag: string column })
-        {
-            vm.SortBy(column);
-        }
-    }
 
     private void OnViewOption(object? sender, RoutedEventArgs e)
     {

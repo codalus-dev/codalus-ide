@@ -18,6 +18,7 @@ namespace Codalus.Shell.Infrastructure;
 /// States the pointer or the keyboard would bring (hover, pressed, focus) are set as pseudo-classes. The texts are the
 /// design's samples, not UI the user sees, so they aren't localized.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0004", Justification = "The gallery's sample content: a page of every control for the smoke test's pictures, never shown to users.")]
 internal static class ControlGallery
 {
     private static readonly string[] s_configurations = ["Debug", "Release"];

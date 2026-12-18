@@ -10,6 +10,7 @@ namespace Codalus.Workbench.Build;
 public static class ConsoleWindow
 {
     /// <summary>The start of <paramref name="program"/> in a new window titled <paramref name="title"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The user's program in a console window (a dotnet watch plan carries the variables)")]
     public static ProcessStartInfo StartInfo(string title, string program, IReadOnlyList<string> arguments, string workingDirectory, IEnumerable<KeyValuePair<string, string?>> environment)
     {
         var command = string.Join(' ', new[] { program }.Concat(arguments).Select(Quote));

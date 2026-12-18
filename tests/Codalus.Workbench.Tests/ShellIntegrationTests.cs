@@ -30,4 +30,18 @@ public sealed class ShellIntegrationTests
         Assert.Equal("open", start.FileName);
         Assert.Equal(["-R", "/Users/me/Diablo II - The Board Game/Game.sln"], start.ArgumentList);
     }
+
+    [Fact]
+    public void A_missing_opener_says_which_one_is_missing()
+    {
+        // xdg-open on a minimal Linux, a container or WSL: the generic "No such file or directory" reached the user as
+        // an unexpected error.
+        const string opener = "codalus-test-no-such-opener";
+        var start = new System.Diagnostics.ProcessStartInfo(opener) { UseShellExecute = false };
+        start.ArgumentList.Add("https://localhost:17112/");
+
+        var missing = Assert.Throws<OpenerNotFoundException>(() => ShellIntegration.Start(start));
+        Assert.Equal(opener, missing.Opener);
+        Assert.IsType<System.ComponentModel.Win32Exception>(missing.InnerException);
+    }
 }

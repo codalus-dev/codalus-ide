@@ -814,7 +814,8 @@ public sealed class DotnetSdkDetailsViewModel : ObservableObject
                 {
                     HasOldPatches = true;
                     OldPatchesLabel = Localizer.Format("msg.sdks.oldPatchesOf", "Remove Old .NET {0} Patches…", sdk.Channel);
-                    OldPatchesTip = string.Join(", ", old);
+                    // The label first: the button trims it in a narrow pane, and this is where it reads whole.
+                    OldPatchesTip = OldPatchesLabel + Environment.NewLine + string.Join(", ", old);
                 }
 
                 break;

@@ -108,6 +108,33 @@ public sealed class RemoteServerTests
         await Assert.ThrowsAsync<JsonRpcRemoteException>(() => connection.SpawnAsync(new SpawnParams(0, "/no/such/program-codalus", []), Timeout()));
     }
 
+    /// <summary>
+    /// The server read the started program's id only after its exit watcher could dispose the process, so a program
+    /// that ended at once was refused ("No process is associated with this object") and a paired machine's
+    /// <c>adb devices</c> or <c>dotnet --version</c> answered nothing (Linux, a loaded local run, docs/ci-flakes.md). The
+    /// window is a few statements, so load alone rarely opens it here; a pause before the server's answer (a local
+    /// experiment) failed this test every time without the fix. It also checks a program's exit that arrives before
+    /// its start's answer is kept.
+    /// </summary>
+    [Fact]
+    public async Task A_program_that_ends_at_once_starts_and_says_its_exit_code()
+    {
+        var (program, arguments) = OperatingSystem.IsWindows() ? ("cmd.exe", new[] { "/d", "/c", "exit 7" }) : ("/bin/sh", ["-c", "exit 7"]);
+        var started = 0;
+        await Parallel.ForAsync(0, 24, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = Timeout(180) }, async (_, cancellationToken) =>
+        {
+            await using var connection = await ConnectLocalAsync();
+            for (var i = 0; i < 3; i++)
+            {
+                await using var process = await connection.SpawnAsync(new SpawnParams(0, program, arguments), cancellationToken);
+                Assert.True(process.Id > 0);
+                Assert.Equal(7, await process.Exited.WaitAsync(cancellationToken));
+                Interlocked.Increment(ref started);
+            }
+        });
+        Assert.Equal(72, started);
+    }
+
     [Fact]
     public void Plugin_folders_map_to_their_copies_in_the_bundle()
     {

@@ -38,6 +38,14 @@ public static partial class StackTraces
     public static StackFrameLine? FirstUserFrame(IReadOnlyList<StackFrameLine> frames, Func<string, bool> isUserFile) =>
         frames.FirstOrDefault(f => f.File is { } file && isUserFile(file)) ?? frames.FirstOrDefault(f => f.File is not null);
 
+    /// <summary>The method a stack trace's line names: <c>Ns.Type.Method(String reason)</c> of <c>at Ns.Type.Method(String reason) in File.cs:line 42</c>.</summary>
+    public static string Method(string line)
+    {
+        var text = line.Trim();
+        text = text.StartsWith("at ", StringComparison.Ordinal) ? text[3..] : text;
+        return Location().Match(text) is { Success: true } match ? text[..match.Index].TrimEnd() : text;
+    }
+
     [GeneratedRegex(@"\sin\s(?<file>.+?):line\s(?<line>\d+)\s*$")]
     private static partial Regex Location();
 }

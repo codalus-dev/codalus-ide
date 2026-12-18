@@ -8,7 +8,7 @@ using Codalus.Workbench.Mobile;
 namespace Codalus.Shell.ViewModels;
 
 /// <summary>An emulator in the Android Device Manager, with whether it's running now.</summary>
-public sealed class EmulatorRow(AndroidEmulator emulator, MobileDevice? running)
+public sealed class EmulatorRow(AndroidEmulator emulator, MobileDevice? running) : Controls.ISortableRow
 {
     public AndroidEmulator Emulator { get; } = emulator;
 
@@ -32,6 +32,17 @@ public sealed class EmulatorRow(AndroidEmulator emulator, MobileDevice? running)
         : Localizer.Get("msg.androidAvd.stopped", "Stopped");
 
     public string AccessibleName => $"{Name}, {Device}, API {Api}, {Abi}, {State}";
+
+    public object? SortValue(string key) => key switch
+    {
+        "name" => Name,
+        "device" => Device,
+        "api" => Emulator.ApiLevel,
+        "processor" => Abi,
+        "image" => Image,
+        "state" => State,
+        _ => null,
+    };
 }
 
 /// <summary>
@@ -209,9 +220,14 @@ public sealed class AndroidDeviceManagerViewModel : ObservableObject
         }
     }
 
-    /// <summary>Reads the emulators from their files, and which are running from adb.</summary>
+    /// <summary>
+    /// Reads the emulators from their files at once, then which are running once the device list answers: listing the
+    /// devices (adb, then Xcode's on a Mac) took over 30 s on an Intel Mac runner, and the window stayed empty with no
+    /// word until then (Intel Mac smoke, run 48707428435).
+    /// </summary>
     public async Task RefreshAsync()
     {
+        Reload();
         await _shell.RefreshDevicesAsync().ConfigureAwait(true);
         Reload();
     }

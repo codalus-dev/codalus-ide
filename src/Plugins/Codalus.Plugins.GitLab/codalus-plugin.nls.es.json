@@ -1,0 +1,7 @@
+{
+  "description": "Solicitudes de combinación, discusiones de revisión, canalizaciones, problemas y publicación para GitLab.com y GitLab autoadministrado. Inactivo hasta que inicie sesión.",
+  "setting.gitlab.serverUrl.title": "Servidor",
+  "setting.gitlab.serverUrl.description": "El servidor de GitLab: https://gitlab.com o la dirección de un GitLab autoadministrado.",
+  "setting.gitlab.oauthClientId.title": "Id. de aplicación de OAuth",
+  "setting.gitlab.oauthClientId.description": "El id. de la aplicación de OAuth que se usa para iniciar sesión con un código de dispositivo (GitLab 17.2 o posterior). El valor predeterminado es la aplicación de Codalus IDE en gitlab.com; un GitLab autoadministrado necesita la suya. Vacío: iniciar sesión con un token de acceso personal."
+}

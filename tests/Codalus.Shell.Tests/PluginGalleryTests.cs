@@ -104,7 +104,7 @@ public sealed class PluginGalleryTests
         // Uninstall: at the next start, which the bar above the list and the plugin's details say.
         details.UninstallCommand.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen, seconds: 30);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await ShellFixture.PumpUntil(() => page.HasPending, describe: () => page.PendingText);
         Assert.Equal("At the next start: Fetcher is uninstalled.", page.PendingText);
         var selected = Assert.IsType<PluginEntryViewModel>(page.Selected); // still selected after the list was rebuilt
@@ -131,12 +131,17 @@ public sealed class PluginGalleryTests
     public void A_plugins_avatar_takes_the_first_letter_or_digit_of_its_name(string name, string initial) =>
         Assert.Equal(initial, PluginEntryViewModel.AvatarInitial(name));
 
+    /// <summary>
+    /// A prerelease installed from Browse, then its release published: opening the Updates tab checks the plugin's source
+    /// (the startup check runs at most once a day), lists the release without downloading it, and Update stages it.
+    /// </summary>
     [AvaloniaFact]
     public async Task Updates_lists_the_gallery_plugins_with_newer_versions_and_stages_one_for_the_next_start()
     {
         await using var feed = new MockNuGetFeed();
-        feed.AddPlugin("contoso.fetcher", "1.0.0", description: "Fetches things.", manifestJson: FetcherManifest.Replace("VERSION", "1.0.0", StringComparison.Ordinal));
+        feed.AddPlugin("contoso.fetcher", "1.0.0-preview.7", description: "Fetches things.", manifestJson: FetcherManifest.Replace("VERSION", "1.0.0-preview.7", StringComparison.Ordinal));
         await using var f = await CreateAsync(feed);
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.PluginPrereleaseSetting, true, SettingScope.User, CancellationToken.None);
         var page = f.Shell.PluginsPage;
         f.Shell.ShowPluginsPage(PluginsPageViewModel.BrowseTab);
         await ShellFixture.PumpUntil(() => page.Rows.Count == 1, describe: () => $"{page.Rows.Count} rows, status {page.Status}");
@@ -146,20 +151,20 @@ public sealed class PluginGalleryTests
         f.Shell.Dialogs.Accept();
         await ShellFixture.PumpUntil(() => f.Shell.Plugins.Plugins.Any(p => p.Id == "contoso.fetcher"));
 
-        feed.AddPlugin("contoso.fetcher", "1.1.0", description: "Fetches things.", manifestJson: FetcherManifest.Replace("VERSION", "1.1.0", StringComparison.Ordinal));
-        f.Shell.ShowPluginsPage(PluginsPageViewModel.UpdatesTab);
-        ShellFixture.Pump();
+        feed.AddPlugin("contoso.fetcher", "1.0.0", description: "Fetches things.", manifestJson: FetcherManifest.Replace("VERSION", "1.0.0", StringComparison.Ordinal));
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.PluginAutoUpdateSetting, true, SettingScope.User, CancellationToken.None);
         Assert.Equal("Updates", page.UpdatesLabel);
-        page.RefreshCommand.Execute(null); // checks for updates
+        f.Shell.ShowPluginsPage(PluginsPageViewModel.UpdatesTab); // checks for updates
         await ShellFixture.PumpUntil(() => page.Rows.Count == 1, describe: () => $"{page.Rows.Count} rows, status {page.Status}");
         Assert.True(page.HasUpdates);
         Assert.Equal("1", page.UpdatesCount);
+        Assert.False(page.HasPending); // listed, not downloaded, even with auto-update
         var row = page.Rows[0];
         Assert.Equal("Fetcher", row.Name);
-        Assert.Equal("1.0.0", row.Version);
+        Assert.Equal("1.0.0-preview.7", row.Version);
         Assert.True(row.BadgeUpdate);
         page.Selected = row;
-        Assert.Equal("Update to 1.1.0", page.Details!.UpdateLabel);
+        Assert.Equal("Update to 1.0.0", page.Details!.UpdateLabel);
         await WriteSnapshotAsync(f, "plugins-updates");
 
         page.Details.UpdateCommand.Execute(null);

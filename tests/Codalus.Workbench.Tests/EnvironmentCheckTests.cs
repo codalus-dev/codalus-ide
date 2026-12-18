@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Codalus.Platform;
+using Codalus.Tests;
 using Codalus.Workbench.Setup;
 
 namespace Codalus.Workbench.Tests;
@@ -189,6 +190,7 @@ public sealed partial class EnvironmentCheckTests : IDisposable
             ? ("powershell.exe", new[] { "-NoProfile", "-NonInteractive", "-Command", $"[System.IO.File]::WriteAllText('{file}', [string]$PID); [System.Threading.Thread]::Sleep(300000)" })
             : ("/bin/sh", ["-c", $"echo $$ > '{file}'; exec sleep 300"]);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var started = DateTime.Now;
         var run = EnvironmentCheck.RunProcessAsync(program, arguments, _dir, TimeSpan.FromSeconds(120), cancel.Token);
         // Read as the debugger's terminal launch reads its pid file: on Windows a read while Set-Content still writes
         // the file is a sharing violation, which threw out of the poll, and the program, left running in the test's
@@ -218,9 +220,12 @@ public sealed partial class EnvironmentCheckTests : IDisposable
             }
 
             var written = File.Exists(file) ? $"the file holds {new FileInfo(file).Length} bytes" : "no file";
+            // PowerShell ran none of its command in 30 s again, with .NET's calls and not among the runner's busiest
+            // processes (Windows others, PR #760's run 49826942050): what it was doing, before the run is cancelled.
+            var doing = ProcessSnapshot.DescribeStartedSince(Path.GetFileNameWithoutExtension(program), started) + " " + ProcessSnapshot.DescribeDefender();
             await cancel.CancelAsync();
             await ((Task)run).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-            Assert.Fail($"{program} wrote no process id to {file} in 30 s ({written}); its run {state}.");
+            Assert.Fail($"{program} wrote no process id to {file} in 30 s ({written}); its run {state}. {doing}");
         }
 
         using var process = System.Diagnostics.Process.GetProcessById(id.Value);

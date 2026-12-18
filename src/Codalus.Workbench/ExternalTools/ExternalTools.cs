@@ -148,6 +148,7 @@ public static class ExternalToolRunner
     /// Starts the tool. With an output channel, its output goes there and the task completes with its exit code; without,
     /// it starts on its own (a GUI tool, or a console of its own) and the task completes once it started (null).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The user's external tools")]
     public static async Task<int?> RunAsync(string command, string arguments, string? directory, OutputChannel? channel, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(command, arguments)

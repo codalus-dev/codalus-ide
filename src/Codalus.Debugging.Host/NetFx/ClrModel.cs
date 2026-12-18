@@ -65,6 +65,12 @@ internal interface IClrProcess : IDisposable
     /// </summary>
     IClrValue Call(IClrThread thread, IClrModule module, int methodToken, IReadOnlyList<ClrType> typeArguments, IReadOnlyList<IClrValue> arguments, TimeSpan timeout);
 
+    /// <summary>
+    /// Whether a func-eval that times out is expected (a snapshot point's getter given the capture's rest): it's aborted
+    /// without the diagnostic an unexpected one gets (the threads read while the program is stopped, a dump).
+    /// </summary>
+    bool EvalTimeoutsExpected { get => false; set { } }
+
     /// <summary>A string created in the debuggee (func-eval); it stays valid, as a call's result does.</summary>
     IClrValue NewString(IClrThread thread, string text, TimeSpan timeout);
 
@@ -90,6 +96,12 @@ internal interface IClrProcess : IDisposable
 
     /// <summary>Writes the program's memory; the number of bytes written. Throws <see cref="ClrException"/> when it can't be.</summary>
     int WriteMemory(ulong address, byte[] data) => throw new ClrException("This debugger can't write the program's memory.");
+
+    /// <summary>
+    /// The type the runtime's method table at <paramref name="methodTable"/> is (M67a: an object's type in the recorded
+    /// history, which the recorder keeps as its method table); null when the runtime can't say.
+    /// </summary>
+    ClrType? TypeOfMethodTable(ulong methodTable) => null;
 
     /// <summary>A null reference, to pass to a call (M58).</summary>
     IClrValue NewNull(IClrThread thread) => throw new ClrException("null can't be passed as an argument here.");
@@ -161,6 +173,20 @@ internal interface IClrProcess : IDisposable
         release = static () => { };
         return null;
     }
+
+    /// <summary>
+    /// Why this program's writes can't be watched (M68's spike, ADR 0123); null where they can. The runtime reports a
+    /// watched address's writes only on Windows x64 and x86 (<see cref="DataBreakpoints.Unavailable"/>).
+    /// </summary>
+    string? DataBreakpointsUnavailable => "This debugger can't watch the program's memory.";
+
+    /// <summary>
+    /// Watches <paramref name="location"/> (a field of the object or an element of the array <paramref name="container"/>
+    /// is) for writes on every thread, those started later too, with one of the CPU's debug registers: a write stops the
+    /// program with <see cref="ClrDataBreakpointHit"/>. The container is pinned where it is while it's watched. Throws <see cref="ClrException"/> with the reason when it can't.
+    /// </summary>
+    IClrDataBreakpoint WatchData(IClrValue container, IClrValue location) =>
+        throw new ClrException(DataBreakpointsUnavailable ?? "This debugger can't watch the program's memory.");
 }
 
 /// <summary>A module loaded in an application domain.</summary>
@@ -171,6 +197,13 @@ internal interface IClrModule
 
     /// <summary>Dynamic (Reflection.Emit) or loaded from bytes: no file to read its metadata from.</summary>
     bool IsDynamic { get; }
+
+    /// <summary>
+    /// Where a module loaded from bytes (<c>AssemblyLoadContext.LoadFromStream</c>, as Godot loads a game's assembly,
+    /// ADR 0121) is in the program's memory, its image as the runtime laid it out; null for a module from a file and
+    /// for a dynamic one.
+    /// </summary>
+    (ulong Address, int Size)? InMemoryImage => null;
 }
 
 internal interface IClrThread
@@ -443,6 +476,17 @@ internal sealed record ClrType(IClrModule? Module, int Token, string? Name = nul
     public static ClrType ArrayOf(ClrType element, int rank = 1) => new(null, 0, null, null, element, rank);
 }
 
+/// <summary>A watched address (<see cref="IClrProcess.WatchData"/>): where it is now, and how many bytes.</summary>
+internal interface IClrDataBreakpoint
+{
+    ulong Address { get; }
+
+    int Size { get; }
+
+    /// <summary>Stops watching, on every thread, and lets the container go.</summary>
+    void Remove();
+}
+
 internal interface IClrBreakpoint
 {
     void Activate(bool active);
@@ -501,6 +545,12 @@ internal sealed record ClrThreadExited(IClrThread Thread) : ClrEvent;
 internal sealed record ClrBreakpointHit(IClrThread Thread, IClrBreakpoint Breakpoint) : ClrEvent;
 
 internal sealed record ClrStepCompleted(IClrThread Thread) : ClrEvent;
+
+/// <summary>
+/// A watched address was written (M68's spike: ICorDebug's <c>DataBreakpoint</c>): <paramref name="Thread"/> is stopped
+/// just after the write, and <paramref name="Breakpoints"/> are the ones the CPU says it hit (its debug status register).
+/// </summary>
+internal sealed record ClrDataBreakpointHit(IClrThread Thread, IReadOnlyList<IClrDataBreakpoint> Breakpoints) : ClrEvent;
 
 /// <summary>
 /// A thread running an old version of an edited method reached a place where it can go on in the new one (M58,

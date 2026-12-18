@@ -23,6 +23,18 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
     public const string JdkSetting = "android.jdkDirectory";
 
     private readonly Dictionary<MobilePlatform, string> _selected = [];
+
+    /// <summary>
+    /// Lists "This Mac" (Mac Catalyst) on a Mac and the Windows target on Windows. A paired machine's list (M68c) has a
+    /// Mac's Mac Catalyst target (M68d) and no PC's Windows target, whose apps don't run there yet.
+    /// </summary>
+    public bool IncludesThisMachine { get; init; } = true;
+
+    /// <summary>Where the tools write files the service reads back (devicectl's list): this machine's temp folder, or a paired machine's.</summary>
+    public ToolFiles ToolFiles { get; init; } = ToolFiles.Local;
+
+    /// <summary>The paired machines' devices, added to this machine's at each refresh (M68c); null for none.</summary>
+    public Func<CancellationToken, Task<IReadOnlyList<MobileDevice>>>? PairedDevices { get; set; }
     private readonly object _gate = new();
     private IReadOnlyList<MobileDevice> _devices = [];
 
@@ -76,17 +88,34 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
     /// <summary>Reads every device, emulator and simulator this machine has.</summary>
     public async Task<IReadOnlyList<MobileDevice>> RefreshAsync(CancellationToken cancellationToken)
     {
+        // Android's and Apple's lists at once: on an Intel Mac runner the two took over 30 s one after the other
+        // (Intel Mac smoke, run 48707428435). How long each took is kept for the log.
         var devices = new List<MobileDevice>();
-        devices.AddRange(await AndroidDevicesAsync(Android(), cancellationToken).ConfigureAwait(false));
-        if (platform == PlatformKind.MacOS)
+        var android = Timed(AndroidDevicesAsync(Android(), cancellationToken));
+        var apple = platform == PlatformKind.MacOS ? Timed(AppleDevicesAsync(cancellationToken)) : null;
+        var (androidDevices, androidTime) = await android.ConfigureAwait(false);
+        devices.AddRange(androidDevices);
+        LastListingTimes = $"Android {androidTime.TotalSeconds:0.0} s";
+        if (apple is not null)
         {
-            devices.AddRange(await AppleDevicesAsync(cancellationToken).ConfigureAwait(false));
-            devices.Add(new MobileDevice(MobileTargets.ThisMacId, Localizer.Get("msg.mobileService.thisMac", "This Mac"), MobilePlatform.MacCatalyst, MobileDeviceKind.ThisMac, IsRunning: true));
+            var (appleDevices, appleTime) = await apple.ConfigureAwait(false);
+            devices.AddRange(appleDevices);
+            LastListingTimes += $", Apple {appleTime.TotalSeconds:0.0} s ({AppleListingTimes})";
+            if (IncludesThisMachine)
+            {
+                devices.Add(new MobileDevice(MobileTargets.ThisMacId, Localizer.Get("msg.mobileService.thisMac", "This Mac"), MobilePlatform.MacCatalyst, MobileDeviceKind.ThisMac, IsRunning: true));
+            }
         }
 
-        if (platform == PlatformKind.Windows)
+        if (platform == PlatformKind.Windows && IncludesThisMachine)
         {
             devices.Add(MobileTargets.WindowsMachine); // MAUI's Windows target (M44)
+        }
+
+        if (PairedDevices is { } paired)
+        {
+            // After this machine's: a run goes to a device here first when none is chosen.
+            devices.AddRange(await paired(cancellationToken).ConfigureAwait(false));
         }
 
         lock (_gate)
@@ -96,6 +125,16 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
 
         Changed?.Invoke(this, EventArgs.Empty);
         return devices;
+    }
+
+    /// <summary>How long the last refresh's lists took (Android's, and Apple's on a Mac), for the log.</summary>
+    public string? LastListingTimes { get; private set; }
+
+    private static async Task<(IReadOnlyList<MobileDevice> Devices, TimeSpan Time)> Timed(Task<IReadOnlyList<MobileDevice>> listing)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var devices = await listing.ConfigureAwait(false);
+        return (devices, System.Diagnostics.Stopwatch.GetElapsedTime(started));
     }
 
     private async Task<IReadOnlyList<MobileDevice>> AndroidDevicesAsync(AndroidToolchain.Locations locations, CancellationToken cancellationToken)
@@ -139,22 +178,27 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
 
     private async Task<IReadOnlyList<MobileDevice>> AppleDevicesAsync(CancellationToken cancellationToken)
     {
+        // simctl and devicectl at once: Apple's list took 40.6 s on an Intel Mac runner (Intel Mac smoke, run
+        // 48721707383); how long each took goes to the log with the rest (LastListingTimes).
         var result = new List<MobileDevice>();
-        var (code, output) = await TryRunAsync("xcrun", ["simctl", "list", "devices", "available", "--json"], cancellationToken).ConfigureAwait(false);
+        var file = ToolFiles.PathOf($"codalus-devicectl-{Environment.ProcessId}-{Guid.NewGuid():N}.json");
+        var simulatorList = TimedRun("xcrun", ["simctl", "list", "devices", "available", "--json"], cancellationToken);
+        var physical = TimedRun("xcrun", ["devicectl", "list", "devices", "--quiet", "--json-output", file], cancellationToken);
+        var ((code, output), simctlTime) = await simulatorList.ConfigureAwait(false);
         if (code == 0)
         {
             result.AddRange(MobileDevices.ParseSimulators(output));
         }
 
-        var file = Path.Combine(Path.GetTempPath(), $"codalus-devicectl-{Environment.ProcessId}.json");
         try
         {
-            var (deviceCode, _) = await TryRunAsync("xcrun", ["devicectl", "list", "devices", "--quiet", "--json-output", file], cancellationToken).ConfigureAwait(false);
-            if (deviceCode == 0 && File.Exists(file))
+            var ((deviceCode, _), devicectlTime) = await physical.ConfigureAwait(false);
+            AppleListingTimes = $"simctl {simctlTime.TotalSeconds:0.0} s, devicectl {devicectlTime.TotalSeconds:0.0} s";
+            if (deviceCode == 0 && await ToolFiles.ReadAsync(file, cancellationToken).ConfigureAwait(false) is { } json)
             {
                 var simulators = result.ToList();
                 result.Clear();
-                result.AddRange(MobileDevices.MergeApple(simulators, MobileDevices.ParseAppleDevices(await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false))));
+                result.AddRange(MobileDevices.MergeApple(simulators, MobileDevices.ParseAppleDevices(json)));
             }
         }
         catch (IOException)
@@ -162,16 +206,20 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         }
         finally
         {
-            try
-            {
-                File.Delete(file);
-            }
-            catch (IOException)
-            {
-            }
+            await ToolFiles.DeleteAsync(file, CancellationToken.None).ConfigureAwait(false);
         }
 
         return result;
+    }
+
+    /// <summary>How long Apple's two lists took in the last refresh on a Mac.</summary>
+    private string? AppleListingTimes { get; set; }
+
+    private async Task<((int, string) Result, TimeSpan Time)> TimedRun(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var result = await TryRunAsync(program, arguments, cancellationToken).ConfigureAwait(false);
+        return (result, System.Diagnostics.Stopwatch.GetElapsedTime(started));
     }
 
     private async Task<(int, string)> TryRunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -194,7 +242,7 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         var candidates = Devices.Where(d => d.Platform == mobilePlatform).ToList();
         lock (_gate)
         {
-            if (_selected.TryGetValue(mobilePlatform, out var id) && candidates.FirstOrDefault(d => d.Id == id || (d.Avd is not null && "avd:" + d.Avd == id)) is { } chosen)
+            if (_selected.TryGetValue(mobilePlatform, out var key) && candidates.FirstOrDefault(d => d.SelectionKey == key || (d.Machine is null && d.Id == key)) is { } chosen)
             {
                 return chosen;
             }
@@ -209,7 +257,7 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         lock (_gate)
         {
             // An emulator is remembered by its AVD, so the choice holds when it starts and gets a serial.
-            _selected[device.Platform] = device.Avd is { } avd ? "avd:" + avd : device.Id;
+            _selected[device.Platform] = device.SelectionKey;
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -301,6 +349,47 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         start("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", simulator.Id], null);
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    // ------------------------------------------------------------------ Hot Reload (M68d)
+
+    /// <summary>The first SDK whose <c>dotnet watch</c> runs an app on a device (<c>--device</c>).</summary>
+    public const int WatchOnDeviceSdk = 11;
+
+    /// <summary>
+    /// The version of the SDK <c>dotnet</c> runs in <paramref name="directory"/> (its <c>global.json</c> picks it), or
+    /// null when it can't be read.
+    /// </summary>
+    public async Task<string?> SdkVersionAsync(string dotnet, string directory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (code, output) = await run(dotnet, ["--version"], directory, cancellationToken).ConfigureAwait(false);
+            return code == 0 && output.Trim() is { Length: > 0 } version ? version : null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Why Start with Hot Reload can't run <paramref name="projectName"/> on a device with the SDK
+    /// <paramref name="sdkVersion"/>, or null when it can: <c>dotnet watch --device</c> is the .NET 11 SDK's. An
+    /// unknown version is left to <c>dotnet watch</c>, which says what it can't do.
+    /// </summary>
+    public static string? WatchOnDeviceUnsupportedReason(string? sdkVersion, string projectName) =>
+        sdkVersion is not null && Version.TryParse(sdkVersion.Split('-')[0], out var version) && version.Major < WatchOnDeviceSdk
+            ? Localizer.Format("msg.mobile.watchNeedsSdk11", "Hot Reload on a device needs the .NET 11 SDK (dotnet watch --device), and {0} builds with the SDK {1}. Start Without Debugging (Ctrl+F5) runs it without Hot Reload.", projectName, sdkVersion)
+            : null;
+
+    /// <summary>
+    /// The plan of Start with Hot Reload on <paramref name="device"/> (M68d): <c>dotnet watch</c> with the device, in
+    /// the project's folder and with the Android SDK's and JDK's locations (<see cref="RunPlan"/>'s), to which
+    /// <see cref="RunService.HotReloadPlan"/> adds the rest (the solution's <c>dotnet</c>). Mac Catalyst has no device: it runs on this Mac.
+    /// </summary>
+    public LaunchPlan WatchPlan(RunService runs, string dotnet, ProjectInfo project, string framework, MobileDevice? device, string? configuration) =>
+        runs.HotReloadPlan(project.Path, RunPlan(dotnet, project, framework, device, configuration), commandLineArgs: null, framework,
+            device: MobileTargets.PlatformOf(framework) == MobilePlatform.MacCatalyst ? null : device?.Id);
 
     // ------------------------------------------------------------------ workloads
 
@@ -407,6 +496,22 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         var run = RunPlan(dotnet, project, framework, device, configuration);
         var arguments = run.ArgumentList!.Concat(MobileTargets.CoreClrDebugArguments(copy, wait)).ToList();
         return (run with { Arguments = string.Join(' ', arguments.Select(Quote)), ArgumentList = arguments }, wait, folder);
+    }
+
+    /// <summary>
+    /// The plan that builds and starts a CoreCLR Mac Catalyst app held for the Codalus debugger (M68d,
+    /// <see cref="MobileTargets.MacCatalystDebugArguments"/>), and the folder its startup hook reports in: the hook is
+    /// copied into a new folder of the app's container (<paramref name="bundleId"/>'s, under <paramref name="home"/>),
+    /// <c>Folder</c>, the caller's to remove when the session ends.
+    /// </summary>
+    public (LaunchPlan Run, string WaitFolder, string Folder) MacCatalystDebugPlan(string dotnet, ProjectInfo project, string framework, string? configuration, string hook, string bundleId, string home)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(MobileTargets.MacCatalystContainerTemp(home, bundleId), "codalus-debug-" + Guid.NewGuid().ToString("N")[..12])).FullName;
+        var wait = Directory.CreateDirectory(Path.Combine(folder, "wait")).FullName;
+        var copy = Path.Combine(folder, Path.GetFileName(hook));
+        File.Copy(hook, copy, overwrite: true);
+        var arguments = MobileTargets.MacCatalystDebugArguments(project.Path, framework, configuration, copy, wait);
+        return (new LaunchPlan(dotnet, string.Join(' ', arguments.Select(Quote)), Path.GetDirectoryName(project.Path)!, AndroidEnvironment(null), null) { ArgumentList = arguments }, wait, folder);
     }
 
     /// <summary>
@@ -520,4 +625,30 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
     }
 
     private static string Quote(string argument) => argument.Contains(' ', StringComparison.Ordinal) ? "\"" + argument + "\"" : argument;
+}
+
+/// <summary>
+/// A folder the tools write files to, for the service to read back (devicectl's JSON): this machine's temp folder
+/// (<see cref="Local"/>), or a paired machine's (M68c), read through its server.
+/// </summary>
+public sealed record ToolFiles(string Folder, Func<string, CancellationToken, Task<string?>> ReadAsync, Func<string, CancellationToken, Task> DeleteAsync)
+{
+    public static ToolFiles Local { get; } = new(
+        Path.GetTempPath(),
+        static async (path, ct) => File.Exists(path) ? await File.ReadAllTextAsync(path, ct).ConfigureAwait(false) : null,
+        static (path, _) =>
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (IOException)
+            {
+            }
+
+            return Task.CompletedTask;
+        });
+
+    /// <summary>A file named <paramref name="name"/> in the folder, in the folder's own form.</summary>
+    public string PathOf(string name) => Remote.FolderSync.Join(Folder, name);
 }

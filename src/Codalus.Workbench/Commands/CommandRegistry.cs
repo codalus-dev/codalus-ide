@@ -19,6 +19,9 @@ public sealed record CommandDescriptor(string Id, string Title, ContributionSour
 
     public WhenClause Enablement { get; init; } = WhenClause.Always;
 
+    /// <summary>The icon a plugin gave its command (a name of the IDE's icon set; plugin API 1.7.0); null for none.</summary>
+    public string? Icon { get; init; }
+
     /// <summary>Hidden commands are executable but not listed in the command palette.</summary>
     public bool ShowInPalette { get; init; } = true;
 

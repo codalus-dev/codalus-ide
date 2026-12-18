@@ -496,19 +496,22 @@ public sealed class ReferencesWindowTests
         var window = Window();
         Assert.Equal(ReferencesViewModel.DefaultWidths, window.Widths);
 
-        // Code's splitter narrows File (Code takes the rest); another's widens its own column.
+        // Code's splitter narrows File (Code takes the rest); another's widens its own column, the columns after it
+        // moving with its edge and Kind, at the row's end, giving the width; none goes under its minimum.
         window.Resize(0, 30);
         Assert.Equal(110, window.Widths[1]);
         window.Resize(4, 25);
-        Assert.Equal(165, window.Widths[4]);
+        Assert.Equal((165.0, 180.0, 55.0), (window.Widths[4], window.Widths[5], window.Widths[7]));
         window.Resize(2, -500);
-        Assert.Equal(24, window.Widths[2]);
+        Assert.Equal((24.0, 40.0, 79.0), (window.Widths[2], window.Widths[3], window.Widths[7]));
+        window.Resize(7, 30);
+        Assert.Equal(79, window.Widths[7]); // Kind's right edge is the row's
 
         IReadOnlyList<double>? saved = null;
         window.WidthsChanged = widths => saved = widths;
         window.CommitWidths();
         var text = ReferencesViewModel.FormatWidths(saved!);
-        Assert.Equal("110,24,40,165,180,140,80", text);
+        Assert.Equal("110,24,40,165,180,140,79", text);
 
         var restored = Window();
         restored.LoadWidths(text);
@@ -554,6 +557,36 @@ public sealed class ReferencesWindowTests
         thumb.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragCompletedEvent, Vector = default });
         Assert.Equal(ReferencesViewModel.DefaultWidths[4] + 20, window.Widths[4]);
         await ShellFixture.PumpUntil(() => f.Shell.Workbench.Settings.GetString(ReferencesViewModel.ColumnWidthsSetting, string.Empty).Length > 0);
+
+        // Dragging Line's splitter with the mouse: its edge stays under the pointer, Col and the columns after it move
+        // with it (Kind, at the row's end, gives the width), and the columns before it stay put. Widening Line narrowed
+        // Code instead, so the columns slid left under a splitter that stayed where it was, and the splitter, measuring
+        // each move from itself, widened Line far past the pointer.
+        // (Narrow enough for the window that Code is wider than its minimum: no column squeezed.)
+        Assert.DoesNotContain(header.GetVisualDescendants().OfType<Thumb>(), t => (string?)t.Tag == "7"); // Kind's right edge is the row's
+        window.Widths = [0, 60, 48, 40, 60, 60, 60, 60];
+        ShellFixture.RenderFrame(f.Window);
+        double Right(Control control) => control.TranslatePoint(new Avalonia.Point(control.Bounds.Width, 0), f.Window)!.Value.X;
+        Control Column(int column) => header.Children.First(c => ColumnsPanel.GetColumn(c) == column);
+        Assert.True(Column(0).Bounds.Width > ColumnsPanel.MinFirstWidth + 20, $"Code is {Column(0).Bounds.Width} wide.");
+        var (edge, fileLeft, colWidth) = (Right(Column(2)), Left(Column(1)), Column(3).Bounds.Width);
+        var (lineWidth, kindWidth) = (window.Widths[2], window.Widths[7]);
+        var line = header.GetVisualDescendants().OfType<Thumb>().First(t => (string?)t.Tag == "2");
+        var start = line.TranslatePoint(new Avalonia.Point(line.Bounds.Width / 2, line.Bounds.Height / 2), f.Window)!.Value;
+        f.Window.MouseDown(start, MouseButton.Left);
+        for (var step = 1; step <= 4; step++)
+        {
+            f.Window.MouseMove(start + new Avalonia.Point(step * 3, 0));
+            ShellFixture.RenderFrame(f.Window);
+            Assert.Equal(edge + step * 3, Right(Column(2)), tolerance: 0.5);
+        }
+
+        f.Window.MouseUp(start + new Avalonia.Point(12, 0), MouseButton.Left);
+        ShellFixture.RenderFrame(f.Window);
+        Assert.Equal(edge + 12, Right(Column(2)), tolerance: 0.5);
+        Assert.Equal(fileLeft, Left(Column(1)), tolerance: 0.5);
+        Assert.Equal(colWidth, Column(3).Bounds.Width, tolerance: 0.5);
+        Assert.Equal((lineWidth + 12, kindWidth - 12), (window.Widths[2], window.Widths[7]));
 
         // Keep Results: the next references open in another window beside this one, which the layout doesn't restore.
         window.KeepResults = true;

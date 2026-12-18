@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Threading;
+using Codalus.Plugins.Protocol;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Testing;
@@ -116,6 +117,67 @@ public sealed record StackFrameRow(string Text, string? File, int Line)
     public bool HasLocation => File is not null;
 }
 
+/// <summary>
+/// A file the selected test produced (M74b): a picture shows inline, decoded off the UI thread to a thumbnail's width;
+/// every file opens in the IDE.
+/// </summary>
+public sealed class AttachmentRow : ObservableObject
+{
+    private static readonly string[] s_pictures = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
+
+    internal const int ThumbnailWidth = 480;
+
+    private Avalonia.Media.Imaging.Bitmap? _picture;
+
+    internal AttachmentRow(string name, string path)
+    {
+        Name = name;
+        Path = path;
+        IsPicture = s_pictures.Contains(System.IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+        Loaded = IsPicture ? LoadAsync() : Task.CompletedTask;
+    }
+
+    public string Name { get; }
+
+    public string Path { get; }
+
+    public bool IsPicture { get; }
+
+    public Avalonia.Media.Imaging.Bitmap? Picture
+    {
+        get => _picture;
+        private set
+        {
+            if (SetField(ref _picture, value))
+            {
+                OnPropertyChanged(nameof(HasPicture));
+            }
+        }
+    }
+
+    public bool HasPicture => _picture is not null;
+
+    /// <summary>Completes when the picture has been decoded, or could not be (tests).</summary>
+    internal Task Loaded { get; }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var path = Path;
+            Picture = await Task.Run(() =>
+            {
+                using var stream = File.OpenRead(path);
+                return Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, ThumbnailWidth, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality);
+            }).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            // Shown as a link alone: the file opens in the IDE, which says why it can't be read.
+        }
+    }
+}
+
 /// <summary>An earlier result of the selected test.</summary>
 public sealed record HistoryRow(string Outcome, string When, string Duration, string Icon, OutcomeStyle Style);
 
@@ -193,8 +255,37 @@ public sealed class TestExplorerViewModel : ObservableObject
             }
         });
         ShowFullOutputCommand = new RelayCommand(ShowFullOutput);
+        OpenAttachmentCommand = new RelayCommand(p =>
+        {
+            if (p is AttachmentRow row)
+            {
+                _ = shell.OpenFileAsync(row.Path, preview: true);
+            }
+        });
+        AddPicturesOfFailedTestsCommand = new RelayCommand(() =>
+        {
+            if (PicturesOfferProject is { } project)
+            {
+                _ = shell.AddPicturesOfFailedTestsAsync(project);
+            }
+        });
         Refresh();
     }
+
+    /// <summary>Continuous testing (M74a): the toolbar's toggle, which sets <c>testing.continuous</c>.</summary>
+    public bool IsContinuous
+    {
+        get => _shell.ContinuousTests.IsEnabled;
+        set
+        {
+            if (value != IsContinuous)
+            {
+                _ = _shell.ToggleContinuousTestingAsync();
+            }
+        }
+    }
+
+    internal void OnContinuousChanged() => OnPropertyChanged(nameof(IsContinuous));
 
     public ObservableCollection<TestRowViewModel> Rows
     {
@@ -430,6 +521,25 @@ public sealed class TestExplorerViewModel : ObservableObject
 
     public bool HasSource => DetailsSource is not null;
 
+    /// <summary>The files the selected test produced (pictures of a failed UI test's windows).</summary>
+    public IReadOnlyList<AttachmentRow> DetailsAttachments { get; private set; } = [];
+
+    public bool HasAttachments => DetailsAttachments.Count > 0;
+
+    private IReadOnlyList<TestAttachmentDto>? _attachmentsSource; // the files DetailsAttachments shows: decoded once per result
+
+    /// <summary>
+    /// The project of a failed Avalonia headless test that doesn't take pictures of its windows yet (M74b): the pane
+    /// offers to add <c>Codalus.Testing.Avalonia</c> to it.
+    /// </summary>
+    public string? PicturesOfferProject { get; private set; }
+
+    public bool HasPicturesOffer => PicturesOfferProject is not null;
+
+    public RelayCommand OpenAttachmentCommand { get; }
+
+    public RelayCommand AddPicturesOfFailedTestsCommand { get; }
+
     private void UpdateDetails()
     {
         var node = _selected?.Group.Node is { } n ? _shell.Tests.Find(n.Key) : null;
@@ -437,9 +547,11 @@ public sealed class TestExplorerViewModel : ObservableObject
         {
             DetailsTitle = _selected?.Label;
             DetailsOutcome = _selected is null ? null : Localizer.Format("msg.testExplorer.outcomeTests", "{0} · {1} tests", OutcomeLabel(_selected.Group.Outcome), _selected.Group.Tests);
-            DetailsMessage = DetailsExpected = DetailsActual = DetailsOutput = DetailsSource = null;
+            DetailsMessage = DetailsExpected = DetailsActual = DetailsOutput = DetailsSource = PicturesOfferProject = null;
             DetailsFrames = [];
             DetailsHistory = [];
+            DetailsAttachments = [];
+            _attachmentsSource = null;
             IsDetailsCut = false;
         }
         else
@@ -468,6 +580,18 @@ public sealed class TestExplorerViewModel : ObservableObject
             DetailsSource = node.Uri is { } uri && LanguageServices.Protocol.DocumentUris.ToPath(uri) is { } path
                 ? $"{Path.GetFileName(path)}:{(node.Range?.StartLine ?? 0) + 1}"
                 : null;
+            var attachments = result?.Attachments ?? [];
+            if (!ReferenceEquals(attachments, _attachmentsSource))
+            {
+                _attachmentsSource = attachments;
+                DetailsAttachments = [.. attachments.Select(a => LanguageServices.Protocol.DocumentUris.ToPath(a.Uri) is { } file
+                    ? new AttachmentRow(string.IsNullOrEmpty(a.DisplayName) ? Path.GetFileName(file) : a.DisplayName, file)
+                    : null).OfType<AttachmentRow>()];
+            }
+
+            PicturesOfferProject = result is { Outcome: TestOutcome.Failed or TestOutcome.Errored } && !DetailsAttachments.Any(a => a.IsPicture)
+                ? _shell.HeadlessProjectWithoutPictures(node.Uri)
+                : null;
             DetailsHistory = [.. _shell.Tests.History(node.Key).Select(h => new HistoryRow(
                 OutcomeLabel(h.Outcome),
                 h.Finished.LocalDateTime.ToString("g", CultureInfo.CurrentCulture),
@@ -481,6 +605,7 @@ public sealed class TestExplorerViewModel : ObservableObject
             nameof(HasDetails), nameof(DetailsTitle), nameof(DetailsOutcome), nameof(DetailsIcon), nameof(DetailsStyle), nameof(DetailsMessage), nameof(HasMessage),
             nameof(DetailsExpected), nameof(DetailsActual), nameof(HasExpected), nameof(DetailsFrames), nameof(HasFrames), nameof(DetailsOutput), nameof(HasOutput),
             nameof(DetailsHistory), nameof(HasHistory), nameof(DetailsSource), nameof(HasSource), nameof(IsDetailsCut),
+            nameof(DetailsAttachments), nameof(HasAttachments), nameof(PicturesOfferProject), nameof(HasPicturesOffer),
         })
         {
             OnPropertyChanged(name);

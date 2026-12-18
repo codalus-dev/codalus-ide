@@ -94,13 +94,17 @@ public sealed class DebuggeeFixture : IAsyncLifetime
 
     public ValueTask InitializeAsync() => BuildAsync(_root, "Debugging.slnx");
 
-    /// <summary>Copies samples/Debugging into <paramref name="root"/> (with the samples' build files and the SDK pin) and builds <paramref name="solution"/> there.</summary>
-    internal static async ValueTask BuildAsync(string root, string solution)
+    /// <summary>
+    /// Copies samples/Debugging into <paramref name="root"/> (with the samples' build files and the SDK pin) and builds
+    /// <paramref name="solution"/> there; <paramref name="prepare"/> changes the copy first.
+    /// </summary>
+    internal static async ValueTask BuildAsync(string root, string solution, Action<string>? prepare = null)
     {
         Copy(Path.Combine(RepoRoot, "samples", "Debugging"), Path.Combine(root, "Debugging"));
         File.Copy(Path.Combine(RepoRoot, "samples", "Directory.Build.props"), Path.Combine(root, "Directory.Build.props"));
         Codalus.Tests.FixtureSdk.Pin(root);
         File.Copy(Path.Combine(RepoRoot, "samples", "Directory.Packages.props"), Path.Combine(root, "Directory.Packages.props"));
+        prepare?.Invoke(Path.Combine(root, "Debugging"));
         var start = new ProcessStartInfo("dotnet", ["build", Path.Combine(root, "Debugging", solution), "-nologo", "-v", "quiet"])
         {
             RedirectStandardOutput = true,
@@ -151,8 +155,15 @@ internal sealed class EventLog
 {
     private readonly Channel<DapEvent> _events = Channel.CreateUnbounded<DapEvent>();
     private readonly List<DapEvent> _all = [];
+    private readonly DebugAdapter _adapter;
 
-    public EventLog(DebugAdapter adapter) => adapter.EventReceived += e =>
+    public EventLog(DebugAdapter adapter)
+    {
+        _adapter = adapter;
+        adapter.EventReceived += Received;
+    }
+
+    private Task Received(DapEvent e)
     {
         lock (_all)
         {
@@ -161,7 +172,48 @@ internal sealed class EventLog
 
         _events.Writer.TryWrite(e);
         return Task.CompletedTask;
-    };
+    }
+
+    /// <summary>
+    /// The adapter's state when an event didn't come: whether its process still runs (on Linux, where each of its threads
+    /// waits) or ended (its exit code, signal and stderr). On Linux CI (run 48168362068) the CLR adapter's log ended at the
+    /// runtime's <c>ExitProcess</c>, with no line from any thread after it, though its end's waits are bounded and a timer
+    /// was due to write 10 s later: a crashed adapter and a stuck one looked the same.
+    /// </summary>
+    private string AdapterState() => " The adapter: " + _adapter.Describe() + AdapterLogTail();
+
+    /// <summary>
+    /// The last lines of the Codalus debugger's own log (<c>CODALUS_CLR_DEBUGGER_LOG</c>, which CI sets), when there is one:
+    /// what it did last, in the failure itself. On Linux CI (run 49124134337, <c>ClassConstructorEvalTests</c>) the
+    /// adapter ended by signal 11 after the program's last output, and its log, the only record of which continue or
+    /// callback came last, was only in the shard's artifact, which was gone by the time the failure was read.
+    /// </summary>
+    private string AdapterLogTail()
+    {
+        if (Environment.GetEnvironmentVariable("CODALUS_CLR_DEBUGGER_LOG") is not { Length: > 0 } folder || _adapter.ProcessId is not { } id)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            if (Directory.GetFiles(folder, $"clr-dap-*-{id.ToString(System.Globalization.CultureInfo.InvariantCulture)}.log") is not [var file])
+            {
+                return string.Empty;
+            }
+
+            // Shared for writing: the adapter may still have it open.
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var lines = reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).TakeLast(30)
+                .Select(l => l.Length > 300 ? l[..300] + "…" : l);
+            return $" Its log's last lines ({Path.GetFileName(file)}):\n" + string.Join("\n", lines);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $" Its log couldn't be read: {ex.Message}";
+        }
+    }
 
     public IReadOnlyList<DapEvent> All
     {
@@ -211,7 +263,7 @@ internal sealed class EventLog
             }
             catch (OperationCanceledException)
             {
-                throw new TimeoutException($"None of [{string.Join(", ", names)}]. Events so far: {string.Join(", ", All.Select(x => x.Name + " " + x.Body))}");
+                throw new TimeoutException($"None of [{string.Join(", ", names)}]. Events so far: {string.Join(", ", All.Select(x => x.Name + " " + x.Body))}.{AdapterState()}");
             }
 
             if (names.Contains(e.Name))
@@ -234,7 +286,7 @@ internal sealed class EventLog
             }
             catch (OperationCanceledException)
             {
-                throw new TimeoutException($"No '{name}' event. Events so far: {string.Join(", ", All.Select(x => x.Name + " " + x.Body))}");
+                throw new TimeoutException($"No '{name}' event. Events so far: {string.Join(", ", All.Select(x => x.Name + " " + x.Body))}.{AdapterState()}");
             }
 
             if (e.Name == name)

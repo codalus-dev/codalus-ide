@@ -37,6 +37,7 @@ public sealed partial class ShellHost
     /// <summary>Whether a language is served by one of the web language servers.</summary>
     public static bool IsWebLanguage(string languageId) => s_webServers.Any(s => s.Languages.Contains(languageId, StringComparer.Ordinal));
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Node language servers")]
     private void InitializeWebLanguages()
     {
         var cache = Environment.GetEnvironmentVariable(NodeCacheVariable) is { Length: > 0 } shared ? shared : Paths.Cache;
@@ -67,6 +68,7 @@ public sealed partial class ShellHost
     public const string EslintServerId = "eslint";
 
     /// <summary>How a web server starts, or null while it isn't installed (the service tries again after the install).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Node language servers")]
     private ProcessLaunchInfo? WebServerLaunch(string server)
     {
         if (!WebServers.IsInstalled)

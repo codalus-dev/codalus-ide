@@ -50,18 +50,20 @@
       <TextBox Text="{Binding Filter}" PlaceholderText="{l:T errorList.searchErrorList}" MinWidth="120" AutomationProperties.Name="{l:T errorList.searchErrorList}" />
     </controls:ToolbarPanel>
     <TextBlock DockPanel.Dock="Top" Classes="emptyState" Text="{l:T errorList.noProblems}" IsVisible="{Binding IsEmpty}" />
-    <!-- The table fills the pane; below its minimum width the columns keep their widths and scroll sideways together (M34d). -->
+    <!-- The table fills the pane; below its width (the columns' and 200 for the description) the columns keep their
+         widths and scroll sideways together (M34d). The header's splitters resize the columns and its titles sort (1.4). -->
     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-      <!-- M34g on M43: at 620 the description had 16 px, too little for a message such as a project's reason it can't build; at 820 it keeps 200. -->
-      <DockPanel MinWidth="820" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="28,90,*,140,200,130" Margin="8,2" >
-          <TextBlock Grid.Column="1" Classes="muted" Text="{l:T errorList.code}" />
-          <TextBlock Grid.Column="2" Classes="muted" Text="{l:T errorList.description}" />
-          <TextBlock Grid.Column="3" Classes="muted" Text="{l:T errorList.project}" />
-          <TextBlock Grid.Column="4" Classes="muted" Text="{l:T errorList.file}" />
-          <TextBlock Grid.Column="5" Classes="muted" Text="{l:T errorList.source}" />
-        </Grid>
-        <ListBox x:Name="List" ItemsSource="{Binding Items}" Background="Transparent" AutomationProperties.Name="{l:T errorList.errorList}">
+      <DockPanel MinWidth="{Binding #Header.TableWidth}" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
+        <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="errorList" Target="{Binding #List}"
+                              SortKey="{Binding SortKey}" SortDescending="{Binding SortDescending}">
+          <controls:TableColumn Width="28" IsFixed="True" SortKey="severity" ToolTip="{l:T errorList.groupSeverity}" />
+          <controls:TableColumn Header="{l:T errorList.code}" Width="90" SortKey="code" />
+          <controls:TableColumn Header="{l:T errorList.description}" SortKey="description" />
+          <controls:TableColumn Header="{l:T errorList.project}" Width="140" SortKey="project" />
+          <controls:TableColumn Header="{l:T errorList.file}" Width="200" SortKey="file" />
+          <controls:TableColumn Header="{l:T errorList.source}" Width="130" SortKey="source" />
+        </controls:TableHeader>
+        <ListBox x:Name="List" ItemsSource="{Binding Items}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T errorList.errorList}">
           <ListBox.Styles>
             <Style Selector="ListBoxItem">
               <Setter Property="Padding" Value="2" />
@@ -75,14 +77,14 @@
               </StackPanel>
             </DataTemplate>
             <DataTemplate x:DataType="vm:ErrorListRow">
-              <Grid ColumnDefinitions="28,90,*,140,200,130" AutomationProperties.Name="{Binding AccessibleName}">
-                <controls:Icon Kind="{Binding Icon}" Classes.error="{Binding IsError}" Classes.warning="{Binding IsWarning}" />
-                <TextBlock VerticalAlignment="Center" Grid.Column="1" Text="{Binding Code}" />
-                <TextBlock VerticalAlignment="Center" Grid.Column="2" Text="{Binding Description}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
-                <TextBlock VerticalAlignment="Center" Grid.Column="3" Text="{Binding Project}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Project}" />
-                <TextBlock VerticalAlignment="Center" Grid.Column="4" Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
-                <TextBlock VerticalAlignment="Center" Grid.Column="5" Text="{Binding SourceLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SourceLabel}" Classes="muted" />
-              </Grid>
+              <controls:ColumnsPanel AutomationProperties.Name="{Binding AccessibleName}">
+                <controls:Icon Kind="{Binding Icon}" Classes.error="{Binding IsError}" Classes.warning="{Binding IsWarning}" HorizontalAlignment="Left" />
+                <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Code}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Code}" />
+                <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Description}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Project}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Project}" />
+                <TextBlock controls:ColumnsPanel.Column="4" Classes="tableCell" Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                <TextBlock controls:ColumnsPanel.Column="5" Classes="tableCell muted" Text="{Binding SourceLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SourceLabel}" />
+              </controls:ColumnsPanel>
             </DataTemplate>
           </ListBox.DataTemplates>
         </ListBox>

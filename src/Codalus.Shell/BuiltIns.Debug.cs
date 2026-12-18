@@ -11,6 +11,9 @@ namespace Codalus.Shell;
 /// <summary>Debugger commands, key bindings, menus, settings and tool windows (ADR 0007).</summary>
 internal static partial class BuiltIns
 {
+    // Alt+[ and Alt+] are bound for the whole debug session, not only where they work: unbound, the key reached the
+    // editor, which typed "[" into the source under another engine or without the recorder (the 1.4 QA pass). Now the
+    // status bar says the command isn't available.
     public const string DebugKeybindings = """
         [
           { "key": "f5", "command": "debug.start", "when": "!debugRunning" },
@@ -19,6 +22,8 @@ internal static partial class BuiltIns
           { "key": "f10", "command": "debug.stepOver", "when": "debugStopped" },
           { "key": "f11", "command": "debug.stepInto", "when": "debugStopped" },
           { "key": "shift+f11", "command": "debug.stepOut", "when": "debugStopped" },
+          { "key": "alt+[", "command": "debug.stepBack", "when": "debugActive" },
+          { "key": "alt+]", "command": "debug.stepForward", "when": "debugActive" },
           { "key": "ctrl+alt+pause", "mac": "cmd+alt+p", "command": "debug.pause", "when": "debugRunning" },
           { "key": "f9", "command": "debug.toggleBreakpoint", "when": "editorTextFocus" },
           { "key": "ctrl+f9", "command": "debug.toggleBreakpointEnabled", "when": "editorTextFocus" },
@@ -31,6 +36,7 @@ internal static partial class BuiltIns
           { "key": "shift+alt+f11", "command": "debug.stepIntoSpecific", "when": "debugCanStepIntoSpecific" },
           { "key": "ctrl+alt+e", "command": "debug.exceptionSettings" },
           { "key": "shift+alt+f9 t", "command": "debug.insertTemporaryBreakpoint", "when": "editorTextFocus" },
+          { "key": "shift+alt+f9 s", "command": "debug.insertSnapshotPoint", "when": "editorTextFocus" },
           { "key": "ctrl+alt+b", "command": "workbench.view.debug.breakpoints", "when": "keyboardScheme != vscode" },
           { "key": "ctrl+alt+h", "command": "workbench.view.debug.threads", "when": "keyboardScheme != vscode" },
           { "key": "ctrl+alt+u", "command": "workbench.view.debug.modules", "when": "keyboardScheme != vscode" },
@@ -50,6 +56,8 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(QuickWatchViewModel.ToolWindowId, "QuickWatch", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "search" };
         yield return new ToolWindowDescriptor(ThreadsViewModel.ToolWindowId, "Threads", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "timer" };
         yield return new ToolWindowDescriptor(ModulesViewModel.ToolWindowId, "Modules", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "package" };
+        yield return new ToolWindowDescriptor(TimelineViewModel.ToolWindowId, "Timeline", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "step-back" };
+        yield return new ToolWindowDescriptor(SnapshotsViewModel.ToolWindowId, "Snapshots", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "snapshot" };
         yield return new ToolWindowDescriptor(DisassemblyViewModel.ToolWindowId, "Disassembly", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "code" };
         yield return new ToolWindowDescriptor(RegistersViewModel.ToolWindowId, "Registers", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "braces" };
         yield return new ToolWindowDescriptor(MemoryViewModel.ToolWindowId, "Memory", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "table" };
@@ -65,9 +73,9 @@ internal static partial class BuiltIns
     [
         SettingDescriptor.Create(ShellHost.LiveVisualTreeSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
         {
-            Title = "Live Visual Tree for Avalonia and WPF apps",
+            Title = "Live Visual Tree for running apps",
             Category = "Debugging",
-            Description = "Running or debugging an Avalonia app, or a WPF app on Windows, loads Codalus IDE's agent into it (a .NET startup hook), for the Live Visual Tree and Live Property Explorer.",
+            Description = "Running or debugging an Avalonia app, a .NET MAUI app on this machine, or a WPF, Windows Forms or WinUI 3 app on Windows, loads Codalus IDE's agent into it (a .NET startup hook), for the Live Visual Tree and Live Property Explorer.",
             Order = 30,
         },
         SettingDescriptor.Create(ShellHost.XamlHotReloadSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
@@ -97,6 +105,31 @@ internal static partial class BuiltIns
             Category = "Debugging",
             Description = "Step Into steps over property getters and setters and operators (applies from the next session).",
             Order = 1,
+        },
+        SettingDescriptor.Create(ShellHost.RecordingSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
+        {
+            Title = "Record calls for Step Back",
+            Category = "Debugging",
+            Description = "The Codalus debugger records each call of your code in the .NET programs it starts (its arguments, this, and the value it returned or the exception it threw), so that Step Back (Alt+[) shows the calls before a stop. Only your own code's debug builds are recorded; the newest calls that fit in the recording are kept (applies from the next session).",
+            Order = 2,
+        },
+        SettingDescriptor.Create(ShellHost.RecordingSizeSetting, "64", SettingType.Integer, ContributionSource.Shell) with
+        {
+            Title = "Recording size (MB)",
+            Category = "Debugging",
+            Description = "The memory each program's recording takes: the newest calls that fit are kept. A bigger recording reaches further back, and each call costs a little more.",
+            Minimum = 1,
+            Maximum = 1024,
+            Order = 2,
+        },
+        SettingDescriptor.Create(ShellHost.RecordingStringsSetting, "256", SettingType.Integer, ContributionSource.Shell) with
+        {
+            Title = "Recorded string length",
+            Category = "Debugging",
+            Description = "How many characters of each string argument and return value the recording keeps (0: none).",
+            Minimum = 0,
+            Maximum = 1024,
+            Order = 2,
         },
         SettingDescriptor.Create(ShellHost.BreakAllProcessesSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
         {
@@ -131,6 +164,13 @@ internal static partial class BuiltIns
             Title = "Inline values",
             Category = "Debugging",
             Description = "While the debugger is stopped, draw each line's values after it (name = value), from the method's start to the current statement, for the frame selected in the Call Stack. Locals, parameters, fields and auto-properties are shown; other properties and calls are left to the data tip, so no code of yours runs. A value that changed since the last step is highlighted. Turn it off for one language in that language's settings (for example \"[csharp]\": { \"debug.inlineValues\": false }).",
+            Order = 3,
+        },
+        SettingDescriptor.Create(Codalus.Shell.Editor.EditorOptions.CodeThatWontRunKey, "true", SettingType.Boolean, ContributionSource.Shell) with
+        {
+            Title = "Gray code that won't run",
+            Category = "Debugging",
+            Description = "While the debugger is stopped in C#, fade the lines of the stopped method the program can't reach any more from the current statement: the code before it outside the loops around it, and the code past a return or throw it can't get beyond. Only the method's control flow decides (a branch counts as possible whatever the values), so a faded line won't run again in this call. Not while a recorded call is shown.",
             Order = 3,
         },
         SettingDescriptor.Create(Codalus.Shell.Editor.EditorOptions.PerfTipsKey, "true", SettingType.Boolean, ContributionSource.Shell) with
@@ -271,6 +311,9 @@ internal static partial class BuiltIns
         Add("debug.stepOver", "Step Over", _ => shell.Debugger.StepOverAsync(), "debugStopped");
         Add("debug.stepInto", "Step Into", _ => shell.Debugger.StepIntoAsync(), "debugStopped");
         Add("debug.stepOut", "Step Out", _ => shell.Debugger.StepOutAsync(), "debugStopped");
+        Add("debug.stepBack", "Step Back", _ => shell.StepBackAsync(), "debugCanStepBack");
+        Add("debug.stepForward", "Step Forward", _ => shell.StepForwardAsync(), "debugInRecordedHistory");
+        Add("debug.returnToLive", "Return to Live", _ => shell.ReturnToLiveAsync(), "debugInRecordedHistory");
         Add("debug.pause", "Break All", _ => shell.Debugger.PauseAsync(), "debugRunning");
         Add("debug.attach", "Attach to Process…", shell.AttachToProcessAsync, "!debugActive || debugCanAddProgram");
         Add("debug.webPage", "Debug a Web Page…", shell.DebugWebPageAsync, "!debugActive || debugCanAddProgram");
@@ -288,6 +331,10 @@ internal static partial class BuiltIns
         Add("debug.reattach", "Reattach to Process", _ => shell.ReattachAsync(), "!debugActive || debugCanAddProgram");
         Add("debug.newFunctionBreakpoint", "New Function Breakpoint…", _ => shell.NewFunctionBreakpointAsync());
         Add("debug.insertTemporaryBreakpoint", "Insert Temporary Breakpoint", Sync(shell.InsertTemporaryBreakpoint), "activeDocumentKind == textFile");
+        Add("debug.insertSnapshotPoint", "Insert Snapshot Point", Sync(shell.InsertSnapshotPoint), "activeDocumentKind == textFile");
+        Add("debug.exportSnapshots", "Export Snapshots…", _ => shell.ExportSnapshotsAsync(), "hasSnapshots");
+        Add("debug.importSnapshots", "Import Snapshots…", _ => shell.ImportSnapshotsAsync());
+        Add("debug.clearSnapshots", "Clear Snapshots", Sync(shell.Debugger.Snapshots.Clear), "hasSnapshots");
         Add("debug.exportBreakpoints", "Export Breakpoints…", _ => shell.ExportBreakpointsAsync(), "hasBreakpoints");
         Add("debug.importBreakpoints", "Import Breakpoints…", _ => shell.ImportBreakpointsAsync());
         Add("debug.openDump", "Open Dump File…", shell.OpenDumpAsync);

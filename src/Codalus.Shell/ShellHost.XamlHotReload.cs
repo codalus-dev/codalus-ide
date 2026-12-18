@@ -10,8 +10,8 @@ using Codalus.Workbench.Projects;
 namespace Codalus.Shell;
 
 /// <summary>
-/// XAML Hot Reload and failed bindings (M64, ADR 0103, D56), through the live agent an Avalonia app (or a WPF app on
-/// Windows) gets when it is run or debugged from here (<see cref="AddLiveAgent"/>):
+/// XAML Hot Reload and failed bindings (M64, ADR 0103, D56; MAUI in M72b, ADR 0135), through the live agent an Avalonia,
+/// MAUI or (on Windows) WPF app gets when it is run or debugged from here (<see cref="AddLiveAgent"/>):
 /// <list type="bullet">
 /// <item>A saved <c>.axaml</c> or <c>.xaml</c> file is loaded again into each live instance of its <c>x:Class</c> in
 /// the running app (<c>debug.xamlHotReload</c>, on by default). What can't be applied (a changed <c>x:Class</c>, a
@@ -162,7 +162,7 @@ public sealed partial class ShellHost
     private void OnSavedForXamlHotReload(string path)
     {
         if (!(path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
-            || Live is not { IsConnected: true } session || !Workbench.Settings.GetBoolean(XamlHotReloadSetting, true))
+            || Live is not { IsConnected: true } session || !Workbench.Settings.GetBoolean(XamlHotReloadSetting, true) || !LiveAppTakesXaml())
         {
             return;
         }
@@ -173,7 +173,7 @@ public sealed partial class ShellHost
     /// <summary>Whether a save of <paramref name="path"/> goes to the running app through XAML Hot Reload.</summary>
     private bool XamlHotReloadTakes(string path) =>
         (path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
-        && Live is { IsConnected: true } && Workbench.Settings.GetBoolean(XamlHotReloadSetting, true);
+        && Live is { IsConnected: true } && Workbench.Settings.GetBoolean(XamlHotReloadSetting, true) && LiveAppTakesXaml();
 
     /// <summary>Loads the saved file into the app, and says how it went: the status bar, the Error List, a restart offer.</summary>
     public async Task<LiveReloadResult?> ApplyXamlAsync(LiveSession session, string path)

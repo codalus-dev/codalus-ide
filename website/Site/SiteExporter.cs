@@ -8,11 +8,12 @@ namespace Codalus.Website.Site;
 /// Writes the running site to static files, the way GitHub Pages serves them: a page at <c>download/</c> becomes
 /// <c>download/index.html</c>, other files keep their names. It starts from every route without parameters and every
 /// guide page, then follows each local link, picture's video (<c>data-video</c>, which site.js plays) and CSS
-/// <c>url()</c>, so assets come along and a link to something that isn't there fails the export, as does an
+/// <c>url()</c>, so assets come along and a link to something that isn't there fails the export (a guide page's or the
+/// release notes' link to a file the repository doesn't have fails it before it starts), as does an
 /// <c>#anchor</c> with no matching id. Links are relative to the pages' <c>&lt;base href&gt;</c>, so a bare
 /// <c>#anchor</c> or a <c>/rooted</c> path is an error too.
 /// </summary>
-internal sealed partial class SiteExporter(UserGuide guide, EndpointDataSource endpoints)
+internal sealed partial class SiteExporter(UserGuide guide, ReleaseNotes notes, EndpointDataSource endpoints)
 {
     public async Task<IReadOnlyList<string>> ExportAsync(Uri server, string outDir)
     {
@@ -26,7 +27,7 @@ internal sealed partial class SiteExporter(UserGuide guide, EndpointDataSource e
         }
 
         Directory.CreateDirectory(outDir);
-        var errors = new List<string>(guide.Errors);
+        var errors = new List<string>(guide.Errors.Concat(notes.Errors));
         var referrers = new Dictionary<string, string>(StringComparer.Ordinal);
         var queue = new Queue<string>();
         void Enqueue(string path, string from)

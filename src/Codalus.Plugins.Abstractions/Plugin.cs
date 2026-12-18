@@ -10,7 +10,7 @@ public static class PluginApi
     /// only add to the API and a member goes away only after a major version, deprecated first with the
     /// <see cref="DeprecationDiagnostic"/> warning (ADR 0003, docs/plugins.md#changelog).
     /// </summary>
-    public const string Version = "1.6.0";
+    public const string Version = "1.7.0";
 
     /// <summary>The diagnostic id of deprecated API members (<c>[Obsolete(..., DiagnosticId = "CODALUS0001")]</c>).</summary>
     public const string DeprecationDiagnostic = "CODALUS0001";
@@ -198,6 +198,19 @@ public interface IWindow
     /// declares, by its id. The state's nulls keep what the control has.
     /// </summary>
     void SetToolbarItem(string id, ToolbarItemState state) => throw new NotSupportedException("This window has no toolbar items.");
+
+    /// <summary>
+    /// Opens a document tab showing the declarative view <see cref="ViewDocumentOptions.ViewId"/> (since API 1.7.0), as the
+    /// classic IDE's Source Control Explorer: a window that isn't a file. Opening one that's open brings it to the front.
+    /// The plugin fills it with <see cref="SetView"/> and hears it with <see cref="OnViewEvent"/>, by its id, as a tool
+    /// window's; when the user closes it, the handler gets a <c>close</c> event. Its row menus' when-clauses read its id as
+    /// <c>view</c>. Documents of plugins aren't reopened at the next start.
+    /// </summary>
+    Task ShowViewDocumentAsync(ViewDocumentOptions options, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This window has no view documents.");
+
+    /// <summary>Closes the view document <paramref name="viewId"/> if it's open (since API 1.7.0); no <c>close</c> event follows.</summary>
+    void CloseViewDocument(string viewId) => throw new NotSupportedException("This window has no view documents.");
 
     /// <summary>
     /// Shows a modal dialog (since API 1.6.0) and completes when it closes, with the button and the values of its elements.

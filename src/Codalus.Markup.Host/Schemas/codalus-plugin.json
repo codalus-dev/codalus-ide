@@ -36,7 +36,7 @@
     "contributes": {
       "type": "object",
       "properties": {
-        "commands": { "type": "array", "items": { "type": "object", "required": [ "id", "title" ], "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "category": { "type": "string" }, "enablement": { "type": "string" } } } },
+        "commands": { "type": "array", "items": { "type": "object", "required": [ "id", "title" ], "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "category": { "type": "string" }, "enablement": { "type": "string" }, "icon": { "type": "string" } } } },
         "menus": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "object", "required": [ "command" ], "properties": { "command": { "type": "string" }, "group": { "type": "string" }, "order": { "type": "integer" }, "when": { "type": "string" } } } } },
         "keybindings": { "type": "array", "items": { "type": "object", "required": [ "key", "command" ], "properties": { "key": { "type": "string" }, "win": { "type": "string" }, "mac": { "type": "string" }, "linux": { "type": "string" }, "command": { "type": "string" }, "when": { "type": "string" } } } },
         "toolWindows": { "type": "array", "items": { "type": "object", "required": [ "id", "title" ], "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "location": { "type": "string", "enum": [ "left", "right", "bottom" ] }, "kind": { "type": "string", "enum": [ "tree", "markdown" ] }, "icon": { "type": "string" } } } },

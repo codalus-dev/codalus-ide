@@ -180,8 +180,13 @@ public sealed class DiffMinimapTests
             // The inline view is the working tree's file too: the removed lines are rows above the line they came
             // before, so lines 10 and 11 mark the one line that took their place, and the old line 30 is above its new
             // one, which is marked added.
-            Assert.Equal(1, stripes.Count(c => c == removed));
-            Assert.Equal(3, stripes.Count(c => c == added)); // the two added lines and the new line 30
+            // Linux CI once saw no removed stripe here (run 48683713442, not reproduced in 25 runs under load): the
+            // message says what the inline pane held then, for the next time (docs/ci-flakes.md).
+            string State() => $"inline live {view.IsLive(DiffPaneSide.Inline)}, {lines} lines, {vm.Rows.Count} rows, {vm.Changes.Count} changes, "
+                + $"state {vm.State}, loading {vm.IsLoading}, marked rows: "
+                + string.Join(", ", stripes.Select((c, i) => (c, i)).Where(s => s.c == removed || s.c == added).Select(s => $"{s.i + 1} {(s.c == removed ? "removed" : "added")}"));
+            Assert.True(stripes.Count(c => c == removed) == 1, "One removed stripe expected: " + State());
+            Assert.True(stripes.Count(c => c == added) == 3, "Three added stripes expected (the two added lines and the new line 30): " + State());
         }
     }
 

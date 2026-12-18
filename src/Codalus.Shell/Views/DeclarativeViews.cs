@@ -31,12 +31,14 @@ public sealed class DeclarativeViewHost : UserControl
     private readonly PluginManager _plugins;
     private readonly string _viewId;
 
-    public DeclarativeViewHost(string viewId, PluginManager plugins, bool activate, Func<string, IReadOnlyList<int>, ContextMenu?>? rowMenu = null)
+    /// <param name="stateKey">What the view's kept state (column widths) goes by: its id, or a custom editor's view type.</param>
+    public DeclarativeViewHost(string viewId, PluginManager plugins, bool activate, Func<string, IReadOnlyList<int>, ContextMenu?>? rowMenu = null, string? stateKey = null)
     {
         _viewId = viewId;
         _plugins = plugins;
         Content = _view;
         _view.RowMenu = rowMenu;
+        _view.StateKey = stateKey ?? viewId;
         _view.Root = plugins.GetView(viewId);
         _view.Raised += (id, kind, value, row) =>
             _ = plugins.SendViewEventAsync(new ViewEventParams(viewId, id, kind, value, row), CancellationToken.None);
@@ -116,4 +118,42 @@ public sealed class CustomEditorDocument : ShellDocument, ISavableDocument
             IsModified = false;
         }
     }
+}
+
+/// <summary>
+/// A plugin's declarative view in a document tab (plugin API 1.7.0, <c>IWindow.ShowViewDocumentAsync</c>): a window that
+/// isn't a file, as the classic IDE's Source Control Explorer. Closing it tells the plugin (a <c>close</c> view event).
+/// </summary>
+public sealed class PluginViewDocument : ShellDocument
+{
+    private readonly string? _icon;
+    private readonly string? _tooltip;
+
+    public PluginViewDocument(string pluginId, string viewId, string title, string? icon, string? tooltip, PluginManager plugins)
+    {
+        PluginId = pluginId;
+        ViewId = viewId;
+        Plugins = plugins;
+        Id = IdFor(viewId);
+        Title = title;
+        _icon = icon;
+        _tooltip = tooltip;
+    }
+
+    public override string Kind => "pluginView";
+
+    public override string? TabIcon => _icon;
+
+    public override string? TabToolTip => _tooltip ?? Title;
+
+    public string PluginId { get; }
+
+    public string ViewId { get; }
+
+    public PluginManager Plugins { get; }
+
+    /// <summary>A row's menu (<c>view/row</c>): the table's or tree's id and the rows.</summary>
+    public Func<string, IReadOnlyList<int>, ContextMenu?>? RowMenu { get; set; }
+
+    public static string IdFor(string viewId) => "pluginView:" + viewId;
 }

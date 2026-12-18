@@ -6,6 +6,7 @@ using Codalus.Projects.Protocol;
 using Codalus.Workbench.Debugging;
 using Codalus.Workbench.Mobile;
 using Codalus.Workbench.Notifications;
+using Codalus.Workbench.Previewer;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell.Tests;
@@ -15,7 +16,8 @@ namespace Codalus.Shell.Tests;
 /// OS with WinUI's XAML served by the C# host; off Windows, building and running it say Windows only; the device picker
 /// lists MAUI's "Windows Machine" (Windows only elsewhere); a packaged app explains Developer Mode before anything
 /// else. On Windows the unpackaged app runs, Hot Reloads and debugs (netcoredbg), and with Developer Mode the packaged
-/// one is registered, started by Windows, followed and attached to.
+/// one is registered, started by Windows, followed and attached to. The unpackaged app gets the Windows live agent
+/// (M72c, ADR 0136): its tree, a property and Go to XAML.
 /// </summary>
 public sealed class WinUIShellTests
 {
@@ -152,6 +154,27 @@ public sealed class WinUIShellTests
         await ShellFixture.PumpUntil(() => f.Shell.Runs.Running.Any(p => p.Name == "WinUIApp" && !p.HasExited), seconds: 600);
         await Task.Delay(3000, TestContext.Current.CancellationToken);
         Assert.Contains(f.Shell.Runs.Running, p => p.Name == "WinUIApp" && !p.HasExited); // a window, still up
+
+        // M72c (ADR 0136): the Windows live agent in the unpackaged app: its window, the page and its elements, a
+        // property, and Go to XAML into the page's file.
+        Assert.Equal(PreviewService.WindowsLiveAgentFileName, Path.GetFileName(f.Shell.LiveAgentFor(project)));
+        await ShellFixture.PumpUntil(() => f.Shell.Live is { IsConnected: true }, seconds: 120);
+        var tree = f.Shell.LiveTree;
+        await ShellFixture.PumpUntil(() => tree.Roots.Count > 0 && tree.Roots[0].SelfAndDescendants().Any(n => n.Name == "NewTitleBox"), seconds: 120,
+            () => "The tree stayed empty: " + tree.Message);
+        var window = tree.Roots[0];
+        Assert.Equal("MainWindow", window.Type);
+        Assert.Contains(window.SelfAndDescendants(), n => n.Type == "MainPage");
+        var box = window.SelfAndDescendants().First(n => n.Name == "NewTitleBox");
+        Assert.Equal("TextBox", box.Type);
+        var properties = await f.Shell.Live!.PropertiesAsync(box.Id, ShellFixture.RequestTimeout());
+        Assert.Equal("What is there to do?", properties.Single(p => p.Name == "PlaceholderText").Value);
+        Assert.Equal("Local", properties.Single(p => p.Name == "PlaceholderText").Source);
+        Assert.Contains(await f.Shell.Live.TreeAsync(window.Id, visual: true, ShellFixture.RequestTimeout()), n => n.Templated); // the text box's template
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: Codalus.LanguageServices.Protocol.WorkspaceStates.Ready }, seconds: 300);
+        await f.Shell.GoToXamlAsync(box);
+        Assert.Equal("MainPage.xaml", Path.GetFileName(f.Shell.ActiveEditor?.Model.Path));
+        Assert.StartsWith("<TextBox x:Name=\"NewTitleBox\"", f.Shell.ActiveEditor!.Controller!.Editor.SelectedText, StringComparison.Ordinal);
         f.Shell.StopRunning();
         await ShellFixture.PumpUntil(() => f.Shell.Runs.Running.All(p => p.HasExited), seconds: 60);
 

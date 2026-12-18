@@ -68,6 +68,7 @@ public sealed class AgentBrowser : IAsyncDisposable
     /// Starts <paramref name="executable"/> with a fresh profile in <paramref name="profileFolder"/> at <paramref name="url"/>,
     /// and connects to its page. Headless when <paramref name="headless"/> (tests and CI).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "A browser")]
     public static async Task<AgentBrowser> StartAsync(string executable, string profileFolder, string url, bool headless, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(profileFolder);

@@ -276,8 +276,18 @@ public sealed class LiveTreeViewModel : ObservableObject
 }
 
 /// <summary>A property in the Live Property Explorer; <see cref="Value"/> is editable unless it's read-only.</summary>
-public sealed class LivePropertyRow(LiveProperty property, Func<LivePropertyRow, string, Task> commit, Func<LivePropertyRow, Task>? toggleWatch = null, bool watched = false) : ObservableObject
+public sealed class LivePropertyRow(LiveProperty property, Func<LivePropertyRow, string, Task> commit, Func<LivePropertyRow, Task>? toggleWatch = null, bool watched = false)
+    : ObservableObject, Codalus.Shell.Controls.ISortableRow
 {
+    /// <summary>The row's value in a column of the table, to sort by (1.4).</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "property" => Name,
+        "value" => Value,
+        "source" => Source,
+        _ => null,
+    };
+
     private string _value = property.Value;
     private string _error = string.Empty;
     private bool _isWatched = watched;

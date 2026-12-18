@@ -1,6 +1,7 @@
 using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Localization;
+using Codalus.Workbench.Settings;
 using Codalus.Workbench.Snippets;
 
 namespace Codalus.Shell;
@@ -11,6 +12,17 @@ namespace Codalus.Shell;
 /// </summary>
 public sealed partial class ShellHost
 {
+    /// <summary>The snippets turned off, as language/name (#692): never offered in completion, Insert Snippet or Surround With.</summary>
+    public const string DisabledSnippetsSetting = "editor.snippets.disabled";
+
+    /// <summary>
+    /// Makes reading <see cref="DisabledSnippetsSetting"/> and setting the registry from it one step. Settings' changes
+    /// arrive on the thread of the reload that found them, and two reloads' handlers could read the off and on values in
+    /// one order and set them in the other, leaving a snippet off that the setting has on (the nightly's macOS smoke,
+    /// run 48291954956, turning one off and on again).
+    /// </summary>
+    private readonly Lock _disabledSnippetsGate = new();
+
     private string UserSnippetsDirectory => Path.Combine(Path.GetDirectoryName(Workbench.Paths.SettingsFile)!, "snippets");
 
     SnippetRegistry IEditorServices.Snippets => Workbench.Snippets;
@@ -30,7 +42,46 @@ public sealed partial class ShellHost
 
         Workbench.Snippets.Set("builtin", builtIn);
         LoadUserSnippets();
+        Workbench.Snippets.SetDisabled(Workbench.Settings.GetStrings(DisabledSnippetsSetting));
+        Workbench.Settings.Changed += (_, e) =>
+        {
+            if (e.Affects(DisabledSnippetsSetting))
+            {
+                lock (_disabledSnippetsGate)
+                {
+                    Workbench.Snippets.SetDisabled(Workbench.Settings.GetStrings(DisabledSnippetsSetting));
+                }
+            }
+        };
     }
+
+    /// <summary>Turns a snippet off or on, in the user's settings (<see cref="DisabledSnippetsSetting"/>).</summary>
+    public async Task SetSnippetEnabledAsync(Snippet snippet, bool enabled)
+    {
+        var key = SnippetRegistry.KeyOf(snippet);
+        List<string> keys;
+        lock (_disabledSnippetsGate)
+        {
+            keys = [.. Workbench.Snippets.Disabled.Where(k => k != key)]; // what's in effect, with a change still being written
+            if (!enabled)
+            {
+                keys.Add(key);
+            }
+
+            keys.Sort(StringComparer.Ordinal);
+            Workbench.Snippets.SetDisabled(keys); // at once: the file's change comes back after the write
+        }
+
+        await Workbench.Settings.SetAsync(DisabledSnippetsSetting, keys.Count == 0 ? null : System.Text.Json.JsonSerializer.SerializeToElement(keys.ToArray(), Docking.ShellJsonContext.Default.StringArray), SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+    }
+
+    /// <summary>Whether the completion list offers snippets (<see cref="EditorOptions.SnippetSuggestionsKey"/>, not per language).</summary>
+    public bool SnippetSuggestions => Workbench.Settings.GetString(EditorOptions.SnippetSuggestionsKey, EditorOptions.SnippetSuggestionsBottom) != EditorOptions.SnippetSuggestionsNone;
+
+    /// <summary>Turns the completion list's snippets on or off, in the user's settings (off: <c>none</c>; on: the default).</summary>
+    public Task SetSnippetSuggestionsAsync(bool enabled) => enabled
+        ? Workbench.Settings.SetAsync(EditorOptions.SnippetSuggestionsKey, (System.Text.Json.JsonElement?)null, SettingScope.User, CancellationToken.None)
+        : Workbench.Settings.SetAsync(EditorOptions.SnippetSuggestionsKey, EditorOptions.SnippetSuggestionsNone, SettingScope.User, CancellationToken.None);
 
     private void LoadUserSnippets()
     {

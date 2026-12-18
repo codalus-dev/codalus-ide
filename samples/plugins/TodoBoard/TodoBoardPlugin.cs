@@ -7,13 +7,21 @@ namespace TodoBoard;
 /// A sample of declarative views (plugin API 1.0): <c>*.todos.json</c> files open in a board (a table of items, a check
 /// box for the selected one, and a box to add one), and the Todo Summary tool window counts what's open. The plugin
 /// ships no UI code: it describes its views, and the IDE renders them. Since API 1.4.0 the board's items have a row menu
-/// (<c>view/row</c>): Mark Done, Mark Not Done and Remove, on one item or several selected together.
+/// (<c>view/row</c>): Mark Done, Mark Not Done and Remove, on one item or several selected together. Since API 1.7.0
+/// Browse Boards opens a document of its own: the open boards in a tree whose items load when expanded, beside the
+/// selected board's items in a table with resizable columns and icons, under a toolbar of icon buttons and a progress bar;
+/// the summary has sections and a tile.
 /// </summary>
 public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
 {
     private const string SummaryView = "todoboard.summary";
+    private const string BrowserView = "todoboard.browser";
     private readonly Dictionary<string, Board> _boards = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private IPluginContext _context = null!;
+    private bool _browsing;
+    private string? _browsed;
+    private string? _loading;
 
     private sealed class Board(string path, List<Item> items)
     {
@@ -49,8 +57,113 @@ public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
             board.Selected = -1;
             board.SelectedRows = [];
         })));
+        // Browse Boards (API 1.7.0): a document tab of a declarative view, filled and heard as a tool window is.
+        context.Subscriptions.Add(context.Commands.Register("todoboard.browse", async (_, ct) =>
+        {
+            _browsing = true;
+            RenderBrowser();
+            await context.Window.ShowViewDocumentAsync(new ViewDocumentOptions(BrowserView, "Browse Boards") { Icon = "task-list" }, ct);
+            return null;
+        }));
+        context.Subscriptions.Add(context.Window.OnViewEvent(BrowserView, (e, _) =>
+        {
+            OnBrowserEvent(e);
+            return Task.CompletedTask;
+        }));
+        context.Subscriptions.Add(context.Window.OnViewEvent(SummaryView, async (e, ct) =>
+        {
+            if (e is { ElementId: "browse", Kind: "click" })
+            {
+                await context.Commands.ExecuteAsync("todoboard.browse", ct);
+            }
+        }));
         UpdateSummary();
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The browser's events (API 1.7.0): a board expanded in the tree loads its items (a progress bar while it does), a
+    /// board selected shows its items in the table, Refresh reads them again, and closing the tab stops following it.
+    /// </summary>
+    private void OnBrowserEvent(ViewEvent e)
+    {
+        switch (e.ElementId, e.Kind)
+        {
+            case ("boards", "expand") when e.Value is { } board && _expanded.Add(board):
+                _loading = board;
+                RenderBrowser();
+                _loading = null;
+                break;
+            case ("boards", "collapse") when e.Value is { } board:
+                _expanded.Remove(board);
+                return; // the IDE has collapsed it; nothing to draw
+            case ("boards", "select") when e.Value is { } ids:
+                // A board's id, or an item's (the board's, then #index).
+                var first = ids.Split('\n')[0];
+                lock (_boards)
+                {
+                    _browsed = _boards.ContainsKey(first) ? first : first[..Math.Max(0, first.LastIndexOf('#'))];
+                }
+
+                break;
+            case ("refresh", "click"):
+                _expanded.Clear();
+                break;
+            case (BrowserView, "close"):
+                _browsing = false;
+                _browsed = null;
+                return;
+            default:
+                return;
+        }
+
+        RenderBrowser();
+    }
+
+    private void RenderBrowser()
+    {
+        if (!_browsing)
+        {
+            return;
+        }
+
+        List<(string ViewId, string Name, List<Item> Items)> boards;
+        lock (_boards)
+        {
+            boards = [.. _boards.Select(b => (b.Key, System.IO.Path.GetFileName(b.Value.Path), b.Value.Items.ToList()))];
+        }
+
+        var browsed = boards.FirstOrDefault(b => b.ViewId == _browsed);
+        List<ViewNode> top = [ViewNode.Toolbar(ViewNode.IconButton("refresh", "refresh", "Refresh"))];
+        if (_loading is { } loading)
+        {
+            top.Add(ViewNode.Progress($"Reading {boards.FirstOrDefault(b => b.ViewId == loading).Name}…"));
+        }
+
+        // A board's items aren't listed until it's expanded: HasChildren gives it an expander, and expand asks for them.
+        var tree = ViewNode.Tree("boards", [.. boards.Select(b => ViewNode.TreeItem(b.ViewId, b.Name, _expanded.Contains(b.ViewId)
+            ? [.. b.Items.Select((item, i) => ViewNode.TreeItem($"{b.ViewId}#{i}", item.Title) with { Icon = item.Done ? "check" : "circle" })]
+            : []) with { Icon = "file:" + b.Name, HasChildren = b.Items.Count > 0, Expanded = _expanded.Contains(b.ViewId) })]) with
+        {
+            Fill = true,
+            Value = _browsed,
+        };
+        var items = browsed.Items ?? [];
+        var table = ViewNode.Table("browsed", ["Item", "Done"], [.. items.Select(i => (IReadOnlyList<string>)[i.Title, i.Done ? "yes" : ""])]) with
+        {
+            Fill = true,
+            ColumnWidths = [0, 80],
+            RowIcons = [.. items.Select(i => i.Done ? "check" : "circle")],
+        };
+        _context.Window.SetView(BrowserView, ViewNode.Stack(
+        [
+            .. top,
+            ViewNode.Split(
+                "panes",
+                ViewNode.Stack(ViewNode.Label("Boards", "muted"), tree),
+                ViewNode.Stack(ViewNode.Label(browsed.Name ?? "Select a board.", "muted"), table),
+                firstWidth: 220),
+        ]));
     }
 
     public Task OpenAsync(CustomEditorDocument document, CancellationToken cancellationToken)
@@ -170,6 +283,7 @@ public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
     {
         _context.Window.SetCustomEditorText(viewId, JsonSerializer.Serialize(board.Items.Select(i => new Dictionary<string, object> { ["title"] = i.Title, ["done"] = i.Done }), new JsonSerializerOptions { WriteIndented = true }) + "\n");
         UpdateSummary();
+        RenderBrowser();
     }
 
     private void Render(string viewId, Board board)
@@ -202,18 +316,21 @@ public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
             boards = [.. _boards.Select(b => (b.Key, System.IO.Path.GetFileName(b.Value.Path), b.Value.Items.ToList()))];
         }
 
-        // A tree (API 1.5.0): each board with its file's icon, its items under it; an item's row menu marks it.
+        // A tree (API 1.5.0): each board with its file's icon, its items under it; an item's row menu marks it. A tile
+        // and sections (API 1.7.0).
+        var browse = ViewNode.Row(ViewNode.Tile("browse", "Browse Boards", "task-list"));
         _context.Window.SetView(SummaryView, boards.Count == 0
-            ? ViewNode.Stack(ViewNode.Heading("Todo boards"), ViewNode.Label("Open a *.todos.json file to see it here.", "muted"))
+            ? ViewNode.Stack(ViewNode.Heading("Todo boards"), ViewNode.Label("Open a *.todos.json file to see it here.", "muted"), browse)
             : ViewNode.Stack(
                 ViewNode.Heading("Todo boards"),
-                ViewNode.Tree("boards", [.. boards.Select(b => ViewNode.TreeItem(b.ViewId, b.Name, [.. b.Items.Select((item, i) =>
+                ViewNode.Section("actions", "Actions", browse),
+                ViewNode.Section("open", "Open boards", ViewNode.Tree("boards", [.. boards.Select(b => ViewNode.TreeItem(b.ViewId, b.Name, [.. b.Items.Select((item, i) =>
                     ViewNode.TreeItem($"{b.ViewId}#{i}", item.Title) with { Icon = item.Done ? "check" : "circle", Context = item.Done ? "done" : "open" })]) with
                 {
                     Icon = "file:" + b.Name,
                     Description = $"{b.Items.Count(i => i.Done)}/{b.Items.Count} done",
                     Context = "board",
-                })]) with { MultiSelect = true }));
+                })]) with { MultiSelect = true })));
     }
 
     private static List<Item> Parse(string text)

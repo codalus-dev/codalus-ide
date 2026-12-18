@@ -40,11 +40,6 @@
     <Style Selector="Run.required">
       <Setter Property="Foreground" Value="{DynamicResource Shell.Error.Foreground}" />
     </Style>
-    <Style Selector="TextBlock.columnHeader">
-      <Setter Property="FontSize" Value="{DynamicResource Shell.FontSize.Small}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
     <!-- The operations: two lines each, the signature in the editor's font. -->
     <Style Selector="ListBox#OperationList ListBoxItem">
       <Setter Property="Padding" Value="8,4" />
@@ -167,36 +162,38 @@
               <StackPanel Margin="12,4,14,6">
                 <TextBlock Classes="emptyState" Text="{l:T wcfTestClient.loadTheMetadataThenChooseAnOperation}" IsVisible="{Binding HasNoRequest}" />
                 <TextBlock Classes="muted" Text="{l:T wcfTestClient.theOperationTakesNoParameters}" IsVisible="{Binding HasNoParameters}" Margin="0,8" />
-                <Grid ColumnDefinitions="1.25*,0.8*,2*,56,48" ColumnSpacing="10" Height="26" IsVisible="{Binding HasFields}">
-                  <TextBlock Classes="muted columnHeader" Text="{l:T wcfTestClient.name}" />
-                  <TextBlock Grid.Column="1" Classes="muted columnHeader" Text="{l:T wcfTestClient.type}" />
-                  <TextBlock Grid.Column="2" Classes="muted columnHeader" Text="{l:T wcfTestClient.value}" />
-                  <TextBlock Grid.Column="4" Classes="muted columnHeader" Text="{l:T wcfTestClient.nil}" />
-                </Grid>
+                <!-- Name (indented by depth) and Type resize from their splitters; Value takes the rest (1.4). -->
+                <controls:TableHeader x:Name="Header" Id="wcfTestClient.request" Target="{Binding #FieldList}" IsVisible="{Binding HasFields}">
+                  <controls:TableColumn Header="{l:T wcfTestClient.name}" Width="180" />
+                  <controls:TableColumn Header="{l:T wcfTestClient.type}" Width="130" />
+                  <controls:TableColumn Header="{l:T wcfTestClient.value}" />
+                  <controls:TableColumn Width="56" IsFixed="True" />
+                  <controls:TableColumn Header="{l:T wcfTestClient.nil}" Width="48" IsFixed="True" />
+                </controls:TableHeader>
                 <ItemsControl x:Name="FieldList" ItemsSource="{Binding Rows}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:SoapFieldRow">
-                      <Grid ColumnDefinitions="1.25*,0.8*,2*,56,48" ColumnSpacing="10" MinHeight="32">
-                        <DockPanel Margin="{Binding Indent}" ToolTip.Tip="{Binding ToolTip}">
+                      <controls:ColumnsPanel MinHeight="32">
+                        <Border Padding="4,0"><DockPanel Margin="{Binding Indent}" ToolTip.Tip="{Binding ToolTip}">
                           <Button DockPanel.Dock="Left" Classes="subtle" Width="16" Height="16" MinWidth="16" MinHeight="16" Padding="0" Margin="0,0,4,0" VerticalAlignment="Center"
                                   IsVisible="{Binding HasChevron}" Command="{Binding ToggleCommand}" ToolTip.Tip="{Binding ToggleName}" AutomationProperties.Name="{Binding ToggleName}">
                             <controls:Icon Kind="{Binding Chevron}" Width="12" Height="12" Foreground="{DynamicResource Shell.MutedForeground}" />
                           </Button>
                           <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ToolTip}">
+                        </DockPanel></Border>
+                        <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" ToolTip.Tip="{Binding ToolTip}">
                           <Run Classes="muted" Text="{Binding Type}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" />
                           <Run Classes="required" Text="{Binding IsRequired, Converter={x:Static vm:WcfStyles.RequiredMark}}" FontWeight="Bold" />
                         </TextBlock>
-                        <TextBox Grid.Column="2" Text="{Binding Value}" IsVisible="{Binding IsText}" IsEnabled="{Binding !IsNil}" PlaceholderText="{Binding Placeholder}" AutomationProperties.Name="{Binding ValueName}" />
-                        <ComboBox Grid.Column="2" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsVisible="{Binding IsChoice}" IsEnabled="{Binding !IsNil}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding ValueName}" />
-                        <TextBlock Grid.Column="2" Classes="muted small" FontStyle="Italic" Text="{Binding Summary}" IsVisible="{Binding IsGroup}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Summary}" />
-                        <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
+                        <TextBox controls:ColumnsPanel.Column="2" Margin="4,0" VerticalAlignment="Center" Text="{Binding Value}" IsVisible="{Binding IsText}" IsEnabled="{Binding !IsNil}" PlaceholderText="{Binding Placeholder}" AutomationProperties.Name="{Binding ValueName}" />
+                        <ComboBox controls:ColumnsPanel.Column="2" Margin="4,0" VerticalAlignment="Center" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsVisible="{Binding IsChoice}" IsEnabled="{Binding !IsNil}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding ValueName}" />
+                        <TextBlock controls:ColumnsPanel.Column="2" Classes="muted small tableCell" FontStyle="Italic" Text="{Binding Summary}" IsVisible="{Binding IsGroup}" ToolTip.Tip="{Binding Summary}" />
+                        <StackPanel controls:ColumnsPanel.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
                           <Button Classes="toolbar icon" controls:ButtonIcon.Kind="add" Command="{Binding AddCommand}" IsVisible="{Binding CanAdd}" ToolTip.Tip="{l:T wcfTestClient.addAnItem}" AutomationProperties.Name="{l:T wcfTestClient.addAnItem}" />
                           <Button Classes="toolbar icon" controls:ButtonIcon.Kind="trash" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" ToolTip.Tip="{l:T wcfTestClient.removeThisItem}" AutomationProperties.Name="{l:T wcfTestClient.removeThisItem}" />
                         </StackPanel>
-                        <CheckBox Grid.Column="4" IsChecked="{Binding IsNil}" IsVisible="{Binding CanNil}" ToolTip.Tip="{l:T wcfTestClient.sendXsiNil}" AutomationProperties.Name="{Binding NilName}" />
-                      </Grid>
+                        <CheckBox controls:ColumnsPanel.Column="4" Margin="4,0" IsChecked="{Binding IsNil}" IsVisible="{Binding CanNil}" ToolTip.Tip="{l:T wcfTestClient.sendXsiNil}" AutomationProperties.Name="{Binding NilName}" />
+                      </controls:ColumnsPanel>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>

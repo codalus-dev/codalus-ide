@@ -34,6 +34,13 @@ public static class DiagnosticsMethods
     /// <summary>Notification (host → shell): a live session ended (the process exited, or an error).</summary>
     public const string SessionEnded = "diag/sessionEnded";
 
+    /// <summary>A live requests session (M73): an ASP.NET Core app's requests with their database commands and spans.</summary>
+    public const string RequestsStart = "diag/requests/start";
+    public const string RequestsStop = "diag/requests/stop";
+
+    /// <summary>Notification (host → shell): the requests of a session that ended since the last update.</summary>
+    public const string RequestsUpdate = "diag/requests/update";
+
     public const string TraceStart = "diag/trace/start";
     public const string TraceStop = "diag/trace/stop";
     public const string TraceOpen = "diag/trace/open";
@@ -78,6 +85,24 @@ public static class DiagnosticsMethods
     public const string HeapClose = "diag/heap/close";
     public const string HeapTypes = "diag/heap/types";
     public const string HeapRoots = "diag/heap/roots";
+
+    /// <summary>Computes a snapshot's dominator tree and retained sizes (M69), or says the memory it would need is over the limit.</summary>
+    public const string HeapAnalyze = "diag/heap/analyze";
+
+    /// <summary>A page of the dominator tree: the objects one object (or the roots) keeps alive, the most retained first.</summary>
+    public const string HeapDominators = "diag/heap/dominators";
+
+    /// <summary>A page of a type's instances, the most retained first.</summary>
+    public const string HeapInstances = "diag/heap/instances";
+
+    /// <summary>An object's shortest paths to its roots.</summary>
+    public const string HeapPaths = "diag/heap/paths";
+
+    /// <summary>Compares two open snapshots object by object (M69b): through the GC's moves when recorded, matched otherwise.</summary>
+    public const string HeapCompare = "diag/heap/compare";
+
+    /// <summary>A page of what keeps the objects created since the baseline alive: the nearest older object above them in the dominator tree.</summary>
+    public const string HeapHolders = "diag/heap/holders";
 }
 
 /// <summary>What a trace recording collects (<see cref="TraceStartParams.Tools"/>).</summary>
@@ -105,6 +130,13 @@ public static class TraceTools
     public const string Activities = "activities";
 
     public static readonly IReadOnlyList<string> All = [Cpu, Allocations, Async, Threads, Exceptions, FileIo, Activities];
+
+    /// <summary>
+    /// The GC's moves alone (M69b): each GC's start and end, its generations' ranges and the ranges of objects it kept
+    /// and moved, without rundown or stacks, so two heap snapshots of the session know which objects are the same. Not
+    /// one of <see cref="All"/>: a recording of its own, next to a Memory Usage session's snapshots.
+    /// </summary>
+    public const string Moves = "moves";
 }
 
 /// <summary>The stack profiles a trace can hold (<see cref="CpuFilter.Profile"/>); each is viewed like the CPU's.</summary>
@@ -156,6 +188,12 @@ public static class DiagnosticsErrorCodes
 
     /// <summary>The trace couldn't be read or recorded; the message says why.</summary>
     public const int TraceError = -33304;
+
+    /// <summary>A request that needs the snapshot's dominator tree before <see cref="DiagnosticsMethods.HeapAnalyze"/> computed it.</summary>
+    public const int NotAnalyzed = -33305;
+
+    /// <summary>A request about the objects created since a baseline before <see cref="DiagnosticsMethods.HeapCompare"/> compared the two.</summary>
+    public const int NotCompared = -33306;
 }
 
 /// <summary>Kinds of counter providers.</summary>
@@ -226,6 +264,51 @@ public sealed record RuntimeEvent(double At, string Kind, string Text, int? Gene
 public sealed record RuntimeEventsUpdate(string Session, IReadOnlyList<RuntimeEvent> Events);
 
 public sealed record SessionEndedParams(string Session, string? Error);
+
+/// <summary>Starts following an ASP.NET Core app's requests (M73), by process id or diagnostic port as <see cref="CountersStartParams"/>.</summary>
+public sealed record RequestsStartParams(string Session, int ProcessId, string? DiagnosticPort = null);
+
+/// <summary>
+/// A request an ASP.NET Core app served (M73): its method, path and query, the status it answered with, when it started
+/// and how long it took, and what ran for it. <c>Id</c> is the request's trace and span ids.
+/// </summary>
+public sealed record AppRequest(
+    string Id,
+    DateTimeOffset StartedAt,
+    string Method,
+    string Path,
+    string? Query,
+    int? Status,
+    double DurationMilliseconds,
+    IReadOnlyList<AppCommand> Commands,
+    IReadOnlyList<AppSpan> Spans,
+    IReadOnlyList<string> Exceptions);
+
+/// <summary>
+/// A database command run for a request: its text, the database, its start (milliseconds after the request's), its
+/// duration (null: it never ended), the provider that reported it (<c>EF Core</c>, <c>SqlClient</c>, an ActivitySource's
+/// name), the reads of its results (EF Core's: every read, the one that found the end too) or the rows it changed, its
+/// error, and its parameters (the values only when the app's EF Core logs them, <c>EnableSensitiveDataLogging</c>).
+/// </summary>
+public sealed record AppCommand(
+    double OffsetMilliseconds,
+    double? DurationMilliseconds,
+    string Text,
+    string? Database,
+    string Source,
+    int? Reads = null,
+    int? RowsAffected = null,
+    string? Error = null,
+    IReadOnlyList<AppParameter>? Parameters = null);
+
+/// <summary>A command's parameter: its name, its value (null: the app doesn't log values) and what the log adds (its type, size).</summary>
+public sealed record AppParameter(string Name, string? Value, string? Details = null);
+
+/// <summary>An <c>Activity</c> that ran for a request (an outgoing HTTP call, the app's own spans): its start after the request's, duration, name and tags.</summary>
+public sealed record AppSpan(double OffsetMilliseconds, double DurationMilliseconds, string Name, string? Source, string? Kind, string? Status, string? Tags);
+
+/// <summary>Requests that ended since the last update, the oldest first.</summary>
+public sealed record RequestsUpdate(string Session, IReadOnlyList<AppRequest> Requests);
 
 /// <summary>
 /// Records a trace to <c>OutputPath</c>: the <c>Tools</c> named (<see cref="TraceTools"/>; null: CPU only) with the
@@ -447,6 +530,17 @@ public sealed record HeapOpenParams(string Path);
 /// <summary>An opened snapshot: its objects, their bytes, the types and the roots.</summary>
 public sealed record HeapSummary(string Snapshot, string Path, int Objects, long Bytes, int Types, int Roots)
 {
+    /// <summary>What it was read from: <c>nettrace</c> (a snapshot of the runtime's heap events), <c>gcdump</c> or <c>dump</c>.</summary>
+    public string? Format { get; init; }
+
+    /// <summary>Whether paths to roots name the fields (a dump's do; the runtime's heap events have no names).</summary>
+    public bool FieldNames { get; init; }
+
+    /// <summary>Its references, and the memory the snapshot takes in the host.</summary>
+    public long References { get; init; }
+
+    public long HostBytes { get; init; }
+
     /// <summary>
     /// How the snapshot's events fit together: the GCs whose heap walks it holds, repeated object addresses, the edges
     /// expected and received, root addresses that are no object of it, and lost events. A path that stops at "not
@@ -458,10 +552,28 @@ public sealed record HeapSummary(string Snapshot, string Path, int Objects, long
 public sealed record HeapIdParams(string Snapshot);
 
 /// <summary>Types by size, or, against a <c>Baseline</c> snapshot (also open), by growth; <c>Search</c> in the names.</summary>
-public sealed record HeapTypesParams(string Snapshot, string? Baseline, string? Search, int Offset, int Count);
+public sealed record HeapTypesParams(string Snapshot, string? Baseline, string? Search, int Offset, int Count)
+{
+    /// <summary>Without a baseline, once analyzed: by what the types keep alive rather than their own bytes.</summary>
+    public bool SortByRetained { get; init; }
+}
 
 /// <summary>A type's objects and bytes; against a baseline, the changes.</summary>
-public sealed record HeapType(int Id, string Name, int Count, long Bytes, int? CountDelta = null, long? BytesDelta = null);
+public sealed record HeapType(int Id, string Name, int Count, long Bytes, int? CountDelta = null, long? BytesDelta = null)
+{
+    /// <summary>What its instances keep alive together, once the snapshot is analyzed.</summary>
+    public long? Retained { get; init; }
+
+    /// <summary>Once compared with the baseline object by object (M69b): its objects created since and still alive.</summary>
+    public int? Created { get; init; }
+
+    public long? CreatedBytes { get; init; }
+
+    /// <summary>Once compared object by object: the baseline's objects of the type freed since.</summary>
+    public int? Freed { get; init; }
+
+    public long? FreedBytes { get; init; }
+}
 
 public sealed record HeapTypesResult(int Objects, long Bytes, IReadOnlyList<HeapType> Types, int More);
 
@@ -479,6 +591,77 @@ public sealed record HeapReferrer(int Id, string Name, int Count, long Bytes, bo
 
 public sealed record HeapRootsResult(IReadOnlyList<HeapReferrer> Referrers, int More);
 
+/// <summary>
+/// Computes the dominator tree (M69). <c>MemoryLimit</c>: the most the host may hold for the snapshot and its analysis
+/// together; above it nothing is computed and the result says what it would need. Null: no limit (the user said yes).
+/// </summary>
+public sealed record HeapAnalyzeParams(string Snapshot, long? MemoryLimit);
+
+/// <summary>
+/// The analysis: <c>Done</c>, or not for the limit (<c>NeededBytes</c> against <c>LimitBytes</c>). Once done: the
+/// objects and bytes reached from a root, and how long it took.
+/// </summary>
+public sealed record HeapAnalysisResult(bool Done, long NeededBytes, long? LimitBytes, int ReachableObjects, long ReachableBytes, double Milliseconds);
+
+/// <summary>A page of the objects <c>Object</c> keeps alive (null: the tree's first level, what the roots keep), the most retained first.</summary>
+public sealed record HeapDominatorsParams(string Snapshot, int? Object, int Offset, int Count);
+
+/// <summary>A page of the instances of type <c>Type</c>, the most retained first.</summary>
+public sealed record HeapInstancesParams(string Snapshot, int Type, int Offset, int Count)
+{
+    /// <summary>Only those created since this snapshot, once compared with it (M69b).</summary>
+    public string? CreatedSince { get; init; }
+}
+
+/// <summary>
+/// An object of the snapshot: its id there, its address when it was taken (hexadecimal), its type, its own size and
+/// what it keeps alive (itself included), and whether it keeps any other object alive.
+/// </summary>
+public sealed record HeapObject(int Id, string Address, int Type, string TypeName, long Size, long Retained, bool HasChildren);
+
+/// <summary>The page; <c>Retained</c>: the parent's retained size (the whole reachable heap's at the first level), for percentages.</summary>
+public sealed record HeapObjectsResult(IReadOnlyList<HeapObject> Objects, int More, long Retained);
+
+/// <summary>Up to <c>Count</c> of an object's shortest paths to its roots, each through a different referrer.</summary>
+public sealed record HeapPathsParams(string Snapshot, int Object, int Count);
+
+/// <summary>
+/// One step of a path: the object, and the field of the next step's object that refers to it (a dump's; null when
+/// the source has no names, or for an array's element).
+/// </summary>
+public sealed record HeapPathStep(HeapObject Object, string? Field);
+
+/// <summary>A path from the object (the first step) up to the object a root holds (the last), and that root's kind.</summary>
+public sealed record HeapPath(IReadOnlyList<HeapPathStep> Steps, string Root);
+
+/// <summary>The paths, shortest first; <c>Referrers</c>: how many objects refer to it in all; none when no root reaches it.</summary>
+public sealed record HeapPathsResult(IReadOnlyList<HeapPath> Paths, int Referrers);
+
+/// <summary>
+/// Compares <c>Snapshot</c> with an earlier <c>Baseline</c> (both open) object by object (M69b). <c>Moves</c>: a
+/// recording of the GC's moves (<see cref="TraceTools.Moves"/>) that covers both, to follow the objects through.
+/// </summary>
+public sealed record HeapCompareParams(string Snapshot, string Baseline, string? Moves);
+
+/// <summary>
+/// The comparison: <c>Method</c> is <c>moves</c> (each object followed through the GC's moves, over <c>Gcs</c> GCs) or
+/// <c>match</c> (matched by type, size and referrers; <c>Reason</c> says why there were no moves to follow). The objects
+/// created since the baseline and still alive, those of the baseline freed since, and those kept.
+/// </summary>
+public sealed record HeapComparisonResult(string Method, string? Reason, int Gcs, int Created, long CreatedBytes, int Freed, long FreedBytes, int Kept, long KeptBytes);
+
+/// <summary>A page of the holders of the objects created since <c>Baseline</c> (compared with it, and analyzed).</summary>
+public sealed record HeapHoldersParams(string Snapshot, string Baseline, int Offset, int Count);
+
+/// <summary>
+/// An object older than the baseline that keeps objects created since alive (the nearest such object above them in the
+/// dominator tree), and how many and how much; <c>Object</c> null: the roots themselves, or more than one older object together.
+/// </summary>
+public sealed record HeapHolder(HeapObject? Object, int Created, long CreatedBytes);
+
+/// <summary>The holders, the most created bytes first; <c>Created</c> and <c>CreatedBytes</c>: every created object reached from a root.</summary>
+public sealed record HeapHoldersResult(IReadOnlyList<HeapHolder> Holders, int More, int Created, long CreatedBytes);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DiagnosticsInitializeParams))]
 [JsonSerializable(typeof(DiagnosticsInitializeResult))]
@@ -491,6 +674,8 @@ public sealed record HeapRootsResult(IReadOnlyList<HeapReferrer> Referrers, int 
 [JsonSerializable(typeof(CountersUpdate))]
 [JsonSerializable(typeof(RuntimeEventsUpdate))]
 [JsonSerializable(typeof(SessionEndedParams))]
+[JsonSerializable(typeof(RequestsStartParams))]
+[JsonSerializable(typeof(RequestsUpdate))]
 [JsonSerializable(typeof(TraceStartParams))]
 [JsonSerializable(typeof(TraceStopResult))]
 [JsonSerializable(typeof(TraceOpenParams))]
@@ -537,4 +722,15 @@ public sealed record HeapRootsResult(IReadOnlyList<HeapReferrer> Referrers, int 
 [JsonSerializable(typeof(HeapTypesResult))]
 [JsonSerializable(typeof(HeapRootsParams))]
 [JsonSerializable(typeof(HeapRootsResult))]
+[JsonSerializable(typeof(HeapAnalyzeParams))]
+[JsonSerializable(typeof(HeapAnalysisResult))]
+[JsonSerializable(typeof(HeapDominatorsParams))]
+[JsonSerializable(typeof(HeapInstancesParams))]
+[JsonSerializable(typeof(HeapObjectsResult))]
+[JsonSerializable(typeof(HeapPathsParams))]
+[JsonSerializable(typeof(HeapPathsResult))]
+[JsonSerializable(typeof(HeapCompareParams))]
+[JsonSerializable(typeof(HeapComparisonResult))]
+[JsonSerializable(typeof(HeapHoldersParams))]
+[JsonSerializable(typeof(HeapHoldersResult))]
 public sealed partial class DiagnosticsJsonContext : JsonSerializerContext;

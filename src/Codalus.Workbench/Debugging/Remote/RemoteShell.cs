@@ -25,6 +25,7 @@ public static class RemoteShell
     public static Dictionary<string, string> Environment { get; } = new(StringComparer.Ordinal) { ["WSL_UTF8"] = "1" };
 
     /// <summary>Runs <paramref name="script"/> on <paramref name="target"/>, writing <paramref name="input"/> to its stdin.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "ssh, docker or wsl, a transport")]
     public static async Task<RemoteResult> RunAsync(RemoteTarget target, string script, CancellationToken cancellationToken, Stream? input = null)
     {
         var (program, arguments) = target.Shell(script);
@@ -161,6 +162,7 @@ public static class RemoteShell
     /// companion host too, so started without <c>--clr-dap</c> it reads the program's modules where they are, for
     /// <c>[DebuggerDisplay]</c>, hidden members and the members' kinds. Null under netcoredbg, which has no companion there.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "ssh, docker or wsl, a transport")]
     public static Codalus.Rpc.ProcessLaunchInfo? Companion(RemoteTarget target, RemoteDebugger debugger)
     {
         if (!debugger.IsCodalus)

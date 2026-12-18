@@ -1,0 +1,7 @@
+{
+  "description": "为 GitHub 和 GitHub Enterprise Server 提供拉取请求、评审注释、检查、问题和发布。在你登录之前处于未激活状态。",
+  "setting.github.serverUrl.title": "服务器",
+  "setting.github.serverUrl.description": "GitHub 服务器：https://github.com，或 GitHub Enterprise Server 的地址。",
+  "setting.github.oauthClientId.title": "OAuth 客户端 ID",
+  "setting.github.oauthClientId.description": "用于通过设备代码登录的 OAuth 应用的客户端 ID。默认为 github.com 上 Codalus IDE 的应用；GitHub Enterprise Server 需要自己的应用。留空：使用个人访问令牌登录。"
+}

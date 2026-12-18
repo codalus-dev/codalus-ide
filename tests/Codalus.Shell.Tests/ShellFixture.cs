@@ -58,6 +58,7 @@ internal sealed class ShellFixture : IAsyncDisposable
         Environment.SetEnvironmentVariable("CODALUS_PLUGINHOST", Path.Combine(RepoRoot, "src", "Codalus.Plugins.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-pluginhost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_BUILDHOST", Path.Combine(RepoRoot, "src", "Codalus.Projects.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-buildhost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_LSHOST", Path.Combine(RepoRoot, "src", "Codalus.LanguageServices.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-lshost.dll"));
+        Environment.SetEnvironmentVariable("CODALUS_GDSCRIPTHOST", Path.Combine(RepoRoot, "src", "Codalus.GDScript.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-gdscripthost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_MARKUPHOST", Path.Combine(RepoRoot, "src", "Codalus.Markup.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-markuphost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_REPLHOST", Path.Combine(RepoRoot, "src", "Codalus.Interactive.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-replhost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_DATAHOST", Path.Combine(RepoRoot, "src", "Codalus.Data.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-datahost.dll"));
@@ -68,10 +69,18 @@ internal sealed class ShellFixture : IAsyncDisposable
         Environment.SetEnvironmentVariable("CODALUS_DIAGHOST", Path.Combine(RepoRoot, "src", "Codalus.Diagnostics.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-diaghost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_PREVIEWER_AGENT", Path.Combine(RepoRoot, "src", "Codalus.Debugging.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "Codalus.Previewer.Agent.dll"));
         Environment.SetEnvironmentVariable("CODALUS_WPF_PREVIEWER", Path.Combine(RepoRoot, "src", "Codalus.Previewer.Wpf", "bin", Configuration, "net8.0-windows", "codalus-wpfpreviewer.dll"));
+        Environment.SetEnvironmentVariable("CODALUS_MAUI_PREVIEWER", Path.Combine(RepoRoot, "src", "Codalus.Previewer.Maui", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-mauipreviewer.dll"));
         Environment.SetEnvironmentVariable("CODALUS_WINFORMS_DESIGNER", Path.Combine(RepoRoot, "src", "Codalus.WinForms.Designer", "bin", Configuration, "net8.0-windows", "codalus-winformsdesigner.dll"));
 
         // Hosting tokens stay in this process: the tests never touch the OS credential store (M13b).
         Environment.SetEnvironmentVariable(Codalus.Platform.Credentials.CredentialStore.EnvironmentVariable, "memory");
+
+        // The machine's Azure CLI and AWS CLI sign-ins stay out (M70c): the Database Explorer's cloud nodes come from the
+        // test's own folders, and the data host never reaches a real cloud.
+        Environment.SetEnvironmentVariable("AZURE_CONFIG_DIR", Path.Combine(userData, "azure"));
+        Environment.SetEnvironmentVariable("AWS_CONFIG_FILE", Path.Combine(userData, "aws", "config"));
+        Environment.SetEnvironmentVariable("AWS_SHARED_CREDENTIALS_FILE", Path.Combine(userData, "aws", "credentials"));
+        Environment.SetEnvironmentVariable("AWS_ACCESS_KEY_ID", null);
 
         // Programs run and debug with their output in the IDE: Windows' default console windows would open on the
         // desktop and keep the output from the tests (a test that wants them sets the settings).
@@ -243,10 +252,14 @@ internal sealed class ShellFixture : IAsyncDisposable
         return ignored;
     }
 
-    /// <summary>Opens samples/LanguageFeatures trusted and waits until the C# language service has loaded both projects.</summary>
-    public async Task<string> OpenLanguageFeaturesAsync()
+    /// <summary>
+    /// Opens samples/LanguageFeatures trusted and waits until the C# language service has loaded both projects.
+    /// <paramref name="prepare"/> changes the copy (its folder) before it opens.
+    /// </summary>
+    public async Task<string> OpenLanguageFeaturesAsync(Action<string>? prepare = null)
     {
         var folder = CopySample("LanguageFeatures");
+        prepare?.Invoke(folder);
         Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
         await Shell.OpenSolutionAsync(Path.Combine(folder, "LanguageFeatures.slnx"));
         await PumpUntil(() => Shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: "ready", Projects: 2 }, seconds: 180);
@@ -278,6 +291,16 @@ internal sealed class ShellFixture : IAsyncDisposable
     private static string Metadata(string key) =>
         typeof(ShellFixture).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;
 
+    /// <summary>
+    /// Clicks the action of an open confirmation of something that can't be undone (`ConfirmAsync(danger: true)`): Enter
+    /// cancels it, so it checks Cancel is the default (D38's question 1) and presses the other button.
+    /// </summary>
+    public static void ConfirmDanger(Codalus.Shell.ViewModels.DialogViewModel dialogs)
+    {
+        Assert.Equal("Cancel", Assert.Single(dialogs.Buttons, b => b.IsDefault).Label);
+        Assert.Single(dialogs.Buttons, b => b.Label != "Cancel").Command.Execute(null);
+    }
+
     /// <summary>Runs pending dispatcher work and a render tick.</summary>
     public static void Pump()
     {
@@ -289,7 +312,7 @@ internal sealed class ShellFixture : IAsyncDisposable
     /// <summary>
     /// A left click raised on the headless window itself, as an OS raises one: nothing else runs before or after it. Use it
     /// for a double-click. Avalonia.Headless's own MouseDown and MouseUp extensions run the dispatcher's jobs and force up to
-    /// ten render ticks before and after each event (12.2.1's HeadlessWindowExtensions.RunJobsOnImpl, unchanged from 12.1.6), and the window stamps
+    /// ten render ticks before and after each event (12.2.2's HeadlessWindowExtensions.RunJobsOnImpl, unchanged from 12.1.6), and the window stamps
     /// an event with its stopwatch as it's raised, so whatever the first click starts pushes the second press later: 238 ms
     /// apart on an idle Linux session, 693 ms on Linux CI (run 45758630133), past the 500 ms double-click time, and the two
     /// presses count one click each. An OS stamps a press when it happens, so a slow frame doesn't split a user's
@@ -398,6 +421,46 @@ internal sealed class ShellFixture : IAsyncDisposable
         catch (IOException)
         {
             return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// A JSON file the shell writes in place (<c>settings.json</c>), for a condition that polls it: its text once it is
+    /// whole, empty when there's none, and null while it is being written. Read sharing writes, as the shell reads it:
+    /// <c>File.ReadAllText</c> shares only reading, so on Windows it was refused while the shell wrote the file (PR
+    /// #742's run 49291068966); and a read in the middle of the write can see it cut short, which would pass a condition
+    /// that something is gone from it.
+    /// </summary>
+    public static string? ReadJson(string path)
+    {
+        string text;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            text = reader.ReadToEnd();
+        }
+        catch (FileNotFoundException)
+        {
+            return string.Empty;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return string.Empty;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var _ = System.Text.Json.JsonDocument.Parse(text, new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            return text;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null; // cut short: the write isn't done
         }
     }
 

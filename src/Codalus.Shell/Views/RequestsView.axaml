@@ -1,0 +1,132 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:dp="using:Codalus.Diagnostics.Protocol"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.RequestsView"
+             x:DataType="vm:RequestsViewModel">
+  <UserControl.Styles>
+    <Style Selector="SelectableTextBlock.code">
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="6,4">
+      <ComboBox x:Name="TargetBox" DockPanel.Dock="Left" Margin="0,0,8,0" MinWidth="220" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}"
+                IsVisible="{Binding HasChoice}" AutomationProperties.Name="{l:T requests.app}" ToolTip.Tip="{l:T requests.app}" />
+      <Button DockPanel.Dock="Right" Classes="toolbar icon" controls:ButtonIcon.Kind="clear-all" Click="OnClear" Margin="4,0,0,0" ToolTip.Tip="{l:T requests.clear}" AutomationProperties.Name="{l:T requests.clear}" />
+      <CheckBox DockPanel.Dock="Right" Margin="8,0,0,0" IsChecked="{Binding MarkedOnly}" Content="{l:T requests.markedOnly}" ToolTip.Tip="{l:T requests.markedOnlyTip}" />
+      <TextBox x:Name="Search" Text="{Binding Filter}" PlaceholderText="{l:T requests.filter}" AutomationProperties.Name="{l:T requests.filter}" />
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="8,0,8,2" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+    <Grid RowDefinitions="*,4,Auto" x:Name="Split">
+      <!-- The requests, the newest first: the columns resize and sort, and scroll sideways together below their width. -->
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <DockPanel MinWidth="{Binding #Header.TableWidth}" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
+          <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="requests" Target="{Binding #List}" ItemsSource="{Binding Rows}">
+            <controls:TableColumn Header="{l:T requests.time}" Width="96" SortKey="time" />
+            <controls:TableColumn Header="{l:T requests.method}" Width="64" SortKey="method" />
+            <controls:TableColumn Header="{l:T requests.path}" Width="260" SortKey="path" />
+            <controls:TableColumn Header="{l:T requests.route}" Width="180" SortKey="route" />
+            <controls:TableColumn Header="{l:T requests.status}" Width="56" SortKey="status" />
+            <controls:TableColumn Header="{l:T requests.duration}" Width="80" SortKey="duration" />
+            <controls:TableColumn Header="{l:T requests.commands}" Width="110" SortKey="commands" />
+            <controls:TableColumn Header="{l:T requests.marks}" SortKey="marks" />
+          </controls:TableHeader>
+          <Panel>
+            <TextBlock Classes="emptyState" Text="{l:T requests.requestsAppearHere}" IsVisible="{Binding IsEmpty}" />
+            <ListBox x:Name="List" Background="Transparent" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="{l:T requests.requests}">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem" x:DataType="vm:RequestRow">
+                  <Setter Property="Padding" Value="2" />
+                  <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                </Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:RequestRow">
+                  <controls:ColumnsPanel>
+                    <TextBlock Classes="tableCell muted" Text="{Binding Time}" />
+                    <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Method}" />
+                    <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Path}" ToolTip.Tip="{Binding Path}" />
+                    <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell muted" Text="{Binding Route}" ToolTip.Tip="{Binding Route}" />
+                    <TextBlock controls:ColumnsPanel.Column="4" Classes="tableCell" Classes.error="{Binding IsError}" Text="{Binding Status}" />
+                    <TextBlock controls:ColumnsPanel.Column="5" Classes="tableCell" Classes.warning="{Binding IsSlow}" Text="{Binding Duration}" />
+                    <TextBlock controls:ColumnsPanel.Column="6" Classes="tableCell muted" Text="{Binding Commands}" />
+                    <TextBlock controls:ColumnsPanel.Column="7" Classes="tableCell warning" Text="{Binding Marks}" ToolTip.Tip="{Binding Marks}" />
+                  </controls:ColumnsPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+        </DockPanel>
+      </ScrollViewer>
+      <GridSplitter Grid.Row="1" ResizeDirection="Rows" IsVisible="{Binding HasSelection}" />
+      <!-- The selected request: what handled it, its exception, its commands, and the selected command's text. -->
+      <DockPanel Grid.Row="2" Height="260" IsVisible="{Binding HasSelection}" x:Name="Details">
+        <DockPanel DockPanel.Dock="Top" Margin="6,2">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+            <Button Content="{l:T requests.goToEndpoint}" Click="OnGoToEndpoint" IsEnabled="{Binding HasEndpoint}" ToolTip.Tip="{l:T requests.goToEndpointTip}" />
+            <Button Content="{l:T requests.copyAsHttp}" Click="OnCopyAsHttp" ToolTip.Tip="{l:T requests.copyAsHttpTip}" />
+            <Button Content="{l:T requests.copy}" Click="OnCopy" ToolTip.Tip="{l:T requests.copyTip}" />
+          </StackPanel>
+          <SelectableTextBlock Text="{Binding SelectedSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <SelectableTextBlock DockPanel.Dock="Top" Classes="error" Margin="8,0,8,2" Text="{Binding SelectedExceptions}" TextWrapping="Wrap" IsVisible="{Binding HasExceptions}" />
+        <Grid ColumnDefinitions="*,4,*">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <DockPanel MinWidth="{Binding #CommandHeader.TableWidth}" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
+              <controls:TableHeader x:Name="CommandHeader" DockPanel.Dock="Top" Id="requestCommands" Target="{Binding #Commands}" ItemsSource="{Binding CommandRows}">
+                <controls:TableColumn Header="#" Width="32" />
+                <controls:TableColumn Header="{l:T requests.at}" Width="72" />
+                <controls:TableColumn Header="{l:T requests.duration}" Width="72" />
+                <controls:TableColumn Header="{l:T requests.rows}" Width="48" />
+                <controls:TableColumn Header="{l:T requests.marks}" Width="90" />
+                <controls:TableColumn Header="{l:T requests.command}" />
+              </controls:TableHeader>
+              <ListBox x:Name="Commands" Background="Transparent" ItemsSource="{Binding CommandRows}" SelectedItem="{Binding SelectedCommand}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="{l:T requests.commandsOfTheRequest}">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem" x:DataType="vm:RequestCommandRow">
+                    <Setter Property="Padding" Value="2" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RequestCommandRow">
+                    <controls:ColumnsPanel>
+                      <TextBlock Classes="tableCell muted" Text="{Binding Number}" />
+                      <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell muted" Text="{Binding Offset}" />
+                      <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Classes.warning="{Binding IsSlow}" Text="{Binding Duration}" />
+                      <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell muted" Text="{Binding Rows}" />
+                      <TextBlock controls:ColumnsPanel.Column="4" Classes="tableCell warning" Classes.error="{Binding IsFailed}" Text="{Binding Marks}" />
+                      <TextBlock controls:ColumnsPanel.Column="5" Classes="tableCell" Text="{Binding Text}" ToolTip.Tip="{Binding Source}" />
+                    </controls:ColumnsPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </ScrollViewer>
+          <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+          <DockPanel Grid.Column="2">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="4,2" IsVisible="{Binding HasCommand}">
+              <Button Content="{l:T requests.openInQueryEditor}" Click="OnOpenCommand" ToolTip.Tip="{l:T requests.openInQueryEditorTip}" />
+              <Button Content="{l:T requests.copyCommand}" Click="OnCopyCommand" />
+            </StackPanel>
+            <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Spans}" Margin="4,2">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="dp:AppSpan">
+                  <TextBlock Classes="muted" Text="{Binding Name}" ToolTip.Tip="{Binding Tags}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto">
+              <SelectableTextBlock Classes="code" Margin="4,2" Text="{Binding CommandDetails}" AutomationProperties.Name="{l:T requests.commandText}" />
+            </ScrollViewer>
+          </DockPanel>
+        </Grid>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -171,6 +171,7 @@ public sealed class TestWindow : IWindow
     private readonly ConcurrentQueue<ProgressRecord> _progress = new();
     private readonly ConcurrentQueue<TestDialog> _dialogs = new();
     private readonly ConcurrentQueue<ShownMessage> _messages = new();
+    private readonly ConcurrentDictionary<string, ViewDocumentOptions> _documents = new(StringComparer.Ordinal);
     private int _nextEditor;
 
     internal TestWindow(TestCommands commands) => _commands = commands;
@@ -322,6 +323,31 @@ public sealed class TestWindow : IWindow
         _viewHandlers.TryGetValue(viewId, out var handler)
             ? handler(viewEvent, cancellationToken)
             : throw new InvalidOperationException($"The plugin handles no events of the view '{viewId}'.");
+
+    /// <inheritdoc/>
+    public Task ShowViewDocumentAsync(ViewDocumentOptions options, CancellationToken cancellationToken = default)
+    {
+        _documents[options.ViewId] = options;
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc/>
+    public void CloseViewDocument(string viewId) => _documents.TryRemove(viewId, out _);
+
+    /// <summary>The view documents open now (plugin API 1.7.0), by view id.</summary>
+    public IReadOnlyDictionary<string, ViewDocumentOptions> ViewDocuments => _documents;
+
+    /// <summary>Closes a view document as the user would: the plugin's handler gets its <c>close</c> event.</summary>
+    public async Task CloseViewDocumentAsUserAsync(string viewId, CancellationToken cancellationToken = default)
+    {
+        if (_documents.TryRemove(viewId, out _) && _viewHandlers.TryGetValue(viewId, out var handler))
+        {
+            await handler(new ViewEvent(viewId, "close"), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Expands a tree's item (<c>expand</c>, plugin API 1.7.0), as the user would.</summary>
+    public Task ExpandAsync(string viewId, string treeId, string itemId) => RaiseViewEventAsync(viewId, new ViewEvent(treeId, "expand", itemId));
 
     /// <summary>Clicks the button <paramref name="elementId"/>.</summary>
     public Task ClickAsync(string viewId, string elementId) => RaiseViewEventAsync(viewId, new ViewEvent(elementId, "click"));

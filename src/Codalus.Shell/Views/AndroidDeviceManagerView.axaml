@@ -6,7 +6,7 @@
              x:Class="Codalus.Shell.Views.AndroidDeviceManagerView"
              x:DataType="vm:AndroidDeviceManagerViewModel">
   <!-- The Android Device Manager (ADR 0104): the emulators, their actions, and the selected one's settings below. -->
-  <DockPanel Grid.IsSharedSizeScope="True">
+  <DockPanel>
     <controls:ToolbarPanel DockPanel.Dock="Top">
       <Button x:Name="NewButton" Classes="toolbar iconText" controls:ButtonIcon.Kind="add" Content="{l:T androidDeviceManager.new}" Command="{Binding NewCommand}" ToolTip.Tip="{l:T androidDeviceManager.createAnEmulator}" />
       <Border Classes="toolbarSeparator" />
@@ -65,25 +65,16 @@
       </StackPanel>
     </Border>
 
-    <Border DockPanel.Dock="Top" Classes="gridHeader">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="3*" />
-          <ColumnDefinition Width="2*" />
-          <ColumnDefinition Width="Auto" MinWidth="44" SharedSizeGroup="avdApi" />
-          <ColumnDefinition Width="Auto" MinWidth="90" SharedSizeGroup="avdAbi" />
-          <ColumnDefinition Width="Auto" MinWidth="100" SharedSizeGroup="avdImage" />
-          <ColumnDefinition Width="Auto" MinWidth="140" SharedSizeGroup="avdState" />
-        </Grid.ColumnDefinitions>
-        <TextBlock Text="{l:T androidDeviceManager.name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T androidDeviceManager.name}" />
-        <TextBlock Grid.Column="1" Text="{l:T androidDeviceManager.device}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T androidDeviceManager.device}" />
-        <TextBlock Grid.Column="2" Text="{l:T androidDeviceManager.api}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T androidDeviceManager.api}" Margin="6,0,0,0" />
-        <TextBlock Grid.Column="3" Text="{l:T androidDeviceManager.processor}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T androidDeviceManager.processor}" Margin="6,0,0,0" />
-        <TextBlock Grid.Column="4" Text="{l:T androidDeviceManager.image}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T androidDeviceManager.image}" Margin="6,0,0,0" />
-        <TextBlock Grid.Column="5" Text="{l:T androidDeviceManager.state}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{l:T androidDeviceManager.state}" Margin="6,0,0,0" />
-      </Grid>
-    </Border>
-    <ListBox x:Name="EmulatorList" ItemsSource="{Binding Emulators}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="{l:T androidDeviceManager.androidEmulators}">
+    <!-- The columns resize from the header's splitters and sort by its titles, the API level by number (1.4). -->
+    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="androidDeviceManager" Target="{Binding #EmulatorList}" ItemsSource="{Binding Emulators}">
+      <controls:TableColumn Header="{l:T androidDeviceManager.name}" SortKey="name" />
+      <controls:TableColumn Header="{l:T androidDeviceManager.device}" Width="180" SortKey="device" />
+      <controls:TableColumn Header="{l:T androidDeviceManager.api}" Width="60" SortKey="api" />
+      <controls:TableColumn Header="{l:T androidDeviceManager.processor}" Width="100" SortKey="processor" />
+      <controls:TableColumn Header="{l:T androidDeviceManager.image}" Width="130" SortKey="image" />
+      <controls:TableColumn Header="{l:T androidDeviceManager.state}" Width="170" SortKey="state" />
+    </controls:TableHeader>
+    <ListBox x:Name="EmulatorList" SelectedItem="{Binding Selected}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T androidDeviceManager.androidEmulators}">
       <ListBox.Styles>
         <Style Selector="ListBoxItem" x:DataType="vm:EmulatorRow">
           <Setter Property="Padding" Value="4,2" />
@@ -92,25 +83,17 @@
       </ListBox.Styles>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:EmulatorRow">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="3*" />
-              <ColumnDefinition Width="2*" />
-              <ColumnDefinition Width="Auto" MinWidth="44" SharedSizeGroup="avdApi" />
-              <ColumnDefinition Width="Auto" MinWidth="90" SharedSizeGroup="avdAbi" />
-              <ColumnDefinition Width="Auto" MinWidth="100" SharedSizeGroup="avdImage" />
-              <ColumnDefinition Width="Auto" MinWidth="140" SharedSizeGroup="avdState" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <controls:Icon Kind="phone" />
-              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" Text="{Binding Device}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="{Binding Api}" Margin="6,0,0,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="{Binding Abi}" Classes="muted" Margin="6,0,0,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="4" Text="{Binding Image}" Classes="muted" Margin="6,0,0,0" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="5" Text="{Binding State}" Margin="6,0,0,0" VerticalAlignment="Center" />
-          </Grid>
+          <controls:ColumnsPanel>
+            <DockPanel Margin="4,0">
+              <controls:Icon DockPanel.Dock="Left" Kind="phone" Margin="0,0,6,0" />
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
+            </DockPanel>
+            <TextBlock controls:ColumnsPanel.Column="1" Text="{Binding Device}" Classes="tableCell muted" ToolTip.Tip="{Binding Device}" />
+            <TextBlock controls:ColumnsPanel.Column="2" Text="{Binding Api}" Classes="tableCell" />
+            <TextBlock controls:ColumnsPanel.Column="3" Text="{Binding Abi}" Classes="tableCell muted" ToolTip.Tip="{Binding Abi}" />
+            <TextBlock controls:ColumnsPanel.Column="4" Text="{Binding Image}" Classes="tableCell muted" ToolTip.Tip="{Binding Image}" />
+            <TextBlock controls:ColumnsPanel.Column="5" Text="{Binding State}" Classes="tableCell" ToolTip.Tip="{Binding State}" />
+          </controls:ColumnsPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>

@@ -9,6 +9,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -51,7 +52,7 @@ public sealed class Minimap : Control
         editor.TextArea.TextView.ScrollOffsetChanged += (_, _) => InvalidateVisual();
         editor.TextArea.TextView.VisualLinesChanged += (_, _) => ScheduleRedraw();
         editor.Document.Changed += (_, _) => ScheduleRedraw();
-        AutomationProperties.SetName(this, "Minimap");
+        AutomationProperties.SetName(this, Localizer.Get("setting.editor.minimap.enabled.title", "Minimap"));
     }
 
     public static readonly StyledProperty<IBrush> ForegroundProperty = AvaloniaProperty.Register<Minimap, IBrush>(nameof(Foreground), Brushes.Gray);

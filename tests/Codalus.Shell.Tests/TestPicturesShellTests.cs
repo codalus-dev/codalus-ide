@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using Avalonia.Headless.XUnit;
+using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Testing;
+
+namespace Codalus.Shell.Tests;
+
+/// <summary>
+/// Pictures of failed UI tests (M74b, ADR 0138), on samples/HeadlessTests: the Test Explorer offers Codalus.Testing.Avalonia
+/// to a failed Avalonia headless test's project, and then shows a picture of the window the test left with its result.
+/// </summary>
+public sealed class TestPicturesShellTests
+{
+    [AvaloniaFact]
+    public async Task A_failed_headless_test_shows_a_picture_of_its_window_once_the_package_is_added()
+    {
+        await using var f = ShellFixture.Create(builtInPlugins: ShellFixture.PluginBin("Codalus.Plugins.DotNetTest"));
+        var folder = f.CopySample("HeadlessTests");
+
+        // The package as the IDE publishes it, packed into the fixture's own feed under a version of this build's (NuGet
+        // keeps each version it restored once).
+        var version = await PackAsync(Path.Combine(folder, "feed"));
+        var project = Path.Combine(folder, "tests", "Contoso.UiTests", "Contoso.UiTests.csproj");
+        var csproj = File.ReadAllText(project);
+        File.WriteAllText(project, string.Join('\n', csproj.Split('\n').Where(line => !line.Contains("Codalus.Testing.Avalonia", StringComparison.Ordinal))));
+
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "HeadlessTests.slnx"));
+        var explorer = f.Shell.TestExplorer;
+        f.Shell.Layout.ShowToolWindow(TestExplorerViewModel.ToolWindowId);
+        TestNode Total() => f.Shell.Tests.Read(roots => roots.SelectMany(r => r.Leaves()).SingleOrDefault(l => l.Label == "Shows_the_total"))!;
+        await ShellFixture.PumpUntil(() => Total() is not null, seconds: 240);
+
+        // Without the package: the failure, no files, and the offer.
+        await RunAsync(f, Total);
+        explorer.Reveal(Total().Key);
+        ShellFixture.Pump();
+        Assert.Equal("Shows_the_total", explorer.Selected?.Label);
+        Assert.False(explorer.HasAttachments);
+        Assert.True(explorer.HasPicturesOffer);
+        Assert.Equal(project, explorer.PicturesOfferProject, StringComparer.OrdinalIgnoreCase);
+
+        // The offer adds the package at the version the IDE ships; the test then takes this build's instead.
+        explorer.AddPicturesOfFailedTestsCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => File.ReadAllText(project).Contains("\"Codalus.Testing.Avalonia\" Version=\"" + ShellHost.PicturesPackageVersion + "\"", StringComparison.Ordinal), seconds: 60, describe: () => File.ReadAllText(project));
+        File.WriteAllText(project, File.ReadAllText(project).Replace("Version=\"" + ShellHost.PicturesPackageVersion + "\"", "Version=\"" + version + "\"", StringComparison.Ordinal));
+        await ShellFixture.PumpUntil(() => f.Shell.HeadlessProjectWithoutPictures(Total().Uri) is null, seconds: 240);
+
+        // With it: the window's picture with the failed result, shown inline; the offer goes.
+        await RunAsync(f, Total);
+        explorer.Reveal(Total().Key);
+        await ShellFixture.PumpUntil(() => explorer.HasAttachments, describe: () => string.Join(", ", Total().Result?.Attachments.Select(a => a.Uri) ?? []));
+        var picture = Assert.Single(explorer.DetailsAttachments);
+        Assert.Equal("Window 1 - Contoso Orders.png", picture.Name);
+        Assert.True(picture.IsPicture);
+        await picture.Loaded;
+        Assert.True(picture.HasPicture);
+        Assert.False(explorer.HasPicturesOffer);
+        using (var png = File.OpenRead(picture.Path))
+        {
+            Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], [(byte)png.ReadByte(), (byte)png.ReadByte(), (byte)png.ReadByte(), (byte)png.ReadByte()]);
+        }
+
+        // The passing test has none.
+        var title = f.Shell.Tests.Read(roots => roots.SelectMany(r => r.Leaves()).Single(l => l.Label == "Shows_the_title"));
+        Assert.Equal(TestOutcome.Passed, title.Outcome);
+        Assert.Empty(title.Result!.Attachments);
+    }
+
+    private static async Task RunAsync(ShellFixture f, Func<TestNode> test)
+    {
+        var finished = 0;
+        void OnFinished(object? sender, TestRunRecord run) => Interlocked.Increment(ref finished);
+        f.Shell.Tests.RunFinished += OnFinished;
+        try
+        {
+            var project = f.Shell.Tests.Read(roots => roots.Single(r => r.Leaves().Contains(test())).Key);
+            await f.Shell.RunTestsAsync(TestRunKind.Run, [project]);
+            await ShellFixture.PumpUntil(
+                () => Volatile.Read(ref finished) > 0 && !f.Shell.Tests.IsRunning,
+                seconds: 300,
+                describe: () => f.Shell.Workbench.Output.Channels.FirstOrDefault(c => c.Id == "codalus.tests")?.GetText() ?? string.Empty);
+            // The run's output and the Error List say why a test has no outcome (a build or a runner that failed).
+            Assert.True(
+                test().Outcome == TestOutcome.Failed,
+                $"The test's outcome is {test().Outcome}, not Failed; the run's output:\n{f.Shell.Workbench.Output.Channels.FirstOrDefault(c => c.Id == "codalus.tests")?.GetText()}\nThe Error List:\n{string.Join('\n', f.Shell.ErrorList.Rows.Select(r => $"{r.Code} {r.File}({r.Line}): {r.Description}"))}");
+        }
+        finally
+        {
+            f.Shell.Tests.RunFinished -= OnFinished;
+        }
+    }
+
+    /// <summary>Packs src/Codalus.Testing.Avalonia (built with the tests) into <paramref name="feed"/>; returns its version.</summary>
+    private static async Task<string> PackAsync(string feed)
+    {
+        var source = Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Testing.Avalonia");
+
+        // The offer adds the package's own version: they move together (docs/release/releasing.md).
+        Assert.Contains($"<Version>{ShellHost.PicturesPackageVersion}</Version>", File.ReadAllText(Path.Combine(source, "Codalus.Testing.Avalonia.csproj")), StringComparison.Ordinal);
+        var built = Directory.GetFiles(Path.Combine(source, "bin", ShellFixture.Configuration), "Codalus.Testing.Avalonia.dll", SearchOption.AllDirectories).Single();
+        var version = "1.0.0-test." + File.GetLastWriteTimeUtc(built).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Directory.CreateDirectory(feed);
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = source };
+        foreach (var arg in new[] { "pack", "--no-build", "-c", ShellFixture.Configuration, "-o", feed, "-p:Version=" + version, "-p:PackageVersion=" + version })
+        {
+            start.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(process.ExitCode == 0, await output + await error);
+        return version;
+    }
+}

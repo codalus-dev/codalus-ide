@@ -62,6 +62,9 @@ public sealed class ToolbarViewModel : ObservableObject
     /// <summary>A command's shortcut on this OS, for the buttons' tooltips (M34a); null when it has none.</summary>
     public Func<string, string?>? KeyLabel { get; set; }
 
+    /// <summary>The icon a plugin gave a command the user added (<see cref="ShellHost.ContributedIcon"/>).</summary>
+    public Func<string, string?>? ContributedIcon { get; set; }
+
     /// <summary>Built-in buttons (by command) the user removed (M23b).</summary>
     public IReadOnlySet<string> Removed { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
 
@@ -122,6 +125,10 @@ public sealed class ToolbarViewModel : ObservableObject
     public ICommand StepIntoCommand => _command("debug.stepInto");
 
     public ICommand StepOutCommand => _command("debug.stepOut");
+
+    public ICommand StepBackCommand => _command("debug.stepBack");
+
+    public ICommand ReturnToLiveCommand => _command("debug.returnToLive");
 
     public ICommand SearchCommand => _command("workbench.action.featureSearch");
 
@@ -209,6 +216,17 @@ public sealed class ToolbarViewModel : ObservableObject
         get => _isStopped;
         private set => SetField(ref _isStopped, value);
     }
+
+    /// <summary>A recorded call is shown (Step Back, M67a): Return to Live applies.</summary>
+    public bool IsInRecordedHistory
+    {
+        get => _isInRecordedHistory;
+        private set => SetField(ref _isInRecordedHistory, value);
+    }
+
+    private bool _isInRecordedHistory;
+
+    public void SetRecordedHistory(bool shown) => IsInRecordedHistory = shown;
 
     /// <summary>Running under the debugger: Break All applies.</summary>
     public bool CanBreak => _isDebugging && !_isStopped;

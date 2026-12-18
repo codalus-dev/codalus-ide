@@ -1,5 +1,6 @@
 using Codalus.Debugging.Host.Disassembly;
 using Codalus.Debugging.Host.Mono;
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -30,6 +31,12 @@ internal interface IClrDebugger
 
     /// <summary>The runtime it debugs, for messages: ".NET Framework" (the desktop CLR) or ".NET" (CoreCLR, ADR 0086).</summary>
     string Runtime => ".NET Framework";
+
+    /// <summary>
+    /// The call recorder's library, which a launched program loads when <see cref="NetFxDebugArguments.Recording"/> asks
+    /// (M67a, ADR 0122); null when this debugger can't record (the desktop CLR, a build without the recorder).
+    /// </summary>
+    string? RecorderLibrary => null;
 }
 
 /// <summary>
@@ -51,6 +58,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         _localSymbols?.Dispose();
         _http?.Dispose();
         _symbolsCancel.Dispose();
+        RemoveRecording();
     }
 
     /// <summary>Where PDBs that aren't next to their modules are looked for (M58: symbol paths and servers); null: nowhere.</summary>
@@ -158,6 +166,12 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         /// <summary>A logpoint (M58): the message is written and the program goes on.</summary>
         public string? LogMessage { get; init; }
 
+        /// <summary>A snapshot point (M68b): its hits are captured (<see cref="CaptureSnapshot"/>) and the program goes on.</summary>
+        public SnapshotOptions? Snapshot { get; init; }
+
+        /// <summary>The snapshot point's captures so far in the session; none after <see cref="SnapshotOptions.MaxCaptures"/>.</summary>
+        public int Captures { get; set; }
+
         /// <summary>The filter's text, and the filter (null when the text isn't one: then it doesn't filter).</summary>
         public string? FilterText { get; init; }
 
@@ -171,7 +185,11 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
 
         /// <summary>The same breakpoint as <paramref name="other"/>, sent again: its hits are kept.</summary>
         public bool SameAs(BreakpointState other) =>
-            Line == other.Line && Condition == other.Condition && HitCondition == other.HitCondition && LogMessage == other.LogMessage && FilterText == other.FilterText && DependsOn == other.DependsOn && Function == other.Function;
+            Line == other.Line && Condition == other.Condition && HitCondition == other.HitCondition && LogMessage == other.LogMessage && FilterText == other.FilterText && DependsOn == other.DependsOn && Function == other.Function
+            && SnapshotKey(Snapshot) == SnapshotKey(other.Snapshot);
+
+        private static string? SnapshotKey(SnapshotOptions? options) =>
+            options is null ? null : string.Join('\n', [options.Depth, options.MaxCaptures, options.BudgetMilliseconds, .. options.Expressions ?? []]);
 
         public int? BoundLine { get; set; }
 
@@ -248,6 +266,11 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     public async Task<JsonElement?> HandleAsync(string command, JsonElement arguments, CancellationToken cancellationToken)
     {
         var json = DapJsonContext.Default;
+        if (await HandleRecordedAsync(command, arguments).ConfigureAwait(false) is (true, var recorded))
+        {
+            return recorded;
+        }
+
         switch (command)
         {
             case "initialize":
@@ -284,6 +307,10 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                     SupportsExceptionFilterOptions = true,
                     SupportsSetVariable = true,
                     SupportTerminateDebuggee = true,
+                    SupportsDataBreakpoints = DataBreakpointsSupported,
+                    SupportsFrameSources = true,
+                    SupportsSnapshotPoints = true,
+                    // Step Back only once a launch is recorded: the capabilities event below turns it on.
                     ExceptionBreakpointFilters =
                     [
                         new("all", "All exceptions", Description: "Breaks when an exception is thrown (in your code with Just My Code); its condition lists the exception types."),
@@ -302,6 +329,10 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 return JsonSerializer.SerializeToElement(SetBreakpoints(Read(arguments, json.SetBreakpointsArguments)!), json.SetBreakpointsResponse);
             case "setFunctionBreakpoints":
                 return JsonSerializer.SerializeToElement(SetFunctionBreakpoints(Read(arguments, json.SetFunctionBreakpointsArguments)?.Breakpoints ?? []), json.SetBreakpointsResponse);
+            case "dataBreakpointInfo":
+                return JsonSerializer.SerializeToElement(DataBreakpointInfo(Read(arguments, json.DataBreakpointInfoArguments)!), json.DataBreakpointInfoResponse);
+            case "setDataBreakpoints":
+                return JsonSerializer.SerializeToElement(SetDataBreakpoints(Read(arguments, json.SetDataBreakpointsArguments)?.Breakpoints ?? []), json.SetBreakpointsResponse);
             case "setExceptionBreakpoints":
                 var exceptions = Read(arguments, json.SetExceptionBreakpointsArguments);
                 SetExceptionBreakpoints(exceptions?.Filters ?? [], exceptions?.FilterOptions ?? []);
@@ -344,6 +375,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 return JsonSerializer.SerializeToElement(WriteMemory(Read(arguments, json.WriteMemoryArguments)!), json.WriteMemoryResponse);
             case "disassemble":
                 return JsonSerializer.SerializeToElement(new DisassembleResponse(Disassemble(Read(arguments, json.DisassembleArguments)!)), json.DisassembleResponse);
+            case FrameSourceCommand:
+                return JsonSerializer.SerializeToElement(await FrameSourceAsync(Read(arguments, json.FrameSourceArguments)!.FrameId).ConfigureAwait(false), json.FrameSourceResponse);
             case LoadSymbolsCommand:
                 LoadSymbols(Read(arguments, json.LoadSymbolsArguments)!.ModuleId);
                 return null;
@@ -646,6 +679,12 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     {
         if (_stepAfterRemap != thread.Id || _step is not { } step || step.ThreadId != thread.Id)
         {
+            // Said, so that a step that never ends after an edit shows which of these it was (Windows on Arm smoke, run 49573250917).
+            if (_stepAfterRemap is not null || _step is not null)
+            {
+                log.WriteLine($"Edit and Continue: thread {thread.Id.ToString(CultureInfo.InvariantCulture)}'s frame is in its new version, and no step starts again there (waiting: thread {_stepAfterRemap?.ToString(CultureInfo.InvariantCulture) ?? "none"}; under way: {(_step is { } other ? other.Kind + " on thread " + other.ThreadId.ToString(CultureInfo.InvariantCulture) : "none")}).");
+            }
+
             return false;
         }
 
@@ -653,6 +692,10 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         var frame = TopFrame(thread);
         _step = new StepState(step.Kind, thread.Id, frame?.Module, frame?.MethodToken ?? 0) { Depth = SafeFrames(thread).Count };
         StartStep(thread, step.Kind, frame);
+        var line = frame?.Module is { } module && Types.Info(module) is { } info && info.RangeAt(frame.MethodToken, frame.IlOffset, frame.CodeVersion) is not null
+            ? info.SequencePoints(frame.MethodToken, frame.CodeVersion).Where(p => p.Offset <= frame.IlOffset && !p.IsHidden).Select(p => p.StartLine).LastOrDefault()
+            : 0;
+        log.WriteLine($"Edit and Continue: the {step.Kind} step starts again in the new version, at IL offset {(frame?.IlOffset ?? -1).ToString(CultureInfo.InvariantCulture)} (line {line.ToString(CultureInfo.InvariantCulture)}).");
         return true;
     }
 
@@ -772,6 +815,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         _stopAtEntry = !attach && arguments.StopAtEntry;
         _stepFiltering = arguments.EnableStepFiltering;
         _sourcesOnClient = arguments.SourcesOnClient;
+        _librarySources = arguments.LibrarySources;
+        _sourceLink = arguments.SourceLink;
         _clientViews = new HashSet<string>(arguments.ClientViews ?? [], StringComparer.Ordinal);
         if (arguments.Symbols is { } symbols && (symbols.SearchPaths.Count > 0 || symbols.Servers.Count > 0))
         {
@@ -806,6 +851,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             }
 
             log.WriteLine($"Starting {arguments.Program} ({debugger.Runtime})…");
+            arguments = PrepareRecording(arguments);
             _process = debugger.Launch(arguments, (category, text) => _ = dap.SendEventAsync(DapEvents.Output, new OutputEvent(text, category), DapJsonContext.Default.OutputEvent));
         }
 
@@ -828,6 +874,11 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         }
 
         log.WriteLine($"Debugging process {_process.Id.ToString(CultureInfo.InvariantCulture)} ({debugger.Runtime}, CLR {_process.RuntimeVersion}).");
+        if (_recording is not null)
+        {
+            _ = dap.SendEventAsync(DapEvents.Capabilities, new CapabilitiesEvent(new StepBackCapabilities(SupportsStepBack: true, SupportsRecordedHistory: true)), DapJsonContext.Default.CapabilitiesEvent);
+        }
+
         _ = dap.SendEventAsync(DapEvents.Process, new ProcessEvent(Path.GetFileName(arguments.Program ?? "process"), _process.Id, IsLocalProcess: true, StartMethod: attach ? "attach" : "launch"), DapJsonContext.Default.ProcessEvent);
         _ = Task.Factory.StartNew(EventLoopAsync, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
     }
@@ -857,7 +908,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                     try
                     {
                         // Paused already (the user's pause raced the event): it's handled, but doesn't stop again.
-                        stopped = (!_userStopped || e is not (ClrBreakpointHit or ClrStepCompleted or ClrUserBreak or ClrExceptionThrown)) && Handle(e);
+                        stopped = (!_userStopped || e is not (ClrBreakpointHit or ClrStepCompleted or ClrUserBreak or ClrExceptionThrown or ClrDataBreakpointHit)) && Handle(e);
                     }
                     catch (InvalidOperationException ex)
                     {
@@ -915,6 +966,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 return false;
             case ClrBreakpointHit hit:
                 return BreakpointHit(hit);
+            case ClrDataBreakpointHit data:
+                return DataBreakpointHit(data);
             case ClrStepCompleted step:
                 return StepCompleted(step.Thread);
             case ClrRemapOpportunity remap:
@@ -923,6 +976,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                     // The step was from the old frame: it starts again when the new one is there.
                     _process!.CancelStep();
                     _stepAfterRemap = remap.Thread.Id;
+                    log.WriteLine($"Edit and Continue: the {_step.Kind} step waits for thread {remap.Thread.Id.ToString(CultureInfo.InvariantCulture)}'s frame in the new version.");
                 }
 
                 return false;
@@ -1026,6 +1080,18 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 problem = ex.Message;
             }
         }
+        else if (module.InMemoryImage is { } image)
+        {
+            // Loaded from bytes (ADR 0121: Godot's games): read from the program's memory, its PDB where it was built.
+            try
+            {
+                info = ClrModuleInfo.OpenImage("(in memory)", _process!.ReadMemory(image.Address, image.Size));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or ClrException)
+            {
+                problem = ex.Message;
+            }
+        }
 
         // No PDB next to it: one in a symbol path, or downloaded before (the cache), is read now, so the module's
         // breakpoints bind as it loads (M58). The servers are asked after it loaded (below).
@@ -1053,9 +1119,39 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             }
         }
 
-        // Just My Code: the user's code is what has symbols and isn't optimized.
-        var userCode = info is { HasSymbols: true, IsOptimized: false };
-        if (userCode && debugger is CoreClr.DbgShimDebugger && !_process!.EnableEditAndContinue(module))
+        // Decompiled in an earlier session (M68a): its PDB, kept by the module's identity, is read now, so breakpoints set
+        // in its decompiled files bind as it loads.
+        if (info is { HasSymbols: false } && module.Path.Length > 0 && DecompiledPdb(info) is { } decompiledPdb && File.Exists(decompiledPdb))
+        {
+            try
+            {
+                var decompiled = ClrModuleInfo.Open(module.Path, decompiledPdb, DecompiledStatus, decompiled: true);
+                if (decompiled.HasSymbols)
+                {
+                    info.Dispose();
+                    info = decompiled;
+                }
+                else
+                {
+                    decompiled.Dispose();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
+            {
+                log.WriteLine($"The decompiled symbols of {Path.GetFileName(module.Path)}: {ex.Message}");
+            }
+        }
+
+        if (info is not null)
+        {
+            info.LibrarySources = _librarySources;
+        }
+
+        // Just My Code: the user's code is what has symbols (not a decompilation's) and isn't optimized.
+        var userCode = info is { IsUserModule: true };
+        // A recorded program (M67a) has a profiler, so the runtime refuses the debugger's flags (CanSetEnCBits): its modules
+        // take edits because it was launched with DOTNET_MODIFIABLE_ASSEMBLIES=debug, which the runtime reads at their load.
+        if (userCode && debugger is CoreClr.DbgShimDebugger && _recording is null && !_process!.EnableEditAndContinue(module))
         {
             // Loaded before an attach: edits apply only when the program runs with DOTNET_MODIFIABLE_ASSEMBLIES=debug.
             log.WriteLine($"Edit and Continue's JIT flags weren't set for {info!.AssemblyName}.");
@@ -1113,7 +1209,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             FindSymbols(module, ignoreFilter: false);
         }
 
-        var name = module.IsDynamic || module.Path.Length == 0 ? "(dynamic module)" : Path.GetFileName(module.Path);
+        var name = module.InMemoryImage is not null && info is not null ? info.AssemblyName + ".dll"
+            : module.IsDynamic || module.Path.Length == 0 ? "(dynamic module)" : Path.GetFileName(module.Path);
         _ = dap.SendEventAsync(DapEvents.Module, new ModuleEvent("new", new DapModule(
             JsonSerializer.SerializeToElement(ModuleId(module), DapJsonContext.Default.JsonElement),
             name,
@@ -1172,7 +1269,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     }
 
     /// <summary>A lookup's end: the PDB found replaces the module's symbols (breakpoints in its files bind), and the Modules window hears what happened.</summary>
-    private void ApplySymbols(IClrModule module, Codalus.Debugging.Symbols.SymbolResult result)
+    private void ApplySymbols(IClrModule module, Codalus.Debugging.Symbols.SymbolResult result, bool decompiled = false)
     {
         ClrModuleInfo? loaded = null;
         var status = result.Status;
@@ -1185,11 +1282,12 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             }
 
             var current = _modules[index].Info;
-            if (result.PdbPath is { } pdb && !current.HasSymbols)
+            if (result.PdbPath is { } pdb && (!current.HasSymbols || decompiled))
             {
                 try
                 {
-                    loaded = ClrModuleInfo.Open(module.Path, pdb, result.Status);
+                    loaded = ClrModuleInfo.Open(module.Path, pdb, result.Status, decompiled);
+                    loaded.LibrarySources = _librarySources;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException)
                 {
@@ -1229,7 +1327,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 status,
                 current.PdbPath,
                 IsOptimized: current.IsOptimized,
-                IsUserCode: current is { HasSymbols: true, IsOptimized: false })), DapJsonContext.Default.ModuleEvent);
+                IsUserCode: current.IsUserModule)), DapJsonContext.Default.ModuleEvent);
         }
     }
 
@@ -1276,6 +1374,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 {
                     HitCondition = Text(b.HitCondition),
                     LogMessage = string.IsNullOrEmpty(b.LogMessage) ? null : b.LogMessage,
+                    Snapshot = b.Snapshot?.Normalized(),
                     FilterText = Text(b.Filter),
                     Filter = Text(b.Filter) is { } filter && BreakpointFilter.TryParse(filter, out var parsed, out _) ? parsed : null,
                     DependsOn = b.DependsOn is { } dependency ? (Path.GetFullPath(dependency.Path), dependency.Line) : null,
@@ -1304,7 +1403,9 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     /// <summary>A breakpoint sent again keeps the hits it counted (the client sends a file's breakpoints whenever one changes).</summary>
     private static BreakpointState KeepHits(List<BreakpointState>? old, BreakpointState state)
     {
-        state.Hits = old?.FirstOrDefault(state.SameAs)?.Hits ?? 0;
+        var same = old?.FirstOrDefault(state.SameAs);
+        state.Hits = same?.Hits ?? 0;
+        state.Captures = same?.Captures ?? 0; // a file's breakpoints sent again don't start a snapshot point's count over
         return state;
     }
 
@@ -1402,6 +1503,11 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
 
         state.Bound.Add((module, method, offset, version, breakpoint));
         _byBreakpoint[breakpoint] = state;
+        if (state.Snapshot is not null)
+        {
+            WarmSnapshotPoint(module, method, offset, version);
+        }
+
         var newlyBound = state.BoundLine is null;
         state.BoundLine ??= line;
         if (newlyBound && _configured.Task.IsCompleted)
@@ -1463,7 +1569,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
 
         _stopAtEntry = false;
         var stopsThere = _breakpoints.Values.SelectMany(b => b).Concat(_functionBreakpoints).Any(state =>
-            state is { Condition: null, HitCondition: null, LogMessage: null, Filter: null, DependsOn: null }
+            state is { Condition: null, HitCondition: null, LogMessage: null, Snapshot: null, Filter: null, DependsOn: null }
             && state.Bound.Any(b => ReferenceEquals(b.Module, module) && b.Method == method && b.Offset == offset));
         if (stopsThere)
         {
@@ -1544,6 +1650,26 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         if (state.Path is { } path)
         {
             _hitLocations.Add((path, state.Line));
+        }
+
+        if (state.Snapshot is { } snapshot)
+        {
+            // A snapshot point (M68b) never breaks: captured until it has its captures, then passed.
+            if (state.Captures < snapshot.MaxCaptures)
+            {
+                // Its getters and expressions get the capture's rest: one that runs out is expected, not a hang.
+                Process.EvalTimeoutsExpected = true;
+                try
+                {
+                    CaptureSnapshot(hit.Thread, state, snapshot);
+                }
+                finally
+                {
+                    Process.EvalTimeoutsExpected = false;
+                }
+            }
+
+            return false;
         }
 
         if (state.LogMessage is { } message)
@@ -1650,6 +1776,9 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     internal static bool BreaksWhenThrown(string typeName, string[] types, bool negated) =>
         types.Length == 0 || (types.Contains(typeName, StringComparer.Ordinal) != negated);
 
+    // TODO(issue): break user-unhandled where an exception leaves the user's code for a handler outside it (the classic
+    // IDE's), told apart from an async method's exception its awaiting caller catches; until then one unhandled after an
+    // await stops where the awaiter rethrows it, and the IDE shows where it was thrown from its stack trace (ThrowSite).
     /// <summary>
     /// An exception notification. Thrown: with Just My Code, where it's thrown in the user's code (a first chance there,
     /// or the runtime's user first chance when it reaches the user's code), once per exception; without, every first
@@ -1725,6 +1854,12 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     /// <summary>The user lets the program run on (continue or a step): what the last stop held is let go.</summary>
     private void RunsOn()
     {
+        _history = null;
+        _stopRecording = null;
+        _stopHistories.Clear();
+        _recordedValues = null;
+        _recordedFrames.Clear();
+        _recordedLocals.Clear();
         _returnValue = null;
         Process.ReleaseKept();
         foreach (var release in _stepHandles)
@@ -2203,7 +2338,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             ReadReturnValue(thread, frame, info);
         }
 
-        var userCode = info is { HasSymbols: true } && !info.IsOptimized && !info.IsNonUserCode(frame.MethodToken);
+        var userCode = info is { IsUserModule: true } && !info.IsNonUserCode(frame.MethodToken);
         if (step.Kind == ClrStepKind.Into && info is not null && info.MethodHasAttribute(frame.MethodToken, "System.Runtime.CompilerServices.AsyncStateMachineAttribute") && frame.Il() is { Length: > 0 } kickoff)
         {
             // Into an async method built as a state machine (M61): this is its kickoff, compiler code that is
@@ -2379,14 +2514,16 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     /// (M61b), before it has the task at all: that thread is still on its way back from the method that the task is
     /// <paramref name="machine"/>'s (in its <c>MoveNext</c>, or the kickoff that started it), and the awaiting state
     /// machine is the first below that, the frames between being code that isn't the user's. Or in between: back in its
-    /// <c>MoveNext</c>, the task just returned to it (<see cref="JustReturned"/>). Its frame and its thread's frames come
-    /// with it.
+    /// <c>MoveNext</c>, the task just returned to it (<see cref="JustReturned"/>), or a few instructions on, the task
+    /// only in its frame (<see cref="HeldByItsFrame"/>). Its frame and its thread's frames come with it.
     /// </summary>
     private StackCaller? AwaiterOnAStack(IClrValue task, IClrThread except, IClrValue? machine = null)
     {
+        var stacks = new List<IReadOnlyList<IClrFrame>>();
         foreach (var thread in Process.Threads().Where(t => t.Id != except.Id))
         {
             var frames = SafeFrames(thread);
+            stacks.Add(frames);
             var top = frames.FirstOrDefault(f => f.Module is not null);
             for (var i = 0; i < frames.Count; i++)
             {
@@ -2402,8 +2539,74 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             }
         }
 
+        // Last, as none of those has it: back in the awaiting call from the method, before an awaiter of the task is stored.
+        foreach (var frames in stacks)
+        {
+            var top = frames.FirstOrDefault(f => f.Module is not null);
+            for (var i = 0; i < frames.Count; i++)
+            {
+                if (HeldByItsFrame(frames, i, ReferenceEquals(frames[i], top), task, machine) is { } holding)
+                {
+                    return new StackCaller(frames[i], holding, frames, i);
+                }
+            }
+        }
+
         return null;
     }
+
+    /// <summary>The longest frame whose own stack <see cref="HeldByItsFrame"/> reads.</summary>
+    private const int MaxFrameScan = 64 * 1024;
+
+    /// <summary>The stack pointer's number in a frame's registers: the same on every architecture (<c>CorDebugRegister</c>'s <c>REGISTER_STACK_POINTER</c>: RSP, ESP, SP).</summary>
+    private const int StackPointerRegister = 1;
+
+    /// <summary>
+    /// The state machine of a thread's frame that holds <paramref name="task"/> where only the JIT keeps it (macOS CI,
+    /// run 49124134337): the awaiting call between the call that returned the task and the awaiter's store in its
+    /// local, the task (or its awaiter, which is the task's reference alone) in a temporary of its frame or, in the
+    /// thread's top frame, in a register; <c>GetAwaiter</c> called or just returned. No local or field has it there, and
+    /// the call's return value is gone once the frame has moved past the call (<see cref="JustReturned"/>). Found by the
+    /// task's address in the frame's own stack (from its stack pointer to its caller's) and, for the top frame, its
+    /// registers. Not the state machine whose task it is (<paramref name="awaited"/>). Null otherwise.
+    /// </summary>
+    private IClrValue? HeldByItsFrame(IReadOnlyList<IClrFrame> frames, int index, bool top, IClrValue task, IClrValue? awaited)
+    {
+        var frame = frames[index];
+        if (frame.Module is not { } module || Types.Info(module)?.AsyncKind(frame.MethodToken) != ClrAsyncKind.StateMachine
+            || SafeValue(() => frame.Argument(0)) is not { Kind: ClrValueKind.Object, IsValueType: false, Address: not 0 } machine
+            || (awaited is { Address: not 0 } && machine.Address == awaited.Address)
+            || StackPointer(frame) is not { } start)
+        {
+            return null;
+        }
+
+        if (top && frame.Registers().Any(r => r.Register != StackPointerRegister && r.Value == task.Address))
+        {
+            return machine;
+        }
+
+        if (frames.Skip(index + 1).Select(StackPointer).FirstOrDefault(sp => sp > start) is not { } end || end - start > MaxFrameScan)
+        {
+            return null;
+        }
+
+        var stack = Process.ReadMemory(start, (int)(end - start));
+        for (var at = 0; at + IntPtr.Size <= stack.Length; at += IntPtr.Size)
+        {
+            var value = IntPtr.Size == 8 ? BinaryPrimitives.ReadUInt64LittleEndian(stack.AsSpan(at)) : BinaryPrimitives.ReadUInt32LittleEndian(stack.AsSpan(at));
+            if (value == task.Address)
+            {
+                return machine;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A frame's stack pointer; null for a frame without registers (one the runtime adds, or a model's).</summary>
+    private static ulong? StackPointer(IClrFrame frame) =>
+        frame.Registers().FirstOrDefault(r => r.Register == StackPointerRegister) is { Value: not 0 } sp ? sp.Value : null;
 
     /// <summary>
     /// The state machine of a thread's top frame when the call it has just returned from returned <paramref name="task"/>
@@ -2520,7 +2723,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     }
 
     private bool IsUserCode(IClrFrame? frame) =>
-        frame?.Module is { } module && Types.Info(module) is { HasSymbols: true, IsOptimized: false } info && !info.IsNonUserCode(frame.MethodToken);
+        frame?.Module is { } module && Types.Info(module) is { IsUserModule: true } info && !info.IsNonUserCode(frame.MethodToken);
 
     private static bool IsFiltered(ClrMethodInfo method) =>
         method.IsSpecialName && (method.Name.StartsWith("get_", StringComparison.Ordinal) || method.Name.StartsWith("set_", StringComparison.Ordinal) || method.Name.StartsWith("op_", StringComparison.Ordinal));
@@ -2681,12 +2884,19 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 // In a container or on another machine the sources are the client's (its build's paths, which it maps):
                 // asked of this machine, every frame had none and the editor never showed the stop (a rootless podman
                 // container in WSL, ContainerShellTests; CI passed only because its shard had no bundle, so netcoredbg ran).
-                var hasSource = file is { Length: > 0 } && (_sourcesOnClient || File.Exists(file));
-                var userCode = info is { HasSymbols: true, IsOptimized: false } && !info.IsNonUserCode(frame.MethodToken);
+                string? origin = null;
+                if (file is { Length: > 0 } && !_sourcesOnClient && !OnDisk(file) && info is not null && KeptSource(info, file) is var (kept, keptOrigin))
+                {
+                    // A library's document the program's files don't have (M68a): its PDB's embedded text, kept on disk.
+                    (file, origin) = (kept, keptOrigin);
+                }
+
+                var hasSource = file is { Length: > 0 } && (_sourcesOnClient || OnDisk(file));
+                var userCode = info is { IsUserModule: true } && !info.IsNonUserCode(frame.MethodToken);
                 result.Add(new StackFrame(
                     id,
                     name,
-                    hasSource ? new Source(Path.GetFileName(file), file) : null,
+                    hasSource ? new Source(Path.GetFileName(file), file) { Origin = origin } : null,
                     hasSource ? point!.Value.StartLine : 0,
                     hasSource ? Math.Max(1, point!.Value.StartColumn) : 0,
                     hasSource ? point!.Value.EndLine : null,
@@ -2738,10 +2948,17 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     /// <summary>
     /// A frame's names: <c>this</c>, the arguments and the locals in scope (by the PDB). In an async method or an
     /// iterator (a state machine's <c>MoveNext</c>), its hoisted variables and parameters, and the original <c>this</c>.
+    /// Variables a lambda or a local function captures live in a closure the compiler made (a display class: a local
+    /// <c>CS$&lt;&gt;8__locals0</c>, a state machine's <c>&lt;&gt;8__1</c>, a lambda's own <c>this</c>), so they are
+    /// read from its fields, as the classic IDE shows them: <c>builder</c> in top-level statements whose lambdas use it.
     /// </summary>
     private ClrFrameContext Context(IClrFrame frame)
     {
         var variables = new List<(string Name, Func<IClrValue?> Read)>();
+
+        // Parameters (and a state machine's copies of them) that a closure's field replaces: a captured parameter is
+        // copied into the closure as the method starts, and its lambdas change that copy, not the argument.
+        var copies = new HashSet<string>(StringComparer.Ordinal);
         Func<IClrValue?>? self = null;
         (IClrModule, int)? declaring = null;
         string? ns = null;
@@ -2760,14 +2977,30 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             for (var i = 0; i < method.ParameterNames.Count; i++)
             {
                 var index = i + (method.IsStatic ? 0 : 1);
-                variables.Add((method.ParameterNames[i], Live(() => frame.Argument(index))));
+                if (IsClosureType(method.ParameterTypes[i]))
+                {
+                    // A local function's struct closure, passed by reference: the enclosing method's captured variables.
+                    AddClosure(variables, copies, Live(() => frame.Argument(index)), replaces: false, ref self);
+                }
+                else
+                {
+                    variables.Add((method.ParameterNames[i], Live(() => frame.Argument(index))));
+                    copies.Add(method.ParameterNames[i]);
+                }
             }
 
             // An awaiting caller of the async call stack (M61b) runs nowhere: it has its state machine's fields, not
             // MoveNext's locals.
             foreach (var (slot, name) in frame is AsyncCallerFrame ? [] : info.Locals(frame.MethodToken, frame.IlOffset, frame.CodeVersion))
             {
-                variables.Add((name, Live(() => frame.Local(slot))));
+                if (IsClosureField(name))
+                {
+                    AddClosure(variables, copies, Live(() => frame.Local(slot)), replaces: true, ref self);
+                }
+                else if (variables.All(v => v.Name != name))
+                {
+                    variables.Add((name, Live(() => frame.Local(slot))));
+                }
             }
 
             // A state machine (async, iterator): its fields are the method's variables.
@@ -2783,13 +3016,35 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                     {
                         self = read;
                     }
+                    else if (IsClosureField(field.Name))
+                    {
+                        AddClosure(variables, copies, read, replaces: true, ref self);
+                    }
                     else if (HoistedName(field.Name) is { } hoisted && variables.All(v => v.Name != hoisted))
                     {
                         variables.Add((hoisted, read));
+                        if (!field.Name.StartsWith('<'))
+                        {
+                            copies.Add(hoisted);
+                        }
                     }
                 }
 
                 // Its namespace and type are the original method's (the outer type).
+                if (typeName.LastIndexOf('+') is var plus and > 0 && info.FindType(typeName[..plus]) is var outer and not 0)
+                {
+                    declaring = (module, outer);
+                    typeName = typeName[..plus];
+                }
+            }
+
+            // A lambda (or an async lambda's state machine) runs on its closure: the closure's fields are the variables
+            // it captured, its <>4__this the enclosing method's this, and its namespace and type the enclosing method's.
+            // A lambda that captures nothing runs on the <>c singleton, which isn't the user's this.
+            if (self is { } closure && IsClosureType(typeName))
+            {
+                self = null;
+                AddClosure(variables, copies, closure, replaces: false, ref self);
                 if (typeName.LastIndexOf('+') is var plus and > 0 && info.FindType(typeName[..plus]) is var outer and not 0)
                 {
                     declaring = (module, outer);
@@ -2818,6 +3073,69 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     /// read again after a func-eval, which neuters the values ICorDebug handed out before it.
     /// </summary>
     private Func<IClrValue?> Live(Func<IClrValue?> read) => () => ClrLiveValue.Read(Process, read);
+
+    /// <summary>
+    /// Adds the variables a closure holds (a display class, by its object's own type): its fields, the closures it
+    /// links to (an enclosing scope's), and its captured <c>this</c> as <paramref name="self"/> when there's none. A
+    /// name the frame already has wins (an inner scope's, a lambda's own parameter), unless <paramref name="replaces"/>
+    /// and it is a parameter's copy in <paramref name="copies"/>.
+    /// </summary>
+    private void AddClosure(List<(string Name, Func<IClrValue?> Read)> variables, HashSet<string> copies, Func<IClrValue?> read, bool replaces, ref Func<IClrValue?>? self, int depth = 0)
+    {
+        IClrValue? value;
+        try
+        {
+            value = read();
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        if (depth > 16 || value is not { Kind: ClrValueKind.Object, Type: { Module: { } module, Token: var type and not 0 } } || Types.Info(module) is not { } info)
+        {
+            return;
+        }
+
+        foreach (var field in info.Fields(type).Where(f => !f.IsStatic))
+        {
+            var fieldToken = field.Token;
+            Func<IClrValue?> fieldRead = () => read() is { Kind: ClrValueKind.Object } closure ? closure.Field(module, type, fieldToken) : null;
+            if (field.Name == "<>4__this")
+            {
+                self ??= fieldRead;
+            }
+            else if (IsClosureField(field.Name))
+            {
+                AddClosure(variables, copies, fieldRead, replaces, ref self, depth + 1);
+            }
+            else if (HoistedName(field.Name) is { } name)
+            {
+                var existing = variables.FindIndex(v => v.Name == name);
+                if (existing < 0)
+                {
+                    variables.Add((name, fieldRead));
+                }
+                else if (replaces && copies.Remove(name))
+                {
+                    variables[existing] = (name, fieldRead);
+                }
+            }
+        }
+    }
+
+    /// <summary>A local or a field that holds a closure: <c>CS$&lt;&gt;8__locals0</c>, or a state machine's <c>&lt;&gt;8__1</c>.</summary>
+    internal static bool IsClosureField(string name) =>
+        name.StartsWith("CS$<>8__locals", StringComparison.Ordinal) || name.StartsWith("<>8__", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a type (by its full name, or a parameter's type, <c>Program.&lt;&gt;c__DisplayClass0_0</c>) is a closure the
+    /// compiler made: a display class, or <c>&lt;&gt;c</c>, the class of lambdas that capture nothing.
+    /// </summary>
+    internal static bool IsClosureType(string type) => ClosureType().IsMatch(ClrModuleInfo.DisplayName(type));
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:^|\.)<>c(?:__DisplayClass[0-9_]+)?(?:<.*>)?[&*]?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ClosureType();
 
     /// <summary>A state machine field's variable name: <c>&lt;total&gt;5__2</c> is <c>total</c>, a parameter keeps its name; compiler state is hidden (null).</summary>
     internal static string? HoistedName(string field)
@@ -3149,6 +3467,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             case ClrValueKind.Array when value.Length > 0:
                 var handle = Handle(() => Elements(value, evaluateName));
                 _pages[handle] = (start, count) => Elements(value, evaluateName, start, count);
+                _containers[handle] = value; // M68: an element can be watched
                 return handle;
             case ClrValueKind.Object:
                 var full = Types.FullName(value.Type);
@@ -3157,7 +3476,9 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                     return 0;
                 }
 
-                return Handle(() => Members(value, evaluateName), () => ProxyOf(value) is null ? MemberValues(value) : []);
+                var members = Handle(() => Members(value, evaluateName), () => ProxyOf(value) is null ? MemberValues(value) : []);
+                _containers[members] = value; // M68: a field can be watched
+                return members;
             default:
                 return 0;
         }
@@ -4192,6 +4513,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         _children.Clear();
         _childValues.Clear();
         _pages.Clear();
+        _containers.Clear();
+        _dataCandidates.Clear();
         _gotoTargets.Clear();
         _stepInTargets.Clear();
         _innermost.Clear();

@@ -28,17 +28,45 @@ internal static class ProviderCatalog
     private static readonly ConcurrentDictionary<string, ImmutableArray<DiagnosticAnalyzer>> s_ideAnalyzers = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<(AnalyzerReference, string), ImmutableArray<CodeFixProvider>> s_packageFixes = new();
 
-    /// <summary>Roslyn's own analyzers behind the IDE's suggestions and fades (IDE0005 unnecessary usings…), for a language (C# or VB).</summary>
+    /// <summary>
+    /// Roslyn's own analyzers behind the IDE's suggestions and fades (IDE0005 unnecessary usings…), for a language (C# or
+    /// VB), and the host's own: C# checked against a Godot game's scenes (GODOT0001…, ADR 0121).
+    /// </summary>
     public static ImmutableArray<DiagnosticAnalyzer> IdeAnalyzers(string language) =>
-        s_ideAnalyzers.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<DiagnosticAnalyzer>(a, t => IsAnalyzer(t, l)))]);
+        s_ideAnalyzers.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<DiagnosticAnalyzer>(a, t => IsAnalyzer(t, l))), .. HostAnalyzers(l)]);
+
+    private static IEnumerable<DiagnosticAnalyzer> HostAnalyzers(string language) =>
+        language == LanguageNames.CSharp ? [Godot.GodotAnalyzer.Instance, Godot.GodotSuppressor.Instance] : [];
+
+    /// <summary>
+    /// The host's suppressors of analyzers' advice, for a pass that runs a project's analyzers without the IDE's: a Godot
+    /// scene's connected methods aren't "can be static" (CA1822).
+    /// </summary>
+    public static ImmutableArray<DiagnosticAnalyzer> HostSuppressors(string language) =>
+        language == LanguageNames.CSharp ? [Godot.GodotSuppressor.Instance] : [];
 
     public static ImmutableArray<CodeRefactoringProvider> Refactorings(string language) =>
-        s_refactorings.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeRefactoringProvider>(a, t => IsRefactoring(t, l)))]);
+        s_refactorings.GetOrAdd(language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeRefactoringProvider>(a, t => IsRefactoring(t, l) && !s_replacedRefactorings.Contains(t.Name)))]);
+
+    /// <summary>
+    /// Roslyn's refactorings that ask in a dialog of its own, which <see cref="OptionsRefactorings"/> offers with ours
+    /// (Generate overrides…, Extract interface…): both were listed, Roslyn's titled with three dots.
+    /// </summary>
+    private static readonly HashSet<string> s_replacedRefactorings = new(StringComparer.Ordinal)
+    {
+        "GenerateOverridesCodeRefactoringProvider",
+        "ExtractInterfaceCodeRefactoringProvider",
+        "ChangeSignatureCodeRefactoringProvider",
+        "GenerateEqualsAndGetHashCodeFromMembersCodeRefactoringProvider",
+    };
 
     /// <summary>Built-in code fixes plus those of the project's analyzer packages, for the project's language.</summary>
     public static IEnumerable<CodeFixProvider> CodeFixes(Project project) =>
-        s_builtInFixes.GetOrAdd(project.Language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeFixProvider>(a, t => IsCodeFix(t, l)))])
+        s_builtInFixes.GetOrAdd(project.Language, l => [.. s_featureAssemblies.SelectMany(a => Create<CodeFixProvider>(a, t => IsCodeFix(t, l))), .. HostFixes(l)])
             .Concat(project.AnalyzerReferences.SelectMany(r => s_packageFixes.GetOrAdd((r, project.Language), key => PackageFixes(key.Item1, key.Item2))));
+
+    private static IEnumerable<CodeFixProvider> HostFixes(string language) =>
+        language == LanguageNames.CSharp ? [Godot.GodotCodeFixes.Instance] : [];
 
     private static ImmutableArray<CodeFixProvider> PackageFixes(AnalyzerReference reference, string language)
     {

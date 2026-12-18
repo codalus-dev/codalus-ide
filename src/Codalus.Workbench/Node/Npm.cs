@@ -202,6 +202,7 @@ public static class Npm
     /// Runs npm with <paramref name="arguments"/> in <paramref name="folder"/>, its output line by line to
     /// <paramref name="output"/>. Returns the exit code; cancelling kills npm.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "npm and the project's scripts")]
     public static async Task<int> RunAsync(NpmCommand npm, IReadOnlyList<string> arguments, string folder, Action<string> output, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(npm.Program)

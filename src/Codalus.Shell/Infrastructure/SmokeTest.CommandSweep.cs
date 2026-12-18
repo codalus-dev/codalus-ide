@@ -89,6 +89,21 @@ internal sealed partial class SmokeTest
         TimeSpan.FromMilliseconds(Environment.GetEnvironmentVariable("CI") != "true" ? 500 : firstRun ? 2000 : 1000);
 
     /// <summary>
+    /// Commands that move the window into or out of its own full-screen space, which on macOS CI keep a first run's
+    /// limit on every run. macOS's space transition, not the app, holds the main thread: on the Intel runner, six stalls
+    /// of 1,010 to 1,147 ms came only from these, the UI thread asleep in AppKit's event wait (`_DPSNextEvent`), and a
+    /// block sent straight to the main dispatch queue 100 ms in hadn't run either when Avalonia's job did, with the cores
+    /// 51% busy: macOS didn't run the main thread at all (run 49648927085, PR #752; docs/ci-flakes.md).
+    /// </summary>
+    private static readonly HashSet<string> s_sweepSpaceTransitions = new(["workbench.toggleFullScreen", "workbench.toggleDistractionFree"], StringComparer.Ordinal);
+
+    /// <summary>The limit of <paramref name="command"/>'s run, and what it is the limit for (the failure says).</summary>
+    private static (TimeSpan Limit, string For) SweepStallLimit(string command, bool firstRun) =>
+        OperatingSystem.IsMacOS() && s_sweepSpaceTransitions.Contains(command)
+            ? (SweepStallLimit(firstRun: true), "a full-screen change on macOS")
+            : (SweepStallLimit(firstRun), firstRun ? "its first run" : "a later run");
+
+    /// <summary>
     /// A run whose GC pauses add up to this much says which collections they were (<see cref="GcReport"/>): a 1.4 s pause
     /// on Windows (2026-11-02, docs/ci-flakes.md) came with only its length, and the sweep's other pauses stay under 200 ms.
     /// </summary>
@@ -138,6 +153,8 @@ internal sealed partial class SmokeTest
         ["containers.composeDetachService"] = "recreates a service of the user's compose app, which can build its image and pull more than mcr.microsoft.com/dotnet",
         ["remote.reopenInContainer"] = "builds or pulls a dev container's image from any registry",
         ["remote.open"] = "installs codalus-server on another machine (the remote.session step covers --remote local)",
+        ["mobile.pairMachine"] = "installs codalus-server on another machine to run apps on its devices (PairedMachinesTests covers it with the local server)",
+        ["mobile.unpairMachine"] = "forgets a paired machine of the user setting mobile.pairedMachines",
         ["debug.justInTime"] = "registers the Just-In-Time debugger (tests never register it for real)",
         ["debug.createDump"] = "writes a full dump of the program (6.7 GB on macOS); the debug.companion step covers dumps",
         ["debug.webPage"] = "starts a browser under the JavaScript debugger (the blazor.* steps cover it)",
@@ -227,6 +244,7 @@ internal sealed partial class SmokeTest
     /// </summary>
     private static readonly (string Key, string Reason)[] s_sweepUnreached =
     [
+        ("godotRunnable", "needs a Godot game's scene or script open (GodotShellTests cover Run and Debug Current Scene with a stand-in Godot)"),
         ("winformsDesigner", "needs a Windows Forms designer document (Windows only; the winforms.designer steps cover it)"),
         ("explorerItemOrdered", "needs an F# project's compile order in the Solution Explorer (the fsharp.* steps cover F#)"),
         ("fsharp", "needs an F# file served by FsAutoComplete (the fsharp.* steps cover it)"),
@@ -246,6 +264,8 @@ internal sealed partial class SmokeTest
         ("debugCanDetach", "needs an attached debug session"),
         ("debugCanSetNextStatement", "needs a program stopped under the Codalus debugger (the debug.codalus step covers it)"),
         ("debugCanStepIntoSpecific", "needs a program stopped under the Codalus debugger (the debug.codalus step covers it)"),
+        ("debugCanStepBack", "needs a program stopped under the Codalus debugger with its recorder (the debug.codalus step covers it)"),
+        ("debugInRecordedHistory", "needs a recorded call shown by Step Back (the debug.codalus step covers it)"),
         ("mobileStartup", "needs a .NET MAUI startup project (the maui.* steps cover it)"),
         ("gitRepositories", "needs several Git repositories in one solution"),
         ("!gitRepository", "needs a solution outside a Git repository"),
@@ -479,6 +499,7 @@ internal sealed partial class SmokeTest
     private string SweepExplorerFile => Path.Combine(_sweepFolder, "src", "Hello", "SweepFolder", "Sweep.cs");
 
     /// <summary>Merges the conflicting branch: git stops with the conflict in notes.txt (its exit code says so).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Git, for the smoke test's fixture")]
     private void GitMergeConflict()
     {
         // git won't merge with changes staged (a command before may have staged some): unstaged, they stay in the files.
@@ -578,9 +599,11 @@ internal sealed partial class SmokeTest
                     return true;
 
                 case SweepScenario.Debug:
-                    if (DebugAdapterLocator.Resolve() is null)
+                    // Only when netcoredbg is the chosen debugger: the Codalus debugger, the default, needs none, and
+                    // Windows on Arm's package has none (its debug commands were never swept).
+                    if (!shell.Debugger.UsesCodalusAdapter && DebugAdapterLocator.Resolve() is null)
                     {
-                        Console.Out.WriteLine("  [sweep] no netcoredbg: the debug scenario is skipped");
+                        Console.Out.WriteLine("  [sweep] netcoredbg is the chosen debugger and isn't installed: the debug scenario is skipped");
                         return false;
                     }
 
@@ -1028,6 +1051,7 @@ internal sealed partial class SmokeTest
 
         shell.Workbench.Commands.Executed += OnExecuted;
         shell.Workbench.Notifications.Added += OnNotification;
+        _ = shell.Terminals.TakeSlowCalls(); // only this run's
         var clock = Stopwatch.StartNew();
         var enabled = SweepContextWatch.Read(command.Enablement, shell.Workbench.Context);
         _sweepStall!.Reset();
@@ -1137,10 +1161,15 @@ internal sealed partial class SmokeTest
         }
 
         var firstRun = _sweepRan.Add(command.Id);
-        var stallLimit = SweepStallLimit(firstRun);
+        var (stallLimit, limitFor) = SweepStallLimit(command.Id, firstRun);
         if (problem is null && stall > stallLimit.TotalMilliseconds)
         {
-            problem = $"the UI thread stalled for {stall:0} ms (over {stallLimit.TotalMilliseconds:0} ms for its {(firstRun ? "first" : "a later")} run; the GC paused {gcPause:0} ms of the run{(gc is null ? string.Empty : ": " + gc)}; it ran {_sweepStall.JobOfMax ?? "unsampled"}{(_sweepStall.CpuOfMax is { } cpu ? "; " + cpu : string.Empty)}{SweepStallStacks(command.Id, entry)})";
+            problem = $"the UI thread stalled for {stall:0} ms (over {stallLimit.TotalMilliseconds:0} ms for {limitFor}; the GC paused {gcPause:0} ms of the run{(gc is null ? string.Empty : ": " + gc)}; it ran {_sweepStall.JobOfMax ?? "unsampled"}{(_sweepStall.CpuOfMax is { } cpu ? "; " + cpu : string.Empty)}{SweepStallStacks(command.Id, entry)}{(shell.Terminals.TakeSlowCalls() is { Count: > 0 } slow ? "; the terminals' slow calls: " + string.Join(", ", slow) : string.Empty)})";
+
+            // The memory and swap at a stall: the Intel Mac's UI thread waited 31 s with its kernel stack swapped out,
+            // blocked on the window server and its render thread on the GPU, whose submissions macOS had been ignoring
+            // since a step 40 minutes before, and the job keeps no memory samples (run 49070203629).
+            problem += $" (the machine: {await Task.Run(MachineState).ConfigureAwait(true)})";
         }
 
         var unclosed = await CleanUpSweepAsync(before, saw).ConfigureAwait(true);
@@ -2145,18 +2174,25 @@ internal sealed partial class SmokeTest
             return null;
         }
 
-        /// <summary>The UI thread's processor time so far, in ms (Windows, Linux, macOS; null when it can't be read).</summary>
-        private double? UiThreadCpuMilliseconds()
+        /// <summary>
+        /// The UI thread's processor time so far, in ms, and the part of it spent in the kernel (Windows, Linux, macOS; null
+        /// when it can't be read). The Intel Mac's sweep stalled About and New Folder from the palette for 1984 and 1422 ms
+        /// with the UI thread running 866 and 674 ms of them, its run state <c>R</c>, while every native sample had it in the
+        /// run loop's <c>mach_msg</c> wait (run 49586618813): the kernel's share tells time spent in that wait, or the
+        /// kernel handing it a message, from time running the app's own code between samples.
+        /// </summary>
+        private (double Total, double Kernel)? UiThreadCpuMilliseconds()
         {
             if (MachThread() is { } mach)
             {
-                return ((mach.UserSeconds + mach.SystemSeconds) * 1000.0) + ((mach.UserMicroseconds + mach.SystemMicroseconds) / 1000.0);
+                var kernel = (mach.SystemSeconds * 1000.0) + (mach.SystemMicroseconds / 1000.0);
+                return ((mach.UserSeconds * 1000.0) + (mach.UserMicroseconds / 1000.0) + kernel, kernel);
             }
 
             if (OperatingSystem.IsWindows())
             {
                 return Volatile.Read(ref _uiThread) is not 0 and var thread && GetThreadTimes(thread, out _, out _, out var kernel, out var user)
-                    ? (kernel + user) / 10_000.0
+                    ? ((kernel + user) / 10_000.0, kernel / 10_000.0)
                     : null;
             }
 
@@ -2167,7 +2203,8 @@ internal sealed partial class SmokeTest
                     // utime and stime, the 14th and 15th fields, in clock ticks (USER_HZ, 100 on Linux).
                     var stat = File.ReadAllText($"/proc/self/task/{id}/stat");
                     var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
-                    return (long.Parse(fields[11], CultureInfo.InvariantCulture) + long.Parse(fields[12], CultureInfo.InvariantCulture)) * 10.0;
+                    var system = long.Parse(fields[12], CultureInfo.InvariantCulture) * 10.0;
+                    return ((long.Parse(fields[11], CultureInfo.InvariantCulture) * 10.0) + system, system);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or IndexOutOfRangeException or ArgumentOutOfRangeException)
                 {
@@ -2214,7 +2251,160 @@ internal sealed partial class SmokeTest
             }
         }
 
+        /// <summary>
+        /// The mode macOS's main run loop waits or runs in (<c>kCFRunLoopDefaultMode</c>, <c>NSEventTrackingRunLoopMode</c>,
+        /// AppKit's own), read from the monitor's thread; "not running" between runs, null off macOS. The Intel Mac's
+        /// full-screen stalls (docs/ci-flakes.md) had the UI thread asleep in AppKit's top-level event wait while the probe's
+        /// job, signaled through the main dispatch queue (Avalonia's <c>Signaler</c>), wasn't run for a second (run
+        /// 49399391727). A run loop services the main queue only in a common mode, so a mode of AppKit's own would explain
+        /// it; this names the mode the next time.
+        /// </summary>
+        private static unsafe string? MainRunLoopMode()
+        {
+            if (!OperatingSystem.IsMacOS())
+            {
+                return null;
+            }
+
+            var mode = CFRunLoopCopyCurrentMode(CFRunLoopGetMain());
+            if (mode == 0)
+            {
+                return "not running";
+            }
+
+            try
+            {
+                var buffer = stackalloc byte[256];
+                return CFStringGetCString(mode, buffer, 256, 0x08000100 /* UTF-8 */) ? Marshal.PtrToStringUTF8((nint)buffer) : "?";
+            }
+            finally
+            {
+                CFRelease(mode);
+            }
+        }
+
+        private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+
+        /// <summary>
+        /// The Intel Mac's full-screen stalls (docs/ci-flakes.md) had the main run loop in <c>kCFRunLoopDefaultMode</c>,
+        /// a common mode, at every sample, the UI thread asleep, and the probe's job not run for a second (run
+        /// 49434897341): either macOS didn't wake the main thread for its dispatch queue, or Avalonia's
+        /// <c>Signaler</c> didn't run the job it was woken for. A block sent straight to the main dispatch queue 100 ms
+        /// into a wait tells them apart: it runs at the next wake whatever Avalonia does. These record which wait's block
+        /// ran last (its probe number, the context) and when.
+        /// </summary>
+        private static long s_mainQueueRanFor;
+        private static long s_mainQueueRanAt;
+
+        [UnmanagedCallersOnly]
+        private static void MainQueueBlockRan(nint probe)
+        {
+            Volatile.Write(ref s_mainQueueRanAt, Stopwatch.GetTimestamp());
+            Volatile.Write(ref s_mainQueueRanFor, probe);
+        }
+
+        private static nint s_mainQueue = -1;
+
+        /// <summary>Sends <see cref="MainQueueBlockRan"/> for <paramref name="probe"/> to the main dispatch queue (macOS); false when it can't.</summary>
+        private static unsafe bool SendToMainQueue(long probe)
+        {
+            if (s_mainQueue == -1)
+            {
+                s_mainQueue = NativeLibrary.TryLoad(LibSystem, out var library) && NativeLibrary.TryGetExport(library, "_dispatch_main_q", out var queue) ? queue : 0;
+            }
+
+            if (s_mainQueue == 0)
+            {
+                return false;
+            }
+
+            dispatch_async_f(s_mainQueue, (nint)probe, &MainQueueBlockRan);
+            return true;
+        }
+
+        /// <summary>What the main dispatch queue's block of a wait did: when it ran, against the probe's answer.</summary>
+        private static string MainQueueReport(long probe, long sentAt, long answeredAt)
+        {
+            if (Volatile.Read(ref s_mainQueueRanFor) != probe)
+            {
+                return "a block sent to the main dispatch queue 100 ms in hadn't run when the probe was answered";
+            }
+
+            var ranAt = Volatile.Read(ref s_mainQueueRanAt);
+            var after = Stopwatch.GetElapsedTime(sentAt, ranAt).TotalMilliseconds;
+            var beforeProbe = answeredAt == 0 ? double.NaN : Stopwatch.GetElapsedTime(ranAt, answeredAt).TotalMilliseconds;
+            return string.Create(CultureInfo.InvariantCulture, $"a block sent to the main dispatch queue 100 ms in ran {after:0} ms later")
+                + (double.IsNaN(beforeProbe) ? string.Empty : string.Create(CultureInfo.InvariantCulture, $", {beforeProbe:0} ms before the probe's job"));
+        }
+
+        private const string LibSystem = "/usr/lib/libSystem.dylib";
+
+        [LibraryImport(LibSystem)]
+        private static unsafe partial void dispatch_async_f(nint queue, nint context, delegate* unmanaged<nint, void> work);
+
+        [LibraryImport(CoreFoundation)]
+        private static partial nint CFRunLoopGetMain();
+
+        [LibraryImport(CoreFoundation)]
+        private static partial nint CFRunLoopCopyCurrentMode(nint runLoop);
+
+        [LibraryImport(CoreFoundation)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static unsafe partial bool CFStringGetCString(nint text, byte* buffer, nint size, uint encoding);
+
+        [LibraryImport(CoreFoundation)]
+        private static partial void CFRelease(nint value);
+
         /// <summary>The machine's processor time so far, busy and in all (any unit; Windows, Linux, macOS; null when it can't be read).</summary>
+        /// <summary>
+        /// What kept the machine's cores busy in a wait of over a second that found them nearly all busy: the five processes
+        /// with the most processor time, by <c>ps</c> (macOS's share is a decaying average of the last minute or so,
+        /// Linux's over each process's life); null on Windows or when <c>ps</c> doesn't answer. The Intel Mac's
+        /// full-screen stall of run 49327430194 had the cores 98% busy and said nothing of whose they were.
+        /// </summary>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "ps, for the busiest processes when a step is slow; CI sets the variables for the run")]
+        private static string? BusiestProcesses()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return null;
+            }
+
+            try
+            {
+                using var ps = Process.Start(new ProcessStartInfo("ps", OperatingSystem.IsMacOS() ? ["-Ao", "pcpu=,pid=,comm=", "-r"] : ["-eo", "pcpu=,pid=,comm=", "--sort=-pcpu"])
+                {
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                });
+                if (ps is null)
+                {
+                    return null;
+                }
+
+                var lines = new List<string>();
+                while (lines.Count < 5 && ps.StandardOutput.ReadLine() is { } line)
+                {
+                    var parts = line.Trim().Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length == 3)
+                    {
+                        lines.Add($"{Path.GetFileName(parts[2])} ({parts[1]}) {parts[0]}%");
+                    }
+                }
+
+                if (!ps.WaitForExit(2000))
+                {
+                    ProcessTree.Kill(ps);
+                }
+
+                return lines.Count == 0 ? null : string.Join(", ", lines);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+            {
+                return null;
+            }
+        }
+
         private static (long Busy, long Total)? MachineTimes()
         {
             if (OperatingSystem.IsMacOS())
@@ -2416,6 +2606,9 @@ internal sealed partial class SmokeTest
                 Dictionary<string, int>? kernel = null;
                 string? stack = null, threads = null;
                 var samples = 0;
+                var macSampled = false;
+                long probeNumber = Volatile.Read(ref _probesSent);
+                long mainQueueSentAt = 0;
                 try
                 {
                     while (!probe.Wait(100))
@@ -2425,20 +2618,30 @@ internal sealed partial class SmokeTest
                             return;
                         }
 
+                        if (samples == 0 && OperatingSystem.IsMacOS() && SendToMainQueue(probeNumber))
+                        {
+                            mainQueueSentAt = Stopwatch.GetTimestamp();
+                        }
+
                         jobs ??= new(StringComparer.Ordinal);
                         var job = Ui.RunningJob is { } posted ? "the job posted at " + posted : "no posted job";
                         jobs[job] = jobs.GetValueOrDefault(job) + 1;
+                        if (!macSampled && OperatingSystem.IsMacOS() && Stopwatch.GetElapsedTime(start) >= TimeSpan.FromMilliseconds(500))
+                        {
+                            // macOS has no stack to scan: the system's sampler records every thread for the next second,
+                            // from 500 ms in (a first run's limit), so its pauses don't make a shorter stall fail. By the
+                            // clock, not the sample count, and running or not: on a machine whose cores were all busy this
+                            // loop got 3 samples in a 2.8 s wait, and the fifth never came (Intel Mac smoke, run 49327430194).
+                            macSampled = true;
+                            stack = SampleFolder is { } folder ? ThreadStack.SampleProcess(folder) : null;
+                        }
+
                         if (KernelState() is { } state)
                         {
+                            state += MainRunLoopMode() is { } mode ? " in " + mode : string.Empty;
                             kernel ??= new(StringComparer.Ordinal);
                             kernel[state] = kernel.GetValueOrDefault(state) + 1;
-                            if (samples == 4 && state[0] is 'S' or 'D' && OperatingSystem.IsMacOS())
-                            {
-                                // macOS has no stack to scan: the system's sampler records every thread for the next second,
-                                // from 500 ms in (a first run's limit), so its pauses don't make a shorter stall fail.
-                                stack = SampleFolder is { } folder ? ThreadStack.SampleProcess(folder) : null;
-                            }
-                            else if (samples == 2 && state[0] is 'S' or 'D' && _uiThreadId is > 0 and var id)
+                            if (samples == 2 && state[0] is 'S' or 'D' && _uiThreadId is > 0 and var id)
                             {
                                 // 300 ms into the wait, asleep: where, and what every other thread does then (ThreadStack).
                                 stack = ThreadStack.Scan(id);
@@ -2458,6 +2661,10 @@ internal sealed partial class SmokeTest
                 var ticks = Interlocked.Read(ref answered) - start;
                 var gcPause = GC.GetTotalPauseDuration() - gcBefore;
                 var (cpuAfter, machineAfter, faultsAfter) = samples > 0 ? (UiThreadCpuMilliseconds(), MachineTimes(), PageFaults()) : (null, null, null);
+                var busiest = ticks > Stopwatch.Frequency && machineBefore is { } mb && machineAfter is { } ma && ma.Total > mb.Total
+                              && 100.0 * (ma.Busy - mb.Busy) / (ma.Total - mb.Total) >= 90
+                    ? BusiestProcesses()
+                    : null;
                 lock (_gate)
                 {
                     _probes++;
@@ -2472,12 +2679,18 @@ internal sealed partial class SmokeTest
                             _maxJob += "; in the kernel " + string.Join(", ", kernel.OrderByDescending(k => k.Value).Take(3).Select(k => $"{k.Key} {k.Value}×"));
                         }
 
+                        if (mainQueueSentAt != 0)
+                        {
+                            _maxJob += "; " + MainQueueReport(probeNumber, mainQueueSentAt, Interlocked.Read(ref answered));
+                        }
+
                         _maxStack = stack;
                         _maxThreads = threads;
                         _maxCpu = cpuBefore is { } a && cpuAfter is { } b
-                            ? $"the UI thread ran {b - a:0} ms of it"
+                            ? $"the UI thread ran {b.Total - a.Total:0} ms of it ({b.Kernel - a.Kernel:0} ms in the kernel)"
                               + (machineBefore is { } m && machineAfter is { } n && n.Total > m.Total ? $", the machine's cores were {100.0 * (n.Busy - m.Busy) / (n.Total - m.Total):0}% busy" : string.Empty)
                               + (faultsBefore is { } f && faultsAfter is { } g ? (OperatingSystem.IsWindows() ? $", {g - f} page fault(s) in the process" : $", {g - f} major page fault(s) on the UI thread") : string.Empty)
+                              + (busiest is null ? string.Empty : "; the busiest processes: " + busiest)
                             : null;
                     }
                 }

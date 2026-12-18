@@ -1,0 +1,10 @@
+{
+  "displayName": "Anthropic 模型",
+  "description": "通过 Anthropic 的 Messages API（Claude 模型）提供 AI 辅助。在你选择它之前处于未激活状态；你的密钥保存在操作系统的凭据存储中。",
+  "provider.anthropic.description": "通过 Anthropic 的 API 使用 Claude 模型，使用你自己的密钥。",
+  "settings.title": "AI：Anthropic",
+  "setting.ai.anthropic.endpoint.title": "终结点",
+  "setting.ai.anthropic.endpoint.description": "Anthropic API 的基 URL（或提供 Messages API 的网关）。",
+  "setting.ai.anthropic.maxOutputTokens.title": "最大输出令牌数",
+  "setting.ai.anthropic.maxOutputTokens.description": "回复可包含的最大令牌数（当功能未要求更少时）。"
+}

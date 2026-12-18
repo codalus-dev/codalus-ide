@@ -1,0 +1,7 @@
+{
+  "description": "GitLab.com とセルフマネージド GitLab のマージ要求、レビュー ディスカッション、パイプライン、問題、公開。サインインするまで無効です。",
+  "setting.gitlab.serverUrl.title": "サーバー",
+  "setting.gitlab.serverUrl.description": "GitLab サーバー: https://gitlab.com、またはセルフマネージド GitLab のアドレス。",
+  "setting.gitlab.oauthClientId.title": "OAuth アプリケーション ID",
+  "setting.gitlab.oauthClientId.description": "デバイス コードでのサインインに使用する OAuth アプリケーションのアプリケーション ID (GitLab 17.2 以降)。既定は gitlab.com 上の Codalus IDE のアプリケーションです。セルフマネージド GitLab には独自のものが必要です。空の場合: 個人用アクセス トークンでサインインします。"
+}

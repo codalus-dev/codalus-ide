@@ -291,6 +291,17 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
     public IDisposable OnViewEvent(string viewId, Func<ViewEvent, CancellationToken, Task> handler) =>
         Own(_server.RegisterViewHandler(viewId, handler));
 
+    public async Task ShowViewDocumentAsync(ViewDocumentOptions options, CancellationToken cancellationToken = default) =>
+        await _server.RequestAsync(
+            PluginMethods.ShowViewDocument,
+            new ViewDocumentParams(Id, options.ViewId, options.Title, options.Icon, options.Tooltip, options.Activate),
+            PluginJsonContext.Default.ViewDocumentParams,
+            PluginJsonContext.Default.EmptyResult,
+            cancellationToken).ConfigureAwait(false);
+
+    public void CloseViewDocument(string viewId) =>
+        _server.Post(PluginMethods.CloseViewDocument, new DialogIdParams(Id, viewId), PluginJsonContext.Default.DialogIdParams);
+
     public IDisposable RegisterCustomEditor(string viewType, ICustomEditorProvider provider) =>
         Own(_server.RegisterCustomEditor(viewType, provider));
 
@@ -318,6 +329,12 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
         Icon = node.Icon,
         Context = node.Context,
         Expanded = node.Expanded,
+        HasChildren = node.HasChildren,
+        Fill = node.Fill,
+        Percent = node.Percent,
+        Size = node.Size,
+        RowIcons = node.RowIcons is { } icons ? [.. icons] : null,
+        ColumnWidths = node.ColumnWidths is { } widths ? [.. widths] : null,
     };
 
     public IStatusBarItem CreateStatusBarItem(string id, StatusBarAlignment alignment = StatusBarAlignment.Left, int priority = 0) =>

@@ -301,6 +301,14 @@ public sealed record CompletionItemDefaults(Range? EditRange);
 public sealed record CompletionList(bool IsIncomplete, CompletionItem[] Items)
 {
     public CompletionItemDefaults? ItemDefaults { get; init; }
+
+    /// <summary>
+    /// Extension (<c>codalusInCommentOrString</c>): whether the position is in a comment, a documentation comment or a
+    /// string's text (not an interpolation's code), from the syntax. The editor offers no snippets there. Null when the
+    /// server doesn't say (other servers, other languages): the editor then asks the grammar.
+    /// </summary>
+    [JsonPropertyName("codalusInCommentOrString")]
+    public bool? InCommentOrString { get; init; }
 }
 
 // ------------------------------------------------------------------ hover, signature help

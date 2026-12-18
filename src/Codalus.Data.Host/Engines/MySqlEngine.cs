@@ -5,7 +5,7 @@ using MySqlConnector;
 namespace Codalus.Data.Host.Engines;
 
 /// <summary>MySQL and MariaDB through MySqlConnector. A database is a schema; objects have no schema of their own.</summary>
-internal sealed class MySqlEngine : DbEngine
+internal sealed partial class MySqlEngine : DbEngine
 {
     public override string Id => DataEngines.MySql;
 
@@ -20,7 +20,36 @@ internal sealed class MySqlEngine : DbEngine
         return new MySqlConnection(builder.ConnectionString);
     }
 
+    /// <summary>Azure Database for MySQL's Entra ID scope (flexible server).</summary>
+    public override string? AzureScope => "https://ossrdbms-aad.database.windows.net/.default";
+
+    /// <summary>
+    /// RDS and Aurora MySQL take an IAM token as the password, as Azure's MySQL does Entra ID's: sent in clear text, which
+    /// MySqlConnector does only over TLS.
+    /// </summary>
+    public override bool RdsIam => true;
+
+    protected override (string Host, int Port, string User)? Endpoint(string connectionString)
+    {
+        var builder = new MySqlConnectionStringBuilder(connectionString);
+        return builder.Server is { Length: > 0 } host && builder.UserID is { Length: > 0 } user ? (host, (int)builder.Port, user) : null;
+    }
+
+    protected override string WithPassword(string connectionString, string password)
+    {
+        var builder = new MySqlConnectionStringBuilder(connectionString) { Password = password };
+        if (builder.SslMode is MySqlSslMode.None or MySqlSslMode.Preferred)
+        {
+            builder.SslMode = MySqlSslMode.Required;
+        }
+
+        return builder.ConnectionString;
+    }
+
     public override string Quote(string identifier) => "`" + identifier.Replace("`", "``", StringComparison.Ordinal) + "`";
+
+    public override async Task<bool> IsViewAsync(DbConnection connection, DbTableRef table, CancellationToken cancellationToken) =>
+        Text(await RowsAsync(connection, "SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @n", cancellationToken, ("@n", table.Name)).ConfigureAwait(false) is [var row, ..] ? row[0] : null) == "VIEW";
 
     public override IDisposable? Listen(DbConnection connection, Action<QueryMessage> message)
     {
@@ -69,6 +98,32 @@ internal sealed class MySqlEngine : DbEngine
             """, cancellationToken).ConfigureAwait(false);
         return new SchemaResult(connection.Database, null, Assemble(objects, columns, constraints, indexes));
     }
+
+    public override async Task<Dictionary<string, string>> DefinitionsAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        // A view's text names the database (`shop`.`Orders`): left out, so two databases' views compare, and a script
+        // makes the view in its own database. Routines as SHOW CREATE writes them, without their DEFINER.
+        var database = connection.Database;
+        var rows = new List<(string?, string, string)>();
+        foreach (var view in await RowsAsync(connection, "SELECT TABLE_NAME, VIEW_DEFINITION FROM information_schema.VIEWS WHERE TABLE_SCHEMA = DATABASE()", cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add((null, Text(view[0]), $"CREATE VIEW `{Text(view[0]).Replace("`", "``", StringComparison.Ordinal)}` AS {Text(view[1]).Replace("`" + database + "`.", string.Empty, StringComparison.Ordinal)}"));
+        }
+
+        foreach (var routine in await RowsAsync(connection, "SELECT ROUTINE_NAME, ROUTINE_TYPE FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()", cancellationToken).ConfigureAwait(false))
+        {
+            var created = await RowsAsync(connection, $"SHOW CREATE {Text(routine[1])} `{Text(routine[0]).Replace("`", "``", StringComparison.Ordinal)}`", cancellationToken).ConfigureAwait(false);
+            if (created is [var row, ..] && row.Length > 2 && row[2] is not null)
+            {
+                rows.Add((null, Text(routine[0]), Definer().Replace(Text(row[2]), "CREATE ")));
+            }
+        }
+
+        return Definitions(rows);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^CREATE\s+DEFINER\s*=\s*(`[^`]*`|'[^']*'|\S+)@(`[^`]*`|'[^']*'|\S+)\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Definer();
 
     public override async Task<(PlanInfo Plan, List<ResultSetInfo>? Results)> PlanAsync(DbConnection connection, string text, bool actual, Func<DbCommand, Task<List<ResultSetInfo>>> read, CancellationToken cancellationToken)
     {

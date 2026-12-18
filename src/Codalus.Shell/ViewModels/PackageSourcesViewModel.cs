@@ -303,9 +303,19 @@ public sealed class DotnetToolsDocument : ShellDocument
     public DotnetToolsViewModel ViewModel { get; }
 }
 
-public sealed record DotnetToolRow(string Id, string Version, string Commands, bool IsGlobal)
+public sealed record DotnetToolRow(string Id, string Version, string Commands, bool IsGlobal) : Codalus.Shell.Controls.ISortableRow
 {
     public string Scope => IsGlobal ? "global" : "local";
+
+    /// <summary>The row's value in a column of the table, to sort by (1.4).</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "id" => Id,
+        "version" => Version,
+        "commands" => Commands,
+        "scope" => Scope,
+        _ => null,
+    };
 }
 
 /// <summary>

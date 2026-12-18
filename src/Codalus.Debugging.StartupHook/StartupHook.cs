@@ -91,9 +91,7 @@ internal static class StartupHook
             }
 
             // The signal arrived: the folder is ours to clean up.
-            File.Delete(go);
-            File.Delete(pid);
-            Directory.Delete(folder);
+            Remove(folder, go, pid);
         }
         catch (IOException)
         {
@@ -101,6 +99,31 @@ internal static class StartupHook
         }
         catch (UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>
+    /// Removes the signal's folder. The hook sees <c>go</c> as soon as it's made, while its writer (the IDE, the debug
+    /// host) may still hold it open, as an antivirus scanner may: on Windows a file another process has open can't be
+    /// deleted, and the folder was left behind (Windows CI, run 48427607547). Tried again for up to two seconds; the
+    /// program has its signal already, and runs on whatever happens here.
+    /// </summary>
+    private static void Remove(string folder, string go, string pid)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (true)
+        {
+            try
+            {
+                File.Delete(go);
+                File.Delete(pid);
+                Directory.Delete(folder);
+                return;
+            }
+            catch (IOException) when (Directory.Exists(folder) && DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(10);
+            }
         }
     }
 }

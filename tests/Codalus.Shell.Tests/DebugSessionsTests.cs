@@ -135,6 +135,55 @@ public sealed class DebugSessionsTests
     }
 
     [AvaloniaFact]
+    public async Task A_named_sets_web_app_opens_its_page_once_its_address_answers()
+    {
+        // #709: F5 on a set opened its pages only on "Now listening on" in the Debug Console, which a program in a
+        // terminal or a console window of its own (the default) never writes there. Partner stands in for that server:
+        // it listens at its entry's profile's address and says nothing.
+        SkipWithoutDebugger();
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample("Debugging");
+        var port = Codalus.Tests.TestPorts.Free().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await File.WriteAllTextAsync(Path.Combine(folder, "Partner", "Program.cs"), """
+            using System.Net;
+            using System.Net.Sockets;
+
+            var address = new Uri(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")!.Split(';')[0]);
+            var listener = new TcpListener(IPAddress.Loopback, address.Port);
+            listener.Start();
+            using var client = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            return 0;
+            """, TestContext.Current.CancellationToken);
+        Directory.CreateDirectory(Path.Combine(folder, "Partner", "Properties"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "Partner", "Properties", "launchSettings.json"), $$"""
+            {
+              "profiles": {
+                "plain": { "commandName": "Project" },
+                "web": { "commandName": "Project", "launchBrowser": true, "applicationUrl": "http://localhost:{{port}}", "launchUrl": "page" }
+              }
+            }
+            """, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "Sessions.slnxLaunch"), """
+            [{ "Name": "Web", "Projects": [{ "Path": "Partner\\Partner.csproj", "Action": "Start", "DebugTarget": "web" }] }]
+            """, TestContext.Current.CancellationToken);
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Sessions.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 4 && f.Shell.Solutions.Progress is { Completed: true }, seconds: 180);
+        await ShellFixture.PumpUntil(() => f.Shell.Runs.LaunchSets.Any(s => s.Name == "Web"));
+        f.Shell.SelectLaunchSet("Web");
+        var opened = new List<Uri>();
+        f.Shell.OpenExternalUrl = opened.Add;
+        StopInfo? stop = null;
+        f.Shell.Debugger.Stopped += (_, s) => stop = s;
+
+        await f.RunAsync("debug.start");
+        await ShellFixture.PumpUntil(() => opened.Count > 0, seconds: 300, describe: () => $"the page to open ({f.Shell.Debugger.State} {stop}, build: {f.Shell.Builds.LastBuild?.Result}); Debug Console:\n{f.Shell.DebugLog.GetText()}");
+        Assert.Equal([new Uri($"http://localhost:{port}/page")], opened);
+        await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 120);
+        Assert.Single(opened);
+    }
+
+    [AvaloniaFact]
     public async Task A_console_app_debugged_in_the_terminal_takes_input_and_runs_on_after_Detach_All()
     {
         SkipWithoutDebugger();

@@ -43,26 +43,27 @@
       <TextBlock VerticalAlignment="Center" Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" />
     </StackPanel>
     <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding IsMultiple}">
-      <Grid RowDefinitions="Auto,*">
-        <Grid ColumnDefinitions="*,190,200" Margin="8,2">
-          <TextBlock Classes="muted" Text="{l:T startupProjects.project}" />
-          <TextBlock Grid.Column="1" Classes="muted" Text="{l:T startupProjects.action}" />
-          <TextBlock Grid.Column="2" Classes="muted" Text="{l:T startupProjects.launchProfile}" />
-        </Grid>
-        <ListBox Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T startupProjects.startupProjectActions}">
+      <!-- The columns resize from the header's splitters (1.4); no sort: the rows' order is the order the projects start in. -->
+      <DockPanel>
+        <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="startupProjects" Target="{Binding #List}">
+          <controls:TableColumn Header="{l:T startupProjects.project}" />
+          <controls:TableColumn Header="{l:T startupProjects.action}" Width="190" />
+          <controls:TableColumn Header="{l:T startupProjects.launchProfile}" Width="200" />
+        </controls:TableHeader>
+        <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T startupProjects.startupProjectActions}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:StartupProjectRowViewModel">
-              <Grid ColumnDefinitions="*,190,200">
-                <TextBlock VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                <ComboBox Grid.Column="1" Margin="0,0,8,0" ItemsSource="{x:Static vm:StartupProjectRowViewModel.Actions}" SelectedIndex="{Binding ActionIndex}"
+              <controls:ColumnsPanel>
+                <TextBlock Classes="tableCell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+                <ComboBox controls:ColumnsPanel.Column="1" Margin="4,0" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:StartupProjectRowViewModel.Actions}" SelectedIndex="{Binding ActionIndex}"
                           AutomationProperties.Name="{Binding Name, StringFormat='{}{0} action'}" />
-                <ComboBox Grid.Column="2" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" IsVisible="{Binding HasProfiles}"
+                <ComboBox controls:ColumnsPanel.Column="2" Margin="4,0" HorizontalAlignment="Stretch" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" IsVisible="{Binding HasProfiles}"
                           AutomationProperties.Name="{Binding Name, StringFormat='{}{0} launch profile'}" />
-              </Grid>
+              </controls:ColumnsPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-      </Grid>
+      </DockPanel>
       <StackPanel Grid.Column="1" Spacing="4" Margin="8,24,0,0">
         <Button Classes="icon" controls:ButtonIcon.Kind="arrow-up" Command="{Binding MoveUpCommand}" AutomationProperties.Name="{l:T startupProjects.moveUp2}" ToolTip.Tip="{l:T startupProjects.moveUp}" />
         <Button Classes="icon" controls:ButtonIcon.Kind="arrow-down" Command="{Binding MoveDownCommand}" AutomationProperties.Name="{l:T startupProjects.moveDown2}" ToolTip.Tip="{l:T startupProjects.moveDown}" />

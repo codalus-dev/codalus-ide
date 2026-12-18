@@ -642,7 +642,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
     /// <summary>
     /// A folder whose changes the build host's watcher leaves out (<c>ProjectWatcher.IsBuildOutput</c>; .git isn't listed):
-    /// it, or a folder it's in below the workspace folder, is bin, obj, .vs, .idea or .codalus.
+    /// it, or a folder it's in below the workspace folder, is bin, obj, .vs, .idea, .codalus or Godot's .godot.
     /// </summary>
     private bool IsUnwatched(string folder)
     {
@@ -654,7 +654,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         foreach (var segment in folder[(root.Length + 1)..].Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar))
         {
             if (segment.Equals("bin", StringComparison.OrdinalIgnoreCase) || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)
-                || segment is ".vs" or ".idea" or ".codalus")
+                || segment is ".vs" or ".idea" or ".codalus" or ".godot")
             {
                 return true;
             }

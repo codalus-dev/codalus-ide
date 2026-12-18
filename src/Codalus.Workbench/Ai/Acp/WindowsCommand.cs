@@ -18,6 +18,7 @@ public static class WindowsCommand
     /// <paramref name="command"/> with <paramref name="args"/> as Windows starts it, finding it on <paramref name="path"/>
     /// (the PATH's form). Throws <see cref="AcpException"/> for a script <c>cmd.exe</c> can't be given safely.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "An external agent's command line")]
     public static ProcessLaunchInfo Launch(string command, IReadOnlyList<string> args, string? path)
     {
         string? script = null;

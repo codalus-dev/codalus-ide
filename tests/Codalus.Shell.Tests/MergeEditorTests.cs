@@ -1,5 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
@@ -432,6 +436,85 @@ public sealed class MergeEditorTests
         ShellFixture.Pump();
         Assert.Equal(40, current.ScrollOffset.X, 1);
         Assert.Equal(4 * lineHeight, result.ScrollOffset.Y, 1);
+    }
+
+    /// <summary>
+    /// A pane scrolled right past where another pane can go stays there when that pane stops shorter still: its long
+    /// lines scroll out of view (a text view is as wide as the lines it shows) or it gets wider. The other pane stopping
+    /// at its last column brought this one back with it, to its first column when it had no long line left in view.
+    /// And a pane scrolled with another is scrolled through its scroll viewer, so its scroll bar is where its text is.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData("scroll down")]
+    [InlineData("wider window")]
+    public async Task A_pane_stays_right_when_another_pane_stops_short(string then)
+    {
+        // The current side has long lines at the top and further down; the incoming side one shorter line at the top.
+        static string Text(char c, Func<int, int> width) => string.Concat(Enumerable.Range(1, 80).Select(i => $"line {i} {new string(c, width(i))}\n"));
+        var ours = "start\nmine\n" + Text('c', i => i is 5 or (>= 40 and <= 60) ? 300 : 0);
+        var theirs = "start\ntheirs\n" + Text('t', i => i == 5 ? 80 : 0);
+        var merged = "start\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> feature\n" + Text('m', _ => 0);
+        await using var f = ShellFixture.Create();
+        f.Window.Width = 1500;
+        var (l, r, b, m) = Files(f, ours, theirs, "start\nold\n" + Text('b', _ => 0), merged);
+        _ = f.Shell.MergeFilesAsync(l, r, b, m);
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<MergeEditorView>().Any());
+        var view = f.Window.GetVisualDescendants().OfType<MergeEditorView>().Single();
+        var current = view.EditorFor(MergeSide.Current).TextArea.TextView;
+        var incoming = view.EditorFor(MergeSide.Incoming).TextArea.TextView;
+        var scroll = current.FindAncestorOfType<ScrollViewer>()!;
+        var incomingScroll = incoming.FindAncestorOfType<ScrollViewer>()!;
+        await ShellFixture.PumpUntil(() =>
+        {
+            ShellFixture.RenderFrame(f.Window);
+            return scroll.Extent.Width > scroll.Viewport.Width + 300 && incomingScroll.Extent.Width > incomingScroll.Viewport.Width;
+        });
+
+        // Drag the current pane's thumb right, past the incoming pane's last column: the incoming pane stops there, its
+        // scroll bar with it.
+        var bar = scroll.GetVisualDescendants().OfType<ScrollBar>().Single(s => s.Orientation == Avalonia.Layout.Orientation.Horizontal);
+        var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+        var start = thumb.TranslatePoint(new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2), f.Window)!.Value;
+        f.Window.MouseDown(start, MouseButton.Left);
+        for (var step = 1; step <= 10; step++)
+        {
+            f.Window.MouseMove(start + new Point(step * 10, 0));
+            ShellFixture.RenderFrame(f.Window);
+        }
+
+        f.Window.MouseUp(start + new Point(100, 0), MouseButton.Left);
+        var dragged = current.ScrollOffset.X;
+        var incomingLast = incomingScroll.Extent.Width - incomingScroll.Viewport.Width;
+        Assert.True(incomingLast > 0 && dragged > incomingLast + 100, $"The drag scrolled the current pane to {dragged}; the incoming pane's last column is at {incomingLast}.");
+        Assert.Equal(incomingLast, incoming.ScrollOffset.X, 3);
+        Assert.Equal(incomingLast, incomingScroll.Offset.X, 3);
+
+        if (then == "scroll down")
+        {
+            // The incoming side's long line leaves the view; the current side's further down come in.
+            scroll.Offset = new Vector(scroll.Offset.X, 900);
+        }
+        else
+        {
+            f.Window.Width = 1900;
+        }
+
+        for (var frame = 0; frame < 5; frame++)
+        {
+            ShellFixture.RenderFrame(f.Window);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(incoming.ScrollOffset.X < incomingLast, $"{then}: the incoming pane is at {incoming.ScrollOffset.X}, its last column was {incomingLast}.");
+        Assert.Equal(dragged, current.ScrollOffset.X, 3);
+        Assert.Equal(dragged, scroll.Offset.X, 3);
+        Assert.Equal(dragged, bar.Value, 3);
+        Assert.Equal(incoming.ScrollOffset.X, incomingScroll.Offset.X, 3);
+
+        // Scrolled back left, the incoming pane follows as far as it can go.
+        scroll.Offset = new Vector(10, scroll.Offset.Y);
+        ShellFixture.RenderFrame(f.Window);
+        Assert.Equal(Math.Clamp(incomingScroll.Extent.Width - incomingScroll.Viewport.Width, 0, 10), incoming.ScrollOffset.X, 3);
     }
 
     [AvaloniaFact]

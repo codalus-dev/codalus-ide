@@ -277,6 +277,7 @@ public sealed partial class GitService : IDisposable
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Git, the user's CLI")]
     private Process Start(string directory, IReadOnlyList<string> arguments, bool redirectInput, bool readOnly, IReadOnlyDictionary<string, string>? environment)
     {
         var start = new ProcessStartInfo(_git)

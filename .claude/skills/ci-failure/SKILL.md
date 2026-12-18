@@ -74,7 +74,8 @@ before awaiting the first, delay the process, fire the event early). A fix is pr
 - A failure the log can't explain gets the diagnostic that would explain it next time: a failure message that says
   what state it saw, a log line, an artifact. Say in the pull request that the cause isn't known yet.
 - Comments cite the run id (`(macOS CI, run 40547948961)`), as the rest of the codebase does.
-- Platform-specific causes are validated on that platform (CLAUDE.md, Platform validation).
+- Platform-specific causes are validated on that platform before the fix merges: the `ci:full` label, or a remote
+  session (CLAUDE.md, Platform validation). A fix for a nightly's failure is proven there, not left to the next nightly.
 
 ## 5. Record it
 

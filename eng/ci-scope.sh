@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # What a pull request's run tests, from the files it changes (pipeline.yml's gate; ADR 0028, update 2026-11-13). Reads
 # the changed files, one per line, on the standard input and prints `scope=<scope>` and `projects=<test projects>`:
-#   full      every OS, as develop's and master's runs: with --full (a push, a dispatch, the ci:full label), when the
-#             file list is empty (the listing failed), or when a file is under a path in eng/ci-platform-paths.txt
-#   linux     the Linux x64 test shards and the Linux smoke test: any other change
+#   full      every OS, as develop's and master's runs: with --full (a push, a dispatch, the ci:full label, a pull
+#             request into master), or when the file list is empty (the listing failed)
+#   linux     the Linux x64 test shards and the Linux smoke test: any other change, platform-sensitive or not (the
+#             nightly tests every OS before anything is published; the maintainer's decision, 2026-12-16, ADR 0028)
 #   isolated  only the test projects of the areas in eng/ci-isolated-paths.txt that change, and the tests that scan
 #             every tracked file (eng/ci-repo-scan.txt), in one Linux job without smoke: when every file is in such
 #             an area or is documentation
@@ -16,7 +17,7 @@ cd "$(dirname "$0")/.."
 full=false
 [[ "${1:-}" == "--full" ]] && full=true
 
-# A file of `prefix [value]` lines, comments after #; a prefix starting with ! excludes what it starts.
+# A file of `prefix value` lines, comments after #.
 read_list() {
   local line
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -26,24 +27,8 @@ read_list() {
   done < "$1"
 }
 
-platform=()
-while IFS= read -r line; do platform+=("$line"); done < <(read_list eng/ci-platform-paths.txt)
 isolated=()
 while IFS= read -r line; do isolated+=("$line"); done < <(read_list eng/ci-isolated-paths.txt)
-
-# Whether $1 is under one of the prefixes that follow and under none of the !excluded ones.
-under() {
-  local file="$1" prefix matched=false
-  shift
-  for prefix in "$@"; do
-    if [[ "$prefix" == "!"* ]]; then
-      [[ "$file" == "${prefix#!}"* ]] && return 1
-    elif [[ "$file" == "$prefix"* ]]; then
-      matched=true
-    fi
-  done
-  [[ "$matched" == true ]]
-}
 
 files=()
 while IFS= read -r line; do [[ -n "$line" ]] && files+=("$line"); done
@@ -54,10 +39,6 @@ if [[ "$full" == true || ${#files[@]} -eq 0 ]]; then
   scope=full
 else
   for file in "${files[@]}"; do
-    if under "$file" ${platform[@]+"${platform[@]}"}; then
-      scope=full
-      break
-    fi
     [[ "$file" == docs/* || "$file" == *.md ]] && continue
     project=
     for entry in ${isolated[@]+"${isolated[@]}"}; do

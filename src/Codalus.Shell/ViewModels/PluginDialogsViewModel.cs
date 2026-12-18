@@ -243,7 +243,7 @@ public sealed class PluginDialogViewModel : ObservableObject, IDisposable
         foreach (var id in ordered)
         {
             var button = _buttons.First(b => b.Id == id);
-            Buttons.Add(new DialogButtonViewModel(Label(button), button.IsDefault, new RelayCommand(() => Press(button.Id), () => button.IsEnabled && !IsBusy)));
+            Buttons.Add(new DialogButtonViewModel(Label(button), button.IsDefault, new RelayCommand(() => _ = PressAsync(button.Id), () => button.IsEnabled && !IsBusy)));
         }
     }
 
@@ -282,12 +282,12 @@ public sealed class PluginDialogViewModel : ObservableObject, IDisposable
     {
         if (DefaultButton is { IsEnabled: true } button)
         {
-            Press(button.Id);
+            _ = PressAsync(button.Id);
         }
     }
 
     /// <summary>A button: a cancel button closes the dialog; another closes it unless the plugin keeps it open.</summary>
-    public async void Press(string buttonId)
+    public async Task PressAsync(string buttonId)
     {
         if (IsBusy || _result.Task.IsCompleted || _buttons.FirstOrDefault(b => b.Id == buttonId) is not { IsEnabled: true } button)
         {

@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Projects.Protocol;
+using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Build;
 using Codalus.Workbench.Languages;
@@ -130,6 +131,8 @@ public sealed class ErrorListViewModel : ObservableObject
     private bool _currentDocumentOnly;
     private int _sourceFilter;
     private string _filter = string.Empty;
+    private string? _sortKey;
+    private bool _sortDescending;
     private int _refreshScheduled;
     private bool _computing;
     private bool _computeAgain;
@@ -322,6 +325,34 @@ public sealed class ErrorListViewModel : ObservableObject
 
     private UiDebouncer? _filterRefresh;
 
+    /// <summary>
+    /// The column the rows are sorted by (its header's click, 1.4): <c>severity</c>, <c>code</c>, <c>description</c>,
+    /// <c>project</c>, <c>file</c> or <c>source</c>; null for severity, then project, file and line.
+    /// </summary>
+    public string? SortKey
+    {
+        get => _sortKey;
+        set
+        {
+            if (SetField(ref _sortKey, value))
+            {
+                Refresh();
+            }
+        }
+    }
+
+    public bool SortDescending
+    {
+        get => _sortDescending;
+        set
+        {
+            if (SetField(ref _sortDescending, value))
+            {
+                Refresh();
+            }
+        }
+    }
+
     /// <summary>Whether the rows shown are being built again (tests).</summary>
     internal bool IsRefreshing => _computing || _filterRefresh?.IsPending == true || _buildRefresh?.IsEnabled == true;
 
@@ -489,6 +520,8 @@ public sealed class ErrorListViewModel : ObservableObject
         bool ShowWarnings,
         bool ShowMessages,
         string Filter,
+        string? SortKey,
+        bool SortDescending,
         string GroupBy,
         IReadOnlySet<string> Collapsed);
 
@@ -503,6 +536,8 @@ public sealed class ErrorListViewModel : ObservableObject
         _showWarnings,
         _showMessages,
         _filter,
+        _sortKey,
+        _sortDescending,
         GroupByValues[GroupBy],
         new HashSet<string>(_collapsed, StringComparer.Ordinal));
 
@@ -585,8 +620,40 @@ public sealed class ErrorListViewModel : ObservableObject
             .ThenBy(r => r.File, StringComparer.OrdinalIgnoreCase)
             .ThenBy(r => r.Line)
             .ToList();
+        rows = Sort(rows, query.SortKey, query.SortDescending);
 
         return new ListView(rows, GroupItems(rows, query.GroupBy, query.Collapsed), errors, warnings, all.Count - errors - warnings);
+    }
+
+    /// <summary>
+    /// <paramref name="rows"/> (in the default order) sorted by a column, the default order breaking ties: by file sorts
+    /// by name, then line and column.
+    /// </summary>
+    public static List<ErrorListRow> Sort(List<ErrorListRow> rows, string? key, bool descending)
+    {
+        if (key is null)
+        {
+            return rows;
+        }
+
+        var sign = descending ? -1 : 1;
+        Comparison<ErrorListRow> compare = key switch
+        {
+            "severity" => (a, b) => Severity(a).CompareTo(Severity(b)),
+            "code" => (a, b) => TableSort.Natural(a.Code, b.Code),
+            "description" => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Description, b.Description),
+            "project" => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Project, b.Project),
+            "file" => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.File, b.File) is var c && c != 0 ? c
+                : a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column),
+            "source" => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(SourceLabel(a.Source), SourceLabel(b.Source)),
+            _ => (_, _) => 0,
+        };
+
+        var indexed = rows.Select((row, index) => (row, index)).ToArray();
+        Array.Sort(indexed, (a, b) => sign * compare(a.row, b.row) is var c && c != 0 ? c : a.index.CompareTo(b.index));
+        return [.. indexed.Select(i => i.row)];
+
+        static int Severity(ErrorListRow row) => row.Icon switch { "error" => 0, "warning" => 1, _ => 2 };
     }
 
     /// <summary>What the list shows for <paramref name="rows"/> (sorted): the rows, or each group's header and, expanded, its rows.</summary>

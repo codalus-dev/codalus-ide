@@ -19,9 +19,13 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
     private readonly JsonRpcConnection _connection;
     private readonly TaskCompletionSource _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ConcurrentDictionary<string, CounterSession> _counters = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RequestSession> _requests = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TraceRecording> _recordings = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, OpenedTrace> _traces = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HeapGraph> _snapshots = new(StringComparer.Ordinal);
+
+    /// <summary>Snapshots compared object by object (M69b), by the later one's id and its baseline's.</summary>
+    private readonly ConcurrentDictionary<(string Later, string Earlier), HeapComparison> _comparisons = new();
     private int _shellProcess = -1;
 
     public DiagnosticsServer(JsonRpcConnection connection) => _connection = connection;
@@ -49,6 +53,8 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
         }));
         _connection.OnRequest(DiagnosticsMethods.CountersStart, json.CountersStartParams, json.SessionStartResult, (p, ct) => Guard(() => StartCountersAsync(p, ct)));
         _connection.OnRequest(DiagnosticsMethods.CountersStop, json.SessionParams, json.DiagnosticsEmpty, (p, ct) => Guard(() => StopCountersAsync(p.Session, ct)));
+        _connection.OnRequest(DiagnosticsMethods.RequestsStart, json.RequestsStartParams, json.SessionStartResult, (p, ct) => Guard(() => StartRequestsAsync(p, ct)));
+        _connection.OnRequest(DiagnosticsMethods.RequestsStop, json.SessionParams, json.DiagnosticsEmpty, (p, ct) => Guard(() => StopRequestsAsync(p.Session, ct)));
         _connection.OnRequest(DiagnosticsMethods.TraceStart, json.TraceStartParams, json.SessionStartResult, (p, ct) => Guard(() => StartTraceAsync(p, ct)));
         _connection.OnRequest(DiagnosticsMethods.TraceStop, json.SessionParams, json.TraceStopResult, (p, ct) => Guard(() => StopTraceAsync(p.Session, ct)));
         _connection.OnRequest(DiagnosticsMethods.TraceOpen, json.TraceOpenParams, json.TraceSummary, (p, ct) => Guard(() => OpenTraceAsync(p.Path, ct)));
@@ -86,10 +92,27 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
         _connection.OnRequest(DiagnosticsMethods.HeapClose, json.HeapIdParams, json.DiagnosticsEmpty, (p, ct) =>
         {
             _snapshots.TryRemove(p.Snapshot, out _);
+            foreach (var key in _comparisons.Keys.Where(k => k.Later == p.Snapshot || k.Earlier == p.Snapshot))
+            {
+                _comparisons.TryRemove(key, out _);
+            }
+
             return Task.FromResult(new DiagnosticsEmpty());
         });
-        _connection.OnRequest(DiagnosticsMethods.HeapTypes, json.HeapTypesParams, json.HeapTypesResult, (p, _) => Guard(() => Task.FromResult(Snapshot(p.Snapshot).Types(p.Baseline is { } baseline ? Snapshot(baseline) : null, p.Search, p.Offset, p.Count))));
+        _connection.OnRequest(DiagnosticsMethods.HeapTypes, json.HeapTypesParams, json.HeapTypesResult, (p, _) => Guard(() => Task.FromResult(Snapshot(p.Snapshot).Types(
+            p.Baseline is { } baseline ? Snapshot(baseline) : null,
+            p.Search,
+            p.Offset,
+            p.Count,
+            p.SortByRetained,
+            p.Baseline is { } compared ? _comparisons.GetValueOrDefault((p.Snapshot, compared)) : null))));
         _connection.OnRequest(DiagnosticsMethods.HeapRoots, json.HeapRootsParams, json.HeapRootsResult, (p, _) => Guard(() => Task.FromResult(Snapshot(p.Snapshot).Referrers(p.Path, p.Offset, p.Count))));
+        _connection.OnRequest(DiagnosticsMethods.HeapAnalyze, json.HeapAnalyzeParams, json.HeapAnalysisResult, (p, ct) => Guard(() => Task.FromResult(Analyze(Snapshot(p.Snapshot), p.MemoryLimit, ct))));
+        _connection.OnRequest(DiagnosticsMethods.HeapDominators, json.HeapDominatorsParams, json.HeapObjectsResult, (p, _) => Guard(() => Task.FromResult(Analyzed(p.Snapshot).Dominators(p.Object, p.Offset, p.Count))));
+        _connection.OnRequest(DiagnosticsMethods.HeapInstances, json.HeapInstancesParams, json.HeapObjectsResult, (p, _) => Guard(() => Task.FromResult(Analyzed(p.Snapshot).Instances(p.Type, p.Offset, p.Count, p.CreatedSince is { } since ? Comparison(p.Snapshot, since) : null))));
+        _connection.OnRequest(DiagnosticsMethods.HeapPaths, json.HeapPathsParams, json.HeapPathsResult, (p, _) => Guard(() => Task.FromResult(Snapshot(p.Snapshot).Paths(p.Object, p.Count))));
+        _connection.OnRequest(DiagnosticsMethods.HeapCompare, json.HeapCompareParams, json.HeapComparisonResult, (p, ct) => Guard(() => Task.FromResult(Compare(p, ct))));
+        _connection.OnRequest(DiagnosticsMethods.HeapHolders, json.HeapHoldersParams, json.HeapHoldersResult, (p, _) => Guard(() => Task.FromResult(Analyzed(p.Snapshot).Holders(Comparison(p.Snapshot, p.Baseline), p.Offset, p.Count))));
         _connection.OnRequest(DiagnosticsMethods.CpuFiles, json.CpuFilesParams, json.CpuFilesResult, (p, ct) => Guard(async () =>
         {
             var trace = Trace(p.Trace);
@@ -126,6 +149,60 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
     private HeapGraph Snapshot(string id) =>
         _snapshots.TryGetValue(id, out var snapshot) ? snapshot : throw new JsonRpcHandlerException(DiagnosticsErrorCodes.UnknownTrace, "The snapshot isn't open. Open it again.");
 
+    /// <summary>A snapshot whose dominator tree is computed, for the views that need it.</summary>
+    private HeapGraph Analyzed(string id) =>
+        Snapshot(id) is { Analysis: not null } graph ? graph : throw new JsonRpcHandlerException(DiagnosticsErrorCodes.NotAnalyzed, "The snapshot isn't analyzed yet.");
+
+    /// <summary>
+    /// The dominator tree, unless the host would then hold more than <paramref name="limit"/> for this snapshot: its
+    /// graph, which is already in memory, and the analysis's arrays (M69, the roadmap's limits by memory).
+    /// </summary>
+    internal static HeapAnalysisResult Analyze(HeapGraph graph, long? limit, CancellationToken cancellationToken)
+    {
+        var needed = graph.GraphBytes + HeapAnalysis.EstimateBytes(graph.ObjectCount, graph.EdgeCount + graph.RootCount);
+        if (graph.Analysis is null && limit is { } most && needed > most)
+        {
+            return new HeapAnalysisResult(false, needed, most, 0, 0, 0);
+        }
+
+        var analysis = graph.Analyze(cancellationToken);
+        return new HeapAnalysisResult(true, needed, limit, analysis.ReachableObjects, analysis.ReachableBytes, analysis.Elapsed.TotalMilliseconds);
+    }
+
+    private HeapComparison Comparison(string later, string earlier) =>
+        _comparisons.TryGetValue((later, earlier), out var comparison)
+            ? comparison
+            : throw new JsonRpcHandlerException(DiagnosticsErrorCodes.NotCompared, "The snapshots aren't compared yet.");
+
+    /// <summary>Compares two open snapshots object by object (M69b), through the recorded moves when they cover both.</summary>
+    private HeapComparisonResult Compare(HeapCompareParams parameters, CancellationToken cancellationToken)
+    {
+        var later = Snapshot(parameters.Snapshot);
+        var earlier = Snapshot(parameters.Baseline);
+        var comparison = _comparisons.GetValueOrDefault((parameters.Snapshot, parameters.Baseline));
+        if (comparison is null)
+        {
+            MoveLog? moves = null;
+            string? why = null;
+            if (parameters.Moves is { } path)
+            {
+                try
+                {
+                    moves = MoveLog.Read(path, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    why = $"the recording of the moves could not be read: {ex.Message}";
+                }
+            }
+
+            comparison = HeapComparison.Compute(earlier, later, moves, why, cancellationToken);
+            _comparisons[(parameters.Snapshot, parameters.Baseline)] = comparison;
+        }
+
+        return new HeapComparisonResult(comparison.Method, comparison.Reason, comparison.Gcs, comparison.Created, comparison.CreatedBytes, comparison.Freed, comparison.FreedBytes, comparison.Kept, comparison.KeptBytes);
+    }
+
     private async Task<HeapSummary> OpenSnapshotAsync(string path, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))
@@ -136,7 +213,7 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
         HeapGraph graph;
         try
         {
-            graph = await Task.Run(() => HeapGraph.Read(path, cancellationToken), cancellationToken).ConfigureAwait(false);
+            graph = await Task.Run(() => HeapSources.Read(path, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not JsonRpcHandlerException)
         {
@@ -150,7 +227,14 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
 
         var id = Guid.NewGuid().ToString("N");
         _snapshots[id] = graph;
-        return new HeapSummary(id, path, graph.ObjectCount, graph.Bytes, graph.TypeCount, graph.RootCount) { Integrity = graph.Integrity };
+        return new HeapSummary(id, path, graph.ObjectCount, graph.Bytes, graph.TypeCount, graph.RootCount)
+        {
+            Integrity = graph.Integrity,
+            Format = graph.Format,
+            FieldNames = graph.HasFieldNames,
+            References = graph.EdgeCount,
+            HostBytes = graph.GraphBytes,
+        };
     }
 
     private OpenedTrace Trace(string id) =>
@@ -179,6 +263,44 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
     private async Task<DiagnosticsEmpty> StopCountersAsync(string id, CancellationToken cancellationToken)
     {
         if (_counters.TryRemove(id, out var session))
+        {
+            try
+            {
+                await session.StopAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // A process held by a debugger answers later; the session is forgotten either way.
+            }
+
+            await session.DisposeAsync().ConfigureAwait(false);
+        }
+
+        return new DiagnosticsEmpty();
+    }
+
+    // ------------------------------------------------------------------ requests (M73)
+
+    private async Task<SessionStartResult> StartRequestsAsync(RequestsStartParams parameters, CancellationToken cancellationToken)
+    {
+        await StopRequestsAsync(parameters.Session, cancellationToken).ConfigureAwait(false);
+        var json = Json;
+        var session = new RequestSession(
+            parameters,
+            update => _connection.NotifyAsync(DiagnosticsMethods.RequestsUpdate, update, json.RequestsUpdate, CancellationToken.None),
+            async error =>
+            {
+                _requests.TryRemove(new KeyValuePair<string, RequestSession>(parameters.Session, null!));
+                await NotifyEndedAsync(parameters.Session, error).ConfigureAwait(false);
+            });
+        var name = await session.StartAsync(cancellationToken).ConfigureAwait(false);
+        _requests[parameters.Session] = session;
+        return new SessionStartResult(name);
+    }
+
+    private async Task<DiagnosticsEmpty> StopRequestsAsync(string id, CancellationToken cancellationToken)
+    {
+        if (_requests.TryRemove(id, out var session))
         {
             try
             {
@@ -294,6 +416,11 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
             await session.DisposeAsync().ConfigureAwait(false);
         }
 
+        foreach (var session in _requests.Values)
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+        }
+
         foreach (var recording in _recordings.Values)
         {
             await recording.DisposeAsync().ConfigureAwait(false);
@@ -305,6 +432,7 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
         }
 
         _counters.Clear();
+        _requests.Clear();
         _recordings.Clear();
         _traces.Clear();
         _snapshots.Clear();

@@ -23,12 +23,13 @@
       <TextBox x:Name="Filter" Text="{Binding FilterText}" MinWidth="180" Margin="4,0" PlaceholderText="{l:T coverageResults.searchCoverageResults}" AutomationProperties.Name="{l:T coverageResults.searchCoverageResults}" />
     </controls:ToolbarPanel>
     <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Margin="8,0,8,3" Text="{Binding Summary}" />
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,120,80,80" Margin="8,2" IsVisible="{Binding HasCoverage}">
-      <TextBlock Classes="muted" Text="{l:T coverageResults.name}" />
-      <TextBlock Grid.Column="1" Classes="muted" Text="{l:T coverageResults.lines}" />
-      <TextBlock Grid.Column="2" Classes="muted" Text="{l:T coverageResults.covered}" HorizontalAlignment="Right" />
-      <TextBlock Grid.Column="3" Classes="muted" Text="{l:T coverageResults.branches}" HorizontalAlignment="Right" />
-    </Grid>
+    <!-- Name takes what the others leave, its rows indented in it; the splitters resize the others (1.4). -->
+    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="coverageResults" Target="{Binding #List}" IsVisible="{Binding HasCoverage}">
+      <controls:TableColumn Header="{l:T coverageResults.name}" />
+      <controls:TableColumn Header="{l:T coverageResults.lines}" Width="120" />
+      <controls:TableColumn Header="{l:T coverageResults.covered}" Width="80" AlignRight="True" />
+      <controls:TableColumn Header="{l:T coverageResults.branches}" Width="80" AlignRight="True" />
+    </controls:TableHeader>
     <Grid>
       <TextBlock Classes="emptyState" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" />
       <views:TreeRowsList x:Name="List"
@@ -36,6 +37,7 @@
                           SelectedItem="{Binding Selected}"
                           IsVisible="{Binding HasCoverage}"
                           Background="Transparent"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           AutomationProperties.Name="{l:T coverageResults.coverageResults}">
         <views:TreeRowsList.Styles>
           <Style Selector="ListBoxItem" x:DataType="vm:CoverageRowViewModel">
@@ -47,7 +49,7 @@
         </views:TreeRowsList.Styles>
         <views:TreeRowsList.ItemTemplate>
           <DataTemplate x:DataType="vm:CoverageRowViewModel">
-            <Grid ColumnDefinitions="*,120,80,80" Margin="4,0" Background="Transparent">
+            <controls:ColumnsPanel Margin="4,0" Background="Transparent">
               <StackPanel Orientation="Horizontal" Spacing="4" Margin="{Binding Indent}">
                 <Border Classes="chevron" Width="16" Height="18" Background="Transparent">
                   <controls:Icon Kind="{Binding Chevron}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -55,10 +57,10 @@
                 <controls:Icon Kind="{Binding Icon}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </StackPanel>
-              <ProgressBar Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding Ratio}" Height="6" MinHeight="6" Margin="0,0,8,0" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="2" Text="{Binding LinePercent}" ToolTip.Tip="{Binding Lines}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="3" Text="{Binding BranchPercent}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
+              <ProgressBar controls:ColumnsPanel.Column="1" Minimum="0" Maximum="1" Value="{Binding Ratio}" Height="6" MinHeight="6" MinWidth="0" Margin="4,0" VerticalAlignment="Center" />
+              <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding LinePercent}" ToolTip.Tip="{Binding Lines}" TextAlignment="Right" />
+              <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding BranchPercent}" TextAlignment="Right" />
+            </controls:ColumnsPanel>
           </DataTemplate>
         </views:TreeRowsList.ItemTemplate>
       </views:TreeRowsList>

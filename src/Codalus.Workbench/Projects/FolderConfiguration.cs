@@ -225,6 +225,7 @@ public static partial class FolderConfiguration
     /// Runs a task with its variables expanded, its output in <paramref name="channel"/>, and returns its exit code.
     /// <c>shell</c> tasks go through <c>cmd /c</c> on Windows and <c>/bin/sh -c</c> elsewhere.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The user's tasks (tasks.json), run as in the terminal")]
     public static async Task<int> RunTaskAsync(FolderTask task, FolderVariables variables, Output.OutputChannel channel, CancellationToken cancellationToken)
     {
         var command = Expand(task.Command, variables);

@@ -119,7 +119,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Workbench.Context.Set("isDevelopment", options.Development || IsDebugBuild);
         LoadLocalization();
         UseEnvironment();
-        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.ComponentSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
+        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.ComponentSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.GodotSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
         InitializeTerminalProfiles();
         Theme = new ThemeService(app, Workbench, () => Plugins?.Themes ?? []);
         UiFont = new UiFont(app, Workbench.Settings);
@@ -161,6 +161,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializeCustomizations();
         InitializeSolutions();
         InitializeBuild();
+        InitializeGodot();
         InitializePackages();
         InitializeProjectManagement();
         InitializeProjectSystem();
@@ -218,8 +219,10 @@ public sealed partial class ShellHost : IAsyncDisposable
         Layout = new LayoutManager(Workbench.ToolWindows, CreateToolContent);
         InitializeReferences();
         InitializeCustomEditors();
+        InitializePluginViewDocuments();
         WireEditorToLayout();
         WireWinFormsDesigner();
+        InitializeRequests();
 
         BuiltIns.RegisterCommands(this);
         BuiltIns.RegisterSolutionCommands(this);
@@ -237,6 +240,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterAiCommands(this);
         BuiltIns.RegisterMobileCommands(this);
         BuiltIns.RegisterFSharpCommands(this);
+        BuiltIns.RegisterGodotCommands(this);
         BuiltIns.RegisterGitCommands(this);
         BuiltIns.RegisterTestingCommands(this);
         BuiltIns.RegisterPackageCommands(this);
@@ -717,6 +721,8 @@ public sealed partial class ShellHost : IAsyncDisposable
             HttpResponseViewModel.ToolWindowId => HttpResponse,
             ThreadsViewModel.ToolWindowId => ThreadList,
             ModulesViewModel.ToolWindowId => ModuleList,
+            TimelineViewModel.ToolWindowId => Timeline,
+            SnapshotsViewModel.ToolWindowId => Snapshots,
             RegistersViewModel.ToolWindowId => RegistersWindow,
             DisassemblyViewModel.ToolWindowId => DisassemblyWindow,
             MemoryViewModel.ToolWindowId => MemoryWindow,
@@ -741,6 +747,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             AspireViewModel.ToolWindowId => AspireWindow,
             DiagnosticToolsViewModel.ToolWindowId => DiagnosticTools,
             CountersViewModel.ToolWindowId => CountersWindow,
+            RequestsViewModel.ToolWindowId => Requests,
             BenchmarksViewModel.ToolWindowId => BenchmarksWindow,
             XamlPreviewViewModel.ToolWindowId => XamlPreview,
             ToolboxViewModel.ToolWindowId => Toolbox,
@@ -760,8 +767,16 @@ public sealed partial class ShellHost : IAsyncDisposable
     private IReadOnlyList<ToolbarActionViewModel> TitleActions(string viewId)
     {
         var scope = Workbench.Context.With(new Dictionary<string, object?>(StringComparer.Ordinal) { ["view"] = viewId, ["focusedView"] = viewId });
-        return [.. Workbench.Menus.GetItems(MenuLocations.ToolWindowTitle, scope).Where(i => i.Submenu is null).Select(i => new ToolbarActionViewModel(i.Title, i.KeyLabel, CommandFor(i.Command), Controls.CommandIcons.For(i.Command)?.Kind))];
+        return [.. Workbench.Menus.GetItems(MenuLocations.ToolWindowTitle, scope).Where(i => i.Submenu is null).Select(i => new ToolbarActionViewModel(i.Title, i.KeyLabel, CommandFor(i.Command), Controls.CommandIcons.For(i.Command, ContributedIcon)?.Kind))];
     }
+
+    /// <summary>
+    /// The icon a command's contributor gave it, for <see cref="Controls.CommandIcons.For"/>: a plugin command's manifest
+    /// <c>icon</c> (plugin API 1.7.0), or for <c>workbench.view.&lt;id&gt;</c> its tool window's; null for none.
+    /// </summary>
+    internal string? ContributedIcon(string command) =>
+        Workbench.Commands.Find(command)?.Icon
+        ?? (command.StartsWith(BuiltIns.ViewCommandPrefix, StringComparison.Ordinal) ? Workbench.ToolWindows.Find(command[BuiltIns.ViewCommandPrefix.Length..])?.Icon : null);
 
     /// <summary>One <c>workbench.view.&lt;id&gt;</c> command (and View menu entry) per tool window.</summary>
     private void SyncViewCommands()
@@ -1155,6 +1170,7 @@ public sealed partial class ShellHost : IAsyncDisposable
 
         CodeSearch.RestoreState(state?.CodeSearch);
         FindState.Restore(state?.Find);
+        Controls.TableStates.Restore(state?.Tables);
         if (state?.MarkdownSplit is { } markdown)
         {
             MarkdownSplit.Set(markdown.Collapsed, markdown.Ratio);
@@ -1165,7 +1181,7 @@ public sealed partial class ShellHost : IAsyncDisposable
     public void SaveState(WindowPlacement? placement)
     {
         WriteJson(Paths.LayoutFile, Layout.Capture(placement), ShellJsonContext.Default.LayoutSnapshot);
-        WriteJson(StateFile, new ShellState { RecentCommands = Workbench.Commands.RecentCommandIds, CodeSearch = CodeSearch.CaptureState(), MarkdownSplit = MarkdownSplit, Find = FindState.Capture() }, ShellJsonContext.Default.ShellState);
+        WriteJson(StateFile, new ShellState { RecentCommands = Workbench.Commands.RecentCommandIds, CodeSearch = CodeSearch.CaptureState(), MarkdownSplit = MarkdownSplit, Find = FindState.Capture(), Tables = Controls.TableStates.Capture() }, ShellJsonContext.Default.ShellState);
         _ = SaveCodeSearchIndex(onlyIfChanged: true); // flushed in DisposeAsync
         SaveEditorSession(); // next to the solution, written in the background (flushed in DisposeAsync)
     }

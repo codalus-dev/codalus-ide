@@ -6,9 +6,13 @@ using Codalus.Workbench.Snippets;
 
 namespace Codalus.Shell.ViewModels;
 
-/// <summary>A snippet in the Code Snippets Manager.</summary>
-public sealed record SnippetRowViewModel(Snippet Snippet)
+/// <summary>A snippet in the Code Snippets Manager, with its check box: unchecked, it's turned off (#692).</summary>
+public sealed class SnippetRowViewModel(Snippet snippet, bool isEnabled, Action<SnippetRowViewModel, bool>? toggled = null) : ObservableObject
 {
+    private bool _isEnabled = isEnabled;
+
+    public Snippet Snippet { get; } = snippet;
+
     public string Name => Snippet.Name;
 
     public string Prefixes => string.Join(", ", Snippet.Prefixes);
@@ -25,13 +29,44 @@ public sealed record SnippetRowViewModel(Snippet Snippet)
 
     public bool IsUser => Snippet.Source == "user";
 
-    public string AccessibleName => $"{Name} ({Prefixes}), {Source}";
+    /// <summary>Offered in completion, Insert Snippet and Surround With; unchecking turns it off in the user's settings.</summary>
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            if (SetField(ref _isEnabled, value))
+            {
+                OnPropertyChanged(nameof(AccessibleName));
+                OnPropertyChanged(nameof(RowOpacity));
+                toggled?.Invoke(this, value);
+            }
+        }
+    }
+
+    /// <summary>Shows the state the registry has (a change from elsewhere), without writing it back.</summary>
+    internal void Show(bool enabled)
+    {
+        if (SetField(ref _isEnabled, enabled, nameof(IsEnabled)))
+        {
+            OnPropertyChanged(nameof(AccessibleName));
+            OnPropertyChanged(nameof(RowOpacity));
+        }
+    }
+
+    /// <summary>A snippet turned off is dimmed.</summary>
+    public double RowOpacity => _isEnabled ? 1 : 0.6;
+
+    public string AccessibleName => _isEnabled
+        ? $"{Name} ({Prefixes}), {Source}"
+        : Localizer.Format("msg.snippetsManager.accessibleOff", "{0} ({1}), {2}, off", Name, Prefixes, Source);
 }
 
 /// <summary>
 /// Tools → Code Snippets Manager (deferred from M12b): every language's snippets, built in, from plugins and yours (yours
 /// replace others of the same name), with their prefixes and bodies; open your snippet file for the language, import
-/// the classic IDE's <c>.snippet</c> files, copy a snippet to yours to change it, and remove one of yours.
+/// the classic IDE's <c>.snippet</c> files, copy a snippet to yours to change it, and remove one of yours. Each row's check
+/// box turns a snippet off or on, and one above them the completion list's snippets (#692).
 /// </summary>
 public sealed class SnippetsManagerViewModel : ObservableObject, ILoadable
 {
@@ -50,6 +85,26 @@ public sealed class SnippetsManagerViewModel : ObservableObject, ILoadable
         CopyToUserCommand = new RelayCommand(() => CopyToUser(), () => _selected is { IsUser: false });
         RemoveCommand = new RelayCommand(() => _ = RemoveAsync(), () => _selected is { IsUser: true });
         shell.Workbench.Snippets.Changed += (_, _) => Ui.Post(Refresh);
+        shell.Workbench.Settings.Changed += (_, e) =>
+        {
+            if (e.Affects(Editor.EditorOptions.SnippetSuggestionsKey))
+            {
+                Ui.Post(() => OnPropertyChanged(nameof(SnippetSuggestions)));
+            }
+        };
+    }
+
+    /// <summary>The completion list offers snippets (<c>editor.snippetSuggestions</c>); Insert Snippet and Surround With do either way.</summary>
+    public bool SnippetSuggestions
+    {
+        get => _shell.SnippetSuggestions;
+        set
+        {
+            if (value != _shell.SnippetSuggestions)
+            {
+                _ = _shell.SetSnippetSuggestionsAsync(value);
+            }
+        }
     }
 
     public ObservableCollection<string> Languages { get; } = [];
@@ -138,16 +193,41 @@ public sealed class SnippetsManagerViewModel : ObservableObject, ILoadable
             OnPropertyChanged(nameof(Language));
         }
 
-        var selected = _selected?.Name;
-        Snippets.Clear();
-        foreach (var snippet in _shell.Workbench.Snippets.For(_language).Where(Matches))
+        var registry = _shell.Workbench.Snippets;
+        var snippets = registry.For(_language, includeDisabled: true).Where(Matches).ToList();
+        if (snippets.SequenceEqual(Snippets.Select(s => s.Snippet)))
         {
-            Snippets.Add(new SnippetRowViewModel(snippet));
+            // Only which are turned off changed (a check box, the settings file): the rows stay, with their focus.
+            foreach (var row in Snippets)
+            {
+                row.Show(!registry.IsDisabled(row.Snippet));
+            }
+        }
+        else
+        {
+            var selected = _selected?.Name;
+            Snippets.Clear();
+            foreach (var snippet in snippets)
+            {
+                Snippets.Add(new SnippetRowViewModel(snippet, !registry.IsDisabled(snippet), (row, enabled) => _ = _shell.SetSnippetEnabledAsync(row.Snippet, enabled)));
+            }
+
+            Selected = Snippets.FirstOrDefault(s => s.Name == selected) ?? Snippets.FirstOrDefault();
         }
 
-        Selected = Snippets.FirstOrDefault(s => s.Name == selected) ?? Snippets.FirstOrDefault();
         ((RelayCommand)OpenUserSnippetsCommand).RaiseCanExecuteChanged();
-        Status = Snippets.Count == 1 ? Localizer.Get("msg.snippetsManager.oneSnippet", "1 snippet") : Localizer.Format("msg.snippetsManager.snippetCount", "{0} snippets", Snippets.Count);
+        var count = Snippets.Count == 1 ? Localizer.Get("msg.snippetsManager.oneSnippet", "1 snippet") : Localizer.Format("msg.snippetsManager.snippetCount", "{0} snippets", Snippets.Count);
+        var off = Snippets.Count(s => !s.IsEnabled);
+        Status = off == 0 ? count : Localizer.Format("msg.snippetsManager.countAndOff", "{0}, {1} turned off", count, off);
+    }
+
+    /// <summary>Turns the selected snippet off, or on again (Space on its row).</summary>
+    public void ToggleSelected()
+    {
+        if (_selected is { } row)
+        {
+            row.IsEnabled = !row.IsEnabled;
+        }
     }
 
     private bool Matches(Snippet snippet) =>

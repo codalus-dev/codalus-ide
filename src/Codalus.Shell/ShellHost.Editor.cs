@@ -78,6 +78,22 @@ public sealed partial class ShellHost : IEditorServices
 
     EditorOptions IEditorServices.Options => EditorOptions;
 
+    /// <summary>
+    /// The indentation a formatting request carries for a file: its open editor's (the <c>.editorconfig</c>'s, else
+    /// the settings'), or the settings' for its language when it isn't open. The host follows the <c>.editorconfig</c>
+    /// first, and these where it says nothing (#788).
+    /// </summary>
+    internal FormattingOptions FormattingOptionsFor(string path)
+    {
+        if (Editors.FirstOrDefault(e => string.Equals(e.Model.Path, path, StringComparison.Ordinal))?.Controller?.Editor.Options is { } editor)
+        {
+            return new FormattingOptions(editor.IndentationSize, editor.ConvertTabsToSpaces);
+        }
+
+        var options = EditorOptions.For(Languages.LanguageIdOf(path));
+        return new FormattingOptions(options.TabSize, options.InsertSpaces);
+    }
+
     EditorTheme IEditorServices.Theme => EditorTheme;
 
     /// <summary>TextMate grammars and language configurations (ADR 0016).</summary>
@@ -128,6 +144,10 @@ public sealed partial class ShellHost : IEditorServices
             InitializationOptions = MarkupOptions(),
             Settings = MarkupOptions,
         });
+
+        // GDScript (ADR 0121): .gd files, and a Godot project's workspace (below). TODO(issue): in remote windows too
+        // (RemoteSession.RemoteHosts, the remote server's host parts); it runs only locally for now.
+        registry.Register(GDScriptHostLaunch.Descriptor(GDScriptOptions));
         BuiltInLanguages.Register(Workbench.LanguageDefinitions);
         TextMate = new TextMateSupport(Workbench.LanguageDefinitions) { Log = line => LanguageLog.AppendLine(line) };
         Languages = new LanguageService(registry, Solutions, languages: Workbench.LanguageDefinitions)
@@ -176,6 +196,32 @@ public sealed partial class ShellHost : IEditorServices
         using var document = System.Text.Json.JsonDocument.Parse(options.ToJsonString());
         return document.RootElement.Clone();
     }
+
+    /// <summary>The GDScript host's options: the language of its own words (Godot's messages stay English).</summary>
+    private System.Text.Json.JsonElement GDScriptOptions()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject { [MessagesLanguageKey] = MessagesLocale }.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
+    /// <summary>
+    /// A workspace that is a Godot project (a <c>project.godot</c> in its folder or up to two below) starts the GDScript
+    /// host before any script is opened, so workspace symbols search its scripts; started again for another such workspace.
+    /// </summary>
+    private void StartGDScriptForGodotWorkspace(string? folder) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            if (GDScriptHostLaunch.IsGodotWorkspace(folder))
+            {
+                await Languages.RestartAsync(GDScriptHostLaunch.LanguageId).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            LanguageLog.AppendLine($"GDScript: {e.Message}");
+        }
+    });
 
     public const string SchemaDownloadSetting = "json.schemaDownload";
 
@@ -260,6 +306,8 @@ public sealed partial class ShellHost : IEditorServices
         Solutions.ProjectChanged += (_, _) => projectContexts.Request();
         Solutions.CompilerInputsChanged += (_, _) => projectContexts.Request();
         Solutions.SolutionChanged += (_, _) => projectContexts.Request();
+        Solutions.SolutionChanged += (_, _) => StartGDScriptForGodotWorkspace(Solutions.Solution?.Directory);
+        Solutions.Moved += moves => Ui.Post(() => _ = FollowMovedFilesAsync(moves));
         InitializeProfiles();
         InitializeSync();
         InitializeColors(); // before ThemeChanged's subscribers: they read the customized theme
@@ -320,12 +368,20 @@ public sealed partial class ShellHost : IEditorServices
     /// tab; <paramref name="at"/> moves the caret there.
     /// </summary>
     /// <param name="activate">False to add the tab behind the active one, its view made when it's first shown (a session restored).</param>
-    public async Task<CodeEditorDocument?> OpenFileAsync(string path, bool preview = false, Position? at = null, string? initialContent = null, bool textEditor = false, bool activate = true)
+    /// <param name="focus">False to leave the keyboard focus where it is (a recorded call shown from the Timeline).</param>
+    public async Task<CodeEditorDocument?> OpenFileAsync(string path, bool preview = false, Position? at = null, string? initialContent = null, bool textEditor = false, bool activate = true, bool focus = true)
     {
         path = Path.GetFullPath(path);
         if (initialContent is null && Views.ImageDocument.IsImage(path) && File.Exists(path))
         {
             OpenImage(path, preview, activate);
+            return null;
+        }
+
+        // A .gcdump opens in a profiling report's Memory tab (M69), unless the text editor was asked for.
+        if (initialContent is null && !textEditor && at is null && IsGcDump(path) && File.Exists(path))
+        {
+            OpenHeapFile(path);
             return null;
         }
 
@@ -364,10 +420,10 @@ public sealed partial class ShellHost : IEditorServices
 
         if (Editors.FirstOrDefault(e => SolutionPaths.Comparer.Equals(e.Model.Path, path) && e.Owner is not null) is { } open)
         {
-            Layout.OpenDocument(open, preview, focus: !preview, activate);
+            Layout.OpenDocument(open, preview, focus: focus && !preview, activate);
             if (at is { } position)
             {
-                open.Navigate(position);
+                open.Navigate(position, focus: focus);
             }
 
             return open;
@@ -379,7 +435,7 @@ public sealed partial class ShellHost : IEditorServices
             var created = CodeDocument.Create(path, initialContent);
             Track(created);
             view = CreateView(created, primary: true);
-            Layout.OpenDocument(view, preview, focus: !preview, activate);
+            Layout.OpenDocument(view, preview, focus: focus && !preview, activate);
         }
         else
         {
@@ -410,7 +466,7 @@ public sealed partial class ShellHost : IEditorServices
                     view = CreateView(model, primary: true);
                 }
 
-                Layout.OpenDocument(view, preview, focus: !preview, activate);
+                Layout.OpenDocument(view, preview, focus: focus && !preview, activate);
             }
             finally
             {
@@ -420,7 +476,7 @@ public sealed partial class ShellHost : IEditorServices
 
         if (at is { } caret)
         {
-            view.Navigate(caret);
+            view.Navigate(caret, focus: focus);
         }
 
         return view;
@@ -510,6 +566,9 @@ public sealed partial class ShellHost : IEditorServices
         return opened;
     }
 
+    /// <summary>A heap snapshot that opens in a profiling report's Memory tab (M69), not in the hex viewer.</summary>
+    private static bool IsGcDump(string path) => path.EndsWith(".gcdump", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>How <see cref="OpenFileAsync"/> opens a file, as far as its name and the disk tell (<see cref="OpenFilesAsync"/>).</summary>
     private enum FileOpening
     {
@@ -518,7 +577,7 @@ public sealed partial class ShellHost : IEditorServices
         Binary,
         Resources,
 
-        /// <summary>A form's designer, a plugin's editor, or a file that isn't there.</summary>
+        /// <summary>A form's designer, a plugin's editor, a heap snapshot's report, or a file that isn't there.</summary>
         Other,
     }
 
@@ -540,6 +599,11 @@ public sealed partial class ShellHost : IEditorServices
             if (Views.ImageDocument.IsImage(path) && exists)
             {
                 return (FileOpening.Image, false);
+            }
+
+            if (at[i] is null && exists && IsGcDump(path))
+            {
+                return (FileOpening.Other, false); // a report, as OpenFileAsync opens it: as a binary, it opened in hex (a .gcdump handed to the running window)
             }
 
             if (!tracked[i] && exists && Views.HexDocument.LooksBinary(path))
@@ -618,7 +682,10 @@ public sealed partial class ShellHost : IEditorServices
     {
         try
         {
-            var model = await CodeDocument.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
+            // A library's source the debugger kept (M68a): read-only, labeled with where it came from.
+            var model = IsLibrarySource(path)
+                ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, LibrarySourceLabel(path))
+                : await CodeDocument.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
             Track(model);
             return model;
         }
@@ -747,6 +814,9 @@ public sealed partial class ShellHost : IEditorServices
         model.Saved += (_, _) => Ui.Post(() => OnSavedForPreview(model.Path));
         model.Saved += (_, _) => Ui.Post(() => OnSavedForDebugEdits(model.Path));
         model.Saved += (_, _) => Ui.Post(() => OnSavedForXamlHotReload(model.Path));
+        model.Saved += (_, _) => OnSavedForPairedWatch(model.Path);
+        model.Saved += (_, _) => Ui.Post(() => OnSavedForContinuousTesting(model));
+        OnOpenedForContinuousTesting(model);
         model.ConflictDetected += (_, _) => _ = ResolveConflictAsync(model);
         TrackForDiffs(model);
         if (model.LanguageId is { } languageId && !model.IsLarge)
@@ -830,6 +900,84 @@ public sealed partial class ShellHost : IEditorServices
         Forget(closed.Model); // the last view of the file
     }
 
+    /// <summary>
+    /// Files renamed or moved in the IDE (the Solution Explorer's Rename, a drop, a folder's rename): their open tabs follow
+    /// them, with the caret and any unsaved changes. The tab stayed on the old path, shown as deleted, and its file stayed
+    /// open in the language service with no project, so the Error List showed its errors as if nothing resolved.
+    /// </summary>
+    private async Task FollowMovedFilesAsync(IReadOnlyList<(string From, string To)> moves)
+    {
+        foreach (var model in _models.Values.Where(m => !m.IsReadOnly).ToList())
+        {
+            // A rename only in case, where paths ignore case (Windows, macOS), is the same file to the editor: its tab stays.
+            if (MovedPath(model.Path, moves) is not { } target || SolutionPaths.Comparer.Equals(target, model.Path) || !File.Exists(target)
+                || Editors.Any(e => SolutionPaths.Comparer.Equals(e.Model.Path, target)))
+            {
+                continue;
+            }
+
+            var views = Editors.Where(e => e.Model == model && e.Owner is not null).ToList();
+            if (views.Count == 0)
+            {
+                continue;
+            }
+
+            var carets = views.ToDictionary(v => v, v => v.Controller is { } controller ? model.PositionAt(controller.Editor.CaretOffset) : null);
+            var unsaved = model.IsModified ? model.Text.Text : null;
+            CodeDocument moved;
+            BeginModelRequest(target);
+            try
+            {
+                moved = await ModelAsync(target).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue; // the old tab stays, shown as deleted, with its text
+            }
+            finally
+            {
+                EndModelRequest(target);
+            }
+
+            if (unsaved is not null && moved.Text.Text != unsaved)
+            {
+                moved.Text.Text = unsaved; // still unsaved, now for the new path
+            }
+
+            // Each tab in its place, the active one still active; the keyboard stays where it is (the Solution Explorer).
+            foreach (var view in views.Where(v => v.Owner is not null))
+            {
+                var replacement = CreateView(moved, primary: view == views[0]);
+                Layout.ReplaceDocument(view, replacement);
+                if (carets[view] is { } caret)
+                {
+                    replacement.Navigate(caret, focus: false);
+                }
+            }
+        }
+    }
+
+    /// <summary>Where <paramref name="path"/> is after <paramref name="moves"/>: moved itself, or inside a moved folder; null when it didn't move.</summary>
+    internal static string? MovedPath(string path, IReadOnlyList<(string From, string To)> moves)
+    {
+        foreach (var (from, to) in moves)
+        {
+            var source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(from));
+            if (SolutionPaths.Comparer.Equals(path, source))
+            {
+                return Path.GetFullPath(to);
+            }
+
+            var folder = source + Path.DirectorySeparatorChar;
+            if (path.StartsWith(folder, SolutionPaths.Comparer == StringComparer.OrdinalIgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                return Path.Combine(Path.GetFullPath(to), path[folder.Length..]);
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Forgets a model no editor shows: the language service closes its file, and its watcher stops.</summary>
     private void Forget(CodeDocument model)
     {
@@ -843,6 +991,11 @@ public sealed partial class ShellHost : IEditorServices
         {
             _ = Languages.CloseAsync(model.Path);
             CloseRazorHtml(model.Path);
+        }
+
+        if (!model.IsReadOnly)
+        {
+            DeleteBackup(model.Path); // its last tab closed: its changes were saved or discarded
         }
 
         model.Dispose();
@@ -933,6 +1086,9 @@ public sealed partial class ShellHost : IEditorServices
 
     LanguageHostClient? IEditorServices.Client(CodeDocument document) =>
         document is { LanguageId: { } languageId, IsLarge: false } ? Languages.RunningClient(languageId) : null;
+
+    bool IEditorServices.ShowsCodeLens(CodeDocument document) =>
+        !(document.IsReadOnly && (IsLibrarySource(document.Path) || DocumentUris.IsMetadata(document.Uri)));
 
     bool IEditorServices.ExpectsCodeLens(CodeDocument document) =>
         document is { IsReadOnly: false, IsLarge: false, LanguageId: { } languageId }
@@ -1448,6 +1604,7 @@ public sealed partial class ShellHost : IEditorServices
         TrackCopies(ActiveEditor?.Controller);
         Workbench.Context.Set("editorLanguageId", ActiveEditor?.Model.LanguageId);
         Workbench.Context.Set("editorExtension", ActiveEditor?.Model.Path is { } activePath ? Path.GetExtension(activePath).ToLowerInvariant() : null);
+        UpdateGodotFileKeys(ActiveEditor?.Model.Path);
         FollowXamlEditor();
         OnHistoryDocumentChanged();
         UpdateActiveFileGitKeys();
@@ -1455,6 +1612,8 @@ public sealed partial class ShellHost : IEditorServices
         {
             controller.CaretChanged -= OnCaretChanged;
             controller.CaretChanged += OnCaretChanged;
+            controller.OptionsApplied -= OnCaretChanged;
+            controller.OptionsApplied += OnCaretChanged;
             controller.CaretChanged -= OnHistoryCaretChanged;
             controller.CaretChanged += OnHistoryCaretChanged;
             controller.CaretChanged -= OnPreviewCaretChanged;
@@ -1471,7 +1630,8 @@ public sealed partial class ShellHost : IEditorServices
 
     /// <summary>
     /// The caret moves on every keystroke: the status bar follows at most every 100 ms, after the frame showing the
-    /// keystroke has rendered (typing latency budget, ADR 0002).
+    /// keystroke has rendered (typing latency budget, ADR 0002). The editor's options changing (the settings, the
+    /// <c>.editorconfig</c>'s once the language service answers) updates its indentation the same way.
     /// </summary>
     private void OnCaretChanged(object? sender, EventArgs e)
     {

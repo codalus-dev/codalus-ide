@@ -137,6 +137,8 @@ internal static partial class BuiltIns
             Setting(EditorOptions.HighlightCurrentLineKey, "true", SettingType.Boolean, "Highlight Current Line", "Highlight the line with the caret.", 10),
             Setting(EditorOptions.FormatOnTypeKey, "true", SettingType.Boolean, "Format on Type", "Format the statement or block after typing ; or }.", 11),
             Setting(EditorOptions.CommitOnSpaceKey, "true", SettingType.Boolean, "Completion: Commit on Space", "Typing a space commits the completion list's selected item, as ( . ; and the other commit characters do. Off: Space just types a space.", 11),
+            Setting(EditorOptions.SnippetSuggestionsKey, "\"bottom\"", SettingType.String, "Completion: Snippets", "Whether the completion list offers snippets, after the language service's items. It never offers them in comments and strings. Insert Snippet and Surround With offer them either way; turn single snippets off in the Code Snippets Manager.", 11) with { Enum = [EditorOptions.SnippetSuggestionsBottom, EditorOptions.SnippetSuggestionsNone], EnumDescriptions = ["After the language service's items", "Never"] },
+            Setting(ShellHost.DisabledSnippetsSetting, "[]", SettingType.StringArray, "Turned-Off Snippets", "Snippets that are never offered, as language/name (\"csharp/exception\"; \"*/name\" for a snippet of every language). The Code Snippets Manager's check boxes change it.", 11),
             SettingDescriptor.Create(ShellHost.XmlSchemasSetting, "{}", SettingType.Object, ContributionSource.Shell) with
             {
                 Title = "XML Schemas",

@@ -84,9 +84,9 @@ public sealed partial class ShellHost
         {
             SelectLaunchSet(path[LaunchSetChoicePrefix.Length..]);
         }
-        else
+        else if (path?.StartsWith(GodotChoicePrefix, StringComparison.Ordinal) != true)
         {
-            SetStartupProject(path);
+            SetStartupProject(path); // a Godot game without a C# project is the list's only choice (ADR 0121)
         }
     }
 }

@@ -47,8 +47,14 @@ public sealed class EditorInsights : IDisposable
     private readonly DispatcherTimer _symbolTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private readonly HashSet<IDisposable> _pending = [];
     private CancellationTokenSource? _symbolCts;
-    /// <summary>Whether CodeLens rows are shown: the option, and not an editor that draws its own (a diff's side).</summary>
-    private bool Lenses => _showLenses && Options.CodeLens;
+    /// <summary>
+    /// Whether CodeLens rows are shown: the option, not an editor that draws its own (a diff's side), and a document
+    /// whose usages are counted (<see cref="IEditorServices.ShowsCodeLens"/>).
+    /// </summary>
+    private bool Lenses => _showLenses && Options.CodeLens && _services.ShowsCodeLens(Model);
+
+    /// <summary>Whether this editor shows CodeLens rows, for tests.</summary>
+    internal bool ShowsLenses => Lenses;
 
     private TextSegmentCollection<HintSegment> _hints;
     private TextSegmentCollection<LensSegment> _lenses;
@@ -85,6 +91,7 @@ public sealed class EditorInsights : IDisposable
     private CancellationTokenSource? _hintCts;
     private CancellationTokenSource? _lensCts;
     private CancellationTokenSource? _runLensCts;
+    private readonly IDisposable _rowsUnderLines;
     private bool _disposed;
 
     public EditorInsights(TextEditor editor, Func<CodeDocument> model, Func<LanguageHostClient?> client, IEditorServices services, bool lenses = true)
@@ -125,6 +132,7 @@ public sealed class EditorInsights : IDisposable
         view.VisualLinesChanged += OnVisualLinesChanged;
         document.Changed += OnDocumentChanged;
         editor.TextArea.AddHandler(InputElement.KeyDownEvent, OnKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _rowsUnderLines = RowsUnderLines.Attach(editor.TextArea);
         services.Options.PropertyChanged += OnOptionsChanged;
         services.ThemeChanged += OnThemeChanged;
         _reviews = new TextSegmentCollection<ReviewSegment>(document);
@@ -211,6 +219,11 @@ public sealed class EditorInsights : IDisposable
 
     /// <summary>Whether the rows of CodeLens the service hasn't listed yet are kept (tests).</summary>
     internal bool HasLensEstimates => _estimates is not null;
+
+    /// <summary>The symbols' state, for a test's failure message.</summary>
+    internal string DescribeSymbols() =>
+        $"listed at version {SymbolsVersion} of {Model.Version}, {_symbolRequests} requests, {_symbolAnswers} answered, {_failures.GetValueOrDefault(_symbolTimer)} failed in a row, "
+        + $"last failure: {_symbolError ?? "none"}, types expected {TypesExpected}, language {Model.LanguageId}";
 
     /// <summary>The CodeLens state, for a test's failure message.</summary>
     internal string DescribeLenses() =>
@@ -755,6 +768,7 @@ public sealed class EditorInsights : IDisposable
     {
         if (_disposed || _client() is not { Capabilities.DocumentSymbolProvider: true } client)
         {
+            _symbolError = _disposed ? "closed" : "no service that lists symbols (yet)";
             return;
         }
 
@@ -763,7 +777,10 @@ public sealed class EditorInsights : IDisposable
         var version = model.Version;
         try
         {
+            _symbolRequests++;
             var symbols = await client.DocumentSymbolsAsync(model.Uri, token).ConfigureAwait(true);
+            _symbolAnswers++;
+            Answered(_symbolTimer);
             if (token.IsCancellationRequested || _disposed || model.Version != version)
             {
                 return;
@@ -773,6 +790,7 @@ public sealed class EditorInsights : IDisposable
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or System.Text.Json.JsonException or Codalus.Rpc.JsonRpcConnectionLostException or Codalus.Rpc.JsonRpcRemoteException or ObjectDisposedException or InvalidOperationException)
         {
+            _symbolError = $"{ex.GetType().Name}: {ex.Message}";
             RetryAfterFailure(ex, _symbolTimer);
         }
     }
@@ -839,11 +857,23 @@ public sealed class EditorInsights : IDisposable
             _editor.TextArea.TextView.Redraw();
         }
 
-        // New diagnostics mean a finished analysis: hints asked for before the project loaded may exist now.
+        // New diagnostics mean a finished analysis: hints asked for before the project loaded may exist now, and the
+        // symbols and lenses a request failed for (the server still loading it) can be asked for now, not at the next retry.
         if (_hints.Count == 0)
         {
             _hintRange = (-1, -1);
             Restart(_hintTimer);
+        }
+
+        if (_failures.Remove(_symbolTimer))
+        {
+            Restart(_symbolTimer);
+        }
+
+        if (_failures.Remove(_lensTimer))
+        {
+            _lensVersion = -1;
+            Restart(_lensTimer);
         }
     }
 
@@ -987,6 +1017,7 @@ public sealed class EditorInsights : IDisposable
                 Margin.Set(margin, first, last);
             }
 
+            Answered(_hintTimer);
             ViewportUpdates++;
             _editor.TextArea.TextView.Redraw();
             Updated?.Invoke(this, EventArgs.Empty);
@@ -1058,6 +1089,7 @@ public sealed class EditorInsights : IDisposable
                 _lenses = collection;
                 _lensVersion = version;
                 _lensesListed = true;
+                Answered(_lensTimer);
                 ClearEstimates();
                 UpdateGitLenses(lensesChanged: true);
                 _ = RefreshBlameAsync();
@@ -1103,30 +1135,54 @@ public sealed class EditorInsights : IDisposable
         }
     }
 
-    private int _failures;
+    /// <summary>Failed requests in a row, per kind (its timer); a kind's answer resets its count.</summary>
+    private readonly Dictionary<DispatcherTimer, int> _failures = [];
+
+    /// <summary>The last failure of the symbols' request and how many were sent and answered (a test's failure message).</summary>
+    private string? _symbolError;
+    private int _symbolRequests;
+    private int _symbolAnswers;
 
     /// <summary>Hint requests in a row that came back empty (reset by an edit).</summary>
     private int _emptyHints;
 
     /// <summary>
-    /// A request failed (the service restarting, or not ready yet): try again later, a few times, so the editor doesn't
-    /// stay without hints until the next edit. Cancellations are not failures. <paramref name="timer"/> is the failed
-    /// request's own: each asked again on another kind's, so symbols an F# server couldn't list while it loaded a project
-    /// never came until an edit (Windows, stress run 45019776994).
+    /// A request failed (the service restarting, or not ready yet): try again later, so the editor doesn't stay without
+    /// hints, lenses or symbols until the next edit. Cancellations are not failures. <paramref name="timer"/> is the
+    /// failed request's own: each asked again on another kind's, so symbols an F# server couldn't list while it loaded a
+    /// project never came until an edit (Windows, stress run 45019776994). Each kind counts its own failures, and keeps
+    /// asking, half a second longer each time up to 30 s: five failures in all, of the three kinds together, ended the
+    /// retries, so while FsAutoComplete loaded a project for longer than about ten seconds the symbols never came
+    /// (Windows CI, run 49616872844: "no symbols for Shapes.fs" for 240 s with the machine idle). The language log gets
+    /// the first failure of a run and every tenth.
     /// </summary>
     private void RetryAfterFailure(Exception ex, DispatcherTimer timer)
     {
-        if (ex is OperationCanceledException || _disposed || _failures >= 5)
+        if (ex is OperationCanceledException || _disposed)
         {
             return;
         }
 
-        _failures++;
-        _services.Log($"{Model.Name}: inline information request failed ({ex.GetType().Name}: {ex.Message}); retrying");
-        _hintRange = (-1, -1);
-        _lensVersion = -1;
-        RunOnce(() => Restart(timer), TimeSpan.FromSeconds(_failures));
+        var failures = _failures[timer] = _failures.GetValueOrDefault(timer) + 1;
+        if (failures % 10 == 1)
+        {
+            _services.Log($"{Model.Name}: inline information request failed ({ex.GetType().Name}: {ex.Message}); retrying");
+        }
+
+        if (timer == _hintTimer)
+        {
+            _hintRange = (-1, -1);
+        }
+        else if (timer == _lensTimer)
+        {
+            _lensVersion = -1;
+        }
+
+        RunOnce(() => Restart(timer), TimeSpan.FromSeconds(Math.Min(failures * 0.5, 30)));
     }
+
+    /// <summary>A kind's request was answered: its next failure starts the retries again from the shortest wait.</summary>
+    private void Answered(DispatcherTimer timer) => _failures.Remove(timer);
 
     /// <summary>
     /// A one-shot timer that <see cref="Dispose"/> stops: a pending one holds the editor (and its shell) until it ticks,
@@ -1308,6 +1364,7 @@ public sealed class EditorInsights : IDisposable
 
         var view = _editor.TextArea.TextView;
         view.ElementGenerators.Remove(_generator);
+        _rowsUnderLines.Dispose();
         view.BackgroundRenderers.Remove(_guides);
         view.LineTransformers.Remove(_brackets);
         view.ScrollOffsetChanged -= OnScrolled;
@@ -1507,7 +1564,7 @@ public sealed class EditorInsights : IDisposable
                 : null;
             if (below is null && room is null)
             {
-                return new InlineTextElement(text, color, null, click);
+                return new InlineTextElement(text, color, null, click, endOfLine: true);
             }
 
             return new LensRowElement(owner, text, color, click, below, room, CurrentContext.TextView.DefaultBaseline);
@@ -1536,7 +1593,7 @@ public sealed class EditorInsights : IDisposable
     /// a title runs that title's lens. A row without titles yet holds a space in the titles' font, so it is exactly as tall
     /// as the row they fill.
     /// </summary>
-    private sealed class LensRowElement : VisualLineElement
+    private sealed class LensRowElement : VisualLineElement, IRowsUnderLine
     {
         private readonly EditorInsights _owner;
         private readonly string _text;
@@ -1571,6 +1628,9 @@ public sealed class EditorInsights : IDisposable
 
         /// <summary>The visual column where the CodeLens row's titles start.</summary>
         public int TitlesColumn => VisualColumn + _text.Length + 1 + (_room is null ? 0 : 2) + (_row?.Indent.Length ?? 0);
+
+        /// <summary>The visual column of the line break after the line's own text (and its end-of-line text).</summary>
+        public int BreakColumn => VisualColumn + _text.Length;
 
         public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
         {
@@ -1624,7 +1684,21 @@ public sealed class EditorInsights : IDisposable
             return new TextCharacters(text, properties);
         }
 
-        public override int GetNextCaretPosition(int visualColumn, AvaloniaEdit.Document.LogicalDirection direction, CaretPositioningMode mode) => -1;
+        /// <summary>
+        /// The element's one caret stop is its start, the line's end: the line's end as AvaloniaEdit has it is the end of
+        /// the visual line, after these rows, so End (and the caret after any move that lands at the line's end) went to the
+        /// end of the CodeLens row under the line (issue 693).
+        /// </summary>
+        public override bool HandlesLineBorders => true;
+
+        // The line's end offset's column is that stop too, so the caret is drawn there, not after the rows: on an empty line
+        // AvaloniaEdit put it after the element, so Up onto one showed the caret after the CodeLens titles (issue 694).
+        public override int GetVisualColumn(int relativeTextOffset) => VisualColumn;
+
+        public override int GetNextCaretPosition(int visualColumn, AvaloniaEdit.Document.LogicalDirection direction, CaretPositioningMode mode) =>
+            direction == AvaloniaEdit.Document.LogicalDirection.Forward
+                ? visualColumn < VisualColumn ? VisualColumn : -1
+                : visualColumn > VisualColumn ? VisualColumn : -1;
 
         public override bool IsWhitespace(int visualColumn) => false;
 
@@ -1686,9 +1760,16 @@ public sealed class EditorInsights : IDisposable
         }
     }
 
-    /// <summary>Text that isn't part of the document: no caret stops, smaller and muted, optionally clickable.</summary>
-    private sealed class InlineTextElement(string text, IBrush foreground, IBrush? background, Action? click) : FormattedTextElement(text, 0)
+    /// <summary>
+    /// Text that isn't part of the document: no caret stops, smaller and muted, optionally clickable. At the end of a line
+    /// (<paramref name="endOfLine"/>), the line's end is before it, as on a line with text: on an empty line too.
+    /// </summary>
+    private sealed class InlineTextElement(string text, IBrush foreground, IBrush? background, Action? click, bool endOfLine = false) : FormattedTextElement(text, 0)
     {
+        public override bool HandlesLineBorders => endOfLine;
+
+        public override int GetVisualColumn(int relativeTextOffset) => endOfLine ? VisualColumn : base.GetVisualColumn(relativeTextOffset);
+
         public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
         {
             TextRunProperties.SetForegroundBrush(foreground);
@@ -1701,7 +1782,8 @@ public sealed class EditorInsights : IDisposable
             return base.CreateTextRun(startVisualColumn, context);
         }
 
-        public override int GetNextCaretPosition(int visualColumn, AvaloniaEdit.Document.LogicalDirection direction, CaretPositioningMode mode) => -1;
+        public override int GetNextCaretPosition(int visualColumn, AvaloniaEdit.Document.LogicalDirection direction, CaretPositioningMode mode) =>
+            endOfLine ? RowsUnderLines.StopAt(VisualColumn, visualColumn, direction) : -1;
 
         protected override void OnQueryCursor(PointerEventArgs e)
         {

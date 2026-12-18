@@ -51,6 +51,7 @@ public sealed class AcpTerminals : IAsyncDisposable
     /// On Windows a script on the PATH (<c>npm</c>, <c>npx</c>) starts through <see cref="WindowsCommand"/>, which refuses one
     /// <c>cmd.exe</c> would misread (<see cref="AcpException"/>).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "An external agent's commands")]
     public static (string Display, ProcessLaunchInfo Launch) CommandLine(string command, IReadOnlyList<string> args, string folder, IReadOnlyDictionary<string, string>? environment)
     {
         if (args.Count == 0 && command.Any(char.IsWhiteSpace))

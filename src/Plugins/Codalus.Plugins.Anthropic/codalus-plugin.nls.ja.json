@@ -1,0 +1,10 @@
+{
+  "displayName": "Anthropic モデル",
+  "description": "Anthropic の Messages API (Claude モデル) による AI アシスタンス。選択するまで無効です。キーは OS の資格情報ストアに保存されます。",
+  "provider.anthropic.description": "Anthropic の API を通じた Claude モデル (ユーザー自身のキーを使用)。",
+  "settings.title": "AI: Anthropic",
+  "setting.ai.anthropic.endpoint.title": "エンドポイント",
+  "setting.ai.anthropic.endpoint.description": "Anthropic の API のベース URL (または Messages API を提供するゲートウェイ)。",
+  "setting.ai.anthropic.maxOutputTokens.title": "最大出力トークン数",
+  "setting.ai.anthropic.maxOutputTokens.description": "機能がそれより少ない数を要求しない場合に、返信に含められる最大トークン数。"
+}

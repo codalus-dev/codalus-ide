@@ -15,7 +15,7 @@ internal static class FeedRuntime
     public const string Property = "CodalusFrameworks";
 
     /// <summary>The hosts' folders that run on the installed .NET (as <c>IdeRuntime.HostFolders</c>).</summary>
-    public static readonly string[] HostFolders = ["pluginhost", "buildhost", "lshost", "replhost", "markuphost", "datahost", "debughost", "t4host", "diaghost"];
+    public static readonly string[] HostFolders = ["pluginhost", "buildhost", "lshost", "replhost", "markuphost", "gdscripthost", "datahost", "debughost", "t4host", "diaghost"];
 
     /// <summary>What the hosts under <paramref name="app"/> ask for: name, version, rollForward.</summary>
     public static IReadOnlyList<(string Name, string Version, string RollForward)> Frameworks(string app)

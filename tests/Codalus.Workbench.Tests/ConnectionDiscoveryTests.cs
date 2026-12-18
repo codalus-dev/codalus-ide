@@ -19,6 +19,10 @@ public sealed class ConnectionDiscoveryTests : IDisposable
     [InlineData("Server=localhost;Port=3306;Database=shop;Uid=root;Pwd=secret", DatabaseEngines.MySql)]
     [InlineData("Server=(localdb)\\mssqllocaldb;Database=Shop;Trusted_Connection=True", DatabaseEngines.SqlServer)]
     [InlineData("Data Source=.;Initial Catalog=Shop;Integrated Security=true", DatabaseEngines.SqlServer)]
+    [InlineData("mongodb://app@mongo.internal:27017/shop?authSource=admin", DatabaseEngines.MongoDb)]
+    [InlineData("mongodb+srv://cluster0.example.net/shop", DatabaseEngines.MongoDb)]
+    [InlineData("rediss://default@cache.internal:6380/2", DatabaseEngines.Redis)]
+    [InlineData("Host=cache.internal;Port=6379;Password=secret", DatabaseEngines.Redis)]
     [InlineData("nonsense", null)]
     public void The_engine_is_guessed_from_the_keywords(string connection, string? engine) =>
         Assert.Equal(engine, DatabaseEngines.Guess(connection));
@@ -55,9 +59,15 @@ public sealed class ConnectionDiscoveryTests : IDisposable
     [Fact]
     public void Providers_map_to_engines_and_back()
     {
-        foreach (var engine in DatabaseEngines.All)
+        foreach (var engine in new[] { DatabaseEngines.SqlServer, DatabaseEngines.PostgreSql, DatabaseEngines.MySql, DatabaseEngines.Sqlite })
         {
             Assert.Equal(engine, DatabaseEngines.FromEfProvider(DatabaseEngines.EfProvider(engine)));
+        }
+
+        // The newer engines have no provider of EF Core's own: Reverse Engineer opens with the provider left to the user.
+        foreach (var engine in DatabaseEngines.All.Except([DatabaseEngines.SqlServer, DatabaseEngines.PostgreSql, DatabaseEngines.MySql, DatabaseEngines.Sqlite]))
+        {
+            Assert.Null(DatabaseEngines.EfProvider(engine));
         }
 
         Assert.Equal(DatabaseEngines.MySql, DatabaseEngines.FromEfProvider("MySql.EntityFrameworkCore"));

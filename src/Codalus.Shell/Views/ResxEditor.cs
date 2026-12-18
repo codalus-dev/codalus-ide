@@ -16,7 +16,7 @@ public interface ISavableDocument
 }
 
 /// <summary>One resource row of the <c>.resx</c> editor: strings are editable, other resources show their type.</summary>
-public sealed class ResxRowViewModel(ResxEntry entry, Action changed) : ObservableObject
+public sealed class ResxRowViewModel(ResxEntry entry, Action changed) : ObservableObject, Controls.ISortableRow
 {
     private string _name = entry.Name;
     private string _value = entry.Value ?? string.Empty;
@@ -68,6 +68,14 @@ public sealed class ResxRowViewModel(ResxEntry entry, Action changed) : Observab
     }
 
     public string AccessibleName => IsString ? $"{Name}: {Value}" : $"{Name} ({Type})";
+
+    public object? SortValue(string key) => key switch
+    {
+        "name" => Name,
+        "value" => Value,
+        "comment" => Comment,
+        _ => null,
+    };
 }
 
 /// <summary>
@@ -112,7 +120,7 @@ public sealed class ResxEditorDocument : ShellDocument, ISavableDocument
     public ObservableCollection<ResxRowViewModel> Rows { get; } = [];
 
     /// <summary>The rows the filter shows (by name, value or comment).</summary>
-    public ObservableCollection<ResxRowViewModel> Visible { get; } = [];
+    public ViewModels.ResettableCollection<ResxRowViewModel> Visible { get; } = [];
 
     public ResxRowViewModel? Selected
     {
@@ -261,13 +269,10 @@ public sealed class ResxEditorDocument : ShellDocument, ISavableDocument
 
     private void ApplyFilter()
     {
-        Visible.Clear();
-        foreach (var row in Rows.Where(r => _filter.Length == 0
-                                            || r.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase)
-                                            || r.Value.Contains(_filter, StringComparison.OrdinalIgnoreCase)
-                                            || r.Comment.Contains(_filter, StringComparison.OrdinalIgnoreCase)))
-        {
-            Visible.Add(row);
-        }
+        // One change: a sorted list sorts once, not once per resource.
+        Visible.Reset(Rows.Where(r => _filter.Length == 0
+                                      || r.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase)
+                                      || r.Value.Contains(_filter, StringComparison.OrdinalIgnoreCase)
+                                      || r.Comment.Contains(_filter, StringComparison.OrdinalIgnoreCase)));
     }
 }

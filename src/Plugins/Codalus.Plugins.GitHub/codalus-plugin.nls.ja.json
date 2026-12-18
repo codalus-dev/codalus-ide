@@ -1,0 +1,7 @@
+{
+  "description": "GitHub と GitHub Enterprise Server のプル要求、レビュー コメント、チェック、問題、公開。サインインするまで無効です。",
+  "setting.github.serverUrl.title": "サーバー",
+  "setting.github.serverUrl.description": "GitHub サーバー: https://github.com、または GitHub Enterprise Server のアドレス。",
+  "setting.github.oauthClientId.title": "OAuth クライアント ID",
+  "setting.github.oauthClientId.description": "デバイス コードでのサインインに使用する OAuth アプリのクライアント ID。既定は github.com 上の Codalus IDE のアプリです。GitHub Enterprise Server には独自のものが必要です。空の場合: 個人用アクセス トークンでサインインします。"
+}

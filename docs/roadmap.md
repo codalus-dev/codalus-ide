@@ -77,7 +77,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M56 | 0.11: Large solutions, performance pass round 3, and CodeLens rows from the first frame | built, 2026-10-30 ([m56](checkpoints/m56.md)), validated on Linux, not yet on Windows and macOS: CodeLens rows kept (empty) from a C# file's first frame, estimated from its text; no reaction to a project's evaluation that walks every project (connection discovery, the Solution Explorer's tree, the toolbar, project contexts), no whole-solution Code Search index nor refresh of hidden editors after each pause in typing, no git status after writes under `obj/`; startup without the single-instance wait, the optional tools' checks and editors for hidden tabs, with the login shell taken while the window loads |
 | M57 | 0.11: Document sync off the UI thread, Open Folder listed as you expand, virtualized Git trees | built, 2026-10-31 ([m57](checkpoints/m57.md)), validated on Linux, not yet on Windows and macOS: each JSON-RPC connection writes on its own loop, the editor hands language services a snapshot; the folder view lists each folder when it's expanded, with `node_modules`, `.vs` and `.idea` dimmed; the Git Repository, Commit Details and Compare trees virtualized, nothing read while hidden; a tree item automation peer for the eight trees shown as rows |
 | M58 | The Codalus debugger by default, and its gaps closed | M58a and M58b built, 2026-11-11 ([m58a](checkpoints/m58a.md), [m58b](checkpoints/m58b.md)), each validated on Linux before its pull request, on Windows and macOS by the pull request's CI; since 2026-11-12 CI runs a session under the debugger's 32-bit build for Windows (it debugs) and under its x64 build for Apple silicon (it crashed in dbgshim; with a held start it debugs x64 programs of .NET Core 3.1 to .NET 11, see the change log). M58a, with the adapter still opt-in: hit counts, logpoints, filters and dependent breakpoints applied by the debugger; Set Next Statement, Step Into Specific, returned values, frozen threads; `new`, generic methods, object IDs, type proxies and Results View in its evaluator, and lambdas, LINQ and Visual Basic through expressions the language host compiles; the Disassembly, Registers and Memory windows; symbol paths and servers (off until listed); Edit and Continue (the stopped frames go on in the new code); a stop in one of several startup programs pauses the others; Windows PDBs. M58b: `debug.adapter` defaults to `codalus`, with netcoredbg a fallback for one release; the debugger's self-contained bundle copied to Linux targets over SSH, in containers and in WSL, and its display attributes read there; its x64 build for Apple silicon and 32-bit build for .NET Framework as downloaded components; remote windows get the same bundle. Decided 2026-11-11 (D49, [ADR 0094](adr/0094-the-codalus-debugger-by-default.md)) |
-| M59 | No telemetry from the tools the IDE runs | done ([m59](checkpoints/m59.md), [ADR 0098](adr/0098-no-telemetry-from-the-tools-the-ide-runs.md), D51): `ToolTelemetry` adds the .NET SDK's, Avalonia's build task's, Microsoft.Testing.Platform's and `dotnet-svcutil`'s opt-outs for every host and tool the IDE starts (here and on a remote server), keeping a value the user set; the repository's scripts and CI set them, and a source scan keeps new process starts on the helper |
+| M59 | No telemetry from the tools the IDE runs | done ([m59](checkpoints/m59.md), [ADR 0098](adr/0098-no-telemetry-from-the-tools-the-ide-runs.md), D51): `ToolTelemetry` adds the .NET SDK's, Avalonia's build task's, Microsoft.Testing.Platform's and `dotnet-svcutil`'s opt-outs for every host and tool the IDE starts (here and on a remote server), keeping a value the user set; the repository's scripts and CI set them, and a source scan (analyzer CDL0009 since M75a) keeps new process starts on the helper |
 | M60 | The IDE's tools for agents, round 2 | done ([m60](checkpoints/m60.md), [m60b](checkpoints/m60b.md), [ADR 0099](adr/0099-the-ides-tools-for-agents-round-2.md), D52): tools for code changes, Hot Reload, profiling, services, packages, migrations, Git and the IDE's commands; progress for long calls, per-folder consent for agents outside the IDE, setups to copy; M60b (2026-11-14): the desktop-app tools (windows with pictures, the control tree, input inside the app; Avalonia, and WPF on Windows; off-screen under Xvfb on Linux) and the headless mode (`codalus mcp --folder`) |
 | M61 | Debugging runtime-async code (.NET 11) | done ([m61](checkpoints/m61.md), [m61b](checkpoints/m61b.md), [ADR 0100](adr/0100-debugging-runtime-async-code.md), D53): the spike (`samples/Debugging/Async.slnx`, state-machine and runtime-async builds) found every step across a suspending `await` running the program on; fixed for both kinds: Step Over an `await`, Step Into a state machine, Step Out of a resumed method with its result. Limits reported upstream: Step Out of a resumed runtime-async method without its value, and no async call stack for runtime async; M61b (2026-11-14, [m61b](checkpoints/m61b.md)): the async call stack for state machines (`[Async]` frames out to `Main`, with their locals) |
 | M62 | Inline values while debugging | done ([m62](checkpoints/m62.md), [ADR 0101](adr/0101-inline-values-while-debugging.md), D54): the language host answers `textDocument/inlineValue` for C# and Visual Basic, and the editor draws each line's values after it at a stop, for the selected frame, changed values highlighted; `debug.inlineValues`, on by default |
@@ -85,6 +85,15 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M64 | XAML depth: Hot Reload, refactorings and XAML debugging | done ([m64](checkpoints/m64.md), [m64b](checkpoints/m64b.md), [ADR 0103](adr/0103-xaml-depth.md), D56): rename across C# and XAML both ways (binding paths, `x:Class`, types, `{x:Static}`, handlers, resource keys); Extract Resource, Extract Style and generate from use; failed bindings from the running app in the Error List at their XAML lines; XAML Hot Reload on save through the live agent (Avalonia; WPF on Windows only); XAML breakpoints (element creation, attribute set), Break When Value Changes, break at a failed binding (`debug.breakOnFailedBinding`) and the Live Property Explorer's style explanation built in M64b ([m64b](checkpoints/m64b.md)); binding values while stopped deferred |
 | M65 | 1.0: hardening and the 1.0.0 release | planned 2026-11-15 (D57): after the 0.14.0 release, `develop` moves to 1.0.0 under a feature freeze; every open flake and bug fixed, M34 closed for 1.0, the 1.x promise (settings, the command line, user data) written down, netcoredbg kept as a fallback, macOS notarization verified (Windows signing in 1.0.x), one validation pass on every platform, then `release/1.0.0` after five green nightlies in a row |
 | M66 | 1.1: performance pass, round 4 | built 2026-11-24 ([m66](checkpoints/m66.md)), validated on Linux, Windows and macOS (CI), with a same-runner A/B on each: every project type's load (no evaluation for the Start drop-down, design-time cache lookups once per batch, parsing while loading, critical events only in design-time builds), code analysis (one bind per project, dependents kept across method-body edits, reference assemblies written after the pass), a C# file's first colors from its syntax, and scaling with solution size and project size in files (Solution Explorer, Find in Files, Task List, Code Search, Test Explorer); round 2 took every deferred item: the Start page as the shell's own (no plugin host at launch), mapped package assemblies, partial and resumable background passes, an incremental Code Search index; sticky scroll's runs and streamed Git history closed with reasons |
+| M67 | Recorded calls: Step Back and the Timeline | planned 2026-12-10, D59 closed 2026-12-13 ([ADR 0122](adr/0122-the-call-recorder.md)); the spike built 2026-12-13 (the Rust recorder, its tests and its per-call cost on every OS in CI); M67a built 2026-12-13 ([m67a](checkpoints/m67a.md)), validated on Linux, every OS on CI: Step Back, Step Forward and Return to Live through the recorded calls, `debug.recording` on, the budget gated in CI; M67b built 2026-12-13 ([m67b](checkpoints/m67b.md)), validated on Linux: the Timeline, the code that won't run faded at a stop, and the agents' tools. The milestone: a recorder of our own, loaded into programs the Codalus debugger launches as their profiler, writes the user's calls with arguments, returned values and exceptions into a shared ring; Step Back and Step Forward from any stop, an unhandled exception included; a Timeline of the method's calls; code that won't run at the stop grayed; a per-call cost budget from CI; `debug.recording` on by default; tools for agents |
+| M68 | Debugger depth, round 2 | planned 2026-12-10, [D60](#decision-register) settled 2026-12-14 after the data-breakpoint spike ([ADR 0123](adr/0123-data-breakpoints.md): the runtime reports data breakpoints on Windows x64 and x86 only; they work there, and are deferred). The milestone, in three pull requests: M68a library frames from embedded sources, Source Link and decompiled code with breakpoints in it; M68b snapshot points; M68c devices through `codalus-server` (a paired Mac's simulators and devices from Windows and Linux, another machine's Android devices); M68d Mac Catalyst on CoreCLR, Hot Reload on devices. M68a, M68b, M68c and M68d built 2026-12-14 |
+| M69 | Memory analysis depth | planned 2026-12-10, [D61](#decision-register) settled 2026-12-15: retained sizes and a dominator tree over snapshots, `.gcdump` files and dumps, an object's shortest paths to roots, two snapshots compared by object identity, `.gcdump` opened, a memory limit on the analysis. Two pull requests: M69a (all but the comparison) built 2026-12-15; M69b, snapshots compared by object identity, built 2026-12-15 ([m69b](checkpoints/m69b.md), [ADR 0129](adr/0129-snapshots-compared-by-identity.md)) |
+| M70 | More database engines | planned 2026-12-10 ([D62](#decision-register), settled 2026-12-15; M70a SQL engines, M70b MongoDB and Redis, M70c cloud sign-in, Cosmos DB and DynamoDB, M70d schema compare; M70a built 2026-12-15, [m70a](checkpoints/m70a.md), [ADR 0130](adr/0130-more-database-engines.md); M70b built 2026-12-15, [m70b](checkpoints/m70b.md), [ADR 0131](adr/0131-mongodb-and-redis.md); M70c built 2026-12-15, [m70c](checkpoints/m70c.md), [ADR 0132](adr/0132-cloud-sign-in-cosmos-db-and-dynamodb.md); M70d built 2026-12-16, [m70d](checkpoints/m70d.md), [ADR 0133](adr/0133-schema-compare.md)): DuckDB, ClickHouse, MongoDB, Redis, Azure Cosmos DB, Amazon DynamoDB, Cassandra, Snowflake and Redshift in the data host; Entra ID and AWS IAM/SSO sign-in with secrets only through `SecretStorage`; a schema compare of our own (DacFx is proprietary, D15) |
+| M71 | Godot | built 2026-12-12 ([m71](checkpoints/m71.md), [D63](#decision-register) closed), validated on Linux; Windows and macOS on CI, a real Godot on the maintainer's machines open: Godot 4 .NET games opened, run and debugged (Run Current Scene too), Godot's files highlighted and outlined, C# checked against scenes (`res://` paths, node paths and types, signals, scene connections, input actions) with fixes and completion in strings, `.uid` and `.import` files moved with their file and `res://` paths updated through the preview, `res://` paths as links, Godot's external-editor settings, and a GDScript language service of our own, ported from Godot's MIT tokenizer, parser and analyzer, in a new LSP host, whose references and rename reach scenes' connections |
+| M72 | Previewers and live trees for MAUI and WinUI | planned 2026-12-10; D64 settled by defaults 2026-12-16, pending the maintainer's review; M72a built 2026-12-16 ([m72a](checkpoints/m72a.md), [ADR 0134](adr/0134-maui-previewer.md)): the MAUI XAML previewer, drawn by Avalonia's MAUI backend on every OS; M72b built 2026-12-16 ([m72b](checkpoints/m72b.md), [ADR 0135](adr/0135-maui-live-agent.md)): the Live Visual Tree and XAML Hot Reload in MAUI apps on this machine; M72c built 2026-12-16 ([m72c](checkpoints/m72c.md), [ADR 0136](adr/0136-windows-live-agent.md)): the Live Visual Tree in Windows Forms and unpackaged WinUI 3 apps. Planned: the live tree and Hot Reload on MAUI devices, a WinUI previewer |
+| M73 | The Requests window | planned 2026-12-10; D65 settled by defaults 2026-12-16, pending the maintainer's review; M73a built 2026-12-16 ([m73a](checkpoints/m73a.md), [ADR 0137](adr/0137-requests-window.md)): the Requests window and `app_requests` for apps run, debugged or profiled on this machine; M73b built 2026-12-16 ([m73b](checkpoints/m73b.md)): compose services (Linux), Aspire resources, `dotnet watch` runs. The plan: each request a running ASP.NET Core app serves, with the EF Core and ADO.NET commands it ran, their times and rows, N+1 and slow queries marked, from the app's own diagnostic events over EventPipe only while the window is shown; for Run, Debug, Profile, compose services and Aspire resources; a tool for agents |
+| M74 | Continuous testing and failed-test pictures | planned 2026-12-10; D66 settled by defaults 2026-12-16, pending the maintainer's review; M74a built 2026-12-16 ([m74a](checkpoints/m74a.md), [ADR 0138](adr/0138-continuous-testing.md)): continuous testing on save from the Roslyn call graph; M74b built 2026-12-16 ([m74b](checkpoints/m74b.md)): pictures of failed Avalonia.Headless tests (`Codalus.Testing.Avalonia`) and every framework's per-test attachments in the Test Explorer. The plan: the tests an edit reaches rerun on save (the Roslyn call graph, or per-test coverage), with their status in the Test Explorer and the gutter; pictures of each window attached to a failed Avalonia.Headless test (xUnit v3) and shown in its details |
+| M75 | Architecture analyzers | built 2026-12-16; D67 settled by defaults 2026-12-16, pending the maintainer's review; M75a built 2026-12-16 ([m75a](checkpoints/m75a.md), [ADR 0139](adr/0139-architecture-analyzers.md)): `src/Codalus.Analyzers` with CDL0001 and CDL0005–CDL0009, every violation fixed or explained with a `[SuppressMessage]`; M75b built 2026-12-16 ([m75b](checkpoints/m75b.md)): CDL0002, CDL0003 and CDL0004, narrow at first. The plan: Roslyn analyzers of our own (`CDL0001`…) for CLAUDE.md's rules (`ProcessTree.Kill`, no blocking on the UI thread, `Ui.Post`, localized text, no reflection in the AOT shell, `SecretStorage`, `AiService`, no `forkpty`), applied to every project through `Directory.Build.props`, every existing violation fixed, none baselined |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -155,16 +164,17 @@ All seven are settled:
 |---|---|---|
 | 1. Daily driver | M8, M9, M10 | What a C# developer misses most on day one after the MVP: tests, packages, a terminal. |
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
-| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62 | Bringing the editor, Git, the debugger and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29). |
+| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
 | 4. Platform and release | M30, M31, M32, M33, M59 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
-| 5. Web, data and cloud-native | M15, M16, M27, M17, M63 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
-| 6. Diagnostics | M18 | Profiling, counters, memory analysis, dumps, benchmarks. |
-| 7. UI frameworks | M19, M64 | Avalonia XAML with a live previewer. |
+| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
+| 6. Diagnostics | M18, M69, M73 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
+| 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
 | 8. Remote | M21 | SSH, WSL, Dev Containers. |
 | 9. Ecosystem | M22, M23, M28, M60 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
 | 10. Mobile | M20 | .NET MAUI for Android, iOS and Mac Catalyst. |
 | Windows desktop | M42, M40, M41, M44, M43 | WinForms, WPF, WCF, .NET Framework and MAUI's Windows target, on Windows (D31, 2026-10-16); the other OSes are decided later. |
-| 11. Polish | M34, M39, M37, M38, M45, M46, M47, M50, M51, M65 | Every panel, window and feature brought to one finished standard; a setup that installs what's missing (M37); a start window (M38); four theme families (M45) and a first-run setup that offers them (M46); the hardening before 1.0 (M65). |
+| Game engines | M71 | Godot 4 .NET games and GDScript (added 2026-12-10). |
+| 11. Polish | M34, M39, M37, M38, M45, M46, M47, M50, M51, M65, M75 | Every panel, window and feature brought to one finished standard; a setup that installs what's missing (M37); a start window (M38); four theme families (M45) and a first-run setup that offers them (M46); the hardening before 1.0 (M65); the repository's rules as analyzers (M75). |
 | 12. Visual Basic and F# | M35, M36 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
 
 Phase 4 was added on 2026-10-10, after M15, M16a and M16b (phase 5) were built. After M30a, the maintainer moved M16c ahead of the rest of phase 4 (M31–M33).
@@ -231,6 +241,21 @@ graph LR
   M62 -.-> M64
   M48 --> M60
   M19 & M18 -.-> M60
+  M58 & M61 --> M67
+  M60 & M62 -.-> M67
+  M58 & M12 & M20 --> M68
+  M21 -.-> M68
+  M14 & M18 --> M69
+  M27 --> M70
+  M21 & M22 -.-> M70
+  M11 & M58 --> M71
+  M19 & M20 & M40 & M44 & M64 --> M72
+  M41 -.-> M72
+  M15 & M18 & M27 & M63 --> M73
+  M60 -.-> M73
+  M8 & M12 --> M74
+  M19 & M67 -.-> M74
+  M59 -.-> M75
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -1093,6 +1118,169 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 **Exit criteria.** On Windows, Linux and macOS, a stop under the Codalus debugger shows each line's values after it, updated on each step, with stepping's latency budget unchanged.
 
+### M67 — Recorded calls: Step Back and the Timeline
+
+**Why.** The maintainer's choice of 2026-12-10, one of that day's depth milestones (M67–M75). At a stop, the Codalus debugger (M54–M58, the default since M58b) shows the program as it is now. How it got there is only what the call stack still holds: a call that already returned is gone, with its arguments and its result, so the usual answer is a breakpoint further up and a restart. An unhandled exception is the worst case, because the frames that computed the bad value have returned by the time it stops. The classic IDE answers this with IntelliTrace, which is proprietary (a [trap](#known-proprietary-traps)), and M14 left time-travel debugging as a gap because no open-source .NET equivalent existed. This milestone builds one of our own: a recorder inside the program writes each call of the user's code, with its arguments, its returned value and its exceptions, into a ring that the debugger reads at a stop. It doesn't replay the program or restore its memory: stepping back shows what the recording holds.
+
+**What exists.** The Codalus debugger (ClrDebug over dbgshim, ADR 0086 and 0094) with its launcher (`codalus-debughost --launch`) and held start for every program it launches, the integrated terminal's and Windows' console window included; inline values (M62); async stepping and the async call stack (M61); the debug tools on `codalus mcp` (M60). ADR 0116 and 0117 load code of ours into an app as its profiler on Android and iOS, the precedent for using the runtime's profiler variables. Nothing records calls today.
+
+**Depends on.**
+- The debugger: M58 (the default, its launcher and held start), M54 (the `debug-codalus` shard on every OS), M61 (async stepping, which Step Back follows across `await`).
+- M62 (recorded values are drawn as inline values are), M14 (Call Stack, Locals, data tips), M60 (the IDE's tools for agents).
+
+**Decisions.** [D59](#decision-register), closed 2026-12-13 ([ADR 0122](adr/0122-the-call-recorder.md)): a Rust recorder with the standard library alone, shipped in the packages; the enter and leave hooks with each function's argument layout cached at its first call, IL rewriting only if CI's budget needs it; the roadmap's defaults for what's recorded; control flow alone for the grayed code; on by default under a budget from CI.
+
+**Delivery.** Three pull requests, the maintainer's choice of 2026-12-13:
+- **The spike** (built 2026-12-13): the recorder (`src/Codalus.Recorder`, `eng/build-recorder.sh`), with a log per thread in the program's memory; `samples/Debugging/RecorderDebuggee`; `RecorderTests` on every OS (the calls, their values and exceptions, the cached layouts verified against the runtime's, and the per-call cost in each test job's summary); the pipeline's setup builds it for the test jobs.
+- **M67a** (built 2026-12-13, [m67a](checkpoints/m67a.md)): the log in memory the debug companion maps, values decoded by signature, the launcher's profiler variables (and clearing them for the program's children), Step Back, Step Forward and Return to Live, `debug.recording` and its settings, the per-call benchmark gated in CI, the recorder in every package.
+- **M67b** (built 2026-12-13, [m67b](checkpoints/m67b.md)): the Timeline (`codalus/timeline`, `codalus/showRecorded`, Debug → Windows → Timeline), the code that won't run faded at a stop (`codalus/debug/codeThatWontRun`, `debug.grayCodeThatWontRun`), the agents' tools, the user guide and the website.
+
+**Scope.**
+1. **The recorder**, a native library of our own per runtime identifier, loaded only into programs the Codalus debugger launches:
+   - The launcher sets the runtime's profiler variables (`CORECLR_ENABLE_PROFILING`, `CORECLR_PROFILER`, `CORECLR_PROFILER_PATH`, or their `DOTNET_` names where the runtime reads them) for the program alone, for launches in the Debug Console, the integrated terminal and a console window, and for test debugging. Nothing is written to the project, its launch settings or the user's environment.
+   - It records the calls of the modules Just My Code counts as the user's (other modules are a setting): entry with the arguments, the returned value, the exception thrown or passing through, the thread and a timestamp.
+   - Values are captured, never evaluated: primitives, enums and strings (cut at a length), structs a level deep, objects as their type and an identity kept across the GC's moves. No getter, `ToString` or other code of the program runs for the recording.
+   - The ring is shared memory per process (a mapped file the debug companion opens), with a segment per thread and no locks on the recording path; its size is a setting, and the oldest calls drop out. The companion reads it while the program is stopped, so what it reads is consistent.
+   - A program started with a profiler of its own (an APM agent's `CORECLR_PROFILER`) keeps it: the recorder steps aside, and the Debug Console says why.
+   - Programs the debugger attaches to aren't recorded: the runtime lets enter and leave hooks be set only at startup (whether ReJIT is worth it for them is D59).
+2. **Step Back and Step Forward** at any stop: a breakpoint, a step, a pause, an exception, an unhandled one included.
+   - **Step Back** moves to the stopped thread's previous recorded event (a return, then the call before it). The editor marks the line in the recording's color; the Call Stack is rebuilt from the recording; Locals show that call's arguments and returned value, marked as recorded.
+   - **Step Forward** moves toward the stop. **Return to Live**, or any command that runs the program, goes back to it.
+   - In the recording, Watch, data tips and inline values show recorded values only and evaluate nothing (the program's state is the present's), and Set Next Statement and Edit and Continue are off.
+   - On the Debug menu, the debug toolbar and the palette, with keys in every keyboard scheme.
+3. **The Timeline** (Debug → Windows → Timeline): the recording's calls around the current method in time order, the calls it made and its own earlier calls, each with its arguments, its returned value or exception, and its duration, filtered by thread and searchable. Selecting a call enters the recording there. At an exception stop it opens on the throw.
+4. **Code that won't run at the stop is grayed** in the stopped method: the lines the program can't reach any more from the current statement, from the language host's control-flow graph, with branches decided by locals no later statement writes (how far values decide is D59). Drawn as unreachable code is, and cleared on Continue.
+5. **A setting**: `debug.recording` (Record calls while debugging), **on by default**; off, no profiler variable is set and nothing is loaded into the program. Beside it, the ring's size and the modules recorded.
+6. **Tools for agents** (M60): `debug_step_back`, `debug_step_forward` and `debug_get_timeline` on `codalus mcp`, Read tools over the recording with the same consent as `debug_get_variables`.
+7. **Docs:** the debugging page's section, its settings and limits, the Features page, the recording's `codalus/` requests in `docs/protocol.md`, an ADR.
+
+**Architecture.**
+- **Where code runs.** The recorder runs in the user's program: the only code of ours there besides the startup hooks and agents the user guide already names. Decoding the ring, rebuilding stacks and answering the Timeline run in the debug companion (`codalus-debughost`). The shell draws the Timeline and the recorded state. Nothing new starts with the IDE.
+- **The recording stays in memory on this machine.** It isn't saved with the session, written to the debugger's session log or attached by Report a Problem, and it reaches a model only through `AiService` or an agent's tool call with its consent (arguments can hold secrets).
+- **A new native component.** Codalus has no native code of its own today. CLAUDE.md allows no proprietary native binaries: the recorder is built from this repository's source in CI for each runtime identifier the Codalus debugger serves (`win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-arm64`, and `osx-x64` for x64 programs on Apple silicon, as the debugger's own build), signed with the macOS package (`eng/package.sh`), and shipped in the packages next to the debug companion (D59: not a downloaded component, so the first F5 records). The CLR profiling interfaces come from dotnet/runtime's headers (MIT), recorded in `THIRD-PARTY-NOTICES.md` with anything else it uses. CI gains a native toolchain per OS in `.github/actions/setup`.
+
+**Budgets to propose** (accepted from CI only, both builds on the same runner in alternating rounds, `benchmarks/README.md`):
+- the cost of one recorded call (entry and return, two arguments) on each CI OS, in nanoseconds, proposed after the spike;
+- a recorded program's start time and throughput against the same program unrecorded, on a CPU-bound fixture;
+- Step Back's first frame within 100 ms of the key, and the Timeline's first page within 200 ms on a full ring.
+
+**Tests.**
+- The recorder on fixtures in `samples/Debugging/` (recursion, exceptions caught and uncaught, async methods, generics, structs, long strings, several threads, a ring that wrapped), in the `debug-codalus` shard on Windows, Linux x64 and arm64, and macOS.
+- The ring's decoder and the rebuilt stacks on recorded rings.
+- Step Back, Step Forward, Return to Live and the Timeline in headless shell tests against the scripted debugger.
+- The per-call benchmark, gated in CI; a smoke step that steps back from an unhandled exception.
+
+**Exit criteria.** On Windows x64, Linux x64 and arm64, and macOS, under the Codalus debugger with recording on:
+- from a breakpoint and from an unhandled exception, Step Back walks the stopped thread's recorded calls with their arguments, returned values and exceptions, and Step Forward comes back to the stop;
+- the Timeline lists the current method's calls;
+- the cost per recorded call is within the budget CI accepted;
+- with `debug.recording` off, the program runs with no profiler.
+
+**Out of scope.** Recording programs the debugger attaches to (D59); .NET Framework programs (the desktop CLR's `COR_PROFILER`), Mono apps, and CoreCLR apps on Android and iOS devices, where the debugger itself is loaded as the app's profiler (ADR 0116, 0117) and one profiler slot would have to serve both; restoring memory or running backwards; recording field writes; saving a recording to open later. Each gets a `TODO(issue)` at the checkpoint.
+
+**Risks.** The cost: enter and leave hooks slow every call they watch and keep the JIT from inlining it, so the spike weighs them against rewriting IL (ReJIT). A native component is a new kind of build, with a toolchain per OS and cross-compiling. Object identity across a compacting GC. The recorder runs inside the user's program, so its crash is the program's crash: it is tested as hard as the debugger is.
+
+### M68 — Debugger depth, round 2
+
+**Why.** The maintainer's choice of 2026-12-10. M58 closed most of netcoredbg's gaps; D49 left these as the Codalus debugger's documented limits, and the device sessions of ADR 0115–0117 brought their own:
+- **No data breakpoints** (the debugging page: "There are no data breakpoints").
+- **Library code without its source:** symbols found on a server give a module its lines, but the debugger doesn't read embedded sources or Source Link yet (M58a's deferred work), and a module without a PDB can't be stepped into at all. Go to Definition already decompiles such code (M12, ICSharpCode.Decompiler), the debugger doesn't.
+- **Nothing between a stop and a log line:** a logpoint writes text; seeing a hit's stack and values means stopping the program there.
+- **Devices only where they're plugged in:** an iPhone debugs from the Mac it's connected to, an Android device through this machine's adb. Mac Catalyst apps on CoreCLR can't be debugged (`F5` says so), and Hot Reload and Edit and Continue aren't available in device sessions (the MAUI page's limits).
+
+**Depends on.** M58 (the debugger, its symbol settings and remote bundles), M12 (decompiled and Source Link documents), M20 and ADR 0115–0117 (mobile sessions), M21 (`codalus-server` and its channels), M55 (Apply Code Changes).
+
+**Decisions.** [D60](#decision-register), settled 2026-12-14 after the data-breakpoint spike: data breakpoints deferred; a snapshot point's defaults; the whole module decompiled and its PDB cached; `codalus-server` as the relay. Pull requests: **M68a** library frames, **M68b** snapshot points, **M68c** devices through a paired machine (its simulators, iPhones and iPads, and Android devices), **M68d** Mac Catalyst on CoreCLR, Hot Reload and Edit and Continue on devices, Wi-Fi-only devices (the split settled 2026-12-14).
+
+**The spike** (built 2026-12-14, [ADR 0123](adr/0123-data-breakpoints.md); data breakpoints then deferred, D60 (1)): `samples/Debugging/DataBreakpointsDebuggee`; DAP's `dataBreakpointInfo` and `setDataBreakpoints` in the Codalus debugger, on a field or an array element that's a number, a character or a Boolean; the CPU's debug registers written into each thread's context two ways (ICorDebug's and the OS thread's), again on threads started later; the watched object pinned (the runtime deprecates its GC notifications, which deadlocked sessions; turning them on hung the spike's on Windows x64); `DataBreakpointTests` on every OS: the hits on Windows x64, the refusal and its reason elsewhere. The runtime's source settles the rest: only its Windows x64 and x86 builds have data breakpoints (`FEATURE_DATABREAKPOINT`); its Unix builds can't (`#error Not supported`), and Windows arm64's has none.
+
+**M68a** (built 2026-12-14, [m68a](checkpoints/m68a.md), [ADR 0124](adr/0124-library-frames.md)): library frames: the PDB's embedded source kept as a file, Source Link downloads on request, and the module decompiled whole by the language host (`codalus/decompileModule`) into a PDB the debugger reads as its symbols (`codalus/frameSource`), cached by MVID; steps and breakpoints in decompiled code; Step Into with Just My Code off and the Call Stack open them; `LibrarySourcesTests` on every OS and a smoke step. Deferred: breakpoints in Go to Definition's decompiled documents, remote, container and device sessions, modules loaded from memory, Windows PDBs' embedded sources.
+
+**M68b** (built 2026-12-14, [m68b](checkpoints/m68b.md), [ADR 0125](adr/0125-snapshot-points.md)): snapshot points: the Codalus debugger captures at the hit (`codalus/snapshot`: the stack, the top frame's values, the listed expressions, the other user frames', then getters while the budget lasts; the stack and the top frame's own values always), on this machine, remote machines and containers; under netcoredbg the IDE stops, reads over DAP and continues; Insert Snapshot Point and a Snapshot step in Breakpoint Conditions and Actions; the Snapshots window, kept until the next session, exported and imported as JSON; `SnapshotPointTests` and a smoke step under both debuggers. Found: a func-eval's abort lands only when the getter returns, on Windows as on Linux, so a slow getter holds the program until then.
+
+**M68c** (built 2026-12-14, [m68c](checkpoints/m68c.md), [ADR 0126](adr/0126-paired-machines.md)): paired machines: Pair Machine… keeps SSH targets in `mobile.pairedMachines`; the Devices window and the device list show each machine's simulators, iPhones, iPads and Android devices, found by running its `xcrun` and `adb` through `codalus-server`; a run syncs the solution's folder (`fs/digest`, `FolderSync`), builds and runs it there, and `F5` debugs a CoreCLR app with the Codalus debugger running there, its paths mapped back to this machine's files, an iPhone's in-app port through `tunnel/open`; `PairedMachinesTests` and `FolderSyncTests` against a local server standing in for the Mac, with stand-in `xcrun` and `adb`. Deferred: Mono debugging on a paired machine (TODO(issue)), and M68d's three.
+
+**M68d** (built 2026-12-14, [m68d](checkpoints/m68d.md), [ADR 0127](adr/0127-hot-reload-on-devices.md)): Hot Reload under the debugger on this machine's devices (the launch sets `DOTNET_MODIFIABLE_ASSEMBLIES=debug`; `codalus/hotReload/start` takes an `outputFolder`, so an iPhone's and Mac Catalyst's baseline is `F5`'s own build); **Start with Hot Reload** on a device is `dotnet watch --device` (the .NET 11 SDK's; an older SDK says so); `F5` on a CoreCLR Mac Catalyst app runs an untrimmed build of its own (`codalus-debug`) through `dotnet run`, whose `-e` reaches the app through `open --env`, the hook in the app's container; Wi-Fi-only iPhones (`devicectl`'s `transportType`) are listed and debugged; on a paired machine, its Mac Catalyst and Start with Hot Reload, each saved file copied to the copy there. Deferred: Hot Reload under the debugger on a paired machine (TODO(issue): the baseline is that machine's build, its PDB's paths that machine's).
+
+**Scope.**
+1. **Library frames without source** (M68a):
+   - The debugger reads embedded sources and Source Link for library frames, Source Link's downloads under the existing **Navigation → Source Link** setting (M58a's deferred work).
+   - A frame with neither is decompiled: the language host decompiles its module with ICSharpCode.Decompiler (MIT, already a dependency for Go to Definition) and writes a portable PDB for the decompiled text (the decompiler's own PDB writer); the debugger loads it as the module's symbols for the session. The whole module is decompiled on first need, and the text and its PDB are cached by the module's identity (its MVID) in the user's cache folder, reused in later sessions (D60 (3)). The frame shows its line, steps go through it, and breakpoints set in the decompiled document bind.
+   - With Just My Code on, library frames stay external code. With it off, Step Into and Step Into Specific go into decompiled code. The tab says Decompiled, as Go to Definition's does. (A decompiled document opened from Go to Definition taking breakpoints too was deferred at M68a: Go to Definition's document is the language host's, by type, not the debugger's module; TODO(issue).)
+2. **Snapshot points** (M68b): a breakpoint kind that, on a hit, captures the thread's call stack and chosen values (each frame's locals to a depth, or listed expressions without side effects), then lets the program go on at once. By default (D60 (2)): the stack and each frame's locals and arguments one level deep, at most ten captures per point, under 20 ms each; all three changeable per point.
+   - The captures are listed in a Snapshots window, each opened as a read-only stop: Call Stack, Locals and Watch over the captured values only.
+   - Conditions, hit counts and a limit of captures; each capture says how long it held the program.
+   - Local and remote targets alike. No process is forked for a capture (CLAUDE.md: no managed code in a forked child).
+   - It isn't the Snapshot Debugger, an Azure service and a trap: there is no service, and nothing leaves the machine.
+3. **Devices through a relay** (M68c, `codalus-server` over SSH, D60 (4)):
+   - **From Windows and Linux to a Mac:** `codalus-server` on a Mac reached over SSH (M21) builds, deploys and runs the app there, and relays the debugger's connection back over its channels: the simulator app's pipes (ADR 0115) and the in-app debugger's port on the device's tunnel (ADR 0117). The Devices window lists the Mac's simulators and devices. This is the deferred "Pair to Mac".
+   - **Android devices on another machine:** the same relay to that machine's adb.
+   - **Settled with the maintainer (2026-12-14, `grill-me`):** the solution stays on this machine and is copied to the paired machine on each run (Pair to Mac), not opened there as a remote folder; any number of machines are paired, in the user setting `mobile.pairedMachines`, each a group of its own in the Devices window; the copy is our own sync over the server's file channel (the files Git would track plus untracked ones it doesn't ignore, never `bin` and `obj`, compared by size and SHA-256, `fs/digest`, only changes sent, deleted files removed), kept in `~/Library/Caches/Codalus/paired/<folder>-<hash>` on a Mac. The debugger runs where the program runs, its DAP over the server's channel; an iPhone's in-app port comes through the server's `tunnel/open`.
+   - **M68d**, after M68c: the three below. **Settled with the maintainer (2026-12-14, `grill-me`):** Hot Reload on devices both ways: under the debugger (`F5`: Apply Code Changes, Edit and Continue, on save) and **Start with Hot Reload** (`dotnet watch --device`, the .NET 11 SDK's, non-interactive), the latter for Mono and CoreCLR apps alike where the SDK and the device take them; every M68d feature on paired machines too (Mac Catalyst, both Hot Reloads); Mac Catalyst's `F5` builds the app in build folders of its own (untrimmed, the hook in the app's container), as an iPhone's does, leaving the project and its builds as they are. Wi-Fi-only devices are listed as such and run and debug as cabled ones, with a message when the tunnel doesn't answer.
+   - **Mac Catalyst apps on CoreCLR**, with ADR 0115's findings (a trimmed Debug build, the sandboxed app's container).
+   - **Apply Code Changes and Edit and Continue in device sessions**: M55's deltas over the same connection, where the runtime on the device applies them.
+   - **iPhones and iPads paired over Wi-Fi only**, if CoreDevice's tunnel reaches them as it does over the cable.
+   - Microsoft's remote debugger proxy for mobile stays out: its licence doesn't allow redistributing it (ADR 0117).
+4. **Docs:** the debugging, MAUI and remote pages and their limits, whats-new's Known limits, the Features page's "Not there yet", the parity matrix.
+
+**Tests.**
+- Snapshot points against the scripted debugger and on fixtures, with the time each capture held the program measured.
+- A fixture library built without a PDB, stepped into and given a breakpoint in its decompiled code, on every OS.
+- The relay with `codalus-server` on this machine standing in for the Mac (as M58b's remote tests do); the device side on the Mac session.
+- Smoke steps: a step into decompiled code; a snapshot point's capture.
+
+**Exit criteria.**
+- A snapshot point captures a stack and values without holding the program longer than its budget.
+- Stepping into library code without source shows decompiled code with its lines, and breakpoints in it bind.
+- From Windows or Linux, `F5` debugs an app in an iOS simulator on a Mac on the network; a Mac Catalyst app on CoreCLR debugs on the Mac.
+
+**Out of scope.** Data breakpoints (deferred, D60 (1); an [unscheduled candidate](#unscheduled-candidates)); mixed-mode (native) debugging; the Mono debugger's gaps.
+
+**Risks.** A PDB for decompiled code has to match the IL exactly, and some methods (iterators, async state machines) don't decompile into code that maps line by line: those frames fall back to the Disassembly window. The relay adds a hop to every debugger message.
+
+### M74 — Continuous testing and failed-test pictures
+
+**Why.** The maintainer's choice of 2026-12-10. The Test Explorer (M8) runs what the user asks, with coverage from Coverlet; keeping the tests green while editing means picking and rerunning the right ones by hand. The classic IDE's Live Unit Testing was an [unscheduled candidate](#unscheduled-candidates), and the testing page said it wasn't planned. And a UI test on Avalonia.Headless that fails says which assertion failed, not what the window looked like.
+
+**What exists.** Test Explorer with discovery from source and from builds, runs, debugging, playlists and test glyphs in the editor (M8a); coverage through Coverlet with editor coloring and Coverage Results (M8b), one result per run, not per test; the language host's call hierarchy and references (M12a); Avalonia.Headless tests (the repository's own Shell tests run on Avalonia.Headless.XUnit with xUnit v3).
+
+**Depends on.** M8 (Test Explorer, the test controllers, coverage), M12 (call hierarchy and references in the language host), M19 (Avalonia).
+
+**Decisions.** [D66](#decision-register), settled 2026-12-16 by defaults pending the maintainer's review ([ADR 0138](adr/0138-continuous-testing.md)).
+
+**Pull requests.**
+- **M74a** (built 2026-12-16, [m74a](checkpoints/m74a.md), [ADR 0138](adr/0138-continuous-testing.md)): continuous testing: `codalus/tests/impacted` in the language host, the saves' changed lines against the last tested text, one run at a time, edits it can't bound running their dependents' tests (a setting, not a question), the status bar item, the Test Explorer's toggle. No per-line stale marks or per-test coverage yet (`TODO(issue)`).
+- **M74b** (built 2026-12-16, [m74b](checkpoints/m74b.md), ADR 0138): the `Codalus.Testing.Avalonia` package, which attaches a picture of each window a failed headless test opened, offered by the Test Explorer to a failed headless test's project; per-test attachments through the plugin API (`TestAttachment.Item`, 1.7.0), MTP and VSTest, shown in the Test Explorer's details with pictures inline. No smoke step, and TRX files don't carry a test's attachments yet (`TODO(issue)`).
+- **M74c** (built 2026-12-16): the smoke test's `testing.continuous` step: in the shipped app, with continuous testing on, saving an edit in one test's body runs that test alone, and turning it off removes the status bar item. The pictures of failed tests have no smoke step yet (`TODO(issue)`).
+- **M74d** (built 2026-12-16): TRX files carry a test's attachments: Export Test Results writes them as the test's result files, and Import Test Results shows the ones it finds (absolute, or under the file's folder as `dotnet test` lays them out) with the test's result.
+
+**Scope.**
+1. **Continuous testing** (`testing.continuous`, off by default; a toggle on the Test Explorer's toolbar):
+   - On save, the tests the saved edits reach run in the background. They are found from the Roslyn call graph in the language host (the tests whose methods call a changed member, directly or not, through overrides and interface implementations), or from per-test coverage where one newer than the edit exists (D66).
+   - An edit the analysis can't bound (a project file, a source generator's input, a resource) runs its project's tests, or asks, by a setting.
+   - Status in the Test Explorer (stale, queued, running, then the result), in the editor's test glyphs and in the gutter of the edited lines, and in the status bar.
+   - The IDE's build first; one run at a time, cancelled when a later save supersedes it; none while the user's build or a debug session's build runs.
+   - Trusted folders only, as anything that builds and runs the workspace's code.
+2. **Pictures of failed Avalonia.Headless tests** (xUnit v3):
+   - When a headless UI test fails, a picture of each of its open windows is attached to its result (Avalonia.Headless's `CaptureRenderedFrame`, which needs Skia rather than headless drawing).
+   - The Test Explorer's details show any test's attachments, images inline and other files as links, from each framework that reports them: xUnit v3's attachments, MSTest's result files, NUnit's test attachments, and TRX files.
+   - How the pictures are taken, a small package of ours the IDE offers to add (MIT) or a hook in the test host, is D66.
+3. **Docs:** the testing page (its "Live Unit Testing is not planned" goes), the Features page.
+
+**Tests.**
+- The impact analysis on fixtures with golden answers: an edited method, property, override, interface implementation, generic method, a member used only through a lambda.
+- A continuous run cancelled by a later save; nothing run in an untrusted folder.
+- Attachments from a fixture of each framework shown in the details; a failing Avalonia.Headless fixture test with its windows' pictures.
+- A smoke step.
+
+**Budgets to propose.** From a save to the first affected test running within 2 s after a warm build of the fixture; the impact analysis of a one-method edit within 200 ms on the 96-project benchmark solution.
+
+**Exit criteria.** On Windows, Linux and macOS: with continuous testing on, saving an edit to a method runs only the tests that reach it, and their results show in the Test Explorer and the gutter; a failed Avalonia.Headless test shows its windows' pictures in its details.
+
+**Out of scope.** Running tests as you type, before a save; per-test coverage from Coverlet (its results are per run); tests in remote environments (`testenvironments.json`); .NET Framework test projects.
+
+**Risks.** A call graph misses what reflection, dependency injection and source generators reach, so the analysis errs toward running more; a continuous run competes with the user's own build for the machine.
+
 ---
 
 ## Phase 4: Platform and release
@@ -1677,6 +1865,91 @@ Windows and macOS get the tests that need no engine.
 - each one is restarted, Hot Reloaded or profiled alone;
 - a code change reaches a compose service without an image build.
 
+### M70 — More database engines
+
+**Why.** The maintainer's choice of 2026-12-10. The Database Explorer (M27b, `codalus-datahost`) connects to SQL Server, PostgreSQL, MySQL/MariaDB and SQLite (`src/Codalus.Data.Host/Engines/`), with saved passwords in the OS credential store. .NET apps use more stores than these: analytical, document, key-value and cloud databases, often reached through a cloud identity or an SSH bastion rather than a password. Schema compare and publish are a gap because DacFx is proprietary (D15), and database providers as plugins is a [deferred](#deferred-work) row.
+
+**Depends on.** M27 (the data host, its grids, the query editor, the SQL language service on ScriptDom), `SecretStorage` (M13's credential store), M21 (the system OpenSSH, with keys and agents only), M22 (if engines become plugins, D62).
+
+**Decisions.** [D62](#decision-register), settled 2026-12-15 (skill `grill-me`):
+- Engines are built into the data host. A provider API is proposed once three engines show its shape.
+- Every driver and native part is MIT or Apache-2.0 with source. Cosmos DB ships without its closed native `ServiceInterop.dll`: the SDK asks the gateway for query plans, and a packaging check keeps the DLL out. ClickHouse uses ClickHouse.Driver, ClickHouse's own .NET client (MIT).
+- Cloud sign-in goes through the vendors' SDKs (Azure.Identity, the AWS SDK), reusing the accounts the user's `az` and `aws` CLIs signed in first.
+- Schema compare across engines is a report only.
+- Editing on an engine without transactions shows the exact commands first and says they apply one by one with no rollback. MongoDB on a replica set and DuckDB use a real transaction.
+- MongoDB's query editor accepts a shell-like subset (`db.x.find(…)`, `aggregate`, `countDocuments`, `insertOne`, `updateMany`, `deleteMany`…) read by our own parser (relaxed JSON, `ObjectId()`, `ISODate()`, regexes). No JavaScript runs.
+- No database tools for agents in M70; they're a later item.
+- Tests: server engines run against their own container images, as `ContainerEngineTests` already runs PostgreSQL, MySQL, MariaDB and SQL Server (Linux CI, skipped without a container runtime, removed afterwards). Engines with no image (Snowflake, Redshift) use stand-ins and recorded exchanges, and are checked against real servers by hand at the checkpoint.
+
+**Pull requests.**
+- **M70a**, SQL engines: DuckDB, ClickHouse, Redshift, Snowflake (password and key pair), Cassandra.
+- **M70b**: MongoDB and Redis, with a shared JSON document view and editing.
+- **M70c**, cloud: Entra ID and AWS sign-in, Cosmos DB, DynamoDB, Snowflake's browser sign-in.
+  M70c's own choices (skill `grill-me`, 2026-12-15):
+  - Each connection picks its sign-in method in the form's Authentication box: the Azure CLI's account or an AWS profile (the `aws` CLI's, SSO included), a browser sign-in, or the environment's credentials and a managed identity. It always uses the method it shows, and an error names it. Tokens are fetched before each connection and never stored.
+  - Every engine that has a cloud sign-in gets it: Entra ID for SQL Server and Azure SQL, Azure Database for PostgreSQL and for MySQL, and Cosmos DB; AWS IAM for RDS and Aurora PostgreSQL and MySQL, Redshift (provisioned and Serverless) and DynamoDB.
+  - Cosmos DB is its NoSQL API: databases and containers in the explorer, Cosmos SQL in the query editor with the request charge shown, documents in M70b's grid and JSON pane, edits by id and partition key. Cosmos DB for MongoDB and for Apache Cassandra connect through those engines; Gremlin and Table aren't covered.
+  - DynamoDB's query editor takes PartiQL, run with paging; a statement that would scan a whole table says so first (a warning in the Messages as it starts). Tables show with their keys and indexes, items open in the grid and JSON pane, and edits are PartiQL's `INSERT`, `UPDATE` and `DELETE` by the item's key (what PutItem, UpdateItem and DeleteItem do, in the text the editor takes), with the statements shown first.
+  - The Database Explorer gets Azure and AWS nodes per signed-in account. The Azure node lists subscriptions and, in each, SQL servers and databases, PostgreSQL and MySQL flexible servers and Cosmos DB accounts (Azure Resource Manager). The AWS node lists every enabled region and, in each, RDS and Aurora instances, Redshift clusters and Serverless workgroups, and DynamoDB tables. Each item connects with a click. Listing only reads.
+  - Tests run Cosmos DB's Linux emulator and DynamoDB Local in containers, and use stand-ins for Azure Resource Manager, the AWS APIs and the `az` and `aws` CLIs.
+- **M70d**: schema compare.
+
+**Scope.**
+1. **Engines** in the data host, each a `DbEngine` like today's four, with the schema tree, the data grid and the query editor where the engine has them:
+
+   | Engine | Driver (licence to verify, D62) | What the explorer shows |
+   |---|---|---|
+   | DuckDB | DuckDB.NET (MIT), with DuckDB's own library (MIT) | database files and in-memory databases, schemas, tables, views; SQL |
+   | ClickHouse | an MIT or Apache-2.0 ADO.NET driver (D62) | databases, tables, columns; ClickHouse's SQL |
+   | MongoDB | MongoDB.Driver (Apache-2.0) | databases, collections, indexes; documents as a tree and a grid; `find` and `aggregate` as JSON |
+   | Redis | StackExchange.Redis (MIT) | databases, keys by pattern (`SCAN`, never `KEYS`), values by type; commands |
+   | Azure Cosmos DB | Microsoft.Azure.Cosmos (MIT; its native Windows parts checked, D62) | accounts, databases, containers, items; its SQL |
+   | Amazon DynamoDB | AWSSDK.DynamoDBv2 (Apache-2.0) | tables, indexes, items; PartiQL |
+   | Apache Cassandra | CassandraCSharpDriver (Apache-2.0) | keyspaces, tables; CQL |
+   | Snowflake | Snowflake.Data (Apache-2.0) | databases, schemas, tables, warehouses; SQL |
+   | Amazon Redshift | Npgsql (already a dependency: Redshift speaks PostgreSQL's protocol) | as PostgreSQL, from Redshift's catalog |
+
+   - SQL dialects get highlighting and schema completion, as M27b's other dialects do; documents and values are edited as JSON with the markup host's support.
+   - Paging, cancellation and explicit commit as today. An engine without transactions says what an edit will do before it runs.
+2. **Cloud sign-in:**
+   - **Microsoft Entra ID** for SQL Server, Azure Database for PostgreSQL and MySQL, and Cosmos DB: sign-in in the system browser, a device code, or the account of the user's `az` CLI.
+   - **AWS IAM and IAM Identity Center (SSO)** for DynamoDB, Redshift and RDS's IAM authentication: the user's AWS profiles (`~/.aws/config`), with `aws sso login` run as the user's CLI.
+   - **Snowflake's** key pair and browser sign-in.
+   - Tokens, refresh tokens and keys go only to the OS credential store through `SecretStorage`, are refreshed by the data host, and never reach settings, logs or Report a Problem.
+3. **Tunnels:** done in 1.4 ([#676](https://github.com/codalus-dev/codalus-ide/issues/676), ADR 0121): a connection goes through an SSH host or into a Kubernetes cluster with the user's `ssh` and `kubectl`. The new engines connect through the same tunnels.
+4. **Schema compare, our own** (DacFx is proprietary, D15):
+   - Two schemas of the same engine (two databases, or a SQL Server database and an SDK-style `.sqlproj`, whose scripts are read with ScriptDom) compared object by object: tables, columns, keys, indexes, views, routines. The differences are a tree, each with both sides' definitions in a diff.
+   - A script that brings the target to the source, generated per engine, shown and editable before anything runs, and run in a transaction where the engine has transactional DDL.
+   - Across engines, a report of structure only (tables, columns with their types mapped, keys), with no script (D62).
+5. **Docs:** the data page and its limits (schema compare no longer a gap; publishing a `.dacpac` still is), the Features page, `THIRD-PARTY-NOTICES.md` for each driver and its native parts.
+
+**Architecture.** Every driver, connection, tunnel and token lives in `codalus-datahost` (lazy, supervised): a driver that hangs or crashes never reaches the shell, and every query is cancellable. A driver loads on its engine's first use. Drivers with native libraries (DuckDB's engine, MongoDB's compression and encryption parts) ship only open-source natives; a driver whose native code has no source is a trap and is left out (D62). The shell's explorer, grids and compare views stay AOT-clean and engine-agnostic.
+
+**Tests.** (D62)
+- DuckDB runs in process, like SQLite, and is tested for real on files in the temp folder.
+- ClickHouse, Cassandra, MongoDB, Redis and the DynamoDB and Cosmos DB emulators run their own images in `ContainerEngineTests`, as PostgreSQL, MySQL, MariaDB and SQL Server already do: Linux CI, skipped locally without a container runtime, every container removed afterwards.
+- Snowflake and Redshift have no image: Snowflake against `MockHttpServer` with its recorded REST exchanges, Redshift's catalog queries against recorded rows; both against real servers by hand at the checkpoint.
+- Sign-in against mocks of the token endpoints; the new engines through the tunnels' stand-in `ssh` and `kubectl`.
+- Schema compare on SQLite and DuckDB for real, and golden scripts for every engine.
+
+**Exit criteria.**
+- Each engine connects, browses, pages data and runs a query against its container or stand-in, and against a real server by hand at the checkpoint.
+- Entra ID and AWS SSO connections sign in with no secret outside the credential store.
+- Each new engine connects through an SSH host and a Kubernetes cluster as the 1.4 engines do.
+- Schema compare of two SQLite databases, and of a `.sqlproj` against a SQL Server database, gives a script that brings the target level.
+
+**Out of scope.** Publishing a `.dacpac` (DacFx's format, D15); Oracle and Db2 (their .NET drivers aren't open source, as far as we know); a visual query designer; vendors' cloud consoles (cloud tooling stays an [unscheduled candidate](#unscheduled-candidates)).
+
+**Risks.** Nine drivers' dependencies and sizes in the data host; stand-in servers that drift from the real ones (each checked against a real server at the checkpoint); sign-in flows that change on the vendors' side.
+
+**M70a** (built 2026-12-15, [m70a](checkpoints/m70a.md), [ADR 0130](adr/0130-more-database-engines.md)): DuckDB, ClickHouse, Redshift, Snowflake (password and key pair) and Cassandra in the data host, with their fields in Add Connection, catalogs, table data, queries, completion and plans; DuckDB's engine a downloaded component (`duckdb-<rid>`); `data/commitPreview`, shown before a commit on Cassandra, which has no transactions; ClickHouse's grid read-only; the new drivers shipped as IL (the host 36 MB to 56 MB). Deviation: Redshift's catalog queries run on PostgreSQL's image rather than recorded rows. Open: real Snowflake and Redshift by hand.
+
+**M70b** (built 2026-12-15, [m70b](checkpoints/m70b.md), [ADR 0131](adr/0131-mongodb-and-redis.md)): MongoDB and Redis in the data host. A collection's documents as a grid of their top-level fields with the selected document whole in a JSON pane beside it (the maintainer's choice), edited in a cell (keeping the field's type) or in the pane; the query editor takes the MongoDB shell's statements through our own parser (D62 (8)); transactions on replica sets and sharded clusters, the commands shown first on a standalone server. A Redis database's Keys page: a pattern, `SCAN` pages with type and time to live, the selected key's value by its type (the maintainer's choices), edits sent in one `MULTI`/`EXEC` after the commands are shown; `redis-cli`'s lines in the query editor on a connection of their own. URLs' passwords kept by `SecretStorage`; tunnels rewrite a URL's host.
+
+**M70c** (built 2026-12-15, [m70c](checkpoints/m70c.md), [ADR 0132](adr/0132-cloud-sign-in-cosmos-db-and-dynamodb.md)): a sign-in method per connection (the Azure CLI's account, Entra ID in the browser, the environment's Azure identity, an AWS CLI profile, the environment's AWS credentials) for every engine that has one; Cosmos DB for NoSQL and DynamoDB (PartiQL) beside their JSON; the explorer's **Azure** and **AWS** nodes with every subscription's and every enabled region's databases (the maintainer's choices). Open: real Azure and AWS accounts by hand.
+
+**M70d** (built 2026-12-16, [m70d](checkpoints/m70d.md), [ADR 0133](adr/0133-schema-compare.md)): `data/schemaCompare` in the data host: two schemas of SQL Server, PostgreSQL, MySQL/MariaDB, SQLite or DuckDB (a database, or a SQL Server `.sqlproj` read with ScriptDom as the source) compared object by object, with a script per engine in phases, transactional where DDL is; SQLite's and DuckDB's rebuilds keep the rows; the host rolls back a failed script's open transaction. Across engines a report (D62 (4)). The shell's Schema Compare page: checked differences, details, a definition diff, Generate Script into a query editor on the target, nothing run by itself.
+
 ---
 
 ## Phase 6: Diagnostics
@@ -1747,6 +2020,79 @@ Windows and macOS get the tests that need no engine.
 - Sampling overhead in the CPU fixture: ≤ 10%.
 - Opening a 1 GB `.nettrace` file: first view within a measured target. The UI is never blocked.
 - Flame graph zoom and pan: no frame > 50 ms.
+
+### M69 — Memory analysis depth
+
+**Why.** The maintainer's choice of 2026-12-10. M18b's Memory tab takes heap snapshots from the runtime's heap events of an induced full GC (`HeapGraph` in `codalus-diaghost`: each object with its size, type and references, and the roots), lists types by size, compares two snapshots by type, and shows a type's paths to roots, the first one a breadth-first walk from the roots found. A full dump opens in the dump view through ClrMD (M14b). What it can't say:
+- how much memory an object keeps alive, and so which object holds a leak;
+- an object's shortest paths to its roots, rather than a type's first one;
+- which objects are new between two snapshots and still alive, rather than how a type's total changed;
+- anything about a `.gcdump` file from `dotnet-gcdump` (the profiling page: they "can't be opened yet").
+
+**Depends on.** M18b (snapshots, `HeapGraph`, the Memory tab), M14b (dumps through ClrMD), M63b (snapshots of services in containers).
+
+**Decisions.** [D61](#decision-register), settled 2026-12-15 (the maintainer, `grill-me`). Pull requests: **M69a** items 1, 2, 4 and 5; **M69b** item 3.
+
+**M69a** (built 2026-12-15, [m69a](checkpoints/m69a.md), [ADR 0128](adr/0128-memory-analysis.md)): `HeapGraph` kept as arrays (CSR) for snapshots, `.gcdump` files (a reader of our own) and dumps' heaps (ClrMD, with field names); `diag/heap/analyze` computes the dominator tree with Lengauer–Tarjan and the retained sizes, after the memory check (a quarter of the machine's memory by default, `profiler.heapAnalysisMemoryLimit`); the Memory tab's Retained column and sort, its Dominator tree view, a type's objects by retained size and an object's shortest paths to roots, one through each referrer; `.gcdump` files and dumps open as reports with a Memory tab; `memory_snapshot` answers with the objects that keep the most alive. Deferred: the budgets, to accept from CI (TODO(issue)), and M69b.
+
+**M69b** (built 2026-12-15, [m69b](checkpoints/m69b.md), [ADR 0129](adr/0129-snapshots-compared-by-identity.md)): Memory Usage records the GC's moves (`profiler.recordObjectMoves`, `diag/trace/start`'s `moves` tool), and `diag/heap/compare` follows each object of the earlier snapshot through them, or matches by type, size and referrers, labeled; the Memory tab counts each type's new and freed objects, lists a type's new objects and what holds the new objects; `memory_snapshot` keeps a baseline and `memory_compare` compares with it. Each snapshot now makes the runtime name its types again (they were missing while another session ran). Deferred: the holders of objects reachable through more than one older object, and the comparison's budget (TODO(issue)).
+
+**Scope.**
+1. **Retained size and the dominator tree**, computed in `codalus-diaghost` for each snapshot, `.gcdump` and dump: the dominator tree of the heap graph from one root above the GC's roots, with Lengauer–Tarjan (or the iterative Cooper–Harvey–Kennedy algorithm if it measures faster on heap-shaped graphs, D61), and each object's retained size as the sum of its subtree.
+   - A **Dominators** view in the Memory tab: the objects that keep the most alive, the most first, expandable down the tree.
+   - A **Retained** column on the types list: what the type's instances keep alive together.
+2. **Paths to roots per object:** an object's shortest paths to its roots, several of them, each with its root kind (a static, a stack, a GC handle…) and, where the source has them, the field names (dumps through ClrMD; the heap events give references without names).
+3. **Two snapshots compared by object identity:** the objects created, kept and freed between two snapshots, grouped by type and by dominator, so "new and still alive" is a list of objects rather than a size difference. Identity across the GC's moves comes from the session's own GC events between the two snapshots when it recorded them, otherwise from matching type, size and referrers (D61).
+4. **`.gcdump` files** open from File → Open, Solution Explorer and the profiler's page, into the same views, from the format `dotnet-gcdump` writes (D61: a reader TraceEvent already has, or our own).
+5. **Limits by memory:** before an analysis starts, the diagnostics host estimates its memory from the object count. Above a limit (a setting, with a default from the machine's memory) it asks first, and a view built from a reduced graph says so. The graph is kept as arrays of 32-bit indices, so the host's memory grows by a fixed number of bytes per object (its target in the budgets).
+6. **Docs:** the profiling page (its `.gcdump` limit goes), the Features page.
+
+**Budgets to propose** (accepted from CI): the dominator tree of a 10-million-object heap within 10 s on a CI runner, with the diagnostics host under 1.5 GB while it runs; the Dominators view's first page within 200 ms once computed.
+
+**Tests.**
+- Dominators and retained sizes on small graphs with known answers: cycles, shared children, objects reached only from one root, unreachable objects.
+- The `Leaky` fixture's snapshot and full dump: the same leaking object at the top of both.
+- Identity across a compacting GC forced between two snapshots.
+- A committed `.gcdump` fixture (tests install nothing), and a generated large heap for the budget.
+
+**Exit criteria.** On Windows, Linux and macOS, for a snapshot, a `.gcdump` and a dump of the same leaking app: the Dominators view puts the leaking object first with its retained size and shortest paths to roots; two snapshots compared list the new objects still alive; a heap above the limit asks before it's analyzed.
+
+**Out of scope.** Native memory (the process's unmanaged allocations); heaps of .NET Framework and Mono processes.
+
+**Risks.** Large heaps: the analysis's memory in the diagnostics host, and the time to read a dump through ClrMD. Matching objects across snapshots without GC events is a heuristic, and is labeled as one.
+
+### M73 — The Requests window
+
+**Why.** The maintainer's choice of 2026-12-10. M18b's Activities tab lists a recorded session's HTTP requests and database commands after the fact, in a profiler report. While a web app is being written, the question is about the request just made: which commands it ran against the database, how long each took, how many rows came back, and whether a loop ran the same query once per row.
+
+**Depends on.** M18 (`codalus-diaghost`, its EventPipe sessions and the activity parsing), M15 (ASP.NET Core run), M27 (EF Core), M63 and M63b (compose services in fast mode, reached through the diagnostics socket in a mounted folder; Aspire's project resources), M60 (tools for agents).
+
+**Decisions.** [D65](#decision-register), settled by defaults 2026-12-16, pending the maintainer's review.
+
+**Built.**
+- **M73a** (built 2026-12-16, [m73a](checkpoints/m73a.md), [ADR 0137](adr/0137-requests-window.md)): the Requests window and `app_requests`, for apps run, debugged or profiled on this machine: requests from ASP.NET Core's hosting events, EF Core's and SqlClient's commands and the `ActivitySource`s' database spans, parameters when the app logs them, N+1, slow and failed marks, the route from the Endpoints Explorer. Compose services, Aspire resources, `dotnet watch` runs, remote machines and a smoke step are M73b's (`TODO(issue)`).
+- **M73b** (built 2026-12-16, [m73b](checkpoints/m73b.md)): the window follows compose services in fast mode through their diagnostic port (Linux), Aspire project resources, and apps under `dotnet watch` by the id the Hot Reload agent reports (SDK 11 on); targets are told apart by port or process id. Remote machines, compose services on engines that can't share a socket, apps the IDE didn't start and a smoke step stay deferred (`TODO(issue)`).
+- **M73c** (built 2026-12-16): the smoke test's `web.requests` step: in the shipped app, the Requests window follows the running web fixture, lists a request sent to it with its status, and closing the window ends the session.
+
+**Scope.**
+1. **Debug → Windows → Requests**. While it's shown it follows the ASP.NET Core app the IDE runs (`Ctrl+F5`), debugs (`F5`) or profiles, a compose service in fast mode, or an Aspire project resource (a picker when there are several). Each request the app serves, the newest first: method, path and route template, status, duration, the number of commands and their total time, exceptions.
+2. **A request's details:** its commands in order, with their SQL text (formatted, opened in the query editor on demand), parameters (D65), duration and rows where the provider reports them; the `Activity` spans under the request; its exceptions. Go to the endpoint (the Endpoints Explorer), and Copy as `.http` request.
+3. **Marks:** N+1 (the same command, its literals normalized, run a set number of times or more within one request), slow commands and slow requests (thresholds as settings), failed commands.
+4. **Only while shown:** an EventPipe session with ASP.NET Core's hosting events and the database commands' diagnostic events (EF Core's, SqlClient's, Npgsql's, through the runtime's DiagnosticSource bridge and their ActivitySources) starts when the window shows and stops when it's hidden or the app ends. Nothing is added to the app or its project, and nothing listens while the window is closed.
+5. **A tool for agents:** `app_requests` on `codalus mcp` (Read): the latest requests with their commands and marks.
+6. **Docs:** the web and profiling pages, the Features page.
+
+**Architecture.** The live session and its aggregation run in `codalus-diaghost`, one per followed app, keeping the latest 1,000 requests; the shell's window shows pages of them, virtualized. The SQL text and parameter values stay on this machine, reaching a model only through `AiService` or an agent's tool call with its consent. Remote windows have no profiler yet (M21a's deferred work), so the window isn't there in them.
+
+**Budgets to propose** (accepted from CI): the fixture's request throughput with the window shown within 5% of hidden; a request listed within about 1.5 s of its end (M73a: the runtime's batches arrive with the session's one-second counter tick, ADR 0137).
+
+**Tests.** An ASP.NET Core fixture with EF Core on SQLite and an endpoint that queries once per row: requests driven by the test, then the window's model (commands, rows, the N+1 mark); a compose service in the container tests on Linux; nothing listening while the window is hidden; a smoke step.
+
+**Exit criteria.** On Windows, Linux and macOS, a run, debugged or profiled ASP.NET Core app's requests appear live with their EF Core and ADO.NET commands, N+1 and slow commands marked; on Linux a compose service's and an Aspire project resource's too.
+
+**Out of scope.** Requests of apps the IDE didn't start (attach is a later step); gRPC and SignalR messages; outgoing `HttpClient` calls as rows of their own (they show as spans).
+
+**Risks.** Events whose shapes change between ASP.NET Core and EF Core versions (each supported version gets a fixture); the overhead of DiagnosticSource payloads on a busy app.
 
 ---
 
@@ -1837,6 +2183,40 @@ Windows and macOS get the tests that need no engine.
 - a rename crosses C# and XAML both ways;
 - Extract Resource, Extract Style and generate-from-use work;
 - a failed binding is listed at its line, and XAML breakpoints stop.
+
+### M72 — Previewers and live trees for MAUI and WinUI
+
+**Why.** The maintainer's choice of 2026-12-10. Avalonia (M19) and WPF (M40b) have a XAML previewer, the Live Visual Tree and Live Property Explorer, and XAML Hot Reload (M64). MAUI and WinUI 3 have none of them: the MAUI page lists a XAML previewer and XAML Hot Reload as not available ("no open-source ones exist"), the Windows desktop page has no WinUI previewer and no Hot Reload for WinUI, and D56 kept both out of M64 because they have no open runtime loader. A running Windows Forms app has no live tree either. The classic IDE's MAUI and WinUI tools are proprietary ([traps](#known-proprietary-traps)).
+
+**Depends on.** M19 and M40b (`PreviewerSession`, the previewer's remote protocol, the live agent in `Codalus.Previewer.Agent`), M64 (XAML Hot Reload through the agent), M20 and ADR 0115–0117 (MAUI apps on simulators and devices, the in-app debugger's connection), M44 (WinUI 3, and MAUI's Windows target), M41 (the Windows Forms designer's reader of `InitializeComponent`).
+
+**Decisions.** [D64](#decision-register), settled 2026-12-16 after the spike of the Avalonia route, by defaults the maintainer hasn't reviewed yet (the standing go-ahead for the milestones): the previewer draws with Avalonia's MAUI backend (MIT) on every OS, labeled as drawn rather than native; Hot Reload and the live tree come from an agent in the app; a WinUI previewer only through the app's own Windows App SDK.
+
+**Split.** Three pull requests:
+- **M72a** (built 2026-12-16, [m72a](checkpoints/m72a.md), [ADR 0134](adr/0134-maui-previewer.md)): the MAUI XAML previewer. A designer host of our own (`codalus-mauipreviewer`) loads the XAML with MAUI's loader in design mode and draws it with `Avalonia.Controls.Maui` on Avalonia's headless platform, over the previewer's protocol: a library's pages with its own types and the page's class, an app's pages without a build, the app's `App.xaml`, `d:` properties and the design size, light and dark, selection both ways, errors with their lines.
+- **M72b** (built 2026-12-16, [m72b](checkpoints/m72b.md), [ADR 0135](adr/0135-maui-live-agent.md)): an agent in MAUI apps (`Codalus.Maui.LiveAgent`, a startup hook) for XAML Hot Reload (MAUI's `LoadFromXaml`, into every open instance of the class) and the Live Visual Tree and Live Property Explorer, with pick, highlight, Go to XAML and failed bindings. Built for apps that run on this machine: the Windows target, unpackaged, and MAUI on Avalonia's backend on any OS. Mac Catalyst, emulators, simulators, devices and paired machines are left for a follow-up over the device's debugger connection (`TODO(issue)`): the Mac session wasn't reachable to try them.
+- **M72c** (built 2026-12-16, [m72c](checkpoints/m72c.md), [ADR 0136](adr/0136-windows-live-agent.md); Windows only): the live trees of running Windows Forms apps and unpackaged WinUI 3 apps, from one agent (`Codalus.Windows.LiveAgent`, WinUI by reflection on the app's own Windows App SDK), with properties, highlight, pick, and Go to XAML (a WinUI element's tag; a Windows Forms control's line in `InitializeComponent`). WinUI's `XamlReader` loads XAML only into new objects, not into a running instance of an `x:Class`, so WinUI XAML Hot Reload stays a limit; a WinUI previewer through the app's own Windows App SDK, and packaged WinUI apps' trees, are left for later (`TODO(issue)`).
+
+**Scope.**
+1. **A MAUI XAML previewer**, in the same XAML Previewer window and on the same protocol, on an open-source route only, with no proprietary binaries (D64):
+   - rendering MAUI pages through an Avalonia-hosted MAUI backend, if one exists under the MIT licence (or another OSI licence) and draws MAUI's controls faithfully enough, which would preview on every OS;
+   - or the edited page loaded into the app on one of its own targets (Windows, Mac Catalyst, an Android emulator, an iOS simulator) by a preview agent, with frames sent back;
+   - design-time data (`d:`), common device sizes, light and dark, selection both ways.
+2. **MAUI XAML Hot Reload:** a saved `.xaml` reaches the running app (Windows, Mac Catalyst, simulators, emulators and devices) through the live agent, as M64's does for Avalonia and WPF, if D64 finds MAUI's runtime XAML loading usable in a Debug build that MAUI's XAML source generator compiled.
+3. **The Live Visual Tree and Live Property Explorer for MAUI:** the agent inside the app, over the connection the in-app debugger uses on devices (ADR 0116, 0117) or a local pipe on Windows and Mac Catalyst. MAUI's element tree, properties with their sources (local, binding, style, visual state), editing, highlight, pick, Go to XAML.
+4. **WinUI 3** (Windows only, D31): the Live Visual Tree and Live Property Explorer, from an agent using the app's own `Microsoft.UI.Xaml` (`VisualTreeHelper`, dependency property values); XAML Hot Reload if WinUI's `XamlReader` can replace live content; a previewer only if D64's spike finds a way that runs the app's own Windows App SDK, with nothing of Microsoft's redistributed.
+5. **Running Windows Forms apps** (Windows only): the Live Visual Tree for a running app's forms and controls, properties through `TypeDescriptor` with editing, highlight, pick, and Go to the control's line in `InitializeComponent` (M41's reader).
+6. **Docs:** the MAUI, Windows desktop and Avalonia pages and their limits, whats-new's Known limits, the Features page.
+
+**Architecture.** Every previewer and agent runs the user's code in the user's process, in trusted folders only, and uses the app's own MAUI, Windows App SDK or Windows Forms: nothing of the platform vendors' is shipped. On devices the agent reuses the debugger's connection to the app.
+
+**Tests.** The agents' trees and properties on fixtures (`samples/Maui/`, a WinUI 3 app and a Windows Forms app in `samples/WindowsDesktop/`): Windows CI for WinUI and Windows Forms; MAUI in an Android emulator and an iOS simulator on the Mac session; the previewer's frames against golden pictures within a tolerance; smoke steps.
+
+**Exit criteria.** A MAUI page previews with selection both ways; a saved MAUI XAML change reaches the running app, if D64 allows it; the live tree shows and edits a MAUI app on an Android emulator and an iOS simulator, a WinUI 3 app and a Windows Forms app, with Go to XAML or code.
+
+**Out of scope.** A WinUI previewer if the spike finds no open way; UWP; Xamarin.Forms.
+
+**Risks.** No open MAUI renderer may be faithful enough, which leaves the agent-in-the-app route and its build and deploy time per change; MAUI's move to compiled XAML may leave no runtime loader in Debug builds.
 
 MAUI (M20) moved to [phase 10](#phase-10-mobile) on 2026-10-10 (D6).
 
@@ -2334,6 +2714,63 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 **Size.** About 1.
 
 **Fixtures.** The `samples/Maui/` app's Windows target, and a WinUI 3 app in `samples/WindowsDesktop/`.
+
+---
+
+## Phase: Game engines
+
+**Added 2026-12-10** with M71, the maintainer's choice. Game-engine C# was one [unscheduled candidate](#unscheduled-candidates) for Unity, Godot and the rest; Godot comes first, and the others stay candidates. Godot is MIT-licensed, its 4.x .NET builds run C# on CoreCLR, so the Codalus debugger debugs a game as it debugs any program, and its GDScript compiler's front end can be ported.
+
+### M71 — Godot
+
+**Why.** The maintainer's choice of 2026-12-10, the first of that day's milestones taken up. A Godot 4 game in C# is a .NET project (`Godot.NET.Sdk`) beside a `project.godot`, so Codalus opens its C# today, and nothing else: it can't run the game, doesn't know Godot's own files, can't tell when C# names a node, a signal or an input action a scene doesn't have, and has no GDScript beyond what a grammar could give.
+
+**Depends on.** M11 (the language registry, TextMate grammars, the LSP bridge), M58 (the Codalus debugger and its launcher), M12 (code actions, rename and its preview), M26a (folder mode, launch configurations), M57 (Open Folder listed as you expand, with dimmed folders).
+
+**Decisions.** [D63](#decision-register), closed 2026-12-12 ([m71](checkpoints/m71.md#decisions-d63-closed)): the engine's API ships with the host rather than coming from the user's Godot.
+
+**Scope.**
+1. **Godot projects:**
+   - A folder with `project.godot` opens as a Godot project, with or without a solution; a `Godot.NET.Sdk` project in a solution is known as one, with its `project.godot` beside it.
+   - `.godot/` (Godot's cache) is dimmed and left out of search and file watching, as `node_modules` is.
+   - The Godot binary is found from the `GODOT` environment variable, `PATH`, the usual install places (the app folders, Steam, Scoop, winget, Flatpak) and a setting (`godot.executable`). Check Environment shows its version and whether it's a .NET build, which a C# project needs.
+   - Godot's external editor setting: the values to paste into Godot's Editor Settings, so a script opened in Godot opens in Codalus at its line (`codalus {file}:{line}:{col}`).
+2. **Running and debugging the game:**
+   - **Run** (`Ctrl+F5`) and **Debug** (`F5`) build the C# project, then start the Godot binary on the project (`--path`). **Run Current Scene** starts the open `.tscn`, or the scene the open script is attached to.
+   - Debug starts it through the Codalus debugger's launcher, which holds the process until its runtime starts, so breakpoints in `_Ready` stop. The game's output is in the Debug Console.
+   - Launch configurations (`launch.json`) for a scene and arguments.
+3. **Godot's files:** highlighting for GDScript (`.gd`), Godot shaders (`.gdshader`), scenes and resources (`.tscn`, `.tres`) and `project.godot`, from TextMate grammars (D63); the outline and folding of a scene's sections; `res://` paths as links.
+4. **C# checked against the project.** A reader of Godot's text formats (`Codalus.Godot`, shared by the hosts) indexes the scenes, resources and `project.godot`. Analyzers in the C# host report, each with a fix or completion:
+   - `res://` paths in strings (`GD.Load`, `ResourceLoader.Load`, `[Export]` defaults) that name no file, with path completion;
+   - `GetNode<T>("…")` and `%UniqueName` paths that the scenes the script is attached to don't have, and node types that aren't `T`, with node path completion;
+   - signals: `EmitSignal` and `Connect` names (`SignalName.…` too) against the class's `[Signal]` delegates and the engine's signals; a scene's connections (`[connection …]` in a `.tscn`) to methods the script doesn't have, with Generate Method;
+   - input actions (`Input.IsActionPressed("jump")`) against `project.godot`'s `[input]` section, with completion.
+5. **Companion files move with their file:** renaming or moving a file in Solution Explorer or Open Folder moves its `.uid` and `.import` files with it, and offers to update the `res://` paths that name it in scenes, resources, `project.godot` and C# through the rename preview; deleting a file deletes them.
+6. **A GDScript language service of our own:** `codalus-gdscripthost`, a new supervised host started on the first `.gd` file, served through the LSP bridge as M11's language servers are:
+   - a C# port of Godot's GDScript tokenizer, parser and analyzer (`modules/gdscript`, MIT), so its errors and warnings are Godot's own, with Godot's warning settings from `project.godot`;
+   - the engine's classes, methods, properties, signals and constants from the user's Godot (`--dump-extension-api` and `--doctool`, run once per Godot version with no project open, and cached), the project's `class_name` scripts and its autoloads;
+   - completion, hover with Godot's documentation, signature help, go to definition (into scripts and scenes), find references (in scripts and in scenes' signal connections), rename, document symbols, and formatting by Godot's GDScript style guide (Godot has no formatter of its own);
+   - Godot's own language server runs inside the Godot editor; ours needs no editor open (D63).
+7. **Docs:** a Godot page in the user guide, the Features page, `THIRD-PARTY-NOTICES.md` (Godot's code, MIT, and the grammars).
+
+**Tests.**
+- Fixtures in `samples/Godot/`: a small 2D game with scenes, signals, input actions, C# scripts and GDScript scripts.
+- Godot's own GDScript parser and analyzer test scripts (`modules/gdscript/tests/scripts`, MIT), with their expected output, as the port's conformance suite.
+- The C# checks and fixes on golden files; the companion files moved by the file operations.
+- Running and debugging against a stand-in for the Godot binary (a small program that starts .NET as Godot's does), since tests install nothing; a real Godot on the maintainer's machines at the checkpoint.
+- The GDScript host through the LSP bridge's conformance tests; a smoke step on the fixture.
+
+**Exit criteria.** On Windows, Linux and macOS:
+- a Godot 4 .NET project opens, builds, runs, and stops at a breakpoint in a C# script under the debugger; Run Current Scene starts the open scene;
+- a wrong `GetNode` path, signal or input action in C# is an error with its fix;
+- moving a script moves its `.uid` file;
+- the GDScript conformance suite passes, and GDScript gets Godot's own diagnostics, completion, navigation, rename and formatting.
+
+**Out of scope** (a follow-up milestone, numbered when it's planned; an [unscheduled candidate](#unscheduled-candidates) until then): GDScript debugging over Godot's remote debugger protocol; the shader compiler's checks for `.gdshader`; Godot's test frameworks (GdUnit4, GUT) in the Test Explorer; the running game's live scene tree; Hot Reload into the running game. Also out: exporting games, and Godot 3 with its Mono builds.
+
+**Risks.** The port has to follow Godot's GDScript as it changes with each minor release (D63); Godot's install places and its .NET builds differ per OS and store.
+
+**Status.** Built 2026-12-12 ([m71](checkpoints/m71.md)). The round of 2026-12-12 added the signal checks (GODOT0005, GODOT0006 with Generate Method), completion in C# strings, `res://` paths updated after a rename or move, Godot's external-editor settings, the scenes' outline, `res://` links, and GDScript references and rename in scenes' connections. Validated on Linux; Windows and macOS on CI; a run with a real Godot on the maintainer's Windows and macOS machines is open.
 
 ---
 
@@ -2935,6 +3372,49 @@ Then `release/1.0.0` is cut from `develop` and released through the usual pipeli
 
 **Status.** Built 2026-11-24 ([m66](checkpoints/m66.md)): 28 of 30 units, then a second round took the other two (the Start page as the shell's own, mapped package assemblies) and every deferred part. Sticky scroll keeping its runs and streamed Git history were closed with reasons. CI's same-runner A/B decides which measured changes stay.
 
+### M75 — Architecture analyzers
+
+**Why.** The maintainer's choice of 2026-12-10. CLAUDE.md states the architecture's rules in prose. A few are checked by source scans in the tests: `ProcessTreeTests` for `Process.Kill(entireProcessTree: true)`, `ToolTelemetryTests` for process starts without the telemetry opt-outs, `LocalizationCatalogTests` for new hard-coded strings. Those are regular expressions over `src/` that run with the tests rather than while code is typed, and a line break or an alias gets past them. The other rules aren't checked until a review or a user finds a break. Roslyn analyzers of Codalus's own check them where the code is written, in the editor and in every build, where warnings are already errors.
+
+**Depends on.** Nothing new: the build (`TreatWarningsAsErrors` in `Directory.Build.props`), and the C# host running a project's analyzers in the editor (M3, M12b).
+
+**Decisions.** [D67](#decision-register), settled 2026-12-16 by its defaults, pending the maintainer's review ([ADR 0139](adr/0139-architecture-analyzers.md)).
+
+**Pull requests.** M75 is two:
+- **M75a** (built 2026-12-16, [m75a](checkpoints/m75a.md), ADR 0139): the analyzer assembly and its wiring, the rules a symbol settles (CDL0001, CDL0005–CDL0008) and CDL0009, process starts without the telemetry opt-outs (D67 (5)); the 54 starts of `ToolTelemetryTests`' list as `[SuppressMessage]`s with its reasons; the scans of `ProcessTreeTests` and `ToolTelemetryTests` gone.
+- **M75b** (built 2026-12-16, [m75b](checkpoints/m75b.md), ADR 0139): CDL0002, CDL0003 and CDL0004, which need to know the UI thread and UI text, narrow at first (the types that run on the UI thread, the handler's own body, the UI's text properties and calls); two `async void` helpers became tasks and five texts come from the catalogue. `LocalizationCatalogTests`' scan of the views' XAML stays.
+
+**Scope.**
+1. **`src/Codalus.Analyzers`** (`netstandard2.0`, compiled against a Roslyn no newer than the SDK's compiler), referenced through `Directory.Build.props` by every project under `src/` and `tests/` as an analyzer (`OutputItemType="Analyzer"`, `ReferenceOutputAssembly="false"`). `samples/` don't inherit the repository's build settings, so they don't get it, and nothing of it ships.
+2. **The rules**, with IDs `CDL0001` and up (apart from the plugin API's `CODALUS0001`):
+
+   | ID | CLAUDE.md's rule | What it reports |
+   |---|---|---|
+   | CDL0001 | End a process tree with `ProcessTree.Kill` | `Process.Kill(true)` and `Kill(entireProcessTree: true)` outside `ProcessTree` |
+   | CDL0002 | Never block the UI thread | `.Result`, `.Wait()`, `GetAwaiter().GetResult()` and `Thread.Sleep` in code that runs on the UI thread (views, view models, `ShellHost`, and methods marked as such), and `async void` outside event handlers |
+   | CDL0003 | Workbench events reach views through `Ui.Post` | a handler of a `Codalus.Workbench` event, subscribed from the shell, that touches an Avalonia object without `Ui.Post` |
+   | CDL0004 | UI text is localized | a string literal set as UI text in code (a control's text, header, content or tool tip, a notification's or a dialog's message) outside the localizer; XAML stays `LocalizationCatalogTests`' |
+   | CDL0005 | The shell stays Native-AOT clean | reflection in `Codalus.Shell` and the assemblies it compiles in that the trim and AOT analyzers let through (`Type.GetType(string)`, `Activator.CreateInstance`, member lookups by name, `Assembly.Load`) |
+   | CDL0006 | Secrets go only to the OS credential store through `SecretStorage` | the platform stores' APIs (the Keychain, the Secret Service, the Credential Manager) outside `SecretStorage`; a value named as a secret (a password, token or key) written to settings or a file |
+   | CDL0007 | Only `AiService` sends workspace content to a model | a call of a language model provider's request API outside `AiService` and the external agents' code that ADR 0079, 0095 and 0097 allow |
+   | CDL0008 | Never run managed code in a forked child | `forkpty`, `fork` and `vfork` imported through `DllImport` or `LibraryImport` |
+
+   | CDL0009 | Processes the IDE starts get the tools' telemetry opt-outs (M59, D67 (5)) | a process start in a file that applies none of `ToolTelemetry`, `ProcessLaunchInfo.Host` or `ToolTelemetryOptOut` |
+3. **Tests** (`tests/Codalus.Analyzers.Tests`): for each rule, code that must report and code that mustn't, compiled with `CSharpCompilation` and the analyzer, with no new dependency (or Roslyn's analyzer testing library, MIT, D67).
+4. **Every existing violation fixed** in the same change, never baselined: no suppression file and no `NoWarn`. A justified exception is a `[SuppressMessage]` with its reason in the code, each one listed in the checkpoint (D67).
+5. **The source scans:** `ProcessTreeTests`' scan goes once CDL0001 covers it (its behavior tests stay); `ToolTelemetryTests`' goes with CDL0009 (D67 (4)); `LocalizationCatalogTests`' reads the views' XAML, which no analyzer of C# sees, and stays.
+6. **Docs:** `CONTRIBUTING.md` lists the rules with their IDs; a rule added to CLAUDE.md later gets an analyzer where it can be checked.
+
+**Tests.** Each rule's tests above; `dotnet build Codalus.slnx` with every rule on.
+
+**Budgets to propose** (accepted from CI): the analyzers' share of a full `dotnet build Codalus.slnx` within 5%.
+
+**Exit criteria.** `dotnet build Codalus.slnx` passes on Windows, Linux and macOS with every rule on and no suppression file; each rule's tests pass; a violation shows as an error in the editor while Codalus's own solution is edited in Codalus.
+
+**Out of scope.** Rules for users' solutions (layer rules and architecture validation stay an [unscheduled candidate](#unscheduled-candidates)); rules for plugin authors.
+
+**Risks.** False positives: CDL0002 and CDL0003 have to know which thread code runs on, so they start narrow (views, view models, `ShellHost`) and widen as they prove precise. A build slower by the analyzers' cost.
+
 ---
 
 ## Phase 12: Visual Basic and F#
@@ -3306,7 +3786,7 @@ The "Codalus" column uses these terms:
 | T4 | M26b |
 | C# Interactive | M10 |
 | F# Interactive | M36 |
-| Other languages | Plugins over M11 |
+| Other languages | Plugins over M11; GDScript and Godot's files: M71 (in progress) |
 
 ### Debugging
 
@@ -3318,7 +3798,7 @@ The "Codalus" column uses these terms:
 | Locals, Autos, Watch and QuickWatch as one row list: the indent inside the name cell, Name, Value and Type aligned, expansion kept across steps, editing in place | 0.6 (#82, D44) |
 | Exception settings, break on throw | M5 |
 | Function, temporary and dependent breakpoints; breakpoint filters, labels, import and export | M14 (done) |
-| Data breakpoints | Gap (netcoredbg has none) |
+| Data breakpoints | Deferred ([D60](#decision-register), an [unscheduled candidate](#unscheduled-candidates)): the Codalus debugger has none; M68's spike, ADR 0123, found the runtime reports them on Windows x64 and x86 only, and works there |
 | Immediate window, QuickWatch, PerfTips, Make Object ID, editing values | M14 (done; Make Object ID is a gap) |
 | Parallel Stacks, Parallel Watch, Tasks, Modules, Processes, Debug Location toolbar | M14 (done; the task view is a gap) |
 | Memory window | Gap (netcoredbg has no `readMemory`) |
@@ -3327,17 +3807,17 @@ The "Codalus" column uses these terms:
 | Exception helper | M14 (done) |
 | Run to Cursor, Run to Click, Set Next Statement | M14 (done; Set Next Statement is a gap) |
 | Just My Code, step filters | M14 (done) |
-| Source Link stepping, symbol settings | M12 (Source Link, done); symbol settings are a gap |
+| Source Link stepping, symbol settings | M12 (Source Link, done); symbol settings are a gap; the debugger reading embedded sources and Source Link, and stepping into decompiled library code: M68a (done, local programs) |
 | Attach over SSH, into containers and into WSL; WSL launch profile | M14c (done; Linux and macOS targets) |
 | The classic IDE's remote debugger (msvsmon) | Trap (SSH attach replaces it) |
 | Dump files (open and create) | M14 (done) |
 | Just-In-Time debugger | M14c (done, opt-in: crash dumps opened in the dump view; a live system debugger needs administrator rights and is a gap) |
 | Hot Reload, Edit and Continue | Hot Reload M15; Hot Reload while debugging researched in M14c (ADR 0040): the runtime refuses updates under a debugger, and netcoredbg applies them only through its MI interpreter, so it is a gap for programs netcoredbg runs. While debugging, Hot Reload applies to Blazor WebAssembly components: standalone (0.5) and in a Blazor Web App (0.6, the server under `dotnet watch` with the debugger attached). M55 built Hot Reload while debugging under the Codalus debugger (D48's phase 2, a preview): every program it debugs, a Blazor Web App's server included. Full Edit and Continue (remapping active frames) is a gap. |
-| IntelliTrace, time-travel debugging, Snapshot Debugger | Gap / Trap |
+| IntelliTrace, time-travel debugging, Snapshot Debugger | Trap (IntelliTrace and the Snapshot Debugger themselves); recorded calls with Step Back and a Timeline of our own: M67 (planned); snapshot points, with no service: M68 (planned) |
 | Debugging tests | M8 (done) |
 | Solution Explorer's Debug ▸ (Start New Instance, Step Into New Instance, Start Without Debugging); starting a project into the running session; Terminate Process and Detach Process | 1.1 (#547, [ADR 0109](adr/0109-start-new-instance-and-programs-joining-a-session.md): every kind of program joins, attaches too; a session whose web app runs under `dotnet watch` takes no other) |
 | Blazor WebAssembly and JavaScript debugging | M16 |
-| Android and iOS debugging | M20 (M20b done: the Mono debugger adapter, ADR 0065; CoreCLR apps in iOS simulators with the Codalus debugger, ADR 0115, on Android devices and emulators, ADR 0116, and on iPhones and iPads with the debugger in the app, ADR 0117; Mono apps on iPhones, and CoreCLR on Mac Catalyst, are gaps) |
+| Android and iOS debugging | M20 (M20b done: the Mono debugger adapter, ADR 0065; CoreCLR apps in iOS simulators with the Codalus debugger, ADR 0115, on Android devices and emulators, ADR 0116, and on iPhones and iPads with the debugger in the app, ADR 0117; CoreCLR on Mac Catalyst, M68d; Mono apps on iPhones are a gap); a paired Mac's simulators and devices from Windows and Linux, and another machine's Android devices: M68c (done, ADR 0126); Mac Catalyst on CoreCLR, Hot Reload on devices and Wi-Fi-only iPhones: M68d (done, ADR 0127) |
 | Graphics (DirectX) debugging, GPU usage | Non-goal |
 
 ### Testing
@@ -3349,7 +3829,7 @@ The "Codalus" column uses these terms:
 | Create Unit Tests | M8 (done) |
 | TRX results | M8 (done: export and import) |
 | Remote testing (`testenvironments.json`) | M21 |
-| Live Unit Testing | Candidate |
+| Live Unit Testing | Continuous testing: the tests a save reaches rerun, from the C# call graph (M74a) |
 | Microsoft Fakes, IntelliTest | Trap |
 | Load tests, web performance tests, Coded UI tests | Non-goal (removed from the classic IDE) |
 | Benchmarks (BenchmarkDotNet) | M18 |
@@ -3360,9 +3840,9 @@ The "Codalus" column uses these terms:
 |---|---|
 | Diagnostic Tools window while debugging | M18 |
 | Performance Profiler hub and sessions | M18 |
-| CPU usage, .NET object allocations, memory snapshots and diffs | M18 |
+| CPU usage, .NET object allocations, memory snapshots and diffs | M18; retained sizes, dominators, paths to roots per object and `.gcdump`: M69a (done, ADR 0128); objects compared by identity: M69b (done, ADR 0129) |
 | .NET Async, .NET counters, events viewer, exceptions, file I/O, threads and contention | M18 |
-| Database and HTTP activity | M18 |
+| Database and HTTP activity | M18; live, per request, with N+1 and slow queries marked: M73a; compose services (Linux), Aspire resources and `dotnet watch` runs: M73b |
 | Instrumentation profiling | Candidate (D30) |
 | GPU usage, Application Timeline (WPF/UWP) | Non-goal |
 | AI insights in the profiler | M28b: Summarize with AI on a CPU report |
@@ -3393,17 +3873,17 @@ The "Codalus" column uses these terms:
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
 | Dev Tunnels | Trap |
-| Kubernetes | Candidate |
+| Kubernetes | Candidate (databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121) |
 
 ### Data
 
 | Classic IDE feature | Codalus |
 |---|---|
-| Server Explorer, SQL Server Object Explorer | M27b (done: the Database Explorer, ADR 0037) |
+| Server Explorer, SQL Server Object Explorer | M27b (done: the Database Explorer, ADR 0037); connections through an SSH host or into a Kubernetes cluster with the user's ssh and kubectl (done in 1.4, [#676](https://github.com/codalus-dev/codalus-ide/issues/676), ADR 0121); DuckDB, ClickHouse, Redshift, Snowflake and Cassandra: M70a (done, ADR 0130); MongoDB and Redis: M70b (done, ADR 0131); Cosmos DB, DynamoDB and cloud sign-in: M70c (planned) |
 | SQL editor, results grid, execution plans | M27b (done: the query editor and Query Results; plans as trees, ADRs 0037 and 0038) |
 | Table data viewer and editor | M27b (done: paged, explicit commit, CSV/JSON export and import) |
 | EF Core migrations, reverse engineering, model view | M27a (done: the user's dotnet-ef through the build host, ADR 0036) |
-| SQL database projects, schema compare, publish | M27b: SDK-style `.sqlproj` load and build (done); schema compare and publish are a gap: DacFx's license is proprietary (D15) |
+| SQL database projects, schema compare, publish | M27b: SDK-style `.sqlproj` load and build (done); schema compare and publish are a gap: DacFx's license is proprietary (D15); a schema compare of our own: done in M70d (ADR 0133), publishing a `.dacpac` still a gap |
 | Entity Data Model designer (EF6, EDMX) | Non-goal (.NET Framework) |
 
 ### UI frameworks and designers
@@ -3414,7 +3894,8 @@ The "Codalus" column uses these terms:
 | XAML editing, previewer, Live Visual Tree and Live Property Explorer (Avalonia) | M19 |
 | WPF XAML editing, previewer, Live Visual Tree and Live Property Explorer | M40 (the previewer and live tools Windows only) |
 | XAML Hot Reload (Avalonia, and WPF) | M64 (planned) |
-| .NET MAUI XAML, Hot Reload, Live Preview, Android and iOS deployment | M20 (M20a done: XAML editing, devices, deployment and runs). The previewer and XAML Hot Reload are gaps. |
+| .NET MAUI XAML, Hot Reload, Live Preview, Android and iOS deployment | M20 (M20a done: XAML editing, devices, deployment and runs). The XAML previewer: M72a, drawn by Avalonia's MAUI backend on every OS (D64). XAML Hot Reload and the Live Visual Tree: M72b, for apps on this machine; devices planned |
+| Live Visual Tree and Live Property Explorer for MAUI, WinUI 3 and running Windows Forms apps | M72: MAUI apps on this machine in M72b, Windows Forms and unpackaged WinUI 3 apps in M72c; MAUI devices planned |
 | Accessibility Checker for UI apps | Candidate |
 
 ### Version control
@@ -3470,7 +3951,7 @@ Items deferred with a `TODO(issue)` to a milestone that has since closed without
 | Vertical tabs, persisted floating documents (`LayoutManager.cs`) | [M12b](checkpoints/m12b.md), [M3a](checkpoints/m3a.md) | M12 |
 | SVG and animated GIFs in the image viewer | [M12b](checkpoints/m12b.md) | M12 |
 | LSP features for other languages beyond M11's | [M11](checkpoints/m11.md) | M11 |
-| Database connection providers as plugins | [M27b](checkpoints/m27b.md), ADR 0037 | M22 |
+| Database connection providers as plugins | [M27b](checkpoints/m27b.md), ADR 0037 | M22; decided by M70 (D62) |
 | Windows machines as SSH targets | [M21a](checkpoints/m21a.md), ADR 0050 | M21b; now the [Windows desktop](#proposed-phase-windows-desktop) prerequisite |
 | What doesn't work in remote windows yet (M21a's list, including recent lists, workspace settings and Git in `ShellHost.Solutions.cs`, Hot Reload in `ShellHost.Build.cs`, remote profiling, the Live Visual Tree) | [M21a](checkpoints/m21a.md), [M18a](checkpoints/m18a.md), [M19b](checkpoints/m19b.md) | M21 |
 | The integrated-terminal debug console on macOS (`ShellHost.DebugSessions.cs`) | [M14c](checkpoints/m14c.md), source | none |
@@ -3501,8 +3982,6 @@ Items deferred with a `TODO(issue)` to a milestone that has since closed without
 | The Windows Forms designer's context menus and Lock Controls as in the classic IDE, with the host tests' Locked and split-panel checks (#67 part 2; its design waits for the maintainer's approval, `BuiltIns.WinForms.cs`) | 0.6 (#67), ADR 0073 | none |
 | Reset and Cherry-Pick Tip on a branch's menu in the Git Changes window's branch drop-down, as the classic IDE's has them (D38, question 20; `BuiltIns.Git.cs`) | 0.6 (#23), D38 | none |
 | Create Pull Request for any branch on its menu in the branch drop-down: `git.createPullRequest` opens the current branch's pull request and takes no branch (D38, question 20; `BuiltIns.Git.cs`) | 0.6 (#23), D38 | none |
-| Take Current and Take Incoming for a whole folder of the Git Changes window's Merge Conflicts (D38's T12; `BuiltIns.Git.cs`) | 0.6 (#23), D38 | none |
-| `Dialogs.ConfirmAsync(danger: true)`'s callers (Solution Explorer's Delete and Remove, Remove Connection, Uninstall Template Package and others) made to D38's rule: the action a plain button and Cancel the default, as Discard and Delete are now (`DialogViewModel.cs`) | 0.6 (#23), D38 question 1 | none |
 | D38's spike on macOS and Windows: a branch's menu opened over the branch drop-down, clicked for real. Linux headless passes (`GitChangesMenuTests`, the `git.changesMenus` smoke step); if a real click fails on either OS, the fallback drawn in B8 (the drop-down's list swapped for the branch's commands, Back returning) ships everywhere (`GitBranchPickerView.axaml.cs`) | 0.6 (#23), D38 question 16 | 0.6 |
 | `[DebuggerTypeProxy]` in general: netcoredbg can't construct a proxy (no `new` or `typeof`, exact-type argument matching), proposed upstream to Samsung/netcoredbg first (`CollectionViews.cs`) | [D44](design/controls.md#the-data-tip-06), section P | none |
 | Results View in the data tip: enumerating any `IEnumerable` needs netcoredbg to bind `Enumerable.ToArray` (`CollectionViews.cs`) | [D44](design/controls.md#the-data-tip-06), decision 13 | none |
@@ -3521,9 +4000,6 @@ Items deferred with a `TODO(issue)` to a milestone that has since closed without
 | The agents' recordings made from a run with `eng/record-acp-initialize.sh` (the committed `initialize` answers are read from the pinned packages' code), and signed-out `session/new` recordings for Copilot, pi, OpenCode and goose, so their sign-in check can be more than "not confirmed" (`tests/Shared/AcpRecordings`) | 0.6 (#79), ADR 0083 | none |
 | Copilot's and Codex's Node.js minimums (their packages state none; `AcpAgentTemplates.cs`) | 0.6 (#79), ADR 0083 | none |
 | The package manager's Refresh icon in Classic Blue: `Shell.Icon.Green` on the window is 2.96:1, inherited from Classic Light (`PackageManagerView.axaml`) | [D39](design/controls.md#nugets-verified-owner-06), the gaps its pictures show | none |
-| The package manager's version badge on a selected row in Classic Dark (`Shell.Border` and `Shell.Selection` are both #3F3F46), and the version and installed badges' outlines on Harbor High contrast's selection (`PackageManagerView.axaml`) | [D39](design/controls.md#nugets-verified-owner-06), the gaps its pictures show | none |
-| The package manager's status badges (deprecated, vulnerable, prerelease) keep their warning and error text on a selected row, under 4.5:1 (7:1 in High contrast) in several themes; give them the selection's text there, as muted text gets since M34g (`PackageManagerView.axaml`) | [D39](design/controls.md#nugets-verified-owner-06), the gaps its pictures show | none |
-| `Button.link` trimming with an ellipsis, for a long Project URL in a narrow package details pane (`PackageManagerView.axaml`, `ShellStyles.axaml`) | [D39](design/controls.md#nugets-verified-owner-06), the gaps its pictures show | none |
 | The startup and large-solution costs M56's surveys found and didn't take: saved tool windows' content and hidden overlays made before the first frame, the macOS menu built in full; Show All Files, Class View's search, the NuGet window and the Test Explorer redone per project; Code Search's `workspace/symbol` per query for C# (M66 took the Welcome plugin's host at every start and Code Search's whole-snapshot updates) | [M56](checkpoints/m56.md#deferred), [M66](checkpoints/m66.md) | none |
 | What M57 left: a non-I/O write failure that doesn't restart its host; `didOpen` from the snapshot's chunks without one string; Code Search's snapshots made strings on the UI thread; a folder name search without the 20,000-entry limit; `bin` and `obj` listed again after builds outside the IDE; history pages without `git log --skip`; a row's level and place on Windows and macOS, and macOS's state in folder names | [M57](checkpoints/m57.md#deferred) | none |
 | What M58a left: library sources in the debugger from embedded sources and Source Link (symbols found on a server show lines, not yet the files); `[DebuggerDisplay]` read by the adapter for every value (M58b's remote metadata); Edit and Continue for a calling frame whose next statement isn't straight after its call (it runs on in its old version until it reaches a statement Roslyn mapped); line changes of unedited methods below an edit; Edit and Continue for modules with Windows PDBs; a loose Windows PDB in a symbol path (only a symbol store's layout is taken); the Memory window's data-type views; registers beyond the general ones (vector, floating point); a Windows test of the session's new features on the desktop CLR (the .NET Framework adapter offers them, tested only through CoreCLR) | [m58a](checkpoints/m58a.md) | none |
@@ -3538,10 +4014,10 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Candidate | Notes |
 |---|---|
 | Real-time collaboration | A Live Share alternative. Large. Would need its own protocol and relay design. |
-| Live Unit Testing | Test impact from coverage maps (M8b) plus continuous runs. Expensive. Belongs after M8 and M18. |
-| Code maps and dependency diagrams, architecture validation, Class Designer | Project, namespace and type graphs; layer rules as analyzers; class diagrams (`.cd`) that can be viewed and edited. |
+| Code maps and dependency diagrams, architecture validation, Class Designer | Project, namespace and type graphs; layer rules as analyzers in users' solutions (M75 is only the repository's own rules); class diagrams (`.cd`) that can be viewed and edited. |
+| Data breakpoints | Break When Value Changes, on Windows x64 and x86 only: the runtime has them nowhere else. M68's spike ([ADR 0123](adr/0123-data-breakpoints.md)) works there, with the watched object pinned; deferred at M68's plan (D60). |
 | Native debugging | `lldb-dap` sessions for native dependencies, side by side with a managed session. True mixed mode needs netcoredbg changes. |
-| Instrumentation profiler | Exact call counts through our own `ICorProfiler`. From M18. |
+| Instrumentation profiler | Exact call counts through our own `ICorProfiler`. From M18; M67's recorder is the base. |
 | Managed settings for organizations | A machine-wide policy file that locks settings (the classic IDE supports group policies). From M23. |
 | Cloud tooling plugins | Azure, AWS and GCP: publish targets, Functions and Lambda projects, resource explorers. Their SDKs are MIT or Apache-2.0, but they are vendor services, so they are plugins, not core. |
 | Image editor | Pixel editing of icons and bitmaps, as the classic IDE has. |
@@ -3549,7 +4025,8 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Native AOT tooling | A trim and AOT warnings view, and a binary size analyzer (sizoscope, MIT). |
 | Kubernetes tooling | Manifests, cluster explorer, debugging in a pod. Builds on M17 and M21. |
 | Notebooks | `.ipynb` and Polyglot Notebooks through .NET Interactive (MIT). |
-| Unity, Godot and other game-engine C# | Mono soft-debugger reuse from M20. Community plugins. |
+| Unity and other game-engine C# | Mono soft-debugger reuse from M20. Community plugins. Godot is M71. |
+| Godot, round 2 | After M71: GDScript debugging over Godot's remote debugger protocol, the shader compiler's checks, GdUnit4 and GUT in the Test Explorer, the running game's live scene tree, Hot Reload into the running game. |
 | Uno Platform tooling | Community plugin. Uno is Apache-2.0. |
 | Kernel-level profiling | ETW and `perf_events` with native stacks. After M18. |
 | WebAssembly-sandboxed plugins | Enforced capabilities. After M22. |
@@ -3567,7 +4044,7 @@ Restated from the original project brief, plus what follows from it for the area
 
 ## Decision register
 
-These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. New questions get the next free number.
+These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. New questions get the next free number.
 
 | ID | Question | Needed by | Recommendation | Status |
 |---|---|---|---|---|
@@ -3597,7 +4074,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D24 | Icon sets | M34 | Fluent UI System Icons (MIT) for commands, and Material Icon Theme (MIT) for file types | decided 2026-10-10: as recommended. Check both licences again at M34. |
 | D25 | What "polished" means | M34 | A written checklist per surface, and a screenshot gallery that the maintainer approves | decided 2026-10-10: as recommended. Every milestone reviews its own panels against the checklist until M34. |
 | D26 | Supported OS versions | M30 | Windows 10 22H2 and Windows 11; macOS and Linux as the .NET that Codalus runs on supports | decided 2026-10-10: Windows 11 only. That changed the same day from "Windows 10 22H2 and 11", because .NET 10 supports Windows 10 only in its LTSC and IoT editions. macOS and Linux follow what the .NET that Codalus runs on supports: macOS 15 or newer today, which `Info.plist` requires. |
-| D27 | Which builds ship: architectures and Wayland | M31 | Add Linux ARM64. Windows ARM64 waits for a netcoredbg build | decided 2026-10-10: Windows x64, macOS on Apple silicon, Linux x64 and Linux ARM64. There are no Windows ARM64 or Intel Mac builds for now. Linux runs on X11 and on Wayland through XWayland, and moves to Avalonia's native Wayland backend once it is stable (the Wayland part settled without a separate question). |
+| D27 | Which builds ship: architectures and Wayland | M31 | Add Linux ARM64. Windows ARM64 waits for a netcoredbg build | decided 2026-10-10: Windows x64, macOS on Apple silicon, Linux x64 and Linux ARM64. Changed 2026-12-10: Windows ARM64 and Intel Macs have packages too (the Windows ARM64 one without netcoredbg, which has no build for it; the Codalus debugger is the default), with a Homebrew cask and winget for both architectures ([ADR 0028](adr/0028-release-cycle-and-installers.md)). Linux runs on X11 and on Wayland through XWayland, and moves to Avalonia's native Wayland backend once it is stable (the Wayland part settled without a separate question). |
 | D28 | Approving the proposed budgets, and the Rider comparison of ADR 0002 | Now | Approve them, and the maintainer measures Rider once | decided 2026-10-10: the budgets proposed at M8–M16 are approved as gates, and budget 4 is final as it stands. Rider is no longer a reference. Where a milestone says "compare with Rider", it sets an absolute target instead. |
 | D29 | When the repository goes public | M32 | After M32 | decided 2026-10-10: after M32's checkpoint, through the go-public checklist. Changing the visibility stays the maintainer's action. Done 2026-10-11. |
 | D30 | The unscheduled candidates | After M36 | Review them after the last milestone | decided 2026-10-10: as recommended. Managed settings for organizations (from M23) and the instrumentation profiler (from M18) join the candidates. |
@@ -3630,6 +4107,15 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D56 | M64's open questions: how XAML Hot Reload replaces live content, what it keeps and refuses, on save or as you type, MAUI and WinUI | M64 | The live agent's runtime loader into each live instance of the `x:Class` (WPF: System.Xaml); keep the data context and state, refuse what can't apply with a restart; on save; MAUI and WinUI out | decided 2026-11-13 at M64's plan, as recommended (the maintainer's goal of that day: M59–M64 built without stopping to ask) ([ADR 0103](adr/0103-xaml-depth.md)); confirmed by the maintainer on 2026-11-14, who also pulled XAML breakpoints, a setting to break at a failed binding and the Live Property Explorer's style explanation into 0.13 (M64b); binding values while stopped stay deferred; built in M64b (2026-11-14): the live agent breaks into the debugger, and the stop is shown at the XAML line |
 | D57 | Is Codalus IDE ready for 1.0, and what gates the 1.0.0 release? | before 1.0 | Not yet; a hardening milestone (M65) with exit criteria | decided 2026-11-15, the maintainer's answers to that day's questions, as recommended unless noted: five nightlies in a row green on every OS, the cut from one of them (amended 2026-11-18: dry runs dispatched on demand, one after another once the rest of M65 is done, not scheduled nightlies); every open `docs/ci-flakes.md` entry fixed; every open bug at the cut fixed (enhancements excluded); one validation pass at the release candidate on Linux, Windows and the Mac, with M49's runtime check and M34's display scales by hand; the M34 gallery approved on three OSes and the display scales checked, M34h's items fixed or moved to 1.x (AI Chat's Native AOT publish fixed); macOS signing already set up, only verified; Windows signing (D19) not a gate, in 1.0.x (not the recommendation); 0.14.0 first, then `VERSION` 1.0.0 with a feature freeze (fixes, tests, docs); 1.x keeps settings, the command line and user data stable, a removal only in 2.0; netcoredbg kept in 1.0 and named the promise's one exception, removable in a 1.x minor after a deprecation (not the recommendation) |
 | D58 | Editing in the Git diff (the maintainer's report: the comparison's current version should be editable, searchable and everything else the editor can do), the deferral left open by [D45](#decision-register) | 1.x | Any side whose text is a file of the working tree is a full editor on the file's own buffer | decided 2026-12-04, the maintainer's answers to ten questions (skill `grill-me`), as recommended unless noted: any side backed by a working-tree file is editable; the diff edits the file on its own (the tab's dot, Ctrl+S, the buffer and undo stack shared with any editor tab, as a split view); the rows re-align after a short pause; parity with the classic IDE's diff, which is a full editor on that side (the maintainer's own words), so completion, the lightbulb, refactorings, snippets, multi-caret, format on type/paste/save, go to definition and zoom, without the breakpoint, bookmark, test and coverage margins, the nested change peek, sticky scroll or a second minimap; Summary stays and a run opens by click or fold arrow; the inline view draws removed lines as non-text rows; one merged context menu; Find acts on the focused pane; closing asks to save only when no other view of the file is left. Built in 1.x ([ADR 0008](adr/0008-git.md#amendment-2026-12-04-editing-in-the-diff)) |
+| D59 | [M67](#m67--recorded-calls-step-back-and-the-timeline)'s recorder: (1) what it's written in: Rust, C or C++, or C# compiled with NativeAOT as the in-app debugger is on iOS (ADR 0117); (2) how it's built for each runtime identifier (`win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, and later `android-arm64` and `android-x64`) and shipped, in the packages or as a downloaded component (ADR 0119); (3) enter and leave hooks or rewriting IL (ReJIT), and ReJIT for programs the debugger attaches to; (4) what's recorded by default: the modules, the depth of values, the ring's size; (5) how far the stop's values decide the grayed code; (6) on by default, as asked, if CI's per-call cost allows it | M67's plan | (1) Rust, with the standard library alone (no crate), the profiler interfaces called through their tables of methods as transcribed from `corprof.idl` (MIT); (2) built by CI on each OS's runner (`osx-x64` cross-compiled on Apple silicon, `win-arm64` on x64) and shipped in the packages next to `codalus-debughost`, not as a downloaded component, so the first F5 records with no question; (3) the enter and leave hooks with information, each function's argument layout cached at its first call, by reference where the ABI passes it so (the spike on CI: 41 to 155 ns a recorded call against 219 to 902 through the runtime every call), IL rewriting only if CI's budget can't take it; attached programs not recorded; (4) the user's modules as Just My Code counts them, values a level deep, strings cut at 256 characters, 64 MB per process; (5) control flow only; (6) on, the budget proposed from the spike's CI numbers and accepted from CI, off if the cost misses it | closed 2026-12-13 ([ADR 0122](adr/0122-the-call-recorder.md)) |
+| D60 | [M68](#m68--debugger-depth-round-2)'s questions: (1) data breakpoints beyond Windows x64; (2) what a snapshot point captures by default, and how long it may hold the program; (3) decompiled frames: a module decompiled whole or a method at a time, and where its generated PDB is kept; (4) the relay to a Mac or another machine's devices: `codalus-server` over SSH, or a relay of its own | M68's plan, after the data-breakpoint spike | Settled 2026-12-14 (the maintainer, `grill-me`): (1) **deferred**: the runtime has them on Windows x64 and x86 only (`FEATURE_DATABREAKPOINT`), and the spike works there, pinned ([ADR 0123](adr/0123-data-breakpoints.md)); the spike's code stays, unoffered, and they become an [unscheduled candidate](#unscheduled-candidates); (2) the stack and each frame's locals and arguments one level deep, at most ten captures per point, under 20 ms each, all three changeable per point; (3) the whole module on first need, its PDB cached by the module's identity (its MVID) in the user's cache folder and reused in later sessions; (4) `codalus-server` over SSH, M21's server and channels. M68 is three pull requests: M68a library frames, M68b snapshot points, M68c devices | settled |
+| D61 | [M69](#m69--memory-analysis-depth)'s questions: (1) object identity across snapshots: the GC's move events recorded between them, or matching; (2) Lengauer–Tarjan or Cooper–Harvey–Kennedy; (3) reading `.gcdump`: a reader TraceEvent already has or our own; (4) the default memory limit of an analysis | M69's plan | Settled 2026-12-15 (the maintainer, `grill-me`): (1) the GC's move events when the session recorded them, matching by type, size and referrers otherwise, labeled as a match (M69b); (2) Lengauer–Tarjan: faster than Cooper–Harvey–Kennedy in every run on a generated heap of 300,000 objects (about 100 ms against 130), both checked against the definition on random heaps; (3) our own reader: TraceEvent 4.0.2 carries the format's serializer but no reader of the heap graph; (4) a quarter of the machine's memory, the setting `profiler.heapAnalysisMemoryLimit`, asked first above it. Two pull requests, M69a and M69b; `memory_snapshot` extended (M69b adds `memory_compare`) | settled |
+| D62 | [M70](#m70--more-database-engines)'s questions: (1) each driver's licence and its native parts (Cosmos DB's native Windows libraries, MongoDB's encryption and compression libraries, DuckDB's engine), and which ClickHouse driver; (2) engines built into the data host, or providers as plugins (the [deferred](#deferred-work) row from M27b); (3) tests against each engine's own container image in a nightly-only job, outside today's rule; (4) schema compare across engines: a report or also a script; (5) cloud sign-in through the vendors' SDKs or the user's `az` and `aws` CLIs | M70's plan | (1) MIT or Apache-2.0 with source for any native part; Cosmos DB without its closed `ServiceInterop.dll` (query plans from the gateway); ClickHouse.Driver (MIT), ClickHouse's own client; (2) built in now, a provider API proposed once three engines prove its shape; (3) each server engine's own image in `ContainerEngineTests`, as the four engines before them (Linux CI, skipped without a runtime); stand-ins and recorded exchanges for Snowflake and Redshift, real servers by hand at the checkpoint; (4) a report only; (5) the SDKs (Azure.Identity, the AWS SDK), reusing the CLIs' signed-in accounts first. Also: four PRs (M70a–d); edits on engines without transactions previewed as exact commands; MongoDB's shell-like subset through our own parser, no JavaScript; no agent database tools in M70 | settled 2026-12-15 |
+| D63 | [M71](#m71--godot)'s questions: (1) which Godot versions the GDScript port follows; (2) the engine's API from the user's Godot or shipped per version; (3) the grammars: the godot-vscode-plugin's (MIT) or our own; (4) Godot's own language server when its editor is open: used, or always ours | M71's plan | (1) one release at a time, tag to tag (4.7.2), following each release; (2) shipped with the host, compiled from Godot's class reference, so the service needs no Godot installed (the default changed); (3) godot-vscode-plugin's, recorded in `THIRD-PARTY-NOTICES.md`; (4) always ours, so the diagnostics don't change when the editor opens | closed 2026-12-12 ([m71](checkpoints/m71.md#decisions-d63-closed)) |
+| D64 | [M72](#m72--previewers-and-live-trees-for-maui-and-winui)'s routes: (1) the MAUI previewer through an Avalonia-hosted MAUI backend (only if one is MIT or another OSI licence), through a preview agent in the app on one of its targets, or none; (2) whether MAUI's runtime XAML loading and WinUI's `XamlReader` allow Hot Reload in Debug builds (D56 found no open runtime loader for either); (3) a WinUI previewer at all. Constraint: no proprietary binaries | M72's plan, after a spike of each route | (1) the agent in the app first, as it draws what the app draws; the Avalonia-hosted backend as well if its licence is open and its pictures are faithful, since it would preview on Linux too; (2) the spike decides, and a refusal stays a documented limit; (3) only through the app's own Windows App SDK | settled 2026-12-16 by defaults pending the maintainer's review: (1) Avalonia's MAUI backend (`Avalonia.Controls.Maui`, MIT), on every OS, labeled as drawn rather than native, its pictures checked against the fixture's (M72a, ADR 0134); the agent in the app stays a candidate for a native picture; (2) MAUI's `LoadFromXaml` is public and Debug builds inflate at run time: M72b's agent; WinUI's `XamlReader` (M72c) loads only into new objects, not a running `x:Class` instance, so WinUI XAML Hot Reload stays a documented limit; (3) as proposed, not built yet |
+| D65 | [M73](#m73--the-requests-window)'s questions: (1) parameter values shown or not; (2) which events: the DiagnosticSource bridge, the ActivitySources, or both by runtime version; (3) the N+1 threshold and the slow thresholds' defaults | M73's plan | (1) shown when the app logs them itself (EF Core's `EnableSensitiveDataLogging`), otherwise behind a setting that is off; (2) both, the ActivitySources where the runtime has them; (3) the same command five times in a request, 100 ms for a command, 1 s for a request | settled 2026-12-16 by defaults pending the maintainer's review: (1) shown when the app logs them; no setting, since the values the app doesn't log are in no event (ADR 0137); (2) both, EF Core's and SqlClient's diagnostic events and the ActivitySources' database spans, a span EF Core reported not counted twice; (3) as proposed, as settings (M73a) |
+| D66 | [M74](#m74--continuous-testing-and-failed-test-pictures)'s questions: (1) where the impact comes from: the Roslyn call graph, per-test coverage (a test at a time, or M67's recorder), or both; (2) what an edit the analysis can't bound runs; (3) the pictures: a package of ours the user adds, or a hook in the test host | M74's plan | (1) the call graph, which needs no run; per-test coverage when M67's recorder can give it; (2) its project's tests; (3) a package the IDE offers to add, so nothing changes the test's process unasked | settled 2026-12-16 by defaults pending the maintainer's review: (1) the call graph (M74a), per-test coverage not yet; (2) the tests of the test projects that depend on the edited project, with a setting for every test or none instead of a question (ADR 0138); (3) as proposed (M74b) |
+| D67 | [M75](#m75--architecture-analyzers)'s questions: (1) the rules' scope: `src/` only or `tests/` too, and which assemblies each covers; (2) suppressions: none at all, or `[SuppressMessage]` with a reason; (3) the simple bans through Roslyn's banned-API analyzer (MIT) or all of them ours; (4) the source scans' fate; (5) process starts without `ToolTelemetry` as a rule | M75's plan | (1) `src/` for every rule, `tests/` for CDL0001 and CDL0008; (2) `[SuppressMessage]` with a reason, listed in the checkpoint; (3) all ours, one assembly with tests in one place; (4) the scans an analyzer covers go; (5) yes, as CDL0009 | settled 2026-12-16 by defaults pending the maintainer's review: as proposed (M75a, ADR 0139) |
 
 ## Change log
 
@@ -3917,3 +4403,29 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-11-30: D11 changed ([#620](https://github.com/codalus-dev/codalus-ide/issues/620)): translations are pull requests into this repository instead of hosted Weblate. A translation passes `TranslationCatalogTests` (keys, placeholders, tokens, access keys) and is offered once it names its language (`language.name`); the display language is English unless the user chooses one, in the first-run setup or Options.
 - 2026-11-30: the change peek ([ADR 0008](adr/0008-git.md#amendment-2026-11-30-the-change-peek-staging-and-undoing-from-the-editor)), from the maintainer's request and answers of that day: a click on an editor's change marker, or **Peek Change** (right-click → Git, the palette; no default key), opens the file's working-tree diff inline between the lines under the change, the lines below moving down; the whole file's diff, at that change, with **Stage Lines** and **Undo Lines** (the change at its caret, or the selected lines) in place of Stage All and Discard All. Stage saves first, as the diff's does; Undo puts the index's lines back in the editor as one edit that Undo takes back, without saving or asking (`DiffRevert`, the same result as discarding); either closes the peek, as do `Esc`, × and another click on the marker (`ChangePeek`, `EditorInsights.KeepRoomBelow`, the smoke step `git.changes`).
 - 2026-12-01: checkout with uncommitted changes, from the maintainer's request (the classic IDE's **Checkout 'x'** question) and answers of that day: every interactive checkout (the branch drop-down and a branch's menu, Switch Branch, the Git Repository document, a notification's Checkout, and a Common branch with all repositories shown, one question for them all) asks to **bring** the changes (a plain `git switch`; `--merge` when the branch changes a file changed here, said under it as "Conflicts expected" with the files, else "No conflicts expected in checkout"), **stash** them (`--include-untracked`, named "Before checking out x") or **discard** them (`--discard-changes`, new files kept). New files count; a new file the branch has too picks Stash, as nothing else moves it. `git.switchWithChanges` (`ask`, `bring`, `stash`) answers without the question, except when a new file is in the way; discard is only picked in it. During a merge or rebase there's no question (git refuses the switch). AI Chat's switch tool keeps git's own behavior (`GitService.PreviewSwitchAsync`, `ShellHost.GitSwitch.cs`).
+- 2026-12-10: M67–M75 added, the maintainer's choice of the next depth work, each with its open questions (D59–D67) for its plan:
+  - **Phase 3:** recorded calls with Step Back, Step Forward and a Timeline, from a recorder of our own loaded into the program as its profiler, on by default (M67); the debugger's second depth round: snapshot points, library frames from embedded sources, Source Link and decompiled code, and devices through a relay (M68); continuous testing on save and pictures of failed headless UI tests (M74).
+  - **Phase 5:** more database engines, cloud sign-in, SSH tunnels and a schema compare of our own (M70).
+  - **Phase 6:** memory analysis depth: retained sizes, dominators, objects compared by identity, `.gcdump` (M69); the Requests window (M73).
+  - **Phase 7:** previewers and live trees for MAUI, WinUI 3 and running Windows Forms apps (M72).
+  - **New phase, Game engines:** Godot 4 .NET games and a GDScript language service ported from Godot's own (M71), in progress; its later rounds are a candidate of their own.
+  - **Phase 11:** Roslyn analyzers for the repository's own rules (M75).
+  - **Elsewhere:** the unscheduled candidates lose Live Unit Testing and Godot, and the instrumentation profiler's and architecture validation's notes point at M67 and M75; the parity matrix's rows for data breakpoints, time-travel debugging, Live Unit Testing, memory, database activity, the Database Explorer, schema compare, MAUI's previewer and Android and iOS debugging point at the new milestones; the testing page no longer says that Live Unit Testing isn't planned.
+- 2026-12-10: D27 changed, from the maintainer's request of that day: packages for Windows ARM64 (`win-arm64`, `windows-11-arm`) and Intel Macs (`osx-x64`, `macos-15-intel`), built, installed, smoke-tested and update-tested on runners of their own architecture but not run through the test suite; the Windows ARM64 package has only the Codalus debugger (no netcoredbg build), the Intel Mac one netcoredbg 3.1.3. A Homebrew cask for each stable release and nightly (`codalus-dev/homebrew-tap`), and winget submissions of both Windows installers for each stable release after a first one by hand ([ADR 0028](adr/0028-release-cycle-and-installers.md), [releasing.md](release/releasing.md#homebrew)).
+- 2026-12-15: D61 settled and M69 split into M69a (retained sizes, the dominator tree, paths to roots per object, `.gcdump` files and dumps, the memory limit; built) and M69b (snapshots compared by object identity).
+- 2026-12-15: M69b built ([m69b](checkpoints/m69b.md), [ADR 0129](adr/0129-snapshots-compared-by-identity.md)): two snapshots compared object by object through the GC's moves the session recorded, or matched and labeled; what holds the new objects; `memory_compare`. M69 is complete.
+- 2026-12-15: D62 settled ([M70](#m70--more-database-engines)): engines built into the data host, cloud sign-in through the vendors' SDKs, server engines tested on their own images as `ContainerEngineTests` already does, and four pull requests (M70a SQL engines, M70b MongoDB and Redis, M70c cloud, M70d schema compare).
+- 2026-12-15: M70a built ([m70a](checkpoints/m70a.md), [ADR 0130](adr/0130-more-database-engines.md)): DuckDB, ClickHouse, Redshift, Snowflake and Cassandra in the data host; DuckDB's engine a downloaded component.
+- 2026-12-15: M70b built ([m70b](checkpoints/m70b.md), [ADR 0131](adr/0131-mongodb-and-redis.md)): MongoDB's documents beside their JSON, Redis's keys by type, commits shown first where there's no transaction.
+- 2026-12-15: M70c built ([m70c](checkpoints/m70c.md), [ADR 0132](adr/0132-cloud-sign-in-cosmos-db-and-dynamodb.md)): cloud sign-in per connection, Cosmos DB and DynamoDB, the clouds' databases in the explorer.
+- 2026-12-16: M70d built ([m70d](checkpoints/m70d.md), [ADR 0133](adr/0133-schema-compare.md)): schema compare of our own, with a script per engine; M70 is complete.
+- 2026-12-16: D64 settled by defaults pending the maintainer's review, and M72 split into M72a (the MAUI XAML previewer), M72b (the agent in MAUI apps: XAML Hot Reload, the live tree) and M72c (WinUI 3 and Windows Forms, Windows only).
+- 2026-12-16: D65 settled by defaults pending the maintainer's review, and M73 split into M73a (the Requests window for apps on this machine) and M73b (compose services, Aspire resources, `dotnet watch` runs).
+- 2026-12-16: M72a built ([m72a](checkpoints/m72a.md), [ADR 0134](adr/0134-maui-previewer.md)): MAUI XAML previews on every OS without the workloads, drawn by Avalonia's MAUI backend in a designer host of our own (`codalus-mauipreviewer`), with the app's styles, `d:` properties, light and dark, and selection both ways.
+- 2026-12-16: D66 settled by defaults pending the maintainer's review, and M74 split into M74a (continuous testing) and M74b (pictures of failed headless tests, attachments); M74a built ([m74a](checkpoints/m74a.md), [ADR 0138](adr/0138-continuous-testing.md)): a save runs the tests its edits reach, found through the C# call graph in the language host. M74b built ([m74b](checkpoints/m74b.md)): a failed Avalonia headless test shows pictures of its windows with its result, through the `Codalus.Testing.Avalonia` package the Test Explorer offers, and every framework's per-test attachments show in its details.
+- 2026-12-16: D67 settled by defaults pending the maintainer's review, and M75 split into M75a (the analyzers a symbol settles, and CDL0009) and M75b (the UI thread, `Ui.Post`, UI text); M75a built ([m75a](checkpoints/m75a.md), [ADR 0139](adr/0139-architecture-analyzers.md)): CLAUDE.md's rules on process trees, the AOT shell, secrets, model requests, forks and the tools' telemetry are analyzers that fail the build, and the source scans for two of them are gone.
+- 2026-12-16: M75b built ([m75b](checkpoints/m75b.md)): waits on the UI thread, workbench events that touch a control off `Ui.Post`, and literal UI text in code are analyzers too, which completes M75.
+- 2026-12-16: M73b built ([m73b](checkpoints/m73b.md)): the Requests window follows compose services through their diagnostic port, Aspire resources and `dotnet watch` runs.
+- 2026-12-16: M74c built: a smoke step for continuous testing (`testing.continuous`).
+- 2026-12-16: M73c built: a smoke step for the Requests window (`web.requests`).
+- 2026-12-16: M74d built: a test's attachments in TRX files, exported and imported.

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Readers for Godot's text formats (project.godot and ConfigFile, text scenes and resources, .uid files) and an index of a Godot game's scenes, scripts, autoloads and input actions (ADR 0121).</Description>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Codalus.Godot.Tests" />
+  </ItemGroup>
+</Project>

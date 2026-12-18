@@ -503,6 +503,15 @@ internal sealed class VsTestRunner(IDebug debug, Action<string> log) : IDisposab
 
             // Theory cases and data rows that share a test case report their own display names.
             reporter.Finished(test, outcome, result.Duration, messages, output.Length == 0 ? null : output);
+
+            // Files the test added (TestContext.AddResultFile, a framework's attachments).
+            foreach (var attachment in result.Attachments.SelectMany(s => s.Attachments))
+            {
+                if (attachment.Uri.IsFile)
+                {
+                    reporter.Attachment(test, attachment.Uri.LocalPath, attachment.Description);
+                }
+            }
         }
     }
 

@@ -64,7 +64,11 @@ public sealed record TestResult(
     IReadOnlyList<TestMessageDto> Messages,
     string Output,
     DateTimeOffset Finished,
-    string RunId);
+    string RunId)
+{
+    /// <summary>The files the test produced (pictures of a failed UI test's windows): the run's own files are its record's.</summary>
+    public IReadOnlyList<TestAttachmentDto> Attachments { get; init; } = [];
+}
 
 /// <summary>
 /// A test item mirrored from a controller (ADR 0010): a test, or a group (project, namespace, class, theory).

@@ -233,6 +233,17 @@ public class EditorTests
         // Rename with preview: Radius → Size, previewed, applied in the editor (the closed Program.cs is untouched: no uses).
         var shapes = await OpenAsync(f, shapesPath);
         MoveCaret(shapes, "Radius { get; }", 1);
+
+        // The dialog opens with no error, and its name unchanged renames nothing (found by hand: it opened saying
+        // "Enter a different name.").
+        var unchanged = f.Shell.RenameSymbolAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen && f.Shell.Dialogs.HasInput);
+        Assert.Null(f.Shell.Dialogs.Error);
+        f.Shell.Dialogs.Accept();
+        await unchanged;
+        Assert.False(f.Shell.Dialogs.IsOpen);
+        Assert.False(shapes.Model.IsModified);
+
         var renaming = f.Shell.RenameSymbolAsync();
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen && f.Shell.Dialogs.HasInput);
         f.Shell.Dialogs.InputText = "Size";

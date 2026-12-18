@@ -27,6 +27,7 @@ internal static class ThreadStack
     /// (<c>D</c> 2×, <c>S</c> 1×, 31 ms of 1051 ms on a core, run 46981010928) with nothing to say where. One at a time,
     /// ten at most; null elsewhere.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "macOS's sample, for a smoke test stall's native stacks; CI sets the variables for the run")]
     public static string? SampleProcess(string folder)
     {
         if (!OperatingSystem.IsMacOS() || !File.Exists("/usr/bin/sample"))

@@ -155,7 +155,13 @@ public sealed class IdeToolsShellTests
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Testing.slnx"));
 
         var run = await CallAsync(f, "run_tests", """{"project":"XunitV2Tests","filter":"CalculatorTests"}""");
-        Assert.False(run.IsError, run.Text);
+
+        // Windows CI found none of them in 60 s (run 49788342564), with nothing to say why: the tree and the plugins' log.
+        Assert.False(run.IsError, run.IsError
+            ? run.Text + "\nTest Explorer:\n" + f.Shell.Tests.Read(r => string.Join('\n', r.SelectMany(n => n.SelfAndDescendants()).Take(120)
+                .Select(n => $"  {n.FullLabel}{(n.Error is { } e ? " (" + e + ")" : "")}")))
+              + "\nPlugins:\n" + f.Shell.Plugins.PluginLog.GetText()
+            : run.Text);
         Assert.Contains("this run:", run.Text, StringComparison.Ordinal);
         Assert.Contains("FAILED ", run.Text, StringComparison.Ordinal);
         Assert.Contains("Fails", run.Text, StringComparison.Ordinal);
@@ -250,18 +256,32 @@ public sealed class IdeToolsShellTests
             Assert.StartsWith("Opened. http://localhost:", opened.Text, StringComparison.Ordinal);
             Assert.True(f.Shell.AgentBrowser is { IsAttached: true });
 
-            // The component runs in WebAssembly once the count says 1 (OnInitialized in the browser).
-            for (var i = 0; i < 240 && !(await CallAsync(f, "browser_get_page")).Text.Contains("Current count: 1", StringComparison.Ordinal); i++)
+            // The component runs in WebAssembly once the count says 1 (OnInitialized in the browser). The page's text, and
+            // the Debug Console, when it never does: macOS CI (the nightly's run 48568784332) said only that nothing stopped
+            // the program 120 s after the click, not whether the click reached a running component.
+            var page = "";
+            for (var i = 0; i < 240 && !(page = (await CallAsync(f, "browser_get_page")).Text).Contains("Current count: 1", StringComparison.Ordinal); i++)
             {
                 await Task.Delay(500, TestContext.Current.CancellationToken);
             }
+
+            Assert.True(page.Contains("Current count: 1", StringComparison.Ordinal), "The component never ran in the page after 120 s. The page:\n" + page + Diagnostics());
 
             // The click reaches the breakpoint in the browser's runtime: the call returns with where it stopped (or, when
             // the click went on asynchronously, debug_wait_for_stop finds the stop).
             var clicked = await CallAsync(f, "browser_evaluate", """{"script":"document.querySelector('button.btn').click()"}""");
             Assert.False(clicked.IsError, clicked.Text + Diagnostics());
             var stop = clicked.Text.Contains("stopped", StringComparison.Ordinal) ? clicked.Text : (await CallAsync(f, "debug_wait_for_stop", """{"timeoutSeconds":120}""")).Text;
-            Assert.Contains("State: stopped", stop, StringComparison.Ordinal);
+            if (!stop.Contains("State: stopped", StringComparison.Ordinal))
+            {
+                // What the click returned, whether the breakpoint was bound, the session's threads, the page after the click
+                // and the Debug Console (the nightly's macOS run 48568784332 had only "nothing stopped it").
+                Assert.Fail(stop + "\nThe click: " + clicked.Text
+                    + "\nBreakpoints: " + (await CallAsync(f, "debug_list_breakpoints")).Text
+                    + "\nState: " + (await CallAsync(f, "debug_get_state")).Text
+                    + "\nThe page: " + (await CallAsync(f, "browser_get_page")).Text + Diagnostics());
+            }
+
             Assert.Contains("Counter.razor:" + increment.ToString(System.Globalization.CultureInfo.InvariantCulture), stop, StringComparison.Ordinal);
 
             // The paused page doesn't answer: the tool says so instead of waiting a minute.

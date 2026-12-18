@@ -134,6 +134,10 @@ View → Endpoints Explorer lists every endpoint of the solution's ASP.NET Core 
 
 Double-click an endpoint to open its handler. Right-click → **Generate Request** adds a request for it to the project's `.http` file. The file is created if needed, with a `@<Project>_HostAddress` variable from the launch profile; route parameters become `{{variables}}` to fill in. The list refreshes when you save a C# file. Endpoints built at run time, Razor Pages and endpoints added by libraries aren't listed.
 
+## The Requests window
+
+While your app runs, **Debug → Windows → Requests** lists each request it serves with the database commands it ran (EF Core, SqlClient, Npgsql), N+1 queries and slow ones marked, and goes to the endpoint that handled it or copies it as a `.http` request ([profiling.md](profiling.md#the-requests-window)).
+
 ## .http files
 
 `.http` (and `.rest`) files describe HTTP requests, in the format of the classic IDE and VS Code's REST Client:

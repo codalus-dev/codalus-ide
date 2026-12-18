@@ -381,6 +381,12 @@ public sealed partial class ShellHost
                 return new(await DebugStateTextAsync(root).ConfigureAwait(true));
             case "debug_get_variables":
                 return new(await VariablesTextAsync(Int(args, "frame") ?? 0, Str(args, "expand"), cancellationToken).ConfigureAwait(true));
+            case "debug_get_timeline":
+                return new(await TimelineTextAsync(Bool(args, "all") == true, Str(args, "filter"), Math.Clamp(Int(args, "count") ?? 50, 1, 500), cancellationToken).ConfigureAwait(true));
+            case "debug_step_back":
+                return new(await HistoryMoveTextAsync(Int(args, "position") is { } position ? () => Debugger.ShowRecordedCallAsync(position) : Debugger.StepBackAsync, root, cancellationToken).ConfigureAwait(true));
+            case "debug_step_forward":
+                return new(await HistoryMoveTextAsync(Bool(args, "live") == true ? Debugger.ReturnToLiveAsync : Debugger.StepForwardAsync, root, cancellationToken).ConfigureAwait(true));
             case "debug_evaluate":
             {
                 var frame = StoppedFrame(Int(args, "frame") ?? 0);
@@ -1024,7 +1030,8 @@ public sealed partial class ShellHost
         }.Where(t => t is not null)));
 
         // Discovery fills the tree a project at a time: wait (a minute at most) for the tests asked for to appear.
-        var deadline = DateTime.UtcNow.AddSeconds(60);
+        var asked = DateTime.UtcNow;
+        var deadline = asked.AddSeconds(60);
         while (true)
         {
             var found = Tests.Read(r => r.SelectMany(n => n.Leaves())
@@ -1041,7 +1048,11 @@ public sealed partial class ShellHost
 
         if (keys is { Count: 0 })
         {
-            return IdeToolResult.Error("No test matches. get_test_results lists the tests the IDE knows.");
+            // Says what the IDE knew, so an agent (and a failed test, run 49788342564) can tell no tests from tests not read yet.
+            var known = Tests.Read(r => (Tests: r.Sum(n => n.Leaves().Count()), Roots: r.Count));
+            var csharp = Languages.Status(CSharpLanguageId)?.State ?? "not started";
+            return IdeToolResult.Error(string.Create(CultureInfo.InvariantCulture,
+                $"No test matches after {(DateTime.UtcNow - asked).TotalSeconds:0} s: the IDE knows {known.Tests} test(s) under {known.Roots} node(s), and the C# service is {csharp}. get_test_results lists the tests the IDE knows."));
         }
 
         var started = DateTimeOffset.Now;
@@ -1433,6 +1444,11 @@ public sealed partial class ShellHost
             }
 
             sb.AppendLine();
+            if (Debugger.RecordedPosition is { } recorded)
+            {
+                sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"Showing recorded call {recorded.Position} of {recorded.Count}, not the live program: the stack and variables are as they were then (debug_step_forward with live returns to the stop)."));
+            }
+
             if (stop.Exception is { } exception)
             {
                 sb.Append("Exception: ").Append(exception.Details?.FullTypeName ?? exception.ExceptionId).Append(": ").AppendLine(exception.Details?.Message ?? exception.Description);
@@ -1467,6 +1483,72 @@ public sealed partial class ShellHost
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>debug_get_timeline (M67b): the recorded calls, one a line, oldest first, as the Timeline lists them.</summary>
+    private async Task<string> TimelineTextAsync(bool all, string? filter, int count, CancellationToken cancellationToken)
+    {
+        StoppedFrame(0);
+        var (timeline, problem) = await Debugger.GetTimelineAsync(all, filter, count, cancellationToken).ConfigureAwait(true);
+        if (timeline is null)
+        {
+            throw new IdeToolException(problem ?? "The calls can't be listed.");
+        }
+
+        var sb = new StringBuilder();
+        sb.Append(string.Create(CultureInfo.InvariantCulture, $"{(timeline.Method is { } method && !all ? "Calls of " + method + " and the calls they made" : "Recorded calls")}: {timeline.Total}"));
+        sb.AppendLine(timeline.Calls.Length < timeline.Total ? string.Create(CultureInfo.InvariantCulture, $", the newest {timeline.Calls.Length} below.") : ".");
+        foreach (var call in timeline.Calls)
+        {
+            sb.Append(string.Create(CultureInfo.InvariantCulture, $"#{call.Position} ")).Append(' ', call.Depth * 2).Append(call.Name).Append('(').Append(call.Arguments).Append(')');
+            sb.Append(call.Threw ? " threw " + call.Result : !call.Ended ? " (running)" : call.Result is { } result ? " → " + result : string.Empty);
+            if (call.Milliseconds is { } ms)
+            {
+                sb.Append(string.Create(CultureInfo.InvariantCulture, $"  {ms:0.###} ms"));
+            }
+
+            sb.AppendLine(call.Current ? "  ← shown" : string.Empty);
+        }
+
+        if (timeline.Calls.Length == 0)
+        {
+            sb.AppendLine("No recorded call matches.");
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// debug_step_back and debug_step_forward (M67b): a move in the recording. The session stays stopped, so the move's
+    /// own stop is waited for before the state is read.
+    /// </summary>
+    private async Task<string> HistoryMoveTextAsync(Func<Task<string?>> move, string? root, CancellationToken cancellationToken)
+    {
+        StoppedFrame(0);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnStopped(object? s, StopInfo e) => stopped.TrySetResult();
+        Debugger.Stopped += OnStopped;
+        try
+        {
+            if (await move().ConfigureAwait(true) is { } problem)
+            {
+                throw new IdeToolException(problem);
+            }
+
+            await stopped.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            // The adapter moved without a stop of its own (already at the start or at the stop): the state says where.
+        }
+        finally
+        {
+            Debugger.Stopped -= OnStopped;
+        }
+
+        // The stack is read before Stopped is raised; let the UI-thread handlers finish.
+        await Task.Yield();
+        return await DebugStateTextAsync(root).ConfigureAwait(true);
     }
 
     private StackFrame StoppedFrame(int index)

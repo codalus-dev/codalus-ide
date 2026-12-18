@@ -58,14 +58,18 @@ public sealed class StartupProjectRowViewModel(string path, string name, Startup
     /// The launch profile the set's entry names (ADR 0110): null starts the first runnable one, and is kept null when
     /// that's still the choice, so a launch file's entry without a <c>DebugTarget</c> stays without one.
     /// </summary>
-    public string? EntryProfile => _wanted is null && _profile == Profiles.FirstOrDefault() ? null : _profile;
+    public string? EntryProfile => _wanted is null && _profile == Profiles.FirstOrDefault() ? null : _profile ?? _wanted;
 
-    /// <summary>Shows a set's entry for the project: its action and launch profile.</summary>
+    /// <summary>
+    /// Shows a set's entry for the project: its action and launch profile. Before the project's profiles are read, the
+    /// profile waits for them (#709): the box, which can't select a profile it doesn't list yet, dropped it and showed
+    /// none once the list came, since the row's profile didn't change then.
+    /// </summary>
     internal void Assign(StartupAction action, string? profile)
     {
         Action = action;
         _wanted = profile;
-        Profile = Choose();
+        Profile = Profiles.Count > 0 ? Choose() : null;
     }
 
     internal void SetProfiles(IReadOnlyList<string> profiles)

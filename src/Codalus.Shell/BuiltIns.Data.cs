@@ -96,6 +96,7 @@ internal static partial class BuiltIns
         Data("data.addConnection", "Add Connection…", () => Sync(() => shell.OpenConnectionForm()));
         Data("data.editConnection", "Edit Connection…", () => Sync(shell.EditConnection));
         Data("data.removeConnection", "Remove Connection", shell.RemoveConnectionAsync);
+        Data("data.copyConnection", "Copy to My Connections…", () => Sync(shell.CopyConnectionToMine));
         Data("data.disconnect", "Disconnect", shell.DisconnectDataAsync);
         Data("data.refresh", "Refresh", shell.RefreshDataAsync);
         Data("data.newQuery", "New Query", () => shell.OpenQueryAsync());
@@ -110,6 +111,7 @@ internal static partial class BuiltIns
         Data("data.clearHistory", "Clear the Query History", () => Sync(shell.ClearQueryHistory));
         Data("data.results", "Query Results", () => Sync(() => shell.Layout.ShowToolWindow(QueryResultsViewModel.ToolWindowId, focus: true)));
         Data("data.reverseEngineer", "Reverse Engineer with EF Core…", () => shell.ReverseEngineerFromDatabaseAsync());
+        Data("data.compareSchemas", "Compare Schemas…", () => shell.CompareSchemasAsync());
     }
 
     public static void RegisterDataMenus(MenuRegistry menus)
@@ -127,13 +129,15 @@ internal static partial class BuiltIns
             Item(MenuLocations.EditorContext, "data.executeStatement", "0-sql", 1, "editorLanguageId == sql"),
             Item(MenuLocations.EditorContext, "data.estimatedPlan", "0-sql", 2, "editorLanguageId == sql"),
             Item(MenuLocations.EditorContext, "data.chooseConnection", "0-sql", 3, "editorLanguageId == sql"),
-            Item(DatabaseExplorerView.ContextMenuLocation, "data.viewData", "1-data", 0, "dataNodeKind == table || dataNodeKind == view"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.viewData", "1-data", 0, "dataNodeKind == table || dataNodeKind == view || dataNodeKind == keys"),
             Item(DatabaseExplorerView.ContextMenuLocation, "data.newQuery", "1-data", 1, "dataNodeKind && dataNodeKind != group && dataNodeKind != message"),
-            Item(DatabaseExplorerView.ContextMenuLocation, "data.reverseEngineer", "2-ef", 0, "dataNodeKind == connection || dataNodeKind == database || dataNodeKind == table || dataNodeKind == folder"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.reverseEngineer", "2-ef", 0, "dataScaffolds && (dataNodeKind == connection || dataNodeKind == database || dataNodeKind == table || dataNodeKind == folder)"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.compareSchemas", "2-ef", 1, "dataComparesSchemas && (dataNodeKind == connection || dataNodeKind == database)"),
             Item(DatabaseExplorerView.ContextMenuLocation, "data.refresh", "3-connection", 0, "dataNodeKind && dataNodeKind != group"),
             Item(DatabaseExplorerView.ContextMenuLocation, "data.disconnect", "3-connection", 1, "dataNodeKind == connection"),
-            Item(DatabaseExplorerView.ContextMenuLocation, "data.editConnection", "3-connection", 2, "dataNodeKind == connection"),
-            Item(DatabaseExplorerView.ContextMenuLocation, "data.removeConnection", "3-connection", 3, "dataNodeKind == connection"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.editConnection", "3-connection", 2, "dataNodeKind == connection && !dataConnectionDiscovered"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.removeConnection", "3-connection", 3, "dataNodeKind == connection && !dataConnectionDiscovered"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.copyConnection", "3-connection", 4, "dataConnectionDiscovered"),
             Item(DatabaseExplorerView.ContextMenuLocation, "data.addConnection", "4-add", 0),
         ]);
     }

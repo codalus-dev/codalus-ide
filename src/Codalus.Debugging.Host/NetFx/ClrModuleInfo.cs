@@ -56,7 +56,7 @@ internal sealed record ClrCallTarget(string TypeName, string Name, bool ReturnsV
 /// Edits applied while debugging (M55) add generations (<see cref="ApplyDelta"/>): each edited method's symbols by the
 /// generation that last changed it, so a frame in an older version reads its own lines and locals.
 /// </summary>
-internal sealed class ClrModuleInfo : IDisposable
+internal sealed partial class ClrModuleInfo : IDisposable
 {
     private static readonly StringComparer s_paths = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
@@ -118,7 +118,7 @@ internal sealed class ClrModuleInfo : IDisposable
     /// <paramref name="symbolStatus"/> saying where). A Windows PDB (next to the module, where it was built, or at
     /// <paramref name="symbolPath"/>) is read through <see cref="WindowsPdbSymbols"/>.
     /// </summary>
-    public static ClrModuleInfo Open(string path, string? symbolPath = null, string? symbolStatus = null)
+    public static ClrModuleInfo Open(string path, string? symbolPath = null, string? symbolStatus = null, bool decompiled = false)
     {
         var stream = File.OpenRead(path);
         PEReader pe;
@@ -186,7 +186,71 @@ internal sealed class ClrModuleInfo : IDisposable
             pdbPath = null;
         }
 
-        return new ClrModuleInfo(path, pe, provider, pdbPath, status, windowsPdb);
+        return new ClrModuleInfo(path, pe, provider, pdbPath, status, windowsPdb) { Decompiled = decompiled && provider is not null };
+    }
+
+    /// <summary>
+    /// Reads a module loaded from bytes (ADR 0121: Godot loads a game's assembly with
+    /// <c>AssemblyLoadContext.LoadFromStream</c>) from its image in the program's memory, <paramref name="image"/>: its
+    /// metadata, and its portable PDB embedded or where the build wrote it (the debug directory's path), the program having
+    /// no file of it. The image is read as the runtime laid it out (sections at their addresses), else as the bytes it was
+    /// loaded from. <paramref name="name"/> names it where a path would.
+    /// </summary>
+    public static ClrModuleInfo OpenImage(string name, byte[] image)
+    {
+        foreach (var options in new[] { PEStreamOptions.IsLoadedImage, PEStreamOptions.Default })
+        {
+            var pe = new PEReader(new MemoryStream(image, writable: false), options | PEStreamOptions.PrefetchEntireImage);
+            try
+            {
+                if (!pe.HasMetadata)
+                {
+                    pe.Dispose();
+                    continue;
+                }
+
+                _ = pe.GetMetadataReader(); // a wrong layout fails here
+                _ = pe.ReadDebugDirectory();
+            }
+            catch (BadImageFormatException)
+            {
+                pe.Dispose();
+                continue;
+            }
+
+            MetadataReaderProvider? provider = null;
+            string? pdbPath = null;
+            string status;
+            try
+            {
+                if (pe.ReadDebugDirectory().FirstOrDefault(e => e.Type == DebugDirectoryEntryType.EmbeddedPortablePdb) is { DataSize: > 0 } embedded)
+                {
+                    provider = pe.ReadEmbeddedPortablePdbDebugDirectoryData(embedded);
+                    status = "Symbols loaded.";
+                }
+                else if (BuiltPortablePdb(pe) is var (built, builtPath))
+                {
+                    provider = built;
+                    pdbPath = builtPath;
+                    status = "Symbols loaded.";
+                }
+                else
+                {
+                    status = "No symbols: the module was loaded from memory, and its PDB isn't where it was built.";
+                }
+            }
+            catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                status = "The PDB couldn't be read: " + ex.Message;
+                provider?.Dispose();
+                provider = null;
+                pdbPath = null;
+            }
+
+            return new ClrModuleInfo(name, pe, provider, pdbPath, status);
+        }
+
+        throw new BadImageFormatException($"{name}'s image in memory isn't a .NET assembly.");
     }
 
     /// <summary>
@@ -646,6 +710,25 @@ internal sealed class ClrModuleInfo : IDisposable
         return new ClrMethodInfo(methodToken, Metadata.GetString(method.Name), (attributes & MethodAttributes.Static) != 0, (attributes & MethodAttributes.Virtual) != 0, parameterTypes, names, generic, returnType, (attributes & MethodAttributes.SpecialName) != 0);
     }
 
+    /// <summary>A method's IL as the module's file has it (before any edit); null for one without a body, or an edit's.</summary>
+    public byte[]? MethodIl(int methodToken)
+    {
+        if (Added(methodToken) is not null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var rva = Metadata.GetMethodDefinition(MethodHandle(methodToken)).RelativeVirtualAddress;
+            return rva == 0 ? null : _pe.GetMethodBody(rva).GetILBytes();
+        }
+        catch (Exception ex) when (ex is BadImageFormatException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     public int DeclaringType(int methodToken) =>
         Added(methodToken) is { } added ? added.TypeToken : MetadataTokens.GetToken(Metadata.GetMethodDefinition(MethodHandle(methodToken)).GetDeclaringType());
 
@@ -1065,7 +1148,7 @@ internal sealed class ClrModuleInfo : IDisposable
     /// Whether this module's PDB has <paramref name="path"/>: the same path, or the only document with its file name
     /// whose folder is the path's too (<see cref="MatchDocument(IEnumerable{string}, string)"/>).
     /// </summary>
-    public string? MatchDocument(string path) => MatchDocument(Documents.Keys, path);
+    public string? MatchDocument(string path) => CachedDocument(path) ?? MatchDocument(Documents.Keys, path);
 
     /// <summary>
     /// The document of <paramref name="documents"/> that is <paramref name="path"/>: the same path, else the only one

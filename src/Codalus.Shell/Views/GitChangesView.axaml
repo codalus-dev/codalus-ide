@@ -38,10 +38,10 @@
       <Setter Property="RenderTransform" Value="rotate(90deg)" />
     </Style>
     <!-- A file's stage, unstage and discard buttons show while the pointer is over its row. -->
-    <Style Selector="Grid.changeRow StackPanel.rowActions">
+    <Style Selector="Grid.changeRow StackPanel.rowActions, controls|ColumnsPanel.changeRow StackPanel.rowActions">
       <Setter Property="Opacity" Value="0" />
     </Style>
-    <Style Selector="Grid.changeRow:pointerover StackPanel.rowActions">
+    <Style Selector="Grid.changeRow:pointerover StackPanel.rowActions, controls|ColumnsPanel.changeRow:pointerover StackPanel.rowActions">
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="ListBox.changeList ListBoxItem">
@@ -65,45 +65,32 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
     </Style>
-    <Style Selector="Button.columnHeader">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0,0,1,1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Padding" Value="4,3" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    </Style>
-    <Style Selector="Button.columnHeader:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Shell.Hover}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
-    </Style>
     <Style Selector="TextBlock.sectionEmpty">
       <Setter Property="Margin" Value="24,2,4,6" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </UserControl.Styles>
   <UserControl.Resources>
-    <!-- A file of the list view: Name and Path columns, the hover actions, and its status letter. Its menu is gitChanges/context's (D38). -->
+    <!-- A file of the list view: Name and Path columns (resized from the header, 1.4), the hover actions, and its status letter. Its menu is gitChanges/context's (D38). -->
     <DataTemplate x:Key="FileRow" x:DataType="vm:GitFileRow">
-      <Grid Classes="changeRow" ColumnDefinitions="2*,3*,54,18" Background="Transparent" AutomationProperties.Name="{Binding AccessibleName}">
-        <DockPanel ClipToBounds="True">
+      <controls:ColumnsPanel Classes="changeRow" Background="Transparent" AutomationProperties.Name="{Binding AccessibleName}">
+        <DockPanel ClipToBounds="True" Margin="4,0">
           <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" VerticalAlignment="Center" Margin="0,0,6,0" />
           <Border DockPanel.Dock="Right" IsVisible="{Binding HasBadge}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" CornerRadius="3" Padding="3,0" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip.Tip="{Binding BadgeTooltip}">
             <TextBlock Text="{Binding Badge}" FontSize="{DynamicResource Shell.FontSize.Small}" Classes="muted" />
           </Border>
           <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
         </DockPanel>
-        <TextBlock Grid.Column="1" Text="{Binding Location}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
-        <StackPanel Grid.Column="2" Classes="rowActions" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+        <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Location}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
+        <StackPanel controls:ColumnsPanel.Column="2" Classes="rowActions" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
           <Button Classes="toolbar icon" controls:ButtonIcon.Kind="add" ToolTip.Tip="{l:T gitChanges.stage}" IsVisible="{Binding CanStage}" Tag="stage" Click="OnFileAction" AutomationProperties.Name="{l:T gitChanges.stage}" />
           <Button Classes="toolbar icon" controls:ButtonIcon.Kind="subtract" ToolTip.Tip="{l:T gitChanges.unstage}" IsVisible="{Binding CanUnstage}" Tag="unstage" Click="OnFileAction" AutomationProperties.Name="{l:T gitChanges.unstage}" />
           <Button Classes="toolbar" ToolTip.Tip="{l:T gitChanges.discardChanges}" IsVisible="{Binding CanStage}" Tag="discard" Click="OnFileAction" AutomationProperties.Name="{l:T gitChanges.discardChanges}">
             <controls:Icon Kind="discard" />
           </Button>
         </StackPanel>
-        <TextBlock Grid.Column="3" Text="{Binding Letter}" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{Binding Description}" />
-      </Grid>
+        <TextBlock controls:ColumnsPanel.Column="3" Text="{Binding Letter}" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{Binding Description}" />
+      </controls:ColumnsPanel>
     </DataTemplate>
     <!-- A node of the tree view: the repository, a folder or a file, with its hover actions (Stage, Discard, Unstage: the menu's
          commands on the files shown, T1), a folder's "2 of 5 files" while a filter hides some (T6), and a file's status letter.
@@ -311,7 +298,7 @@
                   <Button Classes="link" Content="{l:T gitChanges.createAToken}" Command="{Binding CreateTokenCommand}" IsVisible="{Binding HasTokenUrl}" HorizontalAlignment="Left" />
                 </StackPanel>
                 <TextBlock Classes="small" Text="{l:T accounts.signingIn}" IsVisible="{Binding Row.IsSigningIn}" AutomationProperties.LiveSetting="Polite" />
-                <TextBlock Classes="small" Text="{Binding Row.Error}" IsVisible="{Binding Row.HasError}" Foreground="{DynamicResource Shell.Error.Foreground}" TextWrapping="Wrap" />
+                <TextBlock Classes="small error" Text="{Binding Row.Error}" IsVisible="{Binding Row.HasError}" TextWrapping="Wrap" />
               </StackPanel>
             </StackPanel>
           </DockPanel>
@@ -450,20 +437,13 @@
               <TextBlock Classes="muted sectionEmpty" Text="{Binding FilteredOutText}" IsVisible="{Binding StagedFilteredOut}" />
               <views:TreeRowsList x:Name="StagedTree" Classes="changeTree" ItemsSource="{Binding StagedRows}" ItemTemplate="{StaticResource NodeRow}" AutoScrollToSelectedItem="False" Background="Transparent" Margin="4,0,0,0"
                                   IsVisible="{Binding IsTreeView}" AutomationProperties.Name="{l:T gitChanges.stagedChanges}" />
-              <Grid ColumnDefinitions="2*,3*,76" Margin="18,0,4,0" IsVisible="{Binding IsListView}">
-              <Button Classes="columnHeader" Tag="name" Click="OnSortColumn" AutomationProperties.Name="{l:T gitChanges.sortByName}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding NameSortGlyph}" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
-                  <TextBlock Text="{l:T gitChanges.name}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-              </Button>
-              <Button Grid.Column="1" Classes="columnHeader" Tag="path" Click="OnSortColumn" AutomationProperties.Name="{l:T gitChanges.sortByPath}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding PathSortGlyph}" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
-                  <TextBlock Text="{l:T gitChanges.path}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-              </Button>
-            </Grid>
+              <controls:TableHeader x:Name="StagedHeader" Id="gitChanges" Target="{Binding #StagedList}" Margin="18,0,0,0" IsVisible="{Binding IsListView}"
+                                    SortKey="{Binding SortKey}" SortDescending="{Binding SortDescending}">
+                <controls:TableColumn Header="{l:T gitChanges.name}" ToolTip="{l:T gitChanges.sortByName}" Width="120" SortKey="name" />
+                <controls:TableColumn Header="{l:T gitChanges.path}" ToolTip="{l:T gitChanges.sortByPath}" SortKey="path" />
+                <controls:TableColumn Width="54" IsFixed="True" />
+                <controls:TableColumn Width="18" IsFixed="True" />
+              </controls:TableHeader>
               <ListBox x:Name="StagedList" Classes="changeList" ItemsSource="{Binding StagedItems}" ItemTemplate="{StaticResource FileRow}" Background="Transparent" Margin="18,0,0,0"
                        IsVisible="{Binding IsListView}" AutomationProperties.Name="{l:T gitChanges.stagedChanges}" />
             </StackPanel>
@@ -499,20 +479,13 @@
               <TextBlock Classes="muted sectionEmpty" Text="{Binding FilteredOutText}" IsVisible="{Binding ChangesFilteredOut}" />
               <views:TreeRowsList x:Name="ChangesTree" Classes="changeTree" ItemsSource="{Binding ChangesRows}" ItemTemplate="{StaticResource NodeRow}" AutoScrollToSelectedItem="False" Background="Transparent" Margin="4,0,0,0"
                                   IsVisible="{Binding IsTreeView}" AutomationProperties.Name="{l:T gitChanges.changes}" />
-              <Grid ColumnDefinitions="2*,3*,76" Margin="18,0,4,0" IsVisible="{Binding IsListView}">
-              <Button Classes="columnHeader" Tag="name" Click="OnSortColumn" AutomationProperties.Name="{l:T gitChanges.sortByName}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding NameSortGlyph}" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
-                  <TextBlock Text="{l:T gitChanges.name}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-              </Button>
-              <Button Grid.Column="1" Classes="columnHeader" Tag="path" Click="OnSortColumn" AutomationProperties.Name="{l:T gitChanges.sortByPath}">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding PathSortGlyph}" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
-                  <TextBlock Text="{l:T gitChanges.path}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-              </Button>
-            </Grid>
+              <controls:TableHeader x:Name="ChangesHeader" Id="gitChanges" Target="{Binding #ChangesList}" Margin="18,0,0,0" IsVisible="{Binding IsListView}"
+                                    SortKey="{Binding SortKey}" SortDescending="{Binding SortDescending}">
+                <controls:TableColumn Header="{l:T gitChanges.name}" ToolTip="{l:T gitChanges.sortByName}" Width="120" SortKey="name" />
+                <controls:TableColumn Header="{l:T gitChanges.path}" ToolTip="{l:T gitChanges.sortByPath}" SortKey="path" />
+                <controls:TableColumn Width="54" IsFixed="True" />
+                <controls:TableColumn Width="18" IsFixed="True" />
+              </controls:TableHeader>
               <ListBox x:Name="ChangesList" Classes="changeList" ItemsSource="{Binding ChangesItems}" ItemTemplate="{StaticResource FileRow}" Background="Transparent" Margin="18,0,0,0"
                        IsVisible="{Binding IsListView}" AutomationProperties.Name="{l:T gitChanges.changes}" />
             </StackPanel>

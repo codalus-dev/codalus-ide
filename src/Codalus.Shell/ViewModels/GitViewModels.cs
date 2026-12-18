@@ -45,6 +45,12 @@ public sealed class GitFileRow(GitFileStatus status, bool staged, GitLfsStatus? 
     /// <summary>Deleted (in the index or the working tree): there's no file to open.</summary>
     public bool IsDeleted => (Staged ? Status.Index : Status.WorkTree) == 'D';
 
+    /// <summary>
+    /// New: untracked, or added (a staged row's file isn't in HEAD; an unstaged one's, added with intent to add, has no
+    /// lines in the index). Its changes are the whole file, compared with nothing, so it opens as a file.
+    /// </summary>
+    public bool IsAdded => Status.IsUntracked || (Staged ? Status.Index : Status.WorkTree) == 'A';
+
     public string Folder => System.IO.Path.GetDirectoryName(Status.RelativePath)?.Replace('\\', '/') ?? string.Empty;
 
     /// <summary>One letter: M(odified), A(dded), D(eleted), R(enamed), U(ntracked or conflicted).</summary>
@@ -538,11 +544,34 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// <summary>The list view's order: by Path (then name) or by Name.</summary>
     public bool SortByPath => _sortByPath;
 
-    public bool SortDescending => _sortDescending;
+    /// <summary>The list view's sort column, as its header gives it: <c>name</c> (also for none) or <c>path</c> (1.4).</summary>
+    public string? SortKey
+    {
+        get => _sortByPath ? "path" : "name";
+        set
+        {
+            var byPath = value == "path";
+            if (byPath != _sortByPath)
+            {
+                _sortByPath = byPath;
+                OnPropertyChanged(nameof(SortByPath));
+                OnPropertyChanged();
+                Refresh();
+            }
+        }
+    }
 
-    public string NameSortGlyph => _sortByPath ? string.Empty : _sortDescending ? "▼" : "▲";
-
-    public string PathSortGlyph => _sortByPath ? _sortDescending ? "▼" : "▲" : string.Empty;
+    public bool SortDescending
+    {
+        get => _sortDescending;
+        set
+        {
+            if (SetField(ref _sortDescending, value))
+            {
+                Refresh();
+            }
+        }
+    }
 
     /// <summary>Sorts the list by a column (<c>name</c> or <c>path</c>); the same column again reverses the order.</summary>
     public void SortBy(string column)
@@ -550,7 +579,7 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
         var byPath = column == "path";
         _sortDescending = byPath == _sortByPath && !_sortDescending;
         _sortByPath = byPath;
-        foreach (var name in new[] { nameof(SortByPath), nameof(SortDescending), nameof(NameSortGlyph), nameof(PathSortGlyph) })
+        foreach (var name in new[] { nameof(SortByPath), nameof(SortKey), nameof(SortDescending) })
         {
             OnPropertyChanged(name);
         }
@@ -564,9 +593,12 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// </summary>
     public Func<string, bool, Task>? OpenFile { get; set; }
 
-    /// <summary>The default action of a file: its changes, or the file itself with <see cref="OpenFileAsDefault"/>.</summary>
+    /// <summary>
+    /// The default action of a file: its changes, or the file itself with <see cref="OpenFileAsDefault"/> and for a new
+    /// file, which has nothing to compare with.
+    /// </summary>
     public Task OpenAsync(GitFileRow row) =>
-        OpenFileAsDefault && !row.IsDeleted && OpenFile is { } open ? open(row.Status.Path, row.Staged) : OpenDiffAsync(row);
+        (OpenFileAsDefault || row.IsAdded) && !row.IsDeleted && OpenFile is { } open ? open(row.Status.Path, row.Staged) : OpenDiffAsync(row);
 
     public Task OpenFileAsync(GitFileRow row) => OpenFile is { } open && !row.IsDeleted ? open(row.Status.Path, row.Staged) : Task.CompletedTask;
 
@@ -582,6 +614,9 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
 
     /// <summary>Discards the unstaged changes of files of the window (deletes the untracked ones), in each one's repository.</summary>
     public Task DiscardAsync(IEnumerable<GitFileRow> rows) => EachRepositoryAsync(rows, (git, files) => git.DiscardAsync(files));
+
+    /// <summary>Resolves conflicted files of the window by taking one side's whole file (ours: Take Current), in each one's repository.</summary>
+    public Task TakeSideAsync(IEnumerable<GitFileRow> rows, bool ours) => EachRepositoryAsync(rows, (git, files) => git.ResolveWithAsync(files, ours));
 
     /// <summary>
     /// Runs <paramref name="action"/> on the rows' files in each one's repository (one, unless all are shown), by the

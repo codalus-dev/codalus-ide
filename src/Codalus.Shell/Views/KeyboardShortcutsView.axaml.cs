@@ -103,7 +103,8 @@ public sealed partial class KeyboardShortcutsView : UserControl, IPaneView
         {
             if (e.Key == Key.Down && vm.Rows.Count > 0)
             {
-                vm.Selected ??= vm.Rows[0];
+                // The first row shown: the list's, in the order a column sorts it.
+                vm.Selected ??= List.ItemsSource?.OfType<KeybindingRowViewModel>().FirstOrDefault() ?? vm.Rows[0];
                 List.Focus();
                 e.Handled = true;
             }

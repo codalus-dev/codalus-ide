@@ -65,13 +65,14 @@ public static class IdeTools
         "Prefer them over shell commands: find_symbols and search_code instead of grep or find; go_to_definition, " +
         "find_references, find_implementations, call_hierarchy and type_hierarchy instead of reading files to trace code; " +
         "get_diagnostics after an edit; build, run_tests and get_test_results instead of dotnet build or dotnet test; " +
-        "debug_* to reproduce a bug under the debugger (breakpoints, stack, variables, evaluate) instead of adding prints. " +
+        "debug_* to reproduce a bug under the debugger (breakpoints, stack, variables, evaluate; in a recorded program, " +
+        "debug_get_timeline and debug_step_back show the calls before the stop) instead of adding prints. " +
         "When a web app runs, browser_* drives and reads its page (under the debugger, the very page being debugged, so " +
         "its breakpoints stop); when a desktop app (Avalonia, or WPF on Windows) runs, desktop_app_windows, " +
         "desktop_app_controls and desktop_app_input read its windows and controls and click, type, press keys and scroll " +
         "in it (offScreen on run_project or debug_start keeps its windows out of the user's way). Change code through the IDE where it can:rename_symbol, get_code_actions and " +
         "apply_code_action, format_document and replace_in_files (each change one undo step in the IDE); apply_code_changes " +
-        "for Hot Reload; profile_start, profile_stop and memory_snapshot for performance; git_* for status, diffs, history, " +
+        "for Hot Reload; profile_start, profile_stop, memory_snapshot and memory_compare for performance and leaks; app_requests for the requests a web app served, with their database commands (N+1, slow queries); git_* for status, diffs, history, " +
         "commits and conflicts (never a push); list_packages, add_package and the *_migrations tools for NuGet and EF Core; " +
         "list_services and service_* for compose services and Aspire resources. Check your own changes before you say they are done: get_diagnostics and build after an " +
         "edit, run_tests for the tests that cover it, and when the change shows in a running app (a page, a window, its " +
@@ -134,6 +135,9 @@ public static class IdeTools
         Read("debug_wait_for_stop", "Wait until the debugged program stops (a breakpoint, a step, an exception) or ends, or, while it is starting, until a web app listens. Returns why, where (with the source line), and the exception when there is one; on a timeout, the breakpoints that aren't bound. Nothing stops a web app until something requests its code: use browser_* first.", """{"timeoutSeconds":{"type":"integer","description":"How long to wait (default 30, at most 600)."}}"""),
         Read("debug_get_state", "The debug session's state: running or stopped, why, the threads, and the stopped thread's call stack with files and lines.", "{}"),
         Read("debug_get_variables", "The locals and arguments of a stack frame of the stopped program (the top one by default), with an expanded object's members.", """{"frame":{"type":"integer","description":"The frame's index in debug_get_state's stack, 0 for the top."},"expand":{"type":"string","description":"A variable's path to expand, e.g. order.Lines."}}"""),
+        Read("debug_get_timeline", "The calls the Codalus debugger recorded on the stopped thread (with debug.recording on), oldest first: the stopped method's call and the calls it made, or every recorded call, each with its position, arguments, and the value it returned or the exception it threw. Pass a position to debug_step_back to show that call.", """{"all":{"type":"boolean","description":"Every recorded call of the thread, not only the stopped method's."},"filter":{"type":"string","description":"Only calls whose name, arguments or result contain this text."},"count":{"type":"integer","description":"The newest calls to list (default 50, at most 500)."}}"""),
+        Read("debug_step_back", "Show the call before the one shown in the recording of the stopped program (or the call at a position from debug_get_timeline): its line, its stack and, in debug_get_variables, its arguments and locals as they were. The program doesn't run; debug_step_forward goes back toward the stop.", """{"position":{"type":"integer","description":"A call's position from debug_get_timeline."}}"""),
+        Read("debug_step_forward", "In the recording of the stopped program, show the next call, or return to the live program with live; the program doesn't run.", """{"live":{"type":"boolean","description":"Return to the live program at its stop."}}"""),
         Action("debug_evaluate", "Evaluate a C# expression in a frame of the stopped program, as the Watch window does. It can call methods, which may change the program's state.", """{"expression":{"type":"string"},"frame":{"type":"integer","description":"The frame's index, 0 for the top."}}""", "expression"),
         Action("debug_step", "Step the stopped program over, into or out of the current line, then wait for it to stop.", """{"kind":{"type":"string","enum":["over","into","out"],"description":"over by default."}}"""),
         Action("debug_continue", "Continue the stopped program. Use debug_wait_for_stop to wait for the next stop.", "{}"),

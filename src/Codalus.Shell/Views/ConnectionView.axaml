@@ -6,49 +6,144 @@
              x:Class="Codalus.Shell.Views.ConnectionView"
              x:DataType="vm:ConnectionFormViewModel">
   <ScrollViewer>
-    <StackPanel Margin="24,18" Spacing="8" MaxWidth="720" HorizontalAlignment="Left">
+    <!-- Every row's label sits in the shared connectionLabel column, so the values line up in every language and whichever rows are shown. -->
+    <StackPanel Margin="24,18" Spacing="8" MaxWidth="720" HorizontalAlignment="Left" Grid.IsSharedSizeScope="True">
       <TextBlock Classes="heading" Text="{l:T connection.databaseConnection}" />
-      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:T connection.connectionsAreKeptForYourUser}" />
-      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Margin="0,4">
-        <TextBlock Text="{l:T connection.database}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
-        <ComboBox x:Name="EngineBox" Grid.Column="1" ItemsSource="{Binding Engines}" SelectedItem="{Binding EngineName}" MinWidth="240" AutomationProperties.Name="{l:T connection.databaseEngine}" />
-        <TextBlock Grid.Row="1" Text="{l:T connection.name}" Classes="muted" VerticalAlignment="Center" Margin="0,6,12,0" />
-        <TextBox Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Text="{Binding Name}" PlaceholderText="{l:T connection.fromTheServerAndDatabase}" AutomationProperties.Name="{l:T connection.connectionName}" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:T connection.connectionsAreKeptForYourUser}" Margin="0,0,0,4" />
+      <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <TextBlock Text="{l:T connection.database}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="80" />
+        <ComboBox x:Name="EngineBox" Grid.Column="1" ItemsSource="{Binding Engines}" SelectedItem="{Binding EngineName}" MinWidth="320" AutomationProperties.Name="{l:T connection.databaseEngine}" />
+        <TextBlock Grid.Row="1" Text="{l:T connection.name}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Name}" PlaceholderText="{l:T connection.fromTheServerAndDatabase}" AutomationProperties.Name="{l:T connection.connectionName}" />
+        <CheckBox Grid.Row="2" Grid.Column="1" Content="{l:T connection.enterAConnectionStringInstead}" IsChecked="{Binding UseConnectionString}" />
       </Grid>
-      <CheckBox Content="{l:T connection.enterAConnectionStringInstead}" IsChecked="{Binding UseConnectionString}" />
-      <TextBox Text="{Binding ConnectionString}" IsVisible="{Binding UseConnectionString}" AutomationProperties.Name="{l:T connection.connectionString}" PlaceholderText="{l:T connection.serverLocalhostDatabaseShopUserId}" />
-      <StackPanel Spacing="8" IsVisible="{Binding UseFields}">
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto" IsVisible="{Binding IsSqlite}">
-          <TextBlock Text="{l:T connection.file}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="80" />
-          <controls:PathBox Grid.Column="1" Kind="File" Patterns="*.db;*.sqlite;*.sqlite3;*.db3" Text="{Binding File}" PlaceholderText="{l:T connection.pathToTheDbFile}" AutomationProperties.Name="{l:T connection.databaseFile}" />
+      <Grid IsVisible="{Binding UseConnectionString}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <TextBlock Text="{l:T connection.connectionString}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <TextBox Grid.Column="1" Text="{Binding ConnectionString}" AutomationProperties.Name="{l:T connection.connectionString}" PlaceholderText="{l:T connection.serverLocalhostDatabaseShopUserId}" />
+      </Grid>
+      <StackPanel Spacing="8" IsVisible="{Binding ShowsAuthentication}">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.authentication}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <ComboBox x:Name="AuthenticationBox" Grid.Column="1" ItemsSource="{Binding Authentications}" SelectedItem="{Binding AuthenticationDisplay}" MinWidth="320" AutomationProperties.Name="{l:T connection.authentication}" />
         </Grid>
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding IsServer}">
-          <TextBlock Text="{l:T connection.server}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="80" />
-          <TextBox Grid.Column="1" Text="{Binding Host}" AutomationProperties.Name="{l:T connection.server}" />
-          <TextBlock Grid.Column="2" Text="{l:T connection.port}" Classes="muted" VerticalAlignment="Center" Margin="12,0" />
-          <TextBox Grid.Column="3" Width="90" Text="{Binding Port}" PlaceholderText="{l:T connection.default}" AutomationProperties.Name="{l:T connection.port}" />
-          <TextBlock Grid.Row="1" Text="{l:T connection.database}" Classes="muted" VerticalAlignment="Center" Margin="0,6,12,0" />
-          <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,6,0,0" Text="{Binding Database}" PlaceholderText="{l:T connection.theServerSDefault}" AutomationProperties.Name="{l:T connection.databaseName}" />
+        <Grid IsVisible="{Binding IsAzureSignIn}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.tenant}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding Tenant}" PlaceholderText="{l:T connection.theAccountSOwnTenant}" AutomationProperties.Name="{l:T connection.tenant}" />
         </Grid>
-        <CheckBox Content="{l:T connection.windowsAuthenticationIntegratedSecurity}" IsChecked="{Binding Integrated}" IsVisible="{Binding IsSqlServer}" />
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" IsVisible="{Binding UsesPassword}">
-          <TextBlock Text="{l:T connection.user}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="80" />
-          <TextBox Grid.Column="1" Text="{Binding User}" AutomationProperties.Name="{l:T connection.userName}" />
-          <TextBlock Grid.Row="1" Text="{l:T connection.password}" Classes="muted" VerticalAlignment="Center" Margin="0,6,12,0" />
-          <TextBox Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Text="{Binding Password}" PasswordChar="●" AutomationProperties.Name="{l:T connection.password}" />
+        <Grid IsVisible="{Binding IsAwsProfile}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.profile}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding Profile}" PlaceholderText="{l:T connection.theDefaultProfile}" AutomationProperties.Name="{l:T connection.awsProfile}" />
         </Grid>
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto">
-          <TextBlock Text="{l:T connection.options}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="80" />
-          <TextBox Grid.Column="1" Text="{Binding Options}" PlaceholderText="{l:T connection.moreKeywordsSuchAsTrustservercertificateTrue}" AutomationProperties.Name="{l:T connection.connectionOptions}" />
+        <Grid IsVisible="{Binding ShowsRegion}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.region}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding Region}" PlaceholderText="{l:T connection.theProfileSRegion}" AutomationProperties.Name="{l:T connection.awsRegion}" />
+        </Grid>
+        <Grid IsVisible="{Binding SignInHint, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="1" Classes="muted" TextWrapping="Wrap" Text="{Binding SignInHint}" />
         </Grid>
       </StackPanel>
-      <CheckBox Content="{l:T connection.saveThePasswordInTheOperating}" IsChecked="{Binding SavePassword}" />
-      <StackPanel Orientation="Horizontal" Spacing="8">
+      <StackPanel Spacing="8" IsVisible="{Binding UseFields}">
+        <Grid IsVisible="{Binding IsFile}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.file}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <controls:PathBox Grid.Column="1" Kind="File" Patterns="{Binding FilePatterns}" Text="{Binding File}" PlaceholderText="{l:T connection.pathToTheDatabaseFile}" AutomationProperties.Name="{l:T connection.databaseFile}" />
+        </Grid>
+        <Grid IsVisible="{Binding ShowsServerName}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding ServerLabel}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding Host}" AutomationProperties.Name="{Binding ServerLabel}" />
+          <TextBlock Grid.Column="2" Text="{l:T connection.port}" Classes="muted" VerticalAlignment="Center" Margin="12,0" IsVisible="{Binding ShowsPort}" />
+          <TextBox Grid.Column="3" Width="90" Text="{Binding Port}" PlaceholderText="{l:T connection.default}" AutomationProperties.Name="{l:T connection.port}" IsVisible="{Binding ShowsPort}" />
+        </Grid>
+        <Grid IsVisible="{Binding ShowsDatabase}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding DatabaseLabel}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding Database}" PlaceholderText="{l:T connection.theServerSDefault}" AutomationProperties.Name="{Binding DatabaseLabel}" />
+        </Grid>
+        <Grid RowDefinitions="Auto,Auto" RowSpacing="8" IsVisible="{Binding IsSnowflake}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.warehouse}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding Warehouse}" PlaceholderText="{l:T connection.theUserSDefaultWarehouse}" AutomationProperties.Name="{l:T connection.warehouse}" />
+          <CheckBox Grid.Row="1" Grid.Column="1" Content="{l:T connection.signInWithAKeyPair}" IsChecked="{Binding KeyPair}" />
+        </Grid>
+        <Grid IsVisible="{Binding ShowsIntegrated}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <CheckBox Grid.Column="1" Content="{l:T connection.windowsAuthenticationIntegratedSecurity}" IsChecked="{Binding Integrated}" />
+        </Grid>
+        <Grid IsVisible="{Binding ShowsUser}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding UserLabel}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding User}" AutomationProperties.Name="{Binding UserLabel}" />
+        </Grid>
+        <Grid IsVisible="{Binding UsesPassword}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding PasswordLabel}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Classes="revealPasswordButton" Text="{Binding Password}" PasswordChar="●" AutomationProperties.Name="{Binding PasswordLabel}" />
+        </Grid>
+        <Grid IsVisible="{Binding UsesKeyPair}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.privateKey}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <controls:PathBox Grid.Column="1" Kind="File" Patterns="*.p8;*.pem" Text="{Binding KeyFile}" PlaceholderText="{l:T connection.pathToTheP8File}" AutomationProperties.Name="{l:T connection.privateKeyFile}" />
+        </Grid>
+      </StackPanel>
+      <Grid IsVisible="{Binding ShowsSavePassword}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <CheckBox Grid.Column="1" Content="{Binding SavePasswordLabel}" IsChecked="{Binding SavePassword}" />
+      </Grid>
+      <Grid IsVisible="{Binding UseFields}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <TextBlock Text="{l:T connection.options}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <TextBox Grid.Column="1" Text="{Binding Options}" PlaceholderText="{Binding OptionsPlaceholder}" AutomationProperties.Name="{l:T connection.connectionOptions}" />
+      </Grid>
+      <StackPanel Spacing="8" IsVisible="{Binding SupportsTunnel}" Margin="0,10,0,0">
+        <TextBlock Classes="subheading" Text="{l:T connection.tunnel}" />
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.connect}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <ComboBox x:Name="TunnelBox" Grid.Column="1" ItemsSource="{Binding TunnelKinds}" SelectedItem="{Binding TunnelKindDisplay}" MinWidth="320" AutomationProperties.Name="{l:T connection.howToReachTheDatabase}" />
+        </Grid>
+        <Grid RowDefinitions="Auto,Auto" RowSpacing="8" IsVisible="{Binding IsSshTunnel}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.sshHost}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding SshHost}" PlaceholderText="{l:T connection.userBastionExampleCom}" AutomationProperties.Name="{l:T connection.sshHost}" />
+          <TextBlock Grid.Row="1" Text="{l:T connection.keyFile}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <controls:PathBox Grid.Row="1" Grid.Column="1" Kind="File" Text="{Binding SshKeyFile}" PlaceholderText="{l:T connection.fromYourSshConfigAndAgent}" AutomationProperties.Name="{l:T connection.sshKeyFile}" />
+        </Grid>
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" IsVisible="{Binding IsKubernetesTunnel}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.resource}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Text="{Binding KubeResource}" PlaceholderText="{l:T connection.svcPostgres}" AutomationProperties.Name="{l:T connection.kubernetesResource}" />
+          <Button Grid.Column="2" Margin="8,0,0,0" Content="{l:T connection.browse}" Command="{Binding BrowseKubernetesCommand}" IsVisible="{Binding CanBrowseKubernetes}" IsEnabled="{Binding !IsBusy}" />
+          <TextBlock Grid.Row="1" Text="{l:T connection.namespace}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding KubeNamespace}" PlaceholderText="{l:T connection.kubectlSCurrentNamespace}" AutomationProperties.Name="{l:T connection.kubernetesNamespace}" />
+          <TextBlock Grid.Row="2" Text="{l:T connection.context}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding KubeContext}" PlaceholderText="{l:T connection.kubectlSCurrentContext}" AutomationProperties.Name="{l:T connection.kubernetesContext}" />
+          <TextBlock Grid.Row="3" Text="{l:T connection.port}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Row="3" Grid.Column="1" Width="150" HorizontalAlignment="Left" Text="{Binding Port}" PlaceholderText="{l:T connection.default}" AutomationProperties.Name="{l:T connection.port}" />
+        </Grid>
+        <Grid IsVisible="{Binding UsesTunnel}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{l:T connection.localPort}" Classes="muted" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <TextBox Grid.Column="1" Width="150" HorizontalAlignment="Left" Text="{Binding LocalPort}" PlaceholderText="{l:T connection.anyFreePort}" AutomationProperties.Name="{l:T connection.tunnelLocalPort}" ToolTip.Tip="{l:T connection.whileYouReConnectedOtherTools}" />
+        </Grid>
+        <Grid IsVisible="{Binding TunnelHint, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="1" Classes="muted" TextWrapping="Wrap" Text="{Binding TunnelHint}" />
+        </Grid>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
         <Button Classes="accent" Content="{l:T connection.save}" Command="{Binding SaveCommand}" IsEnabled="{Binding !IsBusy}" />
         <Button Content="{l:T connection.testConnection}" Command="{Binding TestCommand}" IsEnabled="{Binding !IsBusy}" />
         <TextBlock Text="{l:T connection.connecting}" Classes="muted" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
       </StackPanel>
-      <TextBlock Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock x:Name="ResultText" Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" FontWeight="SemiBold" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

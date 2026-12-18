@@ -13,6 +13,13 @@ public static class DebugAdapterLocator
 {
     public const string EnvironmentVariable = "CODALUS_NETCOREDBG";
 
+    /// <summary>
+    /// Whether netcoredbg has a build for this machine: not for Windows on Arm, whose package carries none
+    /// (<c>eng/get-netcoredbg.sh</c>), so the Codalus debugger, the default, is the only one there.
+    /// </summary>
+    public static bool HasBuildForThisMachine =>
+        !(OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64);
+
     public static string? Resolve()
     {
         var exe = OperatingSystem.IsWindows() ? "netcoredbg.exe" : "netcoredbg";
@@ -173,10 +180,22 @@ public sealed partial class DebugAdapter : IDebugAdapter
     /// The Codalus debugger's host ended right after a program's end without sending <c>exited</c>, and without its log
     /// saying why: no unhandled exception and no "[adapter] ends" (Linux CI, PR #561's run 45872761291). So a session
     /// whose connection closed waits a moment for the process to finish ending, and <see cref="Describe"/> says how it
-    /// ended and what it wrote to stderr.
+    /// ended and what it wrote to stderr. Its stderr's last lines are waited for too, within the same time: they can
+    /// come after the exit (a program it started can hold stderr open, so the wait is bounded).
     /// </summary>
-    public async Task SettleAsync(TimeSpan wait) =>
+    public async Task SettleAsync(TimeSpan wait)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         await ((Task)_process.Exited).WaitAsync(wait).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (_process.Exited.IsCompleted && wait - watch.Elapsed is { Ticks: > 0 } left)
+        {
+            await _process.ErrorCompleted.WaitAsync(left).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    /// <inheritdoc/>
+    public string? ExitSummary() =>
+        _process.Exited.IsCompleted ? $"code {ExitCode()}{(StderrTail() is { } stderr ? "; it wrote: " + stderr : string.Empty)}" : null;
 
     /// <summary>The adapter's last lines of stderr, where a crash says what happened (<see cref="_stderr"/> keeps the first ones).</summary>
     private readonly Queue<string> _stderrTail = new();
@@ -217,6 +236,9 @@ public sealed partial class DebugAdapter : IDebugAdapter
 
     public DapConnection Connection => _connection;
 
+    /// <summary>The adapter's process id on this machine (its log is named after it); null for one on another machine.</summary>
+    internal int? ProcessId => _process.Id;
+
     /// <summary>The Codalus debugger (<c>codalus-debughost --clr-dap</c>, M54), which answers <c>codalus/applyChanges</c> (M55).</summary>
     public bool IsCodalus { get; private init; }
 
@@ -231,6 +253,7 @@ public sealed partial class DebugAdapter : IDebugAdapter
     /// <c>runInTerminal</c> and answers it through the terminal.
     /// </summary>
     /// <param name="compiler">Answers the Codalus debugger's <c>codalus/compileExpression</c> (M58): the expressions its evaluator doesn't read.</param>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "A debug adapter: the program it launches inherits its environment")]
     public static async Task<DebugAdapter> StartAsync(DebugAdapterStartInfo info, CancellationToken cancellationToken, ITerminalLauncher? terminal = null, Func<CompileExpressionArguments, CancellationToken, Task<CompileExpressionResponse>>? compiler = null)
     {
         var launch = new ProcessLaunchInfo(info.Program, info.Arguments)
@@ -277,6 +300,20 @@ public sealed partial class DebugAdapter : IDebugAdapter
             var stderr = adapter._stderr.ToString().Trim();
             await adapter.DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException($"The debugger didn't start through {info.Transport}{(stderr.Length == 0 ? "." : ": " + stderr)}", ex);
+        }
+        catch (DapConnectionLostException ex)
+        {
+            // An adapter that crashed as it started says how it ended and what it last wrote (the message alone said
+            // nothing on a Linux machine where the Codalus debugger ended as a Godot game started).
+            await adapter.SettleAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            var summary = adapter.ExitSummary();
+            await adapter.DisposeAsync().ConfigureAwait(false);
+            if (summary is null)
+            {
+                throw;
+            }
+
+            throw new DapConnectionLostException($"{ex.Message.TrimEnd('.')} ({summary}).", ex) { Command = ex.Command };
         }
         catch
         {
@@ -431,9 +468,9 @@ public sealed partial class DebugAdapter : IDebugAdapter
     public string Describe()
     {
         var adapter = _process.Id is { } id
-            ? $"netcoredbg {id.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            ? $"the adapter {id.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
               + (_process.Exited.IsCompleted ? $" (exited, code {ExitCode()}{(StderrTail() is { } stderr ? "; its stderr: " + stderr : string.Empty)})" : ThreadWaits(id) is { } adapterWaits ? $" ({adapterWaits})" : string.Empty)
-            : "netcoredbg on another machine";
+            : "the adapter on another machine";
         string program;
         using (var running = RunningProgram())
         {
@@ -710,6 +747,10 @@ public sealed partial class DebugAdapter : IDebugAdapter
         {
             _initialized.TrySetResult();
         }
+        else if (e.Name == DapEvents.Capabilities)
+        {
+            MergeCapabilities(e.Body);
+        }
         else if (e.Name is DapEvents.Thread or DapEvents.Module or DapEvents.Stopped)
         {
             // netcoredbg reports threads and modules once it saw the program's runtime. One it saw late goes without
@@ -727,6 +768,26 @@ public sealed partial class DebugAdapter : IDebugAdapter
         {
             _lateProcessPosted.TrySetResult();
         }
+    }
+
+    /// <summary>
+    /// DAP's <c>capabilities</c> event: the abilities it names change, the others stay as <c>initialize</c> said
+    /// (the Codalus debugger turns Step Back on once a launch is recorded).
+    /// </summary>
+    private void MergeCapabilities(JsonElement body)
+    {
+        if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("capabilities", out var changed) || changed.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var merged = JsonSerializer.SerializeToNode(Capabilities, DapJsonContext.Default.Capabilities)!.AsObject();
+        foreach (var property in changed.EnumerateObject())
+        {
+            merged[property.Name] = System.Text.Json.Nodes.JsonNode.Parse(property.Value.GetRawText());
+        }
+
+        Capabilities = merged.Deserialize(DapJsonContext.Default.Capabilities) ?? Capabilities;
     }
 
     private Task RaiseAsync(DapEvent e) => EventReceived?.Invoke(e) ?? Task.CompletedTask;
@@ -836,6 +897,11 @@ public sealed partial class DebugAdapter : IDebugAdapter
             // netcoredbg: it stops at every hit, and the session applies hit counts, messages, filters and dependencies.
             breakpoints = [.. breakpoints.Select(b => b.WithoutBehaviors())];
         }
+        else if (!Capabilities.SupportsSnapshotPoints)
+        {
+            // A snapshot point (M68b) the adapter can't capture: it stops, and the session captures and continues.
+            breakpoints = [.. breakpoints.Select(b => b.Snapshot is null ? b : b with { Snapshot = null })];
+        }
 
         return (await _connection.RequestAsync("setBreakpoints", new SetBreakpointsArguments(new Source(Path.GetFileName(path), path), breakpoints), Json.SetBreakpointsArguments, Json.SetBreakpointsResponse, cancellationToken).ConfigureAwait(false)).Breakpoints;
     }
@@ -849,6 +915,17 @@ public sealed partial class DebugAdapter : IDebugAdapter
 
         return (await _connection.RequestAsync("setFunctionBreakpoints", new SetFunctionBreakpointsArguments(breakpoints), Json.SetFunctionBreakpointsArguments, Json.SetBreakpointsResponse, cancellationToken).ConfigureAwait(false)).Breakpoints;
     }
+
+    /// <summary>
+    /// DAP's <c>dataBreakpointInfo</c> (M68's spike): whether a child of a variables reference can be watched, asked of
+    /// any adapter (the Codalus debugger answers with its reason where it can't).
+    /// </summary>
+    public Task<DataBreakpointInfoResponse> DataBreakpointInfoAsync(int variablesReference, string name, CancellationToken cancellationToken) =>
+        _connection.RequestAsync("dataBreakpointInfo", new DataBreakpointInfoArguments(name, variablesReference), Json.DataBreakpointInfoArguments, Json.DataBreakpointInfoResponse, cancellationToken);
+
+    /// <summary>DAP's <c>setDataBreakpoints</c> (M68's spike): the whole set of data breakpoints, one answer for each.</summary>
+    public async Task<Breakpoint[]> SetDataBreakpointsAsync(DataBreakpoint[] breakpoints, CancellationToken cancellationToken) =>
+        (await _connection.RequestAsync("setDataBreakpoints", new SetDataBreakpointsArguments(breakpoints), Json.SetDataBreakpointsArguments, Json.SetBreakpointsResponse, cancellationToken).ConfigureAwait(false)).Breakpoints;
 
     public async Task<StepInTarget[]> StepInTargetsAsync(int frameId, CancellationToken cancellationToken) =>
         Capabilities.SupportsStepInTargetsRequest
@@ -892,6 +969,11 @@ public sealed partial class DebugAdapter : IDebugAdapter
         return true;
     }
 
+    public async Task<FrameSourceResponse?> FrameSourceAsync(int frameId, CancellationToken cancellationToken) =>
+        Capabilities.SupportsFrameSources
+            ? await _connection.RequestAsync("codalus/frameSource", new FrameSourceArguments(frameId), Json.FrameSourceArguments, Json.FrameSourceResponse, cancellationToken).ConfigureAwait(false)
+            : null;
+
     public async Task<RegisterValue[]> RegistersAsync(int frameId, CancellationToken cancellationToken) =>
         Capabilities.SupportsRegisters
             ? (await _connection.RequestAsync("codalus/registers", new RegistersArguments(frameId), Json.RegistersArguments, Json.RegistersResponse, cancellationToken).ConfigureAwait(false)).Registers
@@ -922,6 +1004,43 @@ public sealed partial class DebugAdapter : IDebugAdapter
         Capabilities.SupportsFreezingThreads
             ? _connection.RequestAsync(FreezeThreadCommand, new FreezeThreadArguments(threadId, frozen), Json.FreezeThreadArguments, cancellationToken)
             : throw new DapException(FreezeThreadCommand, "This debugger can't freeze threads.");
+
+    /// <summary>The Codalus debugger's <c>codalus/returnToLive</c> (M67a).</summary>
+    public const string ReturnToLiveCommand = "codalus/returnToLive";
+
+    public Task HistoryStepAsync(int threadId, HistoryStep move, CancellationToken cancellationToken)
+    {
+        if (!Capabilities.SupportsStepBack)
+        {
+            throw new DapException("stepBack", "This debugger has no recorded history.");
+        }
+
+        var command = move switch
+        {
+            HistoryStep.Back => "stepBack",
+            HistoryStep.Forward => "next",
+            HistoryStep.Out => "stepOut",
+            HistoryStep.Oldest => "reverseContinue",
+            _ => ReturnToLiveCommand,
+        };
+        return _connection.RequestAsync(command, new ThreadArguments(threadId), Json.ThreadArguments, cancellationToken);
+    }
+
+    /// <summary>The Codalus debugger's <c>codalus/timeline</c> (M67b).</summary>
+    public const string TimelineCommand = "codalus/timeline";
+
+    /// <summary>The Codalus debugger's <c>codalus/showRecorded</c> (M67b).</summary>
+    public const string ShowRecordedCommand = "codalus/showRecorded";
+
+    public Task<TimelineResponse> TimelineAsync(TimelineArguments arguments, CancellationToken cancellationToken) =>
+        Capabilities.SupportsRecordedHistory
+            ? _connection.RequestAsync(TimelineCommand, arguments, Json.TimelineArguments, Json.TimelineResponse, cancellationToken)
+            : throw new DapException(TimelineCommand, "This debugger has no recorded history.");
+
+    public Task ShowRecordedAsync(int threadId, int position, CancellationToken cancellationToken) =>
+        Capabilities.SupportsRecordedHistory
+            ? _connection.RequestAsync(ShowRecordedCommand, new ShowRecordedArguments(threadId, position), Json.ShowRecordedArguments, cancellationToken)
+            : throw new DapException(ShowRecordedCommand, "This debugger has no recorded history.");
 
     public Task SetExceptionBreakpointsAsync(string[] filters, CancellationToken cancellationToken, ExceptionFilterOptions[]? options = null) =>
         _connection.RequestAsync("setExceptionBreakpoints", new SetExceptionBreakpointsArguments(filters, options), Json.SetExceptionBreakpointsArguments, cancellationToken);

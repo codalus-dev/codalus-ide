@@ -1,0 +1,15 @@
+@Requests_HostAddress = http://localhost:5174
+
+GET {{Requests_HostAddress}}/orders
+
+###
+
+GET {{Requests_HostAddress}}/orders/1
+
+###
+
+GET {{Requests_HostAddress}}/slow
+
+###
+
+GET {{Requests_HostAddress}}/fail

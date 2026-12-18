@@ -89,4 +89,32 @@ public sealed class SnippetTests
         Assert.Contains(csharp, s => s.Name == "all");
         Assert.DoesNotContain(registry.For("fsharp"), s => s.Name == "prop");
     }
+
+    [Fact]
+    public void Snippets_turned_off_are_left_out_but_for_the_manager()
+    {
+        var registry = new SnippetRegistry();
+        registry.Set("builtin", [new Snippet("exception", ["exception"], "builtin", null, "csharp", "builtin"), new Snippet("all", ["a"], "x", null, "*", "builtin"), new Snippet("prop", ["prop"], "p", null, "csharp", "builtin")]);
+        registry.Set("user", [new Snippet("prop", ["prop"], "user", null, "csharp", "user")]);
+        var changes = 0;
+        registry.Changed += (_, _) => changes++;
+
+        // language/name, or */name for a snippet of every language; yours replacing a built-in one has its key.
+        Assert.Equal("csharp/exception", SnippetRegistry.KeyOf(registry.For("csharp").Single(s => s.Name == "exception")));
+        registry.SetDisabled(["csharp/exception", "*/all", "csharp/prop"]);
+        Assert.Equal(1, changes);
+        Assert.Empty(registry.For("csharp"));
+        Assert.Empty(registry.For("vb"));
+        Assert.Equal(["all", "exception", "prop"], registry.For("csharp", includeDisabled: true).Select(s => s.Name));
+        Assert.Equal("user", registry.For("csharp", includeDisabled: true).Single(s => s.Name == "prop").Body);
+        Assert.True(registry.IsDisabled(registry.For("csharp", includeDisabled: true)[0]));
+        Assert.Equal(["*/all", "csharp/exception", "csharp/prop"], registry.Disabled);
+
+        // The same set again changes nothing; turning one on brings it back.
+        registry.SetDisabled(["csharp/prop", "*/all", "csharp/exception"]);
+        Assert.Equal(1, changes);
+        registry.SetDisabled(["*/all", "csharp/prop"]);
+        Assert.Equal(2, changes);
+        Assert.Equal(["exception"], registry.For("csharp").Select(s => s.Name));
+    }
 }

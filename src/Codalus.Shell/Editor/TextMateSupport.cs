@@ -60,6 +60,7 @@ public sealed class TextMateSupport
         ["php"] = "source.php",
         ["razor"] = "text.html.cshtml",
         ["csharp"] = "source.cs",
+        ["gdscene"] = "source.gdresource", // registered by BuiltInLanguages for gdresource
     };
 
     /// <summary>Languages whose bundled language configuration is another language's.</summary>
@@ -74,6 +75,7 @@ public sealed class TextMateSupport
         ["javascriptreact"] = "javascript",
         ["typescriptreact"] = "typescript",
         ["c"] = "cpp",
+        ["gdscene"] = "gdresource",
     };
 
     private readonly LanguageRegistry _languages;

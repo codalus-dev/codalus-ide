@@ -7,7 +7,7 @@ using Codalus.Workbench.Mobile;
 namespace Codalus.Shell.ViewModels;
 
 /// <summary>A package in the Android SDK Manager: checked means installed once the changes are applied.</summary>
-public sealed class SdkPackageRow(SdkPackage package, Action changed) : ObservableObject
+public sealed class SdkPackageRow(SdkPackage package, Action changed) : ObservableObject, Controls.ISortableRow
 {
     private bool _isChecked = package.Installed;
 
@@ -47,6 +47,16 @@ public sealed class SdkPackageRow(SdkPackage package, Action changed) : Observab
     public bool HasUpdate => Package.Update is not null;
 
     public string AccessibleName => Description + ", " + Path + ", " + Version + (Status.Length > 0 ? ", " + Status : string.Empty);
+
+    public object? SortValue(string key) => key switch
+    {
+        "checked" => IsChecked ? 0 : 1,
+        "name" => Description,
+        "package" => Path,
+        "version" => Version,
+        "status" => Status,
+        _ => null,
+    };
 }
 
 /// <summary>
@@ -81,7 +91,7 @@ public sealed class AndroidSdkManagerViewModel : ObservableObject
         RevertCommand = new RelayCommand(Revert);
     }
 
-    public ObservableCollection<SdkPackageRow> Rows { get; } = [];
+    public ResettableCollection<SdkPackageRow> Rows { get; } = [];
 
     /// <summary>All rows (the filter shows some of them), keeping the user's checks across filters.</summary>
     private List<SdkPackageRow> _all = [];
@@ -235,11 +245,7 @@ public sealed class AndroidSdkManagerViewModel : ObservableObject
 
     private void Filter()
     {
-        Rows.Clear();
-        foreach (var row in _all.Where(Matches))
-        {
-            Rows.Add(row);
-        }
+        Rows.Reset(_all.Where(Matches)); // one change: a sorted list sorts once, not once per package
     }
 
     private bool Matches(SdkPackageRow row) =>

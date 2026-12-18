@@ -9,14 +9,18 @@
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="6,4">
       <CheckBox IsChecked="{Binding FlaggedOnly}" Content="{l:T threads.showFlaggedThreadsOnly}" AutomationProperties.Name="{l:T threads.showFlaggedThreadsOnly}" />
     </StackPanel>
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="20,28,80,200,70,*" Margin="8,2" IsVisible="{Binding !IsEmpty}">
-      <TextBlock Grid.Column="2" Text="{l:T threads.id}" Classes="muted" />
-      <TextBlock Grid.Column="3" Text="{l:T threads.name}" Classes="muted" />
-      <TextBlock Grid.Column="5" Text="{l:T threads.location}" Classes="muted" />
-    </Grid>
+    <!-- The columns resize from the header's splitters and sort by a title (1.4); the current-thread marker keeps its place. -->
+    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="threads" Target="{Binding #List}" ItemsSource="{Binding Rows}" IsVisible="{Binding !IsEmpty}">
+      <controls:TableColumn Width="20" IsFixed="True" />
+      <controls:TableColumn Width="28" IsFixed="True" SortKey="flag" ToolTip="{l:T threads.flag}" />
+      <controls:TableColumn Header="{l:T threads.id}" Width="80" SortKey="id" />
+      <controls:TableColumn Header="{l:T threads.name}" Width="200" SortKey="name" />
+      <controls:TableColumn Width="70" IsFixed="True" SortKey="frozen" ToolTip="{l:T threads.frozen}" />
+      <controls:TableColumn Header="{l:T threads.location}" SortKey="location" />
+    </controls:TableHeader>
     <TextBlock DockPanel.Dock="Bottom" Classes="muted" Margin="8,2" Text="{Binding FreezeProblem}" IsVisible="{Binding FreezeProblem, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
     <TextBlock DockPanel.Dock="Top" Classes="emptyState" Text="{l:T threads.threadsAppearHereWhileTheProgram}" IsVisible="{Binding IsEmpty}" />
-    <ListBox x:Name="List" ItemsSource="{Binding Rows}" Background="Transparent" AutomationProperties.Name="{l:T threads.threads}">
+    <ListBox x:Name="List" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T threads.threads}">
       <ListBox.Styles>
         <Style Selector="ListBoxItem" x:DataType="vm:ThreadRow">
           <Setter Property="Padding" Value="2" />
@@ -25,14 +29,14 @@
       </ListBox.Styles>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ThreadRow">
-          <Grid ColumnDefinitions="20,28,80,200,70,*">
-            <TextBlock Text="{Binding Marker}" />
-            <CheckBox Grid.Column="1" IsChecked="{Binding IsFlagged}" ToolTip.Tip="{l:T threads.flag}" AutomationProperties.Name="{l:T threads.flag}" Padding="0" MinWidth="0" />
-            <TextBlock Grid.Column="2" Text="{Binding IdText}" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="4" Text="{Binding FrozenText}" VerticalAlignment="Center" Classes="muted" />
-            <TextBlock Grid.Column="5" Text="{Binding Location}" VerticalAlignment="Center" Classes="muted" TextTrimming="CharacterEllipsis" />
-          </Grid>
+          <controls:ColumnsPanel>
+            <TextBlock Text="{Binding Marker}" VerticalAlignment="Center" />
+            <CheckBox controls:ColumnsPanel.Column="1" IsChecked="{Binding IsFlagged}" ToolTip.Tip="{l:T threads.flag}" AutomationProperties.Name="{l:T threads.flag}" Padding="0" MinWidth="0" />
+            <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding IdText}" />
+            <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
+            <TextBlock controls:ColumnsPanel.Column="4" Classes="tableCell muted" Text="{Binding FrozenText}" />
+            <TextBlock controls:ColumnsPanel.Column="5" Classes="tableCell muted" Text="{Binding Location}" ToolTip.Tip="{Binding Location}" />
+          </controls:ColumnsPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
       <ListBox.ContextMenu>

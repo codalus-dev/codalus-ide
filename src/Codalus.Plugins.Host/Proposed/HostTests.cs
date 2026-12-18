@@ -496,7 +496,7 @@ internal sealed class HostTestRun(HostTestRegistry registry, HostTestController 
                 return;
             }
 
-            _attachments.Add(new TestAttachmentDto(attachment.Uri, attachment.DisplayName));
+            _attachments.Add(new TestAttachmentDto(attachment.Uri, attachment.DisplayName, attachment.Item?.Id));
         }
 
         registry.Schedule();

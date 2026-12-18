@@ -23,6 +23,13 @@ command -v cygpath > /dev/null && node_cache="$(cygpath -w "$node_cache")" # Git
 export CODALUS_NODE_CACHE="${CODALUS_NODE_CACHE:-$node_cache}"
 # Browser debugging (M16c) runs Chrome or Edge headless, so the test opens no browser window.
 export CODALUS_BROWSER_HEADLESS=1
+# The Godot step (ADR 0121) runs Godot's .NET build: the one eng/get-godot.sh put in .work/godot, unless CODALUS_GODOT
+# names another (CI's setup sets it). Without either the step is skipped locally.
+if [ -z "${CODALUS_GODOT:-}" ] && [ -f "$repo/.work/godot/.executable" ]; then
+  CODALUS_GODOT="$repo/.work/godot/$(cat "$repo/.work/godot/.executable")"
+  command -v cygpath > /dev/null && CODALUS_GODOT="$(cygpath -w "$CODALUS_GODOT")"
+  export CODALUS_GODOT
+fi
 # The hosting step (M13b) signs in to a mock GitHub. On Linux, a desktop's Secret Service may ask for the keyring's
 # password in a window, which an unattended run can't answer: keep the token in memory there (libsecret itself is
 # tested against a private keyring in CredentialStoreTests). Windows and macOS use their stores, under the profile's
@@ -73,6 +80,15 @@ test_app() {
   echo "== $exe --smoke-test"
   local userdata="$results/user-data"
   rm -rf "$userdata"
+  # Every debug session's traffic under the Codalus debugger, in the results: the session logs in user-data keep only the
+  # last few, so a failed step's was gone (netfx.projects on Windows on Arm, run 48642115133). An absolute path, and a
+  # Windows one under Git Bash: the debugger runs in another folder, and a relative one wrote nothing (run 48652882923).
+  rm -rf "$results/clr-dap"
+  mkdir -p "$results/clr-dap"
+  local trace
+  trace="$(cd "$results/clr-dap" && pwd)"
+  command -v cygpath > /dev/null && trace="$(cygpath -w "$trace")"
+  export CODALUS_CLR_DEBUGGER_LOG="${CODALUS_CLR_DEBUGGER_LOG:-$trace}"
   local cmd=("$exe" --user-data-dir "$userdata" --smoke-test "$repo/samples")
   local status=0
   # A DISPLAY without an X server behind it (WSLg not running) aborts the app: use xvfb-run then, as without one.
@@ -108,6 +124,12 @@ test_app() {
   rm -rf "$netcoredbg"
   [[ -n "${CODALUS_NETCOREDBG_LOG:-}" ]] || cmd=(env "CODALUS_NETCOREDBG_LOG=$netcoredbg" "${cmd[@]}")
 
+  # The crash reports macOS writes while the smoke test runs, in the results: the Codalus debugger's adapter ended by
+  # signal 11 as the debug.session program exited (Intel Mac CI, run 49384411254), and the smoke job kept no report to
+  # say where (the test jobs keep theirs, eng/ci-test.sh). Each one's faulting thread is printed below.
+  local started="$results/.started"
+  [[ "$(uname -s)" == Darwin && "${CI:-}" == true ]] && touch "$started"
+
   if [[ "$(uname -s)" == Linux && ( -z "${DISPLAY:-}" || ( "$DISPLAY" == :* && "$x_server" == false ) ) ]]; then
     if ! command -v xvfb-run > /dev/null; then
       echo "error: no X server for DISPLAY='${DISPLAY:-}' ($x_socket is missing) and xvfb-run isn't installed." >&2
@@ -130,6 +152,42 @@ test_app() {
       done
     fi
     rm -f "$cores"/core.* # hundreds of MB: the stacks are what the results keep
+  fi
+
+  if [[ -f "$started" ]]; then
+    rm -rf "$results/crash-reports"
+    mkdir -p "$results/crash-reports"
+    find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -maxdepth 1 -type f -newer "$started" \
+      \( -name '*.ips' -o -name '*.crash' \) -exec cp {} "$results/crash-reports/" \; 2> /dev/null
+    rm -f "$started"
+    echo "== crash reports written during the smoke test (crash-reports in the results)"
+    local crash any=""
+    for crash in "$results"/crash-reports/*.ips; do
+      [[ -f "$crash" ]] || continue
+      any=1
+      # An .ips is a JSON header line, then the report: the process, the signal, and the faulting thread's frames.
+      python3 -I - "$crash" << 'EOF' || echo "  $(basename "$crash"): not read"
+import json, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    f.readline()
+    try:
+        report = json.loads(f.read())
+    except ValueError:
+        print(f"  {path}: not a JSON report")
+        sys.exit(0)
+images = report.get("usedImages", [])
+print(f"  {report.get('procPath', '?')} ({report.get('pid', '?')}): {report.get('exception', {}).get('signal', '?')} at {report.get('exception', {}).get('subtype', '?')}")
+for thread in report.get("threads", []):
+    if not thread.get("triggered"):
+        continue
+    print(f"    faulting thread: {thread.get('name') or thread.get('queue') or thread.get('id')}")
+    for frame in thread.get("frames", [])[:12]:
+        image = images[frame["imageIndex"]].get("name", "?") if frame.get("imageIndex", -1) < len(images) else "?"
+        print(f"      {image} {frame.get('symbol', '?')}+{frame.get('symbolLocation', frame.get('imageOffset', '?'))}")
+EOF
+    done
+    [[ -n "$any" ]] || echo "  none"
   fi
 
   if [[ "$status" -eq 0 ]]; then

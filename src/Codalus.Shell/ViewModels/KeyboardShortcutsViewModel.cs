@@ -26,7 +26,18 @@ public sealed class KeyboardShortcutsDocument : ShellDocument
 }
 
 public sealed class KeybindingRowViewModel(string commandId, string title, KeybindingRule? rule, string keyLabel, string source, bool userDefined, bool conflict)
+    : Codalus.Shell.Controls.ISortableRow
 {
+    /// <summary>The row's value in a column of the table, to sort by (1.4).</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "command" => Title,
+        "keyBinding" => KeyLabel,
+        "when" => When,
+        "source" => Source,
+        _ => null,
+    };
+
     public string CommandId { get; } = commandId;
 
     public string Title { get; } = title;

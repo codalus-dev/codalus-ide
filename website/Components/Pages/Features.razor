@@ -1,7 +1,7 @@
 @page "/features"
 @inject SiteOptions Site
 
-<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, profiling and more." />
+<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, Godot games, profiling and more." />
 
 <div class="container">
     <section class="page-intro rise">
@@ -73,9 +73,9 @@
                     <li>Tabs with preview and split views, pinned tabs on a row of their own, a list of every open document beside them, and tabs on the top, left or right, in multiple rows, colored by project or file extension; multiple carets (tens of thousands at once), folding and a minimap</li>
                     <li>Minified files and huge logs open without freezing: lines are drawn to 10,000 characters with all their text kept, and files over 20 MB or 300,000 lines open in a large-file mode</li>
                     <li>Semantic highlighting, and IntelliSense like a classic IDE's: a completion list with an icon per kind, filters (Alt+C classes, Alt+M methods…, Alt+J target type matches), commit characters (Con then . gives Console.), the expected type preselected, and a description beside the selection; parameter info above the line with overloads and the active parameter in bold; Quick Info with fixes for the errors under the pointer. Signatures in your editor's colors, generics as you use them</li>
-                    <li>Live diagnostics and an Error List, grouped by project, file, severity or code, with background analysis of open documents, the current project or the solution; filtering and grouping 100,000 diagnostics doesn't make you wait</li>
+                    <li>Live diagnostics and an Error List, grouped by project, file, severity or code and sorted by any column, with background analysis of open documents, the current project or the solution; filtering and grouping 100,000 diagnostics doesn't make you wait</li>
                     <li>Rename, code fixes and refactorings, all with previews</li>
-                    <li>Brackets that close themselves, Enter between braces that opens an indented line with the C# brace where your .editorconfig puts it, snippets, Code Cleanup, format on save and local history</li>
+                    <li>Brackets that close themselves, Enter between braces that opens an indented line with the C# brace where your .editorconfig puts it, snippets you can turn off one by one (and never offered in comments), Code Cleanup, format on save and local history</li>
                     <li>Closing tabs, the solution or the IDE with unsaved files asks once, in a dialog that lists them under their solution and project, with a check box for each file to save</li>
                     <li>Pasted code brings its usings along; editor settings per language, and an EditorConfig settings page</li>
                     <li>CodeLens with references, derived types and implementations, Git history and test status, its rows in place from the moment a C# file opens, so the code doesn't jump; a click lists usages and inheritors in a popup under the count, or in the References window if you prefer</li>
@@ -127,6 +127,8 @@
                     <li>Stop from the click: while F5 or Ctrl+F5 builds, the toolbar says so with a running bar, and Stop cancels the build</li>
                     <li>A Test Explorer for xUnit, NUnit, MSTest and TUnit that keeps up with runs of tens of thousands of tests, with output streamed as they run and a details pane that shows any length of it</li>
                     <li>Code coverage with Coverlet</li>
+                    <li>Continuous testing: saving a file runs the tests its edits reach, found through the C# call graph</li>
+                    <li>Pictures of failed UI tests: an Avalonia headless test that fails shows its windows as it left them, with its result</li>
                 </ul>
             </div>
             <div class="card lift reveal" id="debugging">
@@ -146,12 +148,16 @@
                     <li>Attach over SSH, in containers and in WSL; console apps in the integrated terminal</li>
                     <li>The WSL launch profile: run and debug in a WSL distribution from Windows, with the .NET your app needs installed there when it's missing</li>
                     <li>Blazor WebAssembly in Chrome, Edge or Chromium, Flatpak ones on Linux included</li>
-                    <li>A .NET debugger of Codalus IDE's own, the Codalus debugger, on .NET and .NET Framework (netcoredbg stays in 1.0 as a fallback, a setting away): Hot Reload while debugging (edits apply as you continue, save or press Alt+F10, and the program's update handlers run; a Blazor Web App's server and its WebAssembly components in the browser included) and Edit and Continue (the method you're stopped in goes on in its new code)</li>
-                    <li>Set Next Statement, Step Into Specific, returned values, frozen threads and object IDs; hit counts and logpoints without a stop per hit; lambdas, LINQ and the rest of C# in Watch and conditions, and Visual Basic in Visual Basic code; [DebuggerTypeProxy] and Results View</li>
+                    <li>A .NET debugger of Codalus IDE's own, the Codalus debugger, on .NET and .NET Framework (netcoredbg stays as a fallback, a setting away): Hot Reload while debugging (edits apply as you continue, save or press Alt+F10, and the program's update handlers run; a Blazor Web App's server and its WebAssembly components in the browser included) and Edit and Continue (the method you're stopped in goes on in its new code)</li>
+                    <li>Step Back (Alt+[) through the calls your code made before a stop, with their arguments, <code>this</code> and the values they returned or the exceptions they threw: a recorder of Codalus IDE's own in the programs the debugger starts, on by default; Step Forward and Return to Live; the Timeline of those calls, searchable by name, argument or result, a call shown with a click; and the same recording for agents (<code>debug_get_timeline</code>, <code>debug_step_back</code>)</li>
+                    <li>Code that won't run faded at a stop: in C#, the lines the stopped method can't reach any more from the current statement, from its control flow</li>
+                    <li>Snapshot points: a breakpoint that captures the thread's stack and values at each hit and lets the program go on, in a few milliseconds, with a limit of captures and a time budget per point; the Snapshots window shows each capture as a stop would, and exports them to a file</li>
+                    <li>Library code at a stop without its source: from its PDB's embedded source, through Source Link, or decompiled whole by the C# language service, where steps go line by line and breakpoints bind, in this session and later ones</li>
+                    <li>Set Next Statement (or drag the arrow), Step Into Specific, returned values, frozen threads and object IDs; hit counts and logpoints without a stop per hit; lambdas, LINQ and the rest of C# in Watch and conditions, and Visual Basic in Visual Basic code; [DebuggerTypeProxy] and Results View</li>
                     <li>Disassembly, Registers and Memory windows for managed code on x64 and arm64; symbol paths and symbol servers (off until you turn one on); Windows PDBs</li>
                     <li>Several startup projects in one debug session, where a stop in one program pauses the others, each program with a console of its own and its own view in the Debug Console</li>
                     <li>Debug → Start New Instance on a project in Solution Explorer adds it to the session you're debugging, as in the classic IDE: a console app, a web app with its page, a Blazor WebAssembly app, an AppHost, a container, a device or a remote machine's project; Step Into New Instance and Start Without Debugging beside it, Attach to Process while you debug, one program ended alone from the Processes window, and Restart bringing them all back</li>
-                    <li>The same debugger on Linux machines over SSH, in containers and in WSL, downloaded once and copied there when you agree</li>
+                    <li>The same debugger on Linux machines and Intel Macs over SSH, in containers and in WSL, downloaded once and copied there when you agree</li>
                 </ul>
             </div>
             <div class="card lift reveal" id="git-and-hosting">
@@ -172,9 +178,9 @@
                     <li>Solutions in several repositories, all in Git Changes at once: a tree per repository, Commit All Repos, fetch, pull and push in each, and the branches every repository has</li>
                     <li>A folder's menu in Git Changes, as in the classic IDE: stage, discard, stash, ignore, history, reveal, terminal, copy path</li>
                     <li>The editor's Git menu, as in the classic IDE: commit or stash, undo the file's changes, its history, compare with unmodified, blame, and ignore and untrack it</li>
-                    <li>A history graph in the classic IDE's columns, filtered by message, author or commit ID, with incoming and outgoing commits, each commit's details in a tab of its own (its diff, Revert, Reset, Explain with AI), and any two commits, or a commit and its parent, compared file by file</li>
+                    <li>A history graph in the classic IDE's resizable columns, filtered by message, author or commit ID, with incoming and outgoing commits, each commit's details in a tab of its own (its diff, Revert, Reset, Explain with AI), and any two commits, or a commit and its parent, compared file by file</li>
                     <li>Interactive rebase</li>
-                    <li>A 3-way merge editor: check boxes beside each conflict, the merge base in the result, both versions lined up with it row by row, and smaller conflicts than git's when a branch re-indented the code</li>
+                    <li>A 3-way merge editor: check boxes beside each conflict, the merge base in the result, both versions lined up with it row by row, and smaller conflicts than git's when a branch re-indented the code; or take one side's whole files from Git Changes' Merge Conflicts</li>
                     <li>Stash, tags, remotes, worktrees and Git LFS</li>
                     <li>Pull requests, with review comments in the editor</li>
                     <li>GitHub, Azure DevOps and GitLab, and their own servers: Azure DevOps Server found from the remote, signed in to with your Windows account</li>
@@ -186,6 +192,7 @@
                 <ul>
                     <li>Razor and Blazor, with C# features inside the markup and components and their parameters, HTML and directives each in their own color</li>
                     <li>.http files, the HTTP Response window beside them (the status as a chip, the body pretty or raw, the headers, a history of requests) and an Endpoints Explorer</li>
+                    <li>The Requests window: each request your running app serves, with the EF Core and ADO.NET commands it ran, their time, rows and parameters, N+1 queries and slow ones marked, and the endpoint that handled it; for apps run, debugged or run with Hot Reload, Aspire resources and compose services</li>
                     <li>HTML, CSS, JavaScript and TypeScript language servers</li>
                     <li>ESLint, Prettier, npm scripts and the Task Runner Explorer</li>
                     <li>Hot Reload through dotnet watch, and while debugging Blazor WebAssembly components, standalone or in a Blazor Web App (its server launched under the Codalus debugger, which sends the page its edits)</li>
@@ -196,8 +203,11 @@
                 <h3>Data, containers and cloud</h3>
                 <ul>
                     <li>EF Core migrations, model views and reverse engineering</li>
-                    <li>A Database Explorer for SQL Server, PostgreSQL, MySQL and SQLite</li>
+                    <li>A Database Explorer for SQL Server, PostgreSQL, MySQL, SQLite, DuckDB, ClickHouse, Redshift, Snowflake, Cassandra, MongoDB, Redis, Azure Cosmos DB and Amazon DynamoDB</li>
+                    <li>Sign in to cloud databases with Entra ID or AWS IAM, from your az and aws CLIs' accounts, and browse the databases of your Azure subscriptions and AWS regions</li>
+                    <li>Databases behind an SSH host or in a Kubernetes cluster, through your own ssh and kubectl, with a key file of the connection's own and a fixed local port when you want one</li>
                     <li>A query editor with plans and history, a SQL language service and .sqlproj builds</li>
+                    <li>Schema compare of two databases, or of a database project with a database, and the script that brings the target level, opened in a query editor to read and run</li>
                     <li>Run and debug in containers with docker or podman; Add Docker Support; Compose up and down</li>
                     <li>Every .NET service of a compose app on your Debug build and under the debugger in one session, without an image build; restart, stop, debug or detach one service while the others run, and apply code changes in its container</li>
                     <li>Profile a compose service in its container on Linux: CPU, counters, allocations and memory snapshots, through its diagnostic port</li>
@@ -221,7 +231,7 @@
             <div class="card lift reveal" id="make-it-yours">
                 <h3>Make it yours</h3>
                 <ul>
-                    <li>A first-run setup, before the start window: a welcome page with the display language (English, German, Greek, French or Italian, compiler messages, code fixes and hovers included) that asks where you come from (the classic IDE, VS Code, Rider) and preselects the matching keys and importer, the theme family and mode previewed live, the editor's font size on a sample, the UI's font, text size and smoothing (and on Linux its scale), the keyboard scheme, your settings from VS Code, a .vssettings file or settings sync, a check of the .NET SDK and git, the system integration you want, and your AI experience; it ends on a summary with the keys worth knowing</li>
+                    <li>A first-run setup, before the start window: a welcome page with the display language (English, German, Greek, Spanish, French, Italian, Japanese, Brazilian Portuguese or Simplified Chinese, compiler messages, code fixes and hovers included) that asks where you come from (the classic IDE, VS Code, Rider) and preselects the matching keys and importer, the theme family and mode previewed live, the editor's font size on a sample, the UI's font, text size and smoothing (and on Linux its scale), the keyboard scheme, your settings from VS Code, a .vssettings file or settings sync, a check of the .NET SDK and git, the system integration you want, and your AI experience; it ends on a summary with the keys worth knowing</li>
                     <li>Your AI experience, chosen at the first start: no AI (the default), a coding agent, or the built-in assistant with a provider you pick, compared side by side by who answers, what it does, what leaves your machine and what it needs; nothing turns on or connects before you finish the setup</li>
                     <li>Classic's Blue, Light, Dark and High Contrast, the default, with the classic IDE's rounded cards and editor colors, and four theme families, Harbor, Graphite, Daylight and Ember, each Light, Dark and High contrast, chosen from pictures in Options</li>
                     <li>Fonts and Colors over any theme, for code, the editor and the window</li>
@@ -245,7 +255,7 @@
                     <li>Commit messages, pull request descriptions, Ask AI on an exception, a value at a stop or a failing test, Fix with AI and Explain with AI in quick actions and the Error List, tests for the selection, and profile summaries</li>
                     <li>The assistant is always an agent: it reads, searches, builds, tests and edits, each step shown in the chat, every change in a preview and every command after you allow it; without a trusted folder or a model that takes tools, it answers without them and says so</li>
                     <li>The IDE's tools for every agent: find symbols, references, implementations and callers through the compiler instead of grep, build, run and read tests, start the program, debug it with breakpoints, variables and steps, and drive a web app's page (under the debugger, the very page being debugged, so its breakpoints stop); every step waits for the app and says where it stands, agents check their own changes, and actions run in trusted folders or ask, as you choose</li>
-                    <li>More of the IDE for agents: rename and the light bulb's fixes through the compiler, formatting and Replace in Files, Hot Reload, CPU profiles and memory snapshots, Git without pushes, NuGet packages and EF Core migrations, compose services and Aspire resources, and the IDE's own commands, each change one undo step and shown in the IDE's windows</li>
+                    <li>More of the IDE for agents: rename and the light bulb's fixes through the compiler, formatting and Replace in Files, Hot Reload, CPU profiles, memory snapshots and leaks found by comparing two, Git without pushes, NuGet packages and EF Core migrations, compose services and Aspire resources, and the IDE's own commands, each change one undo step and shown in the IDE's windows</li>
                     <li>The desktop app you're building, for agents: an Avalonia app (or a WPF app on Windows) run or debugged from the IDE, its windows with a picture of each, its controls with their text, state and bounds, and clicks, text, keys and scrolls sent inside the app without moving your pointer or taking your focus; off-screen under Xvfb on Linux</li>
                     <li>Under each answer, the files it changed, each with a diff against before and Revert</li>
                     <li>MCP: your MCP servers' tools in agent mode, <code>codalus mcp</code> with the IDE's tools for agents outside the IDE (asked once per folder, with progress for long calls and each agent's setup to copy), <code>codalus mcp --folder</code> for an agent that runs unattended (an IDE without a window on a trusted folder, its actions only when you allow them), and plugins that add tools of their own</li>
@@ -262,8 +272,12 @@
                     <li>A device picker on the toolbar, grouped by platform and naming the framework each runs, and a Devices window: start emulators, boot simulators, choose where the app runs</li>
                     <li>Build, deploy and run with the platform SDK's own run target</li>
                     <li>Debug on Android devices and emulators, iOS simulators and Mac Catalyst with our own Mono debugger: breakpoints, stepping, locals, watch and exceptions</li>
-                    <li>.NET 11 apps, which run on CoreCLR, debug on Android devices and emulators, in iOS simulators and on iPhones and iPads with the same debugger as every other .NET program</li>
+                    <li>.NET 11 apps, which run on CoreCLR, debug on Android devices and emulators, in iOS simulators, on iPhones and iPads (over a cable or Wi-Fi) and on Mac Catalyst with the same debugger as every other .NET program</li>
+                    <li>Hot Reload on devices: edits apply while you debug a .NET 11 app there, and Start with Hot Reload runs dotnet watch on any device, Mono and .NET 11 apps alike</li>
+                    <li>Paired machines: pair a Mac over SSH to run and debug iOS and Mac Catalyst apps on its simulators, iPhones, iPads and itself from Windows and Linux, or another machine for its Android devices; the solution is copied there on each run, and Start with Hot Reload there gets each file you save</li>
                     <li>MAUI XAML: completion, compiled binding paths from x:DataType, live errors, hover and Go to Definition</li>
+                    <li>A MAUI XAML Previewer on Windows, macOS and Linux, without the workloads: drawn by Avalonia's MAUI backend with your app's styles, d: properties, light and dark, and a click that selects the tag</li>
+                    <li>The Live Visual Tree, the Live Property Explorer, failed bindings and XAML Hot Reload in a MAUI app running on this machine: the Windows target, or Avalonia's MAUI backend on any OS</li>
                     <li>Android Device Manager: create, start, cold boot, stop, wipe and delete emulators, and edit their memory, storage and graphics</li>
                     <li>Android SDK Manager: install, update and uninstall platforms, system images and tools, after their licenses</li>
                     <li>Device Log: logcat and the iOS simulator's log, filtered by level, text or your app; the adb Command Prompt; Open Simulator and Xcode on a Mac</li>
@@ -283,6 +297,7 @@
                     <li>Go to Definition, hover, rename across C# and XAML both ways (binding paths, types, event handlers, resource keys), Extract Resource, Extract Style and generate-from-use code actions, and formatting</li>
                     <li>On Windows, the XAML Previewer draws WPF XAML on your app's own WPF as you type: design-time data from d:DesignInstance, the design size, zoom and scale, and a click selects the element's tag</li>
                     <li>On Windows, the Live Visual Tree and Live Property Explorer for running WPF apps: logical and visual trees, dependency property values with their sources, values set live, highlight, pick and Go to XAML</li>
+                    <li>On Windows, the Live Visual Tree and Live Property Explorer for running Windows Forms and WinUI 3 apps too: forms and controls, or windows and their XAML's elements, with their properties set live, highlight, pick, and Go to XAML or to the control's line in InitializeComponent</li>
                     <li>On Windows, XAML Hot Reload for running WPF apps when you save, failed bindings in the Error List at their XAML lines, and XAML breakpoints, Break When Value Changes and the style explanation</li>
                     <li>On Windows, the Windows Forms designer on your app's own Windows Forms: select, move, resize, nudge, copy and paste controls, the Toolbox with an icon for every control, your own controls and those of the control libraries you reference as NuGet packages, the Properties window and its Events view</li>
                     <li>Forms that derive from a control library's form, as a vendor's project template's do, with the library's controls on them</li>
@@ -351,16 +366,33 @@
                     <li>system.serviceModel completion, hover and checks in app.config and web.config</li>
                 </ul>
             </div>
+            <div class="card lift reveal" id="godot">
+                <h3>Godot games</h3>
+                <ul>
+                    <li>Godot 4 games in C#, GDScript or both, run with the Godot you installed, found on its own</li>
+                    <li>New Project's Godot Game makes a C# game for the Godot you have, no editor needed</li>
+                    <li>F5 debugs the game's C# under the Codalus debugger: breakpoints, stepping, Locals and the Debug Console</li>
+                    <li>Run Current Scene and Debug Current Scene, from the open scene or a script attached to one</li>
+                    <li>C# checked against the game's scenes: res:// paths, GetNode paths and node types, signal names, scene connections to missing methods, and input actions, with fixes and Generate Method</li>
+                    <li>Completion inside C# strings: the game's res:// files, the nodes under your class's node, and its input actions</li>
+                    <li>Rename or move a file and the res:// paths that named it are offered in the preview of changes; res:// paths are links to their files</li>
+                    <li>A scene's outline as its node tree; Godot's editor opens your scripts in Codalus at their line</li>
+                    <li>A fresh clone's assets imported on its first run, as Godot's editor does</li>
+                    <li>GDScript, shaders, scenes and resources colored, with Godot's file icons</li>
+                    <li>The whole game in Solution Explorer, scenes, GDScript and assets beside the C#, each file's .uid and .import nested under it and renamed, moved and deleted with it; the .godot cache kept out of the way</li>
+                </ul>
+            </div>
             <div class="card lift reveal" id="and-more">
                 <h3>And more</h3>
                 <ul>
-                    <li>Profiling: counters, CPU traces and flame graphs, memory snapshots and diffs, allocations, .NET Async, threads, exceptions, file I/O and BenchmarkDotNet</li>
+                    <li>Profiling: counters, CPU traces and flame graphs, memory snapshots compared object by object (the objects created and freed, and what holds the new ones), retained sizes, the dominator tree and each object's shortest paths to its roots (also of .gcdump files and dumps), allocations, .NET Async, threads, exceptions, file I/O and BenchmarkDotNet</li>
                     <li>Avalonia XAML editing, a live previewer and the Live Visual Tree; XAML Hot Reload into the running app when you save, failed bindings in the Error List at their lines, rename across C# and XAML both ways, Extract Resource, Extract Style and generate-from-use code actions; XAML breakpoints at an element's creation or an attribute's set, Break When Value Changes, a break at a failed binding, and why each style applies or doesn't</li>
                     <li>An integrated terminal and C# Interactive</li>
                     <li>About forty languages highlighted; JSON and YAML schemas</li>
+                    <li>GDScript for Godot projects: Godot's errors and warnings as you type, completion with your scenes' nodes, autoloads and input actions, Quick Info from the Godot 4.8 class reference, Go to Definition, Find All References and rename into the scenes' signal connections, and formatting</li>
                     <li>Markdown beside its live preview in the same tab, collapsible, scrolling together, with GitHub's tables and task lists</li>
                     <li>Any LSP language server through a plugin, kept in sync in the background: a big file never holds the editor while its text goes to the server</li>
-                    <li>A stable plugin API (1.x): themes and file icon themes in VS Code's formats, debug adapters, declarative views (with trees, menu buttons and row menus), modal dialogs and custom editors, controls on toolbars and the status bar, file system, sign-in and source control providers</li>
+                    <li>A stable plugin API (1.x): themes and file icon themes in VS Code's formats, debug adapters, declarative views (with trees, split panes, menu buttons and row menus) in tool windows and document tabs, modal dialogs and custom editors, controls on toolbars and the status bar, file system, sign-in and source control providers</li>
                     <li>Plugin development: a dotnet new template, in-memory plugin tests, debugging a plugin in a development instance, and a generated API reference</li>
                     <li>One Plugins page, shaped like the NuGet Package Manager: Browse, Installed and Updates, each plugin's details beside the list; the installed plugins to turn off or uninstall, and a Plugin Gallery on NuGet: search, install with the plugin's permissions and signature shown first, automatic updates, and Bisect Plugins to find the one behind a problem</li>
                     <li>Components: everything downloaded on demand, with versions, sizes and licences, and offline layouts for machines without internet access</li>
@@ -409,6 +441,7 @@
         ("visual-basic", "Visual Basic"),
         ("fsharp", "F#"),
         ("wcf", "WCF"),
+        ("godot", "Godot games"),
         ("and-more", "And more"),
     ];
 

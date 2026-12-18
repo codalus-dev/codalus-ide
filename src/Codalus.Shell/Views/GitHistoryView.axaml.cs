@@ -48,7 +48,54 @@ public sealed partial class GitHistoryView : UserControl, IPaneView
             }
         });
         CommitMenu.Opening += (_, e) => e.Cancel = ViewModel?.Selected is null;
+
+        // The graph's column is as wide as its lanes: set when the header lays out its columns (restored widths
+        // included) and when the lanes change.
+        Header.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TableHeader.TableWidthProperty)
+            {
+                FitGraph();
+            }
+        };
+        DataContextChanged += (_, _) =>
+        {
+            if (_watched is { } old)
+            {
+                old.PropertyChanged -= OnViewModelChanged;
+            }
+
+            _watched = ViewModel;
+            if (_watched is { } vm)
+            {
+                vm.PropertyChanged += OnViewModelChanged;
+            }
+
+            FitGraph();
+        };
     }
+
+    private GitHistoryViewModel? _watched;
+
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GitHistoryViewModel.GraphWidth))
+        {
+            FitGraph();
+        }
+    }
+
+    /// <summary>The graph column's width: the view model's, at least its 44 px.</summary>
+    private void FitGraph()
+    {
+        if (ViewModel is { } vm && Header.Widths.Count > GraphColumn && Math.Max(44, vm.GraphWidth) is var width && Header.Widths[GraphColumn] != width)
+        {
+            Header.SetWidth(GraphColumn, width);
+        }
+    }
+
+    /// <summary>The graph's column in the header.</summary>
+    internal const int GraphColumn = 1;
 
     private GitHistoryViewModel? ViewModel => DataContext as GitHistoryViewModel;
 

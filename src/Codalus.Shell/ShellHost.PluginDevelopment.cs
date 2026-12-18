@@ -117,6 +117,7 @@ public sealed partial class ShellHost
     /// How the development instance starts: this executable, the plugin's output as a plugin folder, user data in the
     /// solution's <c>.codalus/plugin-dev</c> (so it never touches the user's own), and the debug file when debugging.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Codalus itself, for a plugin under development")]
     internal ProcessStartInfo? PluginDevelopmentStart(string project, string output, string? debugFile)
     {
         if (Environment.ProcessPath is not { } program)

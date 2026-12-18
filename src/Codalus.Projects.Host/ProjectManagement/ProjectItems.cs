@@ -40,7 +40,7 @@ internal sealed class ProjectItems : IDisposable
         [ItemMetadataNames.CopyToOutputDirectory, ItemMetadataNames.Generator, ItemMetadataNames.CustomToolNamespace];
 
     /// <summary>Folders never listed or included (version control, IDE state, packages).</summary>
-    private static readonly HashSet<string> s_skippedFolders = new(StringComparer.OrdinalIgnoreCase) { ".git", ".vs", ".idea", "node_modules", "bin", "obj" };
+    private static readonly HashSet<string> s_skippedFolders = new(StringComparer.OrdinalIgnoreCase) { ".git", ".vs", ".idea", "node_modules", "bin", "obj", ".godot" };
 
     private readonly StringCacheGate.Scope _gate;
     private readonly ProjectCollection _collection;

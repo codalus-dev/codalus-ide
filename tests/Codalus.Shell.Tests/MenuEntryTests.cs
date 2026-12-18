@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless.XUnit;
@@ -99,6 +100,47 @@ public sealed partial class MenuEntryTests
         var icon = Assert.IsType<Icon>(item.Icon);
         Assert.Equal("merge", icon.Kind);
         Assert.Contains("accent-git", icon.Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task A_plugin_command_shows_its_manifest_icon_in_menus_and_feature_search()
+    {
+        // #810: View → Team Explorer, a plugin's command, was the View menu's only entry without an icon. Since API 1.7.0 a
+        // manifest command has one (PluginManager puts it on the descriptor); a name the icon set lacks draws none.
+        await using var f = ShellFixture.Create();
+        var source = Codalus.Workbench.Commands.ContributionSource.Plugin("sample.plugin", builtIn: false);
+        var commands = f.Shell.Workbench.Commands;
+        commands.Register(new Codalus.Workbench.Commands.CommandDescriptor("sample.showExplorer", "Sample Explorer", source) { Icon = "repository" }, () => { });
+        commands.Register(new Codalus.Workbench.Commands.CommandDescriptor("sample.unknownIcon", "Sample Unknown", source) { Icon = "no-such-icon" }, () => { });
+        commands.Register(new Codalus.Workbench.Commands.CommandDescriptor("sample.noIcon", "Sample Plain", source), () => { });
+        f.Shell.Workbench.Menus.Add(
+        [
+            new Codalus.Workbench.Menus.MenuItemRule(MenuLocations.EditorContext, "sample.showExplorer", source) { Group = "z-sample" },
+            new Codalus.Workbench.Menus.MenuItemRule(MenuLocations.EditorContext, "sample.unknownIcon", source) { Group = "z-sample" },
+            new Codalus.Workbench.Menus.MenuItemRule(MenuLocations.EditorContext, "sample.noIcon", source) { Group = "z-sample" },
+        ]);
+
+        var menu = MenuBuilder.Context(f.Shell, MenuLocations.EditorContext)!;
+        MenuItem Entry(string title) => menu.Items.OfType<MenuItem>().Single(i => i.Header is not null && AutomationProperties.GetName(i) == title);
+        var icon = Assert.IsType<Icon>(Entry("Sample Explorer").Icon);
+        Assert.Equal("repository", icon.Kind);
+        Assert.Contains("accent-orange", icon.Classes); // the kind's palette color, as the IDE's own icons
+        Assert.Null(Entry("Sample Unknown").Icon);
+        Assert.Null(Entry("Sample Plain").Icon);
+
+        // A tool window's View command keeps taking the window's icon.
+        f.Shell.Workbench.ToolWindows.Register(new Codalus.Workbench.ToolWindows.ToolWindowDescriptor("sample.window", "Sample Window", Codalus.Workbench.ToolWindows.ToolWindowLocation.Right, Codalus.Workbench.ToolWindows.ToolWindowKind.Tree, source) { Icon = "branch" });
+        Assert.Equal("branch", CommandIcons.For("workbench.view.sample.window", f.Shell.ContributedIcon)?.Kind);
+        Assert.Null(CommandIcons.For("workbench.view.sample.missing", f.Shell.ContributedIcon));
+
+        // Feature Search (Ctrl+Q) lists it with its icon; one without keeps the generic command icon.
+        var search = f.Shell.CodeSearch;
+        f.Press(Avalonia.Input.Key.Q, Avalonia.Input.RawInputModifiers.Control);
+        await ShellFixture.PumpUntil(() => search is { IsOpen: true, IsFeatureTab: true });
+        search.Query = "sample";
+        await ShellFixture.PumpUntil(() => search.Rows.Any(r => r.Feature?.Id == "sample.noIcon"));
+        Assert.Equal("repository", search.Rows.Single(r => r.Feature?.Id == "sample.showExplorer").Feature!.Icon);
+        Assert.Equal("play-outline", search.Rows.Single(r => r.Feature?.Id == "sample.noIcon").Feature!.Icon);
     }
 
     [Fact]

@@ -19,14 +19,20 @@
       <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
     </Style>
     <!-- TODO(issue): gaps of this view that D39's pictures show (docs/roadmap.md, Deferred work): Refresh's green icon is
-         2.96:1 in Classic Blue; the version badge's outline vanishes on a selected row in Classic Dark, and the version and
-         installed badges' outlines are faint on Harbor High contrast's selection; the status badges keep their warning and
-         error text on a selected row; a long Project URL (Button.link) is cut instead of trimmed. -->
+         2.96:1 in Classic Blue. -->
     <Style Selector="Border.badge">
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Padding" Value="4,0" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!--
+      The status badges are outlined, their words on the row (D39): the control set's quiet badge fill (Shell.Badge) put
+      Classic Dark's error text at 4.25:1. Their text is in the warning and error text colors, and the selection's on a
+      selected row (below).
+    -->
+    <Style Selector="Border.badge.warning, Border.badge.error">
+      <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Border.badge.warning">
       <Setter Property="BorderBrush" Value="{DynamicResource Shell.Warning}" />
@@ -53,6 +59,26 @@
     </Style>
     <Style Selector="Border.badge.update > TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource Shell.AccentForeground}" />
+    </Style>
+    <!--
+      D39's gaps: on a selected row the status badges' text (prerelease, deprecated, vulnerable) and every badge's outline
+      are the selection's text, as muted text is since M34g. In their own colors the warning and error text fell under
+      4.5:1 (7:1 in High contrast) on several themes' selection, the version badge's outline vanished in Classic Dark
+      (Shell.Border and Shell.Selection are both #3F3F46) and the installed badge's green was faint on Harbor High
+      contrast's accent. The badge still says what it is: its word, and the installed badge's check. After the styles above,
+      which they override; without the focus, the inactive selection's text.
+    -->
+    <Style Selector="ListBoxItem:selected Border.badge">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.badge.warning > TextBlock, ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge.warning > TextBlock, ListBox:not(:focus-within) ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
     </Style>
     <Style Selector="Border.avatar">
       <Setter Property="Width" Value="32" />
@@ -106,9 +132,9 @@
           <TextBlock Classes="muted" Text="{Binding RestoreStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="link" Content="{l:T packageManager.showOutput}" Command="{Binding ShowRestoreOutputCommand}" />
         </Grid>
-        <TextBlock Foreground="{DynamicResource Shell.Error.Foreground}" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+        <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
         <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasSourceErrors}">
-          <TextBlock Foreground="{DynamicResource Shell.Warning.Foreground}" FontSize="{DynamicResource Shell.FontSize.Body}" Text="{Binding SourceErrors}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <TextBlock Classes="warning" FontSize="{DynamicResource Shell.FontSize.Body}" Text="{Binding SourceErrors}" TextWrapping="Wrap" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="link" Content="{l:T packageManager.signIn}" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}"
                   AutomationProperties.Name="{l:T packageManager.signIn}" />
         </Grid>
@@ -209,7 +235,7 @@
               </DockPanel>
               <TextBlock Classes="muted" Text="{Binding Title}" IsVisible="{Binding Title, Converter={x:Static ObjectConverters.IsNotNull}}" />
               <ProgressBar IsIndeterminate="True" Height="2" MinHeight="2" IsVisible="{Binding IsLoading}" />
-              <TextBlock Foreground="{DynamicResource Shell.Error.Foreground}" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+              <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
             </StackPanel>
 
             <!-- Solution level: which projects. -->
@@ -250,7 +276,7 @@
                 <ItemsControl ItemsSource="{Binding AdvisoryUrls}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
-                      <Button Classes="link" Content="{Binding}" Command="{Binding $parent[ItemsControl].((vm:PackageDetailsViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding}" />
+                      <Button Classes="link" Content="{Binding}" ToolTip.Tip="{Binding}" Command="{Binding $parent[ItemsControl].((vm:PackageDetailsViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding}" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -280,7 +306,7 @@
               <TextBlock Grid.Row="4" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.downloads}" />
               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DownloadsText}" />
               <TextBlock Grid.Row="5" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.projectUrl}" />
-              <Button Grid.Row="5" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Content="{Binding ProjectUrl}" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}" IsVisible="{Binding HasProjectUrl}" />
+              <Button x:Name="ProjectUrlLink" Grid.Row="5" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Content="{Binding ProjectUrl}" ToolTip.Tip="{Binding ProjectUrl}" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}" IsVisible="{Binding HasProjectUrl}" />
               <TextBlock Grid.Row="6" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.source}" />
               <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Source}" />
             </Grid>

@@ -146,6 +146,7 @@ public static class CodeColors
         }
 
         var tokens = new List<(int, int, int)>();
+        var stoppedEarly = false;
         try
         {
             if (!s_tokenizers.TryGetValue(languageId, out var tokenizer))
@@ -157,13 +158,27 @@ public static class CodeColors
             if (tokenizer is not null)
             {
                 tokenizer.TimeBudget = TimeSpan.FromMilliseconds(50);
-                foreach (var token in tokenizer.TokenizeLine(text, StateStack.Initial, out _))
+
+                // A grammar's patterns compile the first time they're tried: the first line of a language in a session
+                // can run out of time on that alone (a usages popup's first row stayed plain). Its second try finds them
+                // compiled.
+                for (var attempt = 0; attempt < 2; attempt++)
                 {
-                    var start = Math.Min(token.Start, text.Length);
-                    var end = Math.Min(token.End, text.Length);
-                    if (end > start && GrammarColorizer.TypeOf(token.Scopes.GetScopeNames()) is { } type)
+                    tokens.Clear();
+                    foreach (var token in tokenizer.TokenizeLine(text, StateStack.Initial, out _))
                     {
-                        tokens.Add((start, end - start, type));
+                        var start = Math.Min(token.Start, text.Length);
+                        var end = Math.Min(token.End, text.Length);
+                        if (end > start && GrammarColorizer.TypeOf(token.Scopes.GetScopeNames()) is { } type)
+                        {
+                            tokens.Add((start, end - start, type));
+                        }
+                    }
+
+                    stoppedEarly = tokenizer.StoppedEarly;
+                    if (!stoppedEarly)
+                    {
+                        break;
                     }
                 }
             }
@@ -173,12 +188,17 @@ public static class CodeColors
             tokens.Clear(); // a grammar that fails leaves the line plain
         }
 
+        var array = tokens.ToArray();
+        if (stoppedEarly)
+        {
+            return array; // colored as far as it got this time, not for good: the next time it's shown tries again
+        }
+
         if (s_tokens.Count >= MaxCached)
         {
             s_tokens.Clear();
         }
 
-        var array = tokens.ToArray();
         s_tokens[(languageId, text)] = array;
         return array;
     }

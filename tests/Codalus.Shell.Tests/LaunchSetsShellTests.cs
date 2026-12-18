@@ -94,4 +94,63 @@ public sealed class LaunchSetsShellTests
         await ShellFixture.PumpUntil(() => f.Shell.Runs.ActiveLaunchSet?.Name == "Both", seconds: 120);
         Assert.Equal(2, f.Shell.Runs.StartupTargets.Count);
     }
+
+    [AvaloniaFact]
+    public async Task The_page_shows_each_entrys_launch_profile_when_it_opens_again()
+    {
+        // #709: an entry that names its profile came back with an empty profile box, so Apply would have saved none.
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample("Debugging");
+        foreach (var project in new[] { "Partner", "Debuggee" })
+        {
+            Directory.CreateDirectory(Path.Combine(folder, project, "Properties"));
+            File.WriteAllText(Path.Combine(folder, project, "Properties", "launchSettings.json"), """
+                {
+                  "profiles": {
+                    "http": { "commandName": "Project" },
+                    "https": { "commandName": "Project" }
+                  }
+                }
+                """);
+        }
+
+        File.WriteAllText(Path.Combine(folder, "Sessions.slnxLaunch"), """
+            [
+              {
+                "Name": "Pair",
+                "Projects": [
+                  { "Path": "Partner\\Partner.csproj", "Action": "Start", "DebugTarget": "http" },
+                  { "Path": "Debuggee\\Debuggee.csproj", "Action": "Start", "DebugTarget": "https" }
+                ]
+              }
+            ]
+            """);
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Sessions.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 4 && f.Shell.Solutions.Progress is { Completed: true }, seconds: 180);
+        await ShellFixture.PumpUntil(() => f.Shell.Runs.LaunchSets.Any(s => s.Name == "Pair"));
+        f.Shell.SelectLaunchSet("Pair");
+
+        await f.RunAsync("run.configureStartupProjects");
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<StartupProjectsView>().Any());
+        var page = f.Shell.Layout.Documents.OfType<SolutionManagementDocument>().Select(d => d.ViewModel).OfType<StartupProjectsViewModel>().Single();
+        await ShellFixture.PumpUntil(() => page.SelectedSet?.Name == "Pair" && page.Rows.Take(2).All(r => r.HasProfiles), seconds: 120);
+        Assert.Equal(["Partner", "Debuggee"], page.Rows.Take(2).Select(r => r.Name));
+
+        // The model and the boxes both show each entry's profile.
+        await ShellFixture.PumpUntil(
+            () => ProfileBox(f, "Partner")?.SelectedItem as string == "http" && ProfileBox(f, "Debuggee")?.SelectedItem as string == "https",
+            describe: () => $"rows: {string.Join(", ", page.Rows.Take(2).Select(r => r.Name + "=" + r.Profile))}; boxes: {Describe(ProfileBox(f, "Partner"))}, {Describe(ProfileBox(f, "Debuggee"))}");
+        Assert.Equal(["http", "https"], page.Rows.Take(2).Select(r => r.Profile));
+
+        // Apply without a change writes the same profiles back.
+        await page.ApplyAsync();
+        Assert.Equal(["http", "https"], f.Shell.Runs.ActiveLaunchSet!.Entries.Select(e => e.Profile));
+    }
+
+    private static string Describe(ComboBox? box) =>
+        box is null ? "(no box)" : $"{box.SelectedItem ?? "(none)"} of [{string.Join("|", box.Items)}]";
+
+    private static ComboBox? ProfileBox(ShellFixture f, string project) =>
+        f.Window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => Avalonia.Automation.AutomationProperties.GetName(c) == project + " launch profile");
 }

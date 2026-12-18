@@ -22,11 +22,6 @@
     <Style Selector="Border.ref.current TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource Shell.AccentForeground}" />
     </Style>
-    <Style Selector="TextBlock.columnHeader">
-      <Setter Property="Foreground" Value="{DynamicResource Shell.MutedForeground}" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="4,0" />
-    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,*">
     <!-- The toolbar: Refresh, Show All Branches (the Git Repository document), remote branches and tags in the Branch / Tag column; Filter History. -->
@@ -48,31 +43,20 @@
       </StackPanel>
     </DockPanel>
 
-    <!-- The columns, as the classic IDE's: Branch / Tag, Graph, Message, Author, Date, ID. -->
-    <Border Grid.Row="1" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1" Padding="4,2">
-      <Grid ClipToBounds="True">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="130" />
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" MinWidth="180" />
-          <ColumnDefinition Width="130" />
-          <ColumnDefinition Width="120" />
-          <ColumnDefinition Width="72" />
-        </Grid.ColumnDefinitions>
-        <TextBlock Classes="columnHeader" Text="{l:T gitHistory.branchTag}" />
-        <Border Grid.Column="1" Width="{Binding GraphWidth}" MinWidth="44">
-          <TextBlock Classes="columnHeader" Text="{l:T gitHistory.graph}" />
-        </Border>
-        <TextBlock Grid.Column="2" Classes="columnHeader" Text="{l:T gitHistory.message}" />
-        <TextBlock Grid.Column="3" Classes="columnHeader" Text="{l:T gitHistory.author}" />
-        <TextBlock Grid.Column="4" Classes="columnHeader" Text="{l:T gitHistory.date}" />
-        <TextBlock Grid.Column="5" Classes="columnHeader" Text="{l:T gitHistory.id}" />
-      </Grid>
-    </Border>
+    <!-- The columns, as the classic IDE's: Branch / Tag, Graph, Message, Author, Date, ID. Their splitters resize them (1.4);
+         the graph's width follows its lanes (the view sets it), and the commits stay in their order. -->
+    <controls:TableHeader x:Name="Header" Grid.Row="1" Id="gitHistory" Target="{Binding #List}">
+      <controls:TableColumn Header="{l:T gitHistory.branchTag}" Width="130" />
+      <controls:TableColumn Header="{l:T gitHistory.graph}" Width="44" MinWidth="44" IsFixed="True" />
+      <controls:TableColumn Header="{l:T gitHistory.message}" />
+      <controls:TableColumn Header="{l:T gitHistory.author}" Width="130" />
+      <controls:TableColumn Header="{l:T gitHistory.date}" Width="120" />
+      <controls:TableColumn Header="{l:T gitHistory.id}" Width="72" />
+    </controls:TableHeader>
 
     <Grid Grid.Row="2">
       <TextBlock Classes="emptyState" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" />
-      <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" SelectionMode="Multiple" Background="Transparent" AutomationProperties.Name="{l:T gitHistory.commits}">
+      <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" SelectionMode="Multiple" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T gitHistory.commits}">
         <ListBox.Styles>
           <Style Selector="ListBoxItem">
             <Setter Property="Padding" Value="4,0" />
@@ -109,16 +93,8 @@
           </DataTemplate>
           <!-- A commit. -->
           <DataTemplate DataType="vm:GitCommitRow" x:DataType="vm:GitCommitRow">
-            <Grid Height="22" Background="Transparent" ClipToBounds="True" AutomationProperties.Name="{Binding AccessibleName}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="130" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" MinWidth="180" />
-                <ColumnDefinition Width="130" />
-                <ColumnDefinition Width="120" />
-                <ColumnDefinition Width="72" />
-              </Grid.ColumnDefinitions>
-              <ItemsControl ItemsSource="{Binding ShownRefs}" IsVisible="{Binding HasRefs}" ClipToBounds="True" VerticalAlignment="Center" ToolTip.Tip="{Binding RefsTip}">
+            <controls:ColumnsPanel Height="22" Background="Transparent" ClipToBounds="True" AutomationProperties.Name="{Binding AccessibleName}">
+              <ItemsControl ItemsSource="{Binding ShownRefs}" IsVisible="{Binding HasRefs}" ClipToBounds="True" VerticalAlignment="Center" Margin="4,0" ToolTip.Tip="{Binding RefsTip}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <StackPanel Orientation="Horizontal" />
@@ -135,18 +111,18 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <controls:GitGraphCell Grid.Column="1" Row="{Binding Graph}" IsHead="{Binding IsHead}" Lanes="{Binding $parent[ListBox].((vm:GitHistoryViewModel)DataContext).Lanes}" VerticalAlignment="Stretch" MinWidth="44" />
+              <controls:GitGraphCell controls:ColumnsPanel.Column="1" HorizontalAlignment="Left" Row="{Binding Graph}" IsHead="{Binding IsHead}" Lanes="{Binding $parent[ListBox].((vm:GitHistoryViewModel)DataContext).Lanes}" VerticalAlignment="Stretch" MinWidth="44" />
               <!-- An outgoing commit (the branch has it, its upstream doesn't) has an arrow before its message. -->
-              <DockPanel Grid.Column="2" Margin="4,0">
+              <DockPanel controls:ColumnsPanel.Column="2" Margin="4,0">
                 <Border DockPanel.Dock="Left" Background="Transparent" Margin="0,0,4,0" VerticalAlignment="Center" IsVisible="{Binding IsOutgoing}" ToolTip.Tip="{l:T gitHistory.outgoingCommit}">
                   <controls:Icon Kind="arrow-up" Width="12" Height="12" />
                 </Border>
                 <TextBlock Text="{Binding Subject}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Subject}" />
               </DockPanel>
-              <TextBlock Grid.Column="3" Text="{Binding Author}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0" />
-              <TextBlock Grid.Column="4" Text="{Binding Date}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0" />
-              <TextBlock Grid.Column="5" Text="{Binding ShortHash}" Classes="muted" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" VerticalAlignment="Center" Margin="4,0" />
-            </Grid>
+              <TextBlock controls:ColumnsPanel.Column="3" Text="{Binding Author}" Classes="tableCell muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock controls:ColumnsPanel.Column="4" Text="{Binding Date}" Classes="tableCell muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock controls:ColumnsPanel.Column="5" Text="{Binding ShortHash}" Classes="tableCell muted" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" VerticalAlignment="Center" />
+            </controls:ColumnsPanel>
           </DataTemplate>
         </ListBox.DataTemplates>
         <ListBox.ContextMenu>

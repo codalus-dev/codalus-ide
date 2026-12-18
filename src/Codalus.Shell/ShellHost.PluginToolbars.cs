@@ -158,7 +158,7 @@ public sealed partial class ShellHost
                     flyout.Items.Clear();
                     foreach (var command in Current().Items)
                     {
-                        var entry = Controls.MenuEntry.Create(Workbench.Commands.Find(command)?.Title ?? command, null, new RelayCommand(() => _ = RunAsync(command, [])));
+                        var entry = Controls.MenuEntry.Create(Workbench.Commands.Find(command)?.Title ?? command, Controls.CommandIcons.For(command, ContributedIcon)?.Kind, new RelayCommand(() => _ = RunAsync(command, [])));
                         entry.IsEnabled = Workbench.Commands.IsEnabled(command);
                         flyout.Items.Add(entry);
                     }

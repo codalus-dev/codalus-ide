@@ -11,9 +11,11 @@ namespace Codalus.Shell.Views;
 
 /// <summary>
 /// A row a diff pane draws: its top in the document's coordinates, its height, the pane line it shows, the 0-based
-/// line of the pane it is (-1 for a row that isn't the visual line's own text) and whether it is that text.
+/// line of the pane it is (-1 for a row that isn't the visual line's own text), whether it is that text, and whether
+/// it is the CodeLens row above <see cref="Line"/>, which takes that line's fill but is none of its lines: it has no
+/// number and no sign.
 /// </summary>
-internal readonly record struct DiffDrawnRow(double Top, double Height, DiffPaneLine Line, int Index, bool IsText);
+internal readonly record struct DiffDrawnRow(double Top, double Height, DiffPaneLine Line, int Index, bool IsText, bool IsLens = false);
 
 /// <summary>
 /// The rows a diff pane draws (#86). A composed pane draws one row per line of its text; a live pane (the side the
@@ -25,7 +27,7 @@ internal readonly record struct DiffDrawnRow(double Top, double Height, DiffPane
 internal static class DiffPaneRows
 {
     /// <summary>The rows <paramref name="visual"/> draws, top to bottom, into <paramref name="into"/>.</summary>
-    public static void Collect(VisualLine visual, DiffPaneMap pane, List<DiffDrawnRow> into)
+    public static void Collect(TextView view, VisualLine visual, DiffPaneMap pane, List<DiffDrawnRow> into)
     {
         into.Clear();
         var live = pane.Live;
@@ -62,18 +64,20 @@ internal static class DiffPaneRows
         var next = (uint)last < (uint)pane.Lines.Count ? pane.Lines[last] : default;
         while (at < texts.Count)
         {
-            Add(next, -1, false);
+            Add(next, -1, false, lens: true);
         }
 
-        void Add(DiffPaneLine line, int index, bool text)
+        void Add(DiffPaneLine line, int index, bool text, bool lens = false)
         {
             if (at >= texts.Count)
             {
                 return;
             }
 
-            var height = texts[at++].Height;
-            into.Add(new DiffDrawnRow(top, height, line, index, text));
+            // As tall as the text view lays the row out: a text line shorter than the editor's line height still takes
+            // a whole one, and a fill only as tall as the text left a gap between one line's and the next's.
+            var height = Math.Max(texts[at++].Height, view.DefaultLineHeight);
+            into.Add(new DiffDrawnRow(top, height, line, index, text, lens));
             top += height;
         }
     }
@@ -137,14 +141,20 @@ internal sealed class DiffRenderer(Control owner, Func<DiffPaneMap> pane, Func<i
         var width = textView.Bounds.Width;
         var outline = outlined?.Invoke();
         var outlinePen = outline is { Count: > 0 } && Brush("Shell.Accent") is { } accent ? new Pen(accent, 1) : null;
+        var scale = TopLevel.GetTopLevel(textView)?.RenderScaling ?? 1;
         foreach (var visual in textView.VisualLines)
         {
-            DiffPaneRows.Collect(visual, current, _rows);
+            DiffPaneRows.Collect(textView, visual, current, _rows);
             foreach (var row in _rows)
             {
                 var kind = row.Line.Kind;
-                var rect = new Rect(0, row.Top - textView.VerticalOffset, width, row.Height);
-                Fill(kind, rect, row.Top);
+
+                // Edges on whole device pixels: a line height that isn't one (a font's, a display's scaling) put each
+                // fill's edge part way into a pixel, so two rows' fills each half covered the one they share and a
+                // faint line of the background showed between them.
+                var edge = Snap(row.Top - textView.VerticalOffset);
+                var rect = new Rect(0, edge, width, Snap(row.Top + row.Height - textView.VerticalOffset) - edge);
+                Fill(kind, rect, rect.Top + textView.VerticalOffset); // the hatching anchored where the fill is drawn
                 if (row.IsText && kind is '-' or '+')
                 {
                     foreach (var (start, length) in words(row.Index))
@@ -195,6 +205,8 @@ internal sealed class DiffRenderer(Control owner, Func<DiffPaneMap> pane, Func<i
             }
         }
 
+        double Snap(double y) => Math.Round(y * scale) / scale;
+
         // The row drawn before (-1) or after (1) a row of the pane's own text; a row above a line has none of its own.
         DiffPaneLine? Neighbour(DiffDrawnRow row, int direction) => !row.IsText ? null
             : direction < 0 ? DiffPaneRows.Before(current, row.Index)
@@ -223,12 +235,6 @@ internal sealed class DiffRenderer(Control owner, Func<DiffPaneMap> pane, Func<i
     }
 
     private IBrush? Brush(string key) => owner.TryFindResource(key, owner.ActualThemeVariant, out var value) && value is IBrush brush ? brush : null;
-
-    /// <summary>
-    /// The height of a visual line's own text: its first text line when a CodeLens row of the next line follows it
-    /// (<see cref="DiffLensGenerator"/>), else all of it.
-    /// </summary>
-    public static double OwnHeight(VisualLine line) => line.TextLines.Count > 1 ? line.TextLines[0].Height : line.Height;
 }
 
 /// <summary>A "+" or "−" beside added and removed lines, so a diff doesn't rely on color alone.</summary>
@@ -267,19 +273,34 @@ internal sealed class DiffSignMargin(Func<DiffPaneMap> pane) : AvaloniaEdit.Edit
         var removed = this.TryFindResource("Shell.Diff.Removed.Foreground", ActualThemeVariant, out var r) && r is IBrush removedBrush ? removedBrush : fallback;
         var typeface = new Typeface(GetValue(Avalonia.Controls.Documents.TextElement.FontFamilyProperty));
         var size = GetValue(Avalonia.Controls.Documents.TextElement.FontSizeProperty);
+        foreach (var (top, sign) in Drawn(view, current, _rows))
+        {
+            var text = new FormattedText(sign == '+' ? "+" : "−", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, sign == '+' ? added : removed);
+            context.DrawText(text, new Point(2, top - view.VerticalOffset));
+        }
+    }
+
+    /// <summary>
+    /// The signs drawn, top to bottom: each one's row's top in the document's coordinates and the line's kind. A
+    /// CodeLens row has none, though it takes the fill of its line (tests too).
+    /// </summary>
+    internal static IEnumerable<(double Top, char Sign)> Drawn(TextView view, DiffPaneMap pane, List<DiffDrawnRow> rows)
+    {
         foreach (var line in view.VisualLines)
         {
-            DiffPaneRows.Collect(line, current, _rows);
-            foreach (var row in _rows)
+            DiffPaneRows.Collect(view, line, pane, rows);
+            foreach (var row in rows)
             {
-                if (row.Line.Kind is '+' or '-')
+                if (!row.IsLens && row.Line.Kind is '+' or '-')
                 {
-                    var text = new FormattedText(row.Line.Kind == '+' ? "+" : "−", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, row.Line.Kind == '+' ? added : removed);
-                    context.DrawText(text, new Point(2, row.Top - view.VerticalOffset));
+                    yield return (row.Top, row.Line.Kind);
                 }
             }
         }
     }
+
+    /// <summary>The signs drawn (tests).</summary>
+    internal IReadOnlyList<(double Top, char Sign)> DrawnSigns() => TextView is { VisualLinesValid: true } view ? [.. Drawn(view, pane(), [])] : [];
 }
 
 /// <summary>
@@ -368,7 +389,7 @@ internal sealed class DiffLineNumberMargin(Func<DiffPaneMap> pane, Func<DiffChan
         var columnWidth = (Digits() * _digitWidth) + 8;
         foreach (var visual in view.VisualLines)
         {
-            DiffPaneRows.Collect(visual, current, _rows);
+            DiffPaneRows.Collect(view, visual, current, _rows);
             foreach (var row in _rows)
             {
                 var top = row.Top - view.VerticalOffset;
@@ -378,7 +399,7 @@ internal sealed class DiffLineNumberMargin(Func<DiffPaneMap> pane, Func<DiffChan
                 }
 
                 var bold = row.IsText && row.Index + 1 == caretLine;
-                var (oldNumber, newNumber) = DiffPane.Numbers(side, row.Line);
+                var (oldNumber, newNumber) = NumbersOf(side, row);
                 if (side == DiffPaneSide.Inline)
                 {
                     Number(oldNumber, 0);
@@ -404,6 +425,44 @@ internal sealed class DiffLineNumberMargin(Func<DiffPaneMap> pane, Func<DiffChan
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A row's old and new numbers, 0 for none: none on a CodeLens row, which takes the fill of the line below it but
+    /// isn't that line (its number showed twice, on the row and on the line).
+    /// </summary>
+    private static (int Old, int New) NumbersOf(DiffPaneSide side, DiffDrawnRow row) => row.IsLens ? (0, 0) : DiffPane.Numbers(side, row.Line);
+
+    /// <summary>The numbers drawn, top to bottom: each row's top in the document's coordinates and its old and new numbers, rows with none left out (tests).</summary>
+    internal IReadOnlyList<(double Top, int Old, int New)> DrawnNumbers()
+    {
+        if (TextView is not { VisualLinesValid: true } view)
+        {
+            return [];
+        }
+
+        var side = Side;
+        var drawn = new List<(double Top, int Old, int New)>();
+        var rows = new List<DiffDrawnRow>();
+        foreach (var visual in view.VisualLines)
+        {
+            DiffPaneRows.Collect(view, visual, pane(), rows);
+            foreach (var row in rows)
+            {
+                var (oldNumber, newNumber) = NumbersOf(side, row);
+                if (side != DiffPaneSide.Inline)
+                {
+                    (oldNumber, newNumber) = (0, Math.Max(oldNumber, newNumber));
+                }
+
+                if (oldNumber > 0 || newNumber > 0)
+                {
+                    drawn.Add((row.Top, oldNumber, newNumber));
+                }
+            }
+        }
+
+        return drawn;
     }
 
     /// <summary>The caret's 1-based line, bold.</summary>
@@ -525,7 +584,7 @@ internal sealed class DiffStagingMargin : Canvas, ITextViewConnect
             var pane = _pane();
             foreach (var visual in view.VisualLines)
             {
-                DiffPaneRows.Collect(visual, pane, _rows);
+                DiffPaneRows.Collect(view, visual, pane, _rows);
                 foreach (var row in _rows)
                 {
                     if (row.Line.Kind is not 'z')
@@ -657,7 +716,7 @@ internal sealed class DiffLensGenerator(TextView view, Func<int, DiffLensRow?> r
 /// space in the code's font, so it is exactly as tall as a line of code; the CodeLens titles are smaller, in the UI's
 /// font.
 /// </summary>
-internal sealed class DiffLensRowElement : VisualLineElement
+internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderLine
 {
     private const string ZeroWidthSpace = "​";
     private readonly TextView _view;
@@ -665,6 +724,8 @@ internal sealed class DiffLensRowElement : VisualLineElement
     private readonly DiffLensRow? _below;
     private readonly int _opening;
     private readonly List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)> _runs;
+    private readonly int _lead;
+    private readonly int _break;
 
     public DiffLensRowElement(
         TextView view,
@@ -676,6 +737,8 @@ internal sealed class DiffLensRowElement : VisualLineElement
         Func<DiffAbove, IReadOnlyList<(int Start, int Length, IBrush Brush)>>? colors)
         : this(view, atEnd, below, opening.Count, Runs(opening, atEnd, above, below, brush, colors))
     {
+        // The opening rows' columns: each row's text (a gap's zero-width space) and its break.
+        _lead = opening.Sum(row => Math.Max(1, row.Text.Length) + 1);
     }
 
     private DiffLensRowElement(TextView view, DiffLensRow? atEnd, DiffLensRow? below, int opening, List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)> runs)
@@ -686,7 +749,25 @@ internal sealed class DiffLensRowElement : VisualLineElement
         _below = below;
         _opening = opening;
         _runs = runs;
+
+        // The line's text sits after the opening rows' breaks; a break after it starts the rows under the line.
+        var column = 0;
+        var breaks = 0;
+        _break = -1;
+        foreach (var run in runs)
+        {
+            if (run.Break && breaks++ >= opening)
+            {
+                _break = column;
+                break;
+            }
+
+            column += run.Break ? 1 : run.Text.Length;
+        }
     }
+
+    /// <summary>The visual column of the line break after the line's text (and the first line's titles), or -1.</summary>
+    public int BreakColumn => _break < 0 ? -1 : VisualColumn + _break;
 
     /// <summary>The runs the element draws, in order: a break starts the next row.</summary>
     private static List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)> Runs(
@@ -800,7 +881,21 @@ internal sealed class DiffLensRowElement : VisualLineElement
         return new Avalonia.Media.TextFormatting.TextCharacters(text, properties);
     }
 
-    public override int GetNextCaretPosition(int visualColumn, LogicalDirection direction, CaretPositioningMode mode) => -1;
+    /// <summary>
+    /// The element's one caret stop is the line's own: after the rows that open the first line, else the element's start
+    /// (the line's end). Without it, the line's end was the end of the visual line, after the rows under it: End went to
+    /// the end of the next line's CodeLens row (issue 693).
+    /// </summary>
+    public override bool HandlesLineBorders => true;
+
+    // The line's start or end offset's column is that stop too, so the caret is drawn there, not after the rows (issue 694).
+    public override int GetVisualColumn(int relativeTextOffset) => VisualColumn + _lead;
+
+    public override int GetNextCaretPosition(int visualColumn, LogicalDirection direction, CaretPositioningMode mode)
+    {
+        var stop = VisualColumn + _lead;
+        return direction == LogicalDirection.Forward ? (visualColumn < stop ? stop : -1) : (visualColumn > stop ? stop : -1);
+    }
 
     public override bool IsWhitespace(int visualColumn) => false;
 

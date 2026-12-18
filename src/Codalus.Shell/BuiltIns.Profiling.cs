@@ -29,12 +29,47 @@ internal static partial class BuiltIns
             Category = "Debugging",
             Description = "Open the Diagnostic Tools window (CPU, memory, GCs, exceptions and the runtime's counters) when a debug session starts. While it is open, it follows the program being run or debugged either way.",
         },
+        SettingDescriptor.Create(ShellHost.HeapAnalysisLimitSetting, "0", SettingType.Integer, ContributionSource.Shell) with
+        {
+            Title = "Heap Analysis Memory Limit (MB)",
+            Category = "Debugging",
+            Description = "The most memory the diagnostics host may use for a heap's retained sizes and dominator tree before the Memory tab asks first. 0: a quarter of this machine's memory.",
+            Minimum = 0,
+        },
+        SettingDescriptor.Create(ShellHost.RecordObjectMovesSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
+        {
+            Title = "Record Object Moves for Comparing Snapshots",
+            Category = "Debugging",
+            Description = "While Memory Usage collects, record where each garbage collection moves the objects it keeps, so that two snapshots compare object by object: which objects were created, freed or kept. It makes each collection a little longer. Off: snapshots are compared by matching objects of the same type, size and referrers.",
+        },
+        SettingDescriptor.Create(Workbench.Diagnostics.RequestThresholds.RepeatedCommandsSetting, "5", SettingType.Integer, ContributionSource.Shell) with
+        {
+            Title = "Requests: Repeated Commands Marked as N+1",
+            Category = "Debugging",
+            Description = "The Requests window marks a request N+1 when it runs the same database command (with other values) this many times or more.",
+            Minimum = 2,
+        },
+        SettingDescriptor.Create(Workbench.Diagnostics.RequestThresholds.SlowCommandSetting, "100", SettingType.Integer, ContributionSource.Shell) with
+        {
+            Title = "Requests: Slow Command (ms)",
+            Category = "Debugging",
+            Description = "The Requests window marks a database command slow when it takes this many milliseconds or more.",
+            Minimum = 1,
+        },
+        SettingDescriptor.Create(Workbench.Diagnostics.RequestThresholds.SlowRequestSetting, "1000", SettingType.Integer, ContributionSource.Shell) with
+        {
+            Title = "Requests: Slow Request (ms)",
+            Category = "Debugging",
+            Description = "The Requests window marks a request slow when it takes this many milliseconds or more.",
+            Minimum = 1,
+        },
     ];
 
     public static IEnumerable<ToolWindowDescriptor> ProfilingToolWindows()
     {
         yield return new ToolWindowDescriptor(DiagnosticToolsViewModel.ToolWindowId, "Diagnostic Tools", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "flame" };
         yield return new ToolWindowDescriptor(CountersViewModel.ToolWindowId, ".NET Counters", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "flame" };
+        yield return new ToolWindowDescriptor(RequestsViewModel.ToolWindowId, "Requests", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "globe" };
         yield return new ToolWindowDescriptor(BenchmarksViewModel.ToolWindowId, "Benchmarks", ToolWindowLocation.Document, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "flame" };
     }
 
@@ -73,6 +108,11 @@ internal static partial class BuiltIns
             shell.ShowCounters();
             return Task.CompletedTask;
         });
+        Add("diagnostics.showRequests", "Requests", _ =>
+        {
+            shell.ShowRequests();
+            return Task.CompletedTask;
+        });
         Add("profiler.takeSnapshot", "Take Heap Snapshot", async _ =>
         {
             if (shell.ActiveProfiling is { TakeSnapshot: { } take })
@@ -97,6 +137,7 @@ internal static partial class BuiltIns
         [
             Item(DebugWindowsMenu, "diagnostics.showDiagnosticTools", "windows", AlphabeticalOrder("Diagnostic Tools")),
             Item(OtherWindowsMenu, "diagnostics.showCounters", "windows", AlphabeticalOrder(".NET Counters")),
+            Item(DebugWindowsMenu, "diagnostics.showRequests", "windows", AlphabeticalOrder("Requests")),
         ]);
     }
 }

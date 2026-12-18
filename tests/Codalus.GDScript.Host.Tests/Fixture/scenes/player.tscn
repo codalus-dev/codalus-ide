@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3 uid="uid://b1contosoplay"]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_play"]
+
+[node name="Player" type="CharacterBody2D"]
+script = ExtResource("1_play")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+
+[node name="HealthBar" type="ProgressBar" parent="."]
+unique_name_in_owner = true
+
+[node name="Label" type="Label" parent="HealthBar"]
+text = "HP"

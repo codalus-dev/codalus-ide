@@ -83,6 +83,7 @@ internal sealed class RazorFeatures
         return new CompletionList(list.IsIncomplete, items)
         {
             ItemDefaults = list.ItemDefaults?.EditRange is { } editRange && part.ToRazor(editRange) is { } mapped ? new CompletionItemDefaults(mapped) : null,
+            InCommentOrString = list.InCommentOrString,
         };
     }
 

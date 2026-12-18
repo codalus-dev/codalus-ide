@@ -1019,6 +1019,10 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             // A Windows App SDK app (M44): MSIX runs as a package, registered from the manifest its build writes.
             WindowsPackageType = Property("WindowsPackageType"),
             AppxManifest = Property("FinalAppxManifestName") is { } manifest ? System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, manifest.Replace('\\', System.IO.Path.DirectorySeparatorChar))) : null,
+            // A Godot game's C# project (ADR 0121): Godot's executable runs the game from this folder.
+            GodotProjectDir = Property("GodotProjectDir") is { } godot
+                ? System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, godot.Trim().Replace('\\', System.IO.Path.DirectorySeparatorChar))))
+                : null,
         };
     }
 

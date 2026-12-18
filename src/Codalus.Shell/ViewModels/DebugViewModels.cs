@@ -1051,13 +1051,16 @@ public sealed class CallStackViewModel : ObservableObject
 
     private readonly DebugService _debugger;
     private readonly Func<string, int, Task> _open;
+    private readonly Func<StackFrame, Task>? _librarySource;
     private DapThread? _selectedThread;
     private bool _syncing;
 
-    public CallStackViewModel(DebugService debugger, Func<string, int, Task> open)
+    /// <param name="librarySource">Opens a frame without a source file (M68a): its library source, downloaded or decompiled.</param>
+    public CallStackViewModel(DebugService debugger, Func<string, int, Task> open, Func<StackFrame, Task>? librarySource = null)
     {
         _debugger = debugger;
         _open = open;
+        _librarySource = librarySource;
         debugger.Stopped += (_, _) => Ui.Post(Refresh);
         debugger.FrameChanged += (_, _) => Ui.Post(Refresh);
         debugger.StateChanged += (_, _) => Ui.Post(Refresh);
@@ -1131,6 +1134,11 @@ public sealed class CallStackViewModel : ObservableObject
         _debugger.SelectFrame(row.Frame);
         if (row.Frame.Source?.Path is not { } path)
         {
+            if (_librarySource is { } librarySource)
+            {
+                await librarySource(row.Frame).ConfigureAwait(true);
+            }
+
             return;
         }
 
@@ -1313,7 +1321,9 @@ public sealed class BreakpointRow : ObservableObject
         (Spec?.Condition ?? Function?.Condition) is { } c ? Localizer.Format("msg.debugViewModels.when", "when {0}", c) : null,
         Spec?.HitCondition is { } h ? Localizer.Format("msg.debugViewModels.hitCount", "hit count {0}", h) : null,
         Spec?.Filter is { } f ? Localizer.Format("msg.debugViewModels.filter", "filter {0}", f) : null,
-        Spec?.LogMessage is { } m ? Localizer.Format("msg.debugViewModels.log", "log \"{0}\"", m) : null,
+        Spec?.LogMessage is { } m && Spec.Snapshot is null ? Localizer.Format("msg.debugViewModels.log", "log \"{0}\"", m) : null,
+        Spec?.Snapshot is { } snapshot ? Localizer.Format("msg.debugViewModels.snapshot", "snapshot: depth {0}, {1} captures, {2} ms", snapshot.Depth, snapshot.MaxCaptures, snapshot.BudgetMilliseconds) : null,
+        Spec?.Snapshot?.Expressions is { } expressions ? Localizer.Format("msg.debugViewModels.snapshotExpressions", "captures {0}", expressions) : null,
         Spec?.Temporary == true ? Localizer.Get("msg.debugViewModels.temporary", "temporary") : null,
         Spec?.DependsOn is { } d ? Localizer.Format("msg.debugViewModels.afterFileLine", "after {0}, line {1}", System.IO.Path.GetFileName(d.Path), d.Line) : null,
         State is { Verified: false, Message: { } message } ? message : null,

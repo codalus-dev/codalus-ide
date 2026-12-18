@@ -48,6 +48,10 @@ public sealed class LayoutManager : ObservableObject
             {
                 document.PinCommand ??= new Infrastructure.RelayCommand(_ => SetPinned(document, !document.IsPinned));
             }
+            else if (e.Dockable is ToolWindowDockable tool && _registry.Find(tool.Id) is not null)
+            {
+                ToolWindowOpened?.Invoke(this, tool.Id);
+            }
         };
         _root = Build(DefaultTree())!;
     }
@@ -157,6 +161,15 @@ public sealed class LayoutManager : ObservableObject
 
     /// <summary>A tool window <see cref="ShowExtraToolWindow"/> opened was closed: it is gone for good.</summary>
     public event EventHandler<ToolWindowDockable>? ExtraToolWindowClosed;
+
+    /// <summary>
+    /// A registered tool window was added to the layout (its id), however it was opened: its own command, the generic
+    /// <c>workbench.view.*</c> one, or a drag to another group. A window that works only while open starts.
+    /// </summary>
+    public event EventHandler<string>? ToolWindowOpened;
+
+    /// <summary>A registered tool window was closed (its id): a window that works only while open stops (M73).</summary>
+    public event EventHandler<string>? ToolWindowClosed;
 
     /// <summary>
     /// Opens another instance of a tool window (a References window Keep Results left, 0.6): <paramref name="descriptor"/>
@@ -461,6 +474,34 @@ public sealed class LayoutManager : ObservableObject
     }
 
     /// <summary>
+    /// Puts <paramref name="replacement"/> in <paramref name="document"/>'s place, in its group at its position, pinned,
+    /// preview and selected as it was, and closes <paramref name="document"/> without asking to save: a file's tab
+    /// following its rename.
+    /// </summary>
+    public void ReplaceDocument(ShellDocument document, ShellDocument replacement)
+    {
+        if (document.Owner is not IDock { VisibleDockables: { } tabs } dock)
+        {
+            return;
+        }
+
+        using (DeferActiveDocument())
+        {
+            var selected = dock.ActiveDockable == document;
+            Factory.InsertDockable(dock, replacement, tabs.IndexOf(document));
+            replacement.IsPinned = document.IsPinned;
+            replacement.IsPreview = document.IsPreview;
+            if (selected)
+            {
+                Factory.SetActiveDockable(replacement);
+            }
+
+            document.SkipSavePrompt();
+            Factory.CloseDockable(document);
+        }
+    }
+
+    /// <summary>
     /// Pins or unpins <paramref name="document"/> (M34d). Pinned tabs stay at the left of their group in the order they
     /// were pinned; an unpinned tab moves to the first place after them. Pinning keeps a preview tab open.
     /// </summary>
@@ -602,6 +643,10 @@ public sealed class LayoutManager : ObservableObject
         else if (e.Dockable is ToolWindowDockable tool && _registry.Find(tool.Id) is null && _tools.Remove(tool.Id))
         {
             ExtraToolWindowClosed?.Invoke(this, tool);
+        }
+        else if (e.Dockable is ToolWindowDockable registered)
+        {
+            ToolWindowClosed?.Invoke(this, registered.Id);
         }
 
         UpdateActiveDocument();

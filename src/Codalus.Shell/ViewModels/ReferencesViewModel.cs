@@ -1,5 +1,6 @@
 using System.Globalization;
 using Codalus.LanguageServices.Protocol;
+using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
@@ -485,24 +486,12 @@ public sealed class ReferencesViewModel : ObservableObject
     public void CommitWidths() => WidthsChanged?.Invoke(_widths);
 
     /// <summary>
-    /// Moves the splitter at the right edge of <paramref name="column"/> by <paramref name="delta"/> pixels: Code's
-    /// narrows or widens File (Code takes the rest), another's widens or narrows its own column.
+    /// Moves the splitter at the right edge of <paramref name="column"/> by <paramref name="delta"/> pixels, the edge
+    /// following the pointer (<see cref="ColumnsPanel.Resize"/>): Code's narrows or widens File (Code takes the rest);
+    /// another's widens or narrows its own column, the columns after it moving with the edge and the row's end giving
+    /// or taking the width (Kind first). Kind's right edge is the row's.
     /// </summary>
-    public void Resize(int column, double delta)
-    {
-        const double MinWidth = 24;
-        var widths = _widths.ToArray();
-        if (column <= 0)
-        {
-            widths[1] = Math.Max(MinWidth, widths[1] - delta);
-        }
-        else if (column < widths.Length)
-        {
-            widths[column] = Math.Max(MinWidth, widths[column] + delta);
-        }
-
-        Widths = widths;
-    }
+    public void Resize(int column, double delta) => Widths = ColumnsPanel.Resize(_widths, column, delta, _ => 24);
 
     /// <summary>Restores saved widths: File's to Kind's, comma-separated (Code takes the rest); others are ignored.</summary>
     public void LoadWidths(string? saved)

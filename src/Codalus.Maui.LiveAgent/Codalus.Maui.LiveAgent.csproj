@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!--
+      The live agent in .NET MAUI apps (M72b, ADR 0135): a startup hook loaded into the user's app, on the app's own
+      .NET and MAUI. Built against the oldest MAUI it supports (10), whose assemblies a MAUI 11 app's satisfy; it ships
+      without them (the app has its own), in mauipreviewer/liveagent/ next to the shell.
+    -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Codalus IDE: the live agent in .NET MAUI apps (M72b, ADR 0135): the Live Visual Tree, the Live Property Explorer and XAML Hot Reload.</Description>
+    <IsTrimmable>false</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls.Core" VersionOverride="10.0.110" ExcludeAssets="runtime;build;buildTransitive" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Maui.Controls.Xaml" VersionOverride="10.0.110" ExcludeAssets="runtime;build;buildTransitive" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Codalus.Workbench.Tests" />
+  </ItemGroup>
+</Project>

@@ -104,7 +104,10 @@ public interface ITestRun
     /// <summary>Output of the run; with <paramref name="item"/>, output of that test.</summary>
     void AppendOutput(string text, TestItem? item = null);
 
-    /// <summary>A file the run produced (a TRX file, a coverage report…).</summary>
+    /// <summary>
+    /// A file the run produced (a TRX file, a coverage report…); with <see cref="TestAttachment.Item"/>, a file that test
+    /// produced (a picture of a failed UI test's window), shown with its result.
+    /// </summary>
     void AddAttachment(TestAttachment attachment);
 
     /// <summary>Coverage collected by the run (ADR 0011). Several calls are merged.</summary>
@@ -149,7 +152,14 @@ public sealed record TestTrait(string Name, string? Value);
 /// <summary>A file a run produced. <see cref="Uri"/> is a <c>file:</c> URI.</summary>
 /// <param name="Uri">The file, as a <c>file:</c> URI.</param>
 /// <param name="DisplayName">What the Test Explorer calls it (default: the file's name).</param>
-public sealed record TestAttachment(string Uri, string? DisplayName = null);
+public sealed record TestAttachment(string Uri, string? DisplayName = null)
+{
+    /// <summary>
+    /// The test that produced it, when one did: the Test Explorer shows it with that test's result (pictures inline),
+    /// whether it comes before or after the result. Null for a file of the whole run. Since 1.7.0.
+    /// </summary>
+    public TestItem? Item { get; init; }
+}
 
 /// <summary>Coverage of one line (zero-based). <see cref="BranchesTotal"/> is 0 for lines without branches.</summary>
 /// <param name="Line">The line (zero-based).</param>

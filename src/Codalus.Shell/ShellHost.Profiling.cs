@@ -20,6 +20,21 @@ namespace Codalus.Shell;
 public sealed partial class ShellHost
 {
     public const string ShowDiagnosticToolsSetting = "diagnostics.showDiagnosticToolsOnDebug";
+
+    /// <summary>The most the diagnostics host may hold for a heap's analysis before it asks (MB; 0: a quarter of RAM; M69).</summary>
+    public const string HeapAnalysisLimitSetting = "profiler.heapAnalysisMemoryLimit";
+
+    /// <summary>Whether Memory Usage records the GC's moves, for snapshots compared object by object (M69b).</summary>
+    public const string RecordObjectMovesSetting = "profiler.recordObjectMoves";
+
+    /// <summary>The recording of the GC's moves in a session's folder (M69b).</summary>
+    internal const string MovesFile = "moves.nettrace";
+
+    /// <summary>The analysis's memory limit in bytes: the setting, or a quarter of the memory this machine (or its container) has.</summary>
+    internal long HeapAnalysisLimit() => HeapAnalysisLimit(Workbench.Settings.GetInt32(HeapAnalysisLimitSetting, 0), GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
+
+    internal static long HeapAnalysisLimit(int megabytes, long availableBytes) =>
+        megabytes > 0 ? megabytes * 1024L * 1024L : Math.Max(256L * 1024 * 1024, availableBytes / 4);
     private const string ProfilerStatusItem = "codalus.profiler";
 
     private static readonly CounterProvider[] s_sessionCounters = [new(DiagnosticToolsViewModel.Runtime, CounterProviderKinds.EventCounters)];
@@ -248,6 +263,7 @@ public sealed partial class ShellHost
         var diagnosticsTarget = port ?? DiagnosticsTarget.Process(processId);
         var named = request.Launch || port is not null; // its name is known: the project's, or the service's
         TraceRecordingHandle? trace = null;
+        TraceRecordingHandle? moves = null;
         CounterMonitor? counters = null;
         var traced = request.Tools.Where(ProfilerTools.Traced.Contains).ToList();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -263,6 +279,13 @@ public sealed partial class ShellHost
             {
                 counters = await Profiling.StartCountersAsync(diagnosticsTarget, s_sessionCounters, 1, runtimeEvents: true, timeout.Token).ConfigureAwait(true);
                 target = named ? target : counters.ProcessName;
+            }
+
+            // Memory Usage: the GC's moves from the start (M69b), so that any two of its snapshots compare object by
+            // object. Without them, snapshots are still compared, by matching.
+            if (request.Has(ProfilerTools.Memory) && Workbench.Settings.GetBoolean(RecordObjectMovesSetting, true))
+            {
+                moves = await StartMovesAsync(diagnosticsTarget, Path.Combine(folder, MovesFile), timeout.Token).ConfigureAwait(true);
             }
 
             if (request.Launch)
@@ -287,6 +310,11 @@ public sealed partial class ShellHost
                 await counters.StopAsync(CancellationToken.None).ConfigureAwait(true);
             }
 
+            if (moves is not null)
+            {
+                await StopQuietlyAsync(moves).ConfigureAwait(true);
+            }
+
             TryDeleteFolder(folder);
             return null;
         }
@@ -297,12 +325,13 @@ public sealed partial class ShellHost
         ProfilingRun? created = null;
         var run = new ProfilingRun(target, processId, tools, async r =>
         {
-            var session = await FinishProfilingAsync(r, folder, name, project, startedAt, trace, counters, program, port is not null).ConfigureAwait(true);
+            var session = await FinishProfilingAsync(r, folder, name, project, startedAt, trace, counters, program, port is not null, moves).ConfigureAwait(true);
             if (_profiling == r)
             {
                 _profiling = null;
                 Interlocked.CompareExchange(ref _profiledProgram, null, program);
                 Workbench.Context.Set("profilerCollecting", false);
+                FollowRequests();
             }
 
             return session;
@@ -318,6 +347,7 @@ public sealed partial class ShellHost
         _profiling = run;
         _profiledProgram = program;
         Workbench.Context.Set("profilerCollecting", true);
+        FollowRequests();
         if (port is not null)
         {
             StatusBar.ShowMessage(Localizer.Format("msg.profiling.attachedToComposeService", "Profiling the compose service {0}, attached while it runs: its start-up isn't in the profile.", target), TimeSpan.FromSeconds(8));
@@ -429,6 +459,47 @@ public sealed partial class ShellHost
         }
     }
 
+    /// <summary>
+    /// Starts recording the GC's moves (M69b); null when it can't (an old runtime, a port that won't take a second
+    /// session): its snapshots are then compared by matching, and a notification says why.
+    /// </summary>
+    private async Task<TraceRecordingHandle?> StartMovesAsync(DiagnosticsTarget target, string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Profiling.StartTraceAsync(target, path, [TraceTools.Moves], null, cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException)
+        {
+            Workbench.Notifications.Warning(Localizer.Format("msg.profiling.objectMovesNotRecorded", "The objects' moves aren't recorded ({0}): snapshots will be compared by matching their objects.", ex.Message));
+            return null;
+        }
+    }
+
+    private static async Task<TraceStopResult?> StopMovesAsync(TraceRecordingHandle moves)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            return await moves.StopAsync(timeout.Token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     private static void TryDeleteFolder(string folder)
     {
         try
@@ -441,7 +512,7 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Stops the tools, saves the session, and opens its report; null when nothing could be saved.</summary>
-    private async Task<ProfilerSession?> FinishProfilingAsync(ProfilingRun run, string folder, string name, string? project, DateTimeOffset startedAt, TraceRecordingHandle? trace, CounterMonitor? counters, RunningProgram? program, bool service)
+    private async Task<ProfilerSession?> FinishProfilingAsync(ProfilingRun run, string folder, string name, string? project, DateTimeOffset startedAt, TraceRecordingHandle? trace, CounterMonitor? counters, RunningProgram? program, bool service, TraceRecordingHandle? moves)
     {
         Workbench.StatusBar.Remove(ProfilerStatusItem);
         StatusBar.ShowMessage(Localizer.Format("msg.profiling.stoppingTheProfilingOf", "Stopping the profiling of {0}…", name), TimeSpan.FromSeconds(4));
@@ -479,6 +550,21 @@ public sealed partial class ShellHost
             }
         }
 
+        // The GC's moves, kept with two snapshots or more to compare (M69b).
+        string? movesFile = null;
+        if (moves is not null)
+        {
+            var stopped = await StopMovesAsync(moves).ConfigureAwait(true);
+            if (stopped is { Bytes: > 0 } && run.Snapshots.Count > 1)
+            {
+                movesFile = Path.GetFileName(stopped.Path);
+            }
+            else
+            {
+                TryDeleteFile(moves.OutputPath);
+            }
+        }
+
         // A program launched to be profiled stops with the collection.
         _ = StopProfiledProgramAsync(program);
 
@@ -501,7 +587,7 @@ public sealed partial class ShellHost
             countersFile,
             run.Snapshots.Count == 0 ? null : [.. run.Snapshots],
             run.Dump)
-        { Folder = folder };
+        { Folder = folder, Moves = movesFile };
         try
         {
             ProfilerSessionStore.Save(session);
@@ -531,6 +617,7 @@ public sealed partial class ShellHost
             {
                 SaveFile = (title, name, filter, patterns) => Window?.SaveFileAsync(title, name, filter, patterns) ?? Task.FromResult<string?>(null),
                 OpenDump = path => OpenDumpAsync(path),
+                HeapMemoryLimit = HeapAnalysisLimit,
                 SummarizeWithAi = SummarizeProfileWithAiAsync,
             },
             vm => Localizer.Format("msg.profiling.reportTitle", "Report: {0}", vm.Session.ProcessName));
@@ -552,10 +639,13 @@ public sealed partial class ShellHost
         }
     }
 
-    /// <summary>Opens a saved session (its folder's session.json) or a <c>.nettrace</c> file someone recorded.</summary>
+    /// <summary>
+    /// Opens a saved session (its folder's session.json), a <c>.nettrace</c> file someone recorded, or a heap to
+    /// analyze (M69): a <c>.gcdump</c> (dotnet-gcdump's, PerfView's) or a dump.
+    /// </summary>
     public async Task OpenProfilingFileAsync(string? path = null)
     {
-        path ??= Window is null ? null : await Window.PickFileAsync(Localizer.Get("msg.profiling.openProfilingSession", "Open Profiling Session"), Localizer.Get("msg.profiling.sessionsAndTraces", "Profiling sessions and traces"), ["session.json", "*.nettrace"]).ConfigureAwait(true);
+        path ??= Window is null ? null : await Window.PickFileAsync(Localizer.Get("msg.profiling.openProfilingSession", "Open Profiling Session"), Localizer.Get("msg.profiling.sessionsTracesAndHeaps", "Profiling sessions, traces and heaps"), ["session.json", "*.nettrace", "*.gcdump", "*.dmp"]).ConfigureAwait(true);
         if (path is null)
         {
             return;
@@ -577,7 +667,50 @@ public sealed partial class ShellHost
             return;
         }
 
-        Workbench.Notifications.Warning(Localizer.Format("msg.profiling.isNotAProfilingSessionOr", "{0} is not a profiling session or a .nettrace file.", Path.GetFileName(path)));
+        if (IsHeapFile(path))
+        {
+            OpenHeapFile(path);
+            return;
+        }
+
+        Workbench.Notifications.Warning(Localizer.Format("msg.profiling.isNotAProfilingSessionTraceOrHeap", "{0} is not a profiling session, a .nettrace file, a .gcdump or a dump.", Path.GetFileName(path)));
+    }
+
+    /// <summary>A heap the Memory tab reads (M69): a <c>.gcdump</c>, or a Windows minidump or an ELF or Mach-O core dump, by their first bytes.</summary>
+    internal static bool IsHeapFile(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        if (path.EndsWith(".gcdump", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        try
+        {
+            Span<byte> head = stackalloc byte[4];
+            using var file = File.OpenRead(path);
+            return file.ReadAtLeast(head, 4, throwOnEndOfStream: false) == 4
+                && (head.SequenceEqual("MDMP"u8) || head.SequenceEqual("\u007FELF"u8) || head.SequenceEqual((ReadOnlySpan<byte>)[0xCF, 0xFA, 0xED, 0xFE]));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A <c>.gcdump</c> or a dump in a report of its own: the Memory tab with its types, retained sizes, dominator tree and paths.</summary>
+    public ProfilingReportViewModel OpenHeapFile(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var name = Path.GetFileName(full);
+        return OpenProfilingReport(new ProfilerSession(name, File.GetLastWriteTime(full), 0, ProfilerSession.ProcessTarget, null, Path.GetFileNameWithoutExtension(full), 0, [ProfilerTools.Memory], null, null, [name])
+        {
+            Folder = Path.GetDirectoryName(full)!,
+        });
     }
 
     /// <summary>Opens a comparison of two saved sessions (CPU functions and, with snapshots, the heap's growth).</summary>
@@ -598,13 +731,18 @@ public sealed partial class ShellHost
         program is { HasExited: false } ? program.StopAsync() : Task.CompletedTask;
 
     /// <summary>
-    /// On exit: a collection in progress is abandoned (its folder keeps what was written), and the program it launched
-    /// stops as Stop Collection stops it: left running, it outlived the IDE (re-parented to launchd or init). A program
+    /// On exit: a collection in progress is abandoned (its folder keeps what was written), an agent's heap baseline is
+    /// deleted, and the program it launched stops as Stop Collection stops it: left running, it outlived the IDE (re-parented to launchd or init). A program
     /// run with Run or Ctrl+F5 isn't one of these.
     /// </summary>
     private async Task DisposeProfilingAsync()
     {
         var program = StopProfiledProgramAsync(Interlocked.Exchange(ref _profiledProgram, null));
+        if (Interlocked.Exchange(ref _agentHeapBaseline, null) is { } baseline)
+        {
+            await baseline.DisposeAsync().ConfigureAwait(false); // memory_snapshot's moves and its folder (M69b)
+        }
+
         DiagnosticTools.Dispose();
         CountersWindow.Dispose();
         await Profiling.DisposeAsync().ConfigureAwait(false);

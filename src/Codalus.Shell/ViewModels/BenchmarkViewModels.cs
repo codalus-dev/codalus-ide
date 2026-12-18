@@ -18,7 +18,7 @@ public sealed record BenchmarkRowViewModel(string Project, string File, Benchmar
 }
 
 /// <summary>A benchmark's result in the last run.</summary>
-public sealed record BenchmarkResultRowViewModel(BenchmarkResult Result, double? BaselineMean)
+public sealed record BenchmarkResultRowViewModel(BenchmarkResult Result, double? BaselineMean) : Controls.ISortableRow
 {
     public string Method => Result.Parameters is { } parameters ? $"{Result.Type}.{Result.Method} [{parameters}]" : $"{Result.Type}.{Result.Method}";
 
@@ -33,6 +33,18 @@ public sealed record BenchmarkResultRowViewModel(BenchmarkResult Result, double?
     public string Ratio => BaselineMean is > 0 and var baseline ? (Result.Mean / baseline).ToString("0.00", CultureInfo.CurrentCulture) : "-";
 
     public string AccessibleName => $"{Method}: mean {Mean}, error {Error}, deviation {StandardDeviation}, allocated {Allocated}";
+
+    /// <summary>The columns' values as numbers (nanoseconds, bytes), so that 2 μs sorts after 900 ns.</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "method" => Method,
+        "mean" => Result.Mean,
+        "error" => Result.Error,
+        "stddev" => Result.StandardDeviation,
+        "allocated" => Result.Allocated,
+        "ratio" => BaselineMean is > 0 and var baseline ? Result.Mean / baseline : null,
+        _ => null,
+    };
 }
 
 /// <summary>A run of one benchmark in its history.</summary>
@@ -86,7 +98,7 @@ public sealed class BenchmarksViewModel : ObservableObject
 
     public ObservableCollection<BenchmarkRowViewModel> Benchmarks { get; } = [];
 
-    public ObservableCollection<BenchmarkResultRowViewModel> Results { get; } = [];
+    public ResettableCollection<BenchmarkResultRowViewModel> Results { get; } = [];
 
     public ObservableCollection<BenchmarkHistoryRowViewModel> History { get; } = [];
 
@@ -180,12 +192,8 @@ public sealed class BenchmarksViewModel : ObservableObject
 
     public void ShowResults(BenchmarkRun run)
     {
-        Results.Clear();
         var baselines = run.Results.GroupBy(r => (r.Type, r.Parameters)).ToDictionary(g => g.Key, g => g.First().Mean);
-        foreach (var result in run.Results)
-        {
-            Results.Add(new BenchmarkResultRowViewModel(result, run.Results.Count > 1 ? baselines.GetValueOrDefault((result.Type, result.Parameters)) : null));
-        }
+        Results.Reset(run.Results.Select(result => new BenchmarkResultRowViewModel(result, run.Results.Count > 1 ? baselines.GetValueOrDefault((result.Type, result.Parameters)) : null))); // one change: a sorted list sorts once
 
         Status = run.Results.Count == 0
             ? Localizer.Format("msg.benchmarkViewModels.noResults", "No results: BenchmarkDotNet exited with {0} (see the Output window).", run.ExitCode.ToString(CultureInfo.InvariantCulture))

@@ -1,0 +1,35 @@
+# 0138. Continuous testing
+
+- **Status:** accepted (M74a and M74b, 2026-12-16; D66's defaults, under the maintainer's standing go-ahead for the milestones, pending their review)
+- **Date:** 2026-12-16
+- **Deciders:** maintainer
+- **Builds on:** [ADR 0010](0010-test-platform-integration.md) (the Test Explorer, test controllers and runs), the language host's references and call hierarchy (M12a)
+
+## Context
+
+The Test Explorer runs what the user asks. Keeping the tests green while editing means picking the ones an edit reaches and running them by hand. M74 runs them on save. D66 asked three things: where the impact comes from (the Roslyn call graph, per-test coverage, or both), what an edit the analysis can't bound runs, and how failed headless UI tests get their pictures (M74b's).
+
+What exists:
+- The C# language host has the solution's Roslyn workspace, with `SymbolFinder` for references, overrides and interface implementations.
+- The Test Explorer's items come from the .NET test plugin, which places each test at its declaration (discovery from source) and each test project as a root item whose document is the project file. `TestService.FindAt(uri, line)` finds the item declared at a line.
+- A run from the plugin builds first and reports results per test; `TestService.RunAsync` runs a list of items.
+- Coverlet's coverage is one result per run, not per test.
+
+## Decisions
+
+1. **The impact comes from the call graph** (D66 (1)). The language host answers `codalus/tests/impacted` with the changed files' lines: each changed line's member (a method, property, indexer, event, field, enum member, delegate, or top-level statements as `Program`), or its type when the line is in a type but not in a member (its header, attributes, base list: every member of the type). From those, a breadth-first walk follows every reference to its enclosing member (a lambda or local function counts as the member it's in), every overridden member and every interface member implemented, until it reaches test methods (`[Fact]`, `[Theory]`, `[Test]`, `[TestCase]`, `[TestCaseSource]`, `[TestMethod]`, `[DataTestMethod]` and their subclasses, by name). An edited member of a test class that no test references (a field, a helper, the constructor) reaches the class's tests and its subclasses'. The walk stops at 3,000 members or 20 s and then answers *unbounded*. Per-test coverage needs a run per test (Coverlet) or M67's recorder per test; it isn't built (a 1.x update).
+2. **An edit the analysis can't bound runs its project's tests** (D66 (2)): a file that isn't C#, a C# file that isn't in a loaded project, lines outside any type (usings, the namespace), or a walk that hit its limit. The tests are those of the test projects that depend on the edited file's project, through project references, the project itself included when it's a test project. A setting (`testing.continuousUnboundedEdits`) runs every test or nothing instead. The plan's "ask" isn't offered: a dialog on every save of a `.csproj` interrupts the edit it's meant to follow, so the choice is a setting.
+3. **One run at a time, from the last tested text.** A save's changes are its lines against the file's text at the last continuous run that finished (or when it was opened, or when continuous testing was turned on), so an edit a cancelled run didn't test is in the next one. Saves within 300 ms run once. A later save cancels the analysis or the run under way and starts again with every edit since. A user's run cancels a continuous one. A continuous run isn't the run Repeat Last repeats.
+4. **Nothing runs while something else needs the build or the code**: in an untrusted folder, during a build, a test run of the user's or a debug session. The save waits, and the status bar says what for.
+5. **Results show where every run's do**: in the Test Explorer, the editor's test glyphs and CodeLens. The status bar has an item of its own for continuous testing: what it's doing (finding the tests, running, waiting and why), then the last run's counts, and in its tooltip, when it ran whole projects, which and why. The plan's per-line "stale" marks in the gutter aren't built: the glyphs show the last result of each test until the run replaces it (a 1.x update).
+6. **Pictures of failed Avalonia.Headless tests** (D66 (3), M74b) come from a package, `Codalus.Testing.Avalonia`, that the Test Explorer offers to a failed headless test's project, so nothing changes the test's process unasked. Its build file applies an xUnit v3 `BeforeAfterTestAttribute` to the test assembly (a project property turns that off, and the attribute then goes on classes or methods). After a failed test, on Avalonia's UI thread where `Avalonia.Headless.XUnit` runs the whole test, it renders each window the test opened (at most 8; every open window when it opened none) with `CaptureRenderedFrame` and attaches a PNG with xUnit's `TestContext.AddAttachment`. The pictures are the test's own attachments, not something the IDE reads from the process, so `dotnet test`, TRX and other runners keep them too. Avalonia has no list of windows without an application lifetime, so the package keeps one from the window opened and closed events.
+7. **A test's attachments go with its result** (M74b). The plugin API's `TestAttachment` gains `Item` (1.7.0): a file of one test rather than of the run. The protocol's attachment carries the item's id; the workbench keeps one that comes before the result until the result comes, adds one that comes after it to the result (and its history entry), and gives the run one whose test never got a result. The .NET test plugin reports MTP's `attachments.N.uri` of a node update (xUnit v3 writes each attachment to a file) and VSTest's per-result attachment sets. The Test Explorer's details list them and show pictures inline, decoded to a thumbnail off the UI thread.
+
+## Consequences
+
+- An edit inside one test's body runs that test alone; an edit of a library method runs the tests that call it, through any chain of calls, overrides and interfaces, in every test project.
+- Reflection, dependency injection by convention, source generators' output and XAML bindings aren't calls Roslyn sees: a test reached only through them doesn't run. An edit of a `.csproj`, `.resx` or `.json` runs its dependents' tests.
+- The analysis runs in the language host on its current solution, so a save is analyzed against the code as saved; the build that follows is the plugin's, as for any run.
+- Turning it on costs nothing until a save. Each save in a trusted solution costs an analysis (references across the solution) and a build of the test projects run.
+- A failed headless UI test's pictures cost nothing for passing tests and one render per window for a failed one. They need the session to draw with Skia: with Avalonia's headless drawing alone there's no frame, and the test gets a warning instead of a picture. WPF, Windows Forms, .NET MAUI and browser tests take none.
+- The package is published to nuget.org with the IDE (`pipeline.yml` packs it with the plugin SDK); its version is its own (1.0.0), and the offer adds that version.

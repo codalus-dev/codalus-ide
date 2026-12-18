@@ -1,0 +1,11 @@
+{
+  "description": "为 Azure DevOps 提供拉取请求、评审注释、管道、工作项和发布。在你登录之前处于未激活状态。",
+  "setting.azureDevOps.serverUrl.title": "服务器",
+  "setting.azureDevOps.serverUrl.description": "Azure DevOps 服务器：https://dev.azure.com，或不含集合的 Azure DevOps Server 地址（https://tfs.contoso.com/tfs）。从远程位于 Azure DevOps Server 的存储库登录时设置。",
+  "setting.azureDevOps.authorityUrl.title": "登录颁发机构",
+  "setting.azureDevOps.authorityUrl.description": "用于通过设备代码登录的 Microsoft Entra ID 颁发机构。",
+  "setting.azureDevOps.profileUrl.title": "配置文件服务",
+  "setting.azureDevOps.profileUrl.description": "Azure DevOps 配置文件服务（谁已登录、其组织）。",
+  "setting.azureDevOps.oauthClientId.title": "OAuth 客户端 ID",
+  "setting.azureDevOps.oauthClientId.description": "用于通过设备代码登录的 Microsoft Entra ID 应用的客户端 ID。默认为 Codalus IDE 的应用，适用于 Azure DevOps Services(dev.azure.com)。Azure DevOps Server 改用你的 Windows 帐户或令牌登录。留空：使用个人访问令牌登录。"
+}

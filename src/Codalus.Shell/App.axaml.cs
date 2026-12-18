@@ -1,5 +1,8 @@
+using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Codalus.Shell.Views;
@@ -41,6 +44,8 @@ public sealed class App : Application
         Infrastructure.ShellSystemFonts.Install();
     }
 
+    private static bool s_shiftF10Opens;
+
     public override void Initialize()
     {
         // Dock's deferred content fades a tab's view in from Opacity 0.85 when a document or tool tab is switched, and its
@@ -48,9 +53,28 @@ public sealed class App : Application
         // editor's and the compare view's colors read 15% dimmer (#83). The classic IDE has no fade either; zero turns it off.
         Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.RevealDuration = TimeSpan.Zero;
         Controls.ResizeEdges.Install(); // every resize edge grabbable across 8 px (#574)
+
+        // Shift+F10 opens the focused control's menu, as the Menu key does: the classic IDE's key, which the user guide
+        // names, where the platform's own keys lack it (Avalonia's X11 has the Menu key alone). On its press: a gesture
+        // matched on the release, as the Menu key's is, would miss a Shift let go first.
+        if (!s_shiftF10Opens && PlatformSettings?.HotkeyConfiguration.OpenContextMenu.Exists(g => g.Key == Key.F10) != true)
+        {
+            s_shiftF10Opens = true; // a class handler is for every app the process makes
+            InputElement.KeyDownEvent.AddClassHandler<Control>((control, e) =>
+            {
+                if (!e.Handled && e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift && ReferenceEquals(e.Source, control))
+                {
+                    var menu = new ContextRequestedEventArgs();
+                    control.RaiseEvent(menu);
+                    e.Handled = menu.Handled;
+                }
+            });
+        }
+
         AvaloniaXamlLoader.Load(this);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0002", Justification = "The app is exiting: the lifetime's Exit waits, at most the shutdown's limit, for the shell to shut down behind the window.")]
     public override void OnFrameworkInitializationCompleted()
     {
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
@@ -58,13 +82,40 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var shell = Shell = new ShellHost(this, Options);
-            desktop.MainWindow = new MainWindow(shell);
+            var window = new MainWindow(shell);
+            desktop.MainWindow = window;
+            ListenForSignals(window);
             // The main window shuts the shell down behind it when the user closes it (M56); a forced shutdown (the smoke
             // test's, the benchmarks'), or the OS's, still waits here, as long as the shutdown may take.
             desktop.Exit += (_, _) => shell.ShutDownAsync(ShellHost.ShutdownLimit).Wait(ShellHost.ShutdownLimit + TimeSpan.FromSeconds(2));
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private PosixSignalRegistration[] _signals = [];
+    private int _signalled;
+
+    /// <summary>
+    /// On Linux and macOS, the system's request to end the IDE closes its window (<see cref="MainWindow.EndForSignal"/>);
+    /// a second one ends the process at once, as before, should the shutdown hang. Windows ends a GUI app through its
+    /// window (<see cref="WindowCloseReason.OSShutdown"/>).
+    /// </summary>
+    private void ListenForSignals(MainWindow window)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        _signals = [.. new[] { PosixSignal.SIGTERM, PosixSignal.SIGHUP, PosixSignal.SIGINT }.Select(signal => PosixSignalRegistration.Create(signal, context =>
+        {
+            if (Interlocked.Increment(ref _signalled) == 1)
+            {
+                context.Cancel = true;
+                Dispatcher.UIThread.Post(() => window.EndForSignal(context.Signal.ToString()));
+            }
+        }))];
     }
 
     /// <summary>A bug in a view must not take the IDE down: log it, tell the user, keep running.</summary>

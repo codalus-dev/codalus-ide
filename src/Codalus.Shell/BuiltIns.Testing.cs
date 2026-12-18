@@ -51,6 +51,22 @@ internal static partial class BuiltIns
                 Description = "Open the Test Explorer when a test run starts from a command or the editor.",
                 Order = 2,
             },
+            SettingDescriptor.Create(ShellHost.ContinuousTestingSetting, "false", SettingType.Boolean, shell) with
+            {
+                Title = "Continuous Testing",
+                Category = "Testing",
+                Description = "Saving a C# file runs the tests its edits reach, found through the call graph, in trusted folders, when no build, test run or debug session is under way.",
+                Order = 3,
+            },
+            SettingDescriptor.Create(ShellHost.ContinuousUnboundedSetting, "\"projectTests\"", SettingType.String, shell) with
+            {
+                Title = "Continuous Testing: Edits It Can't Follow",
+                Category = "Testing",
+                Description = "What continuous testing runs for an edit the call graph can't bound: a project file, a resource, the usings or namespace of a C# file.",
+                Enum = ["projectTests", "all", "skip"],
+                EnumDescriptions = ["The tests of the test projects that depend on the edited project", "Every test", "Nothing"],
+                Order = 4,
+            },
         ];
     }
 
@@ -85,6 +101,7 @@ internal static partial class BuiltIns
         Add("testing.newPlaylist", "New Playlist…", () => shell.AddToPlaylistAsync(shell.TestExplorer.SelectedKeys), "solutionOpen");
         Add("testing.importPlaylist", "Import Test Playlist (.playlist)…", shell.ImportVisualStudioPlaylistAsync, "solutionOpen");
         Add("testing.deletePlaylist", "Delete Playlist…", shell.DeletePlaylistAsync, "solutionOpen");
+        Add("testing.toggleContinuous", "Toggle Continuous Testing", shell.ToggleContinuousTestingAsync, "solutionOpen");
         Add("testing.toggleCoverageColoring", "Toggle Coverage Coloring", () =>
         {
             shell.Tests.Coverage.IsVisible = !shell.Tests.Coverage.IsVisible;

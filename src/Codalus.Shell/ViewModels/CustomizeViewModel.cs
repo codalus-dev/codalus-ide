@@ -52,10 +52,10 @@ public sealed class CustomizeViewModel : ObservableObject
     {
         _shell = shell;
         AddCommand = new RelayCommand(() => _ = AddAsync(), () => _target is not null);
-        RemoveCommand = new RelayCommand(() => Run(location => _shell.CustomizeRemoveAsync(location, _selected!.Key)), () => _selected is not null);
-        MoveUpCommand = new RelayCommand(() => Run(location => _shell.CustomizeMoveAsync(location, _selected!.Key, -1)), () => _selected is not null);
-        MoveDownCommand = new RelayCommand(() => Run(location => _shell.CustomizeMoveAsync(location, _selected!.Key, 1)), () => _selected is not null);
-        ResetCommand = new RelayCommand(() => Run(_shell.CustomizeResetAsync), () => _target is { IsUserToolbar: false });
+        RemoveCommand = new RelayCommand(() => _ = RunAsync(location => _shell.CustomizeRemoveAsync(location, _selected!.Key)), () => _selected is not null);
+        MoveUpCommand = new RelayCommand(() => _ = RunAsync(location => _shell.CustomizeMoveAsync(location, _selected!.Key, -1)), () => _selected is not null);
+        MoveDownCommand = new RelayCommand(() => _ = RunAsync(location => _shell.CustomizeMoveAsync(location, _selected!.Key, 1)), () => _selected is not null);
+        ResetCommand = new RelayCommand(() => _ = RunAsync(_shell.CustomizeResetAsync), () => _target is { IsUserToolbar: false });
         NewToolbarCommand = new RelayCommand(() => _ = NewToolbarAsync());
         DeleteToolbarCommand = new RelayCommand(() => _ = DeleteToolbarAsync(), () => _target is { IsUserToolbar: true });
         RefreshTargets();
@@ -167,7 +167,7 @@ public sealed class CustomizeViewModel : ObservableObject
         Selected = Items.FirstOrDefault(i => i.Key == keep);
     }
 
-    private async void Run(Func<string, Task> change)
+    private async Task RunAsync(Func<string, Task> change)
     {
         if (_target is not { } target)
         {

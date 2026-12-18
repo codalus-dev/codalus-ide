@@ -108,6 +108,37 @@ public sealed record Capabilities
     /// </summary>
     public bool SupportsTypeProxies { get; init; }
 
+    /// <summary>
+    /// DAP's <c>stepBack</c> and <c>reverseContinue</c>: the Codalus debugger's recorded history (M67a, ADR 0122), for a
+    /// program it launched with <see cref="NetFxDebugArguments.Recording"/>.
+    /// </summary>
+    public bool SupportsStepBack { get; init; }
+
+    /// <summary>
+    /// The Codalus debugger's own (M67a): <c>codalus/returnToLive</c>, and the <c>codalus/recordedPosition</c> event that
+    /// says whether a stop shows the live program or a place in its recorded history.
+    /// </summary>
+    public bool SupportsRecordedHistory { get; init; }
+
+    /// <summary>
+    /// DAP's <c>dataBreakpointInfo</c> and <c>setDataBreakpoints</c>: the Codalus debugger where the runtime reports a
+    /// watched address's writes (M68's spike, ADR 0123: Windows x64 and x86). Elsewhere it answers
+    /// <c>dataBreakpointInfo</c> with no data ID and the reason.
+    /// </summary>
+    public bool SupportsDataBreakpoints { get; init; }
+
+    /// <summary>
+    /// The Codalus debugger's own (M68a): <c>codalus/frameSource</c>, a library frame's source when the program's own
+    /// files don't have it: the PDB's embedded source, its Source Link download, or the module decompiled.
+    /// </summary>
+    public bool SupportsFrameSources { get; init; }
+
+    /// <summary>
+    /// The Codalus debugger's own (M68b): <see cref="SourceBreakpoint.Snapshot"/>, captured in the adapter and sent as
+    /// <c>codalus/snapshot</c> events (<see cref="SnapshotEvent"/>). Without it the IDE stops, reads and continues.
+    /// </summary>
+    public bool SupportsSnapshotPoints { get; init; }
+
     public ExceptionBreakpointsFilter[]? ExceptionBreakpointFilters { get; init; }
 
     /// <summary>The adapter applies hit conditions, log messages, filters and dependencies itself (<see cref="IDebugAdapter.AppliesBreakpointBehaviors"/>).</summary>
@@ -197,12 +228,63 @@ public sealed record NetFxDebugArguments(
     public int? WaitSeconds { get; init; }
 
     /// <summary>
+    /// Records the program's calls (M67a, ADR 0122: <c>debug.recording</c>): the Codalus debugger loads its call recorder
+    /// into a CoreCLR program it launches, for Step Back. Null: not recorded.
+    /// </summary>
+    public RecordingOptions? Recording { get; init; }
+
+    /// <summary>
     /// The debugger runs inside the program it debugs (ADR 0117: an app on an iPhone or iPad, where no other process can
     /// be started): the launch attaches to the debugger's own process. <see cref="Program"/> is only its name, and
     /// stopping the session ends it.
     /// </summary>
     public bool InProcess { get; init; }
+
+    /// <summary>
+    /// Where the Codalus debugger keeps a library's sources (M68a): those its PDB embeds, those Source Link downloads,
+    /// and modules decompiled, each under the module's identity (its MVID). Null: library frames get no source.
+    /// </summary>
+    public string? LibrarySources { get; init; }
+
+    /// <summary>
+    /// A library's sources may be downloaded from where its PDB's Source Link says (M68a: the setting
+    /// <c>navigation.sourceLink</c>, as Go to Definition's).
+    /// </summary>
+    public bool SourceLink { get; init; }
 }
+
+/// <summary>The Codalus debugger's <c>codalus/frameSource</c> (M68a): the source of the frame <see cref="FrameId"/>.</summary>
+public sealed record FrameSourceArguments(int FrameId);
+
+/// <summary>
+/// The answer to <c>codalus/frameSource</c>: the file the frame is in and its statement (<see cref="Path"/>, the lines and
+/// columns), with where the file came from (<see cref="Origin"/>: <c>disk</c>, <c>embedded</c>, <c>sourceLink</c> or
+/// <c>decompiled</c>). Or the module needs decompiling first: the client writes <see cref="DecompileModule"/>'s
+/// decompiled PDB, with its sources embedded, to <see cref="DecompileTo"/>, and asks again. Or <see cref="Reason"/> says
+/// why there's no source.
+/// </summary>
+public sealed record FrameSourceResponse(
+    string? Path = null,
+    int Line = 0,
+    int Column = 0,
+    int? EndLine = null,
+    int? EndColumn = null,
+    string? Origin = null,
+    string? DecompileModule = null,
+    string? DecompileTo = null,
+    string? Reason = null)
+{
+    public const string Disk = "disk";
+    public const string Embedded = "embedded";
+    public const string SourceLink = "sourceLink";
+    public const string Decompiled = "decompiled";
+}
+
+/// <summary>
+/// What the call recorder keeps (M67a, ADR 0122): the most memory its recording takes, in megabytes (the oldest calls
+/// go first), and the most characters of a string.
+/// </summary>
+public sealed record RecordingOptions(int SizeMegabytes = 64, int StringCharacters = 256);
 
 /// <summary>netcoredbg's <c>launch</c> arguments.</summary>
 public sealed record LaunchArguments(
@@ -313,19 +395,50 @@ public sealed record JsDebugTrace(string LogFile);
 /// <summary>The <c>startDebugging</c> reverse request: start a child session with <see cref="Configuration"/>.</summary>
 public sealed record StartDebuggingArguments(string Request, JsonElement Configuration);
 
-public sealed record Source(string? Name = null, string? Path = null, int? SourceReference = null);
+public sealed record Source(string? Name = null, string? Path = null, int? SourceReference = null)
+{
+    /// <summary>
+    /// DAP's <c>origin</c>: where a library frame's file came from when it isn't the program's own (M68a: the PDB's
+    /// <c>embedded</c> source, a <c>sourceLink</c> download, or <c>decompiled</c> code; <see cref="FrameSourceResponse"/>).
+    /// </summary>
+    public string? Origin { get; init; }
+}
 
 /// <summary>
 /// <see cref="HitCondition"/> is <c>n</c> or <c>== n</c> (the n-th hit), <c>&gt;= n</c> or <c>% n</c> (<see cref="HitConditions"/>);
 /// <see cref="LogMessage"/> makes a logpoint (<c>{expressions}</c>, <c>$FUNCTION</c>, <c>$TID</c>). <see cref="Filter"/>
 /// (<see cref="BreakpointFilter"/>'s text) and <see cref="DependsOn"/> are the Codalus debugger's own
 /// (<see cref="Capabilities.SupportsBreakpointFilters"/>): a breakpoint that depends on another breaks only once that
-/// one was hit in the session.
+/// one was hit in the session. <see cref="Snapshot"/> makes a snapshot point (M68b,
+/// <see cref="Capabilities.SupportsSnapshotPoints"/>): each hit is captured and the program goes on.
 /// </summary>
-public sealed record SourceBreakpoint(int Line, int? Column = null, string? Condition = null, string? HitCondition = null, string? LogMessage = null, string? Filter = null, BreakpointDependency? DependsOn = null)
+public sealed record SourceBreakpoint(int Line, int? Column = null, string? Condition = null, string? HitCondition = null, string? LogMessage = null, string? Filter = null, BreakpointDependency? DependsOn = null, SnapshotOptions? Snapshot = null)
 {
     /// <summary>The breakpoint as an adapter that doesn't apply those itself gets it: it stops at every hit (with its condition true).</summary>
-    public SourceBreakpoint WithoutBehaviors() => HitCondition is null && LogMessage is null && Filter is null && DependsOn is null ? this : new SourceBreakpoint(Line, Column, Condition);
+    public SourceBreakpoint WithoutBehaviors() => HitCondition is null && LogMessage is null && Filter is null && DependsOn is null && Snapshot is null ? this : new SourceBreakpoint(Line, Column, Condition);
+}
+
+/// <summary>
+/// What a snapshot point captures (M68b, D60 (2)): the thread's call stack, each frame's arguments and locals with their
+/// members <see cref="Depth"/> levels deep (fields first, then property getters while <see cref="BudgetMilliseconds"/>
+/// has time left), and <see cref="Expressions"/> in the top frame; at most <see cref="MaxCaptures"/> captures, each
+/// holding the program at most <see cref="BudgetMilliseconds"/>: a capture that reaches it is cut short and marked partial.
+/// </summary>
+public sealed record SnapshotOptions(int Depth = SnapshotOptions.DefaultDepth, int MaxCaptures = SnapshotOptions.DefaultMaxCaptures, int BudgetMilliseconds = SnapshotOptions.DefaultBudgetMilliseconds, string[]? Expressions = null)
+{
+    public const int DefaultDepth = 1;
+    public const int DefaultMaxCaptures = 10;
+    public const int DefaultBudgetMilliseconds = 20;
+    public const int MaxDepth = 4;
+    public const int MaxMaxCaptures = 1000;
+    public const int MaxBudgetMilliseconds = 10_000;
+
+    /// <summary>The options within their limits: depth 0 to 4, 1 to 1000 captures, 1 to 1000 ms; blank expressions left out.</summary>
+    public SnapshotOptions Normalized() => new(
+        Math.Clamp(Depth, 0, MaxDepth),
+        Math.Clamp(MaxCaptures, 1, MaxMaxCaptures),
+        Math.Clamp(BudgetMilliseconds, 1, MaxBudgetMilliseconds),
+        Expressions?.Select(e => e.Trim()).Where(e => e.Length > 0).ToArray() is { Length: > 0 } listed ? listed : null);
 }
 
 /// <summary>The breakpoint (by its file and line) another one waits for.</summary>
@@ -340,6 +453,24 @@ public sealed record SetBreakpointsResponse(Breakpoint[] Breakpoints);
 public sealed record FunctionBreakpoint(string Name, string? Condition = null, string? HitCondition = null);
 
 public sealed record SetFunctionBreakpointsArguments(FunctionBreakpoint[] Breakpoints);
+
+/// <summary>
+/// DAP's <c>dataBreakpointInfo</c> (M68): whether <see cref="Name"/>, a child of <see cref="VariablesReference"/> (a
+/// field of an object, an element of an array), can be watched.
+/// </summary>
+public sealed record DataBreakpointInfoArguments(string Name, int? VariablesReference = null, int? FrameId = null, int? Bytes = null, bool? AsAddress = null);
+
+/// <summary>
+/// The answer: <see cref="DataId"/> to pass to <c>setDataBreakpoints</c>, or null when it can't be watched, and
+/// <see cref="Description"/> says what would be watched or why it can't be.
+/// </summary>
+public sealed record DataBreakpointInfoResponse(string? DataId, string Description, string[]? AccessTypes = null, bool? CanPersist = null);
+
+/// <summary>A data breakpoint: <see cref="DataId"/> from <c>dataBreakpointInfo</c>; <see cref="AccessType"/> <c>write</c>.</summary>
+public sealed record DataBreakpoint(string DataId, string? AccessType = null, string? Condition = null, string? HitCondition = null);
+
+/// <summary>DAP's <c>setDataBreakpoints</c>: the whole set, replacing the one before (the answer is <see cref="SetBreakpointsResponse"/>, one per breakpoint).</summary>
+public sealed record SetDataBreakpointsArguments(DataBreakpoint[] Breakpoints);
 
 /// <summary>
 /// A filter with a condition. netcoredbg's condition is a comma-separated list of exception type names (matched
@@ -549,6 +680,101 @@ public sealed record StoppedEvent(
     string? Text = null,
     int[]? HitBreakpointIds = null);
 
+/// <summary>
+/// <c>codalus/recordedPosition</c> (M67a), sent before the <c>stopped</c> event of a step in the recorded history and of
+/// a return to the live program: whether the stop shows a place in <see cref="ThreadId"/>'s recorded history
+/// (<see cref="Recorded"/>), which of how many (<see cref="Position"/>, 1 the oldest, of <see cref="Count"/>), and when
+/// it happened (<see cref="Time"/>, ISO 8601, when the recording can say).
+/// </summary>
+/// <param name="Note">Set on the first Step Back from a live stop: what the move went back to, past the stop's lines.</param>
+public sealed record RecordedPositionEvent(int ThreadId, bool Recorded, int Position = 0, int Count = 0, string? Time = null, StepBackNote? Note = null);
+
+/// <summary>
+/// The first Step Back from a live stop goes by the calls of your code, not by lines, so it can leave the stopped line
+/// for another method or the stopped method's start: what it went to, for the client to say so.
+/// </summary>
+/// <param name="Method">The method shown: the stopped method when <paramref name="MethodStart"/>, else the newest call's.</param>
+/// <param name="MethodStart">Whether the stopped method called none of the recorded code before the stop, so its start
+/// is shown, past the lines between.</param>
+public sealed record StepBackNote(string Method, bool MethodStart);
+
+/// <summary>
+/// <c>codalus/timeline</c>'s arguments (M67b): a thread's recorded calls, around the method shown (its earlier calls
+/// and the calls they made) or all of them, those whose name, arguments or result contain <see cref="Filter"/>.
+/// </summary>
+/// <param name="Count">At most this many, the newest; the adapter's own limit when null.</param>
+public sealed record TimelineArguments(int ThreadId, bool AllCalls = false, string? Filter = null, int? Count = null);
+
+/// <summary>A recorded call in the Timeline.</summary>
+/// <param name="Position">Where it began in the thread's recorded history: <c>codalus/showRecorded</c> enters it there.</param>
+/// <param name="Depth">How deep it is in the calls listed: 0 for the method's own calls, 1 for the calls they made
+/// (everything recorded: its depth in the thread's recording).</param>
+/// <param name="Arguments">Its arguments as text (<c>this</c> first), as Locals show them.</param>
+/// <param name="Result">What it returned, or the exception that left it (<see cref="Threw"/>); null while it hadn't
+/// ended, or for a method that returns nothing.</param>
+/// <param name="Milliseconds">How long it ran, when it ended and the recording can say.</param>
+/// <param name="Time">When it began, ISO 8601, when the recording can say.</param>
+/// <param name="Current">Whether it's the call shown: the live stop's, or the recorded one's.</param>
+/// <param name="ThrowPosition">Where it threw an exception (or one passed through it), if it did.</param>
+public sealed record TimelineCall(
+    int Position,
+    int Depth,
+    string Name,
+    string Arguments,
+    string? Result = null,
+    bool Threw = false,
+    bool Ended = true,
+    double? Milliseconds = null,
+    string? Time = null,
+    bool Current = false,
+    int? ThrowPosition = null);
+
+/// <param name="Method">The method the calls are around (null for all calls).</param>
+/// <param name="Total">How many calls matched, of which <see cref="Calls"/> has the newest.</param>
+public sealed record TimelineResponse(TimelineCall[] Calls, int Total, string? Method = null);
+
+/// <summary><c>codalus/showRecorded</c>'s arguments (M67b): shows the thread's recorded history at <see cref="Position"/>.</summary>
+public sealed record ShowRecordedArguments(int ThreadId, int Position);
+
+/// <summary>
+/// <c>codalus/snapshot</c> (M68b): a snapshot point's capture, at <see cref="Path"/> and <see cref="Line"/> (the point's
+/// own), the <see cref="Capture"/>-th of the point in the session; <see cref="Last"/> when it was the point's last
+/// (<see cref="SnapshotOptions.MaxCaptures"/>). <see cref="HeldMilliseconds"/> is how long it held the program;
+/// <see cref="Partial"/> when the budget ran out first. <see cref="ReadByIde"/> is never sent by an adapter: an export
+/// marks the captures the IDE took itself for an adapter that doesn't capture (netcoredbg).
+/// </summary>
+public sealed record SnapshotEvent(
+    string Path,
+    int Line,
+    int Capture,
+    int ThreadId,
+    string? ThreadName,
+    string Time,
+    double HeldMilliseconds,
+    bool Partial,
+    SnapshotFrame[] Frames,
+    SnapshotValue[]? Expressions = null,
+    bool Last = false,
+    bool ReadByIde = false);
+
+/// <summary>A captured frame; <see cref="Locals"/> is null when the capture didn't reach it (its budget ran out).</summary>
+public sealed record SnapshotFrame(string Name, string? Path = null, int Line = 0, int Column = 0, SnapshotValue[]? Locals = null, bool External = false);
+
+/// <summary>
+/// A captured value, as Locals shows it; <see cref="Children"/> its members when the capture went that deep (null: not
+/// read). <see cref="Getter"/> when a property getter ran to read it.
+/// </summary>
+public sealed record SnapshotValue(string Name, string Value, string? Type = null, SnapshotValue[]? Children = null, bool Getter = false);
+
+/// <summary>
+/// DAP's <c>capabilities</c> event, as the Codalus debugger sends it: only the abilities a launch learned it has (M67a,
+/// Step Back once the launch is recorded). A whole <see cref="Capabilities"/> would turn the others off.
+/// </summary>
+public sealed record CapabilitiesEvent(StepBackCapabilities Capabilities);
+
+/// <summary>The part of <see cref="Capabilities"/> a recorded launch turns on (<see cref="CapabilitiesEvent"/>).</summary>
+public sealed record StepBackCapabilities(bool SupportsStepBack, bool SupportsRecordedHistory);
+
 public sealed record ContinuedEvent(int ThreadId, bool? AllThreadsContinued = null);
 
 public sealed record ExitedEvent(int ExitCode);
@@ -590,6 +816,13 @@ public static class DapEvents
     public const string Breakpoint = "breakpoint";
     public const string Module = "module";
     public const string Process = "process";
+    public const string Capabilities = "capabilities";
+
+    /// <summary>The Codalus debugger's own (M67a): <see cref="RecordedPositionEvent"/>.</summary>
+    public const string RecordedPosition = "codalus/recordedPosition";
+
+    /// <summary>The Codalus debugger's own (M68b): <see cref="SnapshotEvent"/>.</summary>
+    public const string Snapshot = "codalus/snapshot";
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -612,10 +845,21 @@ public static class DapEvents
 [JsonSerializable(typeof(SetBreakpointsArguments))]
 [JsonSerializable(typeof(SetBreakpointsResponse))]
 [JsonSerializable(typeof(SetFunctionBreakpointsArguments))]
+[JsonSerializable(typeof(DataBreakpointInfoArguments))]
+[JsonSerializable(typeof(DataBreakpointInfoResponse))]
+[JsonSerializable(typeof(SetDataBreakpointsArguments))]
 [JsonSerializable(typeof(SetExceptionBreakpointsArguments))]
 [JsonSerializable(typeof(EmptyArguments))]
 [JsonSerializable(typeof(ThreadArguments))]
 [JsonSerializable(typeof(FreezeThreadArguments))]
+[JsonSerializable(typeof(RecordedPositionEvent))]
+[JsonSerializable(typeof(SnapshotEvent))]
+[JsonSerializable(typeof(SnapshotEvent[]))]
+[JsonSerializable(typeof(CapabilitiesEvent))]
+[JsonSerializable(typeof(TimelineArguments))]
+[JsonSerializable(typeof(TimelineResponse))]
+[JsonSerializable(typeof(ShowRecordedArguments))]
+[JsonSerializable(typeof(System.Text.Json.Nodes.JsonObject))]
 [JsonSerializable(typeof(ReadMemoryArguments))]
 [JsonSerializable(typeof(ReadMemoryResponse))]
 [JsonSerializable(typeof(WriteMemoryArguments))]
@@ -641,6 +885,8 @@ public static class DapEvents
 [JsonSerializable(typeof(ThreadsResponse))]
 [JsonSerializable(typeof(StackTraceArguments))]
 [JsonSerializable(typeof(StackTraceResponse))]
+[JsonSerializable(typeof(FrameSourceArguments))]
+[JsonSerializable(typeof(FrameSourceResponse))]
 [JsonSerializable(typeof(ScopesArguments))]
 [JsonSerializable(typeof(ScopesResponse))]
 [JsonSerializable(typeof(VariablesArguments))]

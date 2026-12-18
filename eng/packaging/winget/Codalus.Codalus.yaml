@@ -1,5 +1,6 @@
-# winget version manifest (filled in by eng/package.sh). Submit with the installer and locale manifests to
-# https://github.com/microsoft/winget-pkgs once a public release exists.
+# winget version manifest (filled in by eng/publish-release.sh, which attaches the three to a stable release as
+# winget-manifests-<version>.zip). The first version is submitted to https://github.com/microsoft/winget-pkgs by hand
+# (wingetcreate submit); after that, the pipeline's winget job submits each stable release (docs/release/releasing.md).
 PackageIdentifier: Codalus.Codalus
 PackageVersion: {{VERSION}}
 DefaultLocale: en-US

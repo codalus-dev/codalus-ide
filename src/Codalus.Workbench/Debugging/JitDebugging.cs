@@ -265,6 +265,7 @@ public sealed class MacUserEnvironment(string home) : IUserEnvironment
             """);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "launchctl")]
     private static string? Launchctl(params string[] arguments)
     {
         try

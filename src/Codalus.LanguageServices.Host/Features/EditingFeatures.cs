@@ -72,7 +72,8 @@ internal static class EditingFeatures
 
     /// <summary>
     /// The documentation comment for the member below a line that is just <c>///</c> (the classic IDE's template): summary,
-    /// a <c>param</c> per parameter, <c>typeparam</c>s and <c>returns</c> for non-void methods. Null elsewhere.
+    /// a <c>param</c> per parameter, <c>typeparam</c>s and <c>returns</c> for non-void methods, at the member's indentation
+    /// (the <c>///</c> typed on an empty line's first column moves to it). Null elsewhere.
     /// </summary>
     public static async Task<DocCommentTemplate?> TemplateAsync(Document document, Position position, CancellationToken cancellationToken)
     {
@@ -131,11 +132,19 @@ internal static class EditingFeatures
         }
 
         var newLine = text.Lines.Count > 1 && text.ToString(TextSpan.FromBounds(text.Lines[0].End, text.Lines[0].EndIncludingLineBreak)) is { Length: > 0 } eol ? eol : "\n";
-        var inserted = string.Join(newLine + indent, lines);
+
+        // The comment lines up with the member, whatever the /// line's own indentation: typed on an empty line (its
+        // first column, where the caret is), it would start there and the rest follow it.
+        var memberLine = next.ToString();
+        var memberIndent = memberLine[..(memberLine.Length - memberLine.TrimStart().Length)];
+        var inserted = string.Join(newLine + memberIndent, lines);
+        var edit = indent == memberIndent
+            ? new TextEdit(new Protocol.Range(Positions.ToPosition(text, line.End), Positions.ToPosition(text, line.End)), inserted)
+            : new TextEdit(new Protocol.Range(Positions.ToPosition(text, line.Start), Positions.ToPosition(text, line.End)), memberIndent + lineText.TrimStart() + inserted);
 
         // The caret goes on the summary's empty line.
         var caretLine = position.Line + 1;
-        var caretCharacter = indent.Length + "/// ".Length;
-        return new DocCommentTemplate(new TextEdit(new Protocol.Range(Positions.ToPosition(text, line.End), Positions.ToPosition(text, line.End)), inserted), new Position(caretLine, caretCharacter));
+        var caretCharacter = memberIndent.Length + "/// ".Length;
+        return new DocCommentTemplate(edit, new Position(caretLine, caretCharacter));
     }
 }

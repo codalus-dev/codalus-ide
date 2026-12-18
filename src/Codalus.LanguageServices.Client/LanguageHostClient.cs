@@ -604,6 +604,10 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public async Task<SymbolInformation[]> ExternalSymbolsAsync(string query, int limit, CancellationToken cancellationToken) =>
         await InvokeNullable(Methods.ExternalSymbols, new ExternalSymbolsParams(query, limit), ProtocolJsonContext.Default.ExternalSymbolsParams, ProtocolJsonContext.Default.SymbolInformationArray, cancellationToken).ConfigureAwait(false) ?? [];
 
+    /// <summary><c>codalus/decompileModule</c> (M68a): a module decompiled whole into a PDB with the decompiled text, for the debugger.</summary>
+    public Task<DecompileModuleResult> DecompileModuleAsync(string module, string pdb, CancellationToken cancellationToken) =>
+        Invoke(Methods.DecompileModule, new DecompileModuleParams(module, pdb), ProtocolJsonContext.Default.DecompileModuleParams, ProtocolJsonContext.Default.DecompileModuleResult, cancellationToken);
+
     public Task<MetadataText?> MetadataTextAsync(string uri, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.MetadataText, new MetadataTextParams(new TextDocumentIdentifier(uri)), ProtocolJsonContext.Default.MetadataTextParams, ProtocolJsonContext.Default.MetadataText, cancellationToken);
 
@@ -677,6 +681,10 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<AspNetEndpointsResult?> AspNetEndpointsAsync(string? projectPath, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.AspNetEndpoints, new AspNetEndpointsParams(projectPath), ProtocolJsonContext.Default.AspNetEndpointsParams, ProtocolJsonContext.Default.AspNetEndpointsResult, cancellationToken);
 
+    /// <summary>The tests the saved documents' changed lines reach (M74a, our C# host only).</summary>
+    public Task<ImpactedTestsResult?> ImpactedTestsAsync(ImpactedTestsParams changes, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.ImpactedTests, changes, ProtocolJsonContext.Default.ImpactedTestsParams, ProtocolJsonContext.Default.ImpactedTestsResult, cancellationToken);
+
     /// <summary><c>codalus/sql/context</c>: a SQL document's dialect and schema for the SQL language server (ADR 0038).</summary>
     public Task SqlContextAsync(SqlContextParams context, CancellationToken cancellationToken) =>
         Notify(Methods.SqlContext, context, ProtocolJsonContext.Default.SqlContextParams, cancellationToken);
@@ -711,10 +719,15 @@ public sealed class LanguageHostClient : IAsyncDisposable
 
     /// <summary>
     /// <c>codalus/hotReload/start</c> (M55): a Hot Reload session for a debugged program built from
-    /// <paramref name="projects"/>; false when the host has none of them.
+    /// <paramref name="projects"/>; false when the host has none of them. <paramref name="outputFolder"/>: where its build
+    /// went instead of the projects' outputs, relative to each project's folder (M68d).
     /// </summary>
-    public Task<bool> HotReloadStartAsync(string session, string[] projects, string[] capabilities, CancellationToken cancellationToken) =>
-        Invoke(Methods.HotReloadStart, new HotReloadStartParams(session, projects, capabilities), ProtocolJsonContext.Default.HotReloadStartParams, ProtocolJsonContext.Default.Boolean, cancellationToken);
+    public Task<bool> HotReloadStartAsync(string session, string[] projects, string[] capabilities, CancellationToken cancellationToken, string? outputFolder = null) =>
+        Invoke(Methods.HotReloadStart, new HotReloadStartParams(session, projects, capabilities) { OutputFolder = outputFolder }, ProtocolJsonContext.Default.HotReloadStartParams, ProtocolJsonContext.Default.Boolean, cancellationToken);
+
+    /// <summary><c>codalus/debug/codeThatWontRun</c> (M67b): the lines of the stopped method the program can't reach any more from <paramref name="position"/>.</summary>
+    public async Task<Protocol.Range[]> CodeThatWontRunAsync(string uri, Position position, CancellationToken cancellationToken) =>
+        await InvokeNullable(Methods.CodeThatWontRun, At(uri, position), ProtocolJsonContext.Default.TextDocumentPositionParams, ProtocolJsonContext.Default.RangeArray, cancellationToken).ConfigureAwait(false) ?? [];
 
     /// <summary><c>codalus/debug/compileExpression</c> (M58): a debugger expression compiled where a frame is stopped.</summary>
     public Task<CompileExpressionResult> CompileExpressionAsync(CompileExpressionParams parameters, CancellationToken cancellationToken) =>
@@ -739,13 +752,13 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<CodeMetricsResult?> CodeMetricsAsync(string? uri, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.CodeMetrics, new CodeMetricsParams(uri is null ? null : new TextDocumentIdentifier(uri)), ProtocolJsonContext.Default.CodeMetricsParams, ProtocolJsonContext.Default.CodeMetricsResult, cancellationToken);
 
-    /// <summary>Code Cleanup of a document (our C# host only): the edit, or null.</summary>
     /// <summary><c>codalus/pasteImports</c>: the usings pasted code needs (null: none, or not a C#/VB document).</summary>
     public Task<WorkspaceEdit?> PasteImportsAsync(string uri, Protocol.Range range, string[]? namespaces, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.PasteImports, new PasteImportsParams(new TextDocumentIdentifier(uri), range, namespaces), ProtocolJsonContext.Default.PasteImportsParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken);
 
-    public Task<WorkspaceEdit?> CodeCleanupAsync(string uri, string[]? fixes, CancellationToken cancellationToken) =>
-        InvokeNullable(Methods.CodeCleanup, new CodeCleanupParams(new TextDocumentIdentifier(uri), fixes, null, null), ProtocolJsonContext.Default.CodeCleanupParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken);
+    /// <summary>Code Cleanup of a document (our C# host only): the edit, or null. Its formatting indents as <paramref name="options"/> where the <c>.editorconfig</c> doesn't say.</summary>
+    public Task<WorkspaceEdit?> CodeCleanupAsync(string uri, string[]? fixes, FormattingOptions? options, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.CodeCleanup, new CodeCleanupParams(new TextDocumentIdentifier(uri), fixes, null, null) { Options = options }, ProtocolJsonContext.Default.CodeCleanupParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken);
 
     /// <summary>The documentation comment template after typing <c>///</c> (our C# host only), or null.</summary>
     public Task<DocCommentTemplate?> DocCommentTemplateAsync(string uri, Position position, CancellationToken cancellationToken) =>

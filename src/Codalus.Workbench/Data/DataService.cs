@@ -14,7 +14,11 @@ public static class DataHostLaunch
     public const string EnvironmentVariable = "CODALUS_DATAHOST";
 
     /// <summary>Resolution order: <c>CODALUS_DATAHOST</c> (an apphost or a .dll), then <c>datahost/</c> next to the shell.</summary>
-    public static ProcessLaunchInfo? Resolve(params string[] arguments)
+    public static ProcessLaunchInfo? Resolve(params string[] arguments) =>
+        HostPath() is { } path ? ProcessLaunchInfo.Host(path, arguments) : null;
+
+    /// <summary>The data host's file (an apphost or a .dll), or null when there's none.</summary>
+    public static string? HostPath()
     {
         var candidates = new List<string>();
         if (Environment.GetEnvironmentVariable(EnvironmentVariable) is { Length: > 0 } fromEnv)
@@ -25,8 +29,24 @@ public static class DataHostLaunch
         var exe = OperatingSystem.IsWindows() ? "codalus-datahost.exe" : "codalus-datahost";
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "datahost", exe));
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "datahost", "codalus-datahost.dll"));
-        return candidates.FirstOrDefault(File.Exists) is { } path ? ProcessLaunchInfo.Host(path, arguments) : null;
+        return candidates.FirstOrDefault(File.Exists);
     }
+
+    /// <summary>DuckDB's engine's file name on this OS.</summary>
+    public static string DuckDbFile => OperatingSystem.IsWindows() ? "duckdb.dll" : OperatingSystem.IsMacOS() ? "libduckdb.dylib" : "libduckdb.so";
+
+    /// <summary>The platform of DuckDB's part for this machine (ADR 0130): <c>osx</c> (one universal library), <c>linux-x64</c>, <c>win-arm64</c>.</summary>
+    public static string DuckDbPlatform =>
+        OperatingSystem.IsMacOS() ? "osx"
+        : (OperatingSystem.IsWindows() ? "win-" : "linux-") + (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64");
+
+    /// <summary>
+    /// Whether the data host carries DuckDB's engine itself (a source build, or a package built with its parts), so
+    /// nothing is downloaded: the file anywhere under the host's folder (<c>runtimes/&lt;rid&gt;/native/</c> in a build).
+    /// </summary>
+    public static bool CarriesDuckDb() =>
+        HostPath() is { } path && Path.GetDirectoryName(path) is { } folder
+        && Directory.EnumerateFiles(folder, DuckDbFile, SearchOption.AllDirectories).Any();
 
     /// <summary>The SQL language server: the same executable with <c>--lsp</c> (ADR 0038).</summary>
     public static ProcessLaunchInfo? ResolveLanguageServer() => Resolve("--lsp");
@@ -35,9 +55,11 @@ public static class DataHostLaunch
 /// <summary>
 /// A database connection. The user's own are kept in the state folder without their password (<see cref="SavePassword"/>:
 /// it is in the OS credential store); the solution's (<see cref="Source"/> set: an appsettings file, user secrets or an
-/// Aspire AppHost) are read from where they are each time and never stored.
+/// Aspire AppHost) are read from where they are each time and never stored. A user connection can go through a
+/// <see cref="Tunnel"/> (SSH or Kubernetes, ADR 0121), and sign in to Azure or AWS (<see cref="SignIn"/>, M70c): a token
+/// fetched before each connect from the method it names, never stored.
 /// </summary>
-public sealed record DataConnection(string Id, string Name, string Engine, string ConnectionString, bool SavePassword = false, string? Source = null, string? Project = null)
+public sealed record DataConnection(string Id, string Name, string Engine, string ConnectionString, bool SavePassword = false, string? Source = null, string? Project = null, DataTunnel? Tunnel = null, DataSignIn? SignIn = null)
 {
     [JsonIgnore]
     public bool IsDiscovered => Source is not null;
@@ -46,7 +68,8 @@ public sealed record DataConnection(string Id, string Name, string Engine, strin
     public string Label => Source is null ? Name : $"{Name} ({Source})";
 
     [JsonIgnore]
-    public string Description => DatabaseEngines.DisplayName(Engine) + " · " + ConnectionDiscovery.Mask(ConnectionString);
+    public string Description => DatabaseEngines.DisplayName(Engine) + " · " + ConnectionDiscovery.Mask(ConnectionString) + (Tunnel is { } tunnel ? " · " + tunnel.Display : string.Empty)
+                                 + (SignIn is { } signIn ? " · " + SignInMethods.Describe(signIn) : string.Empty);
 }
 
 /// <summary>A query run from a query editor, for the history.</summary>
@@ -77,7 +100,7 @@ public sealed class DataService : IAsyncDisposable
     private readonly SecretStorage _secrets;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<string, string> _sessionPasswords = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (string Engine, string ConnectionString)> _connected = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Engine, string ConnectionString, string? Library, DataSignIn? SignIn)> _connected = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Id, string? Database), SchemaResult> _schemas = new();
     private readonly List<DataConnection> _connections;
     private List<DataConnection> _discovered = [];
@@ -88,6 +111,8 @@ public sealed class DataService : IAsyncDisposable
     {
         _launch = launch;
         _secrets = secrets;
+        Tunnels.Log += (_, line) => Log?.Invoke(this, line);
+        Tunnels.Closed += (_, e) => _ = OnTunnelClosedAsync(e);
         _connectionsFile = Path.Combine(stateFolder, "data-connections.json");
         _historyFile = Path.Combine(stateFolder, "query-history.json");
         _connections = Load(_connectionsFile, DataStateJsonContext.Default.ListDataConnection) ?? [];
@@ -101,6 +126,12 @@ public sealed class DataService : IAsyncDisposable
     public event EventHandler<bool>? HostCrashed;
 
     public event EventHandler<string>? Log;
+
+    /// <summary>A connected connection's tunnel ended by itself; the connection opens a new one when it is next used.</summary>
+    public event EventHandler<DataTunnelClosedEventArgs>? TunnelClosed;
+
+    /// <summary>The tunnels of the connections that have one (ADR 0121).</summary>
+    public DataTunnels Tunnels { get; } = new();
 
     public bool IsAvailable => _launch() is not null;
 
@@ -124,11 +155,28 @@ public sealed class DataService : IAsyncDisposable
         }
     }
 
-    public DataConnection? Find(string id) => Connections.FirstOrDefault(c => c.Id == id);
+    public DataConnection? Find(string id) => Connections.FirstOrDefault(c => c.Id == id) ?? _cloud.GetValueOrDefault(id);
+
+    private readonly ConcurrentDictionary<string, DataConnection> _cloud = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A database an Azure or AWS node found (M70c), as a connection of this session: signed in as the node was, never
+    /// stored, and the same one each time the node is opened. <paramref name="source"/> says where it came from
+    /// ("Azure · Contoso Production").
+    /// </summary>
+    public DataConnection CloudConnection(CloudDatabase database, string source)
+    {
+        var key = string.Join('\n', database.Engine, database.ConnectionString, database.SignIn?.Method, database.SignIn?.Profile, database.SignIn?.Tenant, database.SignIn?.Region);
+        var id = "cloud:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16];
+        return _cloud.GetOrAdd(id, _ => new DataConnection(id, database.Name, database.Engine, database.ConnectionString, Source: source, SignIn: database.SignIn));
+    }
 
     public bool IsConnected(string id) => _connected.ContainsKey(id);
 
     public SchemaResult? CachedSchema(string id, string? database = null) => _schemas.GetValueOrDefault((id, database));
+
+    /// <summary>Drops every connection's schemas, keeping their sessions and tunnels: the next look reads them again.</summary>
+    public void ForgetSchemas() => _schemas.Clear();
 
     // ------------------------------------------------------------------ the connection list
 
@@ -142,16 +190,40 @@ public sealed class DataService : IAsyncDisposable
     /// <summary>
     /// Adds or replaces a user connection. The password is removed from the stored connection string; when
     /// <see cref="DataConnection.SavePassword"/> it goes to the OS credential store, else it is kept for the session.
+    /// <paramref name="password"/> null keeps the connection's password, and empty removes it (unless the connection
+    /// string has one).
     /// </summary>
     public async Task SaveAsync(DataConnection connection, string? password, CancellationToken cancellationToken)
     {
         var (stripped, embedded) = SplitPassword(connection.ConnectionString);
-        password ??= embedded;
+        password = password is { Length: > 0 } ? password : embedded ?? password;
+
+        // Only a connection saved with its password has one in the credential store: deleting one that never had
+        // it asked the store for nothing, and on Linux without libsecret warned that it couldn't be used when a
+        // DuckDB file's connection was saved (found by hand).
         var stored = connection with { ConnectionString = stripped };
+        var mayHaveSecret = HadSavedPassword(stored.Id);
+        if (password is { Length: 0 })
+        {
+            _sessionPasswords.TryRemove(connection.Id, out _);
+            if (mayHaveSecret)
+            {
+                await _secrets.DeleteAsync(SecretsOwner, "connection/" + connection.Id, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         lock (_connections)
         {
-            _connections.RemoveAll(c => c.Id == stored.Id);
-            _connections.Add(stored);
+            // An edited connection keeps its place in the list (it moved to the end, found by hand).
+            var index = _connections.FindIndex(c => c.Id == stored.Id);
+            if (index >= 0)
+            {
+                _connections[index] = stored;
+            }
+            else
+            {
+                _connections.Add(stored);
+            }
         }
 
         if (password is { Length: > 0 })
@@ -163,7 +235,7 @@ public sealed class DataService : IAsyncDisposable
             }
         }
 
-        if (!stored.SavePassword)
+        if (!stored.SavePassword && mayHaveSecret)
         {
             await _secrets.DeleteAsync(SecretsOwner, "connection/" + stored.Id, cancellationToken).ConfigureAwait(false);
         }
@@ -173,15 +245,29 @@ public sealed class DataService : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Whether the saved connection <paramref name="id"/> keeps its password in the credential store.</summary>
+    private bool HadSavedPassword(string id)
+    {
+        lock (_connections)
+        {
+            return _connections.Any(c => c.Id == id && c.SavePassword);
+        }
+    }
+
     public async Task RemoveAsync(string id, CancellationToken cancellationToken)
     {
+        var mayHaveSecret = HadSavedPassword(id);
         lock (_connections)
         {
             _connections.RemoveAll(c => c.Id == id);
         }
 
         _sessionPasswords.TryRemove(id, out _);
-        await _secrets.DeleteAsync(SecretsOwner, "connection/" + id, cancellationToken).ConfigureAwait(false);
+        if (mayHaveSecret)
+        {
+            await _secrets.DeleteAsync(SecretsOwner, "connection/" + id, cancellationToken).ConfigureAwait(false);
+        }
+
         SaveConnections();
         await DisconnectAsync(id).ConfigureAwait(false);
         Changed?.Invoke(this, EventArgs.Empty);
@@ -189,6 +275,16 @@ public sealed class DataService : IAsyncDisposable
 
     /// <summary>A password the user typed, kept for the session only.</summary>
     public void RememberPassword(string id, string password) => _sessionPasswords[id] = password;
+
+    /// <summary>
+    /// The password of one of the user's connections that is known without asking: given this session, or saved in the
+    /// credential store when the connection saves it; null otherwise.
+    /// </summary>
+    public async Task<string?> KnownPasswordAsync(string id, CancellationToken cancellationToken) =>
+        _sessionPasswords.GetValueOrDefault(id)
+        ?? (Find(id) is { IsDiscovered: false, SavePassword: true }
+            ? await _secrets.GetAsync(SecretsOwner, "connection/" + id, cancellationToken).ConfigureAwait(false)
+            : null);
 
     /// <summary>
     /// The connection string with its password: the solution's as they are; the user's with the saved or remembered
@@ -213,30 +309,91 @@ public sealed class DataService : IAsyncDisposable
     }
 
     /// <summary>
-    /// Whether the connection authenticates with a password: a user name without integrated security (SQLite files
-    /// have none, unless they set one).
+    /// Whether the connection authenticates with a password: a user name without integrated security (SQLite and
+    /// DuckDB files have none, unless they set one), or Snowflake's key pair whose private key is encrypted (its
+    /// passphrase).
     /// </summary>
     public static bool NeedsPassword(DataConnection connection)
     {
+        if (connection.SignIn is not null)
+        {
+            return false; // a token from the sign-in, fetched before each connect (M70c)
+        }
+
+        if (DatabaseEngines.IsUrl(connection.ConnectionString))
+        {
+            // mongodb://user@host, redis://default@host; MongoDB's certificate, AWS and OIDC sign-ins take no password.
+            var mechanism = UrlQuery(connection.ConnectionString, "authMechanism");
+            return UrlUser(connection.ConnectionString) is { Length: > 0 } && mechanism?.ToUpperInvariant() is not ("MONGODB-X509" or "MONGODB-AWS" or "MONGODB-OIDC");
+        }
+
         var keys = DatabaseEngines.Parse(connection.ConnectionString);
-        if (connection.Engine == DataEngines.Sqlite)
+        if (DatabaseEngines.IsFile(connection.Engine))
         {
             return false;
         }
 
+        if (keys.TryGetValue("authenticator", out var browser) && browser.Equals("externalbrowser", StringComparison.OrdinalIgnoreCase))
+        {
+            return false; // Snowflake's browser sign-in (M70c)
+        }
+
+        if (KeyPair(connection.ConnectionString))
+        {
+            return keys.TryGetValue("private_key_file", out var file) && EncryptedKey(file);
+        }
+
         var integrated = keys.TryGetValue("integrated security", out var i) && i is "true" or "sspi" or "yes" || keys.TryGetValue("trusted_connection", out var t) && t is "true" or "yes";
-        var user = keys.ContainsKey("user id") || keys.ContainsKey("uid") || keys.ContainsKey("username") || keys.ContainsKey("user");
+        // Cosmos DB's account key and an AWS access key's secret are the connection's password (M70c).
+        var user = keys.ContainsKey("user id") || keys.ContainsKey("uid") || keys.ContainsKey("username") || keys.ContainsKey("user")
+                   || keys.ContainsKey("accountendpoint") || keys.ContainsKey("accesskeyid");
         return user && !integrated;
     }
 
-    /// <summary>The connection string without its password, and the password.</summary>
+    /// <summary>Snowflake's key pair (<c>Authenticator=snowflake_jwt</c>): its secret is the private key's passphrase.</summary>
+    private static bool KeyPair(string connectionString) =>
+        DatabaseEngines.Parse(connectionString).TryGetValue("authenticator", out var authenticator) && authenticator.Equals("snowflake_jwt", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A PKCS#8 key encrypted with a passphrase (<c>BEGIN ENCRYPTED PRIVATE KEY</c>); a key that can't be read asks for none.</summary>
+    private static bool EncryptedKey(string path)
+    {
+        try
+        {
+            using var reader = new StreamReader(path);
+            return reader.ReadLine()?.Contains("ENCRYPTED", StringComparison.Ordinal) == true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The connection string without its password, and the password; a string without one is returned as it is.</summary>
     public static (string ConnectionString, string? Password) SplitPassword(string connectionString)
     {
+        if (DatabaseEngines.IsUrl(connectionString))
+        {
+            // scheme://user:password@host…: the password comes out of the user's part. Redis's password-only
+            // redis://:secret@host keeps its user, Redis's own "default", so the connection still knows it needs one.
+            if (UserInfo(connectionString) is not { } info || info.Text.IndexOf(':', StringComparison.Ordinal) is not (>= 0 and var colon))
+            {
+                return (connectionString, null);
+            }
+
+            var user = info.Text[..colon];
+            if (user.Length == 0)
+            {
+                user = "default";
+            }
+
+            return (connectionString[..info.Start] + user + connectionString[(info.Start + info.Text.Length)..], Uri.UnescapeDataString(info.Text[(colon + 1)..]));
+        }
+
         try
         {
             var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
             string? password = null;
-            foreach (var key in new[] { "password", "pwd" })
+            foreach (var key in new[] { "password", "pwd", "private_key_pwd", "accountkey" })
             {
                 if (builder.TryGetValue(key, out var value))
                 {
@@ -245,7 +402,8 @@ public sealed class DataService : IAsyncDisposable
                 }
             }
 
-            return (builder.ConnectionString, password);
+            // Rewritten only when a password came out: the builder lower-cases every keyword.
+            return password is null ? (connectionString, null) : (builder.ConnectionString, password);
         }
         catch (ArgumentException)
         {
@@ -255,9 +413,36 @@ public sealed class DataService : IAsyncDisposable
 
     public static string WithPassword(string connectionString, string password)
     {
+        if (DatabaseEngines.IsUrl(connectionString))
+        {
+            var (stripped, _) = SplitPassword(connectionString);
+            var info = UserInfo(stripped);
+            var at = info?.Start ?? stripped.IndexOf("://", StringComparison.Ordinal) + 3;
+            var user = info?.Text ?? "default";
+            return stripped[..at] + user + ":" + Uri.EscapeDataString(password) + (info is null ? "@" : string.Empty) + stripped[(at + (info?.Text.Length ?? 0))..];
+        }
+
         var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
-        builder["Password"] = password;
+        builder[KeyPair(connectionString) ? "Private_Key_Pwd" : builder.ContainsKey("AccountEndpoint") ? "AccountKey" : "Password"] = password;
         return builder.ConnectionString;
+    }
+
+    /// <summary>A URL's user part (<c>user:password</c> in <c>scheme://user:password@host</c>) and where it starts.</summary>
+    private static (int Start, string Text)? UserInfo(string url)
+    {
+        var start = url.IndexOf("://", StringComparison.Ordinal) + 3;
+        var end = url.IndexOfAny(['/', '?', '#'], start);
+        var authority = end < 0 ? url[start..] : url[start..end];
+        var at = authority.LastIndexOf('@');
+        return at < 0 ? null : (start, authority[..at]);
+    }
+
+    private static string? UrlUser(string url) => UserInfo(url)?.Text.Split(':')[0] is { Length: > 0 } user ? Uri.UnescapeDataString(user) : null;
+
+    private static string? UrlQuery(string url, string name)
+    {
+        var query = url.IndexOf('?', StringComparison.Ordinal);
+        return query < 0 ? null : url[(query + 1)..].Split('&').Select(p => p.Split('=', 2)).FirstOrDefault(p => p.Length == 2 && p[0].Equals(name, StringComparison.OrdinalIgnoreCase)) is { } pair ? Uri.UnescapeDataString(pair[1]) : null;
     }
 
     private void SaveConnections()
@@ -270,18 +455,72 @@ public sealed class DataService : IAsyncDisposable
 
     // ------------------------------------------------------------------ connecting
 
+    /// <summary>
+    /// The native library an engine needs that the host doesn't carry, as a path, or null where the host has it: DuckDB's
+    /// engine, a part packages download on first use (ADR 0119, ADR 0130). The shell asks before it downloads; a declined
+    /// download leaves it null, and the host says the engine is missing.
+    /// </summary>
+    public Func<string, CancellationToken, Task<string?>>? Library { get; set; }
+
+    private async Task<string?> LibraryAsync(string engine, CancellationToken cancellationToken) =>
+        DatabaseEngines.NeedsLibrary(engine) && Library is { } library ? await library(engine, cancellationToken).ConfigureAwait(false) : null;
+
     /// <summary>Opens the connection in the host (testing it); the server's version and the database.</summary>
     public async Task<ConnectResult> ConnectAsync(DataConnection connection, CancellationToken cancellationToken)
     {
         var connectionString = await ConnectionStringAsync(connection, cancellationToken).ConfigureAwait(false);
         var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
-        var result = await host.InvokeAsync(DataMethods.Connect, new ConnectParams(connection.Id, connection.Engine, connectionString), Json.ConnectParams, Json.ConnectResult, cancellationToken).ConfigureAwait(false);
-        _connected[connection.Id] = (connection.Engine, connectionString);
-        Changed?.Invoke(this, EventArgs.Empty);
-        return result;
+        if (connection.Tunnel is { } tunnel)
+        {
+            connectionString = await ThroughTunnelAsync(connection.Id, connection.Engine, connectionString, tunnel, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var native = await LibraryAsync(connection.Engine, cancellationToken).ConfigureAwait(false);
+            var result = await host.InvokeAsync(DataMethods.Connect, new ConnectParams(connection.Id, connection.Engine, connectionString, native, connection.SignIn), Json.ConnectParams, Json.ConnectResult, cancellationToken).ConfigureAwait(false);
+            _connected[connection.Id] = (connection.Engine, connectionString, native, connection.SignIn);
+            Changed?.Invoke(this, EventArgs.Empty);
+            return result;
+        }
+        catch when (connection.Tunnel is not null)
+        {
+            await Tunnels.CloseAsync(connection.Id).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Opens (or reuses) <paramref name="id"/>'s tunnel to the database <paramref name="connectionString"/> names, and
+    /// returns the string pointed at the tunnel's end here.
+    /// </summary>
+    private async Task<string> ThroughTunnelAsync(string id, string engine, string connectionString, DataTunnel tunnel, CancellationToken cancellationToken)
+    {
+        var target = DatabaseEndpoints.Read(engine, connectionString);
+        var port = await Tunnels.OpenAsync(id, tunnel, target, cancellationToken).ConfigureAwait(false);
+        return DatabaseEndpoints.Through(engine, connectionString, port, target);
+    }
+
+    /// <summary>A tunnel ended by itself: its connection is disconnected, and connects (through a new one) when next used.</summary>
+    private async Task OnTunnelClosedAsync(DataTunnelClosedEventArgs e)
+    {
+        if (e.Id.StartsWith(TestTunnelPrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await ForgetAsync(e.Id).ConfigureAwait(false);
+        TunnelClosed?.Invoke(this, e);
     }
 
     public async Task DisconnectAsync(string id)
+    {
+        await Tunnels.CloseAsync(id).ConfigureAwait(false);
+        await ForgetAsync(id).ConfigureAwait(false);
+    }
+
+    /// <summary>Drops the connection's schemas and its session in the host.</summary>
+    private async Task ForgetAsync(string id)
     {
         foreach (var key in _schemas.Keys.Where(k => k.Id == id).ToList())
         {
@@ -302,11 +541,39 @@ public sealed class DataService : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task<TestResult> TestAsync(string engine, string connectionString, CancellationToken cancellationToken)
+    /// <summary>
+    /// The Azure subscriptions or AWS regions <paramref name="signIn"/> reaches and their databases (M70c, the explorer's
+    /// cloud nodes), each a connection away.
+    /// </summary>
+    public async Task<CloudDiscoverResult> CloudDiscoverAsync(DataSignIn signIn, CancellationToken cancellationToken)
     {
         var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
-        return await host.InvokeAsync(DataMethods.Test, new TestParams(engine, connectionString), Json.TestParams, Json.TestResult, cancellationToken).ConfigureAwait(false);
+        return await host.InvokeAsync(DataMethods.CloudDiscover, new CloudDiscoverParams(signIn), Json.CloudDiscoverParams, Json.CloudDiscoverResult, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Tries a connection string (through a tunnel of its own when <paramref name="tunnel"/> is given, closed afterwards).</summary>
+    public async Task<TestResult> TestAsync(string engine, string connectionString, CancellationToken cancellationToken, DataTunnel? tunnel = null, DataSignIn? signIn = null)
+    {
+        var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
+        var native = await LibraryAsync(engine, cancellationToken).ConfigureAwait(false);
+        if (tunnel is null)
+        {
+            return await host.InvokeAsync(DataMethods.Test, new TestParams(engine, connectionString, native, signIn), Json.TestParams, Json.TestResult, cancellationToken).ConfigureAwait(false);
+        }
+
+        var id = TestTunnelPrefix + Guid.NewGuid().ToString("N");
+        try
+        {
+            var through = await ThroughTunnelAsync(id, engine, connectionString, tunnel, cancellationToken).ConfigureAwait(false);
+            return await host.InvokeAsync(DataMethods.Test, new TestParams(engine, through, native, signIn), Json.TestParams, Json.TestResult, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await Tunnels.CloseAsync(id).ConfigureAwait(false);
+        }
+    }
+
+    private const string TestTunnelPrefix = "test:";
 
     // ------------------------------------------------------------------ requests
 
@@ -333,8 +600,28 @@ public sealed class DataService : IAsyncDisposable
     public Task<CountResult> CountAsync(CountParams parameters, CancellationToken cancellationToken) =>
         RequestAsync(parameters.Id, DataMethods.Count, parameters, Json.CountParams, Json.CountResult, cancellationToken);
 
+    /// <summary>A page of a Redis database's keys that match a pattern (ADR 0131).</summary>
+    public Task<KeysResult> KeysAsync(KeysParams parameters, CancellationToken cancellationToken) =>
+        RequestAsync(parameters.Id, DataMethods.Keys, parameters, Json.KeysParams, Json.KeysResult, cancellationToken);
+
+    /// <summary>A Redis key's value, by its type.</summary>
+    public Task<KeyValueResult> KeyValueAsync(KeyValueParams parameters, CancellationToken cancellationToken) =>
+        RequestAsync(parameters.Id, DataMethods.KeyValue, parameters, Json.KeyValueParams, Json.KeyValueResult, cancellationToken);
+
+    /// <summary>Edits to Redis keys, sent in one MULTI/EXEC.</summary>
+    public Task<KeyCommitResult> KeyCommitAsync(KeyCommitParams parameters, CancellationToken cancellationToken) =>
+        RequestAsync(parameters.Id, DataMethods.KeyCommit, parameters, Json.KeyCommitParams, Json.KeyCommitResult, cancellationToken);
+
+    /// <summary>The commands <see cref="KeyCommitAsync"/> would send.</summary>
+    public Task<KeyCommitResult> KeyCommitPreviewAsync(KeyCommitParams parameters, CancellationToken cancellationToken) =>
+        RequestAsync(parameters.Id, DataMethods.KeyCommitPreview, parameters, Json.KeyCommitParams, Json.KeyCommitResult, cancellationToken);
+
     public Task<CommitResult> CommitAsync(CommitParams parameters, CancellationToken cancellationToken) =>
         RequestAsync(parameters.Id, DataMethods.Commit, parameters, Json.CommitParams, Json.CommitResult, cancellationToken);
+
+    /// <summary>The statements a commit would run, values inlined, and whether they run in one transaction (D62).</summary>
+    public Task<CommitPreviewResult> CommitPreviewAsync(CommitParams parameters, CancellationToken cancellationToken) =>
+        RequestAsync(parameters.Id, DataMethods.CommitPreview, parameters, Json.CommitParams, Json.CommitPreviewResult, cancellationToken);
 
     public Task<TransferResult> ExportAsync(ExportParams parameters, CancellationToken cancellationToken) =>
         RequestAsync(parameters.Id, DataMethods.Export, parameters, Json.ExportParams, Json.TransferResult, cancellationToken);
@@ -393,6 +680,38 @@ public sealed class DataService : IAsyncDisposable
         {
             _history.Clear();
             Store(_historyFile, [], DataStateJsonContext.Default.ListQueryHistoryEntry);
+        }
+    }
+
+    /// <summary>
+    /// Two schemas compared (M70d, ADR 0133): each side a connection's database or a SQL Server database project. The
+    /// differences bring the target to the source, each with its statements where the target is a database of the same
+    /// engine.
+    /// </summary>
+    public async Task<SchemaCompareResult> SchemaCompareAsync(SchemaSide source, SchemaSide target, CancellationToken cancellationToken)
+    {
+        async Task ConnectSidesAsync(bool again)
+        {
+            foreach (var id in new[] { source.Id, target.Id }.OfType<string>().Distinct(StringComparer.Ordinal))
+            {
+                if (again || !_connected.ContainsKey(id))
+                {
+                    await ConnectAsync(Find(id) ?? throw new InvalidOperationException("The connection no longer exists."), cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        await ConnectSidesAsync(again: false).ConfigureAwait(false);
+        var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
+        var parameters = new SchemaCompareParams(source, target);
+        try
+        {
+            return await host.InvokeAsync(DataMethods.SchemaCompare, parameters, Json.SchemaCompareParams, Json.SchemaCompareResult, cancellationToken).ConfigureAwait(false);
+        }
+        catch (JsonRpcRemoteException ex) when (ex.Code == DataErrorCodes.UnknownConnection)
+        {
+            await ConnectSidesAsync(again: true).ConfigureAwait(false);
+            return await host.InvokeAsync(DataMethods.SchemaCompare, parameters, Json.SchemaCompareParams, Json.SchemaCompareResult, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -464,11 +783,11 @@ public sealed class DataService : IAsyncDisposable
             return;
         }
 
-        foreach (var (id, (engine, connectionString)) in _connected.ToArray())
+        foreach (var (id, (engine, connectionString, native, signIn)) in _connected.ToArray())
         {
             try
             {
-                await connection.InvokeAsync(DataMethods.Connect, new ConnectParams(id, engine, connectionString), Json.ConnectParams, Json.ConnectResult, cancellationToken).ConfigureAwait(false);
+                await connection.InvokeAsync(DataMethods.Connect, new ConnectParams(id, engine, connectionString, native, signIn), Json.ConnectParams, Json.ConnectResult, cancellationToken).ConfigureAwait(false);
             }
             catch (JsonRpcRemoteException)
             {
@@ -512,6 +831,8 @@ public sealed class DataService : IAsyncDisposable
         {
             await process.DisposeAsync().ConfigureAwait(false);
         }
+
+        await Tunnels.DisposeAsync().ConfigureAwait(false);
 
         _gate.Dispose();
     }

@@ -295,8 +295,19 @@ public sealed class ReferenceManagerViewModel : ObservableObject, ILoadable
 
 // ------------------------------------------------------------------ Configuration Manager
 
-public sealed class ProjectConfigurationRowViewModel(ConfigurationManagerViewModel owner, ProjectConfigurationEntries project, ProjectConfigurationEntry entry) : ObservableObject
+public sealed class ProjectConfigurationRowViewModel(ConfigurationManagerViewModel owner, ProjectConfigurationEntries project, ProjectConfigurationEntry entry)
+    : ObservableObject, Codalus.Shell.Controls.ISortableRow
 {
+    /// <summary>The row's value in a column of the table, to sort by (1.4).</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "project" => Name,
+        "configuration" => Configuration,
+        "platform" => Platform,
+        "build" => Build ? 1 : 0,
+        _ => null,
+    };
+
     public string Project { get; } = project.Project;
 
     public string Name { get; } = project.Name;

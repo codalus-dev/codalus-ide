@@ -58,7 +58,7 @@
                   <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding ServerHint}" IsVisible="{Binding HasServerHint}" TextWrapping="Wrap" />
                 </StackPanel>
                 <TextBlock Text="{Binding OtherServerText}" IsVisible="{Binding ShowsOtherServer}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{DynamicResource Shell.Error.Foreground}" TextWrapping="Wrap" />
+                <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
           </DataTemplate>

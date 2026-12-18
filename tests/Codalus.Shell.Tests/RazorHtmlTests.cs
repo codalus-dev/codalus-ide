@@ -96,7 +96,16 @@ public sealed class RazorHtmlTests
             editor = scoped!.Controller!;
             model = scoped.Model;
             model.Text.Insert(model.Text.TextLength, "\n.rel\n.card ::de");
-            Assert.Contains("reload", await CompleteAsync(model.Text.Text.IndexOf(".rel", StringComparison.Ordinal) + ".rel".Length));
+            Assert.Contains(".reload", await CompleteAsync(model.Text.Text.IndexOf(".rel", StringComparison.Ordinal) + ".rel".Length));
+
+            // The class shows in the list and Enter keeps its ".": the CSS server's list covers ".rel", which a name
+            // without its "." didn't match, so the list showed empty (the 1.4 QA pass).
+            var rel = model.Text.Text.IndexOf(".rel", StringComparison.Ordinal);
+            editor.Editor.CaretOffset = rel + ".rel".Length;
+            editor.ShowCompletion();
+            await ShellFixture.PumpUntil(() => editor.CompletionWindow?.CompletionList.SelectedItem?.Label == "reload", seconds: 90);
+            f.Press(Avalonia.Input.Key.Enter);
+            Assert.Equal(".reload\n", model.Text.GetText(rel, ".reload\n".Length));
             Assert.Contains("::deep", await CompleteAsync(model.Text.TextLength));
 
             // Committing it replaces what its edit covers, the "::" included.

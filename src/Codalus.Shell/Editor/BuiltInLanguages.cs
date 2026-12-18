@@ -18,7 +18,7 @@ public static class BuiltInLanguages
 
         foreach (var language in new[]
         {
-            L(LanguageRegistry.PlainText, Localizer.Get("msg.editor.plainText", "Plain Text"), [".txt", ".log"]),
+            L(LanguageRegistry.PlainText, Localizer.Get("msg.editor.plainText", "Plain Text"), [".txt", ".log", ".uid"]), // .uid: a Godot resource's id
             L("csharp", "C#", [".cs", ".csx"]),
             L("msbuild", "MSBuild", [".csproj", ".fsproj", ".vbproj", ".proj", ".props", ".targets", ".projitems", ".shproj", ".esproj", ".sqlproj", ".dcproj", ".wapproj", ".tasks"]),
             L("xml", "XML", [".xml", ".xsd", ".xsl", ".xslt", ".resx", ".runsettings", ".nuspec", ".config", ".slnx", ".svg", ".wsdl", ".plist", ".vsixmanifest", ".manifest", ".appxmanifest", ".dtd"]),
@@ -62,6 +62,10 @@ public static class BuiltInLanguages
             L("http", "HTTP", [".http", ".rest"]),
             L("t4", Localizer.Get("msg.builtInLanguages.t4TextTemplate", "T4 Text Template"), [".tt", ".ttinclude", ".t4"]),
             L("proto", "Protocol Buffers", [".proto"]),
+            L("gdscript", "GDScript", [".gd"]),
+            L("gdshader", Localizer.Get("msg.builtInLanguages.godotShader", "Godot Shader"), [".gdshader", ".gdshaderinc"]),
+            L("gdresource", Localizer.Get("msg.builtInLanguages.godotResource", "Godot Resource"), [".tres", ".import", ".godot"]),
+            L("gdscene", Localizer.Get("msg.builtInLanguages.godotScene", "Godot Scene"), [".tscn", ".escn"]),
         })
         {
             registry.Register(language);
@@ -86,6 +90,22 @@ public static class BuiltInLanguages
         if (File.Exists(proto))
         {
             registry.RegisterGrammar(new GrammarDefinition("source.proto", "proto", proto));
+        }
+
+        // Godot games (ADR 0121): godot-vscode-plugin's grammars (MIT). A scene (.tscn) is a resource file, read by the
+        // resource grammar (TextMateSupport's scopes), which also colors the GDScript and shaders embedded in one.
+        foreach (var (scope, language, file) in new[]
+        {
+            ("source.gdscript", "gdscript", "gdscript.tmLanguage.json"),
+            ("source.gdshader", "gdshader", "gdshader.tmLanguage.json"),
+            ("source.gdresource", "gdresource", "gdresource.tmLanguage.json"),
+        })
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "grammars", file);
+            if (File.Exists(path))
+            {
+                registry.RegisterGrammar(new GrammarDefinition(scope, language, path));
+            }
         }
     }
 }

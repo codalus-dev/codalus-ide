@@ -60,6 +60,8 @@ public sealed partial class CodeEditorController : IDisposable
     private IReadOnlyList<InlineValueLine> _inlineValueLines = [];
     private Dictionary<string, string> _lastInlineValues = new(StringComparer.Ordinal);
     private CancellationTokenSource? _inlineValuesLoad;
+    private readonly CodeThatWontRunMarker _wontRun = new();
+    private CancellationTokenSource? _wontRunLoad;
     private readonly Popup? _exceptionPopup;
     private StopInfo? _exceptionShownFor;
     private readonly GitChangeMargin _gitMargin = new();
@@ -146,6 +148,7 @@ public sealed partial class CodeEditorController : IDisposable
         var view = editor.TextArea.TextView;
         view.LineTransformers.Add(_colorizer);
         view.LineTransformers.Add(_markers);
+        view.LineTransformers.Add(_wontRun);
         _link = new DefinitionLink(editor, DefinitionsAtAsync);
         view.LineTransformers.Add(_link);
         view.BackgroundRenderers.Add(_highlights);
@@ -153,7 +156,10 @@ public sealed partial class CodeEditorController : IDisposable
         _breakpointMargin = new BreakpointMargin(() => Model.Path, services.Debugger.Breakpoints, CurrentDebugLine, relocate: attach)
         {
             RunToLine = line => services.Debugger.State == DebugState.Stopped && !_disposed ? services.RunToLineAsync(Model.Path, line) : null,
+            CanMoveCurrentStatement = () => !_disposed && CanMoveCurrentStatement(),
+            MoveCurrentStatement = line => services.SetNextStatementAsync(Model.Path, line),
             ShowMenu = (line, anchor) => services.ShowBreakpointMenu(Model.Path, line, anchor),
+            Recorded = () => services.Debugger.InRecordedHistory,
         };
         _testMargin = new TestMargin(() => Model.Path, services.Tests, services.ShowTestMenu);
         _httpMargin = new HttpRequestMargin(() => Model.LanguageId == "http", line => services.SendHttpRequestAsync(Model.Path, Model.Text.Text, line));
@@ -169,7 +175,7 @@ public sealed partial class CodeEditorController : IDisposable
         }
 
         editor.TextArea.ContextRequested += OnContextRequested;
-        _debugLines = new DebugLineRenderer(() => Model.Path, services.Debugger.Breakpoints, CurrentDebugLine);
+        _debugLines = new DebugLineRenderer(() => Model.Path, services.Debugger.Breakpoints, () => CurrentDebugLine() ?? ThrowSiteLine(), () => services.Debugger.InRecordedHistory);
         view.BackgroundRenderers.Insert(0, _debugLines);
         _perfTip = new PerfTipRenderer(CurrentDebugLine, () => services.Debugger.CurrentStop?.Elapsed, () => services.Options.PerfTips);
         view.BackgroundRenderers.Add(_perfTip);
@@ -179,6 +185,12 @@ public sealed partial class CodeEditorController : IDisposable
         services.Debugger.StateChanged += OnDebuggerChanged;
         services.Debugger.FrameChanged += OnDebuggerChanged;
         services.Debugger.Stopped += OnDebuggerStopped;
+        if (services.Debugger.State == DebugState.Stopped)
+        {
+            // Opened at a stop (the debugger shows a file that wasn't open): its marks, inline values and faded code now.
+            OnDebuggerChanged(this, EventArgs.Empty);
+        }
+
         _coverageMargin = new CoverageMargin(() => Model.Path, services.Tests.Coverage);
         _hotLineMargin = new HotLineMargin(() => Model.Path, services.HotLines);
         if (!inDiff)
@@ -341,6 +353,15 @@ public sealed partial class CodeEditorController : IDisposable
     /// <summary>Raised when the caret or selection moves.</summary>
     public event EventHandler? CaretChanged;
 
+    /// <summary>
+    /// Raised when the editor's options change: the settings, or the <c>.editorconfig</c>'s from the language service
+    /// (the status bar's indentation follows them).
+    /// </summary>
+    public event EventHandler? OptionsApplied;
+
+    /// <summary>Whether the language service has answered <c>codalus/documentOptions</c> for the document (tests wait on it).</summary>
+    internal bool DocumentOptionsLoaded { get; private set; }
+
     /// <summary>Raised when semantic tokens were applied (first highlight, benchmarks).</summary>
     public event EventHandler? TokensApplied;
 
@@ -433,6 +454,7 @@ public sealed partial class CodeEditorController : IDisposable
         Editor.WordWrap = options.WordWrap;
         Editor.ShowLineNumbers = options.LineNumbers;
         OrderMargins();
+        OptionsApplied?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
@@ -747,6 +769,7 @@ public sealed partial class CodeEditorController : IDisposable
             if (!_disposed)
             {
                 ApplyOptions();
+                DocumentOptionsLoaded = true;
             }
         }
         catch (Exception ex) when (IsTransient(ex))
@@ -1318,11 +1341,32 @@ public sealed partial class CodeEditorController : IDisposable
             return;
         }
 
-        var indentation = opening[..(opening.Length - opening.TrimStart().Length)];
-        var inner = indentation + Editor.Options.IndentationString;
+        // In the editor's tabs or spaces, by columns: a line indented with the other kind doesn't get both (#788).
+        var columns = Columns(opening[..(opening.Length - opening.TrimStart().Length)]);
+        var inner = Indentation(columns + Editor.Options.IndentationSize);
         var newLine = document.GetText(previous.EndOffset, previous.DelimiterLength);
-        document.Replace(line.Offset, caret - line.Offset, inner + newLine + indentation);
+        document.Replace(line.Offset, caret - line.Offset, inner + newLine + Indentation(columns));
         Editor.CaretOffset = line.Offset + inner.Length;
+    }
+
+    /// <summary>The columns leading whitespace takes, a tab going to the next tab stop.</summary>
+    private int Columns(string whitespace)
+    {
+        var size = Math.Max(1, Editor.Options.IndentationSize);
+        var columns = 0;
+        foreach (var c in whitespace)
+        {
+            columns = c == '\t' ? (columns / size + 1) * size : columns + 1;
+        }
+
+        return columns;
+    }
+
+    /// <summary>Leading whitespace that takes <paramref name="columns"/> columns, in tabs (and spaces for the rest) or spaces as the editor's options say.</summary>
+    private string Indentation(int columns)
+    {
+        var size = Math.Max(1, Editor.Options.IndentationSize);
+        return Editor.Options.ConvertTabsToSpaces ? new string(' ', columns) : new string('\t', columns / size) + new string(' ', columns % size);
     }
 
     /// <summary>Comments or uncomments the selected lines (or the caret's line) with the language's comment syntax.</summary>
@@ -1641,9 +1685,33 @@ public sealed partial class CodeEditorController : IDisposable
                 _services.Log($"{Model.Name}: completion took {slow.TotalSeconds:0.0} s");
             }
 
+            // Snippets: none in comments and strings, nor any (the server's either) when they're turned off (#692).
+            var offerSnippets = Options.SnippetSuggestions;
+            if (!offerSnippets && list.Items.Any(i => i.Kind == CompletionItemKind.Snippet))
+            {
+                list = list with { Items = [.. list.Items.Where(i => i.Kind != CompletionItemKind.Snippet)] };
+            }
+            else if (DisabledSnippetPrefixes() is { Count: > 0 } disabled && list.Items.Any(i => i.Kind == CompletionItemKind.Snippet && disabled.Contains(i.Label)))
+            {
+                // A snippet turned off isn't offered under its name by the server either: the C# service has its own cw, prop and
+                // ctor, and the 1.4 QA pass found cw still in the list after turning it off.
+                list = list with { Items = [.. list.Items.Where(i => i.Kind != CompletionItemKind.Snippet || !disabled.Contains(i.Label))] };
+            }
+
+            var inCommentOrString = offerSnippets && InCommentOrString(requestedAt, list.InCommentOrString);
+            List<LanguageServices.Protocol.CompletionItem> snippetItems = offerSnippets && !inCommentOrString ? [.. SnippetItems(triggerCharacter)] : [];
+            if (snippetItems.Count > 0 && list.Items.Any(i => i.Kind == CompletionItemKind.Snippet))
+            {
+                // One cw, not two: a server's snippet named as one of ours (the C# service's cw, prop, ctor) gives way to ours,
+                // which the user may have replaced with their own (found by hand: cw was listed twice).
+                var ours = snippetItems.Select(s => s.Label).ToHashSet(StringComparer.Ordinal);
+                list = list with { Items = [.. list.Items.Where(i => i.Kind != CompletionItemKind.Snippet || !ours.Contains(i.Label))] };
+            }
+
+
             // Snippets whose prefix starts with the typed word count too: they show even when the server has nothing.
             var typed = WordBeforeCaret();
-            var snippets = SnippetItems(triggerCharacter).Where(s => typed.Length == 0 || s.Label.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).ToList();
+            var snippets = snippetItems.Where(s => typed.Length == 0 || s.Label.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).ToList();
             if (list.Items.Length == 0 && snippets.Count == 0 && !list.IsIncomplete && triggerCharacter is null && Model.LanguageId != ShellHost.CSharpLanguageId)
             {
                 _noCompletionWordStart = WordStart(requestedAt);
@@ -1660,7 +1728,7 @@ public sealed partial class CodeEditorController : IDisposable
 
             if (cancellationToken.IsCancellationRequested || _disposed || (list.Items.Length == 0 && snippets.Count == 0) || _completion is not null)
             {
-                _services.Log($"{Model.Name}: completion not shown ({list.Items.Length} items, cancelled {cancellationToken.IsCancellationRequested}, open {_completion is not null})");
+                _services.Log($"{Model.Name}: completion not shown ({list.Items.Length} items, {snippets.Count} snippets{(!offerSnippets ? " (turned off)" : inCommentOrString ? " (in a comment or string)" : string.Empty)}, cancelled {cancellationToken.IsCancellationRequested}, open {_completion is not null})");
                 return;
             }
 
@@ -1685,7 +1753,7 @@ public sealed partial class CodeEditorController : IDisposable
             // Commit characters: the item's, else the server's for every item (LSP); none for our snippets, nor for the
             // embedded HTML server's items unless they name theirs.
             var allCommitCharacters = CommitCharacterSet(client.Capabilities?.CompletionProvider?.AllCommitCharacters);
-            foreach (var item in list.Items.OrderBy(i => i.SortText ?? i.Label, StringComparer.Ordinal).Concat(SnippetItems(triggerCharacter)))
+            foreach (var item in list.Items.OrderBy(i => i.SortText ?? i.Label, StringComparer.Ordinal).Concat(snippetItems))
             {
                 var ours = item.Data is null && item.Kind == CompletionItemKind.Snippet && item.InsertTextFormat == InsertTextFormat.Snippet;
                 var fromEmbedded = embedded is not null && embeddedItems.Contains(item);
@@ -1711,9 +1779,12 @@ public sealed partial class CodeEditorController : IDisposable
             }
 
             Select();
-            if (window.TailLength > 0 && window.CompletionList.CurrentList.Count == 0)
+            if ((caret > start || window.TailLength > 0) && window.CompletionList.CurrentList.Count == 0)
             {
-                // Nothing matches the word with its rest: the list doesn't show, and typing goes on as typing.
+                // Nothing matches the typed word (with its rest): the list doesn't show, and typing goes on as typing.
+                // It showed as an empty box with only its filter buttons (SQL's `SELECT cus` before a FROM, found by hand),
+                // and a caret move already closes a list that matches nothing.
+                _services.Log($"{Model.Name}: completion not shown (nothing matches \"{Editor.Document.GetText(start, Editor.CaretOffset - start)}\" of {list.Items.Length} items)");
                 window.Close();
                 return;
             }
@@ -1771,6 +1842,72 @@ public sealed partial class CodeEditorController : IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether the word completion was asked for at <paramref name="offset"/> is in a comment or a string, where the
+    /// list offers no snippets (#692): as the language service says (<paramref name="server"/>, C# and Visual Basic),
+    /// else as the TextMate grammar's scopes before the word say, else whether the line has a line comment before it.
+    /// The editor's own tokens can't tell: an edit drops its line's until the service sends them again.
+    /// </summary>
+    internal bool InCommentOrString(int offset, bool? server)
+    {
+        if (server is { } known)
+        {
+            return known;
+        }
+
+        var start = WordStart(offset);
+        var line = Model.Text.GetLineByOffset(start);
+        var column = start - line.Offset;
+        IReadOnlyList<string>? scopes = null;
+        if (_grammar is { } grammar)
+        {
+            // The scopes of the character before the word, which typing the word didn't change (the line keeps its last
+            // tokens until it's tokenized again); at a line's start, the end of the line before.
+            scopes = column > 0 ? grammar.ScopesAt(line.LineNumber - 1, column - 1)
+                : line.PreviousLine is { Length: > 0 } previous ? grammar.ScopesAt(previous.LineNumber - 1, previous.Length - 1)
+                : null;
+        }
+
+        if (scopes is not null)
+        {
+            return InCommentOrString(scopes);
+        }
+
+        return Configuration?.LineComment is { Length: > 0 } comment
+            && Model.Text.GetText(line.Offset, column).Contains(comment, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether TextMate scopes (outermost first) are a comment's or a string's: the innermost of them decides, so code
+    /// embedded in a string (an interpolation, a template's expression, <c>meta.embedded</c>, <c>source.*</c>) isn't,
+    /// nor a closing quote.
+    /// </summary>
+    internal static bool InCommentOrString(IReadOnlyList<string> scopes)
+    {
+        for (var i = scopes.Count - 1; i >= 0; i--)
+        {
+            var scope = scopes[i];
+            if (scope.StartsWith("punctuation.definition.string.end", StringComparison.Ordinal)
+                || scope.StartsWith("punctuation.definition.comment.end", StringComparison.Ordinal)
+                || scope.StartsWith("meta.interpolation", StringComparison.Ordinal)
+                || scope.StartsWith("meta.embedded", StringComparison.Ordinal)
+                || scope.StartsWith("meta.template.expression", StringComparison.Ordinal)
+                || scope.StartsWith("punctuation.definition.interpolation", StringComparison.Ordinal)
+                || scope.StartsWith("punctuation.section.embedded", StringComparison.Ordinal)
+                || (i > 0 && scope.StartsWith("source.", StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            if (scope.StartsWith("comment", StringComparison.Ordinal) || scope.StartsWith("string", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The language's snippets as completion items (not after a trigger character such as <c>.</c>).</summary>
     private IEnumerable<LanguageServices.Protocol.CompletionItem> SnippetItems(string? triggerCharacter)
     {
@@ -1789,6 +1926,14 @@ public sealed partial class CodeEditorController : IDisposable
             SortText = prefix,
             Documentation = MarkupContent.Markdown((s.Description is { Length: > 0 } d ? d + "\n\n" : string.Empty) + "```\n" + Codalus.Workbench.Snippets.SnippetParser.ToPlainText(s.Body) + "\n```"),
         }));
+    }
+
+    /// <summary>The prefixes of the language's snippets that are turned off (and of no snippet that's on).</summary>
+    private HashSet<string> DisabledSnippetPrefixes()
+    {
+        var all = _services.Snippets.For(Model.LanguageId, includeDisabled: true);
+        var on = all.Where(s => !_services.Snippets.IsDisabled(s)).SelectMany(s => s.Prefixes).ToHashSet(StringComparer.Ordinal);
+        return [.. all.Where(_services.Snippets.IsDisabled).SelectMany(s => s.Prefixes).Where(p => !on.Contains(p))];
     }
 
     /// <summary>Inserts a snippet at the caret, or around the selection (Surround With).</summary>
@@ -2277,16 +2422,23 @@ public sealed partial class CodeEditorController : IDisposable
     private void OnHoverTimer(object? sender, EventArgs e)
     {
         _hoverTimer.Stop();
+        _ = ShowQuickInfoAtAsync(_hoverPoint);
+    }
+
+    /// <summary>Quick Info at a point of the text view, as the pointer resting there asks (a diff's tests ask it too).</summary>
+    internal Task ShowQuickInfoAtAsync(Point at)
+    {
+        _hoverPoint = at;
         var view = Editor.TextArea.TextView;
-        if (view.GetPosition(_hoverPoint + view.ScrollOffset) is not { } position)
+        if (view.GetPosition(at + view.ScrollOffset) is not { } position)
         {
-            TraceQuickInfo($"no text at {_hoverPoint}");
-            return;
+            TraceQuickInfo($"no text at {at}");
+            return Task.CompletedTask;
         }
 
         var offset = Model.Text.GetOffset(position.Location);
-        TraceQuickInfo($"asked at {offset} ({_hoverPoint})");
-        _ = ShowQuickInfoAsync(offset, _hoverPoint, DefinitionLink.IdentifierAt(Editor, _hoverPoint));
+        TraceQuickInfo($"asked at {offset} ({at})");
+        return ShowQuickInfoAsync(offset, at, DefinitionLink.IdentifierAt(Editor, at));
     }
 
     /// <summary>Quick Info at the caret (Ctrl+K Ctrl+I).</summary>
@@ -2555,6 +2707,31 @@ public sealed partial class CodeEditorController : IDisposable
             : null;
     }
 
+    /// <summary>
+    /// Whether the arrow can be dragged to set the next statement: the live program is stopped under a debugger that sets
+    /// it, and the frame shown is its thread's innermost (a caller's statement can't be moved).
+    /// </summary>
+    private bool CanMoveCurrentStatement()
+    {
+        var debugger = _services.Debugger;
+        return debugger.State == DebugState.Stopped && debugger.CanSetNextStatement && !debugger.InRecordedHistory
+               && debugger.Frames.Count > 0 && debugger.SelectedFrame == debugger.Frames[0];
+    }
+
+    /// <summary>
+    /// The line of this document an exception stop's exception was thrown at, when the stopped frame has no source
+    /// (<see cref="ThrowSite"/>): marked like the current statement, with the exception helper, without the arrow (the
+    /// program isn't stopped there).
+    /// </summary>
+    public int? ThrowSiteLine()
+    {
+        var debugger = _services.Debugger;
+        return debugger.State == DebugState.Stopped && debugger.CurrentStop?.ThrownAt is { } site
+               && Workbench.Projects.SolutionService.PathComparer.Equals(site.Path, Model.Path)
+            ? site.Line
+            : null;
+    }
+
     public BreakpointMargin BreakpointMargin => _breakpointMargin;
 
     /// <summary>The pinned data tips over this editor (M14b), an overlay the view stacks on it.</summary>
@@ -2582,8 +2759,74 @@ public sealed partial class CodeEditorController : IDisposable
 
         _breakpointMargin.InvalidateVisual();
         RefreshInlineValues();
+        RefreshCodeThatWontRun();
         Editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
     });
+
+    // ------------------------------------------------------------------ code that won't run (M67b)
+
+    /// <summary>The faded lines (1-based), for tests.</summary>
+    internal IReadOnlyCollection<int> CodeThatWontRunLines => _wontRun.Lines;
+
+    /// <summary>How the last refresh of the code that won't run went (failure messages).</summary>
+    internal string CodeThatWontRunOutcome { get; private set; } = "not refreshed";
+
+    /// <summary>Completes once the latest stop's code that won't run is drawn (tests).</summary>
+    internal Task CodeThatWontRunLoaded { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// At a live stop in this document, asks the language service which lines of the stopped method the program can't
+    /// reach any more from the selected frame's statement, and fades them. Off the stop, in a recorded call, or with the
+    /// setting off, nothing is faded; a newer stop cancels an answer still coming.
+    /// </summary>
+    private void RefreshCodeThatWontRun()
+    {
+        _wontRunLoad?.Cancel();
+        _wontRunLoad = null;
+        var debugger = _services.Debugger;
+        if (!_services.Options.GrayCodeThatWontRun || debugger.InRecordedHistory || CurrentDebugLine() is not { } line
+            || debugger.SelectedFrame is not { } frame || Client is not { } client)
+        {
+            CodeThatWontRunOutcome = !_services.Options.GrayCodeThatWontRun ? "turned off" : debugger.InRecordedHistory ? "a recorded call"
+                : CurrentDebugLine() is null ? "no stop in this document" : debugger.SelectedFrame is null ? "no selected frame" : "no language service for this document";
+            if (_wontRun.Lines.Count > 0)
+            {
+                _wontRun.Set([]);
+                Editor.TextArea.TextView.Redraw();
+            }
+
+            CodeThatWontRunLoaded = Task.CompletedTask;
+            return;
+        }
+
+        var load = new CancellationTokenSource();
+        _wontRunLoad = load;
+        CodeThatWontRunLoaded = LoadCodeThatWontRunAsync(client, new Position(line - 1, Math.Max(0, frame.Column - 1)), load.Token);
+    }
+
+    private async Task LoadCodeThatWontRunAsync(LanguageHostClient client, Position position, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<(int Line, int Start, int End)> ranges;
+        try
+        {
+            var answer = await client.CodeThatWontRunAsync(DocumentUris.FromPath(Model.Path), position, cancellationToken).ConfigureAwait(true);
+            ranges = [.. answer.Select(r => (r.Start.Line + 1, r.Start.Character, r.End.Character))];
+            CodeThatWontRunOutcome = $"line {position.Line + 1}: {ranges.Count} lines";
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException or ObjectDisposedException or Codalus.Rpc.JsonRpcRemoteException or Codalus.Rpc.JsonRpcConnectionLostException)
+        {
+            ranges = []; // a convenience: a failed read fades nothing
+            CodeThatWontRunOutcome = $"line {position.Line + 1}: {ex.GetType().Name}: {ex.Message}";
+        }
+
+        if (cancellationToken.IsCancellationRequested || _disposed)
+        {
+            return;
+        }
+
+        _wontRun.Set(ranges);
+        Editor.TextArea.TextView.Redraw();
+    }
 
     // ------------------------------------------------------------------ inline values (M62)
 
@@ -2775,7 +3018,7 @@ public sealed partial class CodeEditorController : IDisposable
     {
         var debugger = _services.Debugger;
         if (_disposed || _exceptionPopup is not { } popup || debugger.CurrentStop is not { Reason: "exception" } stop || ReferenceEquals(stop, _exceptionShownFor)
-            || CurrentDebugLine() is not { } line || line > Model.Text.LineCount)
+            || (CurrentDebugLine() ?? ThrowSiteLine()) is not { } line || line > Model.Text.LineCount)
         {
             return;
         }
@@ -3094,8 +3337,8 @@ public sealed partial class CodeEditorController : IDisposable
         }
     }
 
-    /// <summary>Moves the caret to an LSP position and scrolls it into view, centered.</summary>
-    public void Navigate(Position position, int selectLength = 0)
+    /// <summary>Moves the caret to an LSP position and scrolls it into view, centered; <paramref name="focus"/>: and takes the keyboard focus.</summary>
+    public void Navigate(Position position, int selectLength = 0, bool focus = true)
     {
         var offset = Model.OffsetAt(position);
         Editor.TextArea.ClearSelection();
@@ -3108,7 +3351,10 @@ public sealed partial class CodeEditorController : IDisposable
         var location = Model.Text.GetLocation(offset);
         Editor.ScrollTo(location.Line, location.Column);
         BringCaretIntoView(location.Line, attempts: 4);
-        Editor.TextArea.Focus();
+        if (focus)
+        {
+            Editor.TextArea.Focus();
+        }
     }
 
     /// <summary>

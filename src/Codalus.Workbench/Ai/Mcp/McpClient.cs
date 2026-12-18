@@ -71,6 +71,7 @@ public sealed class McpClient : IAsyncDisposable
     }
 
     /// <summary>Starts the server, initializes the session and reads its tools.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The user's MCP servers")]
     public static async Task<McpClient> StartAsync(string name, McpServerConfig config, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(config.Command)

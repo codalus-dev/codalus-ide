@@ -5,30 +5,29 @@
   </picture>
 </h1>
 
-Codalus IDE is an open-source (MIT), cross-platform IDE for .NET that runs natively on Windows, macOS and Linux: a rich semantic editor, a real project system, and integrated build, debugging and Git.
+**The free, open-source .NET IDE for Windows, macOS and Linux.** A Roslyn-powered editor, a real project system, a debugger with Hot Reload, a profiler, designers, Git, databases, containers and remote development: the tools .NET developers usually pay for, in one IDE, under MIT, with no account, no license key and no telemetry.
 
-What sets it apart:
+<p align="center">
+  <a href="https://codalus.dev/">Website</a> •
+  <a href="https://codalus.dev/download/">Download</a> •
+  <a href="https://codalus.dev/features/">Features</a> •
+  <a href="https://codalus.dev/docs/">User guide</a> •
+  <a href="docs/user-guide/whats-new.md">What's new</a> •
+  <a href="docs/roadmap.md#status">Roadmap</a>
+</p>
 
-- **The classic IDE's look and feel, on macOS and Linux too**: its layout, themes and keyboard scheme ([the first-run setup](docs/user-guide/getting-started.md#the-first-run-setup)).
-- **Remote development** over SSH, in WSL and in Dev Containers, with the build, language services and debugger on the far side ([remote](docs/user-guide/remote.md)).
-- **An MCP server for coding agents**: `codalus mcp` gives agents outside the IDE its compiler, tests and debugger ([AI](docs/user-guide/ai.md#codalus-as-an-mcp-server)).
+<img src="website/wwwroot/assets/screenshots/debugging.png" alt="Codalus IDE stopped at a breakpoint in a C# program: the current line highlighted, Hot Reload ready in the status bar, the Solution Explorer on the right and the debugger's toolbar with Continue, Stop and Restart">
 
-**Website: [codalus.dev](https://codalus.dev/)**: [download](https://codalus.dev/download/), [features](https://codalus.dev/features/) and the [user guide](https://codalus.dev/docs/).
+- **Work anywhere: remote development built in.** Open a folder over SSH, in WSL or in a Dev Container, and the build, C# language service, terminals, tests and debugger run on the far side, with ports forwarded and reconnecting after a drop ([remote](docs/user-guide/remote.md)).
+- **Debug and fix without restarting.** Codalus IDE's own debugger: conditional and dependent breakpoints, logpoints, Hot Reload while paused or running, Step Back through the calls before a stop, Set Next Statement, Step Into Specific, return values, data tips, visualizers, and every service of a compose file or an Aspire app debugged at once ([debugging](docs/user-guide/debugging.md)).
+- **See where time and memory go.** CPU call trees and flame graphs, allocations, memory snapshots compared object by object, what each object keeps alive and why, async, threads and counters, from your first run ([profiling](docs/user-guide/profiling.md)).
+- **Your coding agent uses the IDE too.** `codalus mcp` gives Claude Code, Codex, Copilot or any MCP agent the compiler, tests, debugger, profiler and Git: it builds, steps through code, reads variables, and clicks through the app it builds ([AI](docs/user-guide/ai.md#codalus-as-an-mcp-server)).
+- **Feels like home.** The classic IDE's layout, themes and keyboard scheme on every system, or VS Code's, ReSharper's and Emacs's keys; your settings imported in the first-run setup ([getting started](docs/user-guide/getting-started.md#the-first-run-setup)).
+- **Fast.** A Native AOT shell with the heavy work in supervised processes, held to start-up, memory and typing-latency budgets in CI ([ADR 0002](docs/adr/0002-performance-budgets.md)).
 
-> **Status: stable (1.x).** 1.0 was the first stable release ([what's new](docs/user-guide/whats-new.md)), and the next milestones are under way ([roadmap](docs/roadmap.md#status)). Installers for Windows, macOS and Linux are on the [download page](https://codalus.dev/download/) and the [releases page](https://github.com/codalus-dev/codalus-ide/releases): stable releases come from `master`, and nightly builds follow `develop` ([installing](docs/user-guide/getting-started.md)). The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
+**Install:** `brew install --cask codalus-dev/tap/codalus` on macOS, `winget install Codalus.Codalus` on Windows (once the package is published in winget), the apt and dnf repositories on Linux, or an installer from the [download page](https://codalus.dev/download/) for Windows (x64, Arm64), macOS (Apple silicon, Intel) and Linux (x64, Arm64) ([installing](docs/user-guide/getting-started.md)). Codalus IDE speaks English, German, Greek, French, Italian, Spanish, Brazilian Portuguese, Simplified Chinese and Japanese.
 
-## How Codalus is built
-
-Codalus is developed with an AI coding assistant (Claude Code), which writes most of the code. The maintainer decides what gets built and how: the [roadmap](docs/roadmap.md), the scope of each milestone, and the design decisions recorded as [ADRs](docs/adr). The assistant works under the project's rules in [CLAUDE.md](CLAUDE.md), and every change reaches `develop` through a pull request.
-
-Every change is checked by:
-
-- unit, integration and headless UI tests, and a smoke test that drives the real, windowed app through each major feature;
-- CI on every pull request, with the full suite on Windows, macOS and Linux for nightly and stable releases;
-- releases that publish nothing unless the tests, the smoke test, the packages and the benchmarks pass on the release's commit;
-- performance budgets ([ADR 0002](docs/adr/0002-performance-budgets.md)) measured in CI.
-
-The other IDEs named in the benchmarks are performance comparisons, measured from the outside; none of their code is in Codalus. Third-party code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+> **Status: stable (1.x).** 1.0 was the first stable release ([what's new](docs/user-guide/whats-new.md)), and the next milestones are under way ([roadmap](docs/roadmap.md#status)). Stable releases come from `master`, and nightly builds follow `develop`. The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
 
 ## Features
 
@@ -44,12 +43,13 @@ The other IDEs named in the benchmarks are performance comparisons, measured fro
   - C# on Roslyn with your analyzers and source generators: semantic highlighting, completion, signature help, Quick Info, live diagnostics with an Error List.
   - Navigation: Go to Definition and Implementation (into generated and decompiled code), Find All References, Code Search (files, types, members and text with an editable preview, and Feature Search), Find in Files.
   - Refactoring: Rename, code fixes and refactorings (all with previews), and `.editorconfig` formatting.
-- **Testing**: a Test Explorer for xUnit, NUnit, MSTest and TUnit on VSTest and Microsoft.Testing.Platform, test margins in the editor, playlists, and code coverage with Coverlet.
+- **Testing**: a Test Explorer for xUnit, NUnit, MSTest and TUnit on VSTest and Microsoft.Testing.Platform, test margins in the editor, playlists, code coverage with Coverlet, continuous testing that runs the tests a save reaches, and pictures of the windows of failed Avalonia UI tests.
 - **Build and run**: Build, Rebuild and Clean of the solution or a project (MSBuild, cancellable, errors in the Error List). Run the startup project with its launch profile (Ctrl+F5).
 - **Debugging** with the Codalus debugger, Codalus IDE's own (netcoredbg as a fallback):
   - launch (F5) and attach
-  - breakpoints with conditions, hit counts and logpoints
-  - stepping and threads
+  - breakpoints with conditions, hit counts and logpoints, and snapshot points that capture the stack and values at each hit without stopping
+  - stepping and threads, and Step Back through the calls your code made before a stop, with their arguments and returned values, and the Timeline of them
+  - library code without its source, from its PDB's embedded source, Source Link or decompiled, stepped through line by line and with breakpoints
   - Call Stack, Locals, Autos, Watch, data tips, a Debug Console, and exception settings
   - Run to Cursor and Run to Click; function, temporary and dependent breakpoints with labels, import and export; QuickWatch and editing values; Text, JSON, XML and HTML visualizers; PerfTips; the Threads and Modules windows
 - **Git** through the git CLI:
@@ -60,21 +60,37 @@ The other IDEs named in the benchmarks are performance comparisons, measured fro
   - side-by-side and inline diffs, editable on the working tree's side, gutter change markers, and blame
 - **Terminal and C# Interactive**: an integrated terminal (your shells, splits, shell integration with clickable `file:line` links, `vim`-capable emulation) that can also run your console apps, and a C# REPL with `#r "nuget:"`, Send to Interactive and Initialize Interactive with Project.
 - **Navigation and inline information**: Peek Definition, Go to Base, Call and Type Hierarchy, Find All References with read/write classification, the Document Outline, a Code Definition window, a navigation bar and sticky scroll; inlay hints, CodeLens, an inheritance margin, bracket pair colors and an overview ruler; library code shown from its embedded source or Source Link before decompiling.
-- **Editing and analysis**: snippets (VS Code's format, the classic IDE's imported, contributed by plugins), Insert Snippet and Surround With, duplicate and move lines, Expand Selection, a clipboard ring, Paste JSON as Classes, Code Cleanup and format on save, refactorings with options (Generate Constructor, Equals and GetHashCode, Overrides, Extract Interface, Change Signature), configuring severities in `.editorconfig`, AutoRecover and local history, bookmarks, the Task List, Code Metrics, a Syntax Visualizer, Compare Files and an image viewer.
+- **Editing and analysis**: snippets (VS Code's format, the classic IDE's imported, contributed by plugins, each one turned off or on, never offered in comments and strings), Insert Snippet and Surround With, duplicate and move lines, Expand Selection, a clipboard ring, Paste JSON as Classes, Code Cleanup and format on save, refactorings with options (Generate Constructor, Equals and GetHashCode, Overrides, Extract Interface, Change Signature), configuring severities in `.editorconfig`, AutoRecover and local history, bookmarks, the Task List, Code Metrics, a Syntax Visualizer, Compare Files and an image viewer.
 - **A classic IDE's look and feel**: the Classic Blue, Light, Dark and High Contrast themes (the default) and four theme families (Harbor, Graphite, Daylight and Ember, each Light, Dark and High contrast), the menu and a search box (Ctrl+Q) in the title bar, a standard toolbar with the configuration, startup project and Start, a status bar colored by state, the Solution Explorer on the right with search, an Options tree, and the classic keyboard scheme by default (VS Code's, ReSharper's and Emacs's as options).
 - **Git depth**: a history graph with filters, file and line history, a 3-way merge editor, continue/skip/abort for merges, rebases, cherry-picks and reverts, interactive rebase, stash, tags, remotes, per-line staging, clone and init, and `codalus merge`/`--wait` as git's merge tool and editor; worktrees, Git LFS, solutions spanning several repositories, and a credentials prompt behind your credential helper.
 - **GitHub, Azure DevOps and GitLab**: pull requests (check out, create, review comments in the editor), CI status, issues and work items with `#` completion, and publishing a repository. Nothing is sent to a host until you sign in; tokens stay in the OS credential store.
-- **Web**: an Endpoints Explorer, `.http` files with environments and an HTTP Response window, the ASP.NET Core environment selector, the HTTPS development certificate and user secrets; Hot Reload through `dotnet watch`; Razor and Blazor editing with C# features inside `.razor` and `.cshtml`; and HTML, CSS, JavaScript and TypeScript language servers on a Node.js runtime downloaded on first use.
-- **Data**: an Entity Framework window over your `dotnet ef` (migrations, scripts, bundles, reverse engineering, the model view) and a Database Explorer for SQL Server, PostgreSQL, MySQL/MariaDB and SQLite with a query editor, plans and a SQL language service.
+- **Web**: an Endpoints Explorer, `.http` files with environments and an HTTP Response window, the Requests window (each request a running app serves, with its database commands and N+1 queries marked), the ASP.NET Core environment selector, the HTTPS development certificate and user secrets; Hot Reload through `dotnet watch`; Razor and Blazor editing with C# features inside `.razor` and `.cshtml`; and HTML, CSS, JavaScript and TypeScript language servers on a Node.js runtime downloaded on first use.
+- **Data**: an Entity Framework window over your `dotnet ef` (migrations, scripts, bundles, reverse engineering, the model view) and a Database Explorer for SQL Server, PostgreSQL, MySQL/MariaDB, SQLite, DuckDB, ClickHouse, Redshift, Snowflake, Cassandra, MongoDB, Redis, Azure Cosmos DB and Amazon DynamoDB with a query editor, plans, a SQL language service and schema compare (with the script that brings a database level), documents beside their JSON and Redis keys by type, signing in with your Azure or AWS account where the cloud has one and listing the databases those accounts reach, connecting directly or through an SSH host or a Kubernetes cluster with your own `ssh` and `kubectl`.
 - **Containers, Aspire and publishing**: a Containers window for Docker and Podman, Add Docker Support, run and debug in a container, Compose; Aspire AppHosts run and debug with their resources; publish profiles for folders, single-file, trimmed, ReadyToRun, Native AOT and container images.
-- **Profiling**: CPU usage with call trees and flame graphs, .NET Counters, memory snapshots and diffs, allocations, .NET Async, threads, exceptions and file I/O, and BenchmarkDotNet results.
+- **Profiling**: CPU usage with call trees and flame graphs, .NET Counters, memory snapshots compared object by object (the objects created and freed, and what holds the new ones), retained sizes, the dominator tree and paths to roots (also of `.gcdump` files and dumps), allocations, .NET Async, threads, exceptions and file I/O, and BenchmarkDotNet results.
+- **.NET MAUI**: Android, iOS simulators, iPhones and iPads (over USB or Wi-Fi) and Mac Catalyst, with a device picker and the Devices window; Hot Reload on the device; a paired machine's devices from another machine; a XAML Previewer on every OS, and the Live Visual Tree and XAML Hot Reload in running apps.
+- **Windows desktop apps**: WPF with a XAML Previewer, a Windows Forms designer, WinUI 3 packaged and unpackaged, and the Live Visual Tree in all three; they run, debug, preview and design on Windows.
 - **Avalonia**: `.axaml` editing with completion and diagnostics from your types, a XAML Previewer, and the Live Visual Tree and Live Property Explorer for running apps.
 - **Remote development**: remote windows over SSH, in WSL and in containers (Dev Containers), with the build, language services, terminals and the debugger on the far side, port forwarding and reconnecting.
+- **Godot games**: Godot 4 games in C# and GDScript open, run and debug with the Godot you installed: New Project makes a C# game, F5 debugs the game's C#, Run Current Scene runs the open scene, C# is checked against the game's scenes (`res://` paths, node paths and types, signals, scene connections, input actions) and completes them in strings, a fresh clone is imported on its first run, Godot's files are colored and scenes outlined, a file's `.uid` and `.import` companions move with it and the `res://` paths that named it follow through the preview of changes ([Godot games](docs/user-guide/godot.md)).
 - **.NET versions**: Codalus runs on .NET 11; .NET 11 projects with C# 15, every target framework from .NET Core 2.0 to .NET 10, and older SDKs pinned in `global.json`.
-- **Other languages**: highlighting for about forty languages from TextMate grammars; MSBuild editing with evaluated values on hover; JSON and YAML with schemas; `.editorconfig`; a Markdown preview; and any LSP language server through a plugin, without code.
+- **Other languages**: highlighting for about forty languages from TextMate grammars; MSBuild editing with evaluated values on hover; JSON and YAML with schemas; `.editorconfig`; a Markdown preview; GDScript for Godot projects, with Godot's errors and warnings, completion, navigation, rename and the Godot 4.8 class reference ([GDScript](docs/user-guide/gdscript.md)); and any LSP language server through a plugin, without code.
 - **Extensible**: a versioned, out-of-process plugin API, 1.0 since 0.2.0 ([docs/plugins.md](docs/plugins.md)), a Plugin Gallery of NuGet packages, and `dotnet new codalus-plugin`.
 - **Yours**: a first-run setup (where you come from, theme and font size, keyboard scheme, your settings from elsewhere, a tools check, and your AI experience, off unless you choose it), Fonts and Colors, profiles, settings sync through a folder or a Git repository, customizable menus and toolbars, a start window, Help → Check Environment, and self-update on the stable or nightly channel.
 - **Private**: no telemetry. Crash reports are local and opt-in.
+
+## How Codalus is built
+
+Codalus is developed with an AI coding assistant (Claude Code), which writes most of the code. The maintainer decides what gets built and how: the [roadmap](docs/roadmap.md), the scope of each milestone, and the design decisions recorded as [ADRs](docs/adr). The assistant works under the project's rules in [CLAUDE.md](CLAUDE.md), and every change reaches `develop` through a pull request.
+
+Every change is checked by:
+
+- unit, integration and headless UI tests, and a smoke test that drives the real, windowed app through each major feature;
+- CI on every pull request, with the full suite on Windows, macOS and Linux for nightly and stable releases;
+- releases that publish nothing unless the tests, the smoke test, the packages and the benchmarks pass on the release's commit;
+- performance budgets ([ADR 0002](docs/adr/0002-performance-budgets.md)) measured in CI.
+
+The other IDEs named in the benchmarks are performance comparisons, measured from the outside; none of their code is in Codalus. Third-party code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Documentation
 
@@ -103,10 +119,14 @@ The UI shell (`codalus`, Native AOT) is kept light and responsive. Heavy service
 | `src/Codalus.Diagnostics.*` | The diagnostics host (`codalus-diaghost`) for profiling, and the benchmark events. |
 | `src/Codalus.Remote.*` | The remote server (`codalus-server`) and its protocol. |
 | `src/Codalus.Previewer.Agent` | The Avalonia previewer's and Live Visual Tree's agent. |
+| `src/Codalus.Windows.LiveAgent` | The agent a running Windows Forms or WinUI 3 app loads (a .NET startup hook) for the Live Visual Tree. |
+| `src/Codalus.Maui.LiveAgent` | The agent a MAUI app running on this machine loads (a .NET startup hook) for the Live Visual Tree and XAML Hot Reload. |
+| `src/Codalus.Previewer.Maui` | The .NET MAUI previewer's designer host (`codalus-mauipreviewer`): MAUI drawn by Avalonia's MAUI backend, on every OS. |
 | `src/Codalus.Previewer.Wpf`, `src/Codalus.WinForms.Designer` | Windows only: the WPF previewer's designer host and agent (`codalus-wpfpreviewer`), and the Windows Forms designer host (`codalus-winformsdesigner`). |
 | `src/ThirdParty` | Vendored sources: Mono's soft debugger client (`Mono.Debugger.Soft`) for the Mono debugger adapter. |
 | `src/Codalus.Templates` | The `dotnet new codalus-plugin` template. |
 | `src/Codalus.Markup.Host` | The markup host (`codalus-markuphost`): JSON with schemas, XML and MSBuild, YAML and `.editorconfig`. |
+| `src/Codalus.GDScript.Host` | The GDScript host (`codalus-gdscripthost`): Godot projects' scripts, with Godot's parser, analyzer and class reference. |
 | `src/Codalus.Interactive.*` | The C# Interactive host (`codalus-replhost`) and its protocol. |
 | `src/Codalus.TextTemplating.*` | The T4 host (`codalus-t4host`, Mono.TextTemplating) and its protocol. |
 | `src/Codalus.Terminal` | The terminal's VT engine (the pseudo-terminals are in `Codalus.Platform`). |
@@ -137,7 +157,7 @@ More commands, including publishing the shell and running the benchmarks, are in
 
 ## Translating
 
-Codalus IDE is in English, German, Greek, French and Italian, and its text is ready for more languages: every menu, command, setting and window reads from a JSON catalogue per language, as do the language services' own diagnostics, lightbulb titles and hovers (the compiler's messages come in Roslyn's translations), and a language you choose (Tools → Options → Environment → Display Language, or the first-run setup) shows after a restart. A string that isn't translated yet shows in English, so a partial translation already helps.
+Codalus IDE is in English, German, Greek, Spanish, French, Italian, Japanese, Brazilian Portuguese and Simplified Chinese, and its text is ready for more languages: every menu, command, setting and window reads from a JSON catalogue per language, as do the language services' own diagnostics, lightbulb titles and hovers (the compiler's messages come in Roslyn's translations), and a language you choose (Tools → Options → Environment → Display Language, or the first-run setup) shows after a restart. A string that isn't translated yet shows in English, so a partial translation already helps.
 
 To translate, see [Translating Codalus IDE](docs/translating.md). A translation is a pull request into `develop`:
 
@@ -145,7 +165,7 @@ To translate, see [Translating Codalus IDE](docs/translating.md). A translation 
 2. Translate the values, not the keys. Keep `{0}` placeholders, `$(icon)` names and underscores (`_File`), and write your language's own name in `language.name`.
 3. Try it with `codalus --locale <locale>`; the pull request's checks catch a lost placeholder or access key.
 
-The German, Greek, French and Italian translations are first versions made by machine translation: native speakers reviewing them are as welcome as new translators.
+The translations are first versions made by machine translation: native speakers reviewing them are as welcome as new translators.
 
 ## License
 

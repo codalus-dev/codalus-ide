@@ -21,20 +21,6 @@
       <Setter Property="Margin" Value="8,0,4,0" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <!-- A column's splitter: a rule at its right edge, wider to grab. -->
-    <Style Selector="Thumb.columnSplitter">
-      <Setter Property="Width" Value="6" />
-      <Setter Property="Margin" Value="0,0,-3,0" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="Cursor" Value="SizeWestEast" />
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Background="Transparent">
-            <Border Width="1" HorizontalAlignment="Center" Margin="0,4" Background="{DynamicResource Shell.Grid.Rule}" />
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </Style>
     <!-- A column's filter button: a funnel, in the accent color while the filter hides something. -->
     <Style Selector="Button.columnFilter">
       <Setter Property="Width" Value="18" />
@@ -104,7 +90,8 @@
       <TextBox x:Name="FilterBox" Classes="search" Text="{Binding Filter}" PlaceholderText="{l:T references.search}" AutomationProperties.Name="{l:T references.search}" />
     </controls:ToolbarPanel>
 
-    <!-- The column headers: each with its splitter (Code's resizes File, the others their own column) and, for File,
+    <!-- The column headers: each but Kind with its splitter (Code's resizes File, the others their own column, the
+         columns after it moving with its edge, ColumnsPanel.Resize; Kind's right edge is the row's) and, for File,
          Project, Containing member, Containing type and Kind, a filter button with the column's values. -->
     <Border DockPanel.Dock="Top" Classes="refColumns">
       <controls:ColumnsPanel x:Name="Header" controls:ColumnsPanel.Widths="{Binding Widths}">
@@ -168,7 +155,6 @@
             </Button>
             <TextBlock Classes="columnTitle muted" Text="{l:T references.kind}" ToolTip.Tip="{l:T references.kind}" />
           </DockPanel>
-          <Thumb Classes="columnSplitter" Tag="7" />
         </Panel>
       </controls:ColumnsPanel>
     </Border>

@@ -23,6 +23,7 @@ public sealed partial class ShellHost
     {
         // What the hosts next to the shell ask for (M49): the IDE's own runtime requirement.
         HostFrameworks = IdeRuntime.Requirements(AppContext.BaseDirectory, Environment.GetEnvironmentVariable),
+        GodotExecutablePath = () => Workbench.Settings.GetString(GodotExecutableSetting, string.Empty),
     };
 
     /// <summary>Tests: an environment check on a described machine.</summary>

@@ -11,12 +11,13 @@
                AutomationProperties.Name="{l:T parallelWatch.expression}" />
       <Button Classes="iconText compact" controls:ButtonIcon.Kind="play" Grid.Column="1" Content="{l:T parallelWatch.evaluate}" Margin="6,0,0,0" Click="OnEvaluate" />
     </Grid>
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="160,240,*" Margin="8,2">
-      <TextBlock Text="{l:T parallelWatch.thread}" Classes="muted" />
-      <TextBlock Grid.Column="1" Text="{l:T parallelWatch.frame}" Classes="muted" />
-      <TextBlock Grid.Column="2" Text="{l:T parallelWatch.value}" Classes="muted" />
-    </Grid>
-    <ListBox ItemsSource="{Binding Rows}" Background="Transparent" AutomationProperties.Name="{l:T parallelWatch.valuesByThread}">
+    <!-- The columns resize from the header's splitters and sort by a title (1.4). -->
+    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="parallelWatch" Target="{Binding #List}" ItemsSource="{Binding Rows}">
+      <controls:TableColumn Header="{l:T parallelWatch.thread}" Width="160" SortKey="thread" />
+      <controls:TableColumn Header="{l:T parallelWatch.frame}" Width="240" SortKey="frame" />
+      <controls:TableColumn Header="{l:T parallelWatch.value}" SortKey="value" />
+    </controls:TableHeader>
+    <ListBox x:Name="List" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T parallelWatch.valuesByThread}">
       <ListBox.Styles>
         <Style Selector="ListBoxItem" x:DataType="vm:ParallelWatchRow">
           <Setter Property="Padding" Value="2" />
@@ -25,11 +26,11 @@
       </ListBox.Styles>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ParallelWatchRow">
-          <Grid ColumnDefinitions="160,240,*">
-            <TextBlock Text="{Binding Thread}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Text="{Binding Frame}" Classes="muted" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="2" Text="{Binding Value}" TextTrimming="CharacterEllipsis" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" />
-          </Grid>
+          <controls:ColumnsPanel>
+            <TextBlock Classes="tableCell" Text="{Binding Thread}" ToolTip.Tip="{Binding Thread}" />
+            <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell muted" Text="{Binding Frame}" ToolTip.Tip="{Binding Frame}" />
+            <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Value}" ToolTip.Tip="{Binding Value}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" />
+          </controls:ColumnsPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>

@@ -740,10 +740,38 @@ public sealed partial class ShellHost : IHostingActions
         var viewModel = new CreatePullRequestViewModel(match.Provider.Label, $"{match.Repository.Owner}/{match.Repository.Name}", branch, targets, defaultBranch, CreatePullRequestAsync)
         {
             WriteWithAi = form => WritePullRequestWithAiAsync(form, remote),
+            OpenUrl = OpenUrl,
+            ShowInPullRequests = pullRequest => _ = ShowPullRequestAsync(pullRequest),
         };
         var document = new CreatePullRequestDocument(viewModel);
         Layout.OpenDocument(document, focus: true);
+        await LoadExistingPullRequestsAsync(viewModel, match).ConfigureAwait(true);
         return document;
+    }
+
+    /// <summary>
+    /// The pull requests already open from the form's branch in this repository (not from forks), so the form disables
+    /// Create for a target that has one, which the host would refuse, and links to it instead.
+    /// </summary>
+    private async Task LoadExistingPullRequestsAsync(CreatePullRequestViewModel form, HostingMatch match)
+    {
+        try
+        {
+            var pullRequests = await Hosting.PullRequestsAsync(match, "all", CancellationToken.None).ConfigureAwait(true);
+            form.Existing = [.. pullRequests.Where(p => p.SourceBranch == form.SourceBranch && p.SourceRepository is null)];
+        }
+        catch (Exception ex) when (ex is HostingRequestException or HostingSignInRequiredException)
+        {
+            // Create stays offered: the host says so if a pull request already exists.
+            GitLog.AppendLine("[hosting] " + ex.Message);
+        }
+    }
+
+    /// <summary>Shows a pull request in the Pull Requests window, selected with its details.</summary>
+    private async Task ShowPullRequestAsync(PullRequestDto pullRequest)
+    {
+        Layout.ShowToolWindow(PullRequestsViewModel.ToolWindowId, focus: true);
+        await PullRequests.SelectAsync(pullRequest.Number).ConfigureAwait(true);
     }
 
     private async Task CreatePullRequestAsync(CreatePullRequestViewModel form)
@@ -771,7 +799,7 @@ public sealed partial class ShellHost : IHostingActions
             }
 
             var created = await Hosting.CreatePullRequestAsync(match, form.Title.Trim(), form.Description, form.SourceBranch, form.Target!, form.IsDraft, CancellationToken.None).ConfigureAwait(true);
-            form.Created = Localizer.Format("msg.hosting.created", "Created {0}: {1}", created.Reference, created.Title);
+            form.CreatedPullRequest = created;
             var openInBrowser = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser");
             var notification = Workbench.Notifications.Info(Localizer.Format("msg.hosting.createdPullRequest", "Created pull request {0}: {1}", created.Reference, created.Title), openInBrowser);
             _ = notification.Result.ContinueWith(t =>
@@ -783,10 +811,16 @@ public sealed partial class ShellHost : IHostingActions
             }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             await RefreshHostingAsync().ConfigureAwait(true);
             Layout.ShowToolWindow(PullRequestsViewModel.ToolWindowId, focus: false);
+            await PullRequests.SelectAsync(created.Number).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is GitException or HostingRequestException or HostingSignInRequiredException or InvalidOperationException)
         {
             form.Error = ex.Message;
+            if (ex is HostingRequestException)
+            {
+                // Someone may have opened one since the form did (the host refuses a second): link to it.
+                await LoadExistingPullRequestsAsync(form, match).ConfigureAwait(true);
+            }
         }
     }
 
@@ -1029,9 +1063,14 @@ public sealed partial class ShellHost : IHostingActions
             var yes = Localizer.Get("msg.hosting.yes", "Yes");
             var no = Localizer.Get("msg.hosting.no", "No");
             var ok = Localizer.Get("msg.hosting.ok", "OK");
+            var title = AskpassTitle(prompt.Kind);
+            // ssh's answers go to ssh alone (found by hand: a key's passphrase said a credential helper may store it).
+            var text = prompt.IsSsh
+                ? Localizer.Format("msg.hosting.passedToSshOnceNotStored", "{0}\n\nThis is passed to ssh once and not stored.", prompt.Text.Trim())
+                : Localizer.Format("msg.hosting.passedToGitOnceNotStored", "{0}\n\nThis is passed to git once and not stored; a credential helper (such as Git Credential Manager) may store it.", prompt.Text.Trim());
             var request = prompt.IsConfirmation
-                ? new DialogRequest(prompt.Title, prompt.Text.Trim(), [yes, no]) { DefaultButton = no }
-                : new DialogRequest(prompt.Title, Localizer.Format("msg.hosting.passedToGitOnceNotStored", "{0}\n\nThis is passed to git once and not stored; a credential helper (such as Git Credential Manager) may store it.", prompt.Text.Trim()), [ok, Localizer.Get("msg.hosting.cancel", "Cancel")])
+                ? new DialogRequest(title, prompt.Text.Trim(), [yes, no]) { DefaultButton = no }
+                : new DialogRequest(title, text, [ok, Localizer.Get("msg.hosting.cancel", "Cancel")])
                 {
                     Input = string.Empty,
                     IsPassword = prompt.IsSecret,
@@ -1041,6 +1080,17 @@ public sealed partial class ShellHost : IHostingActions
                 ? answer.Button == yes ? "yes" : null
                 : answer.Button == ok ? answer.Input ?? string.Empty : null;
         });
+
+    /// <summary>The askpass dialog's title, translated.</summary>
+    internal static string AskpassTitle(AskpassKind kind) => kind switch
+    {
+        AskpassKind.SshHostKey => Localizer.Get("msg.hosting.askpassSshHostKey", "SSH: Confirm the Host"),
+        AskpassKind.SshPassphrase => Localizer.Get("msg.hosting.askpassSshPassphrase", "SSH Key Passphrase"),
+        AskpassKind.SshPassword => Localizer.Get("msg.hosting.askpassSshPassword", "SSH Password"),
+        AskpassKind.GitUsername => Localizer.Get("msg.hosting.askpassGitSignIn", "Git: Sign In"),
+        AskpassKind.GitPassword => Localizer.Get("msg.hosting.askpassGitPassword", "Git: Password"),
+        _ => Localizer.Get("msg.hosting.askpassGit", "Git"),
+    };
 
     // ------------------------------------------------------------------ worktrees
 
@@ -1171,6 +1221,7 @@ public sealed partial class ShellHost : IHostingActions
     }
 
     /// <summary>Starts another <c>codalus</c> on a folder (Open in New Window), with the same user-data folder.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Another Codalus window")]
     private void StartNewWindow(string folder)
     {
         if (Environment.ProcessPath is not { } program)

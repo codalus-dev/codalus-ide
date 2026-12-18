@@ -1,6 +1,6 @@
 # .NET MAUI: devices, emulators and XAML
 
-Codalus IDE builds and runs .NET MAUI apps on Android devices and emulators on Windows, Linux and macOS, on iOS simulators, iPhones and iPads and this Mac (Mac Catalyst) on macOS, and on this PC ("Windows Machine", MAUI's Windows target) on Windows.
+Codalus IDE builds and runs .NET MAUI apps on Android devices and emulators on Windows, Linux and macOS, on iOS simulators, iPhones and iPads and this Mac (Mac Catalyst) on macOS, and on this PC ("Windows Machine", MAUI's Windows target) on Windows. From Windows and Linux, a [paired Mac](#paired-machines) runs and debugs iOS apps on its simulators, iPhones and iPads and Mac Catalyst apps on it, and a paired machine's Android devices are listed with your own.
 
 ## What you need
 
@@ -9,7 +9,7 @@ Codalus IDE builds and runs .NET MAUI apps on Android devices and emulators on W
 | Any MAUI project | The MAUI workload for each platform: `maui-android`, `maui-ios`, `maui-maccatalyst`, `maui-windows` (`dotnet workload install maui-android`, or `maui` for all of them) |
 | Windows | Windows 10 version 1809 or later. Packaged (MSIX) apps also need Developer Mode |
 | Android | The Android SDK and a JDK (17 or later). To run on an emulator, also the SDK's emulator and a virtual device |
-| iOS and Mac Catalyst | A Mac with the Xcode version the workload asks for |
+| iOS and Mac Catalyst | A Mac with the Xcode version the workload asks for: this one, or a [paired Mac](#paired-machines) |
 
 You don't have to install these yourself:
 - **Workloads:** when a project needs a workload that isn't installed, Codalus IDE offers **Install Workloads**. That runs `dotnet workload restore` for the project in the terminal. On macOS and Linux, when the .NET SDK is in a folder only an administrator can change (`/usr/local/share/dotnet`, a distribution's package), the command runs with `sudo`, which asks for your password there; on Windows the SDK's installer asks for permission itself. Installing a single workload from Help → Check Environment does the same.
@@ -27,8 +27,8 @@ Help → Check Environment lists each workload the solution needs, the Android S
 
 When the startup project is a MAUI app, the toolbar shows the **device** it runs on next to it, platform first: **Android: Pixel 9 Pro API 36**, **iOS: iPhone 17**. Its tooltip names the framework **Start** builds (`net10.0-android`). Click it to choose where the app runs. The list is grouped by platform, each group headed by the platform and its framework (**Android (net10.0-android)**, **iOS (net10.0-ios)**), the current platform first:
 - **Android:** connected phones and tablets (with USB debugging on), running emulators, and the virtual devices you've created. A virtual device that isn't running starts when you run the app on it.
-- **iOS** (on a Mac): simulators and connected iPhones and iPads.
-- **This Mac:** Mac Catalyst.
+- **iOS** (on a Mac, or a [paired Mac](#paired-machines)): simulators and connected iPhones and iPads. One the Mac reaches over Wi-Fi only (paired over the network in Xcode, no cable) says so: **device, Wi-Fi**. It runs and is debugged as a cabled one.
+- **This Mac** (and a paired Mac): Mac Catalyst.
 - **Windows Machine** (on Windows): the Windows target, as a desktop app. On Windows it's where runs go until you choose another device. On Linux and macOS a project that targets Windows lists it as Windows only: running it from there comes later.
 
 Choosing a device of another platform switches the project to that platform's framework (`net10.0-android`, `net10.0-ios`…). Each solution remembers its choices.
@@ -40,14 +40,17 @@ A device that can't be used yet says why:
 - **offline:** reconnect it, or wait for the emulator to finish starting;
 - an iPhone that isn't paired with this Mac.
 
+An iPhone or iPad over Wi-Fi is reached through the tunnel the Mac keeps to it. When the tunnel doesn't answer, the message says to keep the device unlocked, awake and on the Mac's network, or to connect it with a cable.
+
 ## Debugging on a device
 
 **Start** (`F5`) builds and deploys the app the same way, and debugs it on Android devices and emulators, iOS simulators and Mac Catalyst. Up to .NET 10 the app runs on the Mono runtime there, so Codalus IDE debugs it with its own Mono debugger:
-- **Breakpoints** bind when their code loads. A line without code moves to the next line that has some.
+- **Breakpoints** bind when their code loads. A line without code moves to the next line that has some; a line in a lambda or a local function stops there, when it runs.
 - **Stepping:** Step Over, Into and Out. With Just My Code on (the default), stepping into framework code steps out again.
 - **The Call Stack and Threads windows.**
 - **Locals,** with objects' fields and properties, collections and arrays.
 - **Watch and the Debug Console** take names and member paths (`item.Title`, `this.Count`, `items[0]`).
+- **Captured variables** keep their names: a local or a parameter that a lambda or a local function uses is read from the object the compiler moves it into, in the method, inside its lambdas and local functions (where `this` is the method's object) and in async methods, in Locals as in Watch.
 - **Exceptions:** set in the Exception Settings, with the exception's message when it stops.
 
 **Stop** ends the app. A Mono app can't be debugged on an iPhone or iPad yet (debug it in a simulator, or run it on the device with `Ctrl+F5`); a .NET 11 app can (below). The Mono debugger doesn't do conditional breakpoints, changing values, or evaluating calls and operators.
@@ -58,9 +61,35 @@ A device that can't be used yet says why:
 
 - **In an iOS simulator, `F5` debugs the app with the Codalus debugger,** the one that debugs every other .NET program, with everything in [Debugging](debugging.md): conditional breakpoints, hit counts and logpoints, calls and operators in Watch, changing values, Set Next Statement. The app waits at its start until the debugger has attached, so breakpoints in its first page stop too. The Debug Console says "Waiting for the app to start…" while it builds and deploys. It needs Xcode's command line tools, and a Debug build (a Release build doesn't wait for the debugger).
 - **On an Android device or emulator, `F5` debugs the app with the Codalus debugger too,** which runs on the device, as your app's user. Codalus IDE downloads it from your version's release the first time, after a question (about 15 MB; [Components](settings.md#components)), copies it there (about 45 MB, once per version of Codalus IDE) and into the app after each install, so the first `F5` on a device takes a little longer. The app waits at its start, as in a simulator, so breakpoints in its first page stop. It needs a running 64-bit device or emulator (arm64 or x86_64; `F5` starts a stopped emulator first), the project's `ApplicationId`, and a Debug build, which Android lets the debugger reach (`run-as`). A Release build doesn't wait: `F5` says so. `F5` tells Android the app is being debugged (`am set-debug-app`), so Android doesn't close it as not responding while it waits for the debugger or is stopped at a breakpoint. A copy of the app that's still running from an earlier run doesn't count as this run's start: the install ends it.
-- **On an iPhone or iPad, `F5` debugs the app with the Codalus debugger too,** which goes into the app: iOS doesn't let an app start another program. `F5` builds the app with the debugger in it (downloaded from your version's release the first time, after a question; about 12 MB more, in build folders of its own: `obj/Debug/codalus-device/` and `bin/Debug/codalus-device/`, so the app your own builds and `Ctrl+F5` make stays as it was, and nothing is added to your project), installs it and launches it. The app waits at its start, for up to 12 seconds, until the debugger has set your breakpoints, so breakpoints in its first page stop. Codalus IDE reaches it over the cable, through the connection Xcode keeps to the device. It needs a paired device with Developer Mode on, a Debug build signed for it (your team in Xcode), and Codalus IDE for macOS. The first `F5` after a `Ctrl+F5` builds the app again, and the other way round.
-- **On Mac Catalyst** a CoreCLR app can't be debugged yet: `F5` says so at once. Set `<UseMonoRuntime>true</UseMonoRuntime>` in the project to debug it on Mono, as Microsoft's release notes suggest, or run it with `Ctrl+F5`.
-- Hot Reload and Edit and Continue aren't available in these sessions yet, and neither are x64 simulator apps on Apple silicon, iPhones and iPads paired over Wi-Fi only, 32-bit Android devices, or apps in an Android work profile.
+- **On an iPhone or iPad, `F5` debugs the app with the Codalus debugger too,** which goes into the app: iOS doesn't let an app start another program. `F5` builds the app with the debugger in it (downloaded from your version's release the first time, after a question; about 12 MB more, in build folders of its own: `obj/Debug/codalus-device/` and `bin/Debug/codalus-device/`, so the app your own builds and `Ctrl+F5` make stays as it was, and nothing is added to your project), installs it and launches it. The app waits at its start, for up to 12 seconds, until the debugger has set your breakpoints, so breakpoints in its first page stop. Codalus IDE reaches it over the cable or Wi-Fi, through the connection Xcode keeps to the device. It needs a paired device with Developer Mode on, a Debug build signed for it (your team in Xcode), and Codalus IDE for macOS or a [paired Mac](#paired-machines). The first `F5` after a `Ctrl+F5` builds the app again, and the other way round.
+- **On Mac Catalyst, `F5` debugs the app with the Codalus debugger too,** in a build of its own: untrimmed, in `obj/Debug/codalus-debug/` and `bin/Debug/codalus-debug/`, so your own builds and `Ctrl+F5` stay as they were. The app starts as a new instance and waits at its start until the debugger has attached, as in a simulator. The debugger's hook is copied into the app's container (`~/Library/Containers/<ApplicationId>/Data/tmp/`), where a sandboxed app can read it, so the project needs its `ApplicationId`.
+- **Hot Reload and Edit and Continue** work in these sessions as in any program the Codalus debugger debugs ([Hot Reload while debugging](debugging.md#hot-reload-while-debugging)): save a file, or **Apply Code Changes** (`Alt+F10`), and the app runs the new code; the method you're stopped in goes on in it. On an iPhone or iPad and on Mac Catalyst the edits are compared with `F5`'s own build. Codalus IDE starts the app with `DOTNET_MODIFIABLE_ASSEMBLIES=debug`, which the runtime needs for them.
+- x64 simulator apps on Apple silicon, 32-bit Android devices and apps in an Android work profile can't be debugged yet.
+
+### Hot Reload on a device
+
+**Start with Hot Reload** (without debugging) on an Android device or emulator, an iOS simulator, an iPhone or iPad, or Mac Catalyst runs `dotnet watch --device <device>`, which builds, deploys and starts the app on it and applies each file you save, Mono and .NET 11 apps alike. Its output is in the Run channel, and the status bar and an edit that can't be applied (the app restarts) behave as [on the desktop](web.md#hot-reload). It needs the .NET 11 SDK (`dotnet watch --device` came with it; the app can target an older .NET): with an older SDK it says so at once, and `Ctrl+F5` runs the app without Hot Reload.
+
+## Paired machines
+
+A paired machine is a Mac, or a Linux machine with Android devices, that Codalus IDE reaches over SSH to run and debug apps on its devices: from Windows or Linux, a Mac's iOS simulators, iPhones and iPads; from any OS, the Android devices and emulators of another machine. The solution stays on this machine: each run copies it there first, builds it there and runs it on the device, and the debugger's breakpoints and the Call Stack show your own files.
+
+**Pair Machine…** (in the Devices window, Debug → Other Debug Targets, or the palette) asks for the machine as for `ssh`: `user@host`, `user@host:port`, or a `Host` of `~/.ssh/config`. Codalus IDE connects first, the way [remote development](remote.md) does: your OpenSSH client with its keys and agent (it never asks for a password), and Codalus IDE's server copied there the first time. A machine it can't reach isn't paired, and the message says why. Paired machines are kept in **Paired Machines** (Tools → Options → Mobile; `mobile.pairedMachines`, a user setting), and **Unpair Machine…** (the palette) removes one. Several machines can be paired.
+
+The machine needs what running there needs: the .NET SDK and the MAUI workloads, and Xcode for iOS or the Android SDK for Android (found there as on this machine: `ANDROID_HOME`, then the usual folders).
+
+**Its devices.** The Devices window lists this machine's devices under **This machine**, then each paired machine's under its name, with a line at the bottom for a machine that can't be reached or has no devices. The toolbar's device list adds the machine to the name (**iPhone 17 on mac-mini**), after this machine's devices. Choosing one makes runs go there; **Start** in the Devices window boots its simulator or starts its emulator.
+
+**A run** (`Ctrl+F5` or `F5`) on a paired machine's device:
+1. **Copies the solution's folder** there: the files Git tracks and the untracked ones it doesn't ignore (every file, outside a Git repository), never `bin`, `obj`, `.git`, `.vs` or `node_modules`. Files are compared by size and SHA-256, so only changed ones are sent, and files deleted here are deleted there. The copy is kept in the machine's cache folder: `~/Library/Caches/Codalus/paired/<folder>-<hash>` on a Mac, `~/.cache/codalus/paired/…` on Linux, one per folder on this machine.
+2. **Builds and runs it there** with that machine's `dotnet`, as on this machine (`dotnet build -t:Run`), in the Run channel of the Output window, which names the machine. **Stop** ends it.
+3. With `F5`, **debugs it with the Codalus debugger**, which runs on the paired machine (copied there once per version of Codalus IDE): a .NET 11 app on CoreCLR in an iOS simulator, on an iPhone or iPad (its port reached through the paired Mac's connection to the device), or on an Android device or emulator, everything [.NET 11 apps](#net-11-apps) have. Breakpoints are set in your files here, and the debugger's paths come back to them.
+
+A Mono app (.NET 10 and older) runs on a paired machine's device with `Ctrl+F5`; `F5` says it can't be debugged there yet.
+
+**A paired Mac's Mac Catalyst** is listed with its devices, and runs and debugs there as on this machine, the debugger's hook in the app's container under that Mac's home.
+
+**Start with Hot Reload** on a paired machine's device runs `dotnet watch --device` there, on the copy, with that machine's SDK (the .NET 11 SDK, as here). Each file you save here is copied to it, and applies there. Under the debugger (`F5`) on a paired machine, edits don't apply yet: the app was built there, so **Apply Code Changes** says to use Start with Hot Reload instead.
 
 ## Running on Windows
 
@@ -174,14 +203,39 @@ Select an archive, choose a **channel**, choose how it's signed, then click **Di
 
 Pages in a plain class library work too: MAUI's packages have `net10.0` versions, so a library of pages and view models loads and builds without the workloads.
 
+## The MAUI XAML Previewer
+
+View → Other Windows → XAML Previewer, or `Shift+F7` in a MAUI `.xaml` editor, shows the page or view as you type, on Windows, macOS and Linux, without the MAUI workloads:
+- **It's drawn, not native.** The previewer draws MAUI's controls with Avalonia's MAUI backend (Avalonia.Controls.Maui), so a page looks as it does on every platform at once, not as Android's, iOS's or Windows' own controls draw it. Sizes, layout, colors, styles and text are MAUI's; fonts, a control's own look and platform effects can differ from the device.
+- **What it loads:** your XAML with MAUI's loader in design mode, so `d:` properties apply (`d:Text`, `d:BackgroundColor`), and your app's `App.xaml`, with the dictionaries it merges, gives every preview its colors and styles. A page in a class library with a plain target framework (`net10.0`) builds the library first and uses its types: your controls, converters and the page's own class, whose event handlers are found but never run (its constructor doesn't run either). A page in the app project itself isn't built for the preview (the app's targets are a device's): it shows with MAUI's types and those of the libraries the app references.
+- **Its size** is a phone's, 390 × 844, unless the root sets `d:DesignWidth` and `d:DesignHeight` (`xmlns:d="http://schemas.microsoft.com/dotnet/2021/maui/design"`).
+- **Zoom**, **render scale** and **theme** are on its toolbar; Light and Dark switch MAUI's app theme, so `AppThemeBinding` follows.
+- **Click** an element in the preview to select its tag in the XAML, and the caret's element is outlined in the preview, as for [Avalonia](avalonia.md#the-xaml-previewer). Items of a `CollectionView` and parts of a control template select the view that has them.
+- A XAML error (an unknown property, a value MAUI can't convert, malformed XML) shows with its line above the last good frame. What only the built app has, a type of your own when nothing was built or an event handler the class doesn't have, is skipped and written to the XAML Previewer's output instead.
+
+The previewer runs your library's code, so it works only in folders you trust.
+
+## The Live Visual Tree and XAML Hot Reload
+
+A MAUI app that runs as a program on this machine gets the same live tools as [Avalonia apps](avalonia.md#the-live-visual-tree-and-live-property-explorer): the Windows target (**Windows Machine**, unpackaged) run or debugged on Windows, and a MAUI app on Avalonia's MAUI backend on any OS. Run or debug it (`Ctrl+F5` or `F5`) and open Debug → Windows → **Live Visual Tree** and **Live Property Explorer**:
+- **Live Visual Tree** shows the app's windows, their pages and the elements your XAML declares (MAUI's logical tree: a shell's items, a layout's children, a list's items); **Show Visual Tree** adds the parts of control templates and the items a list's template made, in gray. Selecting an element highlights it in the app with MAUI's own adorner (on Avalonia's MAUI backend, the translucent blue outline Avalonia apps get). **Select Element in the App** makes your next tap select the element under it, without pressing it. **Go to XAML** opens the `.xaml` file of the page or view the element is in (its `x:Class`) with the element's tag selected; an item a template made goes to the list that has it.
+- **Live Property Explorer** lists the element's bindable properties and the attached ones set on it (`Grid.Row`), with their values and where they come from (**Local**, **Binding**, **Style**, **Visual state**, **Dynamic resource**, **Trigger**, **Default**). Edit a value to set it in the running app; it's converted as XAML would (`Red`, `4,8`, `Center`).
+- **XAML Hot Reload:** saving a `.xaml` file loads it again into each page or view of its `x:Class` on screen, and into the pages under them in the navigation stack. It's MAUI's own runtime loader, as a Debug build inflates its XAML: the binding context and what XAML doesn't set stay, named fields point at the new elements, and event handlers are connected to the running class. XAML that doesn't load (an unknown property, a handler the running class doesn't have, malformed XML) leaves the page as it was and is an Error List error at its line, with **Restart** offered. **XAML Hot Reload** (Settings → Debugging, `debug.xamlHotReload`) turns it off.
+- **Failed bindings** are Error List warnings at the `{Binding}` that failed, as for Avalonia.
+
+Running or debugging the app loads a small agent into it (a .NET startup hook, `DOTNET_STARTUP_HOOKS`) that connects only to this IDE, on this machine; your app needs no package or code for it, and it needs .NET 10 or later. It turns on MAUI's binding diagnostics in the app. **Live Visual Tree for running apps** (Settings → Debugging, `debug.liveVisualTree`) turns it off. While the app is paused in the debugger, the tree can't refresh. XAML breakpoints, Break When Value Changes, the style explanation and the [desktop-app tools for agents](ai.md) aren't there for MAUI apps yet.
+
 ## New MAUI projects
 
 With the MAUI workload installed, File → New Project lists **.NET MAUI App**, **.NET MAUI Blazor Hybrid App** and **.NET MAUI Class Library** (the **Mobile** project type filter shows them).
 
 ## Not available yet
 
-- Debugging Mono apps on iPhones and iPads, and debugging .NET 11 apps on CoreCLR on Mac Catalyst.
-- A XAML previewer and XAML Hot Reload for MAUI: no open-source ones exist.
+- Debugging Mono apps on iPhones and iPads and on a paired machine's devices, and Hot Reload while debugging a Mono app (Start with Hot Reload applies its edits).
+- On a [paired machine](#paired-machines): Hot Reload and Edit and Continue while debugging (Start with Hot Reload applies edits there), the Device Log, the Archive Manager and the Android and iOS tools; a remote Windows machine; and an emulator started there keeps running only while Codalus IDE is connected.
+- [Step Back](debugging.md#step-back) in Android, iOS and Mac Catalyst apps: only programs the debugger starts on this machine are recorded.
+- [Library code](debugging.md#library-code) without its source in Android and iOS apps (embedded sources, Source Link and decompiled modules are for programs on this machine).
+- The [Live Visual Tree and XAML Hot Reload](#the-live-visual-tree-and-xaml-hot-reload) in apps on Android, iOS and Mac Catalyst, on a paired machine, and in a packaged Windows app; and for MAUI apps, XAML breakpoints, Break When Value Changes and the style explanation. The XAML Previewer draws with Avalonia's MAUI backend, not each platform's own controls, and doesn't load an app project's own types (move pages and controls to a class library to preview them with your types).
 - Changing an emulator's device profile after it's created (create a new one), and the log of a physical iPhone or iPad.
 - Running the Windows target from Linux and macOS (through a Windows machine), and breakpoints in a packaged Windows app's start-up code.
 - Uploading to the stores from the IDE, notarizing a Developer ID app, signing an app's extensions with their own profiles, and timestamping a Windows signature.

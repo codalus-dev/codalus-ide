@@ -292,7 +292,7 @@ public sealed partial class ShellHost
             GitLog.AppendLine("error: " + failure);
         }
 
-        Workbench.Notifications.Error("Git: " + GitChangesViewModel.FailureSummary(failures, total));
+        Workbench.Notifications.Error(Localizer.Format("msg.git.gitError", "Git: {0}", GitChangesViewModel.FailureSummary(failures, total)));
     }
 
     private static string Repositories(int count) => count == 1

@@ -60,6 +60,11 @@ public static class Trx
                     message.StackTrace is { } stack ? new XElement(s_ns + "StackTrace", stack) : null));
             }
 
+            var files = result.Attachments
+                .Select(a => Uri.TryCreate(a.Uri, UriKind.Absolute, out var uri) && uri.IsFile ? uri.LocalPath : null)
+                .OfType<string>()
+                .Select(path => new XElement(s_ns + "ResultFile", new XAttribute("path", path)))
+                .ToList();
             results.Add(new XElement(
                 s_ns + "UnitTestResult",
                 new XAttribute("executionId", executionId),
@@ -72,7 +77,8 @@ public static class Trx
                 new XAttribute("testType", UnitTestType),
                 new XAttribute("outcome", outcome),
                 new XAttribute("testListId", ResultsNotInAList),
-                output.HasElements ? output : null));
+                output.HasElements ? output : null,
+                files.Count > 0 ? new XElement(s_ns + "ResultFiles", files) : null));
             definitions.Add(new XElement(
                 s_ns + "UnitTest",
                 new XAttribute("name", displayName),
@@ -113,11 +119,16 @@ public static class Trx
                     new XAttribute("notExecuted", skipped)))));
     }
 
-    /// <summary>The results of a TRX document, by test name.</summary>
-    public static IReadOnlyList<ImportedResult> Import(XDocument document, string runId)
+    /// <summary>
+    /// The results of a TRX document, by test name. A test's result files (<c>ResultFiles</c>) become its attachments
+    /// when they exist: an absolute path as it is, a relative one under <paramref name="directory"/> (the TRX file's
+    /// folder), where <c>dotnet test</c> puts them: the run's deployment folder's <c>In/&lt;execution id&gt;</c>.
+    /// </summary>
+    public static IReadOnlyList<ImportedResult> Import(XDocument document, string runId, string? directory = null)
     {
         var root = document.Root ?? throw new FormatException("The file has no TestRun element.");
         var ns = root.Name.Namespace;
+        var deploymentRoot = (string?)root.Element(ns + "TestSettings")?.Element(ns + "Deployment")?.Attribute("runDeploymentRoot");
         var definitions = root.Element(ns + "TestDefinitions")?.Elements(ns + "UnitTest")
             .Where(d => d.Attribute("id") is not null)
             .GroupBy(d => (string)d.Attribute("id")!)
@@ -149,9 +160,41 @@ public static class Trx
                 ? []
                 : new[] { new TestMessageDto((string?)error.Element(ns + "Message") ?? string.Empty, null, null, (string?)error.Element(ns + "StackTrace"), null, null) };
             var stdout = (string?)output?.Element(ns + "StdOut") ?? string.Empty;
-            results.Add(new ImportedResult(fqn, testName, new TestResult(outcome, duration, messages, stdout, finished, runId)));
+            var attachments = result.Element(ns + "ResultFiles")?.Elements(ns + "ResultFile")
+                .Select(f => (string?)f.Attribute("path"))
+                .OfType<string>()
+                .Select(path => ResultFile(path, directory, deploymentRoot, (string?)result.Attribute("executionId")))
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .Select(path => new TestAttachmentDto(new Uri(path).AbsoluteUri, Path.GetFileName(path)))
+                .ToList() ?? [];
+            results.Add(new ImportedResult(fqn, testName, new TestResult(outcome, duration, messages, stdout, finished, runId) { Attachments = attachments }));
         }
 
         return results;
+    }
+
+    /// <summary>The full path of a result file that exists, or null.</summary>
+    private static string? ResultFile(string path, string? directory, string? deploymentRoot, string? executionId)
+    {
+        if (Path.IsPathFullyQualified(path))
+        {
+            return File.Exists(path) ? path : null;
+        }
+
+        if (directory is null)
+        {
+            return null;
+        }
+
+        var relative = path.Replace('\\', Path.DirectorySeparatorChar);
+        var inFolder = deploymentRoot is null ? null : Path.Combine(directory, deploymentRoot, "In");
+        string?[] candidates =
+        [
+            inFolder is not null && executionId is not null ? Path.Combine(inFolder, executionId, relative) : null,
+            inFolder is not null ? Path.Combine(inFolder, relative) : null,
+            Path.Combine(directory, relative),
+        ];
+        return candidates.OfType<string>().Select(Path.GetFullPath).FirstOrDefault(File.Exists);
     }
 }

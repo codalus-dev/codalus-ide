@@ -1,6 +1,7 @@
 using System.Text;
 using Codalus.Platform.Pty;
 using Codalus.Terminal;
+using Codalus.Tests;
 
 namespace Codalus.Workbench.Tests;
 
@@ -25,6 +26,19 @@ public sealed class PseudoTerminalTests
         }
 
         return true;
+    }
+
+    private static string Snapshot(PseudoTerminal pty)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pty.ProcessId);
+            return ProcessSnapshot.Describe(process);
+        }
+        catch (ArgumentException)
+        {
+            return $"pid {pty.ProcessId} is gone (exit code {pty.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "not reported"})";
+        }
     }
 
     private static (PseudoTerminal Pty, VirtualTerminal Terminal, StringBuilder Raw) Start(string file, string[] args, int columns = 80, int rows = 24)
@@ -139,15 +153,24 @@ public sealed class PseudoTerminalTests
     {
         // Unix: SIGWINCH goes to the terminal's foreground process group; the trap runs between two sleeps.
         // Windows: ConPTY has no signal for it; the program's console is the new size the next time it looks.
+        // The command's first statement leaves a file, so a failure tells a command that never began from output that
+        // never arrived.
+        var began = Path.Combine(Path.GetTempPath(), $"codalus-pty-began-{Guid.NewGuid():N}");
         var (file, args) = OperatingSystem.IsWindows()
-            ? ("powershell.exe", new[] { "-NoProfile", "-Command", "$w = [Console]::WindowWidth; Write-Host ready; while ([Console]::WindowWidth -eq $w) { Start-Sleep -Milliseconds 50 }; Write-Host ('resized: ' + [Console]::WindowHeight + ' ' + [Console]::WindowWidth)" })
-            : ("/bin/sh", new[] { "-c", "trap 'echo resized: $(stty size)' WINCH; echo ready; while :; do sleep 0.1; done" });
+            ? ("powershell.exe", new[] { "-NoProfile", "-Command", $"[System.IO.File]::WriteAllText('{began}', 'began'); $w = [Console]::WindowWidth; Write-Host ready; while ([Console]::WindowWidth -eq $w) {{ Start-Sleep -Milliseconds 50 }}; Write-Host ('resized: ' + [Console]::WindowHeight + ' ' + [Console]::WindowWidth)" })
+            : ("/bin/sh", new[] { "-c", $"echo began > '{began}'; trap 'echo resized: $(stty size)' WINCH; echo ready; while :; do sleep 0.1; done" });
         var (pty, terminal, raw) = Start(file, args, 100, 30);
         using (pty)
         {
-            Assert.True(await WaitUntilAsync(() => terminal.ScreenText().Contains("ready", StringComparison.Ordinal)), "Output: " + raw);
+            // Windows PowerShell drew its window and printed nothing in 20 s, twice (Windows others, PR #760's runs
+            // 49826942050 and 49912036604, docs/ci-flakes.md): the failure says whether its command began, what it was
+            // doing, and how busy Defender was, which scans a command before Windows PowerShell runs it (AMSI).
+            var ready = await WaitUntilAsync(() => terminal.ScreenText().Contains("ready", StringComparison.Ordinal));
+            var why = ready ? string.Empty : $"Output: {raw}\nIts command {(File.Exists(began) ? "began" : "hadn't begun")}. The program: {Snapshot(pty)}\n{ProcessSnapshot.DescribeDefender()}";
+            File.Delete(began);
+            Assert.True(ready, why);
             pty.Resize(60, 20);
-            Assert.True(await WaitUntilAsync(() => terminal.ScreenText().Contains("resized: 20 60", StringComparison.Ordinal)), "Output: " + raw);
+            Assert.True(await WaitUntilAsync(() => terminal.ScreenText().Contains("resized: 20 60", StringComparison.Ordinal)), $"Output: {raw}\nThe program: {Snapshot(pty)}");
             pty.Kill();
             Assert.True(await WaitUntilAsync(() => pty.ExitCode is not null, 30));
         }
@@ -228,5 +251,27 @@ public sealed class PseudoTerminalTests
             pty.Kill();
             Assert.True(await WaitUntilAsync(() => pty.ExitCode is not null, 30));
         }
+    }
+
+    [Fact]
+    public void A_slow_start_and_close_are_named_with_the_thread_they_held()
+    {
+        // A sweep stall's report names them (Windows smoke, run 49448456108: Reset F# Interactive held the UI thread 3 s).
+        using var terminals = new Codalus.Workbench.Terminal.TerminalService(Codalus.Platform.PlatformInfo.Current, null)
+        {
+            PtyFactory = info =>
+            {
+                Thread.Sleep(150);
+                return PseudoTerminal.Start(info);
+            },
+        };
+        var (file, args) = OperatingSystem.IsWindows() ? ("cmd.exe", new[] { "/c", "exit 0" }) : ("/bin/sh", new[] { "-c", "exit 0" });
+        var session = terminals.Run("Slow", file, args, Path.GetTempPath(), null);
+        var slow = Assert.Single(terminals.TakeSlowCalls());
+        Assert.StartsWith($"starting 'Slow' ({Path.GetFileName(file)}) took ", slow, StringComparison.Ordinal);
+        Assert.EndsWith($" ms on thread {System.Environment.CurrentManagedThreadId}", slow, StringComparison.Ordinal);
+        Assert.Empty(terminals.TakeSlowCalls()); // taken once
+        terminals.Close(session);
+        Assert.Empty(terminals.TakeSlowCalls()); // a quick close isn't one
     }
 }

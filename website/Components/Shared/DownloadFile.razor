@@ -13,9 +13,9 @@
         <span class="file-name">@Releases.FileName(Suffix)</span>
         <span class="file-note">
             @ChildContent
-            @if (Arm64Suffix is not null)
+            @if (AltSuffix is not null)
             {
-                @(" ")<a href="@Releases.AssetUrl(Arm64Suffix)">arm64</a>@(".")
+                @(" ")<a href="@Releases.AssetUrl(AltSuffix)">@AltLabel</a>@(".")
             }
         </span>
     </div>
@@ -28,8 +28,11 @@
     /// <summary>The file name after <c>codalus-&lt;version&gt;-</c>: <c>win-x64-setup.exe</c>.</summary>
     [Parameter, EditorRequired] public string Suffix { get; set; } = "";
 
-    /// <summary>The same package for arm64, linked after the note.</summary>
-    [Parameter] public string? Arm64Suffix { get; set; }
+    /// <summary>The same package for the platform's other architecture, linked after the note.</summary>
+    [Parameter] public string? AltSuffix { get; set; }
+
+    /// <summary>The link's text: the other architecture (<c>arm64</c>, or <c>Intel Mac</c>).</summary>
+    [Parameter] public string AltLabel { get; set; } = "arm64";
 
     [Parameter] public bool Recommended { get; set; }
 

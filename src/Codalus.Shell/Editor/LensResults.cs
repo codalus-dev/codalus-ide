@@ -9,6 +9,7 @@ using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Controls;
@@ -107,7 +108,24 @@ public static partial class LensTitles
 }
 
 /// <summary>One row of a CodeLens popup: a symbol or a use, its icon, what follows it muted, and its project.</summary>
-public sealed record LensResultItem(string Icon, string Name, string? Detail, string? Project, Location Location);
+public sealed record LensResultItem(string Icon, string Name, string? Detail, string? Project, Location Location)
+{
+    /// <summary>
+    /// <see cref="Name"/> is the use's line of code (a usage or an implementation, not a type's name): the row draws it
+    /// as the References window does, in the editor's colors of its file's language.
+    /// </summary>
+    public bool IsCode { get; init; }
+
+    /// <summary>The positions in a code row's <see cref="Name"/> of the symbol's name, drawn highlighted.</summary>
+    public IReadOnlyList<int>? Highlights { get; init; }
+
+    /// <summary>
+    /// The positions of the <paramref name="length"/> characters at <paramref name="start"/> in <paramref name="text"/>,
+    /// or null when they aren't all in it (a use that spans lines, a line that changed).
+    /// </summary>
+    public static IReadOnlyList<int>? Span(string text, int? start, int length) =>
+        start is int at && at >= 0 && length > 0 && at + length <= text.Length ? [.. Enumerable.Range(at, length)] : null;
+}
 
 /// <summary>
 /// The popup style's CodeLens list: under the clicked count, its title (<c>Derived types of 'Shape'</c>)
@@ -119,6 +137,7 @@ public sealed class LensResultsPresenter
     private readonly Popup _popup;
     private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ListBox _list = new() { MaxHeight = 320, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(4) };
+    private static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace");
     private readonly Control _owner;
     private IReadOnlyList<LensResultItem> _items = [];
     private Func<Location, Task>? _open;
@@ -167,6 +186,12 @@ public sealed class LensResultsPresenter
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AutomationProperties.SetName(frame, Localizer.Get("codeLens.popup.name", "CodeLens results"));
+
+        // A selected row's code takes the selection's color, as in the References window.
+        frame.Styles.Add(new Style(x => x.OfType<ListBoxItem>().Class(":selected").Descendant().OfType<TextBlock>().Class("codeLine"))
+        {
+            Setters = { new Setter(CodeLine.IsPlainProperty, true) },
+        });
     }
 
     /// <summary>The popup; the editor view adds it to its tree.</summary>
@@ -230,13 +255,39 @@ public sealed class LensResultsPresenter
 
     private Grid Row(LensResultItem item)
     {
-        var name = new TextBlock { Text = item.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         var detail = new TextBlock { Text = item.Detail ?? string.Empty, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         detail.Bind(TextBlock.ForegroundProperty, _owner.GetResourceObservable("Shell.MutedForeground"));
         var project = new TextBlock { Text = item.Project ?? string.Empty, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 0, 0) };
         project.Bind(TextBlock.ForegroundProperty, _owner.GetResourceObservable("Shell.MutedForeground"));
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto") };
         var icon = new Icon { Kind = item.Icon, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+        if (item.IsCode)
+        {
+            // A use: its line as the References window draws it (the editor's colors, the symbol highlighted), taking
+            // what the file and project leave and trimmed, so that a long line doesn't push them out of the popup.
+            var code = new CodeLine
+            {
+                Source = item.Name,
+                Highlights = item.Highlights,
+                Path = DocumentUris.ToPath(item.Location.Uri) ?? DocumentUris.GeneratedPath(item.Location.Uri) ?? item.Location.Uri,
+                FontFamily = CodeFont,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            var codeGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
+            Grid.SetColumn(code, 1);
+            Grid.SetColumn(detail, 2);
+            Grid.SetColumn(project, 3);
+            codeGrid.Children.Add(icon);
+            codeGrid.Children.Add(code);
+            codeGrid.Children.Add(detail);
+            codeGrid.Children.Add(project);
+            return codeGrid;
+        }
+
+        var name = new TextBlock { Text = item.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto") };
         Grid.SetColumn(name, 1);
         Grid.SetColumn(detail, 2);
         Grid.SetColumn(project, 3);

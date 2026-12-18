@@ -8,6 +8,7 @@ using Codalus.Shell.Controls;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -190,7 +191,7 @@ public sealed class CodeDefinitionView : UserControl, IPaneView
     {
         _vm = vm;
         _viewer = new CodeViewer(services, font);
-        var open = new Button { Content = "Open", Classes = { "toolbar" }, Margin = new Thickness(4, 2) };
+        var open = new Button { Content = Localizer.Get("msg.codeViewer.open", "Open"), Classes = { "toolbar" }, Margin = new Thickness(4, 2) };
         open.Click += (_, _) => _ = vm.OpenAsync();
         var header = new DockPanel { Children = { open, _title } };
         DockPanel.SetDock(open, Avalonia.Controls.Dock.Right);

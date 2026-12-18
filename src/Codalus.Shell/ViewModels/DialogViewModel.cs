@@ -215,6 +215,11 @@ public sealed class DialogViewModel : ObservableObject
     private string _input = string.Empty;
     private string? _error;
 
+    // What the input's validation says, shown or not: an empty box that nothing was typed in yet keeps it to itself (the Pair
+    // Machine dialog opened saying "That isn't a host ssh takes." before a key was pressed), and OK still refuses it.
+    private string? _problem;
+    private bool _quiet;
+
     public DialogRequest? Request
     {
         get => _request;
@@ -428,7 +433,8 @@ public sealed class DialogViewModel : ObservableObject
         {
             if (SetField(ref _input, value ?? string.Empty))
             {
-                Error = _request?.Validate?.Invoke(_input);
+                _quiet = false;
+                Validate();
             }
         }
     }
@@ -446,6 +452,12 @@ public sealed class DialogViewModel : ObservableObject
     }
 
     public bool HasError => _error is not null;
+
+    private void Validate()
+    {
+        _problem = _request?.Validate?.Invoke(_input);
+        Error = _quiet ? null : _problem;
+    }
 
     public event EventHandler? Opened;
 
@@ -482,7 +494,8 @@ public sealed class DialogViewModel : ObservableObject
             OnPropertyChanged(nameof(InputText));
             Request = request;
             Diagnostics.BenchEvents.BenchEvents.Emit(Diagnostics.BenchEvents.BenchEventNames.DialogShown, [], [("title", request.Title)]);
-            Error = request.Validate?.Invoke(_input);
+            _quiet = _input.Length == 0;
+            Validate();
             Buttons.Clear();
             OptionChecked = request.Option?.Checked ?? false;
             foreach (var label in Order(request.Buttons, DefaultButton, PrimaryLast))
@@ -580,8 +593,11 @@ public sealed class DialogViewModel : ObservableObject
 
     private void Choose(string button)
     {
-        if (HasError && button == DefaultButton)
+        if (_problem is not null && button == DefaultButton)
         {
+            // OK on the untouched empty box says why it can't.
+            _quiet = false;
+            Error = _problem;
             return;
         }
 
@@ -620,11 +636,10 @@ public sealed class DialogViewModel : ObservableObject
 
     // ------------------------------------------------------------------ common dialogs
 
-    // TODO(issue): D38's question 1 makes a destructive action a plain button with Cancel the default (Discard, Delete, as
-    // ui-guidelines.md now says); ConfirmAsync(danger: true)'s callers (Solution Explorer's Delete and Remove, Remove
-    // Connection, Uninstall Template Package and others) still make the action the accented default, so Enter deletes there.
+    // A dangerous action (Delete, Remove, Uninstall) is a plain button named for what it does and Cancel is the default, so
+    // Enter never destroys (D38's question 1, ui-guidelines.md); on macOS Cancel moves to the trailing edge, after it.
     public async Task<bool> ConfirmAsync(string title, string message, string action, bool danger = false) =>
-        (await ShowAsync(new DialogRequest(title, message, [action, "Cancel"]) { IsDanger = danger }).ConfigureAwait(true)).Button == action;
+        (await ShowAsync(new DialogRequest(title, message, [action, "Cancel"]) { IsDanger = danger, DefaultButton = danger ? "Cancel" : null }).ConfigureAwait(true)).Button == action;
 
     public async Task<string?> InputAsync(string title, string message, string initial, Func<string, string?>? validate = null, (int, int)? selection = null, Controls.PathKind? browse = null, string? browseFolder = null)
     {

@@ -16,6 +16,9 @@ internal static partial class Program
         }
 
         BenchEvents.Emit(BenchEventNames.MainEntered);
+
+        // A Codalus IDE run from another one: its live agent and debugger hook are the other one's, not for our processes.
+        Codalus.Workbench.Debugging.InheritedStartupHooks.Remove();
         Infrastructure.Installation.Run();
 
         var options = ShellOptions.Parse(args);

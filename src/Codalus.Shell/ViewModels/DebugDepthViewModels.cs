@@ -231,8 +231,19 @@ public sealed class DataTipViewModel(DebugService debugger, string expression, E
 }
 
 /// <summary>A row of the Threads window.</summary>
-public sealed class ThreadRow(DapThread thread, string location, bool isCurrent, bool isFlagged, Action<ThreadRow, bool> setFlagged) : ObservableObject
+public sealed class ThreadRow(DapThread thread, string location, bool isCurrent, bool isFlagged, Action<ThreadRow, bool> setFlagged) : ObservableObject, Controls.ISortableRow
 {
+    /// <summary>Its value in a column of the Threads window's table, to sort by.</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "flag" => IsFlagged ? 0 : 1,
+        "id" => DisplayId,
+        "name" => Name,
+        "frozen" => FrozenText,
+        "location" => Location,
+        _ => null,
+    };
+
     private bool _isFlagged = isFlagged;
     private bool _isCurrent = isCurrent;
     private bool _isFrozen = thread.Frozen == true;
@@ -452,8 +463,19 @@ public sealed class ThreadsViewModel : ObservableObject, IShownAware
 }
 
 /// <summary>A row of the Modules window.</summary>
-public sealed record ModuleRow(DebugModule Module)
+public sealed record ModuleRow(DebugModule Module) : Controls.ISortableRow
 {
+    /// <summary>Its value in a column of the Modules window's table, to sort by.</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "order" => Module.Order,
+        "name" => Name,
+        "symbolStatus" => SymbolStatus,
+        "optimized" => Optimized,
+        "path" => Path,
+        _ => null,
+    };
+
     public string Name => Module.Name;
 
     public string Path => Module.Path ?? string.Empty;
@@ -550,9 +572,17 @@ public sealed class ModulesViewModel : ObservableObject, IShownAware
 }
 
 /// <summary>A type in the Exception Settings window.</summary>
-public sealed class ExceptionTypeRow(string type, bool breaks, ExceptionSettings settings) : ObservableObject
+public sealed class ExceptionTypeRow(string type, bool breaks, ExceptionSettings settings) : ObservableObject, Codalus.Shell.Controls.ISortableRow
 {
     private bool _breaks = breaks;
+
+    /// <summary>The row's value in a column of the table, to sort by (1.4): the type's name, or its module condition.</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "type" => Type,
+        "condition" => Condition,
+        _ => null,
+    };
 
     public string Type { get; } = type;
 

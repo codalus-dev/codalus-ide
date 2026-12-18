@@ -360,6 +360,7 @@ public sealed partial class ShellHost
         }
 
         _compose = run;
+        Ui.Post(FollowRequests); // the Requests window can follow its .NET services (M73b)
         if (!await RunComposeAsync(file, ideOverride, "up", ["up", "-d", "--build"]).ConfigureAwait(true))
         {
             return false;
@@ -401,6 +402,7 @@ public sealed partial class ShellHost
             }
 
             _compose = null;
+            Ui.Post(FollowRequests);
         }
 
         return await RunComposeAsync(file, null, "down", ["down"]).ConfigureAwait(true);
@@ -475,6 +477,7 @@ public sealed partial class ShellHost
         }
 
         _compose = run;
+        Ui.Post(FollowRequests); // the Requests window can follow its .NET services (M73b)
         if (!await RunComposeAsync(file, ideOverride, "up", ["up", "-d", "--build"]).ConfigureAwait(true))
         {
             return false;

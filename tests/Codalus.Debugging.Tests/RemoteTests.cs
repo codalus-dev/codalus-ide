@@ -261,7 +261,9 @@ public sealed class RemoteTests(DebuggeeFixture debuggee) : IClassFixture<Debugg
         Assert.Equal(["wsl", "-d", "Ubuntu", "--exec", "podman"], RemoteTargets.ContainerTool("wsl -d Ubuntu --exec podman"));
         Assert.Equal(["docker"], RemoteTargets.ContainerTool(" "));
         Assert.Equal("linux-x64", RemoteDebuggers.Platform("Linux", "x86_64"));
-        Assert.Null(RemoteDebuggers.Platform("Darwin", "x86_64"));
+        Assert.Equal("osx-x64", RemoteDebuggers.Platform("Darwin", "x86_64")); // the Codalus debugger's bundle only
+        Assert.DoesNotContain("osx-x64", RemoteDebuggers.Assets.Keys);
+        Assert.Null(RemoteDebuggers.Platform("FreeBSD", "amd64"));
     }
 
     [Fact]

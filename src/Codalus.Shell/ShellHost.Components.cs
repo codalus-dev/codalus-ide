@@ -109,12 +109,16 @@ public sealed partial class ShellHost
         return new ComponentCatalog(cache, components);
     }
 
+    /// <summary>On an Intel Mac the <c>osx-x64</c> bundle is for remote Intel Macs alone: this Mac's own debugger is x64.</summary>
+    private static bool IntelMac => OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.X64;
+
     /// <summary>A downloadable part's row in the Components window.</summary>
     private static string ComponentTitle(string id) =>
         id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHosts", "Hosts for remote machines of other platforms")
         : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServer", "Remote server for {0}", id["server-".Length..])
-        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) ? Localizer.Get("msg.components.codalusDebuggerForX64", "Codalus debugger for x64 programs")
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) && !IntelMac ? Localizer.Get("msg.components.codalusDebuggerForX64", "Codalus debugger for x64 programs")
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) ? Localizer.Get("msg.components.codalusDebuggerForX86", "Codalus debugger for 32-bit .NET Framework programs")
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnWindowsArm) ? Localizer.Get("msg.components.codalusDebuggerForX64OnArm", "Codalus debugger for x64 .NET Framework programs")
         : id.StartsWith("debugger-", StringComparison.Ordinal) ? Localizer.Format("msg.components.codalusDebuggerFor", "Codalus debugger for {0}", id["debugger-".Length..])
         : id;
 
@@ -122,8 +126,10 @@ public sealed partial class ShellHost
     private static string ComponentDescription(string id) =>
         id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHostsDescription", "The build, C#, markup and plugin hosts built for any platform, copied to a remote machine that isn't this one's platform (a container, WSL or SSH from Windows; x64 to arm64). Downloaded from this version's release the first time one is opened.")
         : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServerDescription", "The Codalus server with its own .NET runtime, copied to {0} machines, containers and WSL so the terminal and files work without .NET there. Downloaded from this version's release the first time one is opened; without it, a machine that has .NET gets the server built for it.", id["server-".Length..])
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) && IntelMac ? Localizer.Get("msg.components.codalusDebuggerIntelMacDescription", "Copied to the Intel Macs you debug on over SSH, with its own .NET runtime. Downloaded from this version's release the first time one is debugged.")
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) ? Localizer.Get("msg.components.codalusDebuggerX64Description", "On Apple silicon, debugs the programs that run as x64 under Rosetta 2 (.NET 5 and earlier). Downloaded from this version's release the first time one is debugged.")
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) ? Localizer.Get("msg.components.codalusDebuggerX86Description", "On Windows, debugs .NET Framework programs built for x86 or with Prefer32Bit. Downloaded from this version's release the first time one is debugged.")
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnWindowsArm) ? Localizer.Get("msg.components.codalusDebuggerX64OnArmDescription", "On Windows on Arm, debugs .NET Framework programs that run as x64 under emulation: AnyCPU ones, unless they prefer Arm64, and those built for x64. Downloaded from this version's release the first time one is debugged.")
         : id.StartsWith("debugger-android-", StringComparison.Ordinal) ? Localizer.Format("msg.components.androidDebuggerDescription", "Copied into an app on an {0} Android device or emulator to debug it on CoreCLR. Downloaded from this version's release the first time one is debugged.", id["debugger-android-".Length..])
         : id.StartsWith("debugger-ios-", StringComparison.Ordinal) ? Localizer.Get("msg.components.iosDebuggerDescription", "The in-app debugger that F5 puts into a CoreCLR app on an iPhone or iPad. Downloaded from this version's release the first time one is debugged.")
         : Localizer.Format("msg.components.remoteDebuggerDescription", "Copied to {0} machines, containers and WSL to debug there, with its own .NET runtime. Downloaded from this version's release the first time one is debugged; without it, netcoredbg debugs there.", id["debugger-".Length..]);

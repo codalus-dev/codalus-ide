@@ -38,6 +38,14 @@ internal static class StartupHook
         Environment.SetEnvironmentVariable(PortVariable, null);
         Environment.SetEnvironmentVariable(TokenVariable, null);
 
+        // Nor do they load the agent: a .NET one with its own copy of this assembly ends at its start.
+        var self = Path.GetFileName(typeof(StartupHook).Assembly.Location);
+        var others = (Environment.GetEnvironmentVariable("DOTNET_STARTUP_HOOKS") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(h => !string.Equals(Path.GetFileName(h.Trim()), self, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        Environment.SetEnvironmentVariable("DOTNET_STARTUP_HOOKS", others.Length == 0 ? null : string.Join(Path.PathSeparator, others));
+
         // Failed bindings (M64) from the app's first one on: WPF's trace source needs no UI thread.
         WpfBindings.Install(null);
 

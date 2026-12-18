@@ -10,7 +10,7 @@ Codalus IDE edits Visual Basic as it edits C#, with the same language service. A
 - semantic coloring, including XML literals;
 - Go to Definition, Find All References and rename, across C# and VB projects;
 - quick fixes and refactorings (`Ctrl+.`);
-- Format Document, the outline (document symbols) and folding;
+- Format Document, the outline (document symbols) and folding: besides types, members, `#Region` and `Imports`, every block folds (`If`, with its `ElseIf` and `Else` parts folding one by one, `For` and `For Each`, `While`, `Do`, `Try`, each `Catch` and `Finally`, `Select Case` and each `Case`, `Using`, `SyncLock`, `With`), and so do multi-line lambdas, initializers (`New … With { … }`, `From { … }`) and XML literals;
 - snippets: type `If`, `ForEach`, `Select`, `Try`, `Sub`, `Property`, `Class`… and press `Tab`, or use Insert Snippet and Surround With.
 
 ### What the editor adds as you type

@@ -49,6 +49,11 @@ internal sealed class PluginPrompts(ShellHost shell) : IPluginPrompts
             ? window.PickFolderAsync(title ?? Localizer.Get("msg.pluginPrompts.chooseAFolder", "Choose a Folder"), folder)
             : Task.FromResult<string?>(null)).Unwrap();
 
+    public Task ShowViewDocumentAsync(ViewDocumentParams document, string source, CancellationToken cancellationToken) =>
+        Ui.RunAsync(() => shell.ShowPluginViewDocument(document));
+
+    public void CloseViewDocument(string pluginId, string viewId) => Ui.Post(() => shell.ClosePluginViewDocument(pluginId, viewId));
+
     /// <summary>Shows a plugin's dialog or question on top of the others; the plugin's token, or its host stopping, cancels it.</summary>
     private Task<ShowDialogResult> ShowAsync(PluginDialogViewModel dialog, CancellationToken cancellationToken) =>
         Ui.RunAsync(async () =>

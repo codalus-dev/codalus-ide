@@ -26,4 +26,22 @@
     <!-- Avalonia's remote protocol, the codec the workbench speaks (ADR 0048): the designer host answers in it. -->
     <Compile Include="..\Codalus.Workbench\Previewer\RemoteProtocol.cs" Link="Protocol\RemoteProtocol.cs" />
   </ItemGroup>
+
+  <!--
+    The live agent in Windows Forms and WinUI 3 apps (M72c, ADR 0136) ships in liveagent/ beside this host, as the MAUI
+    agent ships beside the MAUI previewer: referenced for build order only.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Codalus.Windows.LiveAgent\Codalus.Windows.LiveAgent.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishReadyToRun" />
+  </ItemGroup>
+
+  <Target Name="CodalusWindowsLiveAgentFiles">
+    <ItemGroup>
+      <_CodalusWindowsLiveAgentFiles Include="$(MSBuildThisFileDirectory)..\Codalus.Windows.LiveAgent\bin\$(Configuration)\net8.0-windows\Codalus.Windows.LiveAgent.*" Exclude="$(MSBuildThisFileDirectory)..\Codalus.Windows.LiveAgent\bin\$(Configuration)\net8.0-windows\Codalus.Windows.LiveAgent.deps.json" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CodalusCopyWindowsLiveAgent" AfterTargets="Build" DependsOnTargets="CodalusWindowsLiveAgentFiles" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="@(_CodalusWindowsLiveAgentFiles)" DestinationFolder="$(OutDir)liveagent" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

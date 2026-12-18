@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A stand-in MAUI app for the MAUI live agent's tests (M72b, ADR 0135): a page whose XAML Debug-build-style loads at
+    run time, drawn by Avalonia's MAUI backend on Avalonia's headless platform, so the real agent (a startup hook) runs
+    in a real MAUI app on every OS without the MAUI workloads.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <AssemblyName>codalus-fake-mauiapp</AssemblyName>
+    <RootNamespace>Contoso.Fake</RootNamespace>
+    <UseAppHost>false</UseAppHost>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3.mtp-v2" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.HangDump" />
+    <Using Remove="Xunit" />
+    <PackageReference Include="Avalonia.Controls.Maui" ExcludeAssets="build;buildTransitive" />
+    <PackageReference Include="Microsoft.Maui.Controls.Core" />
+    <PackageReference Include="Microsoft.Maui.Controls.Xaml" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="TodoPage.xaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- SkiaSharp's and HarfBuzzSharp's native symbols aren't needed here either (the previewer's reason). -->
+  <Target Name="CodalusDropNativeSymbols" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -46,4 +46,22 @@ public sealed class ConsoleWindowTests
         var probe = ServerProbe.WaitUntilListeningAsync(new Uri($"http://127.0.0.1:{port}/"), TimeSpan.FromSeconds(30), () => false, TestContext.Current.CancellationToken);
         Assert.False(await probe.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task The_probe_finds_a_server_listening_on_IPv4_alone_at_localhost()
+    {
+        // #709: on Windows localhost is ::1 first, and a refused connection there outlasted each half-second attempt, so
+        // a server on 127.0.0.1 alone never answered the probe (Windows CI, run 48419286153).
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            Assert.True(await ServerProbe.WaitUntilListeningAsync(new Uri($"http://localhost:{port}/page"), TimeSpan.FromSeconds(10), () => true, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
 }

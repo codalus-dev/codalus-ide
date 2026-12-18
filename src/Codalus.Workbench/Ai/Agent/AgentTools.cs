@@ -309,6 +309,7 @@ public sealed partial class AgentTools(AiService ai, IAgentHost host, string wor
 
     // ------------------------------------------------------------------ commands and external tools
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Agent mode's commands, approved by the user, run as in the terminal")]
     private async Task<AgentToolResult> RunCommandAsync(string? command, string? cwd, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(command))

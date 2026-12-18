@@ -162,6 +162,7 @@ public sealed partial class RemoteServer
         return (bytes.Length == (v6 ? 16 : 4) ? new IPAddress(bytes) : IPAddress.None).ToString();
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "lsof, to list ports")]
     private static List<ListeningPort> MacPorts()
     {
         var ports = new List<ListeningPort>();

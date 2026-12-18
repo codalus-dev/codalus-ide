@@ -24,9 +24,7 @@ internal sealed class Dumps : IDisposable
         try
         {
             var clr = target.ClrVersions.FirstOrDefault() ?? throw new InvalidOperationException("The dump has no .NET runtime in it.");
-            var runtime = InstalledDac(target, clr) is { } dac
-                ? clr.CreateRuntime(dac, ignoreMismatch: clr.Version.Major == 0) // ELF and Mach-O runtimes: matched by version folder
-                : clr.CreateRuntime(); // ClrMD's symbol server lookup (Windows)
+            var runtime = DumpRuntimes.CreateRuntime(target, clr);
             var id = Interlocked.Increment(ref _next).ToString(CultureInfo.InvariantCulture);
             _sessions[id] = new Session(target, runtime);
             var threads = runtime.Threads.Where(t => t.IsAlive).Select(Thread).ToList();
@@ -55,77 +53,10 @@ internal sealed class Dumps : IDisposable
         clr.Version.Major > 0 ? clr.Version.ToString()
         : FolderVersion(clr.ModuleInfo.FileName) ?? clr.Version.ToString();
 
-    /// <summary>
-    /// The DAC that reads a dump's runtime, from a .NET installation on this machine: ClrMD 4.2 no longer looks beside the
-    /// runtime path the dump names (a path the dump file chooses), and asks the symbol server only on Windows. The
-    /// installations are the one the host runs on, <c>DOTNET_ROOT</c>'s, the <c>dotnet</c> on the PATH and the default
-    /// install folders; the DAC is the one in the shared framework folder of the dump's runtime version. Null for a dump
-    /// of another OS or architecture, or a runtime none of them has (a self-contained app's).
-    /// </summary>
-    internal static string? InstalledDac(DataTarget target, ClrInfo clr)
-    {
-        var (platform, name) = OperatingSystem.IsWindows() ? (OSPlatform.Windows, "mscordaccore.dll")
-            : OperatingSystem.IsMacOS() ? (OSPlatform.OSX, "libmscordaccore.dylib")
-            : (OSPlatform.Linux, "libmscordaccore.so");
-        if (target.DataReader.TargetPlatform != platform || target.DataReader.Architecture != RuntimeInformation.ProcessArchitecture
-            || FolderVersion(clr.ModuleInfo.FileName) is not { } version)
-        {
-            return null;
-        }
+    /// <summary>The DAC that reads a dump's runtime from a .NET installation on this machine (<see cref="DumpRuntimes.InstalledDac"/>).</summary>
+    internal static string? InstalledDac(DataTarget target, ClrInfo clr) => DumpRuntimes.InstalledDac(target, clr);
 
-        return DotNetRoots().Select(root => Path.Combine(root, "shared", "Microsoft.NETCore.App", version, name)).FirstOrDefault(File.Exists);
-    }
-
-    private static IEnumerable<string> DotNetRoots()
-    {
-        // The host's own runtime: <root>/shared/Microsoft.NETCore.App/<version>/.
-        yield return Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
-        foreach (var variable in new[] { "DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant(), "DOTNET_ROOT" })
-        {
-            if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } root)
-            {
-                yield return root;
-            }
-        }
-
-        var exe = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
-        foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var dotnet = Path.Combine(folder, exe);
-            if (File.Exists(dotnet))
-            {
-                var real = File.ResolveLinkTarget(dotnet, returnFinalTarget: true)?.FullName ?? dotnet;
-                yield return Path.GetDirectoryName(Path.GetFullPath(real))!;
-                break;
-            }
-        }
-
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (OperatingSystem.IsWindows())
-        {
-            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            yield return "/usr/local/share/dotnet";
-        }
-        else
-        {
-            yield return "/usr/share/dotnet";
-            yield return "/usr/lib/dotnet";
-            yield return "/usr/lib64/dotnet";
-        }
-
-        if (home.Length > 0)
-        {
-            yield return Path.Combine(home, ".dotnet");
-        }
-    }
-
-    internal static string? FolderVersion(string? runtimePath) =>
-        runtimePath is null ? null
-        : Path.GetFileName(Path.GetDirectoryName(runtimePath.Replace('\\', '/'))) is { } folder && Version.TryParse(folder.Split('-')[0], out _) ? folder
-        : null;
+    internal static string? FolderVersion(string? runtimePath) => DumpRuntimes.FolderVersion(runtimePath);
 
     private DumpThread Thread(ClrThread thread)
     {
@@ -284,13 +215,21 @@ internal sealed class Dumps : IDisposable
         return false;
     }
 
-    /// <summary>How long a dump may take before the request fails.</summary>
+    /// <summary>How long a dump may go without its file growing (or appearing) before the request fails.</summary>
     public static readonly TimeSpan DumpTimeout = TimeSpan.FromMinutes(3);
 
     /// <summary>
+    /// How many times <see cref="DumpTimeout"/> a createdump that keeps working, but whose file hasn't appeared yet, may run
+    /// before the request fails all the same.
+    /// </summary>
+    internal const int WorkingCeiling = 10;
+
+    /// <summary>
     /// Create Dump: a dump of a running .NET process through its diagnostics port (the runtime starts createdump). A
-    /// createdump that doesn't finish in <paramref name="timeout"/> is ended: on macOS it waits while the system's
-    /// developer-tools password prompt is open.
+    /// createdump whose file doesn't appear, or stops growing, for <paramref name="timeout"/> is ended: on macOS it
+    /// waits while the system's developer-tools password prompt is open. One still writing goes on: a full dump on
+    /// macOS is about 5.7 GB even of a small program, and an Intel Mac runner wrote 3.9 GB of it in the 3 minutes that
+    /// used to be the whole limit (Intel Mac smoke, run 48707428435).
     /// </summary>
     public static async Task<CreateDumpResult> CreateAsync(int processId, string path, string kind, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -320,13 +259,13 @@ internal sealed class Dumps : IDisposable
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
-            await write.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            await WhileWritingAsync(write, path, timeout, cancellationToken, () => CreatedumpProcessorTime(processId)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
             // Slow or stalled: what createdump had written, and whether it still ran (a dump timed out once on a loaded
             // Mac with nothing more to go on, M55's validation).
-            var progress = Progress(path, processId);
+            var progress = Progress(path, processId) + SampleCreatedumps(processId, path);
             EndCreatedump(processId);
             _ = write.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default); // its ended createdump's error
             if (ex is OperationCanceledException)
@@ -340,6 +279,52 @@ internal sealed class Dumps : IDisposable
         return new CreateDumpResult(path, new FileInfo(path).Length);
     }
 
+    /// <summary>
+    /// Waits for <paramref name="write"/> while the dump at <paramref name="path"/> keeps growing, or while createdump keeps
+    /// working (<paramref name="working"/>: its processor time so far); throws <see cref="TimeoutException"/> once neither
+    /// has moved for <paramref name="timeout"/>, or after <see cref="WorkingCeiling"/> times it in all with no file yet.
+    /// Before it opens its file, createdump checks the target's memory a page at a time: on the Intel Mac runner that took
+    /// more than 3 minutes of a full dump, its stacks in <c>CrashInfo::ReadProcessMemory</c> each time (Intel Mac smoke,
+    /// runs 48949863481 and 48959330291), and a wait that counted only the file's growth ended it while it worked. A
+    /// createdump waiting at the developer-tools password prompt uses no processor time, so it still times out.
+    /// </summary>
+    internal static async Task WhileWritingAsync(Task write, string path, TimeSpan timeout, CancellationToken cancellationToken, Func<TimeSpan?>? working = null)
+    {
+        var poll = timeout < TimeSpan.FromSeconds(1) ? timeout : TimeSpan.FromSeconds(1);
+        var size = -1L;
+        var worked = TimeSpan.Zero;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var grew = started;
+        while (true)
+        {
+            try
+            {
+                await write.WaitAsync(poll, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (TimeoutException)
+            {
+            }
+
+            var now = File.Exists(path) ? new FileInfo(path).Length : -1L;
+            var busy = now < 0 ? working?.Invoke() : null;
+            if (now > size)
+            {
+                size = now;
+                grew = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            else if (busy > worked && System.Diagnostics.Stopwatch.GetElapsedTime(started) < timeout * WorkingCeiling)
+            {
+                worked = busy.Value;
+                grew = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            else if (System.Diagnostics.Stopwatch.GetElapsedTime(grew) >= timeout)
+            {
+                throw new TimeoutException();
+            }
+        }
+    }
+
     /// <summary>How far a dump got: its file's size so far, and the request's createdump and how long it ran.</summary>
     private static string Progress(string path, int processId)
     {
@@ -351,7 +336,7 @@ internal sealed class Dumps : IDisposable
             {
                 try
                 {
-                    running.Add($"{(DateTime.Now - process.StartTime).TotalSeconds:0} s");
+                    running.Add($"{(DateTime.Now - process.StartTime).TotalSeconds:0} s ({process.TotalProcessorTime.TotalSeconds:0} s of processor time)");
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
@@ -360,6 +345,103 @@ internal sealed class Dumps : IDisposable
         }
 
         return written + (running.Count > 0 ? $", createdump running for {string.Join(", ", running)}" : ", no createdump running");
+    }
+
+    /// <summary>
+    /// macOS: where the request's createdump is, before it's ended: the system's <c>sample</c> records its native stacks for
+    /// 2 seconds into <c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, and the innermost frames of its main thread are named.
+    /// On the Intel Mac runner createdump now and then ran 3 minutes without creating its file, with developer tools
+    /// access granted and the machine idle (memory 88% free, runs 48733025241 and 48769541126), where other runs wrote the
+    /// same 5.3 GB dump in under 2 minutes. Empty elsewhere.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "macOS's sample, on a createdump that timed out, for its native stacks")]
+    private static string SampleCreatedumps(int processId, string path)
+    {
+        if (!OperatingSystem.IsMacOS() || !File.Exists("/usr/bin/sample"))
+        {
+            return string.Empty;
+        }
+
+        var found = new List<string>();
+        foreach (var process in Createdumps(processId))
+        {
+            using (process)
+            {
+                var file = $"{path}.createdump-{process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}.txt";
+                try
+                {
+                    var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/sample") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                    foreach (var argument in new[] { process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), "2", "10", "-mayDie", "-file", file })
+                    {
+                        start.ArgumentList.Add(argument);
+                    }
+
+                    using var sampler = System.Diagnostics.Process.Start(start)!;
+                    _ = sampler.StandardOutput.ReadToEndAsync();
+                    var error = sampler.StandardError.ReadToEndAsync();
+                    var exited = sampler.WaitForExit(TimeSpan.FromSeconds(20));
+                    if (!exited)
+                    {
+                        sampler.Kill();
+                    }
+
+                    // When sample writes nothing, say why: its exit code and its first line of errors (run 48949863481's
+                    // second createdump left no report and no reason).
+                    found.Add(File.Exists(file)
+                        ? $"{Path.GetFileName(file)} ({MainThreadTop(File.ReadAllLines(file))})"
+                        : $"no sample of {process.Id} ({SamplerOutcome(exited, exited ? sampler.ExitCode : null, error)})");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    found.Add($"no sample of {process.Id} ({ex.Message})");
+                }
+            }
+        }
+
+        return found.Count == 0 ? string.Empty : "; createdump's stacks: " + string.Join(", ", found);
+    }
+
+    /// <summary>Why <c>sample</c> wrote no report: it ran out of time, or its exit code and the first line it wrote to stderr.</summary>
+    internal static string SamplerOutcome(bool exited, int? exitCode, Task<string> error)
+    {
+        if (!exited)
+        {
+            return "sample didn't finish in 20 s";
+        }
+
+        var line = error.IsCompletedSuccessfully
+            ? error.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+            : null;
+        return $"sample exited with {exitCode}" + (string.IsNullOrEmpty(line) ? ", nothing on stderr" : $": {line}");
+    }
+
+    /// <summary>The innermost frames of the first thread in a <c>sample</c> report: its deepest lines before the next thread.</summary>
+    internal static string MainThreadTop(IReadOnlyList<string> report)
+    {
+        var start = -1;
+        for (var i = 0; i < report.Count; i++)
+        {
+            if (report[i].StartsWith("Call graph:", StringComparison.Ordinal))
+            {
+                start = i + 2; // past the first thread's own line
+                break;
+            }
+        }
+
+        var frames = new List<string>();
+        for (var i = start; start > 0 && i < report.Count; i++)
+        {
+            var line = report[i];
+            if (line.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s{4}\d+ Thread_"))
+            {
+                break;
+            }
+
+            var frame = System.Text.RegularExpressions.Regex.Replace(line, @"^[\s+!:|]*\d+\s+", string.Empty);
+            frames.Add(System.Text.RegularExpressions.Regex.Replace(frame, @"\s+\[0x[0-9a-f]+\].*$", string.Empty).Trim());
+        }
+
+        return frames.Count == 0 ? "no stack read" : "main thread: " + string.Join(" ← ", frames.TakeLast(4).Reverse());
     }
 
     /// <summary>Ends the request's createdump.</summary>
@@ -379,6 +461,27 @@ internal sealed class Dumps : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>The processor time of the request's createdump so far, or null when none runs (or it can't be read).</summary>
+    private static TimeSpan? CreatedumpProcessorTime(int processId)
+    {
+        TimeSpan? total = null;
+        foreach (var process in Createdumps(processId))
+        {
+            using (process)
+            {
+                try
+                {
+                    total = (total ?? TimeSpan.Zero) + process.TotalProcessorTime;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                {
+                }
+            }
+        }
+
+        return total;
     }
 
     /// <summary>

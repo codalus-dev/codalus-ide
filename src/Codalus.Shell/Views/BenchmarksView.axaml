@@ -52,27 +52,26 @@
           </DockPanel>
           <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
           <DockPanel Grid.Column="2" ClipToBounds="True">
-            <Border DockPanel.Dock="Top" Classes="gridHeader" Padding="12,0,12,0">
-              <Grid ColumnDefinitions="*,90,80,90,80,60">
-                <TextBlock Text="{l:T benchmarks.method}" />
-                <TextBlock Grid.Column="1" Text="{l:T benchmarks.mean}" TextAlignment="Right" />
-                <TextBlock Grid.Column="2" Text="{l:T benchmarks.error}" TextAlignment="Right" />
-                <TextBlock Grid.Column="3" Text="{l:T benchmarks.stddev}" TextAlignment="Right" />
-                <TextBlock Grid.Column="4" Text="{l:T benchmarks.allocated}" TextAlignment="Right" />
-                <TextBlock Grid.Column="5" Text="{l:T benchmarks.ratio}" TextAlignment="Right" />
-              </Grid>
-            </Border>
-            <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" AutomationProperties.Name="{l:T benchmarks.theLastRunSResults}">
+            <!-- The results' columns resize from the header's splitters and sort by its titles, the times and sizes by value (1.4). -->
+            <controls:TableHeader x:Name="ResultsHeader" DockPanel.Dock="Top" Id="benchmarks.results" Target="{Binding #ResultList}" ItemsSource="{Binding Results}">
+              <controls:TableColumn Header="{l:T benchmarks.method}" SortKey="method" />
+              <controls:TableColumn Header="{l:T benchmarks.mean}" Width="90" SortKey="mean" AlignRight="True" />
+              <controls:TableColumn Header="{l:T benchmarks.error}" Width="80" SortKey="error" AlignRight="True" />
+              <controls:TableColumn Header="{l:T benchmarks.stddev}" Width="90" SortKey="stddev" AlignRight="True" />
+              <controls:TableColumn Header="{l:T benchmarks.allocated}" Width="80" SortKey="allocated" AlignRight="True" />
+              <controls:TableColumn Header="{l:T benchmarks.ratio}" Width="60" SortKey="ratio" AlignRight="True" />
+            </controls:TableHeader>
+            <ListBox x:Name="ResultList" SelectedItem="{Binding SelectedResult}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T benchmarks.theLastRunSResults}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:BenchmarkResultRowViewModel">
-                  <Grid ColumnDefinitions="*,90,80,90,80,60" AutomationProperties.Name="{Binding AccessibleName}">
-                    <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Column="1" Text="{Binding Mean}" TextAlignment="Right" FontWeight="SemiBold" />
-                    <TextBlock Grid.Column="2" Text="{Binding Error}" TextAlignment="Right" Classes="muted" />
-                    <TextBlock Grid.Column="3" Text="{Binding StandardDeviation}" TextAlignment="Right" Classes="muted" />
-                    <TextBlock Grid.Column="4" Text="{Binding Allocated}" TextAlignment="Right" />
-                    <TextBlock Grid.Column="5" Text="{Binding Ratio}" TextAlignment="Right" Classes="muted" />
-                  </Grid>
+                  <controls:ColumnsPanel AutomationProperties.Name="{Binding AccessibleName}">
+                    <TextBlock Text="{Binding Method}" Classes="tableCell" ToolTip.Tip="{Binding Method}" />
+                    <TextBlock controls:ColumnsPanel.Column="1" Text="{Binding Mean}" Classes="tableCell" TextAlignment="Right" FontWeight="SemiBold" />
+                    <TextBlock controls:ColumnsPanel.Column="2" Text="{Binding Error}" Classes="tableCell muted" TextAlignment="Right" />
+                    <TextBlock controls:ColumnsPanel.Column="3" Text="{Binding StandardDeviation}" Classes="tableCell muted" TextAlignment="Right" />
+                    <TextBlock controls:ColumnsPanel.Column="4" Text="{Binding Allocated}" Classes="tableCell" TextAlignment="Right" />
+                    <TextBlock controls:ColumnsPanel.Column="5" Text="{Binding Ratio}" Classes="tableCell muted" TextAlignment="Right" />
+                  </controls:ColumnsPanel>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>

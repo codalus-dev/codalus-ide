@@ -240,6 +240,9 @@ public sealed class HotReloadSession(string? workingDirectory = null)
     /// </summary>
     public int? AppProcessId => Volatile.Read(ref _appProcessId) is var id and > 0 ? id : null;
 
+    /// <summary>Whether the app <c>dotnet watch</c> started runs: its agent loaded, and no restart or end was announced since.</summary>
+    public bool IsAppRunning => Volatile.Read(ref _appRunning);
+
     /// <summary>
     /// How many times an app of this session logged "Now listening on" (each start of the app logs it once), for a wait
     /// that needs the next start's.

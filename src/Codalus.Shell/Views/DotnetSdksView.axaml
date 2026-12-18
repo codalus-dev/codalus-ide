@@ -216,18 +216,20 @@
             </StackPanel>
           </DockPanel>
 
-          <!-- The buttons: only those that apply (nothing grayed but while a change runs). -->
+          <!-- The buttons: only those that apply (nothing grayed but while a change runs). Each trims its text to the
+               pane at the tool windows' 280 px minimum ("Remove Old .NET 11.0 Patches…" needs about 200 px; Linux CI,
+               run 48250527760), and its tooltip says it whole. -->
           <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
-            <Button x:Name="PrimaryButton" Classes="accent iconText" controls:ButtonIcon.Kind="{Binding PrimaryIcon}" Content="{Binding PrimaryLabel}"
-                    Command="{Binding PrimaryCommand}" IsVisible="{Binding HasPrimary}" AutomationProperties.Name="{Binding PrimaryLabel}" />
-            <Button x:Name="RemoveButton" Classes="iconText" controls:ButtonIcon.Kind="trash" Content="{Binding RemoveLabel}"
-                    Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" AutomationProperties.Name="{Binding RemoveLabel}" />
-            <Button x:Name="OldPatchesButton" Classes="iconText" controls:ButtonIcon.Kind="broom" Content="{Binding OldPatchesLabel}"
+            <Button x:Name="PrimaryButton" Classes="accent iconText trimmed" controls:ButtonIcon.Kind="{Binding PrimaryIcon}" Content="{Binding PrimaryLabel}"
+                    Command="{Binding PrimaryCommand}" IsVisible="{Binding HasPrimary}" ToolTip.Tip="{Binding PrimaryLabel}" AutomationProperties.Name="{Binding PrimaryLabel}" />
+            <Button x:Name="RemoveButton" Classes="iconText trimmed" controls:ButtonIcon.Kind="trash" Content="{Binding RemoveLabel}"
+                    Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" ToolTip.Tip="{Binding RemoveLabel}" AutomationProperties.Name="{Binding RemoveLabel}" />
+            <Button x:Name="OldPatchesButton" Classes="iconText trimmed" controls:ButtonIcon.Kind="broom" Content="{Binding OldPatchesLabel}"
                     Command="{Binding OldPatchesCommand}" IsVisible="{Binding HasOldPatches}" ToolTip.Tip="{Binding OldPatchesTip}" AutomationProperties.Name="{Binding OldPatchesLabel}" />
           </WrapPanel>
           <ProgressBar IsIndeterminate="True" Height="2" MinHeight="2" IsVisible="{Binding IsLoadingPreview}" />
           <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
-          <TextBlock Foreground="{DynamicResource Shell.Warning.Foreground}" Text="{Binding NoPlan}" TextWrapping="Wrap" IsVisible="{Binding HasNoPlan}" />
+          <TextBlock Classes="warning" Text="{Binding NoPlan}" TextWrapping="Wrap" IsVisible="{Binding HasNoPlan}" />
 
           <ItemsControl x:Name="Facts" ItemsSource="{Binding Facts}">
             <ItemsControl.ItemTemplate>

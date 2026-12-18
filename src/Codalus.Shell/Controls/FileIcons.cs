@@ -27,6 +27,7 @@ public static class FileIcons
         ["certificate"] = "certificate", ["license"] = "certificate", ["key"] = "key", ["lock"] = "lock",
         ["dll"] = "binary", ["exe"] = "application", ["zip"] = "package", ["pdf"] = "pdf", ["table"] = "table", ["word"] = "word",
         ["template"] = "template", ["settings"] = "config", ["editorconfig"] = "config", ["git"] = "git", ["docker"] = "docker",
+        ["godot"] = "text", ["godot-assets"] = "config",
     };
 
     private static readonly Dictionary<string, string> s_byExtension = new(StringComparer.OrdinalIgnoreCase)
@@ -50,6 +51,8 @@ public static class FileIcons
         [".svg"] = "svg",
         [".http"] = "http", [".rest"] = "http",
         [".proto"] = "proto",
+        [".gd"] = "godot",
+        [".tscn"] = "godot-assets", [".tres"] = "godot-assets", [".godot"] = "godot-assets", [".gdshader"] = "godot-assets", [".gdshaderinc"] = "godot-assets", [".gdextension"] = "godot-assets",
         [".pfx"] = "certificate", [".cer"] = "certificate", [".crt"] = "certificate", [".pem"] = "certificate",
         [".snk"] = "key", [".key"] = "key",
         [".log"] = "log",
@@ -93,6 +96,7 @@ public static class FileIcons
         ["app"] = "folder-app",
         ["protos"] = "folder-proto", ["proto"] = "folder-proto",
         [".vscode"] = "folder-vscode",
+        [".godot"] = "folder-godot",
         ["helpers"] = "folder-helper",
         ["utils"] = "folder-utils", ["utilities"] = "folder-utils",
         ["docker"] = "folder-docker",

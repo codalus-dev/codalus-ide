@@ -8,8 +8,19 @@ using Codalus.Workbench.Localization;
 namespace Codalus.Shell.ViewModels;
 
 /// <summary>A row of the Processes window.</summary>
-public sealed record ProcessRow(int Id, string Name, string Path, string Title, string State, string Kind)
+public sealed record ProcessRow(int Id, string Name, string Path, string Title, string State, string Kind) : Controls.ISortableRow
 {
+    /// <summary>Its value in a column of the Processes window's table, to sort by.</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "name" => Name,
+        "id" => Id,
+        "state" => State,
+        "debugging" => Kind,
+        "path" => Path,
+        _ => null,
+    };
+
     public string IdText => Id.ToString(CultureInfo.InvariantCulture);
 
     public string AccessibleName => Localizer.Format("msg.processViewModels.rowAccessibleName", "{0}, process {1}, {2}, {3}", Name, IdText, State, Kind);

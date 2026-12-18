@@ -188,6 +188,19 @@ public class UpdateUiTests
             """, asset.Version.ToString(), _ => null));
     }
 
+    [Fact]
+    public void The_updater_shows_its_progress_window_for_the_IDE_and_applies_silently_only_for_update_now()
+    {
+        // The IDE's window is gone while Velopack applies the update: its "Updating…" window fills the gap until the new
+        // version opens, after Restart to update and after a plain close alike.
+        Assert.False(Infrastructure.Updates.ApplySilently(showProgress: true, needsAdministrator: false));
+        // --update-now (eng/test-update.sh) has no window and must not wait on one.
+        Assert.True(Infrastructure.Updates.ApplySilently(showProgress: false, needsAdministrator: false));
+        // An install that needs an administrator's password is never silent: silent, the updater can't ask for it.
+        Assert.False(Infrastructure.Updates.ApplySilently(showProgress: false, needsAdministrator: true));
+        Assert.False(Infrastructure.Updates.ApplySilently(showProgress: true, needsAdministrator: true));
+    }
+
     /// <summary>The update item while it is visible (the status bar lists visible items only).</summary>
     private static Workbench.StatusBar.StatusBarItem? Item(ShellFixture f) =>
         f.Shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Right).FirstOrDefault(i => i.Id == ShellHost.UpdateStatusItem);

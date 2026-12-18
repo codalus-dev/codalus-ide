@@ -58,6 +58,7 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Called last on exit (after the single-instance lock is released): starts the IDE again when <see cref="Restart"/> asked for it.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Codalus itself, restarting")]
     private void RestartIfRequested(string? solution)
     {
         if (!_restartRequested || _restartForUpdate || Environment.ProcessPath is not { } program)

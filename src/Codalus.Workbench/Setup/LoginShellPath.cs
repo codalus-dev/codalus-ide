@@ -46,6 +46,7 @@ public static class LoginShellPath
     /// Runs <paramref name="shell"/> as an interactive login shell and reads the environment it exports (through
     /// <c>env</c>, which any shell, fish included, can run); null when it fails or takes longer than <paramref name="timeout"/>.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The user's login shell, read for PATH")]
     public static IReadOnlyDictionary<string, string>? ReadEnvironment(string shell, TimeSpan timeout)
     {
         try

@@ -3,15 +3,19 @@ using System.Globalization;
 using System.Text;
 using Codalus.Platform;
 using Codalus.Projects.Protocol;
+using Codalus.Workbench.Godot;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 using Codalus.Workbench.Projects;
+using Codalus.Workbench.Setup;
 
 namespace Codalus.Workbench.Build;
 
 /// <summary>A program started by Run Without Debugging. Its output goes to its own Output channel.</summary>
 public sealed class RunningProgram : IDisposable
 {
-    private readonly Process _process;
+    private readonly Process? _process;
+    private readonly Rpc.IHostProcess? _host;
     private readonly TaskCompletionSource<int> _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<string> _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -23,6 +27,20 @@ public sealed class RunningProgram : IDisposable
         Channel = channel;
         ProcessId = process.Id;
     }
+
+    /// <summary>A program another machine runs (M68c, a paired machine's build and deploy), started through its server.</summary>
+    internal RunningProgram(string project, string name, Rpc.IHostProcess host, OutputChannel channel, string machine)
+    {
+        Project = project;
+        Name = name;
+        _host = host;
+        Channel = channel;
+        ProcessId = host.Id ?? 0;
+        Machine = machine;
+    }
+
+    /// <summary>The machine it runs on (<c>SSH: ada@mac</c>); null for this one.</summary>
+    public string? Machine { get; }
 
     public string Project { get; }
 
@@ -63,6 +81,11 @@ public sealed class RunningProgram : IDisposable
         int code;
         try
         {
+            if (_process is null)
+            {
+                return;
+            }
+
             if (waitForOutput)
             {
                 // Lets the asynchronous readers deliver the last lines first.
@@ -123,7 +146,13 @@ public sealed class RunningProgram : IDisposable
     {
         try
         {
-            if (!_process.HasExited)
+            if (_host is { } host)
+            {
+                host.Kill(); // the server ends it and what it started
+                return;
+            }
+
+            if (_process is not null && !_process.HasExited)
             {
                 if (entireProcessTree && KillTree is { } killTree)
                 {
@@ -145,7 +174,14 @@ public sealed class RunningProgram : IDisposable
         }
     }
 
-    public void Dispose() => _process.Dispose();
+    public void Dispose()
+    {
+        _process?.Dispose();
+        if (_host is { } host)
+        {
+            _ = host.DisposeAsync().AsTask();
+        }
+    }
 }
 
 /// <summary>
@@ -200,9 +236,11 @@ public sealed class RunService : IDisposable
             : first;
     }
 
+    /// <summary>An <c>Exe</c> or <c>WinExe</c>, or a Godot game's project (a library Godot's executable runs, ADR 0121).</summary>
     private static bool IsExecutable(IReadOnlyDictionary<string, ProjectInfo> projects, string projectPath) =>
-        projects.TryGetValue(projectPath, out var project) && project.OutputType is { } type
-        && (type.Equals("Exe", StringComparison.OrdinalIgnoreCase) || type.Equals("WinExe", StringComparison.OrdinalIgnoreCase));
+        projects.TryGetValue(projectPath, out var project)
+        && (project.IsGodot || (project.OutputType is { } type
+            && (type.Equals("Exe", StringComparison.OrdinalIgnoreCase) || type.Equals("WinExe", StringComparison.OrdinalIgnoreCase))));
 
     /// <summary>The user's choice (null: the default), for saving with the solution's state.</summary>
     public string? ChosenStartupProject => _startupProject;
@@ -606,7 +644,73 @@ public sealed class RunService : IDisposable
             return Adjust(await RoslynComponents.PlanAsync(_solutions, info, profile, cancellationToken).ConfigureAwait(false));
         }
 
+        // A Godot game's project (ADR 0121): Godot's executable runs it, unless the user's own profile says otherwise.
+        if (GodotLaunch.Applies(info.GodotProjectDir, profile))
+        {
+            return Adjust(await GodotPlanAsync(info.GodotProjectDir!, scene: null, profile, csharp: true, cancellationToken).ConfigureAwait(false));
+        }
+
         return Adjust(LaunchPlanner.Plan(info, profile), info);
+    }
+
+    /// <summary>Finds the user's Godot for Godot games (ADR 0121); null: Godot games can't run.</summary>
+    public GodotLocator? Godot { get; set; }
+
+    /// <summary>
+    /// The plan of a Godot game's run (ADR 0121): Godot's executable with the game's folder and <paramref name="scene"/>
+    /// (null: the game's main scene). Throws with what to do when Godot isn't found, or, for a game with C#
+    /// (<paramref name="csharp"/>), when the Godot found isn't its .NET build.
+    /// </summary>
+    public async Task<LaunchPlan> GodotPlanAsync(string gameDirectory, string? scene, LaunchProfile? profile, bool csharp, CancellationToken cancellationToken)
+    {
+        var notFound = Localizer.Get("msg.godot.notFound", "Godot wasn't found. Set Godot's executable in Options (godot.executablePath), or put it on the PATH.");
+        var locator = Godot ?? throw new InvalidOperationException(notFound);
+        var godot = await locator.FindAsync(cancellationToken).ConfigureAwait(false);
+        if (godot is null)
+        {
+            throw new InvalidOperationException(locator.MissingConfigured() is { } missing
+                ? Localizer.Format("msg.godot.configuredMissing", "Godot isn't at {0}. Correct Godot's executable in Options (godot.executablePath).", missing)
+                : notFound);
+        }
+
+        if (csharp && !godot.HasDotnet)
+        {
+            throw new InvalidOperationException(Localizer.Format("msg.godot.notDotnet", "The Godot at {0} is its standard build, which can't run C# games. Install Godot's .NET build and set it in Options (godot.executablePath).", godot.Executable));
+        }
+
+        var plan = GodotLaunch.Plan(godot.Executable, gameDirectory, scene, profile);
+        return godot.Version is { } version ? plan with { Notes = [Localizer.Format("msg.godot.version", "Godot {0}", version)] } : plan;
+    }
+
+    /// <summary>
+    /// Before a Godot game's first run: a game that Godot's editor never opened (a fresh clone, whose <c>.godot</c> folder
+    /// has at most the C# build's <c>.godot/mono</c>) has its assets imported, as the editor does when it opens one
+    /// (<c>godot --headless --import</c>, one process, up to 10 minutes): without them its textures don't load.
+    /// <paramref name="plan"/> with a note that says so, or as it was when the editor's own cache
+    /// (<c>.godot/editor</c>) is there.
+    /// </summary>
+    public async Task<LaunchPlan> ImportGodotGameAsync(LaunchPlan plan, string gameDirectory, CancellationToken cancellationToken)
+    {
+        var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameDirectory));
+        if (await Task.Run(() => Directory.Exists(Path.Combine(directory, GodotProject.CacheFolder, "editor")), cancellationToken).ConfigureAwait(false))
+        {
+            return plan;
+        }
+
+        string note;
+        try
+        {
+            var (code, output) = await EnvironmentCheck.RunProcessAsync(plan.FileName, ["--headless", "--import", "--path", directory], directory, TimeSpan.FromMinutes(10), cancellationToken).ConfigureAwait(false);
+            note = code == 0
+                ? Localizer.Get("msg.godot.imported", "Godot imported the game's assets: its editor hadn't opened it yet.")
+                : Localizer.Format("msg.godot.importFailed", "Godot couldn't import the game's assets (exit code {0}): {1}", code, output.Trim().Split('\n').LastOrDefault()?.Trim() ?? string.Empty);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            note = Localizer.Format("msg.godot.importFailed", "Godot couldn't import the game's assets (exit code {0}): {1}", "-", ex.Message);
+        }
+
+        return plan with { Notes = [.. plan.Notes, note] };
     }
 
     /// <summary>
@@ -627,6 +731,11 @@ public sealed class RunService : IDisposable
     public async Task<LaunchPlan> LaunchPlanAsync(RunInfo info, LaunchProfile? profile, CancellationToken cancellationToken)
     {
         var plan = await PlanAsync(info, profile, cancellationToken).ConfigureAwait(false);
+        if (GodotLaunch.Applies(info.GodotProjectDir, profile))
+        {
+            plan = await ImportGodotGameAsync(plan, info.GodotProjectDir!, cancellationToken).ConfigureAwait(false);
+        }
+
         plan = profile is not { CommandName: LaunchProfile.RoslynComponent } && ProgramPlan is { } hook ? hook(info, plan) : plan;
         return plan.Wsl is not null && PrepareWsl is { } prepare ? await prepare(info, plan, cancellationToken).ConfigureAwait(false) : plan;
     }
@@ -659,7 +768,11 @@ public sealed class RunService : IDisposable
     /// The app's Hot Reload agent logs its start with <see cref="HotReloadOutput.AgentLogPrefix"/> (with its process id from
     /// SDK 11 on), so the debugger can attach to the app <c>dotnet watch</c> starts (#75).
     /// </param>
-    public LaunchPlan HotReloadPlan(string projectPath, LaunchPlan plan, string? commandLineArgs, string? framework = null, bool announceProcess = false)
+    /// <param name="device">
+    /// The device a mobile app runs on (M68d: an emulator's or phone's <c>adb</c> serial, a simulator's or device's UDID),
+    /// which the .NET 11 SDK's <c>dotnet watch --device</c> builds, deploys and starts it on.
+    /// </param>
+    public LaunchPlan HotReloadPlan(string projectPath, LaunchPlan plan, string? commandLineArgs, string? framework = null, bool announceProcess = false, string? device = null)
     {
         var dotnet = DotnetRoot is { } root && File.Exists(Path.Combine(root, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"))
             ? Path.Combine(root, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet")
@@ -668,6 +781,11 @@ public sealed class RunService : IDisposable
         if (!string.IsNullOrWhiteSpace(framework))
         {
             arguments += " --framework " + framework;
+        }
+
+        if (!string.IsNullOrWhiteSpace(device))
+        {
+            arguments += $" --device \"{device}\"";
         }
 
         if (!string.IsNullOrWhiteSpace(commandLineArgs))
@@ -720,11 +838,6 @@ public sealed class RunService : IDisposable
             plan = plan with { BrowserUrl = null };
         }
 
-        if (hotReload)
-        {
-            plan = HotReloadPlan(projectPath, plan, profile?.CommandLineArgs, targetFramework, announceProcess);
-        }
-
         var console = externalConsole && OperatingSystem.IsWindows() && string.Equals(info.OutputType, "Exe", StringComparison.OrdinalIgnoreCase);
         HotReloadRelay? relay = null;
         if (hotReload && console)
@@ -735,7 +848,15 @@ public sealed class RunService : IDisposable
             {
                 console = false; // no startup hook: the Output window, whose output the session follows
             }
-            else
+        }
+
+        if (hotReload)
+        {
+            // In the Output window the agent's log always says the app's process id (its lines feed the session only), so
+            // the Requests window follows the app, not dotnet watch (M73b: it never did, found by hand in the 1.4 QA
+            // pass). In a console window the log would show there.
+            plan = HotReloadPlan(projectPath, plan, profile?.CommandLineArgs, targetFramework, announceProcess || !console);
+            if (relay is not null)
             {
                 plan = plan with { Environment = relay.Environment(plan.Environment) };
             }
@@ -901,6 +1022,77 @@ public sealed class RunService : IDisposable
             OnGone();
         }
 
+        return program;
+    }
+
+    /// <summary>
+    /// Starts a plan on another machine (M68c: a paired machine's <c>dotnet build -t:Run</c>) through
+    /// <paramref name="launcher"/>, its server's: its output goes to the "Run: name" channel as a local run's does, and
+    /// Stop ends it there. The plan's paths are that machine's.
+    /// </summary>
+    /// <param name="hotReload">The plan runs <c>dotnet watch</c> there (M68d): its output feeds a Hot Reload session.</param>
+    public async Task<RunningProgram> StartPlanOnAsync(string key, string name, LaunchPlan plan, Rpc.IProcessLauncher launcher, string machine, CancellationToken cancellationToken, bool hotReload = false)
+    {
+        var channel = _output.GetOrCreate("codalus.run." + name, "Run: " + name);
+        channel.Clear();
+        channel.AppendLine($"> {plan.FileName} {plan.Arguments}   (on {machine})".TrimEnd());
+        foreach (var note in plan.Notes)
+        {
+            channel.AppendLine(note);
+        }
+
+        var host = await launcher.StartAsync(new Rpc.ProcessLaunchInfo(plan.FileName, plan.SplitArguments()) { WorkingDirectory = plan.WorkingDirectory, Environment = plan.Environment, ToolTelemetryOptOut = true }, cancellationToken).ConfigureAwait(false);
+        var program = new RunningProgram(key, name, host, channel, machine) { HotReload = hotReload ? new HotReloadSession(plan.WorkingDirectory) : null };
+
+        // Listed before its exit is watched: a program that ends at once (a paired machine's dotnet watch that fails)
+        // was removed by the exit's continuation before it was added, and stayed listed as running (Linux CI, run
+        // 49765413724; macOS, run 49417654063).
+        lock (_gate)
+        {
+            _running.Add(program);
+        }
+
+        host.ErrorLine += line =>
+        {
+            channel.AppendErrorLine(line);
+            program.OnLine(line);
+            program.HotReload?.OnLine(line);
+        };
+        host.BeginErrorRead();
+        var reading = Task.Run(async () =>
+        {
+            using var reader = new StreamReader(host.Output, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            try
+            {
+                while (await reader.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) is { } line)
+                {
+                    channel.AppendLine(line);
+                    program.OnLine(line);
+                    program.HotReload?.OnLine(line);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                // The connection ended with the program.
+            }
+        }, CancellationToken.None);
+        _ = host.Exited.ContinueWith(async exited =>
+        {
+            // The last lines first: they arrive on the channel before its end, which can come a moment after the exit.
+            await reading.WaitAsync(TimeSpan.FromSeconds(2)).ContinueWith(static _ => { }, TaskScheduler.Default).ConfigureAwait(false);
+            var code = exited.IsCompletedSuccessfully ? exited.Result ?? -1 : -1;
+            program.OnExited(code);
+            channel.AppendLine($"The program '{Path.GetFileName(plan.FileName)}' on {machine} has exited with code {code.ToString(CultureInfo.InvariantCulture)} (0x{code:x}).");
+            lock (_gate)
+            {
+                _running.Remove(program);
+            }
+
+            RunningChanged?.Invoke(this, EventArgs.Empty);
+            program.Dispose();
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+
+        RunningChanged?.Invoke(this, EventArgs.Empty);
         return program;
     }
 

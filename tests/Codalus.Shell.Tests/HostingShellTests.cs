@@ -4,6 +4,7 @@ using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Tests;
+using Codalus.Workbench.Git;
 using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell.Tests;
@@ -147,6 +148,12 @@ public sealed class HostingShellTests
         await ShellFixture.PumpUntil(() => prs.HasDetails && prs.Threads.Count == 1, seconds: 30);
         Assert.Equal("#1 Add the greeter", prs.DetailsTitle);
         Assert.Contains("bo wants to merge feature/greeter into main", prs.DetailsMeta, StringComparison.Ordinal);
+        Assert.Equal("#1", prs.DetailsReference);
+        Assert.Equal("Add the greeter", prs.DetailsHeading);
+        Assert.StartsWith("Opened by bo", prs.DetailsOpened, StringComparison.Ordinal);
+        Assert.Equal(("feature/greeter", "main"), (prs.DetailsSourceBranch, prs.DetailsTargetBranch));
+        Assert.Equal(["ada"], prs.Reviewers);
+        Assert.True(prs.HasDescription);
         Assert.Equal("src/Greetings/Greeter.cs:3", prs.Threads[0].Location);
         Assert.Equal(["bo", "ada"], prs.Threads[0].Comments.Select(c => c.Author));
         await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<PullRequestsView>().Any());
@@ -249,6 +256,56 @@ public sealed class HostingShellTests
         Assert.True(github.PullRequests.Single(p => p.Number == 2).Draft);
         Assert.Contains("feature/french-greeting", Git(bare, "branch", "--list"), StringComparison.Ordinal);
         Assert.Equal("origin/feature/french-greeting", f.Shell.Git.Status?.Upstream);
+
+        // The form is done: it locks, offers no second Create, and links to the new pull request, selected in Pull Requests.
+        Assert.False(form.IsEditable);
+        Assert.False(form.ShowCreate);
+        Assert.False(form.CanCreate);
+        Assert.Equal("Created #2: French greeting", form.ResultText);
+        Assert.Equal("2", f.Shell.PullRequests.Selected?.PullRequest.Number);
+        Assert.True(f.Shell.PullRequests.Rows[0].IsCurrent);
+        await form.CreateAsync();
+        Assert.Single(github.Created, c => c.StartsWith("pull request", StringComparison.Ordinal));
+        NavigationDepthTests.Screenshot(f, "create-pull-request-created");
+    }
+
+    [AvaloniaFact]
+    public async Task Create_pull_request_links_to_one_already_open_into_the_target_instead_of_creating_another()
+    {
+        var (f, github, folder, _) = await OpenHostedRepositoryAsync();
+        await using var _f = f;
+        await using var _g = github;
+
+        Git(folder, "switch", "-q", "-c", "feature/french-greeting");
+        File.AppendAllText(Path.Combine(folder, "README.md"), "\nBonjour.\n");
+        Git(folder, "add", "-A");
+        Git(folder, "commit", "-q", "-m", "Bonjour");
+        Git(folder, "update-ref", "refs/remotes/origin/develop", "HEAD~1");
+        github.PullRequests.Add(new MockPullRequest(7, "Bonjour", "ada", "feature/french-greeting", "main"));
+        github.PullRequests.Add(new MockPullRequest(8, "Bonjour from a fork", "bo", "feature/french-greeting", "develop") { HeadRepository = "bo/BuildAndRun" });
+        await f.Shell.Git.RefreshAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.Git.Status is { Branch: "feature/french-greeting" });
+
+        var document = await f.Shell.CreatePullRequestAsync();
+        var form = document!.ViewModel;
+        Assert.Equal("main", form.Target);
+        Assert.Equal("7", form.ExistingForTarget?.Number);
+        Assert.False(form.CanCreate);
+        Assert.Equal("Pull request #7 (Bonjour) is already open from feature/french-greeting into main: push to the branch to update it, or choose another branch to merge into.", form.ResultText);
+        await form.CreateAsync();
+        Assert.DoesNotContain(github.Created, c => c.StartsWith("pull request", StringComparison.Ordinal));
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<CreatePullRequestView>().Any());
+        NavigationDepthTests.Screenshot(f, "create-pull-request-existing");
+
+        // Show in Pull Requests selects it.
+        form.ShowInPullRequestsCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => f.Shell.PullRequests.Selected?.PullRequest.Number == "7", seconds: 30);
+
+        // Another target has none (a fork's branch of the same name isn't this one): Create is offered again.
+        form.Target = "develop";
+        Assert.Null(form.ExistingForTarget);
+        Assert.True(form.CanCreate);
+        Assert.False(form.HasResult);
     }
 
     [AvaloniaFact]
@@ -372,6 +429,9 @@ public sealed class HostingShellTests
         Assert.NotNull(f.Shell.Askpass);
         Assert.EndsWith(OperatingSystem.IsWindows() ? "codalus.exe" : "codalus", f.Shell.Askpass!.Program, StringComparison.OrdinalIgnoreCase);
 
+        // SSH tunnels to databases ask through it too (found by hand: only a remote debug session gave ssh the askpass).
+        Assert.Equal(f.Shell.Askpass.Environment["SSH_ASKPASS"], f.Shell.Data.Tunnels.AskpassEnvironment?["SSH_ASKPASS"]);
+
         // A private repository over HTTP: 401 without the right Basic credentials.
         var bare = Path.Combine(f.UserData, "private.git");
         Directory.CreateDirectory(bare);
@@ -435,6 +495,20 @@ public sealed class HostingShellTests
         }
 
         Assert.DoesNotContain("s3cret", f.Shell.GitLog.GetText(), StringComparison.Ordinal);
+
+        // ssh's own questions say so, and no credential helper is offered (found by hand: an SSH tunnel's key
+        // passphrase said a credential helper may store it).
+        var environment = f.Shell.Askpass.Environment;
+        var answered = new StringWriter();
+        var asked = Task.Run(() => AskpassClient.Run("Enter passphrase for key '/home/ada/.ssh/id_ed25519': ", answered, name => environment.TryGetValue(name, out var value) ? value : null));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen, seconds: 60);
+        Assert.Equal("SSH Key Passphrase", f.Shell.Dialogs.Title);
+        Assert.EndsWith("This is passed to ssh once and not stored.", f.Shell.Dialogs.Message, StringComparison.Ordinal);
+        Assert.Equal('●', f.Shell.Dialogs.PasswordChar);
+        f.Shell.Dialogs.InputText = "phrase";
+        f.Shell.Dialogs.Accept();
+        Assert.Equal(0, await asked.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal("phrase", answered.ToString().TrimEnd());
     }
 
     /// <summary>

@@ -180,7 +180,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        var updates = await Task.Run(() => store.CheckUpdatesAsync(CancellationToken.None)).ConfigureAwait(true);
+        var updates = await ListPluginUpdatesAsync().ConfigureAwait(true);
         try
         {
             Directory.CreateDirectory(Paths.State);
@@ -190,7 +190,6 @@ public sealed partial class ShellHost
         {
         }
 
-        PluginsPage.Updates = [.. updates.Where(u => !store.Pending.ContainsKey(u.Id))];
         if (updates.Count == 0)
         {
             if (interactive)
@@ -214,6 +213,23 @@ public sealed partial class ShellHost
                 ShowPluginsPage(PluginsPageViewModel.UpdatesTab);
             }
         }
+    }
+
+    /// <summary>
+    /// Checks the gallery plugins' sources and lists the newer versions on the Updates tab, without downloading them and
+    /// without moving the once-a-day check (opening the Updates tab: a version published since that check shows there,
+    /// as it does on Browse).
+    /// </summary>
+    internal async Task<IReadOnlyList<PluginUpdate>> ListPluginUpdatesAsync()
+    {
+        if (_pluginStore is not { } store)
+        {
+            return [];
+        }
+
+        var updates = await Task.Run(() => store.CheckUpdatesAsync(CancellationToken.None)).ConfigureAwait(true);
+        PluginsPage.Updates = [.. updates.Where(u => !store.Pending.ContainsKey(u.Id))];
+        return updates;
     }
 
     internal async Task StagePluginUpdatesAsync(IReadOnlyList<PluginUpdate> updates)

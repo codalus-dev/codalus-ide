@@ -33,6 +33,9 @@
       <Button Classes="toolbar" Command="{Binding CancelCommand}" IsEnabled="{Binding IsRunning}" ToolTip.Tip="{l:T testExplorer.cancel}" AutomationProperties.Name="{l:T testExplorer.cancelTestRun}">
         <controls:Icon Kind="stop" />
       </Button>
+      <ToggleButton Classes="toolbar" IsChecked="{Binding IsContinuous}" ToolTip.Tip="{l:T testExplorer.continuousTestingTip}" AutomationProperties.Name="{l:T testExplorer.continuousTesting}">
+        <controls:Icon Kind="live" />
+      </ToggleButton>
       <Button Classes="toolbar" Command="{Binding RefreshCommand}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{l:T testExplorer.refreshBuildAndDiscoverTests}" AutomationProperties.Name="{l:T testExplorer.refreshTests}">
         <controls:Icon Kind="refresh" />
       </Button>
@@ -129,6 +132,25 @@
             <TextBlock Classes="muted" Text="{l:T testExplorer.output}" />
             <SelectableTextBlock Text="{Binding DetailsOutput}" TextWrapping="Wrap" FontSize="{DynamicResource Shell.FontSize.Body}" />
           </StackPanel>
+          <!-- M74b: the files the test produced; pictures (a failed UI test's windows) inline, each opens in the IDE. -->
+          <StackPanel IsVisible="{Binding HasAttachments}" Spacing="2">
+            <TextBlock Classes="muted" Text="{l:T testExplorer.attachments}" />
+            <ItemsControl ItemsSource="{Binding DetailsAttachments}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AttachmentRow">
+                  <StackPanel Spacing="2" Margin="0,0,0,4">
+                    <Button Classes="link" Content="{Binding Name}" Click="OnOpenAttachment" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Name}" />
+                    <Button Classes="link" IsVisible="{Binding HasPicture}" Click="OnOpenAttachment" HorizontalAlignment="Left" Padding="0"
+                            AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{l:T testExplorer.openThePicture}">
+                      <Image Source="{Binding Picture}" MaxWidth="320" MaxHeight="200" Stretch="Uniform" />
+                    </Button>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <Button Classes="link" Content="{l:T testExplorer.addPicturesOfFailedTests}" IsVisible="{Binding HasPicturesOffer}" Command="{Binding AddPicturesOfFailedTestsCommand}"
+                  ToolTip.Tip="{l:T testExplorer.addPicturesOfFailedTestsTip}" />
           <!-- M56: the pane shows the end of a long output and the start of a long message; the rest opens in an editor. -->
           <Button Classes="link" Content="{l:T testExplorer.showFullOutput}" IsVisible="{Binding IsDetailsCut}" Command="{Binding ShowFullOutputCommand}"
                   AutomationProperties.Name="{l:T testExplorer.openTheWholeResultInAnEditor}" />

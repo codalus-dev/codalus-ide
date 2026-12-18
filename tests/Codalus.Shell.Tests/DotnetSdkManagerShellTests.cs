@@ -130,6 +130,31 @@ public sealed class DotnetSdkManagerShellTests
     }
 
     [AvaloniaFact]
+    public async Task At_the_tool_windows_minimum_width_the_details_buttons_trim_their_text_and_say_it_whole_in_a_tooltip()
+    {
+        // "Remove Old .NET 11.0 Patches…" needs about 200 px, and the button cut it without an ellipsis at 280 px on a
+        // machine with two 11.0 SDKs (Linux CI, PR 708's run 48250527760, once its runner had 11.0.100 and 11.0.101).
+        await using var machine = new Machine("sdk/11.0.101", "shared/Microsoft.NETCore.App/11.0.1");
+        await using var f = await OpenAsync(machine);
+        var model = f.Shell.DotnetSdksModel;
+        await SelectAsync(model, SdkKey(machine, "11.0.101"));
+        Assert.True(model.Details!.HasOldPatches);
+        Assert.Equal("Remove Old .NET 11.0 Patches…" + Environment.NewLine + "11.0.100", model.Details.OldPatchesTip);
+
+        var tool = f.Shell.Layout.ShowToolWindow(ShellHost.DotnetSdksWindow, focus: false)!;
+        ShellFixture.Pump();
+        var window = new Window { Width = PolishTests.ToolWindowMinWidth, Height = 420, Content = new ContentControl { Content = tool } };
+        window.Show();
+        ShellFixture.Pump();
+        ShellFixture.Pump();
+        var button = window.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Single(b => b.Name == "OldPatchesButton");
+        Assert.True(button.IsEffectivelyVisible);
+        var problems = PolishTests.Clipped(window).ToList();
+        window.Close();
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+    }
+
+    [AvaloniaFact]
     public async Task The_details_show_what_the_sdk_brought_and_the_exact_command_its_update_runs()
     {
         await using var machine = new Machine();
@@ -174,7 +199,7 @@ public sealed class DotnetSdkManagerShellTests
         // 11.0.100 stays, so 10.0.110 isn't the last SDK; its runtime isn't the newest of .NET 10 but the only one: it stays.
         var removing = model.RemoveAsync();
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
-        f.Shell.Dialogs.Accept();
+        ShellFixture.ConfirmDanger(f.Shell.Dialogs);
         await removing;
 
         Assert.False(Directory.Exists(Path.Combine(machine.Root, "sdk", "10.0.110")));

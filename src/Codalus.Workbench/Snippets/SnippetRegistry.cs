@@ -18,12 +18,14 @@ public sealed record Snippet(string Name, IReadOnlyList<string> Prefixes, string
 /// <summary>
 /// Snippets by language (M12b): built in, contributed by plugins (<c>contributes.snippets</c>, VS Code's
 /// <c>{ language, path }</c>), and the user's (<c>&lt;user data&gt;/config/snippets/&lt;language&gt;.json</c>). Later
-/// sources with the same name replace earlier ones: the user's win. Thread-safe.
+/// sources with the same name replace earlier ones: the user's win. The ones turned off (<see cref="SetDisabled"/>, the
+/// setting <c>editor.snippets.disabled</c>, #692) are left out of <see cref="For(string?)"/>. Thread-safe.
 /// </summary>
 public sealed class SnippetRegistry
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, List<Snippet>> _bySource = new(StringComparer.Ordinal);
+    private HashSet<string> _disabled = new(StringComparer.Ordinal);
 
     /// <summary>Raised when snippets were added or removed.</summary>
     public event EventHandler? Changed;
@@ -62,8 +64,58 @@ public sealed class SnippetRegistry
         }
     }
 
-    /// <summary>A language's snippets (and those for every language, <c>*</c>), the user's replacing others with the same name.</summary>
-    public IReadOnlyList<Snippet> For(string? languageId)
+    /// <summary>
+    /// The key that turns a snippet off: its language and name, <c>csharp/exception</c> (<c>*/name</c> for a snippet of
+    /// every language). Yours replacing a built-in one has its key, so the key turns off whichever is in effect.
+    /// </summary>
+    public static string KeyOf(Snippet snippet) => snippet.Language + "/" + snippet.Name;
+
+    /// <summary>The keys (<see cref="KeyOf"/>) of the snippets turned off, sorted.</summary>
+    public IReadOnlyList<string> Disabled
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _disabled.Order(StringComparer.Ordinal)];
+            }
+        }
+    }
+
+    /// <summary>Turns off the snippets with these keys (<see cref="KeyOf"/>), and on every other.</summary>
+    public void SetDisabled(IEnumerable<string> keys)
+    {
+        var disabled = new HashSet<string>(keys, StringComparer.Ordinal);
+        lock (_gate)
+        {
+            if (disabled.SetEquals(_disabled))
+            {
+                return;
+            }
+
+            _disabled = disabled;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Whether the snippet is turned off.</summary>
+    public bool IsDisabled(Snippet snippet)
+    {
+        lock (_gate)
+        {
+            return _disabled.Contains(KeyOf(snippet));
+        }
+    }
+
+    /// <summary>
+    /// A language's snippets (and those for every language, <c>*</c>), the user's replacing others with the same name,
+    /// without the ones turned off.
+    /// </summary>
+    public IReadOnlyList<Snippet> For(string? languageId) => For(languageId, includeDisabled: false);
+
+    /// <summary>A language's snippets as <see cref="For(string?)"/>; with <paramref name="includeDisabled"/>, the ones turned off too (the Code Snippets Manager).</summary>
+    public IReadOnlyList<Snippet> For(string? languageId, bool includeDisabled)
     {
         lock (_gate)
         {
@@ -76,7 +128,7 @@ public sealed class SnippetRegistry
                 }
             }
 
-            return [.. result.Values.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
+            return [.. result.Values.Where(s => includeDisabled || !_disabled.Contains(KeyOf(s))).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)];
         }
     }
 

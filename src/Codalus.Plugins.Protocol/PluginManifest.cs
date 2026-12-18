@@ -278,6 +278,9 @@ public sealed record ManifestCommand(string Id, string Title)
     public string? Category { get; init; }
 
     public string? Enablement { get; init; }
+
+    /// <summary>A name of the IDE's icon set, shown before the command in menus, toolbars and Feature Search (API 1.7.0).</summary>
+    public string? Icon { get; init; }
 }
 
 public sealed record ManifestMenuItem(string Command)
@@ -396,6 +399,7 @@ public sealed record ManifestSetting(string Type)
 [JsonSerializable(typeof(ProgressIdParams))]
 [JsonSerializable(typeof(ViewSetParams))]
 [JsonSerializable(typeof(ViewEventParams))]
+[JsonSerializable(typeof(ViewDocumentParams))]
 [JsonSerializable(typeof(CustomEditorOpenParams))]
 [JsonSerializable(typeof(ViewIdParams))]
 [JsonSerializable(typeof(CustomEditorTextParams))]

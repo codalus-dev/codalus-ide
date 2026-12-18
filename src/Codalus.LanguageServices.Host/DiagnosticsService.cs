@@ -97,6 +97,12 @@ internal sealed class DiagnosticsService : IDisposable
 
     public void DocumentChanged(string path) => Schedule(path, s_documentDelay);
 
+    /// <summary>
+    /// What an analyzer reads besides the compilation changed (a Godot game's scenes, ADR 0121): the analyzers kept for
+    /// each compilation, which keep what they found, are made again. The caller schedules the documents to check again.
+    /// </summary>
+    public void AnalyzerInputsChanged() => _analyzerTables.Clear();
+
     private void Schedule(string path, TimeSpan delay)
     {
         path = Path.GetFullPath(path);
@@ -1064,7 +1070,7 @@ internal sealed class DiagnosticsService : IDisposable
         var own = includeProject ? [.. project.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(project.Language))] : ImmutableArray<DiagnosticAnalyzer>.Empty;
         var compiler = compilerDiagnostics && own.Any(a => a is DiagnosticSuppressor s && Suppressors.HidesCompilerDiagnostics(s, project.Language)) ? Suppressors.CompilerAnalyzer(project.Language) : null;
         var analyzers = own
-            .Concat(includeIde ? Features.ProviderCatalog.IdeAnalyzers(project.Language) : [])
+            .Concat(includeIde ? Features.ProviderCatalog.IdeAnalyzers(project.Language) : own.IsEmpty ? [] : Features.ProviderCatalog.HostSuppressors(project.Language))
             .Concat(compiler is not null ? [compiler] : [])
             .ToImmutableArray();
         if (analyzers.IsEmpty)

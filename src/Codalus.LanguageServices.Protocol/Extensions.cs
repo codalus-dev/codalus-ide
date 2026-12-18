@@ -33,8 +33,11 @@ public sealed record ProjectsRemoveParams(string[] Paths);
 
 public sealed record DocumentOptionsParams(TextDocumentIdentifier TextDocument);
 
-/// <summary>Editor options for a document, from <c>.editorconfig</c>. <see cref="NewLine"/> is null when unspecified.</summary>
-public sealed record DocumentOptions(bool InsertSpaces, int TabSize, int IndentSize, string? NewLine);
+/// <summary>
+/// Editor options for a document, from <c>.editorconfig</c>. Each is null when the <c>.editorconfig</c> doesn't set it
+/// (or there's none), so the editor uses the user's settings (<c>editor.insertSpaces</c>, <c>editor.tabSize</c>, #788).
+/// </summary>
+public sealed record DocumentOptions(bool? InsertSpaces, int? TabSize, int? IndentSize, string? NewLine);
 
 /// <summary>The text of a source-generated document (URIs with the <c>codalus-generated</c> scheme).</summary>
 public sealed record SourceGeneratedTextParams(TextDocumentIdentifier TextDocument);
@@ -104,6 +107,17 @@ public sealed record MetadataText(string Text, string AssemblyName, string TypeN
 
     public string? SourcePath { get; init; }
 }
+
+/// <summary>
+/// <c>codalus/decompileModule</c> (M68a): <see cref="Module"/> decompiled whole into C#, written as a portable PDB at
+/// <see cref="Pdb"/> whose documents embed the decompiled text and whose sequence points map the module's IL to it.
+/// The debugger reads it as the module's symbols. A PDB already at <see cref="Pdb"/> is kept (it's named by the
+/// module's identity).
+/// </summary>
+public sealed record DecompileModuleParams(string Module, string Pdb);
+
+/// <summary>The PDB written (or kept: <see cref="Kept"/>), its number of documents, and how long the decompiler took.</summary>
+public sealed record DecompileModuleResult(string Pdb, bool Kept, int Documents, long Milliseconds);
 
 public static class MetadataOrigins
 {
@@ -280,8 +294,13 @@ public sealed record DocCommentTemplate(TextEdit Edit, Position Caret);
 /// <summary>
 /// <c>codalus/codeCleanup</c> (M12b): the fixes to apply to the whole document (diagnostic ids; null: the default
 /// profile), then sorting usings and formatting (both on unless false). The result is a <see cref="WorkspaceEdit"/>.
+/// <see cref="Options"/> is the editor's indentation, which formatting follows where the <c>.editorconfig</c> doesn't
+/// set it, as <c>textDocument/formatting</c>'s.
 /// </summary>
-public sealed record CodeCleanupParams(TextDocumentIdentifier TextDocument, string[]? Fixes, bool? SortUsings, bool? Format);
+public sealed record CodeCleanupParams(TextDocumentIdentifier TextDocument, string[]? Fixes, bool? SortUsings, bool? Format)
+{
+    public FormattingOptions? Options { get; init; }
+}
 
 /// <summary>
 /// <c>codalus/pasteImports</c>: the usings (VB: Imports) that the code just pasted at <see cref="Range"/> needs, as a
@@ -407,6 +426,21 @@ public sealed record AspNetEndpointsParams(string? Project = null);
 public sealed record AspNetEndpoint(string HttpMethod, string Route, string Handler, string Kind, string Project, string ProjectPath, Location Location);
 
 public sealed record AspNetEndpointsResult(AspNetEndpoint[] Endpoints);
+
+/// <summary><c>codalus/tests/impacted</c> (M74a, ADR 0138): the saved documents' changed lines (0-based, inclusive).</summary>
+public sealed record ImpactedTestsParams(ImpactedTestsChange[] Changes);
+
+public sealed record ImpactedTestsChange(string Uri, Range[] Ranges);
+
+/// <summary>
+/// The test methods the changed members reach, directly or through callers, overrides and interface members; or
+/// <see cref="Unbounded"/> with why, when the analysis can't bound them (a change outside a type, a file that isn't C#,
+/// too much to search). <see cref="Searched"/>: how many symbols the search visited.
+/// </summary>
+public sealed record ImpactedTestsResult(ImpactedTest[] Tests, bool Unbounded, string? Reason, int Searched);
+
+/// <summary>A test method: its document and the range of its name, and <c>Namespace.Type.Method</c>.</summary>
+public sealed record ImpactedTest(string Uri, Range Range, string Name);
 
 /// <summary><c>codalus/ef/contexts</c> (M27a, ADR 0036): the DbContext types of every project, or of one.</summary>
 public sealed record EfContextsParams(string? Project = null);
@@ -701,7 +735,16 @@ public sealed record WinFormsToolboxResult(WinFormsToolboxItem[] Items);
 /// Starts a Hot Reload session (M55) named <see cref="Session"/> for the debugged program built from
 /// <see cref="Projects"/> (project file paths; empty: every project), with the runtime's <see cref="Capabilities"/> (Roslyn's names).
 /// </summary>
-public sealed record HotReloadStartParams(string Session, string[] Projects, string[] Capabilities);
+public sealed record HotReloadStartParams(string Session, string[] Projects, string[] Capabilities)
+{
+    /// <summary>
+    /// The folder the program's build went to instead of each project's usual output, relative to the project's own
+    /// (M68d: <c>bin/Debug/codalus-device</c>, F5's build for an iPhone or Mac Catalyst, which builds the projects it
+    /// references there too): the baseline is each project's assembly found there and the PDB beside it. Null: the
+    /// projects' outputs.
+    /// </summary>
+    public string? OutputFolder { get; init; }
+}
 
 /// <summary>
 /// <c>codalus/debug/compileExpression</c> (M58): <see cref="Expression"/> as the user wrote it, to compile where a

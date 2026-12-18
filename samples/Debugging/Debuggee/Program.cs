@@ -44,6 +44,11 @@ if (args is ["--features"])
     return Features.Run(); // [features-call]
 }
 
+if (args is ["--snapshots"])
+{
+    return Snapshots.Run(); // [snapshots-call]
+}
+
 if (args is ["--datatip"])
 {
     return DataTip.Run(); // [datatip-call]
@@ -63,6 +68,11 @@ if (args is ["--initializer"])
 if (args is ["--locked"])
 {
     return Locked.Run(); // [locked-call]
+}
+
+if (args is ["--closures"])
+{
+    return Closures.Run(2); // [closures-call]
 }
 
 if (args is ["--crash"])

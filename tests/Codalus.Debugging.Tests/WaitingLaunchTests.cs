@@ -122,6 +122,59 @@ public sealed class WaitingLaunchTests(DebuggeeFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task The_hook_cleans_up_after_a_signal_its_writer_still_holds_open()
+    {
+        // The hook sees "go" as soon as it's made, and on Windows it can't delete a file its writer (the IDE, the debug
+        // host, a scanner) still has open: the folder was left behind (Windows CI, run 48427607547). Held open for a
+        // moment here, as a slow writer does, it goes once the writer lets go.
+        var hook = HeldLaunch.ResolveHook() ?? throw new InvalidOperationException("The startup hook isn't next to the tests.");
+        var wait = Directory.CreateTempSubdirectory("codalus-waiting-").FullName;
+        Process? program = null;
+        try
+        {
+            var start = new ProcessStartInfo(DebuggeeFixture.DotnetHost, ["exec", fixture.Dll]) { WorkingDirectory = fixture.Folder, RedirectStandardOutput = true, RedirectStandardError = true };
+            start.Environment["DOTNET_STARTUP_HOOKS"] = hook;
+            start.Environment[HeldLaunch.WaitVariable] = wait;
+            program = Process.Start(start)!;
+            _ = program.StandardOutput.ReadToEndAsync(Ct);
+            _ = program.StandardError.ReadToEndAsync(Ct);
+
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+            while (!File.Exists(Path.Combine(wait, "pid")))
+            {
+                Assert.True(DateTime.UtcNow < deadline, "The program didn't report in the folder.");
+                Assert.False(program.HasExited, "The program ended without waiting.");
+                await Task.Delay(50, Ct);
+            }
+
+            using (new FileStream(Path.Combine(wait, "go"), FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            {
+                await Task.Delay(300, Ct);
+            }
+
+            deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            while (Directory.Exists(wait))
+            {
+                Assert.True(DateTime.UtcNow < deadline, "The hook left its folder behind: " + string.Join(", ", Directory.GetFiles(wait).Select(Path.GetFileName)));
+                await Task.Delay(50, Ct);
+            }
+        }
+        finally
+        {
+            if (program is { HasExited: false })
+            {
+                Codalus.Platform.ProcessTree.Kill(program);
+            }
+
+            program?.Dispose();
+            if (Directory.Exists(wait))
+            {
+                Directory.Delete(wait, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_start_that_is_given_up_ends_the_wait()
     {
         var wait = Directory.CreateTempSubdirectory("codalus-waiting-").FullName;

@@ -12,7 +12,10 @@
     <ProjectReference Include="..\Codalus.AcpAgent.Fake\Codalus.AcpAgent.Fake.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Codalus.PreviewerHost.Fake\Codalus.PreviewerHost.Fake.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.Markup.Host\Codalus.Markup.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.Remote.Server\Codalus.Remote.Server.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Codalus.Previewer.Maui\Codalus.Previewer.Maui.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Codalus.MauiApp.Fake\Codalus.MauiApp.Fake.csproj" ReferenceOutputAssembly="false" />
     <!-- Launched by the tests, and referenced for its plan parsers (internals visible to these tests). -->
     <ProjectReference Include="..\..\src\Codalus.Data.Host\Codalus.Data.Host.csproj" />
     <!-- Launched by the tests, and referenced for its profile views (internals visible to these tests). -->
@@ -29,12 +32,17 @@
     <Compile Include="..\Shared\MockHttpServer.cs" Link="Shared\MockHttpServer.cs" />
     <!-- External agents' Connect (ADR 0083): stand-in node and npx, and a credential store that says it persists. -->
     <Compile Include="..\Shared\StandInNode.cs" Link="Shared\StandInNode.cs" />
+    <Compile Include="..\Shared\ContainerDatabase.cs" Link="Shared\ContainerDatabase.cs" />
     <Compile Include="..\Shared\StandInAcpAgentLog.cs" Link="Shared\StandInAcpAgentLog.cs" />
     <Compile Include="..\Shared\FakePersistentCredentialStore.cs" Link="Shared\FakePersistentCredentialStore.cs" />
     <!-- Properties and items of the fixtures' projects, read from MSBuild's answer file. -->
     <Compile Include="..\Shared\MSBuildQuery.cs" Link="Shared\MSBuildQuery.cs" />
     <!-- When a program the scripted adapter started started, as it wrote it (DebugStartAgainTests). -->
     <Compile Include="..\Shared\ProcessStamp.cs" Link="Shared\ProcessStamp.cs" />
+    <!-- What a process a test waits on is doing, for its failure message (PseudoTerminalTests, EnvironmentCheckTests). -->
+    <Compile Include="..\Shared\ProcessSnapshot.cs" Link="Shared\ProcessSnapshot.cs" />
+    <!-- Godot for the tests that run a game, and samples/Godot copied and imported (ADR 0121). -->
+    <Compile Include="..\Shared\GodotSample.cs" Link="Shared\GodotSample.cs" />
   </ItemGroup>
   <ItemGroup>
     <!--
@@ -44,4 +52,5 @@
     <Compile Include="..\..\src\Codalus.Previewer.Wpf\DesignXaml.cs" Link="Shared\WpfDesignXaml.cs" />
     <ProjectReference Include="..\..\src\Codalus.Previewer.Wpf\Codalus.Previewer.Wpf.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="TargetFramework" />
   </ItemGroup>
+  <Import Project="..\..\eng\duckdb-native.targets" />
 </Project>

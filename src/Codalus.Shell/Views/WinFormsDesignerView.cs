@@ -877,6 +877,7 @@ public sealed class WinFormsDesignerView : UserControl, IPaneView
         return new StackPanel { Children = { Label(label), box, list } };
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0004", Justification = "A font's sample letters, as the classic IDE's font editor shows them.")]
     private static Border FontPanel(DesignerFontEditorViewModel editor)
     {
         var sample = new TextBlock { Text = "AaBbYyZz", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };

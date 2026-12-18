@@ -172,6 +172,7 @@ public sealed class RemoteConnection : IAsyncDisposable
     }
 
     /// <summary>Starts the transport and waits for the server's preamble; the process is killed if it doesn't come.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "ssh or the server's transport: the server adds the variables to the hosts it starts")]
     private static async Task<TransportLink> OpenLinkAsync(RemoteTransport transport, TimeSpan timeout, Action<string>? log, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(transport.Program)

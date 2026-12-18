@@ -543,7 +543,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M34a: the menus as trees with icons, Ctrl+Space through the keyboard, output that follows.
         await UxPassStepsAsync().ConfigureAwait(true);
 
-        await StepAsync("editor.editing", "M12", "Snippets, Duplicate Line, Expand Selection, the Syntax Visualizer and Code Metrics", async () =>
+        await StepAsync("editor.editing", "M12", "Snippets (and turning one off), Duplicate Line, Expand Selection, the Syntax Visualizer and Code Metrics", async () =>
         {
             var greeter = await OpenAsync(Greeter).ConfigureAwait(true);
             var original = greeter.Model.Text.Text;
@@ -566,6 +566,30 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 greeter.InsertSnippet("// ${1:snippet} works$0", surround: false);
                 Check(greeter.Model.Text.Text.Contains("// snippet works", StringComparison.Ordinal), "a snippet expands with its placeholder");
 
+                // #692: a snippet turned off in the Code Snippets Manager is offered nowhere, until it's turned on again.
+                var manager = shell.OpenSnippetsManager();
+                await manager.LoadAsync().ConfigureAwait(true);
+                var exception = manager.Snippets.FirstOrDefault(s => s.Name == "exception");
+                Check(exception is { IsEnabled: true }, "the Code Snippets Manager lists the exception snippet, on");
+                exception!.IsEnabled = false;
+                Check(!shell.Workbench.Snippets.For("csharp").Any(s => s.Name == "exception"), "a snippet turned off isn't offered");
+                await WaitAsync(() => shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting).Contains("csharp/exception"), "turning a snippet off writes editor.snippets.disabled", 30).ConfigureAwait(true);
+                exception.IsEnabled = true;
+                await WaitAsync(() => shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting).Count == 0, "turning it on again removes it from editor.snippets.disabled", 30).ConfigureAwait(true);
+                // The registry follows the setting through Settings.Changed, raised on the reload's thread just after the
+                // setting reads empty; the turning off's own reload can turn the snippet off again until then (macOS, the
+                // nightly's run 48291954956: checked 0.1 s after the setting emptied, and not offered).
+                await WaitAsync(() => shell.Workbench.Snippets.For("csharp").Any(s => s.Name == "exception"),
+                    () => $"a snippet turned on again is offered (turned off: [{string.Join(", ", shell.Workbench.Snippets.Disabled)}]; editor.snippets.disabled: [{string.Join(", ", shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting))}])", 10).ConfigureAwait(true);
+                if (shell.Layout.FindDocument<ViewModels.PageDocument>("snippets") is { } snippets)
+                {
+                    shell.Layout.CloseDocument(snippets);
+                }
+
+                // The Syntax Visualizer follows the active editor, and closing the manager activates the next tab, not
+                // necessarily Greeter's (Linux CI, PR #707's run 48173416182).
+                greeter = await OpenAsync(Greeter).ConfigureAwait(true);
+                Check(shell.ActiveEditor?.Controller == greeter, $"Greeter's editor is active again after the Code Snippets Manager closes, not {ShellHost.TitleName(shell.Layout.ActiveDocument) ?? "nothing"}");
                 MoveCaret(greeter, "Greet(string", 2);
                 shell.ShowSyntaxVisualizer();
                 await WaitAsync(() => shell.SyntaxVisualizer.Selected?.Item.Text == "Greet", "the Syntax Visualizer shows the identifier at the caret", 60).ConfigureAwait(true);
@@ -687,12 +711,19 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("debug.dataTip", "0.6.0", "The data tip: the header over a variable hovered while stopped, its elements in a child tip, and the same rows in Locals", DebugDataTipStepAsync, "debug.session").ConfigureAwait(true);
 
+        // M68a (ADR 0124): library code without its source, decompiled while debugging.
+        await StepAsync("debug.libraryFrames", "M68", "With Just My Code off, Step Into Specific goes into Console.WriteLine, shown decompiled in a read-only tab where F9 sets a breakpoint", DebugLibraryFramesStepAsync, "debug.session").ConfigureAwait(true);
+
+        // M68b (ADR 0125): a snapshot point captures without stopping.
+        await StepAsync("debug.snapshotPoint", "M68", "Insert Snapshot Point on a line, F5: the program runs to its end and the Snapshots window has the capture, its stack and values", DebugSnapshotPointStepAsync, "debug.session").ConfigureAwait(true);
+
         // M58 (ADR 0094): the steps above ran under the Codalus debugger, the default; the same steps under netcoredbg, the
         // fallback (debug.adapter), whose screenshots end in -netcoredbg.
-        await StepAsync("debug.session.netcoredbg", "M58", "Under netcoredbg, the fallback: F5 stops at a breakpoint; locals, evaluation and continue to exit", () => UnderNetcoredbgAsync(DebugSessionStepAsync), "debug.session").ConfigureAwait(true);
-        await StepAsync("debug.depth.netcoredbg", "M58", "Under netcoredbg, the fallback: Run to Cursor, PerfTips, QuickWatch, the Threads, Modules and Exception Settings windows", () => UnderNetcoredbgAsync(DebugDepthStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
-        await StepAsync("debug.companion.netcoredbg", "M58", "Under netcoredbg, the fallback: Parallel Stacks, the grid visualizer, a pinned data tip, and a dump", () => UnderNetcoredbgAsync(DebugCompanionStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
-        await StepAsync("debug.dataTip.netcoredbg", "M58", "Under netcoredbg, the fallback: the data tip, its elements in a child tip, and the same rows in Locals", () => UnderNetcoredbgAsync(DebugDataTipStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.session.netcoredbg", "M58", "Under netcoredbg, the fallback: F5 stops at a breakpoint; locals, evaluation and continue to exit", DebugSessionStepAsync, "debug.session").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.depth.netcoredbg", "M58", "Under netcoredbg, the fallback: Run to Cursor, PerfTips, QuickWatch, the Threads, Modules and Exception Settings windows", DebugDepthStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.companion.netcoredbg", "M58", "Under netcoredbg, the fallback: Parallel Stacks, the grid visualizer, a pinned data tip, and a dump", DebugCompanionStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.snapshotPoint.netcoredbg", "M68", "Under netcoredbg, the fallback: a snapshot point the IDE captures itself, marked so in the Snapshots window", DebugSnapshotPointStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.dataTip.netcoredbg", "M58", "Under netcoredbg, the fallback: the data tip, its elements in a child tip, and the same rows in Locals", DebugDataTipStepAsync, "debug.session.netcoredbg").ConfigureAwait(true);
 
         // M6: Git.
         await StepAsync("git.changes", "M6", "Git status, diff, the change peek, stage, commit, blame and branches", async () =>
@@ -876,6 +907,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => editor.CoverageMargin.Lines.Count > 0, "the editor colors the lines").ConfigureAwait(true);
             await WaitAsync(() => shell.Layout.IsVisible(CoverageResultsViewModel.ToolWindowId) && shell.CoverageResults.Rows.Any(r => r.Label == "Arithmetic"), "Coverage Results lists the class").ConfigureAwait(true);
         }, "testing.run").ConfigureAwait(true);
+
+        // M74a (ADR 0138): continuous testing in the shipped app, with the language host's impact analysis and the real build.
+        await StepAsync("testing.continuous", "M74a", "With continuous testing on, saving an edit in one test's body runs that test alone; turned off, the status bar item goes", ContinuousTestingStepAsync, "testing.run").ConfigureAwait(true);
 
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);
@@ -1068,6 +1102,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             }
         }).ConfigureAwait(true);
 
+        // M73a (ADR 0137): the Requests window on the running web app, through the diagnostics host's EventPipe session.
+        await StepAsync("web.requests", "M73a", "Debug → Windows → Requests follows the running web app and lists a request sent to it with its status; closing the window ends the session", RequestsStepAsync, "web.http").ConfigureAwait(true);
+
         await StepAsync("web.hotReload", "M15", "Hot Reload applies a saved edit to the running web app (dotnet watch)", async () =>
         {
             await WaitAsync(() => shell.Runs.Running.Count == 0, "the previous run has stopped", 60).ConfigureAwait(true);
@@ -1192,15 +1229,17 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M58b (ADR 0094): again under netcoredbg, the fallback, for as long as it ships. Not the terminal on macOS:
         // netcoredbg can't attach to a program held at its start there.
-        await StepAsync("debug.compound.netcoredbg", "M58", "Under netcoredbg, the fallback: two startup projects in one session, each stopping at its breakpoint", () => UnderNetcoredbgAsync(DebugCompoundStepAsync), "debug.compound").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.compound.netcoredbg", "M58", "Under netcoredbg, the fallback: two startup projects in one session, each stopping at its breakpoint", DebugCompoundStepAsync, "debug.compound").ConfigureAwait(true);
         if (!OperatingSystem.IsMacOS())
         {
-            await StepAsync("debug.terminal.netcoredbg", "M58", "Under netcoredbg, the fallback: a console app in the integrated terminal reads input, stops at a breakpoint, and runs on after Detach All", () => UnderNetcoredbgAsync(DebugTerminalStepAsync), "debug.compound.netcoredbg").ConfigureAwait(true);
+            await NetcoredbgStepAsync("debug.terminal.netcoredbg", "M58", "Under netcoredbg, the fallback: a console app in the integrated terminal reads input, stops at a breakpoint, and runs on after Detach All", DebugTerminalStepAsync, "debug.compound.netcoredbg").ConfigureAwait(true);
         }
-        await StepAsync("debug.roslyn.netcoredbg", "M58", "Under netcoredbg, the fallback: a source generator's DebugRoslynComponent profile stops in the generator", () => UnderNetcoredbgAsync(DebugRoslynStepAsync), "debug.compound.netcoredbg").ConfigureAwait(true);
+        await NetcoredbgStepAsync("debug.roslyn.netcoredbg", "M58", "Under netcoredbg, the fallback: a source generator's DebugRoslynComponent profile stops in the generator", DebugRoslynStepAsync, "debug.compound.netcoredbg").ConfigureAwait(true);
         await StepAsync("debug.applyChanges", "M55", "An edit made while stopped applies on Continue, and one made while running with Apply Code Changes", DebugApplyChangesStepAsync, "debug.compound").ConfigureAwait(true);
         // M58 (ADR 0094): the Codalus debugger's own features, in the shipped app.
-        await StepAsync("debug.codalus", "M58", "The Codalus debugger's own: a hit count, Set Next Statement, a lambda in an expression, the Disassembly, Registers and Memory windows, and an edit that moves the stopped frame into its new code", DebugCodalusStepAsync, "debug.session").ConfigureAwait(true);
+        await StepAsync("debug.codalus", "M58", "The Codalus debugger's own: a hit count, Set Next Statement, a lambda in an expression, the Disassembly, Registers and Memory windows, Step Back to a recorded call, and an edit that moves the stopped frame into its new code", DebugCodalusStepAsync, "debug.session").ConfigureAwait(true);
+        // ADR 0121: a Godot game in C#, imported, run by Godot and debugged.
+        await GodotStepsAsync().ConfigureAwait(true);
         // M26a: folder mode (ADR 0033), on a copy of samples/ProjectSystem/FolderOnly.
         await StepAsync("projects.folder", "M26", "Open Folder: the folder view, Load All Projects, a task and a launch configuration", async () =>
         {
@@ -1292,11 +1331,14 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M18b: the other profiler tools (ADR 0046) and BenchmarkDotNet.
         await StepAsync("profiler.tools", "M18", "The Performance Profiler records .NET Async, threads and contention, exceptions and allocations of an async program; the report shows each", ProfilerToolsStepAsync).ConfigureAwait(true);
         await StepAsync("profiler.memory", "M18", "Memory Usage takes two heap snapshots of a leaking program; the report's diff shows the leaked type growing, with its paths to roots", ProfilerMemoryStepAsync).ConfigureAwait(true);
+        await StepAsync("profiler.compare", "M69b", "The two snapshots compared object by object through the GC's moves the session recorded: new Orders, and what holds the new objects with its paths to roots", ProfilerCompareStepAsync).ConfigureAwait(true);
+        await StepAsync("profiler.retained", "M69", "The same report without a baseline: retained sizes by type, an Order's shortest paths to its roots, and the dominator tree (the diagnostics host's analysis)", ProfilerRetainedStepAsync).ConfigureAwait(true);
         await StepAsync("benchmarks.run", "M18", "A benchmark's gutter glyph runs it with BenchmarkDotNet; the Benchmarks window shows its result", BenchmarksStepAsync).ConfigureAwait(true);
 
         // M19a: Avalonia XAML (ADR 0047 and 0048): the C# host's XAML service and the previewer.
         await StepAsync("xaml.preview", "M19", "An .axaml file completes from the C# host; the XAML Previewer builds the Avalonia app, renders the file, follows an edit and selects in the XAML what is clicked", XamlPreviewStepAsync).ConfigureAwait(true);
         await StepAsync("maui.devices", "M20a", "The .NET MAUI app is a mobile project with a device picker, its .xaml completes binding paths from the C# host, the Devices window lists the Android toolchain, the Android tools open, and Publish opens its Archive Manager", MauiStepAsync).ConfigureAwait(true);
+        await StepAsync("maui.preview", "M72a", "The MAUI XAML Previewer builds the library of pages and draws its page at a phone's size with the app's styles, follows an edit, and a click selects the button's tag", MauiPreviewStepAsync, "maui.devices").ConfigureAwait(true);
 
         // M40a: WinForms and WPF (ADR 0071, D31: Windows only).
         const string desktopTitle = "The WPF app opens, its XAML completes binding paths from d:DataContext, and it builds and runs";
@@ -1448,8 +1490,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             // Under netcoredbg, the fallback: the same session, and Hot Reload through dotnet watch with the debugger attached
             // to the server it runs (0.6).
-            await StepAsync("blazor.compoundDebug.netcoredbg", "M58", "Under netcoredbg, the fallback: " + compoundTitle, () => UnderNetcoredbgAsync(CompoundDebugStepAsync), "blazor.compoundDebug").ConfigureAwait(true);
-            await StepAsync("blazor.compoundHotReload.netcoredbg", "0.6", "Under netcoredbg, the fallback: " + compoundHotReloadTitle, () => UnderNetcoredbgAsync(CompoundHotReloadStepAsync), "blazor.compoundDebug.netcoredbg").ConfigureAwait(true);
+            await NetcoredbgStepAsync("blazor.compoundDebug.netcoredbg", "M58", "Under netcoredbg, the fallback: " + compoundTitle, CompoundDebugStepAsync, "blazor.compoundDebug").ConfigureAwait(true);
+            await NetcoredbgStepAsync("blazor.compoundHotReload.netcoredbg", "0.6", "Under netcoredbg, the fallback: " + compoundHotReloadTitle, CompoundHotReloadStepAsync, "blazor.compoundDebug.netcoredbg").ConfigureAwait(true);
         }
 
         // M21: a remote window on the local stand-in server (the shipped remote/server); it disconnects at its end.
@@ -1608,6 +1650,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Builds.LastBuild is { } build && build != before && shell.Workbench.Context.GetValue("buildRunning") is not true;
 
     /// <summary>Whether <c>dotnet --list-runtimes</c> lists a Microsoft.NETCore.App version starting with <paramref name="prefix"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "dotnet --list-runtimes, read by the smoke test; CI sets the variables for the run")]
     private static bool HasRuntime(string prefix)
     {
         try
@@ -1661,6 +1704,89 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await WaitAsync(() => shell.Debugger.State == DebugState.Idle, "the program runs to its end", 120).ConfigureAwait(true);
         // Once under heavy load it didn't (WSL, 2026-11-19), and the failure didn't say what the Debug Console had instead.
         Check(shell.DebugLog.GetText().Contains("exited with code", StringComparison.Ordinal), "the session reports the exit:\n" + Tail(shell.DebugLog.GetText(), 1500));
+    }
+
+    /// <summary>
+    /// M68b: Insert Snapshot Point on the line that writes the arguments, then F5: the program doesn't stop, and runs to
+    /// its end; the Snapshots window has the capture, with the stack and <c>args</c>. Under netcoredbg the IDE captured it,
+    /// and the row says so.
+    /// </summary>
+    private async Task DebugSnapshotPointStepAsync()
+    {
+        var argsLine = Array.FindIndex(File.ReadAllLines(Program), l => l.Contains("Console.WriteLine($\"args", StringComparison.Ordinal)) + 1;
+        var editor = await shell.OpenFileAsync(Program).ConfigureAwait(true);
+        Check(editor?.Controller is not null, "Program.cs opens");
+        editor!.Controller!.Editor.TextArea.Caret.Line = argsLine;
+        await RunWhenEnabledAsync("debug.insertSnapshotPoint").ConfigureAwait(true);
+        Check(shell.Debugger.Breakpoints.At(Program, argsLine) is { IsSnapshotPoint: true }, "a snapshot point is on the line");
+        var stops = 0;
+        void Stopped(object? sender, StopInfo stop) => stops++;
+        shell.Debugger.Stopped += Stopped;
+        try
+        {
+            shell.Run("debug.start");
+            await WaitAsync(() => shell.Debugger.Snapshots.All.Count > 0, () => "a capture arrives; Debug Console:\n" + Tail(shell.DebugLog.GetText(), 1500), 300).ConfigureAwait(true);
+            await WaitAsync(() => shell.Debugger.State == DebugState.Idle, "the program runs to its end without stopping", 120).ConfigureAwait(true);
+            Check(stops == 0, $"the program never stopped (stops: {stops})");
+
+            var capture = shell.Debugger.Snapshots.All[0];
+            Check(capture.Capture.Line == argsLine, $"the capture is the point's (line {capture.Capture.Line})");
+            Check(capture.ByIde == !shell.Debugger.UsesCodalusAdapter, "the Codalus debugger captured it itself; under netcoredbg the IDE did");
+            Check(capture.Capture.Frames.FirstOrDefault()?.Locals?.Any(v => v.Name == "args") == true, "the top frame's values have args");
+
+            shell.Layout.ShowToolWindow(SnapshotsViewModel.ToolWindowId, focus: true);
+            await WaitAsync(() => shell.Snapshots.Rows.Count > 0, "the Snapshots window lists the capture").ConfigureAwait(true);
+            shell.Snapshots.Selected = shell.Snapshots.Rows[0];
+            await WaitAsync(() => shell.Snapshots.Locals.Any(v => v.Name == "args") && window.GetVisualDescendants().OfType<SnapshotsView>().Any(v => v.IsEffectivelyVisible),
+                "selected, its frame's values show in the Snapshots window").ConfigureAwait(true);
+            Screenshot("smoke-test-debug-snapshots.png");
+        }
+        finally
+        {
+            shell.Debugger.Stopped -= Stopped;
+            shell.Debugger.Breakpoints.Clear();
+        }
+    }
+
+    /// <summary>
+    /// M68a: with Just My Code off, Step Into Specific into <c>Console.WriteLine</c> (the framework's code, with no PDB on
+    /// this machine): the C# language host decompiles System.Console, and the frame opens read-only, labeled decompiled,
+    /// at its line; F9 sets a breakpoint there.
+    /// </summary>
+    private async Task DebugLibraryFramesStepAsync()
+    {
+        Check(shell.Debugger.UsesCodalusAdapter, "the Codalus debugger runs the session (netcoredbg shows no library code without its source)");
+        var argsLine = Array.FindIndex(File.ReadAllLines(Program), l => l.Contains("Console.WriteLine($\"args", StringComparison.Ordinal)) + 1;
+        await shell.Workbench.Settings.SetAsync(ShellHost.JustMyCodeSetting, false, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        try
+        {
+            await shell.RunToLineAsync(Program, argsLine).ConfigureAwait(true);
+            await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.ActiveEditor?.Controller?.CurrentDebugLine() == argsLine, $"the debugger stops at line {argsLine}", 300).ConfigureAwait(true);
+            Check(!shell.Debugger.JustMyCode, "Just My Code is off for the session");
+
+            var targets = await shell.Debugger.StepInTargetsAsync().ConfigureAwait(true);
+            var writeLine = targets.FirstOrDefault(t => t.Label.Contains("WriteLine", StringComparison.Ordinal));
+            Check(writeLine is not null, "Step Into Specific offers Console.WriteLine: " + string.Join(", ", targets.Select(t => t.Label)));
+            await shell.Debugger.StepIntoSpecificAsync(writeLine!.Id).ConfigureAwait(true);
+            await WaitAsync(() => shell.ActiveEditor?.Model is { ReadOnlyLabel: "decompiled" } model && shell.IsLibrarySource(model.Path),
+                () => $"Console.WriteLine opens decompiled (active: {shell.ActiveEditor?.Model.Path}, frame: {shell.Debugger.SelectedFrame?.Name}, status: {shell.StatusBar.Message})", 180).ConfigureAwait(true);
+            var editor = shell.ActiveEditor!;
+            Check(editor.Model.IsReadOnly && editor.Model.Text.Text.Contains("WriteLine", StringComparison.Ordinal), "the tab is read-only and has the decompiled method");
+            await WaitAsync(() => editor.Controller?.CurrentDebugLine() is > 0 and var line && line == shell.Debugger.SelectedFrame?.Line, "the tab marks the frame's line").ConfigureAwait(true);
+            Screenshot("smoke-test-debug-decompiled.png");
+
+            var caret = editor.Controller!.Editor.TextArea.Caret.Line;
+            shell.ToggleBreakpoint();
+            Check(shell.Debugger.Breakpoints.At(editor.Model.Path, caret) is not null, "F9 sets a breakpoint in the decompiled tab");
+            shell.ToggleBreakpoint();
+
+            shell.Run("debug.stop");
+            await WaitAsync(() => shell.Debugger.State == DebugState.Idle, "the session ends", 60).ConfigureAwait(true);
+        }
+        finally
+        {
+            await shell.Workbench.Settings.SetAsync(ShellHost.JustMyCodeSetting, true, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        }
     }
 
     /// <summary>M14: Run to Cursor, PerfTips, QuickWatch, the Threads, Modules and Exception Settings windows.</summary>
@@ -1767,6 +1893,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         {
             created = await shell.Companion.CreateDumpAsync(pid, dump, "full", CancellationToken.None).ConfigureAwait(true);
             Console.Out.WriteLine($"  dump: {created.Size / (1024 * 1024)} MB in {Stopwatch.GetElapsedTime(writing).TotalSeconds:0.0} s ({FreeSpace(dump)} free)");
+        }
+        catch (Exception) when (KeepCreatedumpSamples(dump))
+        {
+            throw; // not reached: the filter keeps the samples and lets the failure through
         }
         finally
         {
@@ -1929,8 +2059,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// <summary>
     /// M58 (ADR 0094), on samples/Debugging: the debugger applies a hit count itself, Set Next Statement moves the
     /// thread, an expression with a lambda is compiled and run in the program, the Disassembly, Registers and Memory
-    /// windows show the stopped frame's machine state; then, on HotReload.slnx, an edit applied while stopped in the
-    /// method it changes moves the frame into the new code (Edit and Continue).
+    /// windows show the stopped frame's machine state, Step Back shows a recorded call (M67a); then, on HotReload.slnx,
+    /// an edit applied while stopped in the method it changes moves the frame into the new code (Edit and Continue).
     /// </summary>
     private async Task DebugCodalusStepAsync()
     {
@@ -2009,6 +2139,33 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Check(shell.DisassemblyWindow.Rows.Any(r => r.Heading == $"Features.cs:{measure}"), "the instructions are under their source lines");
             Screenshot("smoke-test-debug-disassembly.png");
 
+            // Step Back (M67a): the recorder in the program saved the calls the step over ran (Twice, Join, Shout); the
+            // newest is shown with the value it returned, then Return to Live shows the stopped program again.
+            await WaitAsync(() => Equals(shell.Workbench.Context.GetValue("debugCanStepBack"), true), "Step Back is offered (the recorder ships next to the debugger)").ConfigureAwait(true);
+            await RunWhenEnabledAsync("debug.stepBack").ConfigureAwait(true);
+            await WaitAsync(() => shell.Debugger.InRecordedHistory && shell.Debugger.SelectedFrame?.Name.Contains("Shout", StringComparison.Ordinal) == true, "Step Back shows the newest recorded call, Shout's: " + shell.StatusBar.Message, 60).ConfigureAwait(true);
+            shell.Layout.ShowToolWindow(VariablesViewModel.LocalsWindowId, focus: false);
+            await WaitAsync(() => shell.Locals.Roots.Any(r => r.Name == "Shout returned"), "the Locals show the value Shout returned").ConfigureAwait(true);
+            Check(Equals(shell.Workbench.Context.GetValue("debugInRecordedHistory"), true), "Step Forward and Return to Live are offered in the history");
+            Screenshot("smoke-test-debug-step-back.png");
+            await RunWhenEnabledAsync("debug.returnToLive").ConfigureAwait(true);
+            await WaitAsync(() => !shell.Debugger.InRecordedHistory && shell.Debugger.State == DebugState.Stopped && shell.ActiveEditor?.Controller?.CurrentDebugLine() == measure, "Return to Live shows the program where it stopped", 60).ConfigureAwait(true);
+
+            // The code Run can't reach any more from the stop is faded (M67b): what ran before it, the loop included.
+            var start = MarkerLine(features, "features-start");
+            await WaitAsync(() => shell.ActiveEditor?.Controller?.CodeThatWontRunLines is { } faded && faded.Contains(start) && faded.Contains(MarkerLine(features, "features-loop")) && !faded.Contains(measure),
+                "the code before the stop is faded: " + shell.ActiveEditor?.Controller?.CodeThatWontRunOutcome, 60).ConfigureAwait(true);
+
+            // The Timeline (M67b): Run's calls with their values; selecting Shout's shows it.
+            shell.Layout.ShowToolWindow(TimelineViewModel.ToolWindowId);
+            await WaitAsync(() => window.GetVisualDescendants().OfType<TimelineView>().Any() && shell.Timeline.Rows.Any(r => r.Call.Name.EndsWith("Shout", StringComparison.Ordinal) && r.Result == "\"A-BB!\""),
+                "the Timeline lists Shout's call and what it returned: " + shell.Timeline.Problem, 60).ConfigureAwait(true);
+            Screenshot("smoke-test-debug-timeline.png");
+            shell.Timeline.Selected = shell.Timeline.Rows.First(r => r.Call.Name.EndsWith("Shout", StringComparison.Ordinal));
+            await WaitAsync(() => shell.Debugger.InRecordedHistory && shell.Debugger.SelectedFrame?.Name.Contains("Shout", StringComparison.Ordinal) == true, "selecting a call in the Timeline shows it", 60).ConfigureAwait(true);
+            await RunWhenEnabledAsync("debug.returnToLive").ConfigureAwait(true);
+            await WaitAsync(() => !shell.Debugger.InRecordedHistory && shell.Debugger.State == DebugState.Stopped, "Return to Live from the Timeline's call", 60).ConfigureAwait(true);
+
             shell.Run("debug.stop");
             await WaitAsync(() => shell.Debugger.State == DebugState.Idle, "the session ends", 60).ConfigureAwait(true);
         }
@@ -2037,7 +2194,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         editor.Model.Text.Replace(offset, Old.Length, New);
         shell.Debugger.Breakpoints.Clear();
         await RunWhenEnabledAsync("debug.stepOver").ConfigureAwait(true);
-        await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.SelectedFrame?.Line == message + 1, "the step applied the edit and stopped on the line it added, in the new code", 120).ConfigureAwait(true);
+        // On failure, what the debugger said: the session's log is rotated away by the later steps' sessions (Windows on
+        // Arm smoke, run 49573250917, where the program ran on after the edit as if the step had ended).
+        await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.SelectedFrame?.Line == message + 1,
+            () => $"the step applied the edit and stopped on the line it added, in the new code (the debugger: {shell.Debugger.State}, at line {shell.Debugger.SelectedFrame?.Line.ToString(CultureInfo.InvariantCulture) ?? "none"}; its log:\n{Tail(shell.DebugSessions?.ReadLatest() ?? "none", 4000)})", 120).ConfigureAwait(true);
         await RunWhenEnabledAsync("debug.continue").ConfigureAwait(true);
         await WaitAsync(() => shell.DebugLog.GetText().Contains("hello 0 moved", StringComparison.Ordinal), "the frame that was stopped ran the new code: its call prints it", 60).ConfigureAwait(true);
         shell.Run("debug.stop");
@@ -2267,6 +2427,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     }
 
     /// <summary>Remote attach (M14c): the Debuggee waits on the target, the debugger attaches there, stops, and detaches.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The smoke test's programs and git; CI sets the variables for the run")]
     private async Task DebugRemoteStepAsync(RemoteTarget target)
     {
         var dll = Path.Combine(Sessions, "Debuggee", "bin", "Debug", "net11.0", "Debuggee.dll");
@@ -2720,7 +2881,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.ShowAndroidDeviceManager();
         await WaitAsync(() => shell.AndroidDeviceManager.Emulators.Count > 0 || shell.AndroidDeviceManager.Status.Length > 0, "the Android Device Manager lists the emulators, or says why there are none").ConfigureAwait(true);
         shell.ShowDeviceLog();
-        await WaitAsync(() => shell.DeviceLogWindow.Sources.Count > 0 || shell.DeviceLogWindow.Status.Length > 0, "the Device Log lists the running devices, or says there are none").ConfigureAwait(true);
+        // The Device Log follows simulators too, so it waits for Apple's list, which took 40.6 s on the Intel Mac runner
+        // (its log's "[mobile] Listing the devices took …", run 48721707383): 120 s here.
+        await WaitAsync(() => shell.DeviceLogWindow.Sources.Count > 0 || shell.DeviceLogWindow.Status.Length > 0, () => "the Device Log lists the running devices, or says there are none (" + (shell.Mobile.LastListingTimes ?? "no list yet") + ")", 120).ConfigureAwait(true);
         await Task.Delay(500).ConfigureAwait(true);
         Screenshot("maui-android-tools.png");
         shell.DeviceLogWindow.StopFollowing();
@@ -2742,6 +2905,47 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await SoftWaitAsync(() => shell.Solutions.RestoreState is "succeeded" or "failed", 300).ConfigureAwait(true);
         DismissRestoreFailureWithoutMauiWorkloads();
+    }
+
+    /// <summary>
+    /// M72a (ADR 0134): the shipped MAUI previewer (<c>mauipreviewer/</c>, published for this platform) on the MAUI
+    /// solution <see cref="MauiStepAsync"/> opened: MauiViews is built, its page drawn at a phone's size with TodoApp's
+    /// styles, an edit is drawn, and a click on the button selects its tag.
+    /// </summary>
+    private async Task MauiPreviewStepAsync()
+    {
+        var path = Path.Combine(Work, "Maui", "MauiViews", "Views", "TodoPage.xaml");
+        var editor = await OpenAsync(path).ConfigureAwait(true);
+        var original = editor.Model.Text.Text;
+        var started = Stopwatch.StartNew();
+        var preview = shell.XamlPreview;
+        var shown = preview.FrameCount;
+        shell.ShowXamlPreview();
+        await WaitAsync(() => (preview.FrameCount > shown && preview.Frame is not null) || preview.HasError, "the MAUI previewer builds the library and shows its first frame: " + preview.Status, 600).ConfigureAwait(true);
+        Check(preview.FrameCount > shown && preview.Frame is not null, "the preview rendered: " + preview.Error + "\n" + Tail(shell.PreviewerLog.GetText(), 2000));
+        Check(shell.PreviewedTarget?.Dialect == Workbench.Previewer.PreviewDialect.Maui, "the MAUI previewer draws it");
+        Check(preview.Frame is { } frame && frame.Width / frame.Scale == 390 && frame.Height / frame.Scale == 844, $"the page renders at a phone's size: {preview.Frame?.Width}×{preview.Frame?.Height}");
+        Check(preview.SupportsThemes, "MAUI's app themes: the picker shows");
+        Console.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  first frame (build included) in {started.Elapsed.TotalSeconds:0.0} s"));
+
+        var before = preview.Frame!;
+        var add = editor.Model.Text.Text.IndexOf("Text=\"Add\"", StringComparison.Ordinal);
+        Check(add >= 0, "the button's text is in the XAML");
+        editor.Model.Text.Replace(add, "Text=\"Add\"".Length, "Text=\"Add a to-do\"");
+        await WaitAsync(() => preview.Frame is { } now && now != before && !now.Data.AsSpan().SequenceEqual(before.Data), "the edit shows in the preview", 60).ConfigureAwait(true);
+
+        var session = shell.Previewer.Session;
+        Check(session is not null, "the MAUI previewer runs");
+        Workbench.Previewer.PreviewPathStep[] button = [new("TodoPage", 0), new("Grid", 0), new("Grid", 0), new("Button", 0)];
+        var bounds = await session!.BoundsAsync(button, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
+        Check(bounds is { Width: > 0 }, "the MAUI previewer finds the button");
+        await shell.SelectFromPreviewAsync(bounds!.Value.X + bounds.Value.Width / 2, bounds.Value.Y + bounds.Value.Height / 2).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
+        Check(editor.Editor.SelectedText.StartsWith("<Button Grid.Column=\"1\"", StringComparison.Ordinal), "a click selects the button in the XAML: " + editor.Editor.SelectedText);
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot("maui-previewer.png");
+        shell.Layout.CloseToolWindow(ViewModels.XamlPreviewViewModel.ToolWindowId);
+        Restore(editor, original);
+        await shell.Previewer.InvalidateAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -2961,7 +3165,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         }
 
         await shell.OpenSolutionAsync(Path.Combine(target, "VisualBasic.slnx")).ConfigureAwait(true);
-        await WaitAsync(() => shell.Solutions.Projects.Count == 4 && shell.Solutions.Progress is { Completed: true }, "the Visual Basic solution is open (its packages restored)", 600).ConfigureAwait(true);
+        // Restored, not only evaluated: the restore ran on after the evaluation, and the completion list it opened was gone
+        // half a second later, with "Restoring packages" in the status bar (Windows on Arm smoke, PR #734's run 49098246943).
+        await WaitAsync(() => shell.Solutions.Projects.Count == 4 && shell.Solutions.Progress is { Completed: true } && shell.Solutions.RestoreState is "succeeded" or "failed", "the Visual Basic solution is open (its packages restored)", 600).ConfigureAwait(true);
         await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready, Projects: 4 }, "the C# host has loaded the VB and C# projects", 300).ConfigureAwait(true);
 
         var path = Path.Combine(target, "VbConsole", "Program.vb");
@@ -2993,7 +3199,15 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         }, "formatter. completes the C# library's members", 300).ConfigureAwait(true);
         await Task.Delay(500).ConfigureAwait(true);
         Screenshot("visual-basic.png");
-        editor.CompletionWindow!.Close();
+        // The list was there; if it closed itself since (the editor lost focus, the caret moved), say so rather than fail on it.
+        if (editor.CompletionWindow is { } window)
+        {
+            window.Close();
+        }
+        else
+        {
+            Say($"  [smoke] vb.editing: the completion list closed by itself within 500 ms (caret at {editor.Editor.CaretOffset.ToString(CultureInfo.InvariantCulture)}, expected {dot.ToString(CultureInfo.InvariantCulture)}; the editor {(editor.Editor.TextArea.IsKeyboardFocusWithin ? "has" : "doesn't have")} the keyboard focus; restore {shell.Solutions.RestoreState ?? "not started"})");
+        }
 
         // Enter after an If … Then adds End If (our pretty listing, through on-type formatting).
         var main = editor.Model.Text.Text.IndexOf("Dim inventory As New Inventory()", StringComparison.Ordinal);
@@ -3735,6 +3949,13 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         Restore(editor, original);
         await shell.Previewer.InvalidateAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
     }
+    /// <summary>
+    /// The projects of the Diagnostics sample's solution, counted from its file: a fixed count went stale when M69b
+    /// added the Churn sample, and every profiler step waited out its limit for a sixth project (run 49495818278).
+    /// </summary>
+    private static int DiagnosticsProjects(string folder) =>
+        File.ReadLines(Path.Combine(folder, "Diagnostics.slnx")).Count(line => line.TrimStart().StartsWith("<Project ", StringComparison.Ordinal));
+
     private async Task ProfilerStepAsync()
     {
         await WaitAsync(() => shell.Runs.Running.Count == 0, "the previous run has stopped", 60).ConfigureAwait(true);
@@ -3745,7 +3966,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         }
 
         await shell.OpenSolutionAsync(Path.Combine(target, "Diagnostics.slnx")).ConfigureAwait(true);
-        await WaitAsync(() => shell.Solutions.Projects.Count == 6 && shell.Solutions.Progress is { Completed: true }, "the Diagnostics solution is open", 300).ConfigureAwait(true);
+        var projects = DiagnosticsProjects(target);
+        await WaitAsync(() => shell.Solutions.Projects.Count == projects && shell.Solutions.Progress is { Completed: true }, "the Diagnostics solution is open", 300).ConfigureAwait(true);
         shell.SetStartupProject(Path.Combine(target, "CpuBound", "CpuBound.csproj"));
         var hub = shell.OpenProfiler();
         var run = await hub.StartAsync().ConfigureAwait(true);
@@ -3805,7 +4027,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await shell.OpenSolutionAsync(Path.Combine(target, "Diagnostics.slnx")).ConfigureAwait(true);
         }
 
-        await WaitAsync(() => shell.Solutions.Projects.Count == 6 && shell.Solutions.Progress is { Completed: true }, "the Diagnostics solution is open", 300).ConfigureAwait(true);
+        var projects = DiagnosticsProjects(target);
+        await WaitAsync(() => shell.Solutions.Projects.Count == projects && shell.Solutions.Progress is { Completed: true }, "the Diagnostics solution is open", 300).ConfigureAwait(true);
         Directory.CreateDirectory(Path.Combine(target, project, "Properties"));
         File.WriteAllText(Path.Combine(target, project, "Properties", "launchSettings.json"), $$"""{ "profiles": { "{{project}}": { "commandName": "Project", "commandLineArgs": "{{arguments}}" } } }""");
         var path = shell.Solutions.Projects.Values.First(p => p.Name == project).Path;
@@ -3903,6 +4126,62 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         Console.Out.WriteLine($"  {report.HeapSummary}; Order {order!.CountDiff}, held by {report.Referrers[0].Name}");
         await RenderedAsync().ConfigureAwait(true);
         Screenshot("smoke-test-profiler-memory.png");
+    }
+
+    private async Task ProfilerCompareStepAsync()
+    {
+        var report = LatestReport();
+        Check(report is { Snapshots.Count: 2, HasBaseline: true }, "the memory report of the step before is open, compared with its first snapshot");
+        Check(report!.Session.MovesPath is { } moves && File.Exists(moves), "the session recorded the GC's moves: " + report.Session.MovesPath + " " + LastNotifications());
+        var order = report.HeapTypes.FirstOrDefault(t => t.Name == "Order");
+        Check(order is { Type.Created: > 0 }, "new Orders since the first snapshot: " + report.HeapSummary);
+        Check(report.HeapSummary?.Contains("followed through the", StringComparison.Ordinal) == true, "compared through the moves: " + report.HeapSummary);
+        await WaitAsync(() => report.CanShowHolders || report.CanAnalyzeAnyway, "the snapshot is analyzed", 120).ConfigureAwait(true);
+        Check(report.CanShowHolders, "the analysis ran under the memory limit: " + report.AnalysisStatus);
+        report.ShowHolders = true;
+        await WaitAsync(() => report.Holders.Count > 0, "what holds the new objects", 60).ConfigureAwait(true);
+        if (report.Holders.FirstOrDefault(h => h.Holder.Object is not null) is { } holder)
+        {
+            report.SelectedHolder = holder;
+            await WaitAsync(() => report.HeapPaths.Count > 0, "a holder's paths to its roots", 60).ConfigureAwait(true);
+        }
+
+        Console.Out.WriteLine($"  {report.HeapSummary}; Order {order!.Created}; {report.HoldersSummary}");
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot("smoke-test-profiler-compare.png");
+        report.ShowTypes = true;
+    }
+
+    private async Task ProfilerRetainedStepAsync()
+    {
+        var report = LatestReport();
+        Check(report is { Snapshots.Count: > 0 }, "the memory report of the step before is open");
+        report!.SelectedBaseline = report.Baselines[0];
+        var clock = Stopwatch.StartNew();
+        await WaitAsync(() => report.IsAnalyzed && report.HeapTypes.Count > 0 && report.HeapTypes[0].Retained is not null || report.CanAnalyzeAnyway, "the snapshot is analyzed", 120).ConfigureAwait(true);
+        Check(report.IsAnalyzed, "the analysis ran under the memory limit: " + report.AnalysisStatus);
+        Console.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  analyzed in about {clock.ElapsedMilliseconds} ms: {report.AnalysisStatus}"));
+        var order = report.HeapTypes.FirstOrDefault(t => t.Name == "Order");
+        Check(order is { Type.Retained: > 0 }, "Order has a retained size");
+        report.SelectedHeapType = order;
+        await WaitAsync(() => report.HeapObjects.Count > 0, "the objects of Order, the most retained first", 60).ConfigureAwait(true);
+        report.SelectedHeapObject = report.HeapObjects[0];
+        await WaitAsync(() => report.HeapPaths.Count > 0, "an Order's shortest paths to its roots", 60).ConfigureAwait(true);
+        Console.Out.WriteLine($"  Order retains {order!.Retained}; path 1: {string.Join(" ", report.HeapPaths[0].Steps)}");
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot("smoke-test-profiler-retained.png");
+
+        report.ShowDominators = true;
+        await WaitAsync(() => report.DominatorTree.Count > 0, "the dominator tree", 60).ConfigureAwait(true);
+        var top = report.DominatorTree[0];
+        top.IsExpanded = true;
+        await WaitAsync(() => top.Children.Count > 0 && top.Children[0].Object is not null || top.Object is not { HasChildren: true }, "what the top object alone keeps alive", 60).ConfigureAwait(true);
+        report.SelectedDominator = top;
+        await WaitAsync(() => report.HeapPaths.Count > 0, "the top object's paths to its roots", 60).ConfigureAwait(true);
+        Console.Out.WriteLine($"  dominator tree: {top.Name} keeps {top.Retained} alive");
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot("smoke-test-profiler-dominators.png");
+        report.ShowTypes = true;
     }
 
     private async Task BenchmarksStepAsync()
@@ -4200,9 +4479,34 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Run("debug.start");
         try
         {
-            await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0, () => "the server stops at the breakpoint (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")", 600).ConfigureAwait(true);
+            // A session that ends first fails the step then: the page's session failing ends the server's, and the wait
+            // ran out its 600 s after that, most of the smoke test's time left (Intel Mac, run 48707428435).
+            var began = false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // The server and its debugger's native stacks while the server hasn't stopped 40 s in: under netcoredbg on the
+            // Intel Mac its first request stalled for a minute right after Microsoft.Extensions.Validation loaded, so
+            // js-debug couldn't open the WebAssembly debugging proxy (run 48733025241), and Linux didn't (0.4 s).
+            string? sampled = null;
+            await WaitAsync(
+                () =>
+                {
+                    began |= shell.Debugger.State != DebugState.Idle;
+                    if (sampled is null && clock.Elapsed > TimeSpan.FromSeconds(40) && shell.Debugger.State == DebugState.Running)
+                    {
+                        sampled = SampleNative("blazor-compound-stall", shell.Debugger.Processes.Select(p => p.Id).OfType<int>()
+                            .Concat(System.Diagnostics.Process.GetProcessesByName("netcoredbg").Select(p => { using (p) { return p.Id; } }))) ?? string.Empty;
+                    }
+
+                    return (shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0) || (began && shell.Debugger.State == DebugState.Idle);
+                },
+                () => $"the server stops at the breakpoint ({sampled}; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 2000) + ")",
+                600).ConfigureAwait(true);
+            Check(shell.Debugger.State == DebugState.Stopped, $"the server stops at the breakpoint, but the session ended first after {clock.Elapsed.TotalSeconds:F1} s ({sampled}; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")");
             Check(shell.Debugger.IsCompound && !Thread().StartsWith("Browser:", StringComparison.Ordinal), "the first stop is the server's: " + Thread());
             var first = shell.Debugger.CurrentStop;
+            // When the server stopped, against js-debug's 60 s to open the WebAssembly debugging proxy: the page's stop never
+            // came after js-debug couldn't open it, and the order of the two wasn't known (Intel Mac, run 48721707383).
+            var serverStopped = clock.Elapsed.TotalSeconds;
             // Continue applies the edits first, and a rude edit asks before it goes on. Nothing is edited here, yet once
             // it asked, and the step waited on the question until its 12 minutes ran out (macOS CI, the packaged app's
             // smoke test, develop's dry run 44955780797): a question now fails the step at once, with what it said.
@@ -4217,7 +4521,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             await resumed.ConfigureAwait(true);
             await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.CurrentStop != first && shell.Debugger.Frames.Count > 0,
-                () => "the page stops at the breakpoint in WebAssembly (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")", 300).ConfigureAwait(true);
+                () => $"the page stops at the breakpoint in WebAssembly (the server stopped {serverStopped:F1} s after F5; Debug Console:\n" + DebugConsoleTail(shell.DebugLog.GetText(), 3000) + ")", 300).ConfigureAwait(true);
             Check(Thread().StartsWith("Browser:", StringComparison.Ordinal), "the second stop is the browser's: " + Thread());
             Screenshot("smoke-test-blazor-compound-debug.png");
         }
@@ -4275,7 +4579,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             // The browser applies the update on its own and nothing reports when (as in BlazorWebAppHotReloadDebugTests),
             // and the breakpoint stops before the line runs: the first stop after the update can still read the count the
             // old code left (0 on a fast runner). So the tick is looked at until the edited line has run.
+            // The deadline ends the look only after a second stop: the first can only read the count before any tick ran
+            // (0 after the page's reload), and on the Intel Mac the first stop's stack alone took 51 s while js-debug
+            // disassembled the runtime's WebAssembly module, so the 90 s were gone at the first stop (run 49628878885).
             var ticks = string.Empty;
+            var stops = 0;
             var deadline = Stopwatch.StartNew();
             var previous = shell.Debugger.CurrentStop; // null while it runs
             while (true)
@@ -4283,8 +4591,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 shell.Debugger.Breakpoints.Toggle(counter, Line("tick"));
                 await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.CurrentStop != previous && Thread().StartsWith("Browser:", StringComparison.Ordinal), () => "the page stops in the edited tick (" + Log() + ")", 180).ConfigureAwait(true);
                 previous = shell.Debugger.CurrentStop;
+                stops++;
                 ticks = (await shell.Debugger.EvaluateAsync("ticks", "watch").ConfigureAwait(true)).Result;
-                if ((int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var count) && count >= 1000) || deadline.Elapsed > TimeSpan.FromSeconds(90))
+                if ((int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var count) && count >= 1000) || (stops >= 2 && deadline.Elapsed > TimeSpan.FromSeconds(90)))
                 {
                     break;
                 }
@@ -4294,7 +4603,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
             }
 
-            Check(int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= 1000, $"the edit runs in the browser: ticks is {ticks} after 90 s");
+            Check(int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= 1000, $"the edit runs in the browser: ticks is {ticks} at stop {stops} after {deadline.Elapsed.TotalSeconds:0} s ({Log()})");
             Screenshot("smoke-test-blazor-compound-hot-reload.png");
             shell.Debugger.Breakpoints.Clear();
             await shell.Debugger.ContinueAsync().ConfigureAwait(true);
@@ -4366,8 +4675,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => Status().Contains("(server and browser)", StringComparison.Ordinal), () => "the edit applies to the server and the browser (status: " + Status() + "; " + Log() + ")", 120).ConfigureAwait(true);
 
             // The breakpoint stops before the line runs, so a stop can still read the count the old code left: the tick is
-            // looked at until the edited line has run (as blazor.compoundHotReload does).
+            // looked at until the edited line has run (as blazor.compoundHotReload does), and the deadline ends the look only
+            // after a second stop, as there.
             var ticks = string.Empty;
+            var stops = 0;
             var deadline = Stopwatch.StartNew();
             var previous = shell.Debugger.CurrentStop;
             while (true)
@@ -4375,8 +4686,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 shell.Debugger.Breakpoints.Toggle(counter, Line("tick"));
                 await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.CurrentStop != previous && Thread().StartsWith("Browser:", StringComparison.Ordinal), () => "the page stops in the edited tick (" + Log() + ")", 180).ConfigureAwait(true);
                 previous = shell.Debugger.CurrentStop;
+                stops++;
                 ticks = (await shell.Debugger.EvaluateAsync("ticks", "watch").ConfigureAwait(true)).Result;
-                if ((int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var count) && count >= 1000) || deadline.Elapsed > TimeSpan.FromSeconds(90))
+                if ((int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var count) && count >= 1000) || (stops >= 2 && deadline.Elapsed > TimeSpan.FromSeconds(90)))
                 {
                     break;
                 }
@@ -4386,7 +4698,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
             }
 
-            Check(int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= 1000, $"the edit runs in the browser: ticks is {ticks} after 90 s ({Log()})");
+            Check(int.TryParse(ticks, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) && value >= 1000, $"the edit runs in the browser: ticks is {ticks} at stop {stops} after {deadline.Elapsed.TotalSeconds:0} s ({Log()})");
             Screenshot("smoke-test-blazor-browser-hot-reload.png");
             shell.Debugger.Breakpoints.Clear();
             await shell.Debugger.ContinueAsync().ConfigureAwait(true);
@@ -4512,6 +4824,44 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var settings = Path.Combine(target, "BlazorApp", "Properties", "launchSettings.json");
         File.WriteAllText(settings, File.ReadAllText(settings).Replace("5280", port, StringComparison.Ordinal));
         return (Path.Combine(target, "Blazor.slnx"), port);
+    }
+
+    private async Task RequestsStepAsync()
+    {
+        var http = Path.Combine(Work, "Web", "WebApi", "WebApi.http");
+        var editor = await OpenAsync(http).ConfigureAwait(true);
+        shell.Run("diagnostics.showRequests");
+        await WaitAsync(() => shell.Layout.IsVisible(RequestsViewModel.ToolWindowId), "the Requests window shows").ConfigureAwait(true);
+
+        await shell.StartWithoutDebuggingAsync().ConfigureAwait(true);
+        try
+        {
+            await WaitAsync(() => shell.Runs.Running.Count == 1 && shell.Runs.Running[0].Channel?.GetText().Contains("Now listening on", StringComparison.Ordinal) == true, "the web app listens", 240).ConfigureAwait(true);
+            var program = shell.Runs.Running[0];
+            await WaitAsync(() => shell.Requests.Target?.ProcessId == program.ProcessId && shell.Requests.Monitor is not null, () => $"the window follows the app (target {shell.Requests.Target?.Title ?? "none"}, status {shell.Requests.Status})", 60).ConfigureAwait(true);
+
+            // The EventPipe session sees the requests that start after the runtime has begun sending its events, which the
+            // session's start doesn't wait for: requests are sent until one is listed, as RequestsWindowTests does.
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (!shell.Requests.Rows.Any(r => r is { Method: "GET", Path: "/", Status: "200" }))
+            {
+                Check(DateTime.UtcNow < deadline, $"Requests lists GET / with 200 (rows: {string.Join(", ", shell.Requests.Rows.Select(r => $"{r.Method} {r.Path} {r.Status}"))}; status {shell.Requests.Status})");
+                await shell.SendHttpRequestAsync(http, editor.Model.Text.Text, editor.HttpMargin.RequestLines[0]).ConfigureAwait(true);
+                await Task.Delay(1000).ConfigureAwait(true);
+            }
+
+            shell.Requests.Selected = shell.Requests.Rows.First(r => r is { Method: "GET", Path: "/" });
+            shell.ShowRequests(); // the run brought Output to the front of the bottom group
+            await WaitAsync(() => window.GetVisualDescendants().OfType<RequestsView>().Any(v => v.IsEffectivelyVisible), "the Requests window renders").ConfigureAwait(true);
+            Screenshot("smoke-test-requests.png");
+        }
+        finally
+        {
+            shell.StopRunning();
+        }
+
+        shell.Layout.CloseToolWindow(RequestsViewModel.ToolWindowId);
+        await WaitAsync(() => shell.Requests.Monitor is null && shell.Requests.Target is null, "closing the window ends the session").ConfigureAwait(true);
     }
 
     /// <summary>samples/Web with a free port in its launch profile and .http file.</summary>
@@ -4948,6 +5298,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 error += BuildWaitDiagnostics();
             }
 
+            error += $"\n(The machine: {MachineState()}.)";
             Report(id, milestone, title, "failed", Stopwatch.GetElapsedTime(start).TotalSeconds, error);
             Screenshot($"smoke-test-{id}.png", keepToasts: true); // the toasts may say why
             if (!_logsShown)
@@ -5212,6 +5563,37 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         }
     }
 
+    private async Task ContinuousTestingStepAsync()
+    {
+        shell.Run("testing.toggleContinuous");
+        await WaitAsync(() => shell.ContinuousTests.IsEnabled && shell.TestExplorer.IsContinuous, "the toggle turns continuous testing on").ConfigureAwait(true);
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
+
+        var file = Path.Combine(_testing, "tests", "XunitV2Tests", "CalculatorTests.cs");
+        var original = File.ReadAllText(file);
+        var editor = await shell.OpenFileAsync(file, preview: false, null).ConfigureAwait(true) ?? throw new SmokeFailure("CalculatorTests.cs did not open.");
+        await WaitAsync(() => editor.Controller is not null, "the editor is ready").ConfigureAwait(true);
+        var before = shell.ContinuousTests.LastRun;
+        const string Old = "hello from xunit v2";
+        var offset = editor.Model.Text.Text.IndexOf(Old, StringComparison.Ordinal);
+        Check(offset >= 0, $"CalculatorTests.cs writes \"{Old}\"");
+        editor.Model.Text.Replace(offset, Old.Length, "hello again from xunit v2");
+        await shell.SaveActiveDocumentAsync().ConfigureAwait(true);
+        await WaitAsync(
+            () => shell.ContinuousTests.LastRun is { } run && !ReferenceEquals(run, before) && shell.ContinuousTests.State == Workbench.Testing.ContinuousTestingState.Idle,
+            () => $"the save runs the tests it reaches (state {shell.ContinuousTests.State}, waiting for {shell.ContinuousTests.WaitingFor}, skipped {shell.ContinuousTests.Skipped})",
+            300).ConfigureAwait(true);
+        var last = shell.ContinuousTests.LastRun!;
+        Check(last is { Passed: 1, Failed: 0, Projects.Count: 0 }, $"one test ran and passed, not a project's tests (passed {last.Passed}, failed {last.Failed}, projects {last.Projects.Count})");
+        await WaitAsync(() => shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).Any(i => i.Id == "codalus.continuousTests" && i.Text.Contains("1 passed", StringComparison.Ordinal)), "the status bar says one test passed").ConfigureAwait(true);
+        Screenshot("smoke-test-continuous-testing.png");
+
+        shell.Run("testing.toggleContinuous");
+        await WaitAsync(() => !shell.ContinuousTests.IsEnabled && shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).All(i => i.Id != "codalus.continuousTests"), "turned off, the status bar item goes").ConfigureAwait(true);
+        editor.Model.Text.Replace(0, editor.Model.Text.TextLength, original);
+        await shell.SaveActiveDocumentAsync().ConfigureAwait(true);
+    }
+
     private string PrepareTestingFixture()
     {
         Check(File.Exists(Path.Combine(samples, "Testing", "Testing.slnx")), $"the samples folder {samples} has Testing");
@@ -5244,6 +5626,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
     private void Git(params string[] arguments) => GitIn(_folder, arguments);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The smoke test's programs and git; CI sets the variables for the run")]
     private static void GitIn(string folder, params string[] arguments)
     {
         var git = Environment.GetEnvironmentVariable(Workbench.Git.GitService.EnvironmentVariable) is { Length: > 0 } custom ? custom : "git";
@@ -5317,6 +5700,21 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// 0094: the first pass runs under the default, the Codalus debugger, and its screenshots are the website's). The
     /// second pass's screenshots are named <c>-netcoredbg</c>.
     /// </summary>
+    /// <summary>
+    /// A step under netcoredbg, the fallback (<see cref="UnderNetcoredbgAsync"/>), or its skip on a machine netcoredbg has
+    /// no build for (Windows on Arm), whose package carries none: the Codalus debugger's steps debug there.
+    /// </summary>
+    private async Task NetcoredbgStepAsync(string id, string milestone, string title, Func<Task> body, string requires)
+    {
+        if (!DebugAdapterLocator.HasBuildForThisMachine)
+        {
+            Report(id, milestone, title, "skipped", 0, "netcoredbg has no build for Windows on Arm; the Codalus debugger, the default, debugs there.");
+            return;
+        }
+
+        await StepAsync(id, milestone, title, () => UnderNetcoredbgAsync(body), requires).ConfigureAwait(true);
+    }
+
     private async Task UnderNetcoredbgAsync(Func<Task> step)
     {
         await shell.Workbench.Settings.SetAsync(ShellHost.DebugAdapterSetting, Workbench.Debugging.DebugService.NetcoredbgAdapter, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
@@ -5474,6 +5872,61 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     }
 
     private static string Tail(string text, int length) => text.Length > length ? "…" + text[^length..] : text;
+
+    /// <summary>
+    /// The samples of a createdump that timed out (<c>&lt;dump&gt;.createdump-&lt;pid&gt;.txt</c>, macOS), moved into the logs,
+    /// which the smoke artifact keeps. False, so the failure goes on.
+    /// </summary>
+    private bool KeepCreatedumpSamples(string dump)
+    {
+        try
+        {
+            foreach (var sample in Directory.EnumerateFiles(Path.GetDirectoryName(dump)!, Path.GetFileName(dump) + ".createdump-*.txt"))
+            {
+                Directory.CreateDirectory(shell.Paths.Logs);
+                File.Move(sample, Path.Combine(shell.Paths.Logs, Path.GetFileName(sample)), overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Out.WriteLine($"  dump: createdump's samples weren't kept ({ex.Message})");
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The Debug Console's end without the app's own ASP.NET Core logging at Information and below, which filled all of
+    /// the 2000 characters a failure showed and hid what js-debug and the proxy probe said (Intel Mac, run 48721707383).
+    /// </summary>
+    private static string DebugConsoleTail(string text, int length)
+    {
+        var kept = new System.Text.StringBuilder();
+        var inAppLog = false;
+        foreach (var line in text.Split('\n'))
+        {
+            if (line.StartsWith("info: ", StringComparison.Ordinal) || line.StartsWith("dbug: ", StringComparison.Ordinal) || line.StartsWith("trce: ", StringComparison.Ordinal))
+            {
+                inAppLog = true;
+                continue;
+            }
+
+            if (inAppLog && line.StartsWith("      ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            inAppLog = false;
+            if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^Microsoft\.[\w.]+: (Information|Debug|Trace): "))
+            {
+                continue;
+            }
+
+            kept.Append(line).Append('\n');
+        }
+
+        return Tail(kept.ToString().TrimEnd('\n'), length);
+    }
 
     /// <summary>The update step's backend: one offer, a download that is done at once, nothing applied.</summary>
     private sealed class StandInUpdates(Workbench.Updates.UpdateOffer offer) : Workbench.Updates.IUpdateBackend

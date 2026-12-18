@@ -20,6 +20,7 @@ internal static class WslStandIn
     public static string SkipReason =>
         $"No WSL distribution '{Name}' with the .NET {Environment.Version.Major} runtime on its PATH (CODALUS_TEST_WSL): the remote stand-ins run .NET {Environment.Version.Major} programs there.";
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0001", Justification = "Windows only (wsl.exe), where .NET's own walk doesn't block; every test project compiles this file and not all of them reference Codalus.Platform.")]
     private static string? Probe()
     {
         if (!OperatingSystem.IsWindows())

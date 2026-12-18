@@ -1,0 +1,19 @@
+{
+  "gdscript.completion.inputAction": "Ενέργεια εισόδου",
+  "gdscript.completion.node": "Κόμβος του {0}.",
+  "gdscript.completion.resource": "Πόρος",
+  "gdscript.hover.autoload": "Autoload του έργου, από το {0}.",
+  "gdscript.hover.declaredIn": "Δηλώνεται στο {0}.",
+  "gdscript.hover.deprecated": "Καταργημένο. {0}",
+  "gdscript.hover.experimental": "Πειραματικό. {0}",
+  "gdscript.hover.fromGodot": "Από την αναφορά κλάσεων του Godot {0}.",
+  "gdscript.hover.localConstant": "Τοπική σταθερά",
+  "gdscript.hover.localVariable": "Τοπική μεταβλητή",
+  "gdscript.hover.loopVariable": "Μεταβλητή βρόχου",
+  "gdscript.hover.onlineDocumentation": "Ηλεκτρονική τεκμηρίωση",
+  "gdscript.hover.parameter": "Παράμετρος",
+  "gdscript.hover.patternBinding": "Δέσμευση μοτίβου",
+  "gdscript.hover.sceneNode": "Κόμβος {0} του {1}.",
+  "gdscript.rename.invalidName": "Το '{0}' δεν είναι έγκυρο όνομα GDScript.",
+  "gdscript.rename.notRenamable": "Μόνο ονόματα που δηλώνουν τα σενάρια του έργου μπορούν να μετονομαστούν, όχι αυτά του Godot."
+}

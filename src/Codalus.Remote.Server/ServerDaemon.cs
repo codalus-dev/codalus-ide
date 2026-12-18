@@ -113,6 +113,7 @@ public static class ServerDaemon
     }
 
     /// <summary>Starts the daemon detached: its stdio isn't the relay's (which ends with ssh), its log is a file.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The server's own daemon, which starts terminals")]
     private static void StartDaemon(string session, TimeSpan grace)
     {
         var self = Environment.ProcessPath ?? throw new InvalidOperationException("The server's own path is unknown.");

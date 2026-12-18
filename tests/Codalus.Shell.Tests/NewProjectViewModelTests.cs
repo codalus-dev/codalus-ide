@@ -120,7 +120,7 @@ public sealed class NewProjectViewModelTests : IDisposable
         Assert.Equal("Create a new project", model.PageTitle);
         Assert.Equal("New Project", model.WindowTitle);
         var all = model.Templates.Count;
-        Assert.Equal(13, all); // 8 templates, 2 .NET Framework, 2 packs, Blank Solution
+        Assert.Equal(14, all); // 8 templates, 2 .NET Framework, Godot Game, 2 packs, Blank Solution
         Assert.Equal(["All languages", "C#", "F#", "Visual Basic"], model.Languages.Select(l => l.Label));
         Assert.False(model.HasFilter);
 

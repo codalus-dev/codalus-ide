@@ -1312,7 +1312,7 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
 // ------------------------------------------------------------------ live windows
 
 /// <summary>A counter's latest value.</summary>
-public sealed class CounterRowViewModel(CounterKey key) : ObservableObject
+public sealed class CounterRowViewModel(CounterKey key) : ObservableObject, Controls.ISortableRow
 {
     private string _value = "—";
     private string _name = key.Name;
@@ -1342,10 +1342,23 @@ public sealed class CounterRowViewModel(CounterKey key) : ObservableObject
 
     public string AccessibleName => $"{Provider} {Name}: {Value} {Unit}";
 
+    /// <summary>The latest value as a number, which the Value column sorts by.</summary>
+    public double? Latest { get; internal set; }
+
+    public object? SortValue(string key) => key switch
+    {
+        "provider" => Provider,
+        "counter" => Name,
+        "value" => Latest,
+        "unit" => Unit,
+        _ => null,
+    };
+
     internal void Update(CounterSeries series)
     {
         Name = series.DisplayName + (series.Key.Tags is null ? string.Empty : $" [{series.Key.Tags}]");
         Unit = series.Unit;
+        Latest = series.Last?.Value;
         Value = series.Last is { } last ? Controls.TimeSeriesChart.Format(last.Value) : "—";
         OnPropertyChanged(nameof(AccessibleName));
     }
@@ -1503,15 +1516,20 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
     internal CounterMonitor? Monitor => _monitor;
 
     /// <summary>Follows a process (the one already followed is left).</summary>
+    /// <summary>The attach generation whose connection is under way, or -1.</summary>
+    private int _connecting = -1;
+
     public async Task AttachAsync(int processId, string name)
     {
-        if (_processId == processId && IsMonitoring)
+        // Already followed, or being connected to (the window's command and its opening both ask for the same program).
+        if (_processId == processId && (IsMonitoring || _connecting == _attachGeneration))
         {
             return;
         }
 
         await DetachAsync().ConfigureAwait(true);
         var generation = ++_attachGeneration;
+        _connecting = generation;
         _processId = processId;
         ProcessName = name;
         Status = Localizer.Format("msg.profiling.connectingToProcess", "Connecting to {0} ({1})…", name, processId.ToString(CultureInfo.InvariantCulture));
@@ -1538,6 +1556,11 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
             {
                 Status = Localizer.Format("msg.profiling.cantBeMonitored", "{0} can't be monitored: {1}", name, ex.Message);
             }
+        }
+
+        if (_connecting == generation)
+        {
+            _connecting = -1;
         }
 
         OnPropertyChanged(nameof(IsMonitoring));

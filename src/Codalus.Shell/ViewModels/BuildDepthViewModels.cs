@@ -200,8 +200,18 @@ public sealed class BuildEventsViewModel : ObservableObject
 // ------------------------------------------------------------------ batch build
 
 /// <summary>A project × configuration × platform of the Batch Build page.</summary>
-public sealed class BatchBuildRowViewModel(string project, string configuration, string platform, bool isChecked) : ObservableObject
+public sealed class BatchBuildRowViewModel(string project, string configuration, string platform, bool isChecked) : ObservableObject, Codalus.Shell.Controls.ISortableRow
 {
+    /// <summary>The row's value in a column of the table, to sort by (1.4); a row not built yet has no result and goes last.</summary>
+    public object? SortValue(string key) => key switch
+    {
+        "project" => Name,
+        "configuration" => Configuration,
+        "platform" => Platform,
+        "result" => Status ?? string.Empty,
+        _ => null,
+    };
+
     private bool _isChecked = isChecked;
     private string? _status;
     private bool _failed;

@@ -54,6 +54,7 @@ public sealed class OffScreenDisplay : IDisposable
     /// Starts Xvfb (<paramref name="xvfb"/>) and waits until it says its display; throws <see cref="InvalidOperationException"/>
     /// with why it couldn't.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Xvfb, the X server of an agent's off-screen app")]
     public static async Task<OffScreenDisplay> StartAsync(string xvfb, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(xvfb)

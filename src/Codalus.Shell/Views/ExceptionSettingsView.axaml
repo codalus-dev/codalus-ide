@@ -29,13 +29,12 @@
         <Button x:Name="Add" Grid.Column="1" Margin="6,0,0,0" Classes="iconText compact" controls:ButtonIcon.Kind="add" Content="{l:T exceptionSettings.add}" AutomationProperties.Name="{l:T exceptionSettings.addExceptionType}" />
       </Grid>
     </Border>
-    <Border DockPanel.Dock="Top" Classes="gridHeader">
-      <Grid ColumnDefinitions="3*,2*">
-        <TextBlock Text="{l:T exceptionSettings.breakWhenThrown}" ToolTip.Tip="{l:T exceptionSettings.breakWhenThrown}" />
-        <TextBlock Grid.Column="1" Margin="6,0,0,0" Text="{l:T exceptionSettings.onlyInModules}" ToolTip.Tip="{l:T exceptionSettings.onlyInModules}" />
-      </Grid>
-    </Border>
-    <ListBox x:Name="List" ItemsSource="{Binding Rows}" Background="Transparent" AutomationProperties.Name="{l:T exceptionSettings.exceptionTypes}">
+    <!-- The columns resize from the header's splitters and sort by a title (1.4): the types by name, or by their modules. -->
+    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="exceptionSettings" Target="{Binding #List}" ItemsSource="{Binding Rows}">
+      <controls:TableColumn Header="{l:T exceptionSettings.breakWhenThrown}" SortKey="type" />
+      <controls:TableColumn Header="{l:T exceptionSettings.onlyInModules}" Width="240" SortKey="condition" />
+    </controls:TableHeader>
+    <ListBox x:Name="List" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T exceptionSettings.exceptionTypes}">
       <ListBox.Styles>
         <Style Selector="ListBoxItem" x:DataType="vm:ExceptionTypeRow">
           <Setter Property="Padding" Value="8,3" />
@@ -44,14 +43,14 @@
       </ListBox.Styles>
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:ExceptionTypeRow">
-          <Grid ColumnDefinitions="3*,2*">
-            <CheckBox IsChecked="{Binding BreakWhenThrown}" Content="{Binding Type}" AutomationProperties.Name="{Binding Type}" />
+          <controls:ColumnsPanel>
+            <CheckBox Margin="4,0" IsChecked="{Binding BreakWhenThrown}" Content="{Binding Type}" AutomationProperties.Name="{Binding Type}" ToolTip.Tip="{Binding Type}" />
             <!-- The module condition as a compact field (M34h). -->
-            <TextBox Grid.Column="1" Margin="6,0,0,0" Text="{Binding Condition, UpdateSourceTrigger=LostFocus}" PlaceholderText="{l:T exceptionSettings.allModules}"
+            <TextBox controls:ColumnsPanel.Column="1" Margin="4,0" Text="{Binding Condition, UpdateSourceTrigger=LostFocus}" PlaceholderText="{l:T exceptionSettings.allModules}"
                      MinHeight="{DynamicResource Shell.Size.Input}" Padding="6,2" VerticalContentAlignment="Center"
                      ToolTip.Tip="{l:T exceptionSettings.breakOnlyWhenThrownInThese}"
                      AutomationProperties.Name="{Binding Type, StringFormat=Module condition for {0}}" />
-          </Grid>
+          </controls:ColumnsPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>

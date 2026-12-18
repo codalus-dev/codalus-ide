@@ -1,0 +1,12 @@
+{
+  "displayName": "Modelos compatíveis com OpenAI",
+  "description": "Assistência de IA por meio da API de chat completions da OpenAI: OpenAI, qualquer ponto de extremidade compatível (LM Studio, llama.cpp, vLLM, um gateway) e o Ollama neste computador. Inativa até você escolher um de seus provedores.",
+  "provider.openai.label": "Compatível com OpenAI",
+  "provider.openai.description": "OpenAI ou qualquer ponto de extremidade que atenda sua API de chat completions. Uma chave, quando o ponto de extremidade precisa de uma, é mantida no repositório de credenciais do SO.",
+  "provider.ollama.description": "Modelos em execução no Ollama neste computador: nada sai dele.",
+  "settings.title": "IA: compatível com OpenAI",
+  "setting.ai.openai.endpoint.title": "Ponto de Extremidade Compatível com OpenAI",
+  "setting.ai.openai.endpoint.description": "A URL base da API de chat completions: a da OpenAI ou a de um servidor compatível (por exemplo, http://localhost:1234/v1 para o LM Studio).",
+  "setting.ai.ollama.endpoint.title": "Ponto de Extremidade do Ollama",
+  "setting.ai.ollama.endpoint.description": "A URL base da API do Ollama compatível com OpenAI."
+}

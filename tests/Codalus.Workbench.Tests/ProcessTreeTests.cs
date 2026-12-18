@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Codalus.Platform;
 
 namespace Codalus.Workbench.Tests;
@@ -89,7 +88,7 @@ public sealed class ProcessTreeTests
         {
             if (!shell.HasExited)
             {
-                shell.Kill(entireProcessTree: true);
+                ProcessTree.Kill(shell);
             }
         }
     }
@@ -119,24 +118,10 @@ public sealed class ProcessTreeTests
             {
                 if (!shell.HasExited)
                 {
-                    shell.Kill(entireProcessTree: true);
+                    ProcessTree.Kill(shell);
                 }
             }
         }
-    }
-
-    [Fact]
-    public void The_product_ends_process_trees_through_ProcessTree_Kill()
-    {
-        // .NET's tree walk reads every process's task information on macOS, which blocks for minutes while ReportCrash
-        // holds a crashed process's: every test that ended a tree hung with it on CI.
-        var source = Path.Combine(Metadata("CodalusRepoRoot"), "src");
-        var uses = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && Path.GetFileName(file) != "ProcessTree.cs")
-            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"\.Kill\(\s*(entireProcessTree:\s*)?true\s*\)"))
-            .Select(file => Path.GetRelativePath(source, file))
-            .ToList();
-        Assert.True(uses.Count == 0, "Process.Kill(entireProcessTree: true) in place of ProcessTree.Kill: " + string.Join(", ", uses));
     }
 
     /// <summary>Whether the process runs: on Linux a zombie (one no init reaps, in a container) has ended.</summary>

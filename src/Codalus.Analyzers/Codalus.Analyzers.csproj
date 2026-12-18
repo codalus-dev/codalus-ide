@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishTrimmed;PublishSingleFile;PublishReadyToRun">
+  <!-- CLAUDE.md's architecture rules as Roslyn analyzers (M75, ADR 0139): referenced by every C# project under src/ and
+       tests/ as an analyzer (Directory.Build.props), in the build and in the editor. Nothing of it ships. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- A publish's properties given on the command line (codalus-server's trimmed single file, Codalus.Shell.csproj)
+         reach this project in restore, where GlobalPropertiesToRemove doesn't apply, and a netstandard2.0 project can't
+         be trimmed (NETSDK1124, PR #773's smoke, run 49990906079): they're this project's own, and off. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+    <InternalsVisibleTo Include="Codalus.Analyzers.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

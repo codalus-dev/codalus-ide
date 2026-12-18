@@ -577,4 +577,53 @@ public sealed class GitShellTests
         f.Shell.ActiveEditor!.Controller!.Editor.CaretOffset = 0;
         await OpenAsync(vm.Staged.Single(r => r.Name == "Staged.cs"), near + 1);
     }
+
+    /// <summary>
+    /// A new file's double-click in Git Changes opens the file, not its changes: they are the whole file, compared with
+    /// nothing. Untracked, staged as added, and added with intent to add; a changed file still opens its changes, and so
+    /// does the unstaged row of an added file changed since it was staged.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_new_files_double_click_in_git_changes_opens_the_file()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(f.UserData, "repository");
+        Directory.CreateDirectory(folder);
+        Git(folder, "init", "-q", "-b", "main");
+        Configure(folder);
+        File.WriteAllText(Path.Combine(folder, "Changed.cs"), "class Changed { }\n");
+        Git(folder, "add", ".");
+        Git(folder, "commit", "-q", "-m", "initial");
+        File.WriteAllText(Path.Combine(folder, "Changed.cs"), "class Changed { int x; }\n");
+        File.WriteAllText(Path.Combine(folder, "Untracked.cs"), "class Untracked { }\n");
+        File.WriteAllText(Path.Combine(folder, "Added.cs"), "class Added { }\n");
+        File.WriteAllText(Path.Combine(folder, "Intent.cs"), "class Intent { }\n");
+        File.WriteAllText(Path.Combine(folder, "AddedThenChanged.cs"), "class AddedThenChanged { }\n");
+        Git(folder, "add", "Added.cs", "AddedThenChanged.cs");
+        Git(folder, "add", "--intent-to-add", "Intent.cs");
+        File.WriteAllText(Path.Combine(folder, "AddedThenChanged.cs"), "class AddedThenChanged { int x; }\n");
+
+        f.Shell.Trust.Trust(folder);
+        await f.Shell.OpenFolderAsync(folder);
+        var vm = f.Shell.GitChanges;
+        await ShellFixture.PumpUntil(() => vm.Changes.Count == 4 && vm.Staged.Count == 2);
+        Assert.False(vm.OpenFileAsDefault);
+
+        async Task<bool> OpensDiffAsync(GitFileRow row)
+        {
+            await vm.OpenAsync(row);
+            await ShellFixture.PumpUntil(
+                () => f.Shell.Layout.ActiveDocument is DiffDocument { ViewModel.Path: var path } && path.EndsWith(row.Name, StringComparison.Ordinal)
+                    || f.Shell.ActiveEditor?.Model.Path.EndsWith(row.Name, StringComparison.Ordinal) == true,
+                describe: () => $"{row.Name} to open; the active document is {f.Shell.Layout.ActiveDocument?.Title}");
+            return f.Shell.Layout.ActiveDocument is DiffDocument;
+        }
+
+        Assert.False(await OpensDiffAsync(vm.Changes.Single(r => r.Name == "Untracked.cs")));
+        Assert.False(await OpensDiffAsync(vm.Changes.Single(r => r.Name == "Intent.cs")));
+        Assert.False(await OpensDiffAsync(vm.Staged.Single(r => r.Name == "Added.cs")));
+        Assert.True(await OpensDiffAsync(vm.Changes.Single(r => r.Name == "Changed.cs")));
+        Assert.True(await OpensDiffAsync(vm.Changes.Single(r => r.Name == "AddedThenChanged.cs")));
+        Assert.False(await OpensDiffAsync(vm.Staged.Single(r => r.Name == "AddedThenChanged.cs")));
+    }
 }

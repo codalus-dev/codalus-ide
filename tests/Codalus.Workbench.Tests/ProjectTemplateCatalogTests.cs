@@ -45,7 +45,7 @@ public sealed class ProjectTemplateCatalogTests : IDisposable
         Assert.Equal("--no-restore", console.MemberFor(null)!.SkipRestoreOption);
 
         // The built-in rows follow: .NET Framework, the packs that aren't installed, Blank Solution last.
-        Assert.Equal(["netfx:netfx-console", "netfx:netfx-classlib", "pack:Avalonia.Templates", "pack:CoreWCF.Templates", ProjectTemplateCatalog.BlankSolutionId],
+        Assert.Equal(["netfx:netfx-console", "netfx:netfx-classlib", GodotTemplates.Id, "pack:Avalonia.Templates", "pack:CoreWCF.Templates", ProjectTemplateCatalog.BlankSolutionId],
             rows.Where(r => r.Kind != ProjectTemplateKind.DotnetNew).Select(r => r.Id));
     }
 

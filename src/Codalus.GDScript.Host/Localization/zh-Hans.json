@@ -1,0 +1,19 @@
+{
+  "gdscript.completion.inputAction": "输入操作",
+  "gdscript.completion.node": "{0} 的节点。",
+  "gdscript.completion.resource": "资源",
+  "gdscript.hover.autoload": "项目的自动加载，来自 {0}。",
+  "gdscript.hover.declaredIn": "在 {0} 中声明。",
+  "gdscript.hover.deprecated": "已弃用。{0}",
+  "gdscript.hover.experimental": "实验性。{0}",
+  "gdscript.hover.fromGodot": "来自 Godot {0} 的类参考。",
+  "gdscript.hover.localConstant": "局部常量",
+  "gdscript.hover.localVariable": "局部变量",
+  "gdscript.hover.loopVariable": "循环变量",
+  "gdscript.hover.onlineDocumentation": "联机文档",
+  "gdscript.hover.parameter": "参数",
+  "gdscript.hover.patternBinding": "模式绑定",
+  "gdscript.hover.sceneNode": "{1} 的节点 {0}。",
+  "gdscript.rename.invalidName": "“{0}”不是有效的 GDScript 名称。",
+  "gdscript.rename.notRenamable": "只能重命名项目脚本声明的名称，不能重命名 Godot 自己的名称。"
+}

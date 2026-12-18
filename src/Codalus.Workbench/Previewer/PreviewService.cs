@@ -8,6 +8,7 @@ public enum PreviewDialect
 {
     Avalonia,
     Wpf,
+    Maui,
 }
 
 /// <summary>
@@ -26,6 +27,9 @@ public sealed record PreviewTarget(
     string ProjectRelativePath)
 {
     public PreviewDialect Dialect { get; init; } = PreviewDialect.Avalonia;
+
+    /// <summary>A MAUI preview's app <c>App.xaml</c>, whose colors and styles the previews use (ADR 0134), or null.</summary>
+    public string? AppXaml { get; init; }
 
     /// <summary>The projects whose sources go into the preview: the file's project and the host.</summary>
     public IEnumerable<string> Projects => Project == HostProject ? [Project] : [Project, HostProject];
@@ -57,6 +61,14 @@ public sealed class PreviewService : IAsyncDisposable
     /// <summary>The WPF previewer's designer host and live agent (ADR 0072), in <c>wpfpreviewer/</c> next to the shell on Windows.</summary>
     public const string WpfPreviewerFileName = "codalus-wpfpreviewer.dll";
     public const string WpfPreviewerVariable = "CODALUS_WPF_PREVIEWER";
+
+    /// <summary>The .NET MAUI previewer's designer host (ADR 0134), in <c>mauipreviewer/</c> next to the shell.</summary>
+    public const string MauiPreviewerFileName = "codalus-mauipreviewer.dll";
+    public const string MauiPreviewerVariable = "CODALUS_MAUI_PREVIEWER";
+
+    /// <summary>The environment variables that tell the MAUI previewer the app's <c>App.xaml</c> and the file's project folder.</summary>
+    public const string MauiAppXamlVariable = "CODALUS_MAUI_APP_XAML";
+    public const string MauiProjectFolderVariable = "CODALUS_MAUI_PROJECT_FOLDER";
 
     /// <summary>The oldest .NET whose WPF the WPF previewer and live agent load into (they're built for it).</summary>
     public const int WpfMinimumDotNet = 8;
@@ -99,6 +111,9 @@ public sealed class PreviewService : IAsyncDisposable
 
     /// <summary>The WPF previewer, or null when this install has none (off Windows).</summary>
     public Func<string?> WpfPreviewer { get; init; } = ResolveWpfPreviewer;
+
+    /// <summary>The .NET MAUI previewer, or null when this install has none.</summary>
+    public Func<string?> MauiPreviewer { get; init; } = ResolveMauiPreviewer;
 
     /// <summary>Whether this is Windows, where WPF renders (D31); tests may say otherwise.</summary>
     public Func<bool> IsWindows { get; init; } = OperatingSystem.IsWindows;
@@ -146,16 +161,56 @@ public sealed class PreviewService : IAsyncDisposable
         return candidates.FirstOrDefault(File.Exists);
     }
 
+    /// <summary>The MAUI previewer: <c>CODALUS_MAUI_PREVIEWER</c>, then <c>mauipreviewer/</c> next to the shell.</summary>
+    public static string? ResolveMauiPreviewer()
+    {
+        var candidates = new List<string>();
+        if (Environment.GetEnvironmentVariable(MauiPreviewerVariable) is { Length: > 0 } fromEnv)
+        {
+            candidates.Add(fromEnv);
+        }
+
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "mauipreviewer", MauiPreviewerFileName));
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>The live agent in MAUI apps' file (M72b, ADR 0135), in <c>liveagent/</c> beside the MAUI previewer.</summary>
+    public const string MauiLiveAgentFileName = "Codalus.Maui.LiveAgent.dll";
+
+    /// <summary>The live agent in MAUI apps (M72b): <c>liveagent/</c> beside the MAUI previewer (<see cref="ResolveMauiPreviewer"/>).</summary>
+    public static string? ResolveMauiLiveAgent() =>
+        ResolveMauiPreviewer() is { } previewer && Path.Combine(Path.GetDirectoryName(previewer)!, "liveagent", MauiLiveAgentFileName) is var agent && File.Exists(agent)
+            ? agent
+            : null;
+
+    /// <summary>The live agent in Windows Forms and WinUI 3 apps (M72c, ADR 0136): its file in <c>liveagent/</c> beside the WPF previewer.</summary>
+    public const string WindowsLiveAgentFileName = "Codalus.Windows.LiveAgent.dll";
+
+    /// <summary>The live agent in Windows Forms and WinUI 3 apps: <c>liveagent/</c> beside <see cref="ResolveWpfPreviewer"/>, or null.</summary>
+    public static string? ResolveWindowsLiveAgent() =>
+        ResolveWpfPreviewer() is { } previewer && Path.Combine(Path.GetDirectoryName(previewer)!, "liveagent", WindowsLiveAgentFileName) is var agent && File.Exists(agent)
+            ? agent
+            : null;
+
     /// <summary>
     /// The previewer a XAML file gets: an <c>.axaml</c> file, or a file of a project that references Avalonia, is
     /// Avalonia's; another <c>.xaml</c> file of a WPF project (<c>UseWPF</c>) is WPF's, as for the C# host's dialect
     /// (<c>XamlContext.IsWpf</c>, ADR 0071).
     /// </summary>
-    public static PreviewDialect DialectOf(string xamlPath, ProjectInfo project) =>
-        !xamlPath.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase) && project.UsesWpf
-        && !project.References.Any(r => r.Kind == ReferenceKinds.Package && r.Name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase))
-            ? PreviewDialect.Wpf
-            : PreviewDialect.Avalonia;
+    public static PreviewDialect DialectOf(string xamlPath, ProjectInfo project)
+    {
+        if (xamlPath.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase)
+            || project.References.Any(r => r.Kind == ReferenceKinds.Package && r.Name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase)))
+        {
+            return PreviewDialect.Avalonia;
+        }
+
+        return project.UsesWpf ? PreviewDialect.Wpf : IsMaui(project) ? PreviewDialect.Maui : PreviewDialect.Avalonia;
+    }
+
+    /// <summary>A MAUI project: <c>UseMaui</c>, or a library that references MAUI's controls without it.</summary>
+    public static bool IsMaui(ProjectInfo project) =>
+        project.UsesMaui || project.References.Any(r => r.Kind == ReferenceKinds.Package && r.Name.StartsWith("Microsoft.Maui.Controls", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Why <paramref name="host"/> can't host a WPF preview or the live agent (its .NET is older than the oldest the
@@ -202,10 +257,21 @@ public sealed class PreviewService : IAsyncDisposable
     }
 
     /// <summary>How the target's designer host starts: Avalonia's with the agent as a startup hook, the WPF previewer serving the agent itself.</summary>
-    public static PreviewerLaunch LaunchFor(PreviewTarget target, string? agent) =>
-        target.Dialect == PreviewDialect.Wpf
-            ? new PreviewerLaunch(target.DesignerHost, target.HostAssembly, null) { AgentInHost = true }
-            : new PreviewerLaunch(target.DesignerHost, target.HostAssembly, agent);
+    public static PreviewerLaunch LaunchFor(PreviewTarget target, string? agent) => target.Dialect switch
+    {
+        PreviewDialect.Wpf => new PreviewerLaunch(target.DesignerHost, target.HostAssembly, null) { AgentInHost = true },
+        PreviewDialect.Maui => new PreviewerLaunch(target.DesignerHost, target.Assembly, null)
+        {
+            AgentInHost = true,
+            OwnRuntime = true,
+            Environment = new Dictionary<string, string>
+            {
+                [MauiAppXamlVariable] = target.AppXaml ?? string.Empty,
+                [MauiProjectFolderVariable] = Path.GetDirectoryName(target.Project) ?? string.Empty,
+            },
+        },
+        _ => new PreviewerLaunch(target.DesignerHost, target.HostAssembly, agent),
+    };
 
     private void SetStage(PreviewStage stage)
     {
@@ -233,9 +299,9 @@ public sealed class PreviewService : IAsyncDisposable
             return await ResolveWpfAsync(xamlPath, owner, projects, cancellationToken).ConfigureAwait(false);
         }
 
-        if (owner.UsesMaui && !xamlPath.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+        if (DialectOf(xamlPath, owner) == PreviewDialect.Maui)
         {
-            throw new PreviewerException("The XAML Previewer shows Avalonia and WPF XAML: .NET MAUI's XAML has no previewer.");
+            return await ResolveMauiAsync(xamlPath, owner, projects, cancellationToken).ConfigureAwait(false);
         }
 
         if (!_isTrusted(owner.Path))
@@ -294,6 +360,45 @@ public sealed class PreviewService : IAsyncDisposable
         };
     }
 
+    /// <summary>
+    /// A MAUI file's target (ADR 0134): in a trusted folder, drawn by the MAUI previewer shipped with the IDE on every
+    /// OS. The file's project's assembly is loaded when the project has a target framework without a platform (a
+    /// library of pages and views): that one is built. An app's own targets are a device's (Android, iOS, Mac
+    /// Catalyst, Windows), so it isn't built for the preview: its XAML previews with MAUI's types and the types of the
+    /// libraries it references, and the app's <c>App.xaml</c> gives every preview its colors and styles.
+    /// </summary>
+    private async Task<PreviewTarget> ResolveMauiAsync(string xamlPath, ProjectInfo owner, IReadOnlyList<ProjectInfo> projects, CancellationToken cancellationToken)
+    {
+        if (!_isTrusted(owner.Path))
+        {
+            throw new PreviewerException("The previewer runs the project's code: trust this folder to preview its XAML.");
+        }
+
+        var designer = MauiPreviewer()
+            ?? throw new PreviewerException($"The .NET MAUI previewer (mauipreviewer/{MauiPreviewerFileName}) isn't installed with this build of Codalus IDE.");
+        var assembly = string.Empty;
+        if (owner.TargetFrameworks.Any(f => !f.Contains('-', StringComparison.Ordinal) && DotNetMajor(f) is not null))
+        {
+            var properties = await _properties(owner.Path, s_wpfProperties, cancellationToken).ConfigureAwait(false);
+            if (properties.GetValueOrDefault("TargetPath") is { Length: > 0 } target)
+            {
+                assembly = Path.GetFullPath(target);
+            }
+        }
+
+        var app = owner.UsesMaui && IsExecutable(owner) ? owner : FindHost(owner, projects, wpf: false, maui: true);
+        var appXaml = app?.Items.FirstOrDefault(i => string.Equals(Path.GetFileName(i.Path), "App.xaml", StringComparison.OrdinalIgnoreCase))?.Path
+            ?? (app is null ? null : Path.Combine(Path.GetDirectoryName(app.Path)!, "App.xaml"));
+        var relative = "/" + Path.GetRelativePath(Path.GetDirectoryName(owner.Path)!, xamlPath).Replace('\\', '/');
+        // The session is kept while the host assembly stays: without an assembly, the project is the key (its folder and
+        // its app's App.xaml are the designer's).
+        return new PreviewTarget(xamlPath, owner.Path, owner.Path, assembly, assembly.Length > 0 ? assembly : owner.Path, Path.GetFullPath(designer), relative)
+        {
+            Dialect = PreviewDialect.Maui,
+            AppXaml = appXaml is not null && File.Exists(appXaml) ? appXaml : null,
+        };
+    }
+
     private static bool IsExecutable(ProjectInfo project) =>
         project.OutputType is { } type && (type.Equals("Exe", StringComparison.OrdinalIgnoreCase) || type.Equals("WinExe", StringComparison.OrdinalIgnoreCase));
 
@@ -301,7 +406,7 @@ public sealed class PreviewService : IAsyncDisposable
     /// An app that references <paramref name="library"/> (directly or through other projects), a WPF one for a WPF
     /// library: the startup project if it does, else the first by name.
     /// </summary>
-    private ProjectInfo? FindHost(ProjectInfo library, IReadOnlyList<ProjectInfo> projects, bool wpf)
+    private ProjectInfo? FindHost(ProjectInfo library, IReadOnlyList<ProjectInfo> projects, bool wpf, bool maui = false)
     {
         bool References(ProjectInfo project, HashSet<string> seen)
         {
@@ -321,7 +426,7 @@ public sealed class PreviewService : IAsyncDisposable
             return false;
         }
 
-        var hosts = projects.Where(p => IsExecutable(p) && (!wpf || p.UsesWpf) && References(p, new HashSet<string>(SolutionService.PathComparer))).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var hosts = projects.Where(p => IsExecutable(p) && (!wpf || p.UsesWpf) && (!maui || p.UsesMaui) && References(p, new HashSet<string>(SolutionService.PathComparer))).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var startup = StartupProject();
         return hosts.FirstOrDefault(p => SolutionService.PathComparer.Equals(p.Path, startup)) ?? hosts.FirstOrDefault();
     }
@@ -332,6 +437,11 @@ public sealed class PreviewService : IAsyncDisposable
     /// </summary>
     public bool NeedsBuild(PreviewTarget target)
     {
+        if (target.Dialect == PreviewDialect.Maui && target.Assembly.Length == 0)
+        {
+            return false; // an app's XAML: nothing of its own is built for the preview (ADR 0134)
+        }
+
         if (!File.Exists(target.Assembly) || !File.Exists(target.HostAssembly) || !File.Exists(target.DesignerHost))
         {
             return true;
@@ -413,7 +523,7 @@ public sealed class PreviewService : IAsyncDisposable
                 _session = session;
                 _sessionHost = target.HostAssembly;
                 _sessionDialect = target.Dialect;
-                if (_theme != "Default" && target.Dialect == PreviewDialect.Avalonia)
+                if (_theme != "Default" && target.Dialect != PreviewDialect.Wpf)
                 {
                     await TrySetThemeAsync(session, _theme, cancellationToken).ConfigureAwait(false);
                 }
@@ -449,11 +559,11 @@ public sealed class PreviewService : IAsyncDisposable
 
     public string Theme => _theme;
 
-    /// <summary>The application's theme variant in the preview (<c>Default</c>, <c>Light</c>, <c>Dark</c>); WPF has none.</summary>
+    /// <summary>The application's theme variant in the preview (<c>Default</c>, <c>Light</c>, <c>Dark</c>; MAUI's app themes); WPF has none.</summary>
     public async Task SetThemeAsync(string variant, CancellationToken cancellationToken)
     {
         _theme = variant;
-        if (_session is { HasExited: false } session && _sessionDialect == PreviewDialect.Avalonia)
+        if (_session is { HasExited: false } session && _sessionDialect != PreviewDialect.Wpf)
         {
             await TrySetThemeAsync(session, variant, cancellationToken).ConfigureAwait(false);
         }

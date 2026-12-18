@@ -39,6 +39,7 @@ public sealed partial class ShellHost
                 "edit.undo" or "edit.redo" => Codalus.Platform.KeySequence.Parse(BuiltIns.EditKeys(id, Workbench.Platform), Workbench.Platform),
                 _ => Workbench.Keybindings.GetBinding(id),
             })?.ToLabel(Workbench.Platform),
+            ContributedIcon = ContributedIcon,
         };
         InitializeLaunchMenu();
     }
@@ -121,6 +122,11 @@ public sealed partial class ShellHost
             Toolbar.SetStartup([.. configurations.Select(c => new StartupProjectChoice(c.Name, LaunchChoicePrefix + c.Name))], LaunchChoicePrefix + CurrentOf(configurations)!.Name, null);
             ClearLaunchMenu();
             return;
+        }
+
+        if (SetGodotGameStartup())
+        {
+            return; // a Godot game without a C# project (ADR 0121)
         }
 
         // The executable projects, then the sets of startup projects (ADR 0110); a set's name is the Start button's text.

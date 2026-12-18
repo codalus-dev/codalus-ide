@@ -8,8 +8,11 @@ namespace Codalus.LanguageServices.Host.Features;
 
 /// <summary>
 /// Folding ranges from the syntax tree (Roslyn's block structure service is internal): namespaces, types, members,
-/// accessors, multi-line lambdas and initializers, <c>#region</c> blocks, groups of <c>using</c> directives, and
-/// comment blocks. A range starts on the line where its declaration begins and ends at its closing brace. Members and
+/// accessors, statements' blocks (<c>if</c>, <c>else</c>, loops, <c>try</c>, <c>catch</c>, <c>finally</c>, <c>using</c>,
+/// <c>lock</c> and the others, and plain nested blocks), multi-line lambdas, initializers, anonymous objects and property
+/// patterns, <c>#region</c> blocks, groups of <c>using</c> directives, and comment blocks: every pair of braces over
+/// several lines. A range starts on the line where its declaration or statement begins and ends at its closing brace,
+/// or on the line before it when the statement goes on after the brace (<c>} else {</c>), so that line stays. Members and
 /// accessors are of kind <c>member</c>: Collapse to Definitions folds them (with <c>using</c> groups and comments), as
 /// the classic IDE does, and leaves namespaces, types, regions and local functions open.
 /// </summary>
@@ -69,8 +72,17 @@ internal static class FoldingFeature
                 case AnonymousFunctionExpressionSyntax { Block: { } block }:
                     Add(block.OpenBraceToken.SpanStart, block.Span.End);
                     break;
+                case BlockSyntax { Parent: (StatementSyntax and not LocalFunctionStatementSyntax) or ElseClauseSyntax or CatchClauseSyntax or FinallyClauseSyntax or SwitchSectionSyntax or GlobalStatementSyntax } block:
+                    Add(StatementHeaderStart(block), StatementBlockEnd(block, text));
+                    break;
                 case InitializerExpressionSyntax initializer:
                     Add(initializer.OpenBraceToken.SpanStart, initializer.Span.End);
+                    break;
+                case AnonymousObjectCreationExpressionSyntax anonymous:
+                    Add(anonymous.OpenBraceToken.SpanStart, anonymous.Span.End);
+                    break;
+                case PropertyPatternClauseSyntax pattern:
+                    Add(pattern.OpenBraceToken.SpanStart, pattern.Span.End);
                     break;
                 case SwitchStatementSyntax or SwitchExpressionSyntax:
                     Add(node.SpanStart, node.Span.End);
@@ -116,6 +128,40 @@ internal static class FoldingFeature
         };
         var first = attributes.Count > 0 ? attributes.Last().GetLastToken().GetNextToken() : node.GetFirstToken();
         return first.SpanStart;
+    }
+
+    /// <summary>
+    /// Where a statement's block folds from: its statement's keyword (<c>if</c>, <c>else</c>, <c>for</c>, <c>catch</c>,
+    /// <c>await using</c>…), as the classic IDE folds it, or the block's own brace for a block that is a statement itself.
+    /// </summary>
+    private static int StatementHeaderStart(BlockSyntax block) => block.Parent switch
+    {
+        ElseClauseSyntax clause => clause.ElseKeyword.SpanStart,
+        CatchClauseSyntax clause => clause.CatchKeyword.SpanStart,
+        FinallyClauseSyntax clause => clause.FinallyKeyword.SpanStart,
+        BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax or LabeledStatementSyntax => block.OpenBraceToken.SpanStart,
+        StatementSyntax statement => (statement.AttributeLists.Count > 0 ? statement.AttributeLists.Last().GetLastToken().GetNextToken() : statement.GetFirstToken()).SpanStart,
+        _ => block.OpenBraceToken.SpanStart,
+    };
+
+    /// <summary>
+    /// Where a statement's block folds to: its closing brace, or the end of the line before it when the statement goes on
+    /// after the brace on the same line (<c>} else {</c>, <c>} catch {</c>, <c>} finally {</c>, <c>} while (…);</c>), so a
+    /// collapsed <c>if</c> leaves its <c>else</c> in sight.
+    /// </summary>
+    private static int StatementBlockEnd(BlockSyntax block, SourceText text)
+    {
+        var close = block.CloseBraceToken;
+        var next = close.GetNextToken();
+        var closeLine = text.Lines.GetLineFromPosition(close.SpanStart).LineNumber;
+        if (!close.IsMissing && closeLine > 0
+            && next.Parent is ElseClauseSyntax or CatchClauseSyntax or FinallyClauseSyntax or DoStatementSyntax
+            && text.Lines.GetLineFromPosition(next.SpanStart).LineNumber == closeLine)
+        {
+            return text.Lines[closeLine - 1].End;
+        }
+
+        return block.Span.End;
     }
 
     private static void AddUsingGroups(SyntaxNode root, Action<int, int, string?, string?> add)

@@ -690,6 +690,14 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
 
         public void Output(string text) => run.AppendOutput(text);
 
+        public void Attachment(RunnerTest test, string path, string? displayName)
+        {
+            if (plugin._tree.ItemFor(test) is { } item)
+            {
+                run.AddAttachment(new TestAttachment(new Uri(path).AbsoluteUri, string.IsNullOrEmpty(displayName) ? Path.GetFileName(path) : displayName) { Item = item });
+            }
+        }
+
         public void CoverageFile(string path)
         {
             lock (coverageFiles)

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Loaded into the user's test project, not the IDE: the oldest .NET that Avalonia.Headless.XUnit and xUnit v3 run on. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Codalus.Testing.Avalonia</RootNamespace>
+    <Description>Pictures of failed Avalonia.Headless tests (M74b): when an xUnit v3 test on Avalonia.Headless.XUnit fails, a picture of each of its open windows is attached to its result, which Codalus IDE's Test Explorer shows in the test's details.</Description>
+    <Version>1.0.0</Version>
+    <IsPackable>true</IsPackable>
+    <PackageId>Codalus.Testing.Avalonia</PackageId>
+    <PackageTags>avalonia;headless;xunit;testing;screenshots</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="build\Codalus.Testing.Avalonia.targets" Pack="true" PackagePath="build\" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Rendering;
 using Codalus.LanguageServices.Protocol;
@@ -132,11 +133,12 @@ internal sealed class DiffPaneView : DockPanel
 
     /// <summary>
     /// The editor takes the side over: the pane shows the file's own buffer, so typing in it is typing in the file
-    /// (ADR 0008). The pane's own text document is kept for when it hands the side back.
+    /// (ADR 0008). <paramref name="composed"/>, the pane's own text document from before the editor's controller put
+    /// the file's buffer in its place, is kept for when it hands the side back.
     /// </summary>
-    public void GoLive(CodeDocument model, DiffPaneEditor editor)
+    public void GoLive(CodeDocument model, DiffPaneEditor editor, AvaloniaEdit.Document.TextDocument composed)
     {
-        _composed ??= Editor.Document;
+        _composed ??= composed;
         LiveModel = model;
         Controller = editor.Controller;
         _release = editor.Release;
@@ -649,6 +651,7 @@ public sealed class DiffView : UserControl, IPaneView
         AutomationProperties.SetName(editor, name);
 
         DiffPaneView? owner = null;
+        _ = RowsUnderLines.Attach(editor.TextArea); // Up and Down over the CodeLens rows; for the pane's life
         editor.TextArea.TextView.ElementGenerators.Add(new DiffLensGenerator(
             editor.TextArea.TextView,
             index => owner is null ? null : LensAbove(owner, index),
@@ -762,6 +765,11 @@ public sealed class DiffView : UserControl, IPaneView
             return;
         }
 
+        if (_hoverPane == pane)
+        {
+            CloseQuickInfo(); // the diff's own Quick Info is a composed side's
+        }
+
         var transformers = pane.Editor.TextArea.TextView.LineTransformers;
         if (pane.LiveModel is not null)
         {
@@ -774,10 +782,15 @@ public sealed class DiffView : UserControl, IPaneView
             return;
         }
 
+        // The controller puts the file's buffer in the pane's editor as it's made, so the pane's own document is taken
+        // first. Kept after the swap, it was the file's: handing the side back left the file in the pane, and the next
+        // rebuild wrote the composed text, filler lines and all, into the file (the working tree's side going inline;
+        // Linux CI, run 49290328471, DiffMinimapTests).
+        var composed = pane.Editor.Document;
         if (services.LiveEditor(new DiffPaneEditorRequest(model, pane.Editor, pane.Hover)) is { } editor)
         {
             transformers.Remove(colors); // the editor's controller colors the file's own text
-            pane.GoLive(model, editor);
+            pane.GoLive(model, editor, composed);
         }
     }
 
@@ -1906,19 +1919,29 @@ public sealed class DiffView : UserControl, IPaneView
             CloseQuickInfo();
         }
 
+        _hoverTimer.Stop();
+        if (view.LiveModel is not null)
+        {
+            // The editor owns the side: its own Quick Info answers there (the controller's, with the diagnostics, data
+            // tips and Razor's C#). The diff's opened as well, a second popup over the first (the maintainer's report).
+            return;
+        }
+
         _hoverPane = view;
         _hoverPoint = point;
-        _hoverTimer.Stop();
         if (_viewModel.Insights is not null)
         {
             _hoverTimer.Start();
         }
     }
 
-    /// <summary>Quick Info where the pointer rests, as the editor's: the symbol's description, or the service's Markdown.</summary>
+    /// <summary>
+    /// Quick Info where the pointer rests on a composed side, as the editor's: the symbol's description, or the service's
+    /// Markdown. A side the editor owns has the editor's own.
+    /// </summary>
     private async Task ShowQuickInfoAsync()
     {
-        if (_hoverPane is not { } view || _viewModel.Insights is not { } insights || _viewModel.OpenSideIsOld != false
+        if (_hoverPane is not { LiveModel: null } view || _viewModel.Insights is not { } insights || _viewModel.OpenSideIsOld != false
             || _viewModel.Services is not { } services || QuickInfoTarget(view, _hoverPoint) is not { } target)
         {
             return;
@@ -1927,7 +1950,7 @@ public sealed class DiffView : UserControl, IPaneView
         var version = ++_hoverVersion;
         var point = _hoverPoint;
         var hover = await insights.HoverAsync(target.Position, CancellationToken.None).ConfigureAwait(true);
-        if (version != _hoverVersion || _hoverPane != view || _hoverPoint != point || TopLevel.GetTopLevel(this) is null || !view.IsEffectivelyVisible)
+        if (version != _hoverVersion || _hoverPane != view || _hoverPoint != point || view.LiveModel is not null || TopLevel.GetTopLevel(this) is null || !view.IsEffectivelyVisible)
         {
             return;
         }
@@ -1940,7 +1963,12 @@ public sealed class DiffView : UserControl, IPaneView
 
         var markdown = !described && hover?.Contents.Value is { Length: > 0 } text ? MarkdownRenderer.Render(text, services.Editor.OpenLink) : null;
         var content = new QuickInfoView(described ? hover!.Description : null, markdown, [], services.Editor.Theme, new QuickInfoActions { OpenLink = services.Editor.OpenLink });
-        LastQuickInfo = content;
+        _lastQuickInfo = content;
+        foreach (var pane in new[] { _left, _right, _inline })
+        {
+            pane.Hover.IsOpen = false; // one Quick Info in the diff: a live pane's goes
+        }
+
         var border = new Border { Classes = { "editorHover", "intelliSense" }, MaxWidth = 640, Child = content };
         border.PointerExited += (_, e) =>
         {
@@ -1982,7 +2010,31 @@ public sealed class DiffView : UserControl, IPaneView
         _syncing = true;
         try
         {
-            ((IScrollable)to.Editor.TextArea.TextView).Offset = from.Editor.TextArea.TextView.ScrollOffset;
+            // Through the other side's scroll viewer, which keeps an offset of its own: set on the text view alone, the
+            // scroll viewer put its old one back at the next layout, and that came back here, so a side scrolled right
+            // past where the other one can go (an added file's empty old side) jumped back to its first column.
+            var fromView = from.Editor.TextArea.TextView;
+            var toView = to.Editor.TextArea.TextView;
+            var offset = fromView.ScrollOffset;
+
+            // A side stopped at its last column (its lines are shorter, or its long ones scrolled out of view) leaves
+            // the other side where it is further right: the stop is its own limit, not a scroll to follow, and following
+            // it kept the side with the longer lines from scrolling past the other side's last column.
+            var fromScrollable = (IScrollable)fromView;
+            var fromLast = Math.Max(0, fromScrollable.Extent.Width - fromScrollable.Viewport.Width);
+            if (offset.X >= fromLast - 0.5 && toView.ScrollOffset.X > offset.X)
+            {
+                offset = new Vector(toView.ScrollOffset.X, offset.Y);
+            }
+
+            if (toView.FindAncestorOfType<ScrollViewer>() is { } scroll)
+            {
+                scroll.Offset = offset;
+            }
+            else
+            {
+                ((IScrollable)to.Editor.TextArea.TextView).Offset = offset;
+            }
         }
         finally
         {
@@ -2306,20 +2358,40 @@ public sealed class DiffView : UserControl, IPaneView
 
     // ------------------------------------------------------------------ tests and the smoke test
 
-    /// <summary>Whether Quick Info is showing, and the last one shown (tests, the smoke test).</summary>
-    public bool IsQuickInfoOpen => _hover.IsOpen;
+    /// <summary>Whether Quick Info is showing, the diff's own or a live pane's editor's (tests, the smoke test).</summary>
+    public bool IsQuickInfoOpen => QuickInfoPopupsOpen > 0;
 
-    internal QuickInfoView? LastQuickInfo { get; private set; }
+    /// <summary>How many Quick Info popups the diff shows: the diff's own and its live panes' (tests; never more than one).</summary>
+    internal int QuickInfoPopupsOpen => (_hover.IsOpen ? 1 : 0) + new[] { _left, _right, _inline }.Count(p => p.Hover.IsOpen);
 
-    /// <summary>Asks for Quick Info at a 1-based line and 0-based character of a side, as a pointer resting there does (tests).</summary>
+    /// <summary>Whether the diff's own Quick Info waits for the pointer to rest (tests).</summary>
+    internal bool IsQuickInfoPending => _hoverTimer.IsEnabled;
+
+    /// <summary>The Quick Info showing, or else the diff's own last one (tests).</summary>
+    internal QuickInfoView? LastQuickInfo =>
+        _hover.IsOpen ? _lastQuickInfo : new[] { _left, _right, _inline }.FirstOrDefault(p => p.Hover.IsOpen)?.Controller?.LastQuickInfo ?? _lastQuickInfo;
+
+    private QuickInfoView? _lastQuickInfo;
+
+    /// <summary>
+    /// Asks for Quick Info at a 1-based line and 0-based character of a side, as a pointer resting there does: the
+    /// editor's on a side it owns, the diff's on a composed one (tests).
+    /// </summary>
     internal Task ShowQuickInfoAtAsync(DiffPaneSide side, int line, int character)
     {
         var view = PaneOf(side);
         var textView = view.Editor.TextArea.TextView;
         textView.EnsureVisualLines();
         var point = textView.GetVisualPosition(new AvaloniaEdit.TextViewPosition(line, character + 1), VisualYPosition.LineMiddle) - textView.ScrollOffset;
+        point = new Point(point.X + 1, point.Y);
+        if (view.Controller is { } controller)
+        {
+            CloseQuickInfo();
+            return controller.ShowQuickInfoAtAsync(point);
+        }
+
         _hoverPane = view;
-        _hoverPoint = new Point(point.X + 1, point.Y);
+        _hoverPoint = point;
         return ShowQuickInfoAsync();
     }
 
@@ -2375,7 +2447,7 @@ public sealed class DiffView : UserControl, IPaneView
         var drawn = new List<DiffDrawnRow>();
         foreach (var visual in view.VisualLines)
         {
-            DiffPaneRows.Collect(visual, map, drawn);
+            DiffPaneRows.Collect(view, visual, map, drawn);
             foreach (var band in drawn)
             {
                 if (band.Line.Row == row)
@@ -2457,6 +2529,19 @@ public sealed class DiffView : UserControl, IPaneView
 
     /// <summary>The line numbers drawn beside a 1-based pane line of a side (the inline view's two columns; 0 for none).</summary>
     public (int Old, int New) NumbersAt(DiffPaneSide side, int line) => PaneLinesOf(PaneOf(side)).NumbersOf(line - 1);
+
+    /// <summary>The line numbers a side draws, by row: each row's top in the text view's own coordinates, scrolling included, and its numbers (tests).</summary>
+    internal IReadOnlyList<(double Top, int Old, int New)> DrawnNumbersOf(DiffPaneSide side) =>
+        [.. PaneOf(side).Numbers.DrawnNumbers().Select(n => (n.Top - PaneOf(side).Editor.TextArea.TextView.VerticalOffset, n.Old, n.New))];
+
+    /// <summary>The "+" and "−" a side draws, by row: each row's top as <see cref="DrawnNumbersOf"/> and the sign (tests).</summary>
+    internal IReadOnlyList<(double Top, char Sign)> DrawnSignsOf(DiffPaneSide side)
+    {
+        var editor = PaneOf(side).Editor;
+        return editor.TextArea.LeftMargins.OfType<DiffSignMargin>().FirstOrDefault() is { } margin
+            ? [.. margin.DrawnSigns().Select(s => (s.Top - editor.TextArea.TextView.VerticalOffset, s.Sign))]
+            : [];
+    }
 
     /// <summary>The staging column's buttons shown now on the new side (or inline), or none when it is hidden (tests).</summary>
     internal IReadOnlyList<(DiffChange Change, DiffAction Action, Button Button)> StagingButtons =>

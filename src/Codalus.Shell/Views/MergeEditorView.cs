@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -804,6 +805,12 @@ public sealed class MergeEditorView : UserControl, IPaneView
             }
 
             var row = RowAt(view, LayoutOf(from));
+
+            // A pane stopped at its last column (its lines are shorter, or its long ones scrolled out of view, or it got
+            // wider) leaves a pane further right where it is: the stop is its own limit, not a scroll to follow, and
+            // following it kept the pane with the longer lines from scrolling past the others' last column.
+            var fromScrollable = (IScrollable)view;
+            var stopped = view.ScrollOffset.X >= Math.Max(0, fromScrollable.Extent.Width - fromScrollable.Viewport.Width) - 0.5;
             foreach (var editor in (TextEditor[])[_current, _incoming, _result])
             {
                 if (editor == from || editor.TextArea.TextView is not { Document: not null } target)
@@ -815,10 +822,28 @@ public sealed class MergeEditorView : UserControl, IPaneView
                 var y = row is { } r && LayoutOf(editor) is { } layout && layout.LineCount == target.Document.LineCount ? YOf(target, layout, r) : view.ScrollOffset.Y;
                 var maxX = Math.Max(0, scrollable.Extent.Width - scrollable.Viewport.Width);
                 var maxY = Math.Max(0, scrollable.Extent.Height - scrollable.Viewport.Height);
-                var offset = new Vector(Math.Clamp(view.ScrollOffset.X, 0, maxX), Math.Clamp(y, 0, maxY));
-                if (Math.Abs(offset.X - target.ScrollOffset.X) > 0.5 || Math.Abs(offset.Y - target.ScrollOffset.Y) > 0.5)
+                var x = Math.Clamp(view.ScrollOffset.X, 0, maxX);
+                if (stopped && target.ScrollOffset.X > x)
                 {
-                    scrollable.Offset = offset;
+                    x = target.ScrollOffset.X;
+                }
+
+                var offset = new Vector(x, Math.Clamp(y, 0, maxY));
+
+                // Through the pane's scroll viewer, which keeps an offset of its own: set on the text view alone, the
+                // scroll viewer's scroll bar stayed where it was, and it put its old offset back at the next layout.
+                var viewer = target.FindAncestorOfType<ScrollViewer>();
+                if (Math.Abs(offset.X - target.ScrollOffset.X) > 0.5 || Math.Abs(offset.Y - target.ScrollOffset.Y) > 0.5
+                    || (viewer is not null && (Math.Abs(offset.X - viewer.Offset.X) > 0.5 || Math.Abs(offset.Y - viewer.Offset.Y) > 0.5)))
+                {
+                    if (viewer is not null)
+                    {
+                        viewer.Offset = offset;
+                    }
+                    else
+                    {
+                        scrollable.Offset = offset;
+                    }
                 }
             }
         }

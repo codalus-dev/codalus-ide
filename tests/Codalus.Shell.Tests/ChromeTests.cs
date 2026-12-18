@@ -241,7 +241,7 @@ public class ChromeTests
         Assert.Contains("C# Interactive", others);
         Assert.Contains("Endpoints Explorer", others);
         Assert.Equal(others.Order(StringComparer.OrdinalIgnoreCase), others); // alphabetical
-        Assert.Equal(others.Count, others.Distinct().Count());
+        Assert.Empty(others.GroupBy(t => t).Where(g => g.Count() > 1).Select(g => g.Key)); // each window once
 
         // The debugger's windows are under Debug → Windows.
         var debug = menus.GetItems(Workbench.Menus.MenuLocations.MenuBar("debug"));
