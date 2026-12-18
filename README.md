@@ -25,7 +25,7 @@
 - **Feels like home.** The classic IDE's layout, themes and keyboard scheme on every system, or VS Code's, ReSharper's and Emacs's keys; your settings imported in the first-run setup ([getting started](docs/user-guide/getting-started.md#the-first-run-setup)).
 - **Fast.** A Native AOT shell with the heavy work in supervised processes, held to start-up, memory and typing-latency budgets in CI ([ADR 0002](docs/adr/0002-performance-budgets.md)).
 
-**Install:** `brew install --cask codalus-dev/tap/codalus` on macOS, `winget install Codalus.Codalus` on Windows, the apt and dnf repositories on Linux, or an installer from the [download page](https://codalus.dev/download/) for Windows (x64, Arm64), macOS (Apple silicon, Intel) and Linux (x64, Arm64) ([installing](docs/user-guide/getting-started.md)). Codalus IDE speaks English, German, Greek, French, Italian, Spanish, Brazilian Portuguese, Simplified Chinese and Japanese.
+**Install:** `brew install --cask codalus-dev/tap/codalus` on macOS, `winget install Codalus.Codalus` on Windows (once the package is published in winget), the apt and dnf repositories on Linux, or an installer from the [download page](https://codalus.dev/download/) for Windows (x64, Arm64), macOS (Apple silicon, Intel) and Linux (x64, Arm64) ([installing](docs/user-guide/getting-started.md)). Codalus IDE speaks English, German, Greek, French, Italian, Spanish, Brazilian Portuguese, Simplified Chinese and Japanese.
 
 > **Status: stable (1.x).** 1.0 was the first stable release ([what's new](docs/user-guide/whats-new.md)), and the next milestones are under way ([roadmap](docs/roadmap.md#status)). Stable releases come from `master`, and nightly builds follow `develop`. The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
 
