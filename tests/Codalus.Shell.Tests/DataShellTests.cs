@@ -50,6 +50,51 @@ public sealed class DataShellTests
     }
 
     [AvaloniaFact]
+    public async Task Saving_a_connection_keeps_the_others_as_they_were_and_selects_it()
+    {
+        // Found by hand: saving a new connection rebuilt the tree, so every expanded connection collapsed (its schema read
+        // again when opened), and the new one wasn't selected.
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample("Data");
+        f.Window.Show();
+        f.Shell.ShowDatabaseExplorer();
+        var form = f.Shell.OpenConnectionForm().ViewModel;
+        form.EngineName = "SQLite";
+        form.File = Path.Combine(folder, "Inventory", "inventory.db");
+        await form.SaveAsync();
+        var first = Assert.Single(f.Shell.DbExplorer.Roots);
+        Assert.Same(first, f.Shell.DbExplorer.Selected);
+        var tables = await ChildAsync(first, n => n.Label == "Tables");
+
+        var copy = Path.Combine(folder, "Inventory", "second.db");
+        File.Copy(Path.Combine(folder, "Inventory", "inventory.db"), copy);
+        form = f.Shell.OpenConnectionForm().ViewModel;
+        form.EngineName = "SQLite";
+        form.File = copy;
+        await form.SaveAsync();
+
+        Assert.Equal(2, f.Shell.DbExplorer.Roots.Count);
+        Assert.Same(first, f.Shell.DbExplorer.Roots[0]);
+        Assert.True(first.IsExpanded);
+        Assert.Contains(tables, first.Children);
+        Assert.Same(f.Shell.DbExplorer.Roots[1], f.Shell.DbExplorer.Selected);
+        Assert.Equal("second.db", f.Shell.DbExplorer.Selected!.Label);
+
+        // With the focus, so the arrows go on from it (the tree's focus was on its first row).
+        await ShellFixture.PumpUntil(() => f.Window.FocusManager?.GetFocusedElement() is TreeViewItem { DataContext: DbNodeViewModel { Label: "second.db" } },
+            describe: () => $"focused {(f.Window.FocusManager?.GetFocusedElement() as Control)?.DataContext}");
+
+        // An edited connection gets a node of its own again (its connection string may have changed), in its place: it
+        // moved to the end.
+        f.Shell.DbExplorer.Selected = first;
+        f.Shell.EditConnection();
+        var edit = Assert.IsType<ConnectionFormDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
+        await edit.SaveAsync();
+        Assert.NotSame(first, f.Shell.DbExplorer.Roots[0]);
+        Assert.Same(f.Shell.DbExplorer.Roots[0], f.Shell.DbExplorer.Selected);
+    }
+
+    [AvaloniaFact]
     public async Task Explorer_table_data_and_the_query_editor()
     {
         await using var f = ShellFixture.Create();

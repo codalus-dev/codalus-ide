@@ -69,7 +69,26 @@ public sealed partial class DatabaseExplorerView : UserControl, IPaneView
     /// <summary>A node was double-clicked or Enter was pressed on it (raised before the shell's handler).</summary>
     public event EventHandler<DbNodeViewModel>? Activated;
 
-    public void FocusPrimary() => Tree.Focus();
+    /// <summary>
+    /// The selected row takes the focus, so the arrows go on from it: the tree's own focus went to its first row, under a
+    /// connection just saved and selected (found by hand). Its row may not be laid out yet.
+    /// </summary>
+    public void FocusPrimary()
+    {
+        if (FocusSelected())
+        {
+            return;
+        }
+
+        Tree.Focus();
+        if (Tree.SelectedItem is not null)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => FocusSelected(), Avalonia.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    private bool FocusSelected() =>
+        Tree.SelectedItem is { } item && Tree.TreeContainerFromItem(item) is TreeViewItem row && row.Focus(NavigationMethod.Directional);
 
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {

@@ -214,8 +214,16 @@ public sealed class DataService : IAsyncDisposable
 
         lock (_connections)
         {
-            _connections.RemoveAll(c => c.Id == stored.Id);
-            _connections.Add(stored);
+            // An edited connection keeps its place in the list (it moved to the end, found by hand).
+            var index = _connections.FindIndex(c => c.Id == stored.Id);
+            if (index >= 0)
+            {
+                _connections[index] = stored;
+            }
+            else
+            {
+                _connections.Add(stored);
+            }
         }
 
         if (password is { Length: > 0 })
