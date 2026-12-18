@@ -57,17 +57,34 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
+    /// The files whose custom editor is opening (their text being read, their plugin filling the view), by tab id; each
+    /// one's task says whether it opened. A second open of the same file waits for it and shows its tab.
+    /// </summary>
+    private readonly Dictionary<string, Task<bool>> _openingCustomEditors = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Opens <paramref name="path"/> in <paramref name="editor"/>; false (after saying why) when its plugin couldn't.
     /// <paramref name="activate"/> false adds the tab behind the active one (files opened together, M56).
     /// </summary>
     private async Task<bool> OpenInCustomEditorAsync(string path, Workbench.Plugins.ContributedCustomEditor editor, bool preview, bool activate = true)
     {
-        if (Layout.FindDocument<CustomEditorDocument>(CustomEditorDocument.IdFor(path)) is { } open)
+        // A double click opens the file twice, the preview's open still reading it or waiting for its plugin when the
+        // second comes: that one waits and shows the same tab, so the plugin opens one view, not one it's never told is
+        // closed.
+        var id = CustomEditorDocument.IdFor(path);
+        if (_openingCustomEditors.TryGetValue(id, out var opening) && !await opening.ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        if (Layout.FindDocument<CustomEditorDocument>(id) is { } open)
         {
             Layout.OpenDocument(open, preview, focus: !preview, activate);
             return true;
         }
 
+        var opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _openingCustomEditors[id] = opened.Task;
         try
         {
             var text = await File.ReadAllTextAsync(path).ConfigureAwait(true);
@@ -78,12 +95,18 @@ public sealed partial class ShellHost
             };
             document.CloseRequested += (_, _) => _ = ConfirmCloseAsync(document);
             Layout.OpenDocument(document, preview, focus: !preview, activate);
+            opened.SetResult(true);
             return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Workbench.Notifications.Error(Localizer.Format("msg.customEditor.couldNotOpen", "{0} couldn't open in {1}: {2}", Path.GetFileName(path), editor.DisplayName, ex.Message));
             return false;
+        }
+        finally
+        {
+            opened.TrySetResult(false);
+            _openingCustomEditors.Remove(id);
         }
     }
 
