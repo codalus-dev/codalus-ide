@@ -43,7 +43,11 @@ internal sealed partial class DynamoConnection(string connectionString, AWSCrede
 
     public override string DataSource => Setting("ServiceURL") ?? "dynamodb." + Region + ".amazonaws.com";
 
-    public override string ServerVersion => Setting("ServiceURL") is null ? "Amazon DynamoDB (" + Region + ")" : "DynamoDB at " + Setting("ServiceURL");
+    /// <summary>
+    /// The region, or the endpoint, after the engine's name the IDE puts first ("Connected: Amazon DynamoDB eu-west-1."):
+    /// it said the name twice ("Amazon DynamoDB DynamoDB at http://…", found by hand).
+    /// </summary>
+    public override string ServerVersion => Setting("ServiceURL") is { } url ? "at " + url : Region;
 
     public override ConnectionState State => _state;
 

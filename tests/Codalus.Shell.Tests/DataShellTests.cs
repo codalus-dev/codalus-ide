@@ -1,4 +1,8 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Codalus.Data.Protocol;
 using Codalus.LanguageServices.Protocol;
@@ -52,6 +56,27 @@ public sealed class DataShellTests
         f.Shell.DbExplorer.Selected = products;
         Assert.Equal("table", f.Shell.Workbench.Context.GetValue("dataNodeKind"));
         NavigationDepthTests.Screenshot(f, "data-explorer");
+
+        // A double-click on a table shows its data and leaves it as it was, expanded or not (found by hand: the tree's
+        // item took the double-click to expand a table, which has columns, and the data never opened).
+        var explorer = f.Window.GetVisualDescendants().OfType<DatabaseExplorerView>().First();
+        TextBlock? label = null;
+        await ShellFixture.PumpUntil(() =>
+        {
+            ShellFixture.RenderFrame(f.Window);
+            return (label = explorer.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Text == "Products" && t.IsEffectivelyVisible)) is not null;
+        });
+        var shown = label!;
+        var at = shown.TranslatePoint(new Point(shown.Bounds.Width / 2, shown.Bounds.Height / 2), f.Window)!.Value;
+        var expanded = products.IsExpanded;
+        for (var click = 0; click < 2; click++)
+        {
+            f.Window.MouseDown(at, MouseButton.Left);
+            f.Window.MouseUp(at, MouseButton.Left);
+        }
+
+        await ShellFixture.PumpUntil(() => f.Shell.Layout.Documents.OfType<TableDataDocument>().Any(), seconds: 30);
+        Assert.Equal(expanded, products.IsExpanded);
 
         // Table data: a page, an edit, the commit.
         var document = await f.Shell.ViewTableDataAsync(products);
@@ -282,6 +307,83 @@ public sealed class DataShellTests
         sqlite.UseConnectionString = true;
         Assert.True(sqlite.ShowsSavePassword);
         Assert.Null(sqlite.BuildTunnel());
+    }
+
+    [AvaloniaFact]
+    public async Task Another_engine_in_the_form_shows_its_own_authentication_and_no_localhost_for_a_cloud_one()
+    {
+        // Found by hand: SQL Server's form switched to DynamoDB showed an empty Authentication box, and "localhost" as
+        // the region.
+        await using var f = ShellFixture.Create();
+        var form = f.Shell.OpenConnectionForm().ViewModel;
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<ConnectionView>().Any(v => v.IsEffectivelyVisible));
+        var view = f.Window.GetVisualDescendants().OfType<ConnectionView>().First(v => v.IsEffectivelyVisible);
+        var box = view.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().Single(c => c.Name == "AuthenticationBox");
+        Assert.Equal("User and password", box.SelectedItem);
+
+        foreach (var (engine, own, host) in new[] { ("Amazon DynamoDB", "Access key", ""), ("Azure Cosmos DB", "Account key", ""), ("PostgreSQL", "User and password", "localhost"), ("Amazon Redshift", "User and password", "localhost") })
+        {
+            form.EngineName = engine;
+            ShellFixture.Pump();
+            Assert.Equal((engine, own, host), (engine, box.SelectedItem as string, form.Host));
+        }
+
+        // An AWS sign-in chosen for Redshift stays for DynamoDB, which takes it too, and the box shows it.
+        form.AuthenticationDisplay = form.Authentications[1];
+        Assert.Equal(SignInMethods.AwsProfile, form.SignInMethod);
+        form.EngineName = "Amazon DynamoDB";
+        ShellFixture.Pump();
+        Assert.Equal((SignInMethods.AwsProfile, form.Authentications[1]), (form.SignInMethod, box.SelectedItem as string));
+
+        // A server typed in stays.
+        form.Host = "db.contoso.com";
+        form.EngineName = "Amazon DynamoDB";
+        Assert.Equal("db.contoso.com", form.Host);
+    }
+
+    [Fact]
+    public void A_databases_folders_are_the_engines_own()
+    {
+        // Found by hand: Cosmos DB's containers were under "Tables", and Cosmos DB and DynamoDB showed a "Views 0" folder.
+        DbObjectInfo[] none = [];
+        string[] Folders(string engine, DbObjectInfo[] objects) => [.. ShellHost.ObjectFolders(engine, objects).Select(f => f.Title)];
+        Assert.Equal(["Tables", "Views"], Folders(DataEngines.PostgreSql, none));
+        Assert.Equal(["Collections", "Views"], Folders(DataEngines.MongoDb, none));
+        Assert.Equal(["Containers"], Folders(DataEngines.CosmosDb, none));
+        Assert.Equal(["Tables"], Folders(DataEngines.DynamoDb, none));
+        Assert.Equal(["Tables", "Views", "Procedures"], Folders(DataEngines.SqlServer, [new DbObjectInfo("dbo", "Restock", DbObjectKinds.Procedure, [], [], [])]));
+    }
+
+    [Fact]
+    public void The_connect_prompt_asks_for_the_engines_own_secret()
+    {
+        // Found by hand: DynamoDB's prompt asked for "the password", which its form calls the secret access key.
+        Assert.Equal("The secret access key for eu-west-1:", ShellHost.PasswordPrompt(new DataConnection("d", "eu-west-1", DataEngines.DynamoDb, "Region=eu-west-1;AccessKeyId=app")));
+        Assert.Equal("The account key for shop:", ShellHost.PasswordPrompt(new DataConnection("c", "shop", DataEngines.CosmosDb, "AccountEndpoint=https://contoso.documents.azure.com:443/")));
+        Assert.Equal("The password for app:", ShellHost.PasswordPrompt(new DataConnection("p", "app", DataEngines.PostgreSql, "Host=db;Username=app")));
+    }
+
+    [Theory]
+    [InlineData(DataEngines.DynamoDb, "Orders", "SELECT * FROM \"Orders\";\n")]
+    [InlineData(DataEngines.CosmosDb, "Orders", "SELECT TOP 100 * FROM Orders c\n")]
+    [InlineData(DataEngines.CosmosDb, "order-lines", "-- container: order-lines\nSELECT TOP 100 * FROM c\n")]
+    [InlineData(DataEngines.CosmosDb, "Order", "-- container: Order\nSELECT TOP 100 * FROM c\n")]
+    [InlineData(DataEngines.Cassandra, "Orders", "SELECT * FROM \"Orders\" LIMIT 100;\n")]
+    public void A_new_query_on_a_table_is_in_the_engines_own_language(string engine, string table, string expected)
+    {
+        // Found by hand: DynamoDB's said LIMIT, which PartiQL hasn't, and Cosmos DB's was SQL's.
+        Assert.Equal(expected, ShellHost.NewQueryText(engine, new DbTableRef(null, table)));
+    }
+
+    [Theory]
+    [InlineData(DataEngines.DynamoDb, "PartiQL")]
+    [InlineData(DataEngines.CosmosDb, "c.status")]
+    [InlineData(DataEngines.Sqlite, "WHERE")]
+    public void The_filter_says_what_the_engine_takes(string engine, string expected)
+    {
+        // Found by hand: DynamoDB's and Cosmos DB's filters asked for MongoDB's query document.
+        var table = new TableDataViewModel(null!, "c", null, new DbTableRef(null, "Orders"), "c", (_, _) => Task.CompletedTask) { Engine = engine };
+        Assert.Contains(expected, table.FilterPlaceholder, StringComparison.Ordinal);
     }
 
     [Fact]

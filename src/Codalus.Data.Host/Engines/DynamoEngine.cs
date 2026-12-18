@@ -49,10 +49,17 @@ internal sealed partial class DynamoEngine : DbEngine
 
     private static string Where(string? filter) => filter is { Length: > 0 } ? " WHERE " + filter : string.Empty;
 
+    /// <summary>
+    /// A page in key order only where DynamoDB can sort, a query with the partition key's value: its ORDER BY needs a WHERE
+    /// with that equality, and View Data without a filter failed with "Must have WHERE clause in the statement when using
+    /// ORDER BY clause" (found by hand). Elsewhere the items come in DynamoDB's own order.
+    /// </summary>
     public override string Page(DbTableRef table, string? filter, IReadOnlyList<string> order, bool descending, int offset, int count) =>
         string.Create(CultureInfo.InvariantCulture, $"-- page: {offset} {count}\n")
         + "SELECT * FROM " + Quote(table.Name) + Where(filter)
-        + (order.Count > 0 ? " ORDER BY " + string.Join(", ", order.Select(o => Quote(o) + (descending ? " DESC" : " ASC"))) : string.Empty);
+        + (order.Count > 0 && filter is { Length: > 0 } && Regex.IsMatch(filter, Regex.Escape(Quote(order[0])) + @"\s*=(?!=)")
+            ? " ORDER BY " + string.Join(", ", order.Select(o => Quote(o) + (descending ? " DESC" : " ASC")))
+            : string.Empty);
 
     public override string SelectAll(DbTableRef table) => "SELECT * FROM " + Quote(table.Name);
 

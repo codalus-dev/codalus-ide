@@ -164,6 +164,10 @@ public sealed class CloudEngineContainerTests : IAsyncLifetime
             }
         }
 
+        // Test Connection names the endpoint after the engine's name, which the IDE puts first: not the name again.
+        var tested = await _data.TestAsync(DataEngines.DynamoDb, connectionString, Timeout());
+        Assert.Equal("at " + url, tested.ServerVersion);
+
         await _data.SaveAsync(new DataConnection("db", "db", DataEngines.DynamoDb, connectionString), null, Timeout());
 
         // The explorer: the region's tables, their key, the sampled attributes and the indexes.
@@ -178,6 +182,12 @@ public sealed class CloudEngineContainerTests : IAsyncLifetime
         var page = await _data.ReadAsync(new ReadParams("db", null, table, 0, 10, Filter: "\"customer\" = 'ann'"), Timeout());
         Assert.Equal(["customer", "order"], page.KeyColumns);
         Assert.Equal(2, page.Rows.Length);
+        // Without a filter, and with one on another attribute, a page is in DynamoDB's order: its ORDER BY needs the
+        // partition key's value (View Data failed, found by hand).
+        Assert.Equal(3, (await _data.ReadAsync(new ReadParams("db", null, table, 0, 10), Timeout())).Rows.Length);
+        Assert.Equal(2, (await _data.ReadAsync(new ReadParams("db", null, table, 0, 10, Filter: "\"status\" = 'open'"), Timeout())).Rows.Length);
+        var newest = await _data.ReadAsync(new ReadParams("db", null, table, 0, 10, Filter: "\"customer\" = 'ann'", Descending: true), Timeout());
+        Assert.Equal(["2", "1"], newest.Rows.Select(r => r[Array.IndexOf(newest.Columns.Select(c => c.Name).ToArray(), "order")]));
         Assert.Equal(3, (await _data.CountAsync(new CountParams("db", null, table), Timeout())).Count);
         Assert.Equal(2, (await _data.CountAsync(new CountParams("db", null, table, "\"status\" = 'open'"), Timeout())).Count);
 

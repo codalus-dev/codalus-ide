@@ -304,6 +304,8 @@ public sealed class DataRowViewModel : ObservableObject
         {
             State = DataRowStates.Unchanged;
         }
+
+        OnPropertyChanged(nameof(HasCellEdits));
     }
 }
 
@@ -428,6 +430,33 @@ public sealed class TableDataViewModel : ObservableObject
     public bool HasSelectedDocument => _isDocuments && _selectedRow is not null;
 
     /// <summary>
+    /// The selected document can be edited in the pane: not while its cells are (a document is edited in one or the
+    /// other), when the pane shows it as stored with <see cref="DocumentNote"/> (found by hand: the pane kept the old
+    /// value beside an edited cell, and an edit there too made the commit refuse).
+    /// </summary>
+    public bool IsDocumentEditable => HasSelectedDocument && !IsReadOnly && _selectedRow is { HasCellEdits: false } row && row.State != DataRowStates.Deleted;
+
+    /// <summary>Why the pane shows the document as stored: its cells were edited. Null otherwise.</summary>
+    public string? DocumentNote => HasSelectedDocument && _selectedRow is { HasCellEdits: true }
+        ? Localizer.Get("msg.dataViews.documentAsStored", "As stored: the cells' edits show here once they're committed. Revert them to edit the document here instead.")
+        : null;
+
+    /// <summary>The connection's engine (<see cref="DataEngines"/>), which says what the filter is written in.</summary>
+    public string? Engine { get; init; }
+
+    /// <summary>
+    /// What the filter takes: a WHERE condition, MongoDB's query document, a Cosmos SQL condition on <c>c</c> or a PartiQL
+    /// condition (Cosmos DB and DynamoDB showed MongoDB's query document, found by hand).
+    /// </summary>
+    public string FilterPlaceholder => Engine switch
+    {
+        DataEngines.CosmosDb => Localizer.Get("msg.dataViews.filterCosmosPlaceholder", "Filter: a condition on c such as c.status = \"active\", then Enter"),
+        DataEngines.DynamoDb => Localizer.Get("msg.dataViews.filterPartiqlPlaceholder", "Filter: a PartiQL condition such as \"status\" = 'active', then Enter"),
+        _ when _isDocuments => Localizer.Get("msg.dataViews.filterDocumentsPlaceholder", "Filter: a query document such as { status: \"active\" }, then Enter"),
+        _ => Localizer.Get("msg.dataViews.filterPlaceholder", "Filter: a WHERE condition, then Enter"),
+    };
+
+    /// <summary>
     /// The selected row's document in shell JSON, as edited; a new row's starts as <c>{}</c>. Setting it edits the
     /// document: a commit replaces the stored one (or inserts it).
     /// </summary>
@@ -436,7 +465,7 @@ public sealed class TableDataViewModel : ObservableObject
         get => _selectedRow is { } row && _isDocuments ? row.EditedDocument ?? row.Document ?? "{}" : null;
         set
         {
-            if (_selectedRow is not { } row || !_isDocuments || IsReadOnly || row.State == DataRowStates.Deleted || value == SelectedDocument)
+            if (_selectedRow is not { } row || !_isDocuments || IsReadOnly || row.State == DataRowStates.Deleted || row.HasCellEdits || value == SelectedDocument)
             {
                 return;
             }
@@ -580,10 +609,15 @@ public sealed class TableDataViewModel : ObservableObject
     {
         row.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(DataRowViewModel.State))
+            if (e.PropertyName is nameof(DataRowViewModel.State) or nameof(DataRowViewModel.HasCellEdits))
             {
                 OnPropertyChanged(nameof(PendingChanges));
                 OnPropertyChanged(nameof(HasPendingChanges));
+                if (ReferenceEquals(row, _selectedRow))
+                {
+                    OnPropertyChanged(nameof(IsDocumentEditable));
+                    OnPropertyChanged(nameof(DocumentNote));
+                }
             }
         };
         return row;
@@ -1080,6 +1114,14 @@ public sealed class ConnectionFormViewModel : ObservableObject
                     _signIn = null;
                 }
 
+                // The default server isn't a region, an account or an endpoint (DynamoDB's form said "localhost" as its
+                // region, found by hand), and comes back for a server's engine; a host typed in stays.
+                if (_host is "localhost" or "")
+                {
+                    Host = ShowsPort ? "localhost" : string.Empty;
+                }
+
+                OnPropertyChanged(nameof(Authentications));
                 OnSignInChanged();
                 OnTunnelChanged();
             }
@@ -1189,7 +1231,16 @@ public sealed class ConnectionFormViewModel : ObservableObject
     };
 
     /// <summary>The Authentication box's choices: the engine's own first, then its sign-ins.</summary>
-    public IReadOnlyList<string> Authentications => [MethodName(null), .. Methods(_engine).Select(MethodName)];
+    /// <remarks>
+    /// The same list until the engine changes: a new one for each sign-in chosen replaced the box's items under its
+    /// selection, which the box then cleared or moved.
+    /// </remarks>
+    public IReadOnlyList<string> Authentications =>
+        _authentications is { Engine: var engine, Names: var names } && engine == _engine
+            ? names
+            : (_authentications = (_engine, [MethodName(null), .. Methods(_engine).Select(MethodName)])).Value.Names;
+
+    private (string Engine, IReadOnlyList<string> Names)? _authentications;
 
     /// <summary>Whether the engine takes a sign-in of the cloud's (or a browser's) besides its own.</summary>
     public bool ShowsAuthentication => Methods(_engine).Count > 0;
@@ -1197,7 +1248,17 @@ public sealed class ConnectionFormViewModel : ObservableObject
     public string AuthenticationDisplay
     {
         get => MethodName(_signIn);
-        set => SignInMethod = Methods(_engine).FirstOrDefault(m => MethodName(m) == value);
+        set
+        {
+            if (value is null)
+            {
+                // The box cleared its selection as another engine replaced its items: the method stays (ConnectionView
+                // shows it again), rather than falling back to the engine's own.
+                return;
+            }
+
+            SignInMethod = Methods(_engine).FirstOrDefault(m => MethodName(m) == value);
+        }
     }
 
     /// <summary>A <see cref="SignInMethods"/> method, <see cref="SnowflakeBrowser"/>, or null for the engine's own password or key.</summary>
@@ -1215,7 +1276,6 @@ public sealed class ConnectionFormViewModel : ObservableObject
 
     private void OnSignInChanged()
     {
-        OnPropertyChanged(nameof(Authentications));
         OnPropertyChanged(nameof(AuthenticationDisplay));
         OnPropertyChanged(nameof(ShowsAuthentication));
         OnPropertyChanged(nameof(SignInMethod));

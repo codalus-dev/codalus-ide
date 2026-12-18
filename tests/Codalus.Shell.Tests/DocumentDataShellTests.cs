@@ -226,6 +226,20 @@ public sealed class DocumentDataShellTests
         Assert.Contains("both in its cells and in the JSON pane", table.Message, StringComparison.Ordinal);
         table.Grid.Rows[0].Set(price, table.Grid.Rows[0].Original[price]);
 
+        // A document edited in its cells shows as stored, read-only, and says so (found by hand: the pane kept the old
+        // value beside the edited cell, and an edit there too made the commit refuse).
+        table.SelectedRow = table.Grid.Rows[1];
+        await ShellFixture.PumpUntil(() => view.DocumentPane.Text?.Contains("Chang", StringComparison.Ordinal) == true && !view.DocumentPane.IsReadOnly);
+        Assert.Null(table.DocumentNote);
+        table.Grid.Rows[1].Set(price, "25");
+        await ShellFixture.PumpUntil(() => view.DocumentPane.IsReadOnly);
+        Assert.StartsWith("As stored", table.DocumentNote, StringComparison.Ordinal);
+        Assert.Contains("19", view.DocumentPane.Text, StringComparison.Ordinal);
+        table.Grid.Rows[1].Set(price, table.Grid.Rows[1].Original[price]);
+        await ShellFixture.PumpUntil(() => !view.DocumentPane.IsReadOnly);
+        Assert.Null(table.DocumentNote);
+        table.SelectedRow = table.Grid.Rows[0];
+
         // No transactions on a standalone server: the commands are shown first.
         var commit = table.CommitAsync();
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
