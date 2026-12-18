@@ -4,6 +4,7 @@ using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Tests;
+using Codalus.Workbench.Git;
 using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell.Tests;
@@ -428,6 +429,9 @@ public sealed class HostingShellTests
         Assert.NotNull(f.Shell.Askpass);
         Assert.EndsWith(OperatingSystem.IsWindows() ? "codalus.exe" : "codalus", f.Shell.Askpass!.Program, StringComparison.OrdinalIgnoreCase);
 
+        // SSH tunnels to databases ask through it too (found by hand: only a remote debug session gave ssh the askpass).
+        Assert.Equal(f.Shell.Askpass.Environment["SSH_ASKPASS"], f.Shell.Data.Tunnels.AskpassEnvironment?["SSH_ASKPASS"]);
+
         // A private repository over HTTP: 401 without the right Basic credentials.
         var bare = Path.Combine(f.UserData, "private.git");
         Directory.CreateDirectory(bare);
@@ -491,6 +495,20 @@ public sealed class HostingShellTests
         }
 
         Assert.DoesNotContain("s3cret", f.Shell.GitLog.GetText(), StringComparison.Ordinal);
+
+        // ssh's own questions say so, and no credential helper is offered (found by hand: an SSH tunnel's key
+        // passphrase said a credential helper may store it).
+        var environment = f.Shell.Askpass.Environment;
+        var answered = new StringWriter();
+        var asked = Task.Run(() => AskpassClient.Run("Enter passphrase for key '/home/ada/.ssh/id_ed25519': ", answered, name => environment.TryGetValue(name, out var value) ? value : null));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen, seconds: 60);
+        Assert.Equal("SSH Key Passphrase", f.Shell.Dialogs.Title);
+        Assert.EndsWith("This is passed to ssh once and not stored.", f.Shell.Dialogs.Message, StringComparison.Ordinal);
+        Assert.Equal('●', f.Shell.Dialogs.PasswordChar);
+        f.Shell.Dialogs.InputText = "phrase";
+        f.Shell.Dialogs.Accept();
+        Assert.Equal(0, await asked.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal("phrase", answered.ToString().TrimEnd());
     }
 
     /// <summary>

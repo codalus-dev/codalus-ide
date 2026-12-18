@@ -47,8 +47,14 @@ public sealed class EditorInsights : IDisposable
     private readonly DispatcherTimer _symbolTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private readonly HashSet<IDisposable> _pending = [];
     private CancellationTokenSource? _symbolCts;
-    /// <summary>Whether CodeLens rows are shown: the option, and not an editor that draws its own (a diff's side).</summary>
-    private bool Lenses => _showLenses && Options.CodeLens;
+    /// <summary>
+    /// Whether CodeLens rows are shown: the option, not an editor that draws its own (a diff's side), and a document
+    /// whose usages are counted (<see cref="IEditorServices.ShowsCodeLens"/>).
+    /// </summary>
+    private bool Lenses => _showLenses && Options.CodeLens && _services.ShowsCodeLens(Model);
+
+    /// <summary>Whether this editor shows CodeLens rows, for tests.</summary>
+    internal bool ShowsLenses => Lenses;
 
     private TextSegmentCollection<HintSegment> _hints;
     private TextSegmentCollection<LensSegment> _lenses;

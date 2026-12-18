@@ -615,6 +615,9 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// <summary>Discards the unstaged changes of files of the window (deletes the untracked ones), in each one's repository.</summary>
     public Task DiscardAsync(IEnumerable<GitFileRow> rows) => EachRepositoryAsync(rows, (git, files) => git.DiscardAsync(files));
 
+    /// <summary>Resolves conflicted files of the window by taking one side's whole file (ours: Take Current), in each one's repository.</summary>
+    public Task TakeSideAsync(IEnumerable<GitFileRow> rows, bool ours) => EachRepositoryAsync(rows, (git, files) => git.ResolveWithAsync(files, ours));
+
     /// <summary>
     /// Runs <paramref name="action"/> on the rows' files in each one's repository (one, unless all are shown), by the
     /// paths git gave them: the status's paths are real already, and resolving each again held the UI thread for a

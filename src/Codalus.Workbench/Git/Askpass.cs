@@ -17,13 +17,44 @@ public sealed record AskpassPrompt(string Text)
             || Text.Contains("PIN", StringComparison.Ordinal)
             || Text.Contains("token", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>A title for the prompt's dialog.</summary>
-    public string Title =>
-        IsConfirmation ? "SSH: Confirm the Host"
-        : Text.Contains("passphrase", StringComparison.OrdinalIgnoreCase) ? "SSH Key Passphrase"
-        : Text.StartsWith("Username", StringComparison.OrdinalIgnoreCase) ? "Git: Sign In"
-        : IsSecret ? "Git: Password"
-        : "Git";
+    /// <summary>
+    /// ssh asked (an unknown host key, a key's passphrase, <c>user@host's password:</c>), not git: no credential
+    /// helper keeps the answer.
+    /// </summary>
+    public bool IsSsh => IsConfirmation
+        || Text.Contains("passphrase", StringComparison.OrdinalIgnoreCase)
+        || Text.Contains("'s password:", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What is asked, for the dialog's title.</summary>
+    public AskpassKind Kind =>
+        IsConfirmation ? AskpassKind.SshHostKey
+        : Text.Contains("passphrase", StringComparison.OrdinalIgnoreCase) ? AskpassKind.SshPassphrase
+        : IsSsh ? AskpassKind.SshPassword
+        : Text.StartsWith("Username", StringComparison.OrdinalIgnoreCase) ? AskpassKind.GitUsername
+        : IsSecret ? AskpassKind.GitPassword
+        : AskpassKind.Git;
+
+    /// <summary>A title for the prompt's dialog (the shell shows it translated).</summary>
+    public string Title => Kind switch
+    {
+        AskpassKind.SshHostKey => "SSH: Confirm the Host",
+        AskpassKind.SshPassphrase => "SSH Key Passphrase",
+        AskpassKind.SshPassword => "SSH Password",
+        AskpassKind.GitUsername => "Git: Sign In",
+        AskpassKind.GitPassword => "Git: Password",
+        _ => "Git",
+    };
+}
+
+/// <summary>What an askpass prompt asks.</summary>
+public enum AskpassKind
+{
+    Git,
+    GitUsername,
+    GitPassword,
+    SshHostKey,
+    SshPassphrase,
+    SshPassword,
 }
 
 /// <summary>

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
@@ -620,6 +621,53 @@ public sealed class TreeRowsAutomationTests
             window.Close();
             ShellFixture.Pump();
             return new WeakReference(list);
+        }
+    }
+
+    /// <summary>
+    /// The focused row taken away (Git Changes' Stage, Discard or Take Current… resolving it) leaves the focus on the row
+    /// now in its place, the last row when it was the last: the focus went nowhere, and the arrow keys and the Menu key did
+    /// nothing until the list was clicked.
+    /// </summary>
+    [AvaloniaFact]
+    public void The_focused_row_taken_away_leaves_the_focus_on_the_row_in_its_place()
+    {
+        var rows = new ObservableCollection<Row> { new("One.cs", 0), new("Two.cs", 0), new("Three.cs", 0) };
+        var (list, window) = Show(rows, height: 300);
+        try
+        {
+            string Focused() => window.FocusManager?.GetFocusedElement() is Visual { DataContext: Row row } ? row.Name : $"{window.FocusManager?.GetFocusedElement()}";
+            void Take(string name)
+            {
+                rows.Remove(rows.Single(r => r.Name == name));
+                ShellFixture.Pump();
+            }
+
+            list.SelectedIndex = 1;
+            ShellFixture.Pump();
+            Assert.True(((Control)list.ContainerFromIndex(1)!).Focus());
+            Take("Two.cs");
+            Assert.Equal("Three.cs", Focused());
+            Assert.Same(rows[1], list.SelectedItem);
+
+            Take("Three.cs");
+            Assert.Equal("One.cs", Focused());
+
+            // A folder collapsed over the focused row (its chevron, or the view model) takes the focus, as a tree does.
+            var folder = new Row("a", 0, new Row("Gone.cs", 1)) { IsExpanded = true };
+            rows.Add(folder);
+            rows.Add(folder.Children[0]);
+            ShellFixture.Pump();
+            list.SelectedItem = null;
+            Assert.True(((Control)list.ContainerFromIndex(2)!).Focus());
+            folder.IsExpanded = false;
+            Take("Gone.cs");
+            Assert.Equal("a", Focused());
+            Assert.Same(folder, list.SelectedItem);
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

@@ -2,8 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Chrome;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -294,8 +296,11 @@ public sealed partial class MainWindow : Window, IShellWindow
     /// <summary>Where the focus was when the terminal card opened over a dialog here.</summary>
     private IInputElement? _focusBeforeTerminalCard;
 
-    /// <summary>Where the focus was when the first in-window dialog here opened (the dialog, Connect, Feedback).</summary>
-    private IInputElement? _focusBeforeModal;
+    /// <summary>
+    /// Where the focus was when the first in-window dialog here opened (the dialog, Connect, Feedback), then the list it
+    /// was a row of, for when the dialog's action took the row away.
+    /// </summary>
+    private Visual[] _focusBeforeModal = [];
 
     /// <summary>Whether an in-window dialog was open here at the last change.</summary>
     private bool _modalWasOpen;
@@ -318,7 +323,7 @@ public sealed partial class MainWindow : Window, IShellWindow
     {
         if (_shell.OverlayWindow is not null)
         {
-            _focusBeforeModal = null;
+            _focusBeforeModal = [];
             _modalWasOpen = false;
             return;
         }
@@ -326,22 +331,32 @@ public sealed partial class MainWindow : Window, IShellWindow
         var modal = _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen;
         if (modal && !_modalWasOpen)
         {
-            _focusBeforeModal = FocusManager?.GetFocusedElement() is Visual focused && !ModalLayers.IsVisualAncestorOf(focused) ? focused as IInputElement : null;
+            _focusBeforeModal = FocusManager?.GetFocusedElement() is Visual focused && !ModalLayers.IsVisualAncestorOf(focused) && FocusOwner(focused) is { } owner
+                ? owner.FindLogicalAncestorOfType<ItemsControl>() is { } list ? [owner, list] : [owner]
+                : [];
         }
         else if (!modal && _modalWasOpen)
         {
             var now = FocusManager?.GetFocusedElement() as Visual;
-            if (_focusBeforeModal is Visual previous && TopLevel.GetTopLevel(previous) == this && previous.IsEffectivelyVisible
+            if (Array.Find(_focusBeforeModal, v => TopLevel.GetTopLevel(v) == this && v.IsEffectivelyVisible && v is InputElement { Focusable: true }) is InputElement previous
                 && (now is null || now == this || !now.IsEffectivelyVisible || ModalLayers.IsVisualAncestorOf(now)))
             {
-                _focusBeforeModal.Focus();
+                previous.Focus();
             }
 
-            _focusBeforeModal = null;
+            _focusBeforeModal = [];
         }
 
         _modalWasOpen = modal;
     }
+
+    /// <summary>
+    /// The element here the focus goes back to: the focused one, or, for an item of a context menu (whose popup is gone
+    /// once the dialog it asked for closes), what the menu was opened on.
+    /// </summary>
+    private InputElement? FocusOwner(Visual focused) =>
+        focused.FindLogicalAncestorOfType<Popup>() is not { } popup ? focused as InputElement
+        : popup.GetLogicalAncestors().OfType<InputElement>().FirstOrDefault(e => e is { Focusable: true } and not MenuItem and not Menu && e != this && e.FindLogicalAncestorOfType<Popup>() is null);
 
     private void ShowOverlaysHere(bool here)
     {

@@ -79,4 +79,46 @@ public sealed class DialogQueueTests
         dialog.Accept();
         Assert.Equal("Cancel", (await next).Button);
     }
+
+    /// <summary>
+    /// An empty box nothing was typed in yet shows no error: the Pair Machine dialog opened saying "That isn't a host ssh
+    /// takes." before a key was pressed (QA, 2026-12-18). OK on it still refuses, and says why; typing shows the error as before.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task An_empty_box_says_nothing_until_it_is_typed_in_or_accepted()
+    {
+        await using var f = ShellFixture.Create();
+        var dialogs = f.Shell.Dialogs;
+        static string? Host(string text) => text.Contains('@', StringComparison.Ordinal) || text.Length > 2 ? null : "That isn't a host ssh takes.";
+
+        var shown = dialogs.ShowAsync(new DialogRequest("Pair Machine", "Host:", ["OK", "Cancel"]) { Input = "", Validate = Host });
+        await ShellFixture.PumpUntil(() => dialogs.IsOpen);
+        Assert.False(dialogs.HasError);
+        Assert.Null(dialogs.Error);
+
+        dialogs.Accept();
+        Assert.True(dialogs.IsOpen);
+        Assert.Equal("That isn't a host ssh takes.", dialogs.Error);
+
+        dialogs.InputText = "pairbox";
+        Assert.Null(dialogs.Error);
+        dialogs.InputText = "";
+        Assert.Equal("That isn't a host ssh takes.", dialogs.Error);
+        dialogs.Cancel();
+        await shown;
+
+        // A box that opens with something wrong in it says so at once, as before.
+        shown = dialogs.ShowAsync(new DialogRequest("Pair Machine", "Host:", ["OK", "Cancel"]) { Input = "x", Validate = Host });
+        await ShellFixture.PumpUntil(() => dialogs.IsOpen);
+        Assert.Equal("That isn't a host ssh takes.", dialogs.Error);
+        dialogs.Cancel();
+        await shown;
+
+        // And the next empty one is quiet again.
+        shown = dialogs.ShowAsync(new DialogRequest("Pair Machine", "Host:", ["OK", "Cancel"]) { Input = "", Validate = Host });
+        await ShellFixture.PumpUntil(() => dialogs.IsOpen);
+        Assert.Null(dialogs.Error);
+        dialogs.Cancel();
+        await shown;
+    }
 }

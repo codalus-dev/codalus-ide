@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Data.Common;
 using System.Globalization;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -14,7 +15,10 @@ namespace Codalus.Data.Host.Engines;
 /// </summary>
 internal sealed class JsonDocumentReader : DbDataReader, IDocumentReader
 {
-    private static readonly JsonSerializerOptions s_indented = new() { WriteIndented = true };
+    // Text as typed: the default encoder writes a quote as \u0022 and every non-ASCII letter as \uXXXX (found by hand). Still
+    // JSON, and the shell only shows it.
+    private static readonly JsonSerializerOptions s_indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    internal static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly IAsyncEnumerator<JsonObject>? _documents;
     private readonly List<JsonObject> _first;
@@ -69,7 +73,7 @@ internal sealed class JsonDocumentReader : DbDataReader, IDocumentReader
 
     public string CurrentJson => Current.ToJsonString(s_indented);
 
-    public string CurrentExtendedJson => Current.ToJsonString();
+    public string CurrentExtendedJson => Current.ToJsonString(Plain);
 
     public override int FieldCount => _names.Length;
 
@@ -161,7 +165,7 @@ internal sealed class JsonDocumentReader : DbDataReader, IDocumentReader
             }
         }
 
-        return value.ToJsonString();
+        return value.ToJsonString(Plain);
     }
 
     /// <summary>A value's JSON kind: string, number, bool, object, array or null.</summary>

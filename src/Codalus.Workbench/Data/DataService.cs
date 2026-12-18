@@ -175,6 +175,9 @@ public sealed class DataService : IAsyncDisposable
 
     public SchemaResult? CachedSchema(string id, string? database = null) => _schemas.GetValueOrDefault((id, database));
 
+    /// <summary>Drops every connection's schemas, keeping their sessions and tunnels: the next look reads them again.</summary>
+    public void ForgetSchemas() => _schemas.Clear();
+
     // ------------------------------------------------------------------ the connection list
 
     /// <summary>The solution's connections (appsettings, user secrets, Aspire), replacing the previous solution's.</summary>
@@ -211,8 +214,16 @@ public sealed class DataService : IAsyncDisposable
 
         lock (_connections)
         {
-            _connections.RemoveAll(c => c.Id == stored.Id);
-            _connections.Add(stored);
+            // An edited connection keeps its place in the list (it moved to the end, found by hand).
+            var index = _connections.FindIndex(c => c.Id == stored.Id);
+            if (index >= 0)
+            {
+                _connections[index] = stored;
+            }
+            else
+            {
+                _connections.Add(stored);
+            }
         }
 
         if (password is { Length: > 0 })

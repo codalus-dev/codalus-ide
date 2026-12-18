@@ -439,8 +439,9 @@ public class EditingDepthTests
         // cw turned off, in a method: neither ours nor the C# service's own cw snippet is offered (the 1.4 QA pass found the service's).
         var cw = Assert.Single(f.Shell.Workbench.Snippets.For("csharp"), s => s.Prefixes.Contains("cw"));
         var withCw = await CompleteAsync("    static void Write() { cw", "cw");
+        // Once, ours: the C# service's own cw gave way to it (found by hand: cw was listed twice, the service's at the top).
+        Assert.Single(withCw, d => d.Item.Kind == LanguageServices.Protocol.CompletionItemKind.Snippet && d.Text == "cw");
         Assert.Contains(withCw, d => OurSnippet(d) && d.Text == "cw");
-        Assert.Contains(withCw, d => d.Item is { Kind: LanguageServices.Protocol.CompletionItemKind.Snippet, Data: not null } && d.Text == "cw");
         f.Shell.Workbench.Snippets.SetDisabled([Workbench.Snippets.SnippetRegistry.KeyOf(cw)]);
         var withoutCw = await CompleteAsync("    static void Write() { cw", "c");
         Assert.DoesNotContain(withoutCw, d => d.Item.Kind == LanguageServices.Protocol.CompletionItemKind.Snippet && d.Text == "cw");

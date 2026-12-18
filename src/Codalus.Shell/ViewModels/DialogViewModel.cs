@@ -215,6 +215,11 @@ public sealed class DialogViewModel : ObservableObject
     private string _input = string.Empty;
     private string? _error;
 
+    // What the input's validation says, shown or not: an empty box that nothing was typed in yet keeps it to itself (the Pair
+    // Machine dialog opened saying "That isn't a host ssh takes." before a key was pressed), and OK still refuses it.
+    private string? _problem;
+    private bool _quiet;
+
     public DialogRequest? Request
     {
         get => _request;
@@ -428,7 +433,8 @@ public sealed class DialogViewModel : ObservableObject
         {
             if (SetField(ref _input, value ?? string.Empty))
             {
-                Error = _request?.Validate?.Invoke(_input);
+                _quiet = false;
+                Validate();
             }
         }
     }
@@ -446,6 +452,12 @@ public sealed class DialogViewModel : ObservableObject
     }
 
     public bool HasError => _error is not null;
+
+    private void Validate()
+    {
+        _problem = _request?.Validate?.Invoke(_input);
+        Error = _quiet ? null : _problem;
+    }
 
     public event EventHandler? Opened;
 
@@ -482,7 +494,8 @@ public sealed class DialogViewModel : ObservableObject
             OnPropertyChanged(nameof(InputText));
             Request = request;
             Diagnostics.BenchEvents.BenchEvents.Emit(Diagnostics.BenchEvents.BenchEventNames.DialogShown, [], [("title", request.Title)]);
-            Error = request.Validate?.Invoke(_input);
+            _quiet = _input.Length == 0;
+            Validate();
             Buttons.Clear();
             OptionChecked = request.Option?.Checked ?? false;
             foreach (var label in Order(request.Buttons, DefaultButton, PrimaryLast))
@@ -580,8 +593,11 @@ public sealed class DialogViewModel : ObservableObject
 
     private void Choose(string button)
     {
-        if (HasError && button == DefaultButton)
+        if (_problem is not null && button == DefaultButton)
         {
+            // OK on the untouched empty box says why it can't.
+            _quiet = false;
+            Error = _problem;
             return;
         }
 

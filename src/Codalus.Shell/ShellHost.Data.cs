@@ -27,6 +27,7 @@ public sealed partial class ShellHost
     private string? _lastSqlEditor;
     private int _queryNumber;
     private HashSet<string> _treeConnections = [];
+    private Dictionary<string, (DataConnection, DbNodeViewModel)> _treeNodes = new(StringComparer.Ordinal);
 
     /// <summary>The Azure and AWS sign-ins the tree's cloud nodes show (M70c): a new one (az login, a new profile) rebuilds it.</summary>
     private string _treeClouds = string.Empty;
@@ -40,12 +41,16 @@ public sealed partial class ShellHost
     private void InitializeData()
     {
         Data = new DataService(() => DataHostLaunch.Resolve(), Paths.State, Secrets) { Library = DataLibraryAsync };
+
+        // An SSH tunnel's passphrase or unknown host key is asked here (found by hand: only a remote debug session gave
+        // ssh the askpass, so a tunnel opened before one failed with "Host key verification failed").
+        Data.Tunnels.AskpassEnvironment = Askpass?.Environment;
         Workbench.LanguageServers.Register(new LanguageServiceDescriptor(SqlLanguageId, "SQL", [], null, DataHostLaunch.ResolveLanguageServer) { Languages = [SqlLanguageId] });
         DbExplorer = new DatabaseExplorerViewModel(id => CommandFor(id));
         QueryResults = new QueryResultsViewModel(id => CommandFor(id), row => _ = OpenQueryAsync(null, row.Entry.Text)) { Font = EditorFont };
         QueryResults.LoadHistory(Data.History);
         Data.Log += (_, line) => DataLog.AppendLine(line);
-        Data.Changed += (_, _) => Ui.Post(SyncDataTree);
+        Data.Changed += (_, _) => Ui.Post(() => SyncDataTree());
         Data.HostCrashed += (_, restarting) => Ui.Post(() => Workbench.Notifications.Warning(restarting
             ? Localizer.Get("msg.data.hostRestarting", "The data host stopped unexpectedly and is restarting; running queries were canceled.")
             : Localizer.Get("msg.data.hostKeepsCrashing", "The data host keeps crashing and was stopped. Reopen the Database Explorer to try again.")));
@@ -163,8 +168,12 @@ public sealed partial class ShellHost
 
     // ------------------------------------------------------------------ the explorer tree
 
-    /// <summary>Rebuilds the roots when the set of connections changed (keeps expanded nodes otherwise).</summary>
-    private void SyncDataTree()
+    /// <summary>
+    /// Rebuilds the roots when the set of connections changed (keeps expanded nodes otherwise). A connection that is the
+    /// same as before keeps its node, expanded and loaded as it was: saving a new connection collapsed every other one
+    /// (found by hand). <paramref name="renewed"/>, the one just saved, gets a new node whatever it was.
+    /// </summary>
+    private void SyncDataTree(string? renewed = null)
     {
         var ids = Data.Connections.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         var clouds = CloudAccounts.HasAzureCli() + "|" + string.Join(',', CloudAccounts.AwsProfiles()) + "|" + (Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID") is { Length: > 0 });
@@ -175,10 +184,19 @@ public sealed partial class ShellHost
 
         _treeConnections = ids;
         _treeClouds = clouds;
+        var kept = _treeNodes;
+        _treeNodes = new Dictionary<string, (DataConnection, DbNodeViewModel)>(StringComparer.Ordinal);
+        DbNodeViewModel Node(DataConnection connection)
+        {
+            var node = connection.Id != renewed && kept.TryGetValue(connection.Id, out var old) && old.Item1 == connection ? old.Item2 : ConnectionNode(connection);
+            _treeNodes[connection.Id] = (connection, node);
+            return node;
+        }
+
         DbExplorer.Roots.Clear();
         foreach (var connection in Data.UserConnections)
         {
-            DbExplorer.Roots.Add(ConnectionNode(connection));
+            DbExplorer.Roots.Add(Node(connection));
         }
 
         if (Data.DiscoveredConnections.Count > 0)
@@ -186,7 +204,7 @@ public sealed partial class ShellHost
             var group = new DbNodeViewModel(DbNodeKinds.Group, Localizer.Get("msg.data.fromTheSolution", "From the solution"), "solution") { Tooltip = Localizer.Get("msg.data.fromTheSolutionTooltip", "Connection strings in the solution's appsettings files, user secrets and Aspire AppHost") };
             foreach (var connection in Data.DiscoveredConnections)
             {
-                group.Children.Add(ConnectionNode(connection));
+                group.Children.Add(Node(connection));
             }
 
             group.IsExpanded = true;
@@ -349,20 +367,37 @@ public sealed partial class ShellHost
         }
     }
 
+    /// <summary>
+    /// A database's folders in the explorer: its tables (MongoDB's collections, Cosmos DB's containers) and views, and its
+    /// procedures and functions when it has some. Cosmos DB and DynamoDB have no views, so no empty Views folder; Cosmos
+    /// DB's folder was "Tables" while the user guide and the engine say containers (both found by hand).
+    /// </summary>
+    internal static IEnumerable<(string Kind, string Title, string Icon)> ObjectFolders(string? engine, IReadOnlyCollection<DbObjectInfo> objects)
+    {
+        var tables = engine switch
+        {
+            DataEngines.MongoDb => Localizer.Get("msg.data.collections", "Collections"),
+            DataEngines.CosmosDb => Localizer.Get("msg.data.containers", "Containers"),
+            _ => Localizer.Get("msg.data.tables", "Tables"),
+        };
+        foreach (var (kind, title, icon) in new[] { (DbObjectKinds.Table, tables, "table"), (DbObjectKinds.View, Localizer.Get("msg.data.views", "Views"), "view"), (DbObjectKinds.Procedure, Localizer.Get("msg.data.procedures", "Procedures"), "procedure"), (DbObjectKinds.Function, Localizer.Get("msg.data.functions", "Functions"), "function") })
+        {
+            var optional = kind is DbObjectKinds.Procedure or DbObjectKinds.Function || (kind == DbObjectKinds.View && engine is DataEngines.CosmosDb or DataEngines.DynamoDb);
+            if (!optional || objects.Any(o => o.Kind == kind))
+            {
+                yield return (kind, title, icon);
+            }
+        }
+    }
+
     /// <summary>Tables, Views, Procedures and Functions of a database.</summary>
     private async Task FillDatabaseAsync(DbNodeViewModel node, string id, string? database)
     {
         var schema = await Data.SchemaAsync(id, database, refresh: false, CancellationToken.None).ConfigureAwait(true);
         node.Children.Clear();
-        var tables = Data.Find(id) is { Engine: DataEngines.MongoDb } ? Localizer.Get("msg.data.collections", "Collections") : Localizer.Get("msg.data.tables", "Tables");
-        foreach (var (kind, title, icon) in new[] { (DbObjectKinds.Table, tables, "table"), (DbObjectKinds.View, Localizer.Get("msg.data.views", "Views"), "view"), (DbObjectKinds.Procedure, Localizer.Get("msg.data.procedures", "Procedures"), "procedure"), (DbObjectKinds.Function, Localizer.Get("msg.data.functions", "Functions"), "function") })
+        foreach (var (kind, title, icon) in ObjectFolders(Data.Find(id)?.Engine, schema.Objects))
         {
             var objects = schema.Objects.Where(o => o.Kind == kind).ToList();
-            if (objects.Count == 0 && kind is DbObjectKinds.Procedure or DbObjectKinds.Function)
-            {
-                continue;
-            }
-
             var folder = new DbNodeViewModel(DbNodeKinds.Folder, title, "folder") { ConnectionId = id, Database = database, Description = objects.Count.ToString(System.Globalization.CultureInfo.CurrentCulture) };
             foreach (var o in objects)
             {
@@ -423,6 +458,17 @@ public sealed partial class ShellHost
         return node;
     }
 
+    /// <summary>
+    /// What the connect prompt asks for, by the name the form gives it: DynamoDB's secret access key and Cosmos DB's account
+    /// key, not "the password" (found by hand).
+    /// </summary>
+    internal static string PasswordPrompt(DataConnection connection) => connection.Engine switch
+    {
+        DataEngines.DynamoDb => Localizer.Format("msg.data.theSecretAccessKeyFor", "The secret access key for {0}:", connection.Label),
+        DataEngines.CosmosDb => Localizer.Format("msg.data.theAccountKeyFor", "The account key for {0}:", connection.Label),
+        _ => Localizer.Format("msg.data.thePasswordFor", "The password for {0}:", connection.Label),
+    };
+
     /// <summary>Connects, asking for the password when it isn't saved (kept for the session).</summary>
     public async Task<ConnectResult> EnsureConnectedAsync(DataConnection connection)
     {
@@ -435,7 +481,7 @@ public sealed partial class ShellHost
             catch (DataPasswordRequiredException)
             {
                 var connect = Localizer.Get("msg.data.connect", "Connect");
-                var answer = await Dialogs.ShowAsync(new DialogRequest(connect, Localizer.Format("msg.data.thePasswordFor", "The password for {0}:", connection.Label), [connect, Localizer.Get("msg.data.cancel", "Cancel")]) { Input = string.Empty, IsPassword = true }).ConfigureAwait(true);
+                var answer = await Dialogs.ShowAsync(new DialogRequest(connect, PasswordPrompt(connection), [connect, Localizer.Get("msg.data.cancel", "Cancel")]) { Input = string.Empty, IsPassword = true }).ConfigureAwait(true);
                 if (answer.Button != connect || answer.Input is null)
                 {
                     throw new OperationCanceledException();
@@ -447,18 +493,21 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Double-click or Enter in the explorer: a table's or view's data; a routine's call in a new query.</summary>
-    public void ActivateDataNode(DbNodeViewModel node)
+    /// <summary>A double-click or Enter on a node: a table's data, or a query that calls a routine. False opens nothing.</summary>
+    public bool ActivateDataNode(DbNodeViewModel node)
     {
         switch (node.Kind)
         {
             case DbNodeKinds.Table or DbNodeKinds.View or DbNodeKinds.Keys:
                 _ = ViewTableDataAsync(node);
-                break;
+                return true;
             case DbNodeKinds.Procedure or DbNodeKinds.Function when node.Object is { } routine:
                 _ = OpenQueryAsync(node, Data.Find(node.ConnectionId!) is { Engine: DataEngines.SqlServer }
                     ? $"EXEC {routine.QualifiedName};\n"
                     : $"SELECT * FROM {routine.QualifiedName}();\n");
-                break;
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -630,10 +679,16 @@ public sealed partial class ShellHost
         var password = form.SignInMethod is not null ? string.Empty : form.Password.Length > 0 ? form.Password : form.PasswordIsLoaded ? string.Empty : null;
         await Data.SaveAsync(connection, password, CancellationToken.None).ConfigureAwait(true);
         _treeConnections.Clear();
-        SyncDataTree();
+        SyncDataTree(renewed: connection.Id);
         if (Layout.FindDocument<ConnectionFormDocument>("data.connection:" + form.Id) is { } document)
         {
             Layout.CloseDocument(document);
+        }
+
+        // The saved connection is the selected one, with the focus, as a file added in Solution Explorer is.
+        if (_treeNodes.TryGetValue(connection.Id, out var saved))
+        {
+            DbExplorer.Selected = saved.Item2;
         }
 
         Layout.ShowToolWindow(DatabaseExplorerViewModel.ToolWindowId, focus: true);
@@ -747,7 +802,11 @@ public sealed partial class ShellHost
             return;
         }
 
+        // Every connection's schemas are read again too (found by hand: a table made elsewhere stayed missing, as the
+        // rebuilt tree showed the schemas read before).
+        Data.ForgetSchemas();
         _treeConnections.Clear();
+        _treeNodes.Clear();
         SyncDataTree();
     }
 
@@ -780,6 +839,7 @@ public sealed partial class ShellHost
 
         var vm = new TableDataViewModel(Data, id, node.Database, table, connection.Name, TableActionAsync)
         {
+            Engine = connection.Engine,
             PageSize = Math.Clamp(Workbench.Settings.GetInt32("data.pageSize", TableDataViewModel.DefaultPageSize), 10, 10_000),
             ConfirmWithoutTransaction = statements => ConfirmWithoutTransactionAsync(connection, statements),
         };
@@ -910,13 +970,7 @@ public sealed partial class ShellHost
 
         if (text is null && table is not null && connection is not null)
         {
-            text = connection.Engine switch
-            {
-                DataEngines.SqlServer => $"SELECT TOP (100) * FROM {QuoteFor(connection.Engine, table)};\n",
-                // The MongoDB shell's subset (D62): a collection's find.
-                DataEngines.MongoDb => "db.getCollection(" + MongoString(table.Name) + ").find({}).limit(100)\n",
-                _ => $"SELECT * FROM {QuoteFor(connection.Engine, table)} LIMIT 100;\n",
-            };
+            text = NewQueryText(connection.Engine, table);
         }
 
         if (connection is not null)
@@ -933,6 +987,30 @@ public sealed partial class ShellHost
     /// <summary>A string in the MongoDB shell's JSON: in double quotes, with backslashes and quotes escaped.</summary>
     private static string MongoString(string text) =>
         "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+
+    /// <summary>
+    /// New Query's first query on a table, in the engine's own language: a hundred rows where the language can say so.
+    /// DynamoDB's PartiQL has no LIMIT (a query is read a page at a time anyway) and Cosmos SQL says TOP and names the
+    /// container bare (found by hand: both failed as written for SQL).
+    /// </summary>
+    internal static string NewQueryText(string engine, DbTableRef table) => engine switch
+    {
+        DataEngines.SqlServer => $"SELECT TOP (100) * FROM {QuoteFor(engine, table)};\n",
+        // The MongoDB shell's subset (D62): a collection's find.
+        DataEngines.MongoDb => "db.getCollection(" + MongoString(table.Name) + ").find({}).limit(100)\n",
+        DataEngines.CosmosDb => IsCosmosIdentifier(table.Name)
+            ? $"SELECT TOP 100 * FROM {table.Name} c\n"
+            : $"-- container: {table.Name}\nSELECT TOP 100 * FROM c\n",
+        DataEngines.DynamoDb => $"SELECT * FROM {QuoteFor(engine, table)};\n",
+        _ => $"SELECT * FROM {QuoteFor(engine, table)} LIMIT 100;\n",
+    };
+
+    /// <summary>A name Cosmos SQL takes after FROM as it is (the data host's rule): else a <c>-- container:</c> line names it.</summary>
+    private static bool IsCosmosIdentifier(string name) =>
+        name.Length > 0 && (char.IsAsciiLetter(name[0]) || name[0] == '_') && name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '_')
+        && !s_cosmosKeywords.Contains(name);
+
+    private static readonly HashSet<string> s_cosmosKeywords = new(["root", "select", "from", "where", "order", "by", "value", "top", "join", "in", "as", "and", "or", "not", "offset", "limit", "group", "between", "exists", "array", "true", "false", "null", "undefined", "distinct", "asc", "desc", "like", "escape"], StringComparer.OrdinalIgnoreCase);
 
     private static string QuoteFor(string engine, DbTableRef table)
     {

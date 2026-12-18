@@ -67,6 +67,103 @@ public sealed class GitChangesMenuTests
     }
 
     /// <summary>
+    /// T11 and T12: a conflicted file and a folder of Merge Conflicts take Take Current… and Take Incoming…, which ask
+    /// first (Cancel the default), list the files, say how many that side deleted, and then take each file's side whole
+    /// and mark it resolved; a file the side deleted is removed.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_conflicted_file_or_folder_takes_one_side_whole()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(f.UserData, "Conflicts");
+        Directory.CreateDirectory(folder);
+        Git(folder, "init", "-q", "-b", "main");
+        Configure(folder);
+        foreach (var file in new[] { "a/One.cs", "a/Two.cs", "a/Gone.cs", "b/Three.cs" })
+        {
+            Write(folder, file, "base " + file);
+        }
+
+        Git(folder, "add", ".");
+        Git(folder, "commit", "-q", "-m", "base");
+        Git(folder, "switch", "-q", "-c", "feature");
+        foreach (var file in new[] { "a/One.cs", "a/Two.cs", "b/Three.cs" })
+        {
+            Write(folder, file, "incoming " + file);
+        }
+
+        Git(folder, "rm", "-q", "a/Gone.cs");
+        Git(folder, "commit", "-q", "-am", "incoming");
+        Git(folder, "switch", "-q", "main");
+        foreach (var file in new[] { "a/One.cs", "a/Two.cs", "a/Gone.cs", "b/Three.cs" })
+        {
+            Write(folder, file, "current " + file);
+        }
+
+        Git(folder, "commit", "-q", "-am", "current");
+        var merge = new ProcessStartInfo("git", ["merge", "-q", "feature"]) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true };
+        using (var process = Process.Start(merge)!)
+        {
+            await process.WaitForExitAsync();
+            Assert.NotEqual(0, process.ExitCode); // conflicts
+        }
+
+        await OpenAsync(f, folder);
+        var vm = f.Shell.GitChanges;
+        await ShellFixture.PumpUntil(() => vm.Conflicts.Count == 4);
+        f.Shell.Layout.ShowToolWindow(GitChangesViewModel.ToolWindowId);
+        await ShellFixture.PumpUntil(() => vm.IsViewShown && vm.ConflictsTree.Count == 1 && !vm.IsRefreshing);
+        string P(params string[] parts) => Path.Combine([folder, .. parts]);
+        string[] Commands(string path, string section, string kind) => [.. f.Shell.GitChangesMenuItems(path, section, kind).Select(i => i.Command)];
+
+        // T11, T12: the two entries after the open group, before Stage; none in Changes.
+        Assert.Equal(["git.openMergeEditor", "git.showDiff", "workbench.openFile", "git.takeCurrent", "git.takeIncoming", "git.stage"], Commands(P("a", "One.cs"), "conflicts", "file").Take(6));
+        Assert.Equal(["git.takeCurrent", "git.takeIncoming", "git.stage", "git.history"], Commands(P("a"), "conflicts", "folder").Take(4));
+        Assert.Equal("1-resolve", f.Shell.GitChangesMenuItems(P("a"), "conflicts", "folder")[0].Group);
+        Assert.All(vm.MenuOf(vm.FindNode("conflicts", P("a"))!)!.Items.OfType<Avalonia.Controls.MenuItem>(), e => Assert.NotNull(e.Icon));
+
+        // A file the incoming branch deleted says so in the message itself (QA: "1 file was deleted on that side").
+        f.Shell.Run("git.takeIncoming", GitChangesViewModel.ArgumentsFor(P("a", "Gone.cs"), "conflicts", [P("a", "Gone.cs")]));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.Equal("Take Incoming for Gone.cs?", f.Shell.Dialogs.Title);
+        Assert.Equal("Gone.cs was deleted in the incoming version: it will be deleted and marked resolved.", f.Shell.Dialogs.Message);
+        Assert.Empty(f.Shell.Dialogs.Details);
+        f.Shell.Dialogs.Cancel();
+        await ShellFixture.PumpUntil(() => !f.Shell.Dialogs.IsOpen);
+
+        // Take Incoming… on folder a: it asks; Enter is Cancel and changes nothing.
+        f.Shell.Run("git.takeIncoming", GitChangesViewModel.ArgumentsFor(P("a"), "conflicts", vm.RowsUnder(P("a"), "conflicts", shownOnly: true).Select(r => r.Status.Path)));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.Equal("Take Incoming for a?", f.Shell.Dialogs.Title);
+        Assert.Equal("The current changes to these 3 files will be dropped, and they will be marked resolved.", f.Shell.Dialogs.Message);
+        Assert.Contains(f.Shell.Dialogs.Notes, n => n.Text == "1 file was deleted on that side: it will be deleted.");
+        Assert.Equal(["Take Incoming", "Cancel"], f.Shell.Dialogs.Buttons.Select(b => b.Label));
+        Assert.Equal("Cancel", f.Shell.Dialogs.Buttons.Single(b => b.IsDefault).Label);
+        f.Shell.Dialogs.Accept();
+        await ShellFixture.PumpUntil(() => !f.Shell.Dialogs.IsOpen);
+        Assert.Equal(4, vm.Conflicts.Count);
+
+        f.Shell.Run("git.takeIncoming", GitChangesViewModel.ArgumentsFor(P("a"), "conflicts", vm.RowsUnder(P("a"), "conflicts", shownOnly: true).Select(r => r.Status.Path)));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        f.Shell.Dialogs.Buttons.Single(b => b.Label == "Take Incoming").Command.Execute(null);
+        await ShellFixture.PumpUntil(() => vm.Conflicts.Count == 1 && !vm.IsRefreshing, describe: () => string.Join(", ", vm.Conflicts.Select(c => c.Name)));
+        Assert.Equal("incoming a/One.cs\n", File.ReadAllText(P("a", "One.cs")));
+        Assert.Equal("incoming a/Two.cs\n", File.ReadAllText(P("a", "Two.cs")));
+        Assert.False(File.Exists(P("a", "Gone.cs")));
+        Assert.Equal("Three.cs", Assert.Single(vm.Conflicts).Name);
+
+        // Take Current… on the last file: one file, named; then nothing is in conflict.
+        f.Shell.Run("git.takeCurrent", GitChangesViewModel.ArgumentsFor(P("b", "Three.cs"), "conflicts", [P("b", "Three.cs")]));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.Equal("Take Current for Three.cs?", f.Shell.Dialogs.Title);
+        Assert.Equal("The incoming changes to Three.cs will be dropped, and it will be marked resolved.", f.Shell.Dialogs.Message);
+        f.Shell.Dialogs.Buttons.Single(b => b.Label == "Take Current").Command.Execute(null);
+        await ShellFixture.PumpUntil(() => vm.Conflicts.Count == 0 && !vm.IsRefreshing);
+        Assert.Equal("current b/Three.cs\n", File.ReadAllText(P("b", "Three.cs")));
+        Assert.Equal(string.Empty, Git(folder, "diff", "--name-only", "--diff-filter=U"));
+    }
+
+    /// <summary>
     /// T1-T12 and P1-P3: each node's menu is gitChanges/context's entries that apply (hidden, never grayed: question 3),
     /// grouped open, stage, history, path and tree, each with its icon and none with a key (question 13). With a filter,
     /// the section headers and the folder say how many files show (T6, question 15), and a folder action acts on those

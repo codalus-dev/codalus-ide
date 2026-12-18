@@ -87,6 +87,55 @@ public sealed class LibrarySourcesTests(LibrarySourcesTests.Fixture fixture) : I
     }
 
     [Fact]
+    public async Task A_library_decompiled_before_source_link_was_allowed_shows_its_download_once_it_is()
+    {
+        // Found by hand: stepped into with Source Link off (the default), the library was decompiled; turned on, the
+        // kept decompiled PDB still won and nothing was downloaded.
+        var kept = NewCache();
+        await using var client = new LanguageHostClient("C# language service", ProcessLaunchInfo.FromPath(LanguageHost), policy: new SupervisionPolicy { InitialBackoff = TimeSpan.FromMilliseconds(50) });
+        await client.StartAsync(Ct);
+        await using (var adapter = await DebugAdapter.StartAsync(DebuggeeFixture.CodalusAdapter(), Ct))
+        {
+            var events = new EventLog(adapter);
+            var top = await StepIntoBodyAsync(adapter, events, await StartAtAsync(adapter, events, "linked", kept, sourceLink: false));
+            var offer = await adapter.FrameSourceAsync(top.Id, Ct);
+            await client.DecompileModuleAsync(offer!.DecompileModule!, offer.DecompileTo!, Ct);
+            Assert.Equal(FrameSourceResponse.Decompiled, (await adapter.FrameSourceAsync(top.Id, Ct))?.Origin);
+            await adapter.DisconnectAsync(terminateDebuggee: true, Ct);
+        }
+
+        // Allowed, but the server fails: tried once, then the earlier decompilation answers.
+        fixture.SourceServerDown = true;
+        try
+        {
+            await using var adapter = await DebugAdapter.StartAsync(DebuggeeFixture.CodalusAdapter(), Ct);
+            var events = new EventLog(adapter);
+            var top = await StepIntoBodyAsync(adapter, events, await StartAtAsync(adapter, events, "linked", kept, sourceLink: true));
+            var before = fixture.Server.Requests.Count;
+            Assert.Equal(FrameSourceResponse.Decompiled, (await adapter.FrameSourceAsync(top.Id, Ct))?.Origin);
+            Assert.Equal(FrameSourceResponse.Decompiled, (await adapter.FrameSourceAsync(top.Id, Ct))?.Origin);
+            Assert.Equal(before + 1, fixture.Server.Requests.Count);
+            await adapter.DisconnectAsync(terminateDebuggee: true, Ct);
+        }
+        finally
+        {
+            fixture.SourceServerDown = false;
+        }
+
+        // Allowed and answered: the real source, kept beside the decompiled one.
+        await using (var adapter = await DebugAdapter.StartAsync(DebuggeeFixture.CodalusAdapter(), Ct))
+        {
+            var events = new EventLog(adapter);
+            var top = await StepIntoBodyAsync(adapter, events, await StartAtAsync(adapter, events, "linked", kept, sourceLink: true));
+            var answer = await adapter.FrameSourceAsync(top.Id, Ct);
+            Assert.Equal(FrameSourceResponse.SourceLink, answer?.Origin);
+            Assert.Equal(fixture.LinkedText.ReplaceLineEndings(), (await File.ReadAllTextAsync(answer!.Path!, Ct)).ReplaceLineEndings());
+            Assert.Equal(DebuggeeFixture.Line(answer.Path!, "twice"), answer.Line);
+            await adapter.DisconnectAsync(terminateDebuggee: true, Ct);
+        }
+    }
+
+    [Fact]
     public async Task A_library_without_a_pdb_is_decompiled_stepped_through_and_takes_breakpoints_in_later_sessions()
     {
         var kept = NewCache();
@@ -267,7 +316,10 @@ public sealed class LibrarySourcesTests(LibrarySourcesTests.Fixture fixture) : I
     public sealed class Fixture : IAsyncLifetime
     {
         public Fixture() => Server = new MockHttpServer(request =>
-            request.Path == "/linked/Linked.cs" ? MockHttpResponse.Text(LinkedText) : MockHttpResponse.NotFound());
+            request.Path == "/linked/Linked.cs" && !SourceServerDown ? MockHttpResponse.Text(LinkedText) : MockHttpResponse.NotFound());
+
+        /// <summary>Whether the Source Link server answers 404 for everything (a test sets it and clears it).</summary>
+        public bool SourceServerDown { get; set; }
 
         public string Root { get; } = Path.Combine(RealPath.Resolve(Path.GetTempPath()), "codalus-library-sources-" + Guid.NewGuid().ToString("N"));
 
