@@ -265,7 +265,7 @@ public sealed partial class ShellHost
         }
         else if (choice == notes && offer.ReleasePage is { } page)
         {
-            ShellIntegration.OpenUrl(page);
+            OpenExternalUrl(page);
         }
     }
 

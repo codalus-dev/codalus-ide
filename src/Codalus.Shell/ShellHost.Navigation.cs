@@ -235,14 +235,91 @@ public sealed partial class ShellHost
         }
     }
 
+    private Action<Uri>? _openHelpUrl;
+    private Action<Uri>? _openExternalUrl;
+    private Action<string>? _revealPath;
+
     /// <summary>Opens a help page in the browser (tests replace it).</summary>
-    internal Action<Uri> OpenHelpUrl { get; set; } = Codalus.Platform.ShellIntegration.OpenUrl;
+    internal Action<Uri> OpenHelpUrl
+    {
+        get => _openHelpUrl ?? OpenWithDesktop;
+        set => _openHelpUrl = value;
+    }
 
     /// <summary>Opens a page or a folder with the operating system's browser or file manager (the command sweep and tests replace it).</summary>
-    internal Action<Uri> OpenExternalUrl { get; set; } = Codalus.Platform.ShellIntegration.OpenUrl;
+    internal Action<Uri> OpenExternalUrl
+    {
+        get => _openExternalUrl ?? OpenWithDesktop;
+        set => _openExternalUrl = value;
+    }
 
     /// <summary>Shows a file or folder in the operating system's file manager (the command sweep and tests replace it).</summary>
-    internal Action<string> RevealPath { get; set; } = Codalus.Platform.ShellIntegration.RevealInFileManager;
+    internal Action<string> RevealPath
+    {
+        get => _revealPath ?? RevealWithDesktop;
+        set => _revealPath = value;
+    }
+
+    /// <summary>The operating system's own opener of URLs and folders (tests replace it with one that isn't installed).</summary>
+    internal Action<Uri> DesktopOpenUrl { get; set; } = Codalus.Platform.ShellIntegration.OpenUrl;
+
+    /// <summary>The operating system's own file manager (tests replace it with one that isn't installed).</summary>
+    internal Action<string> DesktopReveal { get; set; } = Codalus.Platform.ShellIntegration.RevealInFileManager;
+
+    /// <summary>
+    /// Opens a URL or a folder with the desktop; when its opener isn't installed (xdg-open on a minimal Linux), says so
+    /// and what to do, with the address to copy, instead of an unexpected error. Other failures go to the caller.
+    /// </summary>
+    private void OpenWithDesktop(Uri uri)
+    {
+        try
+        {
+            DesktopOpenUrl(uri);
+        }
+        catch (Codalus.Platform.OpenerNotFoundException ex)
+        {
+            ReportNoOpener(ex.Opener, uri.IsFile ? uri.LocalPath : uri.AbsoluteUri, isPath: uri.IsFile);
+        }
+    }
+
+    private void RevealWithDesktop(string path)
+    {
+        try
+        {
+            DesktopReveal(path);
+        }
+        catch (Codalus.Platform.OpenerNotFoundException ex)
+        {
+            ReportNoOpener(ex.Opener, path, isPath: true);
+        }
+    }
+
+    private void ReportNoOpener(string opener, string target, bool isPath)
+    {
+        Workbench.Log.AppendLine($"[desktop] {opener} isn't installed: {target} wasn't opened.");
+        var copy = isPath ? Localizer.Get("msg.navigation.copyPath", "Copy Path") : Localizer.Get("msg.navigation.copyAddress", "Copy Address");
+        var message = isPath
+            ? Localizer.Format("msg.navigation.noOpenerForPath", "{0} couldn't be shown: {1} isn't installed. Install your distribution's xdg-utils package, or copy the path.", target, opener)
+            : Localizer.Format("msg.navigation.noOpenerForUrl", "{0} couldn't be opened: {1} isn't installed. Install your distribution's xdg-utils package, or copy the address into your browser.", target, opener);
+        var notification = Workbench.Notifications.Warning(message, copy);
+        _ = notification.Result.ContinueWith(
+            t =>
+            {
+                if (t.Result == copy)
+                {
+                    Ui.Post(() =>
+                    {
+                        if (Window?.Clipboard is { } clipboard)
+                        {
+                            _ = Infrastructure.SafeClipboard.TrySetTextAsync(clipboard, target);
+                        }
+                    });
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnRanToCompletion,
+            TaskScheduler.Default);
+    }
 
     // ------------------------------------------------------------------ Peek Definition, Code Definition window
 
