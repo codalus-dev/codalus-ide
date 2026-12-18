@@ -175,7 +175,7 @@ public sealed partial class StandardToolbar : UserControl
                     Classes = { "toolbar" },
                     Command = item.Run,
                     Tag = item.Command,
-                    Content = CommandIcons.Create(item.Command) ?? (object)new TextBlock { Text = item.Title, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
+                    Content = CommandIcons.Create(item.Command, _model?.ContributedIcon) ?? (object)new TextBlock { Text = item.Title, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
                 };
                 AutomationProperties.SetName(button, item.Title);
                 ToolTip.SetTip(button, item.Title);

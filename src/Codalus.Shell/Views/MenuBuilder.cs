@@ -318,7 +318,7 @@ internal static class MenuBuilder
             Header = Controls.MenuEntry.Header(item.Title, item.KeyLabel),
             IsEnabled = item.Enabled,
             Command = command,
-            Icon = item.IsChecked is null ? CommandIcons.Create(item.Command, id => shell.Workbench.ToolWindows.Find(id)?.Icon) : null,
+            Icon = item.IsChecked is null ? CommandIcons.Create(item.Command, shell.ContributedIcon) : null,
         };
         if (item.IsChecked is { } isChecked)
         {

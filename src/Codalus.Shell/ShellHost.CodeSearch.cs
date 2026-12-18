@@ -526,7 +526,7 @@ public sealed partial class ShellHost : ICodeSearchHost
                         ? Localizer.Format("msg.codeSearch.featureCommandIn", "Command · {0}", category)
                         : Localizer.Get("msg.codeSearch.featureCommand", "Command"),
                     KeyLabel = Workbench.Keybindings.GetBinding(command.Id)?.ToLabel(Workbench.Platform),
-                    Icon = Controls.CommandIcons.For(command.Id, id => Workbench.ToolWindows.Find(id)?.Icon)?.Kind ?? "play-outline",
+                    Icon = Controls.CommandIcons.For(command.Id, ContributedIcon)?.Kind ?? "play-outline",
                 }, match.Score + 6));
             }
         }

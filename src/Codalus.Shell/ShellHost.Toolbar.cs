@@ -39,6 +39,7 @@ public sealed partial class ShellHost
                 "edit.undo" or "edit.redo" => Codalus.Platform.KeySequence.Parse(BuiltIns.EditKeys(id, Workbench.Platform), Workbench.Platform),
                 _ => Workbench.Keybindings.GetBinding(id),
             })?.ToLabel(Workbench.Platform),
+            ContributedIcon = ContributedIcon,
         };
         InitializeLaunchMenu();
     }

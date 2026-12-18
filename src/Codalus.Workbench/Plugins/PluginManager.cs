@@ -381,6 +381,7 @@ public sealed class PluginManager : IAsyncDisposable
             {
                 Category = command.Category ?? plugin.DisplayName,
                 Enablement = WhenClause.TryParse(command.Enablement, out var enablement, out _) ? enablement : WhenClause.Always,
+                Icon = string.IsNullOrWhiteSpace(command.Icon) ? null : command.Icon,
             };
             _workbench.Commands.Register(descriptor, (args, ct) => ExecutePluginCommandAsync(plugin, command.Id, args, ct));
         }
