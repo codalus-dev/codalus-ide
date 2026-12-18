@@ -47,8 +47,14 @@ public sealed partial class ShellHost
 
     public RemotePortsViewModel PortsWindow { get; private set; } = null!;
 
-    /// <summary>Opens a URL of a forwarded port (tests replace it).</summary>
-    public Action<Uri> RemoteBrowser { get; set; } = ShellIntegration.OpenUrl;
+    private Action<Uri>? _remoteBrowser;
+
+    /// <summary>Opens a URL of a forwarded port (tests replace it), as <see cref="OpenExternalUrl"/> does.</summary>
+    public Action<Uri> RemoteBrowser
+    {
+        get => _remoteBrowser ?? (uri => OpenExternalUrl(uri));
+        set => _remoteBrowser = value;
+    }
 
     /// <summary>Starts another <c>codalus</c> for a remote window (tests replace it): its arguments.</summary>
     public Action<IReadOnlyList<string>> StartWindow { get; set; } = arguments =>
