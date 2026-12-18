@@ -177,6 +177,42 @@ public sealed class DeclarativeViewTests
     }
 
     [AvaloniaFact]
+    public async Task A_double_click_opens_one_custom_editor_that_closing_its_tab_closes()
+    {
+        await using var f = ShellFixture.Create(builtInPlugins: Path.Combine(ShellFixture.RepoRoot, "samples", "plugins", "TodoBoard", "bin", ShellFixture.Configuration, "net10.0"));
+        var file = Path.Combine(f.UserData, "week.todos.json");
+        File.WriteAllText(file, """[ { "title": "A", "done": false }, { "title": "B", "done": true }, { "title": "C", "done": false } ]""");
+
+        // A double click in Solution Explorer: the first click's preview is still opening (its text being read, its plugin
+        // filling the view) when the second asks for the permanent tab. The plugin gets one board, not one it's never
+        // told is closed (Todo Summary listed the file twice).
+        var preview = f.Shell.OpenFileAsync(file, preview: true);
+        var permanent = f.Shell.OpenFileAsync(file);
+        Assert.Null(await preview);
+        Assert.Null(await permanent);
+        var document = Assert.Single(f.Shell.Layout.Documents.OfType<CustomEditorDocument>());
+        Assert.False(document.IsPreview);
+        await ShellFixture.PumpUntil(() => f.Shell.Plugins.GetView(document.ViewId) is not null, seconds: 60);
+        await ShellFixture.PumpUntil(() => Text(f, "todoboard.summary").Contains("week.todos.json", StringComparison.Ordinal), seconds: 30);
+        ShellFixture.Pump(); // a second board would have come with the first
+        Assert.Equal(1, Boards(f));
+
+        // Enter on it again (or another click): the same tab, still one board.
+        Assert.Null(await f.Shell.OpenFileAsync(file));
+        Assert.Same(document, Assert.Single(f.Shell.Layout.Documents.OfType<CustomEditorDocument>()));
+        ShellFixture.Pump();
+        Assert.Equal(1, Boards(f));
+
+        // Closing the tab closes the board: the summary has none left.
+        f.Shell.Layout.CloseDocument(document);
+        await ShellFixture.PumpUntil(() => Boards(f) == 0, seconds: 30);
+        Assert.Null(f.Shell.Plugins.GetView(document.ViewId));
+
+        static int Boards(ShellFixture f) =>
+            Text(f, "todoboard.summary").Split(" | ").Count(t => t == "week.todos.json");
+    }
+
+    [AvaloniaFact]
     public async Task A_plugin_views_rows_have_the_plugins_menu_on_one_row_or_several()
     {
         await using var f = ShellFixture.Create(builtInPlugins: Path.Combine(ShellFixture.RepoRoot, "samples", "plugins", "TodoBoard", "bin", ShellFixture.Configuration, "net10.0"));
