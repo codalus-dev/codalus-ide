@@ -22,6 +22,7 @@ public sealed class TableDataView : UserControl, IPaneView
     private readonly TextBlock _message = new() { Margin = new Thickness(10, 4), TextWrapping = TextWrapping.Wrap };
     private readonly List<Control> _editing = [];
     private readonly TextBox _document;
+    private readonly TextBlock _documentNote;
     private readonly Avalonia.Controls.Grid _body = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto,0") };
     private bool _updatingDocument;
 
@@ -30,7 +31,7 @@ public sealed class TableDataView : UserControl, IPaneView
         _vm = vm;
         DataContext = vm;
         _status.Classes.Add("muted");
-        _filter = new TextBox { Width = 260, PlaceholderText = Localizer.Get("msg.dataViews.filterPlaceholder", "Filter: a WHERE condition, then Enter"), Text = vm.Filter, Margin = new Thickness(6, 0) };
+        _filter = new TextBox { Width = 260, PlaceholderText = vm.FilterPlaceholder, Text = vm.Filter, Margin = new Thickness(6, 0) };
         AutomationProperties.SetName(_filter, Localizer.Get("msg.dataViews.filterRows", "Filter rows"));
         _filter.KeyDown += (_, e) =>
         {
@@ -98,11 +99,17 @@ public sealed class TableDataView : UserControl, IPaneView
             }
         };
         var splitter = new GridSplitter { ResizeDirection = GridResizeDirection.Columns, Width = 4 };
+        _documentNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 4), IsVisible = false };
+        _documentNote.Classes.Add("muted");
+        var pane = new DockPanel();
+        DockPanel.SetDock(_documentNote, Avalonia.Controls.Dock.Top);
+        pane.Children.Add(_documentNote);
+        pane.Children.Add(_document);
         Avalonia.Controls.Grid.SetColumn(splitter, 1);
-        Avalonia.Controls.Grid.SetColumn(_document, 2);
+        Avalonia.Controls.Grid.SetColumn(pane, 2);
         _body.Children.Add(_grid);
         _body.Children.Add(splitter);
-        _body.Children.Add(_document);
+        _body.Children.Add(pane);
         root.Children.Add(_body);
         Content = root;
 
@@ -110,7 +117,8 @@ public sealed class TableDataView : UserControl, IPaneView
         vm.GridChanged += (_, _) => Update();
         vm.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(TableDataViewModel.SelectedDocument) or nameof(TableDataViewModel.HasSelectedDocument) or nameof(TableDataViewModel.IsDocuments) or nameof(TableDataViewModel.IsReadOnly))
+            if (e.PropertyName is nameof(TableDataViewModel.SelectedDocument) or nameof(TableDataViewModel.HasSelectedDocument) or nameof(TableDataViewModel.IsDocuments)
+                or nameof(TableDataViewModel.IsReadOnly) or nameof(TableDataViewModel.IsDocumentEditable))
             {
                 UpdateDocument();
             }
@@ -131,10 +139,11 @@ public sealed class TableDataView : UserControl, IPaneView
         _body.ColumnDefinitions[2].Width = documents ? new GridLength(Math.Max(_body.ColumnDefinitions[2].Width.Value, 360)) : new GridLength(0);
         _body.ColumnDefinitions[1].Width = documents ? GridLength.Auto : new GridLength(0);
         _document.IsVisible = documents;
-        _filter.PlaceholderText = documents
-            ? Localizer.Get("msg.dataViews.filterDocumentsPlaceholder", "Filter: a query document such as { status: \"active\" }, then Enter")
-            : Localizer.Get("msg.dataViews.filterPlaceholder", "Filter: a WHERE condition, then Enter");
-        _document.IsReadOnly = !_vm.HasSelectedDocument || _vm.IsReadOnly || _vm.SelectedRow?.State == DataRowStates.Deleted;
+        _filter.PlaceholderText = _vm.FilterPlaceholder;
+        ToolTip.SetTip(_filter, _vm.FilterPlaceholder); // whole, where the box cuts it off
+        _document.IsReadOnly = !_vm.IsDocumentEditable;
+        _documentNote.Text = _vm.DocumentNote;
+        _documentNote.IsVisible = documents && _vm.DocumentNote is not null;
         var text = _vm.SelectedDocument ?? string.Empty;
         if (!string.Equals(_document.Text ?? string.Empty, text, StringComparison.Ordinal))
         {
