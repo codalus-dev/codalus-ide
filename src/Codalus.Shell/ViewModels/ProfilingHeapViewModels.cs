@@ -150,6 +150,9 @@ public sealed partial class ProfilingReportViewModel
     private HeapView _heapView;
     private HeapHolderRow? _selectedHolder;
     private string? _holdersSummary;
+
+    // The holders' newest load: an older one's answer, arriving after it, is dropped.
+    private int _holdersLoad;
     private bool _sortByRetained = true;
     private string? _analysisStatus;
     private bool _canAnalyzeAnyway;
@@ -232,6 +235,8 @@ public sealed partial class ProfilingReportViewModel
         }
         else if (view == HeapView.Holders)
         {
+            Holders.Clear();
+            HoldersSummary = null;
             _ = LoadHoldersAsync();
         }
     }
@@ -540,20 +545,27 @@ public sealed partial class ProfilingReportViewModel
             how);
     }
 
-    /// <summary>What keeps the objects created since the baseline alive (M69b): the holders, the most created bytes first.</summary>
+    /// <summary>
+    /// What keeps the objects created since the baseline alive (M69b): the holders, the most created bytes first. The
+    /// rows and their summary are replaced together when the answer comes: the analysis loads them again once it has
+    /// the types, and clearing them first emptied a list that was already shown, for as long as the host took to answer
+    /// again (ProfilerToolsShellTests read no summary over rows on the Mac, develop's run 50232387652). Switching to the
+    /// holders clears them itself (<see cref="SetHeapView"/>).
+    /// </summary>
     private async Task LoadHoldersAsync()
     {
-        Holders.Clear();
-        HoldersSummary = null;
+        var load = ++_holdersLoad;
         if (_selectedSnapshot is not { } row || _selectedBaseline?.Snapshot is not { } baseline || !row.Snapshot.Analyzed)
         {
+            Holders.Clear();
+            HoldersSummary = null;
             return;
         }
 
         try
         {
             var result = await row.Snapshot.HoldersAsync(baseline.Snapshot, 0, Page, _refresh.Token).ConfigureAwait(true);
-            if (!ReferenceEquals(row, _selectedSnapshot))
+            if (load != _holdersLoad || !ReferenceEquals(row, _selectedSnapshot))
             {
                 return;
             }
@@ -573,7 +585,11 @@ public sealed partial class ProfilingReportViewModel
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
-            HoldersSummary = ex.Message;
+            if (load == _holdersLoad)
+            {
+                Holders.Clear();
+                HoldersSummary = ex.Message;
+            }
         }
     }
 

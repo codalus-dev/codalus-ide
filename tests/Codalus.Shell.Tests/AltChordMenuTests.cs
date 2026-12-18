@@ -41,10 +41,33 @@ public sealed class AltChordMenuTests
         window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
         ShellFixture.Pump();
         Assert.True(menu.IsOpen, "Alt alone didn't open the menu bar after Alt+F6");
+
+        // Esc left the menu bar open on macOS alone (develop's run 50232387652, the test's first macOS run): the menu
+        // closes on an Esc that reaches it from the focused item, so the failure says where the focus was, where Esc went
+        // and what took it.
+        static string Name(object? o) => o is Control c ? $"{c.GetType().Name}{(string.IsNullOrEmpty(c.Name) ? "" : "#" + c.Name)}" : o?.GetType().Name ?? "nothing";
+        var focusBefore = Name(window.FocusManager?.GetFocusedElement());
+        var route = new List<string>();
+        void Heard(object? sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                route.Add($"{e.Route}: {Name(sender)} (source {Name(e.Source)}, handled {e.Handled})");
+            }
+        }
+
+        var commands = new List<string>();
+        f.Shell.Workbench.Commands.Executed += (_, e) => commands.Add(e.CommandId);
+        window.AddHandler(InputElement.KeyDownEvent, Heard, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        menu.AddHandler(InputElement.KeyDownEvent, Heard, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         ShellFixture.Pump();
-        Assert.False(menu.IsOpen);
+        var first = menu.Items.OfType<MenuItem>().FirstOrDefault();
+        Assert.False(menu.IsOpen, $"Esc left the menu bar open. The focus before Esc: {focusBefore}; Esc went: [{string.Join("; ", route)}]; "
+            + $"commands run: [{string.Join(", ", commands)}]; toasts shown: {f.Shell.Workbench.Context.GetValue("toastsVisible") ?? false}; "
+            + $"the first menu: {(first is null ? "none" : $"focusable {first.Focusable}, visible {first.IsEffectivelyVisible}, enabled {first.IsEffectivelyEnabled}, selected {menu.SelectedItem == first}")}; "
+            + $"the focus now: {Name(window.FocusManager?.GetFocusedElement())}");
     }
 
     /// <summary>
