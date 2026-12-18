@@ -33,8 +33,11 @@ public sealed record ProjectsRemoveParams(string[] Paths);
 
 public sealed record DocumentOptionsParams(TextDocumentIdentifier TextDocument);
 
-/// <summary>Editor options for a document, from <c>.editorconfig</c>. <see cref="NewLine"/> is null when unspecified.</summary>
-public sealed record DocumentOptions(bool InsertSpaces, int TabSize, int IndentSize, string? NewLine);
+/// <summary>
+/// Editor options for a document, from <c>.editorconfig</c>. Each is null when the <c>.editorconfig</c> doesn't set it
+/// (or there's none), so the editor uses the user's settings (<c>editor.insertSpaces</c>, <c>editor.tabSize</c>, #788).
+/// </summary>
+public sealed record DocumentOptions(bool? InsertSpaces, int? TabSize, int? IndentSize, string? NewLine);
 
 /// <summary>The text of a source-generated document (URIs with the <c>codalus-generated</c> scheme).</summary>
 public sealed record SourceGeneratedTextParams(TextDocumentIdentifier TextDocument);
@@ -291,8 +294,13 @@ public sealed record DocCommentTemplate(TextEdit Edit, Position Caret);
 /// <summary>
 /// <c>codalus/codeCleanup</c> (M12b): the fixes to apply to the whole document (diagnostic ids; null: the default
 /// profile), then sorting usings and formatting (both on unless false). The result is a <see cref="WorkspaceEdit"/>.
+/// <see cref="Options"/> is the editor's indentation, which formatting follows where the <c>.editorconfig</c> doesn't
+/// set it, as <c>textDocument/formatting</c>'s.
 /// </summary>
-public sealed record CodeCleanupParams(TextDocumentIdentifier TextDocument, string[]? Fixes, bool? SortUsings, bool? Format);
+public sealed record CodeCleanupParams(TextDocumentIdentifier TextDocument, string[]? Fixes, bool? SortUsings, bool? Format)
+{
+    public FormattingOptions? Options { get; init; }
+}
 
 /// <summary>
 /// <c>codalus/pasteImports</c>: the usings (VB: Imports) that the code just pasted at <see cref="Range"/> needs, as a

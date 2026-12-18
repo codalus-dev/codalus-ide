@@ -1,9 +1,12 @@
+using System.Globalization;
 using Codalus.LanguageServices.Protocol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.FindSymbols;
 using Microsoft.CodeAnalysis.Formatting;
+using Microsoft.CodeAnalysis.Options;
 using Microsoft.CodeAnalysis.Rename;
 using Microsoft.CodeAnalysis.Text;
 using Location = Codalus.LanguageServices.Protocol.Location;
@@ -109,14 +112,57 @@ internal static class FormattingFeature
     /// </summary>
     public static DocumentOnTypeFormattingOptions OnTypeOptions => new("}", [";", "\n", ">"]);
 
-    public static async Task<Protocol.TextEdit[]> FormatAsync(Document document, TextSpan? span, CancellationToken cancellationToken)
+    public static async Task<Protocol.TextEdit[]> FormatAsync(Document document, TextSpan? span, Protocol.FormattingOptions? editor, CancellationToken cancellationToken)
     {
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+        var options = await OptionsAsync(document, editor, cancellationToken).ConfigureAwait(false);
         var formatted = span is { } s
-            ? await Formatter.FormatAsync(document, s, cancellationToken: cancellationToken).ConfigureAwait(false)
-            : await Formatter.FormatAsync(document, cancellationToken: cancellationToken).ConfigureAwait(false);
+            ? await Formatter.FormatAsync(document, s, options, cancellationToken).ConfigureAwait(false)
+            : await Formatter.FormatAsync(document, options, cancellationToken).ConfigureAwait(false);
         var changes = await formatted.GetTextChangesAsync(document, cancellationToken).ConfigureAwait(false);
         return [.. changes.Select(c => new Protocol.TextEdit(Positions.ToRange(text, c.Span), InDocumentsLineEndings(c.NewText, text)))];
+    }
+
+    /// <summary>
+    /// What a document's <c>.editorconfig</c> says of its indentation: each null when it doesn't say (or there's none),
+    /// so the editor's own setting applies (#788). As the EditorConfig specification has it, <c>tab_width</c> defaults
+    /// to <c>indent_size</c>, and <c>indent_size</c> (missing, or <c>tab</c>) to <c>tab_width</c>.
+    /// </summary>
+    public static (bool? InsertSpaces, int? TabSize, int? IndentSize) EditorConfigIndentation(AnalyzerConfigOptions config)
+    {
+        bool? insertSpaces = config.TryGetValue("indent_style", out var style) ? style.ToLowerInvariant() switch
+        {
+            "space" => true,
+            "tab" => false,
+            _ => null,
+        } : null;
+        var tabWidth = Size(config, "tab_width");
+        var indentSize = Size(config, "indent_size");
+        return (insertSpaces, tabWidth ?? indentSize, indentSize ?? tabWidth);
+
+        static int? Size(AnalyzerConfigOptions config, string key) =>
+            config.TryGetValue(key, out var value) && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0 ? size : null;
+    }
+
+    /// <summary>
+    /// The options to format <paramref name="document"/> with: the indentation its <c>.editorconfig</c> sets, and the
+    /// editor's (<paramref name="editor"/>, from the request, as LSP has it) where it doesn't, instead of Roslyn's own
+    /// default of four spaces whatever the user's <c>editor.insertSpaces</c> (#788); the rest is the document's. Null
+    /// without editor options: the document's own.
+    /// </summary>
+    internal static async Task<OptionSet?> OptionsAsync(Document document, Protocol.FormattingOptions? editor, CancellationToken cancellationToken)
+    {
+        if (editor is null || await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false) is not { } tree)
+        {
+            return null;
+        }
+
+        var (insertSpaces, tabSize, indentSize) = EditorConfigIndentation(document.Project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree));
+        var size = Math.Clamp(editor.TabSize, 1, 64);
+        return (await document.GetOptionsAsync(cancellationToken).ConfigureAwait(false))
+            .WithChangedOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.UseTabs, !(insertSpaces ?? editor.InsertSpaces))
+            .WithChangedOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.TabSize, tabSize ?? size)
+            .WithChangedOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.IndentationSize, indentSize ?? size);
     }
 
     /// <summary>
@@ -146,7 +192,7 @@ internal static class FormattingFeature
     /// After <c>}</c>: the block it closes; after <c>;</c>: the statement or member it ends; after Enter between an empty
     /// block's braces: where its opening brace goes (<see cref="OpenBraceAsync"/>).
     /// </summary>
-    public static async Task<Protocol.TextEdit[]> OnTypeAsync(Document document, int position, string ch, CancellationToken cancellationToken)
+    public static async Task<Protocol.TextEdit[]> OnTypeAsync(Document document, int position, string ch, Protocol.FormattingOptions? editor, CancellationToken cancellationToken)
     {
         if (document.Project.Language == LanguageNames.VisualBasic)
         {
@@ -161,7 +207,7 @@ internal static class FormattingFeature
 
         if (ch == "\n")
         {
-            return await OpenBraceAsync(document, root, position, cancellationToken).ConfigureAwait(false);
+            return await OpenBraceAsync(document, root, position, editor, cancellationToken).ConfigureAwait(false);
         }
 
         var token = root.FindToken(position - 1);
@@ -173,7 +219,7 @@ internal static class FormattingFeature
         };
         return node is null || node.ContainsDiagnostics && ch == ";"
             ? []
-            : await FormatAsync(document, node.FullSpan, cancellationToken).ConfigureAwait(false);
+            : await FormatAsync(document, node.FullSpan, editor, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -182,7 +228,7 @@ internal static class FormattingFeature
     /// line of its own by default), as the classic IDE's brace completion. Only the text before the brace changes: the
     /// caret's line and the closing brace's are the editor's.
     /// </summary>
-    private static async Task<Protocol.TextEdit[]> OpenBraceAsync(Document document, SyntaxNode root, int position, CancellationToken cancellationToken)
+    private static async Task<Protocol.TextEdit[]> OpenBraceAsync(Document document, SyntaxNode root, int position, Protocol.FormattingOptions? editor, CancellationToken cancellationToken)
     {
         var close = root.FindToken(position);
         var open = close.GetPreviousToken();
@@ -199,7 +245,8 @@ internal static class FormattingFeature
             return [];
         }
 
-        var formatted = await Formatter.FormatAsync(document, TextSpan.FromBounds(before.Span.End, open.Span.End), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var options = await OptionsAsync(document, editor, cancellationToken).ConfigureAwait(false);
+        var formatted = await Formatter.FormatAsync(document, TextSpan.FromBounds(before.Span.End, open.Span.End), options, cancellationToken).ConfigureAwait(false);
         var changes = await formatted.GetTextChangesAsync(document, cancellationToken).ConfigureAwait(false);
         return [.. changes.Where(c => c.Span.Start >= before.Span.End && c.Span.End <= open.SpanStart)
             .Select(c => new Protocol.TextEdit(Positions.ToRange(text, c.Span), InDocumentsLineEndings(c.NewText, text)))];

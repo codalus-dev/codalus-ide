@@ -216,8 +216,7 @@ public sealed partial class ShellHost
             range = new(new Position(Math.Max(0, start - 1), 0), new Position(end - 1, last.Length));
         }
 
-        var editor = Editors.FirstOrDefault(e => string.Equals(e.Model.Path, path, StringComparison.Ordinal))?.Controller?.Editor.Options;
-        var options = new FormattingOptions(editor?.IndentationSize ?? 4, editor?.ConvertTabsToSpaces ?? true);
+        var options = FormattingOptionsFor(path);
         var version = _models.TryGetValue(path, out var model) ? model.Version : (int?)null;
         var edits = await client.FormatAsync(DocumentUris.FromPath(path), range, options, cancellationToken).ConfigureAwait(true);
         if (edits.Length == 0)
