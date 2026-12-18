@@ -504,7 +504,25 @@ public sealed partial class ProfilingReportViewModel
     /// Compares the snapshot with the baseline object by object (M69b): through the session's recording of the GC's
     /// moves when both are its snapshots, matched otherwise. Null when it couldn't (the summary says why).
     /// </summary>
-    private async Task<HeapComparisonResult?> CompareAsync(HeapSnapshotRow row, HeapSnapshotRow baseline)
+    // The comparison of the snapshot and baseline picked last, which the holders wait for: picking another baseline with
+    // What holds the new objects shown asked for its holders before the types' load had compared the two, and the view
+    // said "The snapshots aren't compared yet." after they were (found by hand on Linux).
+    private (HeapSnapshotRow Row, HeapSnapshotRow Baseline, Task<HeapComparisonResult?> Task)? _comparing;
+
+    private Task<HeapComparisonResult?> CompareAsync(HeapSnapshotRow row, HeapSnapshotRow baseline)
+    {
+        if (_comparing is { } comparing && ReferenceEquals(comparing.Row, row) && ReferenceEquals(comparing.Baseline, baseline) && !comparing.Task.IsCanceled
+            && !(comparing.Task.IsCompleted && comparing.Task.Result is null))
+        {
+            return comparing.Task;
+        }
+
+        var task = CompareOnceAsync(row, baseline);
+        _comparing = (row, baseline, task);
+        return task;
+    }
+
+    private async Task<HeapComparisonResult?> CompareOnceAsync(HeapSnapshotRow row, HeapSnapshotRow baseline)
     {
         var moves = Session.MovesPath is { } path && File.Exists(path) && Session.SnapshotPaths.Contains(row.Path) && Session.SnapshotPaths.Contains(baseline.Path)
             ? path
@@ -540,24 +558,42 @@ public sealed partial class ProfilingReportViewModel
             how);
     }
 
+    // The snapshot and baseline the holders shown are of, and the newest load: a load for the same two keeps the rows and
+    // their summary until its own land. The analysis's end loads them again after Holders did, and the list emptied in
+    // between (macOS nightly, run 50232387652: the summary read null with the rows shown a moment before).
+    private (HeapSnapshotRow Row, HeapSnapshotRow Baseline)? _holdersShown;
+    private int _holdersLoad;
+
     /// <summary>What keeps the objects created since the baseline alive (M69b): the holders, the most created bytes first.</summary>
     private async Task LoadHoldersAsync()
     {
-        Holders.Clear();
-        HoldersSummary = null;
+        var load = ++_holdersLoad;
         if (_selectedSnapshot is not { } row || _selectedBaseline?.Snapshot is not { } baseline || !row.Snapshot.Analyzed)
         {
+            ClearHolders();
             return;
+        }
+
+        if (_holdersShown is not { } shown || !ReferenceEquals(shown.Row, row) || !ReferenceEquals(shown.Baseline, baseline))
+        {
+            ClearHolders();
         }
 
         try
         {
-            var result = await row.Snapshot.HoldersAsync(baseline.Snapshot, 0, Page, _refresh.Token).ConfigureAwait(true);
-            if (!ReferenceEquals(row, _selectedSnapshot))
+            await CompareAsync(row, baseline).ConfigureAwait(true);
+            if (load != _holdersLoad || !ReferenceEquals(row, _selectedSnapshot))
             {
                 return;
             }
 
+            var result = await row.Snapshot.HoldersAsync(baseline.Snapshot, 0, Page, _refresh.Token).ConfigureAwait(true);
+            if (load != _holdersLoad || !ReferenceEquals(row, _selectedSnapshot))
+            {
+                return;
+            }
+
+            _holdersShown = (row, baseline);
             Holders.Clear();
             foreach (var holder in result.Holders)
             {
@@ -573,8 +609,19 @@ public sealed partial class ProfilingReportViewModel
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
-            HoldersSummary = ex.Message;
+            if (load == _holdersLoad)
+            {
+                ClearHolders();
+                HoldersSummary = ex.Message;
+            }
         }
+    }
+
+    private void ClearHolders()
+    {
+        _holdersShown = null;
+        Holders.Clear();
+        HoldersSummary = null;
     }
 
     /// <summary>The session's full dump can be read as one more heap, with field names on its paths.</summary>
@@ -615,8 +662,8 @@ public sealed partial class ProfilingReportViewModel
         CanAnalyzeAnyway = false;
         HeapObjects.Clear();
         DominatorTree.Clear();
-        Holders.Clear();
-        HoldersSummary = null;
+        ClearHolders();
+        _comparing = null;
         HeapPaths.Clear();
         PathsSummary = null;
         OnPropertyChanged(nameof(IsAnalyzed));

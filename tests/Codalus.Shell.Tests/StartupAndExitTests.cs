@@ -278,6 +278,45 @@ public sealed class StartupAndExitTests
     }
 
     /// <summary>
+    /// The system ending the IDE (SIGTERM, SIGHUP, SIGINT) closes it as the user's close does, so its shutdown ends what it
+    /// started, without asking about unsaved documents: their latest text is backed up first, for AutoRecover. The default
+    /// handling ended the process at once, and a database tunnel's <c>kubectl port-forward</c> outlived it (found by hand).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_systems_request_to_end_closes_without_asking_and_keeps_unsaved_changes()
+    {
+        var f = ShellFixture.Create();
+        await using (f)
+        {
+            await ShellFixture.PumpUntil(() => Interactive(f));
+            var folder = Path.Combine(f.UserData, "App");
+            Directory.CreateDirectory(folder);
+            var notes = Path.Combine(folder, "notes.txt");
+            File.WriteAllText(notes, "notes\n");
+            f.Shell.Trust.Trust(folder);
+            await f.Shell.OpenFolderAsync(folder);
+            var tab = await f.Shell.OpenFileAsync(notes);
+            Assert.NotNull(tab);
+            tab!.Model.Text.Insert(0, "unsaved ");
+            var backups = Path.Combine(f.UserData, "state", "backups");
+            var closed = false;
+            f.Window.Closed += (_, _) => closed = true;
+
+            f.Window.EndForSignal("SIGTERM");
+
+            // Backed up before the close, not by the next round of the timer, 30 s on.
+            var backup = Assert.Single(Directory.EnumerateFiles(backups));
+            Assert.Contains("unsaved notes", File.ReadAllText(backup), StringComparison.Ordinal);
+            Assert.False(f.Shell.Dialogs.IsOpen);
+            Assert.False(f.Window.IsVisible);
+            Assert.True(f.Shell.IsShuttingDown);
+            f.Window.EndForSignal("SIGTERM"); // a second one while it shuts down changes nothing
+            await ShellFixture.PumpUntil(() => closed, seconds: 60);
+            Assert.Single(Directory.EnumerateFiles(backups)); // kept for the next start
+        }
+    }
+
+    /// <summary>
     /// A program Start ran, with the child it started, has ended by the time the window goes for good (the app ends). Only
     /// the workbench's disposal, last, ended it, without waiting, so the process could exit first: a dotnet watch started
     /// just before the close outlived the IDE with its server and port (Windows, a stress run of

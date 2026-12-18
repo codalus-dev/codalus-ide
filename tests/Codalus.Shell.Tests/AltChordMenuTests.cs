@@ -36,7 +36,10 @@ public sealed class AltChordMenuTests
         Assert.False(menu.IsOpen, "Alt+F6 opened the menu bar on Alt's release");
         Assert.False(window.GetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty), "the access keys stayed underlined after Alt+F6");
 
-        // Alt pressed alone still opens the menu bar, and Esc closes it.
+        // Alt pressed alone still opens the menu bar, and Esc closes it, even while a toast shows: its Esc binding
+        // (Hide Notifications) took the key and left the menu open (macOS nightly, run 50232387652).
+        f.Shell.Workbench.Notifications.Info("Done.");
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Context.GetValue("toastsVisible") is true);
         window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
         window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
         ShellFixture.Pump();
@@ -45,6 +48,32 @@ public sealed class AltChordMenuTests
         window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         ShellFixture.Pump();
         Assert.False(menu.IsOpen);
+    }
+
+    /// <summary>
+    /// A menu opened and closed item by item (as the smoke test's menu steps do) leaves the menu bar marked open: the
+    /// key bindings still run, where the check that lets an open menu bar keep Esc took every key from them (PR #807's
+    /// smoke, run 50246397167: Ctrl+Space and every chord timed out).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_menu_bar_left_marked_open_leaves_the_keys_but_Esc_to_their_bindings()
+    {
+        await using var f = ShellFixture.Create();
+        var window = f.Window;
+        ShellFixture.Pump();
+        var menu = window.FindControl<Menu>("MenuBar")!;
+        var top = menu.Items.OfType<MenuItem>().First();
+        top.Open();
+        ShellFixture.Pump();
+        top.Close();
+        ShellFixture.Pump();
+        Assert.True(menu.IsOpen, "the menu bar is no longer left marked open, so this test no longer reproduces the smoke's state");
+
+        var ran = 0;
+        f.Shell.Workbench.Commands.Executed += (_, e) => ran += e.CommandId == "workbench.showCommandPalette" ? 1 : 0;
+        window.KeyPress(Key.P, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.P, null);
+        window.KeyRelease(Key.P, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.P, null);
+        await ShellFixture.PumpUntil(() => ran == 1, 10, () => $"ran {ran}, menu open {menu.IsOpen}");
     }
 
     /// <summary>

@@ -706,6 +706,26 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     public void RequestClose() => Close();
 
+    /// <summary>
+    /// The system ends the IDE (a logout, <c>kill</c>, <c>Ctrl+C</c> in the terminal that started it; <c>SIGTERM</c>,
+    /// <c>SIGHUP</c> or <c>SIGINT</c> on Linux and macOS): it closes as when the user closes the window, so the shell's
+    /// shutdown ends what it started (a database's SSH or Kubernetes tunnel, the hosts, the programs it ran), which the
+    /// default handling left running. It doesn't ask about unsaved documents, as nobody may be there to answer: their
+    /// changes are backed up first, and AutoRecover offers them at the next start (found by hand: a tunnel's
+    /// <c>kubectl port-forward</c> outlived a killed IDE).
+    /// </summary>
+    internal void EndForSignal(string signal)
+    {
+        if (_shuttingDown || _shell.IsClosing)
+        {
+            return;
+        }
+
+        _shell.Workbench.Log.AppendLine($"[exit] {signal}: closing, the unsaved documents kept for AutoRecover.");
+        _shell.BackUpModifiedDocuments(now: true);
+        CloseWithoutConfirming();
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
@@ -959,8 +979,11 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
-        // A modal dialog owns the keyboard.
-        if (e.Handled || _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
+        // A modal dialog owns the keyboard. The open menu bar owns Esc, which closes it rather than running Hide
+        // Notifications while a toast shows (macOS nightly, run 50232387652, where one showed at the start); only Esc,
+        // since a menu opened and closed item by item leaves the bar marked open (PR #807's smoke, run 50246397167).
+        if (e.Handled || _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || (MenuBar.IsOpen && e.Key == Key.Escape)
+            || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
         {
             return;
         }
