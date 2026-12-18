@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -91,6 +92,66 @@ public sealed class DialogFocusTests
         f.Press(Key.Escape);
         Assert.False(await second.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         await ShellFixture.PumpUntil(() => editor.Editor.TextArea.IsKeyboardFocusWithin, describe: () => $"the focus is on {Focused(f)}");
+    }
+
+    [AvaloniaFact]
+    public async Task A_dialog_asked_from_a_context_menu_gives_the_focus_back_to_what_the_menu_was_opened_on()
+    {
+        // Git Changes' Take Current… from the Menu key: the item that asked was in the menu's popup, gone once the
+        // dialog closed, so the focus went nowhere and the Menu key did nothing until the row was clicked again.
+        await using var f = ShellFixture.Create();
+        var editor = await OpenFocusedAsync(f);
+
+        Task<bool>? asking = null;
+        var item = new Avalonia.Controls.MenuItem { Header = "Take Current…" };
+        item.Click += (_, _) => asking = f.Shell.Dialogs.ConfirmAsync("Take Current for Three.cs?", "The incoming changes to Three.cs will be dropped.", "Take Current");
+        var menu = new Avalonia.Controls.ContextMenu { ItemsSource = new[] { item } };
+        menu.Open(editor.Editor.TextArea);
+        ShellFixture.Pump();
+        f.Press(Key.Down);
+        ShellFixture.Pump();
+        Assert.True(item.IsFocused, $"the focus is on {Focused(f)}, not on the menu's item");
+
+        f.Press(Key.Enter);
+        await ShellFixture.PumpUntil(() => asking is not null);
+        await DialogFocusedAsync(f);
+        f.Press(Key.Escape);
+        Assert.False(await asking!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await ShellFixture.PumpUntil(() => editor.Editor.TextArea.IsKeyboardFocusWithin, describe: () => $"the focus is on {Focused(f)}");
+    }
+
+    [AvaloniaFact]
+    public void Shift_F10_opens_the_focused_control_s_menu_as_the_Menu_key_does()
+    {
+        // The classic IDE's key, which the user guide names for Git Changes and the data tips; Avalonia gives Linux the
+        // Menu key alone, so Shift+F10 opened nothing there.
+        var button = new Avalonia.Controls.Button { Content = "Three.cs" };
+        var window = new Avalonia.Controls.Window { Content = button, Width = 200, Height = 100 };
+        window.Show();
+        try
+        {
+            var asked = 0;
+            button.ContextRequested += (_, e) =>
+            {
+                asked++;
+                e.Handled = true;
+            };
+            button.Focus();
+            // Shift let go first, then F10 (as xdotool sends it): the menu opens on the press, once.
+            window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.None, null);
+            window.KeyRelease(Key.F10, RawInputModifiers.None, PhysicalKey.None, null);
+            ShellFixture.Pump();
+            Assert.Equal(1, asked);
+
+            window.KeyPress(Key.Apps, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Apps, RawInputModifiers.None, PhysicalKey.None, null);
+            ShellFixture.Pump();
+            Assert.Equal(2, asked);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [AvaloniaFact]

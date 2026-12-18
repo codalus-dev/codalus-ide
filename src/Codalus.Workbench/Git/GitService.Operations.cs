@@ -107,6 +107,28 @@ public sealed partial class GitService
         await MutateAsync(["add", "--", Relative(path)], cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Resolves conflicted files of the status by taking one side's whole file: ours (stage 2, Take Current) or theirs
+    /// (stage 3, Take Incoming), each then staged. A file that side deleted (<c>DU</c>, <c>UD</c>, <c>DD</c>) is removed:
+    /// <c>git checkout --ours</c> can't take a version that isn't there.
+    /// </summary>
+    public async Task ResolveWithAsync(IReadOnlyList<GitFileStatus> files, bool ours, CancellationToken cancellationToken = default)
+    {
+        var conflicts = files.Where(f => f.IsConflict).ToList();
+        var deleted = conflicts.Where(f => (ours ? f.Index : f.WorkTree) == 'D').Select(f => f.RelativePath).ToList();
+        var kept = conflicts.Where(f => (ours ? f.Index : f.WorkTree) != 'D').Select(f => f.RelativePath).ToList();
+        if (kept.Count > 0)
+        {
+            await GitAsync(["checkout", ours ? "--ours" : "--theirs", .. s_pathspecsFromInput], cancellationToken, Pathspecs(kept)).ConfigureAwait(false);
+            await MutateAsync(["add", "--all", .. s_pathspecsFromInput], cancellationToken, Pathspecs(kept)).ConfigureAwait(false);
+        }
+
+        if (deleted.Count > 0)
+        {
+            await MutateAsync(["rm", "--quiet", .. s_pathspecsFromInput], cancellationToken, Pathspecs(deleted)).ConfigureAwait(false);
+        }
+    }
+
     // ------------------------------------------------------------------ stash
 
     public async Task<IReadOnlyList<GitStash>> StashesAsync(CancellationToken cancellationToken = default)

@@ -3,7 +3,9 @@ using System.ComponentModel;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
@@ -30,8 +32,21 @@ public sealed class TreeRowsList : ListBox
     private (int[] Positions, int[] Sizes)? _places; // each row's place among its siblings, from 1, and how many they are
     private bool _hasPeers; // a screen reader asked for a row: only then do the rows carry their place
     private bool _refreshQueued;
+    private int _focusedRow = -1; // the row with the focus, for when it's taken away
+    private ITreeRow? _takenAway; // the focused row, taken away
+    private bool _refocusQueued;
 
-    public TreeRowsList() => ItemsView.CollectionChanged += OnRowsChanged;
+    public TreeRowsList()
+    {
+        ItemsView.CollectionChanged += OnRowsChanged;
+        AddHandler(GotFocusEvent, (_, e) =>
+        {
+            if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { } row && IndexFromContainer(row) is >= 0 and var index)
+            {
+                _focusedRow = index;
+            }
+        });
+    }
 
     protected override Type StyleKeyOverride => typeof(ListBox);
 
@@ -71,6 +86,10 @@ public sealed class TreeRowsList : ListBox
     protected override void ContainerIndexChangedOverride(Control container, int oldIndex, int newIndex)
     {
         base.ContainerIndexChangedOverride(container, oldIndex, newIndex);
+        if (container.IsKeyboardFocusWithin)
+        {
+            _focusedRow = newIndex;
+        }
 
         // A row added or removed above moves the rows in view without preparing them again: the pass queued by the rows'
         // change (the panel hears it after this list does) writes their places, once for a whole batch of changes. Here
@@ -84,9 +103,53 @@ public sealed class TreeRowsList : ListBox
 
     protected override void ClearContainerForItemOverride(Control element)
     {
+        // The focused row taken away (staged, discarded, resolved): once the rows have settled, the focus goes to the row
+        // in its place, rather than nowhere, where the keys did nothing until the list was clicked.
+        if (element.IsKeyboardFocusWithin && !_refocusQueued)
+        {
+            _refocusQueued = true;
+            _takenAway = element.DataContext as ITreeRow;
+            Dispatcher.UIThread.Post(KeepFocus, DispatcherPriority.Loaded);
+        }
+
         base.ClearContainerForItemOverride(element);
         element.ClearValue(AutomationProperties.PositionInSetProperty);
         element.ClearValue(AutomationProperties.SizeOfSetProperty);
+    }
+
+    /// <summary>
+    /// After the focused row went (or was replaced): the folder collapsed over it, or else the row now in its place (the
+    /// last row when it was the last), gets the focus, and the selection when it went with the row, unless the focus went
+    /// somewhere else meanwhile.
+    /// </summary>
+    private void KeepFocus()
+    {
+        _refocusQueued = false;
+        var gone = _takenAway;
+        _takenAway = null;
+        var top = TopLevel.GetTopLevel(this);
+        var now = top?.FocusManager?.GetFocusedElement() as Visual;
+        var lost = now is null || now == top || !now.IsEffectivelyVisible || TopLevel.GetTopLevel(now) is null
+            || (this.IsVisualAncestorOf(now) && now.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { IsEffectivelyVisible: true });
+        if (top is null || !lost || !IsEffectivelyVisible || ItemCount == 0)
+        {
+            return;
+        }
+
+        var index = Math.Clamp(_focusedRow, 0, ItemCount - 1);
+        if (gone is not null && index > 0 && ItemsView[index - 1] is ITreeRow { HasChildren: true, IsExpanded: false } folder && folder.Depth < gone.Depth
+            && (_focusedRow >= ItemCount || ItemsView[index] is not ITreeRow { } next || next.Depth < gone.Depth))
+        {
+            index--;
+        }
+
+        // Where the focus was, so in view (no scroll); the selection moves only when it went with the row.
+        if (SelectedIndex < 0)
+        {
+            SelectedIndex = index;
+        }
+
+        (ContainerFromIndex(index) as Control)?.Focus(NavigationMethod.Unspecified);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new TreeRowsListAutomationPeer(this);

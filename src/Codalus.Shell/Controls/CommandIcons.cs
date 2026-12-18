@@ -485,6 +485,8 @@ public static class CommandIcons
         ["git.unstage"] = new("subtract"),
         ["git.discard"] = new("discard"),
         ["git.openMergeEditor"] = new("merge", Git),
+        ["git.takeIncoming"] = new("arrow-left"), // the merge editor's sides: incoming on the left, current on the right
+        ["git.takeCurrent"] = new("arrow-right"),
         ["git.renameBranch"] = new("rename"),
         ["git.deleteBranch"] = new("trash"),
         ["git.compareBranch"] = new("compare"),

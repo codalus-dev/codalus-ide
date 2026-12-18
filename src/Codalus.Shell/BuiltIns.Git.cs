@@ -173,12 +173,13 @@ internal static partial class BuiltIns
 
         // TODO(issue): Reset and Cherry-Pick Tip on a branch's menu, as the classic IDE's has them (D38, question 20).
         // TODO(issue): Create Pull Request for any branch on its menu; git.createPullRequest takes no branch (question 20).
-        // TODO(issue): Take Current and Take Incoming on a folder of Merge Conflicts (D38's T12).
         menus.Add(
         [
             Item(Change, "git.openMergeEditor", "1-open", 1, "gitChangeKind == file && gitChangeSection == conflicts"),
             Item(Change, "git.showDiff", "1-open", 2, "gitChangeKind == file"),
             Item(Change, "workbench.openFile", "1-open", 3, "gitChangeKind == file && gitChangeExists", Localizer.Get("msg.gitChanges.menuOpen", "Open")),
+            Item(Change, "git.takeCurrent", "1-resolve", 1, "gitChangeSection == conflicts"),
+            Item(Change, "git.takeIncoming", "1-resolve", 2, "gitChangeSection == conflicts"),
             Item(Change, "git.stage", "2-stage", 1, "gitChangeSection != staged"),
             Item(Change, "git.unstage", "2-stage", 2, "gitChangeSection == staged"),
             Item(Change, "git.discard", "2-stage", 3, "gitChangeSection == changes"),
@@ -244,6 +245,8 @@ internal static partial class BuiltIns
         AddWithArguments("git.stage", "Stage", shell.StageChangesAsync, palette: false);
         AddWithArguments("git.unstage", "Unstage", shell.UnstageChangesAsync, palette: false);
         AddWithArguments("git.discard", "Discard Changes…", shell.DiscardChangesAsync, palette: false);
+        AddWithArguments("git.takeCurrent", "Take Current…", shell.TakeCurrentAsync, palette: false);
+        AddWithArguments("git.takeIncoming", "Take Incoming…", shell.TakeIncomingAsync, palette: false);
         AddWithArguments("git.openMergeEditor", "Open in Merge Editor", shell.OpenMergeEditorCommandAsync, palette: false);
         AddWithArguments("gitChanges.expandAll", "Expand All", args =>
         {

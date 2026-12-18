@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Codalus.Shell.Views;
@@ -41,6 +43,8 @@ public sealed class App : Application
         Infrastructure.ShellSystemFonts.Install();
     }
 
+    private static bool s_shiftF10Opens;
+
     public override void Initialize()
     {
         // Dock's deferred content fades a tab's view in from Opacity 0.85 when a document or tool tab is switched, and its
@@ -48,6 +52,24 @@ public sealed class App : Application
         // editor's and the compare view's colors read 15% dimmer (#83). The classic IDE has no fade either; zero turns it off.
         Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.RevealDuration = TimeSpan.Zero;
         Controls.ResizeEdges.Install(); // every resize edge grabbable across 8 px (#574)
+
+        // Shift+F10 opens the focused control's menu, as the Menu key does: the classic IDE's key, which the user guide
+        // names, where the platform's own keys lack it (Avalonia's X11 has the Menu key alone). On its press: a gesture
+        // matched on the release, as the Menu key's is, would miss a Shift let go first.
+        if (!s_shiftF10Opens && PlatformSettings?.HotkeyConfiguration.OpenContextMenu.Exists(g => g.Key == Key.F10) != true)
+        {
+            s_shiftF10Opens = true; // a class handler is for every app the process makes
+            InputElement.KeyDownEvent.AddClassHandler<Control>((control, e) =>
+            {
+                if (!e.Handled && e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift && ReferenceEquals(e.Source, control))
+                {
+                    var menu = new ContextRequestedEventArgs();
+                    control.RaiseEvent(menu);
+                    e.Handled = menu.Handled;
+                }
+            });
+        }
+
         AvaloniaXamlLoader.Load(this);
     }
 
