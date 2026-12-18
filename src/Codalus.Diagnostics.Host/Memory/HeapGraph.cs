@@ -33,6 +33,9 @@ internal sealed class HeapGraph
     private int[]? _edgeFields;
     private string[] _fieldNames = [];
     private string[] _typeNames = [];
+
+    // Each type's id in the process (its method table), to tell apart types of the same name (see MatchKeys).
+    private ulong[] _typeIds = [];
     private int[] _parent = [];
     private int[][] _byType = [];
     private int[] _rootNodes = [];
@@ -75,6 +78,33 @@ internal sealed class HeapGraph
     public string Integrity { get; private set; } = string.Empty;
 
     public string TypeName(int type) => _typeNames[type];
+
+    /// <summary>
+    /// What matches each type of <paramref name="earlier"/> with one of <paramref name="later"/>: its name, and when
+    /// either snapshot has more than one type of that name (each class's closures are a "<>c"), its type id as well,
+    /// which stays the same within a process. Four "<>c" types each showed -72 B: the baseline's four, summed by name,
+    /// were compared with each one (found by hand on Linux).
+    /// </summary>
+    public static (string[] Earlier, string[] Later) MatchKeys(HeapGraph earlier, HeapGraph later)
+    {
+        var counts = new Dictionary<string, (int Earlier, int Later)>(StringComparer.Ordinal);
+        foreach (var name in earlier._typeNames)
+        {
+            var entry = counts.GetValueOrDefault(name);
+            counts[name] = (entry.Earlier + 1, entry.Later);
+        }
+
+        foreach (var name in later._typeNames)
+        {
+            var entry = counts.GetValueOrDefault(name);
+            counts[name] = (entry.Earlier, entry.Later + 1);
+        }
+
+        string[] Keys(HeapGraph graph) => [.. graph._typeNames.Select((name, type) => counts[name] is { Earlier: <= 1, Later: <= 1 } || graph._typeIds.Length <= type
+            ? name
+            : FormattableString.Invariant($"{name}\u0001{graph._typeIds[type]:x}"))];
+        return (Keys(earlier), Keys(later));
+    }
 
     public int TypeOf(int node) => _types[node];
 
@@ -450,6 +480,7 @@ internal sealed class HeapGraph
 
             var typeIndex = new Dictionary<ulong, int>();
             var typeNames = new List<string>();
+            var typeIds = new List<ulong>();
             var sizes = new long[count];
             var types = new int[count];
             var edgeStart = new int[count + 1];
@@ -463,6 +494,7 @@ internal sealed class HeapGraph
                     type = typeNames.Count;
                     typeIndex[_typeIds[i]] = type;
                     typeNames.Add(Name(_typeIds[i]));
+                    typeIds.Add(_typeIds[i]);
                 }
 
                 sizes[i] = _sizes[i];
@@ -493,6 +525,7 @@ internal sealed class HeapGraph
             }
 
             graph._typeNames = [.. typeNames];
+            graph._typeIds = [.. typeIds];
             var byType = new List<int>[typeNames.Count];
             for (var i = 0; i < count; i++)
             {
@@ -562,6 +595,7 @@ internal sealed class HeapGraph
             comparison = null;
         }
 
+        var (baselineKeys, keys) = baseline is null ? ([], []) : MatchKeys(baseline, this);
         Dictionary<string, (int Count, long Bytes)>? freed = null;
         if (comparison is not null)
         {
@@ -570,14 +604,14 @@ internal sealed class HeapGraph
             {
                 if (comparison.IsFreed(node) && !baseline.IsRootLabel(node))
                 {
-                    var name = baseline.TypeName(baseline.TypeOf(node));
-                    var entry = freed.GetValueOrDefault(name);
-                    freed[name] = (entry.Count + 1, entry.Bytes + baseline.SizeOf(node));
+                    var key = baselineKeys[baseline.TypeOf(node)];
+                    var entry = freed.GetValueOrDefault(key);
+                    freed[key] = (entry.Count + 1, entry.Bytes + baseline.SizeOf(node));
                 }
             }
         }
 
-        HeapType Compared(HeapType row, int type)
+        HeapType Compared(HeapType row, int type, string key)
         {
             if (comparison is null)
             {
@@ -598,19 +632,19 @@ internal sealed class HeapGraph
                 }
             }
 
-            var gone = freed!.GetValueOrDefault(row.Name);
+            var gone = freed!.GetValueOrDefault(key);
             return row with { Created = created, CreatedBytes = createdBytes, Freed = gone.Count, FreedBytes = gone.Bytes };
         }
 
-        Dictionary<string, (int Count, long Bytes)>? before = null;
+        Dictionary<string, (string Name, int Count, long Bytes)>? before = null;
         if (baseline is not null)
         {
-            before = new Dictionary<string, (int, long)>(StringComparer.Ordinal);
+            before = new Dictionary<string, (string, int, long)>(StringComparer.Ordinal);
             for (var type = 0; type < baseline.TypeCount; type++)
             {
                 var objects = baseline.ObjectsOf(type);
-                var entry = before.GetValueOrDefault(baseline.TypeName(type));
-                before[baseline.TypeName(type)] = (entry.Count + objects.Count, entry.Bytes + objects.Sum(baseline.SizeOf));
+                var entry = before.GetValueOrDefault(baselineKeys[type]);
+                before[baselineKeys[type]] = (baseline.TypeName(type), entry.Count + objects.Count, entry.Bytes + objects.Sum(baseline.SizeOf));
             }
         }
 
@@ -625,11 +659,11 @@ internal sealed class HeapGraph
             }
 
             var bytes = objects.Sum(SizeOf);
-            seen.Add(name);
             if (before is not null)
             {
-                var old = before.GetValueOrDefault(name);
-                rows.Add(Compared(new HeapType(type, name, objects.Count, bytes, objects.Count - old.Count, bytes - old.Bytes), type));
+                seen.Add(keys[type]);
+                var old = before.GetValueOrDefault(keys[type]);
+                rows.Add(Compared(new HeapType(type, name, objects.Count, bytes, objects.Count - old.Count, bytes - old.Bytes), type, keys[type]));
             }
             else
             {
@@ -640,7 +674,7 @@ internal sealed class HeapGraph
         if (before is not null)
         {
             // Types that are gone: shrinking to nothing is a change too.
-            rows.AddRange(before.Where(b => !seen.Contains(b.Key)).Select(b => Compared(new HeapType(-1, b.Key, 0, 0, -b.Value.Count, -b.Value.Bytes), -1)));
+            rows.AddRange(before.Where(b => !seen.Contains(b.Key)).Select(b => Compared(new HeapType(-1, b.Value.Name, 0, 0, -b.Value.Count, -b.Value.Bytes), -1, b.Key)));
         }
 
         var matching = rows.Where(r => string.IsNullOrEmpty(search) || r.Name.Contains(search, StringComparison.OrdinalIgnoreCase));

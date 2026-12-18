@@ -148,4 +148,57 @@ public sealed class HeapComparisonTests
         // same shape from the old one, which is why it says it's a match. Its string, of another size, is new.
         Assert.Equal((1, 64L, 1, 48L), (comparison.Created, comparison.CreatedBytes, comparison.Freed, comparison.FreedBytes));
     }
+
+    /// <summary>
+    /// Types of the same name (each class's closures are a "<>c", the runtime names them alone) are told apart by their
+    /// type ids, which stay the same within a process: summed by name, the baseline's two were compared with each, and
+    /// each showed one object and 24 B fewer (found by hand on Linux). A name of one type in each matches by name.
+    /// </summary>
+    [Fact]
+    public void Types_of_the_same_name_are_compared_by_their_type_ids()
+    {
+        static HeapGraph Closures(int gc, params (ulong Address, ulong Type)[] closures)
+        {
+            var builder = new HeapGraph.Builder();
+            builder.Type(1, "Holder", []);
+            foreach (var type in closures.Select(c => c.Type).Distinct())
+            {
+                builder.Type(type, "<>c", []);
+            }
+
+            builder.Node(0x100, 32, 1, closures.Length);
+            foreach (var (address, _) in closures)
+            {
+                builder.Edge(address);
+            }
+
+            foreach (var (address, type) in closures)
+            {
+                builder.Node(address, 24, type, 0);
+            }
+
+            builder.Root(0x100, 2);
+            var graph = builder.Build();
+            graph.GcIndex = gc;
+            return graph;
+        }
+
+        var earlier = Closures(10, (0x200, 0xA0), (0x220, 0xB0));
+        var later = Closures(12, (0x200, 0xA0), (0x220, 0xB0), (0x240, 0xC0));
+
+        // Without a comparison: only the third "<>c" changed, by one object of 24 B.
+        var changed = later.Types(earlier, null, 0, 10).Types;
+        var closure = Assert.Single(changed);
+        Assert.Equal(("<>c", 1, 24L), (closure.Name, closure.CountDelta, closure.BytesDelta));
+
+        // Matched object by object: the two kept, the third created, nothing freed.
+        var comparison = HeapComparison.Compute(earlier, later, null, null, CancellationToken.None);
+        Assert.Equal((1, 24L, 0), (comparison.Created, comparison.CreatedBytes, comparison.Freed));
+        closure = Assert.Single(later.Types(earlier, null, 0, 10, comparison: comparison).Types);
+        Assert.Equal((1, 0), (closure.Created, closure.Freed));
+
+        // Gone from the later snapshot: shown by its name.
+        var gone = Assert.Single(earlier.Types(later, null, 0, 10).Types);
+        Assert.Equal(("<>c", -1, -24L, -1), (gone.Name, gone.CountDelta, gone.BytesDelta, gone.Id));
+    }
 }
