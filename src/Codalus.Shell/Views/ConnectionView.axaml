@@ -95,7 +95,7 @@
       </StackPanel>
       <Grid IsVisible="{Binding ShowsSavePassword}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <CheckBox Grid.Column="1" Content="{l:T connection.saveThePasswordInTheOperating}" IsChecked="{Binding SavePassword}" />
+        <CheckBox Grid.Column="1" Content="{Binding SavePasswordLabel}" IsChecked="{Binding SavePassword}" />
       </Grid>
       <Grid IsVisible="{Binding UseFields}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="connectionLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

@@ -77,7 +77,8 @@ internal sealed class CosmosConnection(string connectionString, string? database
         try
         {
             var account = await Client.ReadAccountAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
-            _serverVersion = "Cosmos DB for NoSQL (" + string.Join(", ", account.ReadableRegions.Select(r => r.Name)) + ")";
+            // After the engine's name: "Azure Cosmos DB for NoSQL (West Europe)" (it said "Azure Cosmos DB Cosmos DB …", found by hand).
+            _serverVersion = "for NoSQL (" + string.Join(", ", account.ReadableRegions.Select(r => r.Name)) + ")";
         }
         catch (CosmosException ex)
         {
@@ -153,7 +154,7 @@ internal sealed class CosmosDbException(CosmosException inner) : DbException(Des
 internal sealed partial record CosmosStatement(string Container, string Operation, JsonArray Arguments)
 {
     public static string Write(string container, string operation, params JsonNode?[] arguments) =>
-        "container(" + JsonSerializer.Serialize(container) + ")." + operation + "(" + string.Join(", ", arguments.Select(a => a?.ToJsonString() ?? "null")) + ")";
+        "container(" + JsonSerializer.Serialize(container) + ")." + operation + "(" + string.Join(", ", arguments.Select(a => a?.ToJsonString(JsonDocumentReader.Plain) ?? "null")) + ")";
 
     public static CosmosStatement? TryParse(string text)
     {

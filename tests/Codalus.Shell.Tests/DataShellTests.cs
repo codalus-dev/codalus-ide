@@ -387,6 +387,25 @@ public sealed class DataShellTests
     }
 
     [Fact]
+    public void A_cloud_connection_names_its_own_secret_and_its_host()
+    {
+        // Found by hand: the save box said "the password" for a key, and a Cosmos DB connection was named after its whole URL.
+        var form = new ConnectionFormViewModel(null, _ => Task.FromResult(string.Empty), _ => Task.CompletedTask) { Engine = DataEngines.CosmosDb };
+        Assert.Equal("Save the account key in the operating system's credential store", form.SavePasswordLabel);
+        form.Host = "https://contoso.documents.azure.com:443/";
+        form.Database = "shop";
+        Assert.Equal("shop on contoso.documents.azure.com", form.DefaultName());
+        form.Host = "http://127.0.0.1:8081/";
+        Assert.Equal("shop on 127.0.0.1:8081", form.DefaultName());
+        form.EngineName = "Amazon DynamoDB";
+        Assert.Equal("Save the secret access key in the operating system's credential store", form.SavePasswordLabel);
+        form.EngineName = "PostgreSQL";
+        Assert.Equal("Save the password in the operating system's credential store", form.SavePasswordLabel);
+        form.Host = "db.contoso.com";
+        Assert.Equal("shop on db.contoso.com", form.DefaultName());
+    }
+
+    [Fact]
     public void Each_engine_shows_its_own_fields()
     {
         var form = new ConnectionFormViewModel(null, _ => Task.FromResult(string.Empty), _ => Task.CompletedTask) { Engine = DataEngines.Snowflake };

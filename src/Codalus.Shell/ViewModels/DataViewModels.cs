@@ -1105,6 +1105,7 @@ public sealed class ConnectionFormViewModel : ObservableObject
                 OnPropertyChanged(nameof(ServerLabel));
                 OnPropertyChanged(nameof(DatabaseLabel));
                 OnPropertyChanged(nameof(PasswordLabel));
+                OnPropertyChanged(nameof(SavePasswordLabel));
                 OnPropertyChanged(nameof(FilePatterns));
                 OnPropertyChanged(nameof(SupportsTunnel));
                 OnPropertyChanged(nameof(UsesPassword));
@@ -1158,6 +1159,7 @@ public sealed class ConnectionFormViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(UsesKeyPair));
                 OnPropertyChanged(nameof(PasswordLabel));
+                OnPropertyChanged(nameof(SavePasswordLabel));
             }
         }
     }
@@ -1196,6 +1198,12 @@ public sealed class ConnectionFormViewModel : ObservableObject
         : _engine == DataEngines.CosmosDb ? Localizer.Get("msg.data.formAccountKey", "Account key")
         : _engine == DataEngines.DynamoDb ? Localizer.Get("msg.data.formSecretAccessKey", "Secret access key")
         : Localizer.Get("msg.data.formPassword", "Password");
+
+    /// <summary>The save box names the secret the form asks for (it said "the password" for a key, found by hand).</summary>
+    public string SavePasswordLabel => UsesKeyPair ? Localizer.Get("connection.saveThePassphraseInTheOperating", "Save the passphrase in the operating system's credential store")
+        : _engine == DataEngines.CosmosDb ? Localizer.Get("connection.saveTheAccountKeyInTheOperating", "Save the account key in the operating system's credential store")
+        : _engine == DataEngines.DynamoDb ? Localizer.Get("connection.saveTheSecretAccessKeyInTheOperating", "Save the secret access key in the operating system's credential store")
+        : Localizer.Get("connection.saveThePasswordInTheOperating", "Save the password in the operating system's credential store");
 
     public string UserLabel => _engine == DataEngines.DynamoDb ? Localizer.Get("msg.data.formAccessKeyId", "Access key ID") : Localizer.Get("msg.data.formUser", "User");
 
@@ -2067,7 +2075,11 @@ public sealed class ConnectionFormViewModel : ObservableObject
 
     public string DefaultName() => _name.Trim() is { Length: > 0 } name ? name
         : IsFile ? Path.GetFileName(_file.Trim())
-        : $"{_database.Trim() switch { { Length: > 0 } d => d + " on ", _ => string.Empty }}{(IsKubernetesTunnel ? _kubeResource.Trim() : _host.Trim())}";
+        : $"{_database.Trim() switch { { Length: > 0 } d => d + " on ", _ => string.Empty }}{(IsKubernetesTunnel ? _kubeResource.Trim() : HostName(_host.Trim()))}";
+
+    /// <summary>An endpoint's host (Cosmos DB's is a URL): "shop on contoso.documents.azure.com", not the whole URL (found by hand).</summary>
+    private static string HostName(string host) =>
+        host.Contains("://", StringComparison.Ordinal) && Uri.TryCreate(host, UriKind.Absolute, out var uri) ? (uri.IsDefaultPort ? uri.Host : uri.Authority) : host;
 
     public string? Validate() =>
         _useConnectionString ? (_connectionString.Trim().Length == 0 ? Localizer.Get("msg.data.enterAConnectionString", "Enter a connection string.") : ValidateTunnel())

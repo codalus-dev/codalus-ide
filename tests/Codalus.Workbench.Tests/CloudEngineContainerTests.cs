@@ -75,13 +75,15 @@ public sealed class CloudEngineContainerTests : IAsyncLifetime
             {
                 new Dictionary<string, object?> { ["id"] = "1", ["category"] = "tea", ["name"] = "Chai", ["price"] = 18 },
                 new Dictionary<string, object?> { ["id"] = "2", ["category"] = "tea", ["name"] = "Earl Grey", ["price"] = 9.5 },
-                new Dictionary<string, object?> { ["id"] = "3", ["category"] = "coffee", ["name"] = "Espresso", ["price"] = 3, ["origin"] = new Dictionary<string, string> { ["country"] = "IT" } },
+                new Dictionary<string, object?> { ["id"] = "3", ["category"] = "coffee", ["name"] = "Espresso", ["price"] = 3, ["origin"] = new Dictionary<string, string> { ["country"] = "IT" }, ["notes"] = new[] { "crème \"forte\"" } },
             })
             {
                 await container.CreateItemAsync(item, new PartitionKey((string)item["category"]!), cancellationToken: Timeout());
             }
         }
 
+        // After the engine's name in "Connected: Azure Cosmos DB for NoSQL (…)" (it said "Azure Cosmos DB Cosmos DB", found by hand).
+        Assert.StartsWith("for NoSQL (", (await _data.TestAsync(DataEngines.CosmosDb, connectionString, Timeout())).ServerVersion, StringComparison.Ordinal);
         await _data.SaveAsync(new DataConnection("db", "db", DataEngines.CosmosDb, connectionString), null, Timeout());
 
         // The explorer: containers with their sampled fields, id and the partition key as the key.
@@ -99,6 +101,9 @@ public sealed class CloudEngineContainerTests : IAsyncLifetime
         Assert.Equal(["2", "3"], page.Rows.Select(r => r[Array.FindIndex(page.Columns, c => c.Name == "id")]!));
         Assert.Equal(2, page.Documents!.Length);
         Assert.DoesNotContain("_rid", page.Columns.Select(c => c.Name));
+        // As typed, not escaped: the pane showed "\u0022" for a quote, and every non-ASCII letter as \uXXXX (found by hand).
+        Assert.Contains("\"crème \\\"forte\\\"\"", page.Documents[1], StringComparison.Ordinal);
+        Assert.Equal("[\"crème \\\"forte\\\"\"]", page.Rows[1][Array.FindIndex(page.Columns, c => c.Name == "notes")]);
         Assert.Equal(2, (await _data.CountAsync(new CountParams("db", null, table, "c.price < 10"), Timeout())).Count);
 
         // Edits, shown first: a cell is a patch, a document a replacement, a new one gets an id, and a delete.
