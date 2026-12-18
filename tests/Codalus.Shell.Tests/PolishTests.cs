@@ -172,6 +172,48 @@ public partial class PolishTests
     }
 
     /// <summary>
+    /// A tree tool window (the Start window, a plugin's tree view) trims its rows to the pane, as the Solution Explorer
+    /// does, with the whole text in the row's tooltip. It scrolled sideways, so <see cref="Clipped"/> passed it by, and a
+    /// narrow pane cut its rows off at the edge with no ellipsis (the QA pass of <c>eng/qa.sh</c>, a 700 px window).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_tree_tool_window_trims_its_rows_instead_of_scrolling_sideways()
+    {
+        await using var f = ShellFixture.Create();
+        var tool = f.Shell.Layout.ShowToolWindow(ShellHost.StartPageViewId, focus: false) ?? throw new InvalidOperationException("no Start window");
+        var window = new Window { Width = 200, Height = 600, Content = new ContentControl { Content = tool } };
+        window.Show();
+        try
+        {
+            await ShellFixture.PumpUntil(() => window.GetVisualDescendants().OfType<TreeViewItem>().Count() > 5);
+            ShellFixture.Pump();
+            ShellFixture.Pump();
+            var tree = window.GetVisualDescendants().OfType<TreeView>().Single();
+            Assert.DoesNotContain(tree.GetVisualDescendants().OfType<ScrollContentPresenter>(), p => p.CanHorizontallyScroll);
+
+            var problems = Clipped(window).ToList();
+            Assert.True(problems.Count == 0, "Text cut off in the Start window at 200 px:\n" + string.Join('\n', problems));
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.TextTrimming != TextTrimming.None && t.Bounds.Width > 0
+                && new TextLayout(t.Text, new Typeface(t.FontFamily), t.FontSize, null).Width > t.Bounds.Width + 1);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public void A_tree_rows_tooltip_has_its_whole_text()
+    {
+        static string? Tooltip(string? description, string? tooltip = null) =>
+            new ViewModels.TreeNodeViewModel(null, new Codalus.Plugins.Protocol.TreeItemDto("1", "Contoso.slnx", description, tooltip, null, "none", null)).Tooltip;
+
+        Assert.Equal("Contoso.slnx\n/src/Contoso", Tooltip("/src/Contoso"));
+        Assert.Equal("Contoso.slnx", Tooltip(null));
+        Assert.Equal("Its own", Tooltip("/src/Contoso", "Its own"));
+    }
+
+    /// <summary>
     /// TextBlocks under <paramref name="root"/> whose text is cut off: wider than what their clipping ancestors show,
     /// without an ellipsis (or with one but no tooltip to read the rest), where the content doesn't scroll sideways.
     /// </summary>

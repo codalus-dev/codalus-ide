@@ -13,6 +13,8 @@
 #     --size <w>x<h>      the virtual screen (default 1600x1000); the window is maximized to it
 #     --first-run         a new user: the first-run setup shows (it's marked done otherwise)
 #     --setting <k>=<json>  a line of settings.json, e.g. --setting 'ai.enabled=true'. Repeatable.
+#     --plugin-dir <dir>  load a plugin from its build folder (the folder with its codalus-plugin.json), as
+#                         codalus --plugin-dir does: a plugin you're working on. Repeatable; give it again with --keep.
 #     --wait <seconds>    how long to let it load after its window shows (default 15; a solution's restore takes longer)
 #     --keep              restart on the last session's user data, copy and shots, to check what a restart keeps
 #                         (its settings and trusted folders stay as they were: --theme, --setting and --first-run don't
@@ -69,7 +71,7 @@ stop() {
 start() {
   need Xvfb xdotool ffmpeg
   local codalus="" theme="harbor.dark" locale="" scale="" size="1600x1000" first_run=0 wait=15 path="" keep=0
-  local settings=()
+  local settings=() plugin_dirs=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --codalus) codalus="$2"; shift 2 ;;
@@ -79,6 +81,10 @@ start() {
       --size) size="$2"; shift 2 ;;
       --first-run) first_run=1; shift ;;
       --setting) settings+=("$2"); shift 2 ;;
+      --plugin-dir)
+        [ -f "$2/codalus-plugin.json" ] || die "no codalus-plugin.json in $2 (build the plugin first)"
+        plugin_dirs+=("$(cd "$2" && pwd)")
+        shift 2 ;;
       --wait) wait="$2"; shift 2 ;;
       --keep) keep=1; shift ;;
       -*) die "unknown option: $1" ;;
@@ -141,6 +147,7 @@ start() {
     esac
   done < <(env)
   [ -n "$locale" ] && args+=(--locale "$locale")
+  for dir in "${plugin_dirs[@]}"; do args+=(--plugin-dir "$dir"); done
   [ "$first_run" = 1 ] || args+=(--skip-setup)
   local vars=(CODALUS_CREDENTIAL_STORE=memory)
   [ -n "$scale" ] && vars+=("AVALONIA_GLOBAL_SCALE_FACTOR=$scale")
