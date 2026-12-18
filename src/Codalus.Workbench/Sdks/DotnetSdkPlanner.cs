@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Codalus.Platform;
+using Codalus.Rpc;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 using Codalus.Workbench.Setup;
@@ -84,6 +85,9 @@ public sealed record AvailableDotnet(string Channel, string Framework, string Ve
     public const string Sdk = "sdk";
 
     public bool IsSdk => Framework == Sdk;
+
+    /// <summary>A project may run on a different .NET installation than the IDE uses.</summary>
+    public DotnetInstallation? Into { get; init; }
 
     public string Title => IsSdk ? $".NET SDK {Version}" : $"{DotnetFrameworks.Title(Framework)} {Version}";
 
@@ -292,6 +296,23 @@ public static partial class DotnetSdkPlanner
         }
 
         return list;
+    }
+
+    /// <summary>The latest compatible patch in the requested channel, or the exact requirement when pinned or offline.</summary>
+    public static AvailableDotnet RequestedRuntime(DotnetSdkFacts facts, DotnetInstallation into, FrameworkReference reference, string reason)
+    {
+        var channel = ChannelOf(reference.Version.Text);
+        var latest = facts.ReleasesOf(channel)?.Releases.FirstOrDefault(r => reference.Version.IsPrerelease || !IsPrerelease(r.Version))?.VersionOf(reference.Name)
+            ?? facts.ChannelInfo(channel)?.LatestRuntime;
+        var version = FrameworkVersion.TryParse(latest, out var patch) && FrameworkResolver.Resolve(reference, [patch]) is not null
+            ? patch : reference.Version;
+        return new AvailableDotnet(channel, reference.Name, version.Text)
+        {
+            Into = into,
+            Support = reason,
+            Preview = version.IsPrerelease,
+            OutOfSupport = Support(facts, channel, version.IsPrerelease).OutOfSupport,
+        };
     }
 
     /// <summary>

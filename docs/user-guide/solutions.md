@@ -144,6 +144,8 @@ SDKs from 2.1.200 to 5.0, pinned in global.json, build in the build host's own p
 
 ### Managing the installed SDKs
 
+When a local project builds but needs a missing runtime, **F5** and **Ctrl+F5** show the framework, version and .NET folder the project uses. Choose **Install runtime…** to open **Available** with the compatible runtime selected for that folder. Review the command, choose **Install**, then start the project again. If the launch profile points outside the folders the manager knows, check its .NET location first.
+
 **Tools → .NET SDKs…** (also **Manage…** on the .NET SDK row of Help → Check Environment) manages the .NET on this machine, with or without a solution open. It has three lists, a search box, and the selection's details beside them:
 - **Installed**: each .NET folder (`~/.dotnet`, `/usr/lib/dotnet`, `/usr/local/share/dotnet`, `%ProgramFiles%\dotnet`…) as a heading, the one Codalus IDE uses first, with who manages it; under it its **SDKs**, then its **runtimes** (.NET, ASP.NET Core and Windows Desktop), folded into one row: the arrow (or Right) opens them. A row's chips say what needs you: a newer patch of its feature band (yellow when a release since fixes security issues), **Out of support**, **In use** for the SDK the open solution builds with, **Old patch** when a newer patch of its band sits beside it.
 - **Updates**: only what has a newer patch, by folder.
