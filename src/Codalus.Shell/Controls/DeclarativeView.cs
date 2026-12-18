@@ -294,7 +294,8 @@ public sealed class DeclarativeView : UserControl
 
     /// <summary>
     /// A titled part the user expands and collapses (plugin API 1.7.0), as a Team Explorer page's sections; it keeps the
-    /// user's choice across updates, and says so with <c>expand</c> and <c>collapse</c>.
+    /// user's choice across updates, and says so with <c>expand</c> and <c>collapse</c>. Class <c>section</c> draws it as
+    /// the IDE's own groups (ShellStyles.axaml): a slim header with its chevron and the theme's colors, no box (#809).
     /// </summary>
     private Expander Section(ViewNodeDto node)
     {
@@ -307,6 +308,7 @@ public sealed class DeclarativeView : UserControl
             IsExpanded = ExpandedByUser(null, id) ?? node.Expanded ?? true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Classes = { "section" },
         };
         expander.PropertyChanged += (_, e) =>
         {

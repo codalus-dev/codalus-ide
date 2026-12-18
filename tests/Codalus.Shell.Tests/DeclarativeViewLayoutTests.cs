@@ -1,6 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Codalus.Plugins.Protocol;
 using Codalus.Shell.Views;
@@ -258,6 +261,63 @@ public sealed class DeclarativeViewLayoutTests
         }
         finally
         {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// #809: a section is drawn as the IDE's own groups (the Toolbox's, the classic IDE's Team Explorer sections), not as
+    /// Fluent's Expander: no box and no content area of its own color (grey in High Contrast), a slim header in the theme's
+    /// text with its chevron, right while closed and down while open, in every theme.
+    /// </summary>
+    [AvaloniaFact]
+    public void A_section_is_drawn_as_the_ides_own_groups_in_every_theme()
+    {
+        var view = new Controls.DeclarativeView
+        {
+            Root = new ViewNodeDto("stack")
+            {
+                Children =
+                [
+                    new ViewNodeDto("section") { Id = "project", Text = "Project", Children = [new ViewNodeDto("text") { Text = "Contoso" }] },
+                    new ViewNodeDto("section") { Id = "solutions", Text = "Solutions", Expanded = false, Children = [new ViewNodeDto("text") { Text = "App.slnx" }] },
+                ],
+            },
+        };
+        var window = Show(view);
+        try
+        {
+            foreach (var (id, theme) in Theming.ThemeService.Themes)
+            {
+                window.RequestedThemeVariant = theme;
+                window.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var sections = view.GetVisualDescendants().OfType<Expander>().ToList();
+                Assert.Equal(2, sections.Count);
+                Assert.True(window.TryFindResource("Shell.Foreground", theme, out var foreground), id);
+                foreach (var section in sections)
+                {
+                    var parts = section.GetVisualDescendants().OfType<Control>().Where(c => c.TemplatedParent == section).ToList();
+                    Assert.DoesNotContain(parts.OfType<Border>(), b => b.Background is ISolidColorBrush { Color.A: > 0 });
+                    Assert.DoesNotContain(parts.OfType<ContentPresenter>(), p => p.Background is ISolidColorBrush { Color.A: > 0 } || p.BorderThickness != default);
+
+                    var header = parts.OfType<ToggleButton>().Single();
+                    Assert.Equal(((ISolidColorBrush)foreground!).Color, Assert.IsAssignableFrom<ISolidColorBrush>(header.Foreground).Color);
+                    Assert.True(header.Bounds.Height <= 28, $"{id}: the header is {header.Bounds.Height} px tall");
+                    Assert.Same(window.FindResource("Shell.FocusRing"), header.FocusAdorner); // the IDE's focus edge from the keyboard
+                    var chevron = header.GetVisualDescendants().OfType<Controls.Icon>().Single();
+                    Assert.Equal(section.IsExpanded ? "chevron-down" : "chevron-right", chevron.Kind);
+                }
+
+                // The content starts under the title, beside the chevron, not at the edge of the view.
+                var title = sections[0].GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Project");
+                var text = sections[0].GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Contoso");
+                Assert.Equal(title.TranslatePoint(default, view)!.Value.X, text.TranslatePoint(default, view)!.Value.X, 0);
+            }
+        }
+        finally
+        {
+            window.RequestedThemeVariant = null;
             window.Close();
         }
     }
