@@ -43,7 +43,9 @@ public sealed class AltChordMenuTests
         window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
         window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
         ShellFixture.Pump();
-        Assert.True(menu.IsOpen, "Alt alone didn't open the menu bar after Alt+F6");
+        // macOS's menus are the system's: the window's menu bar is hidden there, and Option alone leaves it shut
+        // (A_hidden_menu_bar_as_on_macOS_neither_opens_on_Alt_nor_keeps_Esc).
+        Assert.Equal(menu.IsVisible, menu.IsOpen);
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         ShellFixture.Pump();
@@ -62,6 +64,14 @@ public sealed class AltChordMenuTests
         var window = f.Window;
         ShellFixture.Pump();
         var menu = window.FindControl<Menu>("MenuBar")!;
+        if (OperatingSystem.IsMacOS())
+        {
+            // macOS's menus are the system's, so the window's menu bar is hidden and empty, and has no item to open.
+            Assert.False(menu.IsVisible);
+            Assert.Empty(menu.Items);
+            return;
+        }
+
         var top = menu.Items.OfType<MenuItem>().First();
         top.Open();
         ShellFixture.Pump();
@@ -74,6 +84,33 @@ public sealed class AltChordMenuTests
         window.KeyPress(Key.P, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.P, null);
         window.KeyRelease(Key.P, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.P, null);
         await ShellFixture.PumpUntil(() => ran == 1, 10, () => $"ran {ran}, menu open {menu.IsOpen}");
+    }
+
+    /// <summary>
+    /// On macOS the menus are the system's (a native menu), and the window's own menu bar is hidden and empty: Option
+    /// pressed alone marked it open all the same, and Esc, kept for an open menu bar, then reached neither it nor its
+    /// bindings (macOS, the 1.4.0 dry run 50267967392). A hidden menu bar doesn't open, and Esc runs its binding.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_hidden_menu_bar_as_on_macOS_neither_opens_on_Alt_nor_keeps_Esc()
+    {
+        await using var f = ShellFixture.Create();
+        var window = f.Window;
+        ShellFixture.Pump();
+        var menu = window.FindControl<Menu>("MenuBar")!;
+        menu.IsVisible = false;
+        menu.Items.Clear();
+        ShellFixture.Pump();
+
+        f.Shell.Workbench.Notifications.Info("Done.");
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Context.GetValue("toastsVisible") is true);
+        window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+        window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
+        ShellFixture.Pump();
+        Assert.False(menu.IsOpen, "Alt alone opened the hidden menu bar");
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Context.GetValue("toastsVisible") is not true, 10, () => $"menu open {menu.IsOpen}");
     }
 
     /// <summary>

@@ -118,7 +118,9 @@ public sealed class SweepStallMonitorTests
             await PumpUntilRecordedAsync(stall);
             // macOS reads no page faults (Mach's thread_info and host_statistics give the rest, macOS CI run 46511221495).
             var faults = OperatingSystem.IsMacOS() ? string.Empty : @", \d+ (page fault\(s\) in the process|major page fault\(s\) on the UI thread)";
-            var match = System.Text.RegularExpressions.Regex.Match(stall.CpuOfMax ?? string.Empty, @"^the UI thread ran (\d+) ms of it \((\d+) ms in the kernel\), the machine's cores were (\d+)% busy" + faults + "$");
+            // A stall over a second on cores at least 90% busy also names the busiest processes (macOS, the 1.4.0 dry
+            // run 50267967392: the 700 ms spin took 1173 ms with the cores 97% busy).
+            var match = System.Text.RegularExpressions.Regex.Match(stall.CpuOfMax ?? string.Empty, @"^the UI thread ran (\d+) ms of it \((\d+) ms in the kernel\), the machine's cores were (\d+)% busy" + faults + "(; the busiest processes: .+)?$");
             Assert.True(match.Success, $"The stall of {stall.MaxMilliseconds:0} ms said: {stall.CpuOfMax ?? "nothing"}.");
             var ran = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             var kernel = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);

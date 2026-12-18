@@ -1032,6 +1032,17 @@ public sealed partial class MainWindow : Window, IShellWindow
     /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key that went with it hides the menu's access keys.</summary>
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
+        // On macOS the menus are the system's and the window's menu bar is hidden and empty: Option released alone
+        // marked it open all the same, and Esc then closed nothing (macOS, the 1.4.0 dry run 50267967392). A hidden
+        // menu bar isn't opened.
+        if (e.Key is Key.LeftAlt or Key.RightAlt && !MenuBar.IsVisible)
+        {
+            _altChord = false;
+            SetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty, false);
+            e.Handled = true;
+            return;
+        }
+
         if (_altChord && e.Key is Key.LeftAlt or Key.RightAlt)
         {
             _altChord = false;
