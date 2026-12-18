@@ -282,19 +282,20 @@ internal sealed class HeapComparison
         return new HeapComparison(earlier, later, ByMatch, reason, earlierOf, laterOf, 0);
     }
 
-    /// <summary>Each earlier type's index in the later snapshot (by name), or -1.</summary>
+    /// <summary>Each earlier type's index in the later snapshot (by name, and type id for a shared name: <see cref="HeapGraph.MatchKeys"/>), or -1.</summary>
     private static int[] TypeMap(HeapGraph earlier, HeapGraph later)
     {
+        var (earlierKeys, laterKeys) = HeapGraph.MatchKeys(earlier, later);
         var names = new Dictionary<string, int>(later.TypeCount, StringComparer.Ordinal);
         for (var type = 0; type < later.TypeCount; type++)
         {
-            names.TryAdd(later.TypeName(type), type);
+            names.TryAdd(laterKeys[type], type);
         }
 
         var map = new int[earlier.TypeCount];
         for (var type = 0; type < map.Length; type++)
         {
-            map[type] = names.TryGetValue(earlier.TypeName(type), out var same) ? same : -1;
+            map[type] = names.TryGetValue(earlierKeys[type], out var same) ? same : -1;
         }
 
         return map;
