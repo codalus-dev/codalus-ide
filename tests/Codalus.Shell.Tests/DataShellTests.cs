@@ -27,6 +27,29 @@ public sealed class DataShellTests
     }
 
     [AvaloniaFact]
+    public async Task Refresh_with_no_connection_selected_reads_every_schema_again()
+    {
+        // Found by hand: the toolbar's Refresh rebuilt the tree from the schemas read before, so a table made outside
+        // the IDE stayed missing.
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample("Data");
+        f.Shell.ShowDatabaseExplorer();
+        var form = f.Shell.OpenConnectionForm().ViewModel;
+        form.EngineName = "SQLite";
+        form.File = Path.Combine(folder, "Inventory", "inventory.db");
+        await form.SaveAsync();
+        var tables = await ChildAsync(Assert.Single(f.Shell.DbExplorer.Roots), n => n.Label == "Tables");
+        Assert.DoesNotContain(tables.Children, n => n.Label == "Warehouses");
+        var id = Assert.Single(f.Shell.Data.UserConnections).Id;
+        await f.Shell.Data.ExecuteAsync(new ExecuteParams(id, "CREATE TABLE Warehouses (Id INTEGER PRIMARY KEY, Name TEXT)"), TestContext.Current.CancellationToken);
+
+        f.Shell.DbExplorer.Selected = null;
+        await f.Shell.RefreshDataAsync();
+        var again = await ChildAsync(Assert.Single(f.Shell.DbExplorer.Roots), n => n.Label == "Tables");
+        await ChildAsync(again, n => n.Label == "Warehouses");
+    }
+
+    [AvaloniaFact]
     public async Task Explorer_table_data_and_the_query_editor()
     {
         await using var f = ShellFixture.Create();

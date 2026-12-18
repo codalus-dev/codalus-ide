@@ -175,6 +175,9 @@ public sealed class DataService : IAsyncDisposable
 
     public SchemaResult? CachedSchema(string id, string? database = null) => _schemas.GetValueOrDefault((id, database));
 
+    /// <summary>Drops every connection's schemas, keeping their sessions and tunnels: the next look reads them again.</summary>
+    public void ForgetSchemas() => _schemas.Clear();
+
     // ------------------------------------------------------------------ the connection list
 
     /// <summary>The solution's connections (appsettings, user secrets, Aspire), replacing the previous solution's.</summary>
