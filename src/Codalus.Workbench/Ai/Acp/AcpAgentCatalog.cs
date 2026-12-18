@@ -38,7 +38,7 @@ public sealed record AcpKnownAgent(string Id, string Name, string Description, s
 public static class AcpAgentCatalog
 {
     /// <summary>When the entries were last checked against the ACP registry.</summary>
-    public const string RegistryChecked = "2026-12-17";
+    public const string RegistryChecked = "2026-12-18";
 
     /// <summary>The known agents, in the order the list shows them.</summary>
     public static IReadOnlyList<AcpKnownAgent> Agents { get; } =
@@ -46,10 +46,10 @@ public static class AcpAgentCatalog
         Npx("pi", "pi", "ACP adapter for the pi coding agent", "pi-acp", "0.0.36", [], "pi"),
         Npx("claude", "Claude", "ACP wrapper for Anthropic's Claude", "@agentclientprotocol/claude-agent-acp", "0.118.1", [], "claude"),
         Npx("codex", "Codex", "ACP adapter for OpenAI's coding assistant", "@agentclientprotocol/codex-acp", "2.16.1", [], "codex"),
-        Npx("gemini", "Gemini CLI", "Google's official CLI for Gemini", "@google/gemini-cli", "0.74.0", ["--acp"], "gemini"),
+        Npx("gemini", "Gemini CLI", "Google's official CLI for Gemini", "@google/gemini-cli", "0.74.1", ["--acp"], "gemini"),
         Npx("copilot", "GitHub Copilot", "GitHub's AI pair programmer", "@github/copilot", "1.0.128", ["--acp"], "copilot"),
         Installed("opencode", "OpenCode", "The open source coding agent", "1.19.6", "opencode", ["acp"]),
-        Installed("goose", "goose", "A local, extensible, open source AI agent", "1.63.0", "goose", ["acp"]),
+        Installed("goose", "goose", "A local, extensible, open source AI agent", "1.64.0", "goose", ["acp"]),
     ];
 
     private static AcpKnownAgent Npx(string id, string name, string description, string package, string version, string[] args, string cli) =>
