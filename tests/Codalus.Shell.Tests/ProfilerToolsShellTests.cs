@@ -148,11 +148,13 @@ public sealed class ProfilerToolsShellTests
             await SnapshotAsync(f, hub, "heap-1.nettrace");
             await Task.Delay(2000, TestContext.Current.CancellationToken);
             await SnapshotAsync(f, hub, "heap-2.nettrace");
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await SnapshotAsync(f, hub, "heap-3.nettrace");
             var started = System.Diagnostics.Stopwatch.StartNew();
             var dump = await hub.CreateDumpAsync();
             Assert.True(dump == "full.dmp", $"The dump is '{dump}', not full.dmp, after {started.Elapsed.TotalSeconds:0} s. Status: {hub.Status}; "
                 + $"notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => n.Message))}");
-            Assert.Contains("Snapshots taken: 2", hub.SnapshotText, StringComparison.Ordinal);
+            Assert.Contains("Snapshots taken: 3", hub.SnapshotText, StringComparison.Ordinal);
         }
         finally
         {
@@ -162,12 +164,12 @@ public sealed class ProfilerToolsShellTests
 
         await ShellFixture.PumpUntil(() => !hub.IsCollecting, seconds: 120);
 
-        await ShellFixture.PumpUntil(() => Document<ProfilingReportViewModel>(f) is { HeapTypes.Count: > 0 } r && r.Snapshots.Count == 2, seconds: 180);
+        await ShellFixture.PumpUntil(() => Document<ProfilingReportViewModel>(f) is { HeapTypes.Count: > 0 } r && r.Snapshots.Count == 3, seconds: 180);
         var report = Document<ProfilingReportViewModel>(f)!;
         Assert.Equal(ProfilingReportViewModel.MemoryTab, report.SelectedTab);
         Assert.False(report.HasCpu);
-        Assert.Equal(2, report.SelectedSnapshot?.Number);
-        Assert.Equal(1, report.SelectedBaseline?.Snapshot?.Number); // compared with the one before
+        Assert.Equal(3, report.SelectedSnapshot?.Number);
+        Assert.Equal(2, report.SelectedBaseline?.Snapshot?.Number); // compared with the one before
         var order = report.HeapTypes.First(t => t.Name == "Order");
         Assert.True(order.Type.CountDelta > 0, order.AccessibleName);
 
@@ -181,15 +183,23 @@ public sealed class ProfilerToolsShellTests
         await ShellFixture.PumpUntil(() => report.CanShowHolders, seconds: 120, describe: () => $"analysis: {report.AnalysisStatus}");
         report.ShowHolders = true;
         await ShellFixture.PumpUntil(() => report.Holders.Count > 0, seconds: 60, describe: () => $"holders: {report.HoldersSummary}");
-        Assert.Contains("objects created since snapshot 1", report.HoldersSummary, StringComparison.Ordinal);
+        Assert.Contains("objects created since snapshot 2", report.HoldersSummary, StringComparison.Ordinal);
 
         // Loaded again for the same snapshots (the analysis's end did it after Holders had), the rows and their summary
         // stay until the new ones land: they emptied in between (macOS nightly, run 50232387652).
         report.ShowTypes = true;
         report.ShowHolders = true;
         Assert.NotEmpty(report.Holders);
-        Assert.Contains("objects created since snapshot 1", report.HoldersSummary, StringComparison.Ordinal);
+        Assert.Contains("objects created since snapshot 2", report.HoldersSummary, StringComparison.Ordinal);
         await ShellFixture.PumpUntil(() => report.Holders.Count > 0, seconds: 60, describe: () => $"holders: {report.HoldersSummary}");
+
+        // Another baseline while they show: its holders once the two are compared. They asked before the comparison and
+        // said "The snapshots aren't compared yet." after it (found by hand on Linux).
+        report.SelectedBaseline = report.Baselines.First(b => b.Snapshot?.Number == 1);
+        await ShellFixture.PumpUntil(
+            () => report.Holders.Count > 0 && report.HoldersSummary?.Contains("objects created since snapshot 1", StringComparison.Ordinal) == true,
+            seconds: 120,
+            describe: () => $"holders: {report.Holders.Count}, {report.HoldersSummary}");
         if (report.Holders.FirstOrDefault(h => h.Holder.Object is not null) is { } holder)
         {
             report.SelectedHolder = holder;
