@@ -194,7 +194,7 @@ public sealed class GodotProject
     {
         try
         {
-            return GodotProjectSettings.Parse(File.ReadAllText(Path.Combine(root, ProjectFileName)));
+            return GodotProjectSettings.Parse(ReadShared(Path.Combine(root, ProjectFileName)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -262,7 +262,7 @@ public sealed class GodotProject
             if (res.EndsWith(".tscn", StringComparison.OrdinalIgnoreCase) || res.EndsWith(".tres", StringComparison.OrdinalIgnoreCase))
             {
                 var length = new FileInfo(disk).Length;
-                var resource = length > FullReadLimit ? GodotTextResource.ParseHeader(ReadStart(disk)) : GodotTextResource.Parse(File.ReadAllText(disk));
+                var resource = length > FullReadLimit ? GodotTextResource.ParseHeader(ReadStart(disk)) : GodotTextResource.Parse(ReadShared(disk));
                 resources[res] = resource;
                 if (GodotPaths.IsUid(resource.Uid))
                 {
@@ -275,11 +275,11 @@ public sealed class GodotProject
             }
             else if (res.EndsWith(".uid", StringComparison.Ordinal))
             {
-                SetUid(res[..^".uid".Length], GodotUids.FromUidFile(File.ReadAllText(disk)));
+                SetUid(res[..^".uid".Length], GodotUids.FromUidFile(ReadShared(disk)));
             }
             else if (res.EndsWith(".import", StringComparison.Ordinal))
             {
-                SetUid(res[..^".import".Length], GodotUids.FromImportFile(File.ReadAllText(disk)));
+                SetUid(res[..^".import".Length], GodotUids.FromImportFile(ReadShared(disk)));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -301,10 +301,25 @@ public sealed class GodotProject
 
     private static string ReadStart(string path)
     {
-        using var reader = new StreamReader(path);
+        using var reader = new StreamReader(OpenShared(path));
         var buffer = new char[16 * 1024];
         var read = reader.ReadBlock(buffer, 0, buffer.Length);
         return new string(buffer, 0, read);
+    }
+
+    /// <summary>
+    /// The game's files are read letting others write and delete them meanwhile: Godot's editor saves a scene while it's
+    /// read here. <see cref="File.ReadAllText(string)"/> lets others only read, so on Windows a save in that moment
+    /// failed with "being used by another process" (GodotChecksServiceTests' own save of a scene, PR #808's run
+    /// 50252229755). A file read in the middle of a save is read again with the save's change.
+    /// </summary>
+    private static FileStream OpenShared(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private static string ReadShared(string path)
+    {
+        using var reader = new StreamReader(OpenShared(path));
+        return reader.ReadToEnd();
     }
 
     // ------------------------------------------------------------------ paths
