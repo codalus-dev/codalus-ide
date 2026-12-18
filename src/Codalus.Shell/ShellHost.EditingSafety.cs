@@ -380,9 +380,10 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// Every 30 s: writes the text of each modified document to the backups folder (setting <c>files.autoRecover</c>),
-    /// and deletes the backups of documents that are no longer modified.
+    /// and deletes the backups of documents that are no longer modified. With <paramref name="now"/>, the writes are done
+    /// before it returns: the system is ending the IDE, which closes without asking about them (<see cref="Views.MainWindow.EndForSignal"/>).
     /// </summary>
-    internal void BackUpModifiedDocuments()
+    internal void BackUpModifiedDocuments(bool now = false)
     {
         var modified = Workbench.Settings.GetBoolean(AutoRecoverSetting, true)
             ? _models.Values.Where(m => m.IsModified && !m.IsReadOnly).Select(m => new Backup(m.Path, m.Text.Text)).ToList()
@@ -411,7 +412,7 @@ public sealed partial class ShellHost
             deletions = [.. modified.Select(m => _backupDeletions.GetValueOrDefault(m.Path))];
         }
 
-        _ = Task.Run(() =>
+        void Write()
         {
             try
             {
@@ -436,7 +437,16 @@ public sealed partial class ShellHost
             {
                 Workbench.Log.AppendLine($"[autorecover] {ex.Message}");
             }
-        });
+        }
+
+        if (now)
+        {
+            Write();
+        }
+        else
+        {
+            _ = Task.Run(Write);
+        }
     }
 
     /// <summary>The document's changes were saved or discarded: there's nothing of it to recover.</summary>

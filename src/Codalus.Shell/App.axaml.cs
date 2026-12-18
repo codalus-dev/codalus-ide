@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -81,13 +82,40 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var shell = Shell = new ShellHost(this, Options);
-            desktop.MainWindow = new MainWindow(shell);
+            var window = new MainWindow(shell);
+            desktop.MainWindow = window;
+            ListenForSignals(window);
             // The main window shuts the shell down behind it when the user closes it (M56); a forced shutdown (the smoke
             // test's, the benchmarks'), or the OS's, still waits here, as long as the shutdown may take.
             desktop.Exit += (_, _) => shell.ShutDownAsync(ShellHost.ShutdownLimit).Wait(ShellHost.ShutdownLimit + TimeSpan.FromSeconds(2));
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private PosixSignalRegistration[] _signals = [];
+    private int _signalled;
+
+    /// <summary>
+    /// On Linux and macOS, the system's request to end the IDE closes its window (<see cref="MainWindow.EndForSignal"/>);
+    /// a second one ends the process at once, as before, should the shutdown hang. Windows ends a GUI app through its
+    /// window (<see cref="WindowCloseReason.OSShutdown"/>).
+    /// </summary>
+    private void ListenForSignals(MainWindow window)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        _signals = [.. new[] { PosixSignal.SIGTERM, PosixSignal.SIGHUP, PosixSignal.SIGINT }.Select(signal => PosixSignalRegistration.Create(signal, context =>
+        {
+            if (Interlocked.Increment(ref _signalled) == 1)
+            {
+                context.Cancel = true;
+                Dispatcher.UIThread.Post(() => window.EndForSignal(context.Signal.ToString()));
+            }
+        }))];
     }
 
     /// <summary>A bug in a view must not take the IDE down: log it, tell the user, keep running.</summary>

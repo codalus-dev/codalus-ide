@@ -269,12 +269,13 @@ public sealed class ComposeShellTests
             var countersJson = await File.ReadAllTextAsync(session.CountersPath!, TestContext.Current.CancellationToken);
             var counters = Codalus.Workbench.Diagnostics.CounterExport.ReadJson(countersJson)!;
 
-            // Once on Linux the export had no counter at all while the trace had its events (CI run 47237078289,
-            // docs/ci-flakes.md): how long it ran, what the file held and what the IDE said tell a counter session that
-            // never connected from one whose first sample came after the stop.
+            // Twice on Linux the export had no counter at all while the trace had its events (CI runs 47237078289 and
+            // 50237776651, docs/ci-flakes.md), with the session running at least 2.5 s: how long it ran, what the file
+            // held, what the IDE said and the host's lines for the session (its events, how its stream ended) tell why.
             Assert.True(counters.Counters.Any(c => c.Name == "cpu-usage" && c.Values.Count > 0),
                 $"No cpu-usage values after {profiled.TotalSeconds:0.0} s of profiling. Counters file ({countersJson.Length} characters): {countersJson[..Math.Min(countersJson.Length, 2000)]}. "
-                + $"Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => $"{n.Severity}: {n.Message}"))}");
+                + $"Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => $"{n.Severity}: {n.Message}"))}. "
+                + $"The host's lines: {string.Join(" | ", f.Shell.Workbench.Log.GetText().Split('\n').Where(l => l.Contains("[diagnostics]", StringComparison.Ordinal)).TakeLast(20))}");
 
             // An agent's profile_start and memory_snapshot (M60) take the service by its name.
             async Task<Codalus.Workbench.Ai.Ide.IdeToolResult> CallAsync(string tool, string json) =>

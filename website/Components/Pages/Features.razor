@@ -148,7 +148,7 @@
                     <li>Attach over SSH, in containers and in WSL; console apps in the integrated terminal</li>
                     <li>The WSL launch profile: run and debug in a WSL distribution from Windows, with the .NET your app needs installed there when it's missing</li>
                     <li>Blazor WebAssembly in Chrome, Edge or Chromium, Flatpak ones on Linux included</li>
-                    <li>A .NET debugger of Codalus IDE's own, the Codalus debugger, on .NET and .NET Framework (netcoredbg stays in 1.0 as a fallback, a setting away): Hot Reload while debugging (edits apply as you continue, save or press Alt+F10, and the program's update handlers run; a Blazor Web App's server and its WebAssembly components in the browser included) and Edit and Continue (the method you're stopped in goes on in its new code)</li>
+                    <li>A .NET debugger of Codalus IDE's own, the Codalus debugger, on .NET and .NET Framework (netcoredbg stays as a fallback, a setting away): Hot Reload while debugging (edits apply as you continue, save or press Alt+F10, and the program's update handlers run; a Blazor Web App's server and its WebAssembly components in the browser included) and Edit and Continue (the method you're stopped in goes on in its new code)</li>
                     <li>Step Back (Alt+[) through the calls your code made before a stop, with their arguments, <code>this</code> and the values they returned or the exceptions they threw: a recorder of Codalus IDE's own in the programs the debugger starts, on by default; Step Forward and Return to Live; the Timeline of those calls, searchable by name, argument or result, a call shown with a click; and the same recording for agents (<code>debug_get_timeline</code>, <code>debug_step_back</code>)</li>
                     <li>Code that won't run faded at a stop: in C#, the lines the stopped method can't reach any more from the current statement, from its control flow</li>
                     <li>Snapshot points: a breakpoint that captures the thread's stack and values at each hit and lets the program go on, in a few milliseconds, with a limit of captures and a time budget per point; the Snapshots window shows each capture as a stop would, and exports them to a file</li>
@@ -157,7 +157,7 @@
                     <li>Disassembly, Registers and Memory windows for managed code on x64 and arm64; symbol paths and symbol servers (off until you turn one on); Windows PDBs</li>
                     <li>Several startup projects in one debug session, where a stop in one program pauses the others, each program with a console of its own and its own view in the Debug Console</li>
                     <li>Debug → Start New Instance on a project in Solution Explorer adds it to the session you're debugging, as in the classic IDE: a console app, a web app with its page, a Blazor WebAssembly app, an AppHost, a container, a device or a remote machine's project; Step Into New Instance and Start Without Debugging beside it, Attach to Process while you debug, one program ended alone from the Processes window, and Restart bringing them all back</li>
-                    <li>The same debugger on Linux machines over SSH, in containers and in WSL, downloaded once and copied there when you agree</li>
+                    <li>The same debugger on Linux machines and Intel Macs over SSH, in containers and in WSL, downloaded once and copied there when you agree</li>
                 </ul>
             </div>
             <div class="card lift reveal" id="git-and-hosting">

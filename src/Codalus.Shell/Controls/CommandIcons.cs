@@ -708,18 +708,24 @@ public static class CommandIcons
         ["welcome.toggleShowOnStartup"] = new("home"),
     };
 
-    /// <summary>The icon for <paramref name="command"/>, or null. <paramref name="toolWindowIcon"/> answers <c>workbench.view.*</c>.</summary>
-    public static CommandIcon? For(string command, Func<string, string?>? toolWindowIcon = null)
+    /// <summary>
+    /// The icon for <paramref name="command"/>, or null: the IDE's own, else the one <paramref name="contributedIcon"/> answers
+    /// for the command (a plugin command's manifest icon, a tool window's for its <c>workbench.view.*</c>;
+    /// <see cref="ShellHost.ContributedIcon"/>) when the icon set has it.
+    /// </summary>
+    public static CommandIcon? For(string command, Func<string, string?>? contributedIcon = null)
     {
         if (s_icons.TryGetValue(command, out var icon))
         {
             return icon.Accent is null ? icon with { Accent = ColorOf(icon.Kind) } : icon;
         }
 
-        if (toolWindowIcon is not null && command.StartsWith(BuiltIns.ViewCommandPrefix, StringComparison.Ordinal)
-            && toolWindowIcon(command[BuiltIns.ViewCommandPrefix.Length..]) is { } kind && (IconSet.GetFilled(kind) is not null || IconSet.Get(kind) is not null))
+        // A name the set doesn't have draws nothing, so the entry stays without one; "kind@Family" (a family's color) is drawn
+        // by Icon itself.
+        if (contributedIcon?.Invoke(command) is { Length: > 0 } kind
+            && kind.Split('@')[0] is var bare && (IconSet.GetFilled(bare) is not null || IconSet.Get(bare) is not null))
         {
-            return new CommandIcon(kind, ColorOf(kind));
+            return new CommandIcon(kind, ColorOf(bare));
         }
 
         return null;
@@ -742,9 +748,9 @@ public static class CommandIcons
     public static IReadOnlyDictionary<string, CommandIcon> All => s_icons;
 
     /// <summary>A 16×16 icon control for a command, colored by its family; null when the command has none.</summary>
-    public static Icon? Create(string command, Func<string, string?>? toolWindowIcon = null)
+    public static Icon? Create(string command, Func<string, string?>? contributedIcon = null)
     {
-        if (For(command, toolWindowIcon) is not { } icon)
+        if (For(command, contributedIcon) is not { } icon)
         {
             return null;
         }

@@ -62,6 +62,9 @@ public sealed class ToolbarViewModel : ObservableObject
     /// <summary>A command's shortcut on this OS, for the buttons' tooltips (M34a); null when it has none.</summary>
     public Func<string, string?>? KeyLabel { get; set; }
 
+    /// <summary>The icon a plugin gave a command the user added (<see cref="ShellHost.ContributedIcon"/>).</summary>
+    public Func<string, string?>? ContributedIcon { get; set; }
+
     /// <summary>Built-in buttons (by command) the user removed (M23b).</summary>
     public IReadOnlySet<string> Removed { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
 

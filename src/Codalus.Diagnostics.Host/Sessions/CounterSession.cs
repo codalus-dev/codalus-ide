@@ -40,6 +40,14 @@ internal sealed class CounterSession : IAsyncDisposable
     private Task _flushing = Task.CompletedTask;
     private double _lastAt;
 
+    // What the stream brought, for the line the host writes when it ends: a compose service's profile once exported no
+    // counter at all after 2.5 s (Linux CI, runs 47237078289 and 50237776651), and nothing said whether the session's
+    // stream had any event, or ended early and why.
+    private int _eventsSeen;
+    private int _valuesSeen;
+    private double _firstAt = -1;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+
     public CounterSession(CountersStartParams parameters, Func<CountersUpdate, Task> publish, Func<RuntimeEventsUpdate, Task> publishEvents, Func<string?, Task> ended)
     {
         _parameters = parameters;
@@ -95,7 +103,9 @@ internal sealed class CounterSession : IAsyncDisposable
     {
         var target = Target;
         var name = DiagnosticsPort.NameOf(target);
+        _clock.Start();
         (_session, _lease) = await DiagnosticsPort.StartSessionAsync(target, Providers(), rundown: false, stacks: false, bufferMegabytes: 64, slowStart: false, cancellationToken).ConfigureAwait(false);
+        Console.Error.WriteLine(FormattableString.Invariant($"[counters] {Id} started on {target.Display} in {_clock.ElapsedMilliseconds} ms"));
         var session = _session;
         _processing = Task.Run(() => ProcessAsync(session), CancellationToken.None);
         _flushing = Task.Run(FlushLoopAsync, CancellationToken.None);
@@ -144,6 +154,8 @@ internal sealed class CounterSession : IAsyncDisposable
         }
 
         await FlushAsync().ConfigureAwait(false);
+        Console.Error.WriteLine(FormattableString.Invariant(
+            $"[counters] {Id} on {Target.Display} ended after {_clock.ElapsedMilliseconds} ms ({(_stop.IsCancellationRequested && error is null ? "stopped or the stream ended" : error)}): {_eventsSeen} events, {_valuesSeen} values, the first at {_firstAt:0.###} s"));
         await _ended(error).ConfigureAwait(false);
     }
 
@@ -164,6 +176,11 @@ internal sealed class CounterSession : IAsyncDisposable
 
     private void OnEvent(TraceEvent data)
     {
+        if (Interlocked.Increment(ref _eventsSeen) == 1)
+        {
+            _firstAt = data.TimeStampRelativeMSec / 1000;
+        }
+
         if (data.EventName == "EventCounters" && _eventCounterFilters.TryGetValue(data.ProviderName, out var filter))
         {
             OnEventCounter(data, filter);
@@ -295,6 +312,7 @@ internal sealed class CounterSession : IAsyncDisposable
         {
             _lastAt = Math.Max(_lastAt, data.TimeStampRelativeMSec / 1000);
             _values.Add(value);
+            _valuesSeen++;
         }
     }
 

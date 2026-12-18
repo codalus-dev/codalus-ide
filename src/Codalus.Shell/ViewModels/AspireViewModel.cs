@@ -150,12 +150,32 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
         UpdateStatus();
     }
 
-    /// <summary>The AppHost ended: the last resources stay listed, greyed by their state; its dashboard has ended with it.</summary>
+    /// <summary>
+    /// The AppHost ended: the last resources stay listed, and those it left running, starting or waiting say
+    /// <c>Exited</c> (Aspire's own state), as stopping the AppHost ends them; its dashboard has ended with it.
+    /// </summary>
     public void Detach()
     {
         _logWatch?.Cancel();
         _client = null;
         DashboardUrl = null;
+        for (var i = 0; i < Resources.Count; i++)
+        {
+            var row = Resources[i];
+            if (IsLiveState(row.Resource.State))
+            {
+                var ended = new AspireResourceRow(row.Resource with { State = "Exited", StateStyle = null });
+                Resources[i] = ended;
+                if (ReferenceEquals(_selected, row))
+                {
+                    _selected = ended;
+                    OnPropertyChanged(nameof(Selected));
+                    ShowProperties();
+                }
+            }
+        }
+
+        _states.Clear();
         OnPropertyChanged(nameof(IsRunning));
         OnPropertyChanged(nameof(DashboardTip));
         Status = AppHost is null ? Status : Localizer.Format("msg.aspire.appHostHasStopped", "{0} has stopped.", AppHost);
