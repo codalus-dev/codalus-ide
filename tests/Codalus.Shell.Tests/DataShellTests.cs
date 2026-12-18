@@ -290,9 +290,23 @@ public sealed class DataShellTests
         edit.TunnelKindDisplay = edit.TunnelKinds[1];
         Assert.True(edit.IsSshTunnel);
         Assert.True(edit.ShowsServerName);
+        // The answer is under the buttons, below a short window's fold: it's scrolled into view (found by hand).
+        ConnectionView? view = null;
+        await ShellFixture.PumpUntil(() => (view = f.Window.GetVisualDescendants().OfType<ConnectionView>().FirstOrDefault(v => v.IsEffectivelyVisible && v.DataContext == edit)) is not null);
+        var height = f.Window.Height;
+        f.Window.Height = 420;
+        ShellFixture.RenderFrame(f.Window);
         edit.SshHost = "-oProxyCommand=x";
         await edit.SaveAsync();
         Assert.Contains("SSH host", edit.Result, StringComparison.Ordinal);
+        var answer = view!.FindControl<TextBlock>("ResultText")!;
+        var scroller = answer.FindAncestorOfType<ScrollViewer>()!;
+        await ShellFixture.PumpUntil(() =>
+        {
+            ShellFixture.RenderFrame(f.Window);
+            return answer.TranslatePoint(default, scroller) is { } at && at.Y >= 0 && at.Y + answer.Bounds.Height <= scroller.Viewport.Height + 1;
+        });
+        f.Window.Height = height;
         edit.SshHost = "deploy@bastion.example.com";
         edit.Host = "db.internal";
         edit.SshKeyFile = "~/.ssh/db_ed25519";

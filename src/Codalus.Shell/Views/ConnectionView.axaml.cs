@@ -29,6 +29,16 @@ public sealed partial class ConnectionView : UserControl, IPaneView
                 });
             }
         };
+
+        // Test Connection's or Save's answer is under the buttons, below the fold of a long form (an SSH tunnel's): it's
+        // scrolled into view when it changes (found by hand: "Connected: PostgreSQL 17" showed only after scrolling).
+        ResultText.PropertyChanged += (_, e) =>
+        {
+            if ((e.Property == TextBlock.TextProperty || e.Property == IsVisibleProperty) && ResultText is { IsVisible: true, Text.Length: > 0 })
+            {
+                Dispatcher.UIThread.Post(() => ResultText.BringIntoView(), DispatcherPriority.Loaded);
+            }
+        };
     }
 
     public void FocusPrimary() => EngineBox.Focus();

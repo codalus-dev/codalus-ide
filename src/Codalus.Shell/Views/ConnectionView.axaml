@@ -143,7 +143,7 @@
         <Button Content="{l:T connection.testConnection}" Command="{Binding TestCommand}" IsEnabled="{Binding !IsBusy}" />
         <TextBlock Text="{l:T connection.connecting}" Classes="muted" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
       </StackPanel>
-      <TextBlock Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock x:Name="ResultText" Text="{Binding Result}" IsVisible="{Binding HasResult}" TextWrapping="Wrap" FontWeight="SemiBold" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>
