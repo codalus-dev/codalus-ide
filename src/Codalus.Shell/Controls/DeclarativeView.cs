@@ -26,10 +26,26 @@ public sealed class DeclarativeView : UserControl
     private Dictionary<string, string?> _values = new(StringComparer.Ordinal);
     private Dictionary<string, bool?> _expandedValues = new(StringComparer.Ordinal);
     private ViewNodeDto? _root;
+    private ViewNodeDto? _shown;
+    private IPointer? _pressed;
+
+    /// <summary>A tree's items in pre-order, by the tree's id (its rows, as the row menu counts them).</summary>
+    private readonly Dictionary<string, List<TreeViewItem>> _treeRows = new(StringComparer.Ordinal);
 
     public DeclarativeView()
     {
         Content = _scroller;
+
+        // A pointer pressed in the view holds a new view back until it's released (see Root).
+        AddHandler(PointerPressedEvent, (_, e) => _pressed = e.Pointer, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, (_, e) => Released(e.Pointer), Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            if (_pressed is { } pressed && !Pressing())
+            {
+                Released(pressed); // its capture went without a release here (a window that took it)
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     /// <summary>What the user did: element id, kind, value and row (as the plugin API's <c>ViewEvent</c>).</summary>
@@ -60,52 +76,167 @@ public sealed class DeclarativeView : UserControl
     /// <summary>The empty state while the plugin hasn't set its view yet.</summary>
     public string EmptyText { get; set; } = Localizer.Get("msg.declarativeView.loading", "Loading…");
 
+    /// <summary>
+    /// The view. One set while a pointer pressed in the view is still down is drawn once it's released: a plugin that
+    /// answers a row's <c>select</c> with a new view (the press selects the row) would otherwise replace the table or tree
+    /// under the pointer, and the right-click's release would find no row to open the row's menu on. Drawn again, the
+    /// view gives the keyboard focus back to the element (the row, the text box) that had it.
+    /// </summary>
     public ViewNodeDto? Root
     {
         get => _root;
         set
         {
-            var previous = _values;
-            var previousExpanded = _expandedValues;
             _root = value;
-            _values = new Dictionary<string, string?>(StringComparer.Ordinal);
-            _expandedValues = new Dictionary<string, bool?>(StringComparer.Ordinal);
-            if (value is not null)
+            if (Pressing())
             {
-                Collect(value, _values, _expandedValues, null);
-            }
-
-            // An item or section the plugin opened or closed itself takes its word; one it left alone keeps the user's choice.
-            foreach (var key in _expanded.Keys.ToList())
-            {
-                if (!_expandedValues.TryGetValue(key, out var now) || !previousExpanded.TryGetValue(key, out var before) || now != before)
-                {
-                    _expanded.Remove(key);
-                }
-            }
-
-            // A value the plugin changed replaces what was typed; one it kept leaves the typing alone.
-            foreach (var id in _typed.Keys.ToList())
-            {
-                if (!_values.TryGetValue(id, out var now) || !previous.TryGetValue(id, out var before) || now != before)
-                {
-                    _typed.Remove(id);
-                }
-            }
-
-            if (value is not null && Fills(value))
-            {
-                // A view with a Fill element (plugin API 1.7.0) fills its window: its trees, tables and panes scroll on their own.
-                _scroller.Content = null;
-                Content = new Border { Padding = ContentPadding, Child = Build(value) };
                 return;
             }
 
-            Content = _scroller;
-            _scroller.Content = value is null
-                ? new TextBlock { Text = EmptyText, Classes = { "emptyState" } }
-                : new Border { Padding = ContentPadding, Child = Build(value) };
+            Show(value);
         }
+    }
+
+    /// <summary>Whether the pointer pressed in the view is still down: it's still captured by the view or an element in it.</summary>
+    private bool Pressing() =>
+        _pressed?.Captured is Visual captured && (captured == this || this.IsVisualAncestorOf(captured));
+
+    private void Released(IPointer pointer)
+    {
+        if (pointer != _pressed)
+        {
+            return;
+        }
+
+        _pressed = null;
+        if (!ReferenceEquals(_shown, _root))
+        {
+            // After the release's own work (a right-click's menu opens on the row it was released on).
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (!Pressing() && !ReferenceEquals(_shown, _root))
+                {
+                    Show(_root);
+                }
+            });
+        }
+    }
+
+    private void Show(ViewNodeDto? value)
+    {
+        var focus = Focused();
+        Draw(value);
+        if (focus is { } focused)
+        {
+            Refocus(focused);
+        }
+    }
+
+    /// <summary>
+    /// The element of the view that has the keyboard focus, by its id, with the row (a table's or a tree's) or the caret
+    /// (a text box's) in it: drawn again, the view gives the focus back to the same element, as the user had it.
+    /// </summary>
+    private (string Id, int Row, int Caret)? Focused()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not Visual focused || !this.IsVisualAncestorOf(focused)
+            || focused.GetSelfAndVisualAncestors().TakeWhile(v => v != this).OfType<Control>().FirstOrDefault(c => c.Name?.StartsWith("view_", StringComparison.Ordinal) == true) is not { } owner)
+        {
+            return null;
+        }
+
+        var id = owner.Name!["view_".Length..];
+        var row = focused.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { } listItem && listItem.FindAncestorOfType<ListBox>() is { } list
+            ? list.IndexFromContainer(listItem)
+            : focused.FindAncestorOfType<TreeViewItem>(includeSelf: true) is { } treeItem && _treeRows.TryGetValue(id, out var rows)
+                ? rows.IndexOf(treeItem)
+                : -1;
+        return (id, row, focused is Avalonia.Controls.TextBox box ? box.CaretIndex : -1);
+    }
+
+    /// <summary>
+    /// Gives the focus to an element of the view by its id: a text box (with its caret where it was), a check box, a
+    /// button at once; a table's or a tree's row (only rows take the focus) once the rows are laid out, and only while
+    /// nothing else has the focus (the user didn't move on in the meantime).
+    /// </summary>
+    private void Refocus((string Id, int Row, int Caret) focused)
+    {
+        Control? Owner() => this.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == "view_" + focused.Id);
+        if (focused.Row < 0)
+        {
+            if (Owner()?.GetSelfAndVisualDescendants().OfType<InputElement>().FirstOrDefault(c => c.Focusable && c.IsEffectivelyEnabled) is { } control)
+            {
+                control.Focus();
+                if (control is Avalonia.Controls.TextBox box && focused.Caret >= 0)
+                {
+                    box.CaretIndex = Math.Min(focused.Caret, box.Text?.Length ?? 0);
+                }
+            }
+
+            return;
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not null)
+                {
+                    return;
+                }
+
+                Control? row = Owner()?.GetSelfAndVisualDescendants().FirstOrDefault(c => c is ListBox or TreeView) switch
+                {
+                    ListBox list => list.ContainerFromIndex(focused.Row) ?? list.ContainerFromIndex(Math.Max(0, list.SelectedIndex)),
+                    TreeView tree when _treeRows.TryGetValue(focused.Id, out var rows) => rows.ElementAtOrDefault(focused.Row) ?? tree.SelectedItem as TreeViewItem,
+                    _ => null,
+                };
+                row?.Focus();
+            },
+            Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void Draw(ViewNodeDto? value)
+    {
+        _shown = value;
+        _treeRows.Clear();
+        var previous = _values;
+        var previousExpanded = _expandedValues;
+        _values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        _expandedValues = new Dictionary<string, bool?>(StringComparer.Ordinal);
+        if (value is not null)
+        {
+            Collect(value, _values, _expandedValues, null);
+        }
+
+        // An item or section the plugin opened or closed itself takes its word; one it left alone keeps the user's choice.
+        foreach (var key in _expanded.Keys.ToList())
+        {
+            if (!_expandedValues.TryGetValue(key, out var now) || !previousExpanded.TryGetValue(key, out var before) || now != before)
+            {
+                _expanded.Remove(key);
+            }
+        }
+
+        // A value the plugin changed replaces what was typed; one it kept leaves the typing alone.
+        foreach (var id in _typed.Keys.ToList())
+        {
+            if (!_values.TryGetValue(id, out var now) || !previous.TryGetValue(id, out var before) || now != before)
+            {
+                _typed.Remove(id);
+            }
+        }
+
+        if (value is not null && Fills(value))
+        {
+            // A view with a Fill element (plugin API 1.7.0) fills its window: its trees, tables and panes scroll on their own.
+            _scroller.Content = null;
+            Content = new Border { Padding = ContentPadding, Child = Build(value) };
+            return;
+        }
+
+        Content = _scroller;
+        _scroller.Content = value is null
+            ? new TextBlock { Text = EmptyText, Classes = { "emptyState" } }
+            : new Border { Padding = ContentPadding, Child = Build(value) };
     }
 
     /// <summary>The user's expanded or collapsed state of an item (by its tree) or a section; null when they didn't change it.</summary>
@@ -659,11 +790,14 @@ public sealed class DeclarativeView : UserControl
             return;
         }
 
-        // A row outside the selection becomes the selection; one in it keeps the others (several files' menu).
+        // A row outside the selection becomes the selection; one in it keeps the others (several files' menu). A row
+        // right-clicked takes the keyboard too, as Solution Explorer's: the arrow keys go on from it.
         if (!SelectedRows(list).Contains(index))
         {
             list.SelectedIndex = index;
         }
+
+        container?.Focus(NavigationMethod.Pointer);
 
         if (rowMenu(id, [index, .. SelectedRows(list).Where(r => r != index)]) is not { } menu)
         {
@@ -671,15 +805,30 @@ public sealed class DeclarativeView : UserControl
         }
 
         e.Handled = true;
-        if (!e.TryGetPosition(list, out _) && list.ContainerFromIndex(index) is Control row)
+        OpenRowMenu(menu, e.TryGetPosition(list, out _) ? null : list.ContainerFromIndex(index), id, index);
+    }
+
+    /// <summary>
+    /// Opens a row's menu at the pointer, or (<paramref name="row"/>, from the keyboard) under the row. It's opened on the
+    /// view, not on its table or tree: the view drawn again (the plugin answers the row's <c>select</c> with a new view)
+    /// replaces those, and a menu whose control leaves the window closes. Closed, it gives the focus back to its row (the
+    /// one drawn again, when the row it opened on was replaced).
+    /// </summary>
+    private void OpenRowMenu(ContextMenu menu, Control? row, string id, int index)
+    {
+        if (row?.TranslatePoint(default, this) is { } at)
         {
             menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
-            menu.Open(row);
-            return;
+            menu.PlacementRect = new Rect(at, row.Bounds.Size);
         }
 
-        menu.Open(list);
+        menu.Closed += (_, _) => Refocus((id, index, -1));
+        menu.Open(this);
     }
+
+    /// <summary>A tree item's own row (its header's line), not the items under it.</summary>
+    private static Control RowHeader(TreeViewItem item) =>
+        item.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "PART_LayoutRoot") ?? (Control)item;
 
     /// <summary>
     /// A tree (plugin API 1.5.0): items with an icon, a label and a muted description, expanded unless the plugin says not;
@@ -776,6 +925,7 @@ public sealed class DeclarativeView : UserControl
             tree.Items.Add(Item(item));
         }
 
+        _treeRows[id] = [.. flat.Select(x => x.Control)];
         Avalonia.Automation.AutomationProperties.SetName(tree, id);
 
         // A tree's value is its selected items' ids, one per line: a view drawn again keeps showing what's selected.
@@ -860,20 +1010,15 @@ public sealed class DeclarativeView : UserControl
                 tree.SelectedItems.Add(flat[index].Control);
             }
 
+            container?.Focus(NavigationMethod.Pointer);
+
             if (rowMenu(id, [index, .. Selected().Where(r => r != index)]) is not { } menu)
             {
                 return;
             }
 
             e.Handled = true;
-            if (!e.TryGetPosition(tree, out Point _))
-            {
-                menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
-                menu.Open(flat[index].Control);
-                return;
-            }
-
-            menu.Open(tree);
+            OpenRowMenu(menu, e.TryGetPosition(tree, out Point _) ? null : RowHeader(flat[index].Control), id, index);
         };
         return tree;
     }
