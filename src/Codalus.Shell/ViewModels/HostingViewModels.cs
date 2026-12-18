@@ -547,6 +547,9 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _detailsCts;
     private int _filterIndex;
     private PullRequestRow? _selected;
+
+    // The pull request SelectAsync asked for, selected by the next reload that lists them.
+    private string? _selectAfterLoad;
     private string? _message;
     private bool _isLoading;
     private string _repositoryText = string.Empty;
@@ -752,23 +755,28 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
     /// Selects a pull request, with its details: read again when it isn't listed (just created, or outside the filter,
     /// which goes back to All open).
     /// </summary>
+    /// <summary>
+    /// Selects a pull request, reading the list again when it isn't in it. The reload that ends up filling the list
+    /// selects it, whichever that is: the window's first opening starts one of its own, which cancelled this one's, so
+    /// Show in Pull Requests selected nothing (HostingShellTests on Windows, PR #808's run 50245418367).
+    /// </summary>
     public async Task SelectAsync(string number)
     {
-        if (Rows.FirstOrDefault(r => r.PullRequest.Number == number) is null)
+        if (Rows.FirstOrDefault(r => r.PullRequest.Number == number) is { } listed)
         {
-            if (_filterIndex != 0)
-            {
-                _filterIndex = 0;
-                OnPropertyChanged(nameof(FilterIndex));
-            }
-
-            await ReloadAsync().ConfigureAwait(true);
+            _selectAfterLoad = null;
+            Selected = listed;
+            return;
         }
 
-        if (Rows.FirstOrDefault(r => r.PullRequest.Number == number) is { } row)
+        _selectAfterLoad = number;
+        if (_filterIndex != 0)
         {
-            Selected = row;
+            _filterIndex = 0;
+            OnPropertyChanged(nameof(FilterIndex));
         }
+
+        await ReloadAsync().ConfigureAwait(true);
     }
 
     /// <summary>Reads the pull requests again (the repository, the account or the filter changed).</summary>
@@ -800,7 +808,9 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            var selected = _selected?.PullRequest.Number;
+            // The one asked for (SelectAsync), once; else the one selected before.
+            var selected = _selectAfterLoad ?? _selected?.PullRequest.Number;
+            _selectAfterLoad = null;
             Rows.Clear();
             var branch = _actions.CurrentBranch;
 

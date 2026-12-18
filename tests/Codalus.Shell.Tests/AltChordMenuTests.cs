@@ -11,7 +11,8 @@ namespace Codalus.Shell.Tests;
 /// <summary>
 /// A key bound to a command and pressed with Alt (Alt+., Alt+F6, Alt+[ while debugging) left the menu bar open, as if
 /// Alt had been pressed alone, and the menu took the keys typed next (the 1.4 QA pass): Avalonia runs the window's
-/// tunneling handlers newest first, so the key bindings took the key before its access key handler heard of it.
+/// tunneling handlers newest first, so the key bindings took the key before its access key handler heard of it. On
+/// macOS, where the menus are in the global menu bar, Option alone leaves the window's hidden menu bar alone.
 /// </summary>
 public sealed class AltChordMenuTests
 {
@@ -25,9 +26,13 @@ public sealed class AltChordMenuTests
         var ran = 0;
         f.Shell.Workbench.Commands.Executed += (_, e) => ran += e.CommandId == "workbench.focusNextPane" ? 1 : 0;
 
+        // On macOS the menus are in the global menu bar and the window's is hidden: Option alone neither underlines access
+        // keys nor opens the hidden menu bar, which Esc then couldn't close (develop's run 50232387652).
+        var mac = OperatingSystem.IsMacOS();
+
         // Alt+F6 (Next Pane) runs its command, and on Alt's release the menu stays shut with no underlined letters.
         window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
-        Assert.True(window.GetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty), "Alt shows the menu's access keys");
+        Assert.True(window.GetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty) != mac, mac ? "Option underlined access keys on macOS" : "Alt shows the menu's access keys");
         window.KeyPress(Key.F6, RawInputModifiers.Alt, PhysicalKey.F6, null);
         window.KeyRelease(Key.F6, RawInputModifiers.Alt, PhysicalKey.F6, null);
         window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
@@ -36,15 +41,21 @@ public sealed class AltChordMenuTests
         Assert.False(menu.IsOpen, "Alt+F6 opened the menu bar on Alt's release");
         Assert.False(window.GetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty), "the access keys stayed underlined after Alt+F6");
 
-        // Alt pressed alone still opens the menu bar, and Esc closes it.
+        // Alt pressed alone still opens the menu bar, and Esc closes it; on macOS it leaves the hidden one closed.
         window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
         window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
         ShellFixture.Pump();
+        if (mac)
+        {
+            Assert.False(menu.IsOpen, "Option alone opened the hidden menu bar on macOS");
+            Assert.False(window.GetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty), "Option alone underlined access keys on macOS");
+            return;
+        }
+
         Assert.True(menu.IsOpen, "Alt alone didn't open the menu bar after Alt+F6");
 
-        // Esc left the menu bar open on macOS alone (develop's run 50232387652, the test's first macOS run): the menu
-        // closes on an Esc that reaches it from the focused item, so the failure says where the focus was, where Esc went
-        // and what took it.
+        // The menu closes on an Esc that reaches it from its focused item: should it stay open, the failure says where the
+        // focus was, where Esc went and what took it (how macOS's hidden menu bar was found, develop's run 50232387652).
         static string Name(object? o) => o is Control c ? $"{c.GetType().Name}{(string.IsNullOrEmpty(c.Name) ? "" : "#" + c.Name)}" : o?.GetType().Name ?? "nothing";
         var focusBefore = Name(window.FocusManager?.GetFocusedElement());
         var route = new List<string>();
