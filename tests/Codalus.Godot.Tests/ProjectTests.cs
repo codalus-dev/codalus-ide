@@ -32,6 +32,35 @@ public sealed class ProjectTests
         Assert.Null(GodotUids.FromImportFile("[deps]\nsource_file=\"res://a.png\"\n"));
     }
 
+    /// <summary>
+    /// A scene is read while another program holds it open to write, as Godot's editor does while it saves: the game's
+    /// files were read letting others only read, so on Windows the read failed and the scene dropped out of the index
+    /// (and a save in that moment failed; GodotChecksServiceTests, PR #808's run 50252229755). Windows enforces the
+    /// sharing; elsewhere this passes either way.
+    /// </summary>
+    [Fact]
+    public void A_scene_open_for_writing_elsewhere_is_still_read()
+    {
+        var root = Directory.CreateTempSubdirectory("codalus-godot-shared-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, GodotProject.ProjectFileName), "config_version=5\n\n[application]\n\nconfig/name=\"Shared\"\n");
+            var scene = Path.Combine(root, "main.tscn");
+            File.WriteAllText(scene, "[gd_scene format=3 uid=\"uid://bshared\"]\n\n[node name=\"Main\" type=\"Node2D\"]\n");
+            using (new FileStream(scene, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                var project = GodotProject.Load(root);
+                Assert.Equal("Shared", project.Settings.Name);
+                Assert.Contains("res://main.tscn", project.Scenes);
+                Assert.Equal("uid://bshared", project.UidOf("res://main.tscn"));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void A_real_game_is_indexed()
     {

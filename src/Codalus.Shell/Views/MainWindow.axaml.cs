@@ -916,6 +916,22 @@ public sealed partial class MainWindow : Window, IShellWindow
         finally
         {
             NoteAltChord(e);
+            HideAltFromAccessKeys(e);
+        }
+    }
+
+    /// <summary>
+    /// On macOS the menus are in the global menu bar (<see cref="MenuBuilder"/>), and the window's hidden, empty menu bar
+    /// is still Avalonia's main menu: Option pressed alone "opened" it, nothing in it could take the focus, so Esc never
+    /// reached it, and while it counted as open the keys typed next were taken for access keys (AltChordMenuTests on
+    /// macOS, develop's run 50232387652). Mac apps have neither, so Option's own press and release are handled here,
+    /// before Avalonia's access key handler, which skips handled keys. Option with another key is untouched.
+    /// </summary>
+    private void HideAltFromAccessKeys(KeyEventArgs e)
+    {
+        if (_shell.Workbench.Platform == Codalus.Platform.PlatformKind.MacOS && e.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            e.Handled = true;
         }
     }
 
@@ -1032,6 +1048,7 @@ public sealed partial class MainWindow : Window, IShellWindow
     /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key that went with it hides the menu's access keys.</summary>
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
+        HideAltFromAccessKeys(e);
         if (_altChord && e.Key is Key.LeftAlt or Key.RightAlt)
         {
             _altChord = false;
