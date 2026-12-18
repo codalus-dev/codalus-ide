@@ -355,10 +355,10 @@ Symbol paths and the cache are read as a module loads; servers are asked in the 
 A frame in a library whose source isn't on your disk (a NuGet package's, the framework's) still opens in the editor, read-only, its tab labeled with where the text came from:
 
 - **Embedded source**: the library's PDB holds its source, and the debugger shows it at once.
-- **Source Link**: the PDB names where the source is online; the debugger downloads it when you open the frame, with **Navigation → Source Link** on (`navigation.sourceLink`, off by default because it downloads), as Go to Definition does.
+- **Source Link**: the PDB names where the source is online; the debugger downloads it when you open the frame, with **Navigation → Source Link** on (`navigation.sourceLink`, off by default because it downloads), as Go to Definition does. Turned on after a frame was shown decompiled, the next session downloads it instead; when the download fails, the decompiled code is shown.
 - **Decompiled**: otherwise, and for a module without a PDB, the C# language service decompiles the whole module, once, and the debugger reads it as the module's symbols. The frame shows its line, steps go through the decompiled code line by line, and a breakpoint set in it (`F9` or the margin) binds. A large module (the framework's own `System.Private.CoreLib`) takes a while, and the status bar says when it's done.
 
-Library code isn't built from your solution, so the errors and warnings the C# service would find in it (a decompiled file has many) aren't shown, in the editor or in the Error List.
+Library code isn't built from your solution, so the errors and warnings the C# service would find in it (a decompiled file has many) aren't shown, in the editor or in the Error List; nor is CodeLens, whose usages would count none of your solution's calls.
 
 With **Just My Code** on, library frames stay [External Code] and steps go over them; double-click one in the Call Stack to open it. With it off, **Step Into** and **Step Into Specific** go into library code, and the editor shows it the same way.
 

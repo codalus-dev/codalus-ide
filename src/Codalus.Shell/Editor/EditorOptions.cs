@@ -288,6 +288,12 @@ public interface IEditorServices
     bool ExpectsCodeLens(CodeDocument document) => false;
 
     /// <summary>
+    /// Whether a document shows CodeLens at all: not a library's code the debugger or Go to Definition opened, whose
+    /// usages in the solution aren't counted (it said "0 usages" over a method the program calls).
+    /// </summary>
+    bool ShowsCodeLens(CodeDocument document) => true;
+
+    /// <summary>
     /// Whether a document's language service will list its symbols, before it answers (the C# host's languages, F#,
     /// JavaScript and TypeScript, style sheets; not once its service failed or if it has none): the navigation bar keeps
     /// its room from the first frame when the text declares a type.

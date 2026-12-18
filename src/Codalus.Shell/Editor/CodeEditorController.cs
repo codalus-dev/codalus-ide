@@ -1700,6 +1700,14 @@ public sealed partial class CodeEditorController : IDisposable
 
             var inCommentOrString = offerSnippets && InCommentOrString(requestedAt, list.InCommentOrString);
             List<LanguageServices.Protocol.CompletionItem> snippetItems = offerSnippets && !inCommentOrString ? [.. SnippetItems(triggerCharacter)] : [];
+            if (snippetItems.Count > 0 && list.Items.Any(i => i.Kind == CompletionItemKind.Snippet))
+            {
+                // One cw, not two: a server's snippet named as one of ours (the C# service's cw, prop, ctor) gives way to ours,
+                // which the user may have replaced with their own (found by hand: cw was listed twice).
+                var ours = snippetItems.Select(s => s.Label).ToHashSet(StringComparer.Ordinal);
+                list = list with { Items = [.. list.Items.Where(i => i.Kind != CompletionItemKind.Snippet || !ours.Contains(i.Label))] };
+            }
+
 
             // Snippets whose prefix starts with the typed word count too: they show even when the server has nothing.
             var typed = WordBeforeCaret();

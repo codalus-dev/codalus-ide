@@ -1087,6 +1087,9 @@ public sealed partial class ShellHost : IEditorServices
     LanguageHostClient? IEditorServices.Client(CodeDocument document) =>
         document is { LanguageId: { } languageId, IsLarge: false } ? Languages.RunningClient(languageId) : null;
 
+    bool IEditorServices.ShowsCodeLens(CodeDocument document) =>
+        !(document.IsReadOnly && (IsLibrarySource(document.Path) || DocumentUris.IsMetadata(document.Uri)));
+
     bool IEditorServices.ExpectsCodeLens(CodeDocument document) =>
         document is { IsReadOnly: false, IsLarge: false, LanguageId: { } languageId }
         && (languageId == CSharpLanguageId && document.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
