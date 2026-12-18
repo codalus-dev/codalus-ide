@@ -197,7 +197,8 @@ public sealed class HeapAnalysisShellTests
             var report = f.Shell.OpenHeapFile(Fixture(folder));
             await ShellFixture.PumpUntil(() => report.CanAnalyzeAnyway, seconds: 120);
             Assert.False(report.IsAnalyzed);
-            Assert.Contains("more than the limit of 1.0 MB", report.AnalysisStatus, StringComparison.Ordinal);
+            // The size is in the user's culture: "1,0 MB" in Greek or German.
+            Assert.Contains($"more than the limit of {1.0.ToString("0.0", CultureInfo.CurrentCulture)} MB", report.AnalysisStatus, StringComparison.Ordinal);
             Assert.Null(report.HeapTypes[0].Retained);
 
             report.AnalyzeAnywayCommand.Execute(null);

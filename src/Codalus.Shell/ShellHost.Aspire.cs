@@ -19,8 +19,6 @@ namespace Codalus.Shell;
 /// </summary>
 public sealed partial class ShellHost
 {
-    private const string DashboardLoginMarker = "Login to the dashboard at ";
-
     private AspireRun? _aspire;
 
     public AspireViewModel AspireWindow { get; private set; } = null!;
@@ -42,6 +40,15 @@ public sealed partial class ShellHost
 
         public bool OpenDashboard { get; init; }
 
+        /// <summary>The browser token the IDE gave the dashboard, or the user's; null when the dashboard takes none.</summary>
+        public string? DashboardToken { get; init; }
+
+        /// <summary>Whether the dashboard was found (and opened, with <see cref="OpenDashboard"/>): once per run.</summary>
+        public bool DashboardFound { get; set; }
+
+        /// <summary>The debugger's output by program, in whole lines (its events are cut wherever its reads end, #759). Locked.</summary>
+        public Dictionary<string, OutputLines> DebuggerLines { get; } = new(StringComparer.Ordinal);
+
         /// <summary>The projects the IDE runs for it without the debugger, by project path (the Aspire window's Debug attaches to one).</summary>
         public System.Collections.Concurrent.ConcurrentDictionary<string, RunningProgram> Programs { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -57,7 +64,7 @@ public sealed partial class ShellHost
     private void InitializeAspire()
     {
         AspireWindow = new AspireViewModel(uri => OpenExternalUrl(uri), DebugAspireResourceAsync);
-        Debugger.Output += (_, output) => OnAspireLine(output.Text, fromDebugger: true);
+        Debugger.Output += (_, output) => OnAspireDebuggerOutput(output);
         Debugger.Ended += (_, _) =>
         {
             if (_aspire is { Debug: true } run)
@@ -126,6 +133,9 @@ public sealed partial class ShellHost
         environment["ASPIRE_ALLOW_UNSECURED_TRANSPORT"] = "true";
         environment["ASPIRE_DASHBOARD_RESOURCESERVICE_APIKEY"] = apiKey;
 
+        // The dashboard's browser token, so its login URL is known from its resource (#759): the user's, or ours.
+        var dashboardToken = AspireDashboard.PrepareToken(environment, Environment.GetEnvironmentVariable);
+
         // Aspire waits 10 seconds for DCP's services to start, then the AppHost fails to start (Polly's
         // TimeoutRejectedException, unhandled, where F5 stops). The IDE starts the projects itself, under the debugger
         // with F5, which a loaded machine can take longer than that for (Windows CI, run 40346124678): 2 minutes, unless
@@ -139,6 +149,7 @@ public sealed partial class ShellHost
         var run = _aspire = new AspireRun(project, debug, server, new AspireResourceClient(new Uri($"http://localhost:{resourcePort}"), apiKey))
         {
             OpenDashboard = profile?.LaunchBrowser == true,
+            DashboardToken = dashboardToken,
         };
         AspireLog.Clear();
         AspireLog.AppendLine($"> {plan.FileName} {plan.Arguments} (the AppHost, {(debug ? "debugging" : "running")} its projects through this IDE)".TrimEnd());
@@ -147,7 +158,7 @@ public sealed partial class ShellHost
             AspireLog.AppendLine("Ignoring the launch settings: " + error);
         }
 
-        AspireWindow.Attach(name, run.Client);
+        AspireWindow.Attach(name, run.Client, dashboardToken);
         Layout.ShowToolWindow(AspireViewModel.ToolWindowId, focus: false);
         _ = WatchAspireResourcesAsync(run);
         try
@@ -185,32 +196,64 @@ public sealed partial class ShellHost
         }
     }
 
-    private void OnAspireLine(string text, bool fromDebugger)
+    /// <summary>The AppHost's output under the debugger, in pieces: read in whole lines.</summary>
+    private void OnAspireDebuggerOutput(DebugOutput output)
     {
-        if (_aspire is not { } run || run.Debug != fromDebugger)
+        if (_aspire is not { Debug: true } run || output.IsDiagnostic)
         {
             return;
         }
 
-        var at = text.IndexOf(DashboardLoginMarker, StringComparison.Ordinal);
-        if (at < 0)
+        IReadOnlyList<string> lines;
+        lock (run.DebuggerLines)
+        {
+            var key = output.Program ?? string.Empty;
+            if (!run.DebuggerLines.TryGetValue(key, out var assembler))
+            {
+                run.DebuggerLines[key] = assembler = new OutputLines();
+            }
+
+            lines = assembler.Append(output.Text);
+        }
+
+        foreach (var line in lines)
+        {
+            OnAspireLine(line, fromDebugger: true);
+        }
+    }
+
+    /// <summary>A line of the AppHost's output: the dashboard's login URL, where its resource hasn't said it yet.</summary>
+    private void OnAspireLine(string line, bool fromDebugger)
+    {
+        if (_aspire is not { } run || run.Debug != fromDebugger || AspireDashboard.FromLine(line) is not { } url)
         {
             return;
         }
 
-        var url = text[(at + DashboardLoginMarker.Length)..].Trim();
         Ui.Post(() =>
         {
-            if (_aspire == run && AspireWindow.DashboardUrl is null)
+            if (_aspire == run)
             {
-                AspireWindow.DashboardUrl = url;
-                AspireLog.AppendLine("The dashboard: " + url);
-                if (run.OpenDashboard && Uri.TryCreate(url, UriKind.Absolute, out var uri))
-                {
-                    OpenExternalUrl(uri);
-                }
+                AspireWindow.DashboardUrl ??= url;
+                OnAspireDashboardFound(run);
             }
         });
+    }
+
+    /// <summary>The dashboard is known (from its resource or the AppHost's line): said once, and opened with the profile's <c>launchBrowser</c>.</summary>
+    private void OnAspireDashboardFound(AspireRun run)
+    {
+        if (run.DashboardFound || AspireWindow.DashboardUrl is not { } url)
+        {
+            return;
+        }
+
+        run.DashboardFound = true;
+        AspireLog.AppendLine("The dashboard: " + url);
+        if (run.OpenDashboard && Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            OpenExternalUrl(uri);
+        }
     }
 
     /// <summary>Follows the resource tree while the AppHost runs (its resource service starts with it, so it is retried).</summary>
@@ -228,6 +271,7 @@ public sealed partial class ShellHost
                         if (_aspire == run)
                         {
                             AspireWindow.Apply(change);
+                            OnAspireDashboardFound(run);
                         }
                     });
                 }

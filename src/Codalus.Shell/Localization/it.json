@@ -3053,6 +3053,8 @@
   "msg.aspire.appHostIsStarting": "Avvio di {0} in corso…",
   "msg.aspire.couldNotDebug": "Impossibile eseguire il debug di {0}: {1}",
   "msg.aspire.couldNotStart": "Impossibile avviare {0}: {1}",
+  "msg.aspire.dashboardNeedsAppHost": "Avviare un progetto AppHost Aspire (F5 o Ctrl+F5) per aprirne il dashboard.",
+  "msg.aspire.dashboardNotRunningYet": "Il dashboard si apre non appena l'AppHost lo ha avviato.",
   "msg.aspire.internalUrl": "{0} (interno)",
   "msg.aspire.noAppHostRunning": "Nessun AppHost in esecuzione. Avviare un progetto AppHost Aspire (F5 o Ctrl+F5) per visualizzarne qui le risorse.",
   "msg.aspire.noAspireDashboardIsRunningStart": "Nessun dashboard Aspire in esecuzione: avviare prima un AppHost.",

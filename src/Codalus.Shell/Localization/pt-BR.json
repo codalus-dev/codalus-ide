@@ -3053,6 +3053,8 @@
   "msg.aspire.appHostIsStarting": "{0} está iniciando…",
   "msg.aspire.couldNotDebug": "Não foi possível depurar {0}: {1}",
   "msg.aspire.couldNotStart": "Não foi possível iniciar {0}: {1}",
+  "msg.aspire.dashboardNeedsAppHost": "Inicie um projeto AppHost do Aspire (F5 ou Ctrl+F5) para abrir seu painel.",
+  "msg.aspire.dashboardNotRunningYet": "O painel abre assim que o AppHost o tiver iniciado.",
   "msg.aspire.internalUrl": "{0} (interno)",
   "msg.aspire.noAppHostRunning": "Nenhum AppHost está em execução. Inicie um projeto AppHost do Aspire (F5 ou Ctrl+F5) para ver seus recursos aqui.",
   "msg.aspire.noAspireDashboardIsRunningStart": "Nenhum painel do Aspire está em execução: inicie um AppHost primeiro.",

@@ -3053,6 +3053,8 @@
   "msg.aspire.appHostIsStarting": "{0} wird gestartet…",
   "msg.aspire.couldNotDebug": "{0} konnte nicht debuggt werden: {1}",
   "msg.aspire.couldNotStart": "{0} konnte nicht gestartet werden: {1}",
+  "msg.aspire.dashboardNeedsAppHost": "Starten Sie ein Aspire-AppHost-Projekt (F5 oder Ctrl+F5), um sein Dashboard zu öffnen.",
+  "msg.aspire.dashboardNotRunningYet": "Das Dashboard lässt sich öffnen, sobald der AppHost es gestartet hat.",
   "msg.aspire.internalUrl": "{0} (intern)",
   "msg.aspire.noAppHostRunning": "Es wird kein AppHost ausgeführt. Starten Sie ein Aspire-AppHost-Projekt (F5 oder Ctrl+F5), um seine Ressourcen hier zu sehen.",
   "msg.aspire.noAspireDashboardIsRunningStart": "Es wird kein Aspire-Dashboard ausgeführt: Starten Sie zuerst einen AppHost.",
