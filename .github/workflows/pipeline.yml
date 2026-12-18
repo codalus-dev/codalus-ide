@@ -962,7 +962,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang zlib1g-dev libfontconfig1
-          curl -fsSL -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
+          # A cut-off response is fetched again rather than failing a release (1.4.0's run 50341603004: curl 18).
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
           sudo apt-get install -y /tmp/code.deb
       - name: macOS VS Code
         if: runner.os == 'macOS'
@@ -1021,7 +1022,9 @@ jobs:
         shell: bash
         run: dotnet run --project benchmarks/Codalus.Benchmarks.Harness -c Release -- check --results ci-results --scenarios recorder | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Download the baseline (the last 10 runs on master whose benchmarks passed on this OS)
-        if: github.ref == 'refs/heads/master'
+        # Also on a release branch's dispatched run, so a dry run with benchmarks sees what the release run will gate
+        # (1.4.0's macOS shell size was first compared in its second release run, 50394540256).
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1053,7 +1056,9 @@ jobs:
           done
           echo "Baseline: $found run(s) whose benchmarks passed on ${RUNNER_OS}"
       - name: Regression gate (ADR 0002)
-        if: github.ref == 'refs/heads/master'
+        # Also on a release branch's dispatched run, so a dry run with benchmarks sees what the release run will gate
+        # (1.4.0's macOS shell size was first compared in its second release run, 50394540256).
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')
         shell: bash
         run: |
           # The table goes to the job summary whether the gate passes or not; warnings are in it too.

@@ -91,6 +91,9 @@ release needs goes into `develop` too. The release pull request's `gate` job fai
 A release that fails only a benchmark gate the maintainer accepts gets its `benchmarks/accepted.json` entry the same
 way, through the release branch. The evidence is a same-runner A/B on CI (both versions on one runner, alternating
 rounds; `benchmarks/README.md`), never numbers from a developer's machine.
+To see the gate before the release pull request, dispatch the release branch with benchmarks
+(`gh workflow run pipeline.yml --ref release/X.Y.Z -f dry_run=true -f benchmarks=true`): its benchmarks jobs compare
+with `master`'s runs as the release run will. A run on any other branch measures without comparing.
 
 **The components.** Every package names release assets that it doesn't carry (ADR 0119): the portable hosts
 (`codalus-hosts-<version>-portable.tar.gz`), the self-contained remote servers (`codalus-server-<version>-<rid>.tar.gz`)
