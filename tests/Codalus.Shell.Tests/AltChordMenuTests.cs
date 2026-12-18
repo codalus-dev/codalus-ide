@@ -36,7 +36,10 @@ public sealed class AltChordMenuTests
         Assert.False(menu.IsOpen, "Alt+F6 opened the menu bar on Alt's release");
         Assert.False(window.GetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty), "the access keys stayed underlined after Alt+F6");
 
-        // Alt pressed alone still opens the menu bar, and Esc closes it.
+        // Alt pressed alone still opens the menu bar, and Esc closes it, even while a toast shows: its Esc binding
+        // (Hide Notifications) took the key and left the menu open (macOS nightly, run 50232387652).
+        f.Shell.Workbench.Notifications.Info("Done.");
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Context.GetValue("toastsVisible") is true);
         window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
         window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
         ShellFixture.Pump();

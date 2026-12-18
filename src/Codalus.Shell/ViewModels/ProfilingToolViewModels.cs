@@ -953,6 +953,10 @@ public sealed partial class ProfilingReportViewModel
                 {
                     ShowTypes = true;
                 }
+                else if (ShowHolders)
+                {
+                    _ = LoadHoldersAsync(); // what's new since the other baseline
+                }
 
                 _ = LoadHeapTypesAsync();
             }

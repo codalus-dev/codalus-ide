@@ -182,6 +182,14 @@ public sealed class ProfilerToolsShellTests
         report.ShowHolders = true;
         await ShellFixture.PumpUntil(() => report.Holders.Count > 0, seconds: 60, describe: () => $"holders: {report.HoldersSummary}");
         Assert.Contains("objects created since snapshot 1", report.HoldersSummary, StringComparison.Ordinal);
+
+        // Loaded again for the same snapshots (the analysis's end did it after Holders had), the rows and their summary
+        // stay until the new ones land: they emptied in between (macOS nightly, run 50232387652).
+        report.ShowTypes = true;
+        report.ShowHolders = true;
+        Assert.NotEmpty(report.Holders);
+        Assert.Contains("objects created since snapshot 1", report.HoldersSummary, StringComparison.Ordinal);
+        await ShellFixture.PumpUntil(() => report.Holders.Count > 0, seconds: 60, describe: () => $"holders: {report.HoldersSummary}");
         if (report.Holders.FirstOrDefault(h => h.Holder.Object is not null) is { } holder)
         {
             report.SelectedHolder = holder;

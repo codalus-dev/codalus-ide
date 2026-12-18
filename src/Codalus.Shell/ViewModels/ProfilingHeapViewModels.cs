@@ -540,24 +540,36 @@ public sealed partial class ProfilingReportViewModel
             how);
     }
 
+    // The snapshot and baseline the holders shown are of, and the newest load: a load for the same two keeps the rows and
+    // their summary until its own land. The analysis's end loads them again after Holders did, and the list emptied in
+    // between (macOS nightly, run 50232387652: the summary read null with the rows shown a moment before).
+    private (HeapSnapshotRow Row, HeapSnapshotRow Baseline)? _holdersShown;
+    private int _holdersLoad;
+
     /// <summary>What keeps the objects created since the baseline alive (M69b): the holders, the most created bytes first.</summary>
     private async Task LoadHoldersAsync()
     {
-        Holders.Clear();
-        HoldersSummary = null;
+        var load = ++_holdersLoad;
         if (_selectedSnapshot is not { } row || _selectedBaseline?.Snapshot is not { } baseline || !row.Snapshot.Analyzed)
         {
+            ClearHolders();
             return;
+        }
+
+        if (_holdersShown is not { } shown || !ReferenceEquals(shown.Row, row) || !ReferenceEquals(shown.Baseline, baseline))
+        {
+            ClearHolders();
         }
 
         try
         {
             var result = await row.Snapshot.HoldersAsync(baseline.Snapshot, 0, Page, _refresh.Token).ConfigureAwait(true);
-            if (!ReferenceEquals(row, _selectedSnapshot))
+            if (load != _holdersLoad || !ReferenceEquals(row, _selectedSnapshot))
             {
                 return;
             }
 
+            _holdersShown = (row, baseline);
             Holders.Clear();
             foreach (var holder in result.Holders)
             {
@@ -573,8 +585,19 @@ public sealed partial class ProfilingReportViewModel
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
-            HoldersSummary = ex.Message;
+            if (load == _holdersLoad)
+            {
+                ClearHolders();
+                HoldersSummary = ex.Message;
+            }
         }
+    }
+
+    private void ClearHolders()
+    {
+        _holdersShown = null;
+        Holders.Clear();
+        HoldersSummary = null;
     }
 
     /// <summary>The session's full dump can be read as one more heap, with field names on its paths.</summary>
@@ -615,8 +638,7 @@ public sealed partial class ProfilingReportViewModel
         CanAnalyzeAnyway = false;
         HeapObjects.Clear();
         DominatorTree.Clear();
-        Holders.Clear();
-        HoldersSummary = null;
+        ClearHolders();
         HeapPaths.Clear();
         PathsSummary = null;
         OnPropertyChanged(nameof(IsAnalyzed));

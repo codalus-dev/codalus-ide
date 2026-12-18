@@ -979,8 +979,9 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
-        // A modal dialog owns the keyboard.
-        if (e.Handled || _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
+        // A modal dialog owns the keyboard, and so does the open menu bar: Esc closes it rather than running Hide
+        // Notifications while a toast shows (macOS nightly, run 50232387652, where one showed at the start).
+        if (e.Handled || _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || MenuBar.IsOpen || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
         {
             return;
         }
