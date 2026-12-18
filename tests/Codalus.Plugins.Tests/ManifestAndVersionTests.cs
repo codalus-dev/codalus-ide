@@ -339,6 +339,27 @@ public sealed class ManifestValidationTests : IDisposable
     }
 
     [Fact]
+    public void A_manifest_command_keeps_its_icon()
+    {
+        // API 1.7.0 (#810): a command's icon, which the shell's menus draw; a blank one is none.
+        var paths = AppPaths.Resolve(PlatformInfo.Current, _ => null, Path.Combine(_root, "user"));
+        paths.EnsureCreated();
+        using var workbench = new Codalus.Workbench.WorkbenchServices(paths, PlatformInfo.Current, watchFiles: false);
+        var plugin = Variant("icons", m =>
+        {
+            var commands = m["contributes"]!["commands"]!.AsArray();
+            commands[0]!["icon"] = "repository";
+            commands[1]!["icon"] = " ";
+        });
+        var manager = new PluginManager(workbench, _ => throw new InvalidOperationException("no host"), "test");
+        manager.AddPlugins(PluginDiscovery.Scan([(plugin, false)], PlatformInfo.Current));
+
+        Assert.Equal("repository", workbench.Commands.Find("hello.sayHello")!.Icon);
+        Assert.Null(workbench.Commands.Find("hello.echo")!.Icon);
+        Assert.Null(workbench.Commands.Find("hello.refresh")!.Icon);
+    }
+
+    [Fact]
     public void Discovery_prefers_the_first_root_and_reads_single_plugin_folders()
     {
         var copy = Variant("copy", m => m["version"] = "2.0.0");

@@ -154,7 +154,7 @@ public sealed class ToolWindowDockable : Tool, IShellTab
     /// A tab too narrow for its title shows only this icon.
     /// </summary>
     public string? TabIcon => Controls.CommandIcons.For(BuiltIns.ViewCommandPrefix + Descriptor.Id, _ => Descriptor.Icon) is { } icon
-        ? icon.Accent is { } accent ? $"{icon.Kind}@{char.ToUpperInvariant(accent[0])}{accent[1..]}" : icon.Kind
+        ? icon.Accent is { } accent && !icon.Kind.Contains('@', StringComparison.Ordinal) ? $"{icon.Kind}@{char.ToUpperInvariant(accent[0])}{accent[1..]}" : icon.Kind
         : null;
 
     public bool HasTabIcon => TabIcon is not null;
