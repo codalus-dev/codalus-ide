@@ -27,6 +27,7 @@ public sealed partial class ShellHost
     private string? _lastSqlEditor;
     private int _queryNumber;
     private HashSet<string> _treeConnections = [];
+    private Dictionary<string, (DataConnection, DbNodeViewModel)> _treeNodes = new(StringComparer.Ordinal);
 
     /// <summary>The Azure and AWS sign-ins the tree's cloud nodes show (M70c): a new one (az login, a new profile) rebuilds it.</summary>
     private string _treeClouds = string.Empty;
@@ -49,7 +50,7 @@ public sealed partial class ShellHost
         QueryResults = new QueryResultsViewModel(id => CommandFor(id), row => _ = OpenQueryAsync(null, row.Entry.Text)) { Font = EditorFont };
         QueryResults.LoadHistory(Data.History);
         Data.Log += (_, line) => DataLog.AppendLine(line);
-        Data.Changed += (_, _) => Ui.Post(SyncDataTree);
+        Data.Changed += (_, _) => Ui.Post(() => SyncDataTree());
         Data.HostCrashed += (_, restarting) => Ui.Post(() => Workbench.Notifications.Warning(restarting
             ? Localizer.Get("msg.data.hostRestarting", "The data host stopped unexpectedly and is restarting; running queries were canceled.")
             : Localizer.Get("msg.data.hostKeepsCrashing", "The data host keeps crashing and was stopped. Reopen the Database Explorer to try again.")));
@@ -167,8 +168,12 @@ public sealed partial class ShellHost
 
     // ------------------------------------------------------------------ the explorer tree
 
-    /// <summary>Rebuilds the roots when the set of connections changed (keeps expanded nodes otherwise).</summary>
-    private void SyncDataTree()
+    /// <summary>
+    /// Rebuilds the roots when the set of connections changed (keeps expanded nodes otherwise). A connection that is the
+    /// same as before keeps its node, expanded and loaded as it was: saving a new connection collapsed every other one
+    /// (found by hand). <paramref name="renewed"/>, the one just saved, gets a new node whatever it was.
+    /// </summary>
+    private void SyncDataTree(string? renewed = null)
     {
         var ids = Data.Connections.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         var clouds = CloudAccounts.HasAzureCli() + "|" + string.Join(',', CloudAccounts.AwsProfiles()) + "|" + (Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID") is { Length: > 0 });
@@ -179,10 +184,19 @@ public sealed partial class ShellHost
 
         _treeConnections = ids;
         _treeClouds = clouds;
+        var kept = _treeNodes;
+        _treeNodes = new Dictionary<string, (DataConnection, DbNodeViewModel)>(StringComparer.Ordinal);
+        DbNodeViewModel Node(DataConnection connection)
+        {
+            var node = connection.Id != renewed && kept.TryGetValue(connection.Id, out var old) && old.Item1 == connection ? old.Item2 : ConnectionNode(connection);
+            _treeNodes[connection.Id] = (connection, node);
+            return node;
+        }
+
         DbExplorer.Roots.Clear();
         foreach (var connection in Data.UserConnections)
         {
-            DbExplorer.Roots.Add(ConnectionNode(connection));
+            DbExplorer.Roots.Add(Node(connection));
         }
 
         if (Data.DiscoveredConnections.Count > 0)
@@ -190,7 +204,7 @@ public sealed partial class ShellHost
             var group = new DbNodeViewModel(DbNodeKinds.Group, Localizer.Get("msg.data.fromTheSolution", "From the solution"), "solution") { Tooltip = Localizer.Get("msg.data.fromTheSolutionTooltip", "Connection strings in the solution's appsettings files, user secrets and Aspire AppHost") };
             foreach (var connection in Data.DiscoveredConnections)
             {
-                group.Children.Add(ConnectionNode(connection));
+                group.Children.Add(Node(connection));
             }
 
             group.IsExpanded = true;
@@ -665,10 +679,16 @@ public sealed partial class ShellHost
         var password = form.SignInMethod is not null ? string.Empty : form.Password.Length > 0 ? form.Password : form.PasswordIsLoaded ? string.Empty : null;
         await Data.SaveAsync(connection, password, CancellationToken.None).ConfigureAwait(true);
         _treeConnections.Clear();
-        SyncDataTree();
+        SyncDataTree(renewed: connection.Id);
         if (Layout.FindDocument<ConnectionFormDocument>("data.connection:" + form.Id) is { } document)
         {
             Layout.CloseDocument(document);
+        }
+
+        // The saved connection is the selected one, with the focus, as a file added in Solution Explorer is.
+        if (_treeNodes.TryGetValue(connection.Id, out var saved))
+        {
+            DbExplorer.Selected = saved.Item2;
         }
 
         Layout.ShowToolWindow(DatabaseExplorerViewModel.ToolWindowId, focus: true);
@@ -786,6 +806,7 @@ public sealed partial class ShellHost
         // rebuilt tree showed the schemas read before).
         Data.ForgetSchemas();
         _treeConnections.Clear();
+        _treeNodes.Clear();
         SyncDataTree();
     }
 
