@@ -194,6 +194,78 @@ public sealed partial class ShellHost
         }
     });
 
+    /// <summary>Take Current… on a file or folder of Merge Conflicts (D38's T12): each conflicted file becomes our side's.</summary>
+    public Task TakeCurrentAsync(IReadOnlyList<JsonElement> args) => TakeSideAsync(args, ours: true);
+
+    /// <summary>Take Incoming… on a file or folder of Merge Conflicts: each conflicted file becomes the incoming side's.</summary>
+    public Task TakeIncomingAsync(IReadOnlyList<JsonElement> args) => TakeSideAsync(args, ours: false);
+
+    /// <summary>
+    /// Takes one side's whole file for the conflicts of a node (chosen without a grilling, as Discard asks): it always
+    /// asks, Cancel the default, since the other side's changes to those files are dropped; the dialog lists the files,
+    /// says how many that side deleted (they're removed) and how many a filter hides. Each file is then marked resolved.
+    /// </summary>
+    private Task TakeSideAsync(IReadOnlyList<JsonElement> args, bool ours) => GitActionAsync(async () =>
+    {
+        if (ChangeArguments(args) is not (string path, string section, var shown))
+        {
+            return;
+        }
+
+        var (all, hidden) = ChangeTargets(path, section, shown);
+        var files = all.Where(f => f.Status.IsConflict).ToList();
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        var take = ours ? Localizer.Get("msg.gitChanges.takeCurrent", "Take Current") : Localizer.Get("msg.gitChanges.takeIncoming", "Take Incoming");
+        var cancel = Localizer.Get("msg.gitChanges.cancel", "Cancel");
+        var name = ChangeDisplayName(path);
+        var single = files.Count == 1 && hidden == 0 && Codalus.Workbench.Projects.SolutionService.PathComparer.Equals(files[0].Status.Path, path);
+        var deleted = files.Count(f => (ours ? f.Status.Index : f.Status.WorkTree) == 'D');
+        var notes = new List<DetailLine>();
+        var deletedOne = single && deleted == 1; // said in the message itself
+        if (deleted > 0 && !deletedOne)
+        {
+            notes.Add(new DetailLine(deleted == 1
+                ? Localizer.Get("msg.gitChanges.oneFileDeletedOnThatSide", "1 file was deleted on that side: it will be deleted.")
+                : Localizer.Format("msg.gitChanges.filesDeletedOnThatSide", "{0} files were deleted on that side: they will be deleted.", deleted), "note"));
+        }
+
+        if (hidden > 0)
+        {
+            notes.Add(new DetailLine(hidden == 1
+                ? Localizer.Get("msg.gitChanges.oneMoreFileIsHidden", "1 more file under this folder is hidden by the filter and won't change.")
+                : Localizer.Format("msg.gitChanges.moreFilesAreHidden", "{0} more files under this folder are hidden by the filter and won't change.", hidden), "note"));
+        }
+
+        var title = ours
+            ? Localizer.Format("msg.gitChanges.takeCurrentFor", "Take Current for {0}?", name)
+            : Localizer.Format("msg.gitChanges.takeIncomingFor", "Take Incoming for {0}?", name);
+        var message = (ours, single) switch
+        {
+            (true, true) when deletedOne => Localizer.Format("msg.gitChanges.deletedInTheCurrentVersion", "{0} was deleted in the current version: it will be deleted and marked resolved.", name),
+            (false, true) when deletedOne => Localizer.Format("msg.gitChanges.deletedInTheIncomingVersion", "{0} was deleted in the incoming version: it will be deleted and marked resolved.", name),
+            (true, true) => Localizer.Format("msg.gitChanges.incomingChangesToWillBeDropped", "The incoming changes to {0} will be dropped, and it will be marked resolved.", name),
+            (false, true) => Localizer.Format("msg.gitChanges.currentChangesToWillBeDropped", "The current changes to {0} will be dropped, and it will be marked resolved.", name),
+            (true, false) => Localizer.Format("msg.gitChanges.incomingChangesToTheseFilesWillBeDropped", "The incoming changes to these {0} files will be dropped, and they will be marked resolved.", files.Count),
+            (false, false) => Localizer.Format("msg.gitChanges.currentChangesToTheseFilesWillBeDropped", "The current changes to these {0} files will be dropped, and they will be marked resolved.", files.Count),
+        };
+        var choice = await Dialogs.ShowAsync(new DialogRequest(title, message, [take, cancel])
+        {
+            Details = single ? notes : [.. notes, .. FileLines(files)],
+            DefaultButton = cancel,
+            Icon = "branch",
+            IsDanger = true,
+            Context = ChangeContext(section),
+        }).ConfigureAwait(true);
+        if (choice.Button == take)
+        {
+            await GitChanges.TakeSideAsync(files, ours).ConfigureAwait(true);
+        }
+    });
+
     /// <summary>
     /// Stash Changes… on a node (P3): only its files, staged and unstaged, with a message; Include untracked files starts
     /// checked, since a folder action means everything under it. With no arguments, the window's Stash All.
