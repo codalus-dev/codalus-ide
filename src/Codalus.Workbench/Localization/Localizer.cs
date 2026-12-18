@@ -162,10 +162,16 @@ public static class Localizer
 
     /// <summary>
     /// Pseudo-localized text: letters with accents, about a third longer, between brackets, so text that bypasses the
-    /// catalogue, clips or is joined from pieces shows. Placeholders and <c>$(icon)</c> names stay.
+    /// catalogue, clips or is joined from pieces shows. Placeholders and <c>$(icon)</c> names stay, and a leading
+    /// <c>$(icon)</c> stays in front of the brackets, where the status bar reads it as the text's icon.
     /// </summary>
     public static string Pseudo(string text)
     {
+        if (LeadingIconLength(text) is > 0 and var icon)
+        {
+            return text[..icon] + Pseudo(text[icon..]);
+        }
+
         if (text.Length == 0 || (text.StartsWith('[') && text.EndsWith("·]", StringComparison.Ordinal)))
         {
             return text; // already pseudo (a title translated where it's declared, then again as it registers)
@@ -193,6 +199,37 @@ public static class Localizer
 
         builder.Append(' ').Append('·', Math.Max(1, text.Length / 3)).Append(']');
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// The length of the <c>$(name)</c> that <paramref name="text"/> starts with, and the spaces after it, as the status bar
+    /// reads an icon (<c>StatusItemViewModel</c>'s <c>^\$\(([a-z0-9-]+)\)\s*</c>); 0 when it starts with none.
+    /// </summary>
+    private static int LeadingIconLength(string text)
+    {
+        if (!text.StartsWith("$(", StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        var i = 2;
+        while (i < text.Length && (char.IsAsciiLetterLower(text[i]) || char.IsAsciiDigit(text[i]) || text[i] == '-'))
+        {
+            i++;
+        }
+
+        if (i == 2 || i >= text.Length || text[i] != ')')
+        {
+            return 0;
+        }
+
+        i++;
+        while (i < text.Length && char.IsWhiteSpace(text[i]))
+        {
+            i++;
+        }
+
+        return i;
     }
 
     private static char Accented(char c) => c switch

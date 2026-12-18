@@ -1,3 +1,4 @@
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.ToolWindows;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
@@ -50,6 +51,9 @@ public sealed class ShellDockFactory : Factory
         if (dockable is Dock.Model.Controls.IDocumentDock documents)
         {
             documents.TabsLayout = TabsLayout;
+            // Dock's own placeholder is English ("No documents open"): the display language's instead. The language
+            // applies at the next start, so a group takes it once, as it joins the layout.
+            documents.EmptyContent = Localizer.Get("msg.layout.noDocumentsOpen", "No documents open");
         }
     }
 

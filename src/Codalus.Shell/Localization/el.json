@@ -5389,6 +5389,7 @@
   "msg.launchSets.multipleStartupProjects": "<Πολλαπλά έργα εκκίνησης>",
   "msg.launchSets.startupProjects": "έργα εκκίνησης",
   "msg.launchSets.startupProjectsActive": "έργα εκκίνησης, ενεργό",
+  "msg.layout.noDocumentsOpen": "Δεν υπάρχουν ανοιχτά έγγραφα",
   "msg.layouts.aNameForThisLayout": "Ένα όνομα για αυτή τη διάταξη",
   "msg.layouts.applyAWindowLayout": "Εφαρμογή διάταξης παραθύρων",
   "msg.layouts.default": "Προεπιλογή",

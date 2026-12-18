@@ -430,7 +430,8 @@ public sealed class TreeNodeViewModel : ObservableObject
 
     public bool HasDescription => !string.IsNullOrEmpty(Item?.Description);
 
-    public string? Tooltip => Item?.Tooltip ?? Item?.Label;
+    /// <summary>The item's own tooltip, else its whole text (the row trims): the label, and the description under it.</summary>
+    public string? Tooltip => Item?.Tooltip ?? (HasDescription ? $"{Item?.Label}\n{Description}" : Item?.Label);
 
     public string? Icon => Item?.Icon;
 

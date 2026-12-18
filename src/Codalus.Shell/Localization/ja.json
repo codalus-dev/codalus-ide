@@ -5389,6 +5389,7 @@
   "msg.launchSets.multipleStartupProjects": "<複数のスタートアップ プロジェクト>",
   "msg.launchSets.startupProjects": "スタートアップ プロジェクト",
   "msg.launchSets.startupProjectsActive": "スタートアップ プロジェクト、アクティブ",
+  "msg.layout.noDocumentsOpen": "開いているドキュメントはありません",
   "msg.layouts.aNameForThisLayout": "このレイアウトの名前",
   "msg.layouts.applyAWindowLayout": "ウィンドウ レイアウトを適用",
   "msg.layouts.default": "既定",

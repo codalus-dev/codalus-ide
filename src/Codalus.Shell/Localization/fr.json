@@ -5389,6 +5389,7 @@
   "msg.launchSets.multipleStartupProjects": "<Plusieurs projets de démarrage>",
   "msg.launchSets.startupProjects": "projets de démarrage",
   "msg.launchSets.startupProjectsActive": "projets de démarrage, actifs",
+  "msg.layout.noDocumentsOpen": "Aucun document ouvert",
   "msg.layouts.aNameForThisLayout": "Un nom pour cette disposition",
   "msg.layouts.applyAWindowLayout": "Appliquer une disposition de fenêtre",
   "msg.layouts.default": "Par défaut",
