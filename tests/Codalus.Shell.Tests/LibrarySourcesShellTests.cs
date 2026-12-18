@@ -44,6 +44,10 @@ public sealed class LibrarySourcesShellTests
         // What the C# service reports about it (the 1.4 QA pass found 26 errors) stays out of the Error List.
         Assert.True(f.Shell.Languages.Diagnostics.Ignores?.Invoke(editor.Model.Path));
 
+        // No CodeLens: the solution's calls to a library's methods aren't counted there (found by hand: "0 usages").
+        Assert.False(editor.Controller!.Insights.ShowsLenses, editor.Controller.Insights.DescribeLenses());
+        Assert.True(f.Shell.Editors.Single(e => e.Model.Path == program).Controller!.Insights.ShowsLenses);
+
         // The frames were read again: the library's frame has the file and line the tab shows.
         Assert.Equal(editor.Model.Path, f.Shell.Debugger.SelectedFrame?.Source?.Path);
         var controller = editor.Controller!;

@@ -24,6 +24,9 @@ internal sealed partial class NetFxDebugSession
     /// <summary>Where each kept file came from (its path to <see cref="FrameSourceResponse.Origin"/>'s value), so a stack trace doesn't read the PDB's text again.</summary>
     private readonly Dictionary<string, string> _keptOrigins = new(StringComparer.Ordinal);
 
+    /// <summary>The Source Link URLs that couldn't be downloaded in this session, so a frame's next ask goes on to its decompiled code.</summary>
+    private readonly HashSet<string> _failedDownloads = new(StringComparer.Ordinal);
+
     /// <summary>Where a module's decompiled PDB is kept: by its MVID, beside the folders of kept sources.</summary>
     private string? DecompiledPdb(ClrModuleInfo info) =>
         _librarySources is { } root ? Path.Combine(root, "pdb", info.Mvid.ToString("N") + ".pdb") : null;
@@ -105,27 +108,40 @@ internal sealed partial class NetFxDebugSession
                 return new FrameSourceResponse(Reason: "The debugger keeps no library sources in this session.");
             }
 
-            // Decompiled since the last ask: the PDB the client wrote replaces the module's symbols.
-            if (!info.Decompiled && DecompiledPdb(info) is { } written && File.Exists(written) && Found(module, info, frame) is null)
-            {
-                ApplySymbols(module, new SymbolResult(written, DecompiledStatus), decompiled: true);
-                info = Types.Info(module)!;
-            }
-
             if (Found(module, info, frame) is { } found)
             {
                 return found;
             }
 
+            // Source Link first, when the session allows it, even for a module decompiled in an earlier session: the
+            // download is the module's real source (found by hand: turned on after a decompilation, the setting was
+            // never used, the kept decompiled PDB won). A URL that failed in this session isn't tried again.
             var shown = ShownAt(module, info, frame);
+            var link = !info.Decompiled && _sourceLink && shown is { Document: { Length: > 0 } linked } && info.SourceLinkMap is { } map
+                && SourceLink.Url(map, linked) is { } candidate && SourceLink.Allowed(candidate) && !_failedDownloads.Contains(candidate)
+                    ? candidate
+                    : null;
+
+            // Decompiled since the last ask, or in an earlier session: the PDB the client wrote replaces the module's symbols.
+            if (link is null && !info.Decompiled && DecompiledPdb(info) is { } written && File.Exists(written))
+            {
+                ApplySymbols(module, new SymbolResult(written, DecompiledStatus), decompiled: true);
+                info = Types.Info(module)!;
+                if (Found(module, info, frame) is { } decompiledFound)
+                {
+                    return decompiledFound;
+                }
+
+                shown = ShownAt(module, info, frame);
+            }
+
             // TODO(issue): decompile a module loaded from memory from its image (the decompiler reads a file).
             decompile = module.Path.Length == 0 || !File.Exists(module.Path)
                 ? new FrameSourceResponse(Reason: "The module was loaded from memory, so it can't be decompiled.")
                 : info.Decompiled
                     ? new FrameSourceResponse(Reason: "The decompiled code has no statement here.")
                     : new FrameSourceResponse(DecompileModule: module.Path, DecompileTo: DecompiledPdb(info));
-            if (shown is not { Document: { Length: > 0 } document } at || !_sourceLink || info.SourceLinkMap is not { } map
-                || SourceLink.Url(map, document) is not { } link || !SourceLink.Allowed(link))
+            if (link is null || shown is not { Document: { Length: > 0 } document } at)
             {
                 return decompile;
             }
@@ -133,10 +149,16 @@ internal sealed partial class NetFxDebugSession
             (url, kept, point) = (link, info.LibrarySourcePath(document), at);
         }
 
-        // Downloaded outside the lock: the session answers other requests meanwhile.
+        // Downloaded outside the lock: the session answers other requests meanwhile. When it fails, the frame is
+        // answered as without Source Link: an earlier decompilation, or the offer to decompile.
         if (await DownloadAsync(url).ConfigureAwait(false) is not { } text)
         {
-            return decompile;
+            lock (_gate)
+            {
+                _failedDownloads.Add(url);
+            }
+
+            return await FrameSourceAsync(frameId).ConfigureAwait(false);
         }
 
         try
