@@ -1128,9 +1128,11 @@
   <!--
     The Toolbox's groups as the classic IDE draws them (#460): a plain header, its chevron on the left (right while
     closed, down while open), no bar; Shell.Toolbar.Hover under the pointer, the theme's text in every state, a focus
-    edge from the keyboard. The header is the group's toggle, as Expander's own is.
+    edge from the keyboard. The header is the group's toggle, as Expander's own is. A declarative view's section (plugin
+    API 1.7.0, Expander.section) is drawn the same way, as the classic IDE's Team Explorer draws its sections (#809): Fluent's
+    own Expander is a box with a tall header and a content area in its own color, grey in High Contrast.
   -->
-  <Style Selector=":is(UserControl).toolbox Expander">
+  <Style Selector=":is(UserControl).toolbox Expander, Expander.section">
     <Setter Property="Template">
       <ControlTemplate>
         <DockPanel>
@@ -1147,8 +1149,13 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector=":is(UserControl).toolbox Expander:expanded /template/ controls|Icon#PART_Chevron">
+  <Style Selector=":is(UserControl).toolbox Expander:expanded /template/ controls|Icon#PART_Chevron, Expander.section:expanded /template/ controls|Icon#PART_Chevron">
     <Setter Property="Kind" Value="chevron-down" />
+  </Style>
+  <!-- A section's content starts under its title (the header's border, padding, chevron and spacing), with room before the next section. -->
+  <Style Selector="Expander.section">
+    <Setter Property="Padding" Value="21,2,0,8" />
+    <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="ToggleButton.toolboxGroup">
     <Setter Property="Background" Value="Transparent" />
