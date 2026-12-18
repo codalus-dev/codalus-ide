@@ -69,8 +69,26 @@ public static class ShellIntegration
         return psi;
     }
 
-    private static void Start(ProcessStartInfo psi)
+    internal static void Start(ProcessStartInfo psi)
     {
-        using var _ = Process.Start(psi);
+        try
+        {
+            using var _ = Process.Start(psi);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (!psi.UseShellExecute && ex.NativeErrorCode == 2)
+        {
+            // ENOENT (ERROR_FILE_NOT_FOUND on Windows): the opener itself is missing, as xdg-open is on a minimal Linux.
+            throw new OpenerNotFoundException(psi.FileName, ex);
+        }
     }
+}
+
+/// <summary>
+/// The program that hands a URL or a folder to the desktop isn't installed (<c>xdg-open</c>, from xdg-utils, on a
+/// minimal Linux, a container or WSL), so nothing could be opened.
+/// </summary>
+public sealed class OpenerNotFoundException(string opener, Exception innerException)
+    : InvalidOperationException($"'{opener}' isn't installed, so nothing can open it.", innerException)
+{
+    public string Opener { get; } = opener;
 }
