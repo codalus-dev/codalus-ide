@@ -326,7 +326,7 @@ public sealed record KubernetesTarget(string Resource, IReadOnlyList<int> Ports,
 /// exits. A tunnel is ready when the tool says it listens: ssh's <c>Local forwarding listening on</c> (its <c>-v</c>
 /// output), kubectl's <c>Forwarding from</c>. Neither is ever given a password: ssh signs in with the user's keys, agent
 /// and config, and asks for anything else (a passphrase, an unknown host key) through the shell's askpass
-/// (<see cref="RemoteShell.Environment"/>); kubectl uses its kubeconfig. A tunnel that ends by itself raises
+/// (<see cref="AskpassEnvironment"/>); kubectl uses its kubeconfig. A tunnel that ends by itself raises
 /// <see cref="Closed"/>; the connection opens a new one when it is next used.
 /// </summary>
 public sealed partial class DataTunnels : IAsyncDisposable
@@ -342,6 +342,12 @@ public sealed partial class DataTunnels : IAsyncDisposable
 
     /// <summary>The kubectl program (on the search path by default).</summary>
     public string KubectlProgram { get; set; } = "kubectl";
+
+    /// <summary>
+    /// The variables that make ssh ask through the shell's askpass (ADR 0031): without them it has no console to ask a
+    /// passphrase or an unknown host key on, and fails. Null when the shell has no askpass.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? AskpassEnvironment { get; set; }
 
     /// <summary>
     /// The port an SSH tunnel listens on here: a free one below every OS's ephemeral range, which outgoing connections
@@ -609,6 +615,11 @@ public sealed partial class DataTunnels : IAsyncDisposable
         if (tunnel.Kind == DataTunnel.Ssh)
         {
             foreach (var (name, value) in RemoteShell.Environment)
+            {
+                start.Environment[name] = value;
+            }
+
+            foreach (var (name, value) in AskpassEnvironment ?? new Dictionary<string, string>())
             {
                 start.Environment[name] = value;
             }

@@ -289,6 +289,22 @@ public sealed class DataTunnelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Ssh_asks_a_passphrase_or_a_new_host_key_through_the_askpass()
+    {
+        // Found by hand: the tunnel's ssh had no askpass unless a remote debug session had run, so a key with a
+        // passphrase, or a host not yet known, failed ("ssh_askpass: exec(/usr/bin/ssh-askpass): No such file or
+        // directory", "Host key verification failed") instead of asking.
+        var said = s_windows ? "echo %SSH_ASKPASS% %SSH_ASKPASS_REQUIRE% 1>&2\r\n" : "echo \"$SSH_ASKPASS $SSH_ASKPASS_REQUIRE\" >&2\n";
+        await using var tunnels = new DataTunnels
+        {
+            SshProgram = StandIn("ssh", RecordArguments + said + Exit(255)),
+            AskpassEnvironment = new Dictionary<string, string> { ["SSH_ASKPASS"] = "/opt/codalus/codalus", ["SSH_ASKPASS_REQUIRE"] = "force" },
+        };
+        var error = await Assert.ThrowsAsync<DataTunnelException>(() => tunnels.OpenAsync("db", new DataTunnel(DataTunnel.Ssh, SshHost: "bastion"), new DatabaseEndpoint("localhost", 5432), Timeout()));
+        Assert.EndsWith("/opt/codalus/codalus force", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_ssh_that_doesnt_say_it_listens_is_ready_once_its_port_answers()
     {
         // Signed in, then nothing more (no "Local forwarding listening" line): the port is tried, and it answers.

@@ -1063,9 +1063,14 @@ public sealed partial class ShellHost : IHostingActions
             var yes = Localizer.Get("msg.hosting.yes", "Yes");
             var no = Localizer.Get("msg.hosting.no", "No");
             var ok = Localizer.Get("msg.hosting.ok", "OK");
+            var title = AskpassTitle(prompt.Kind);
+            // ssh's answers go to ssh alone (found by hand: a key's passphrase said a credential helper may store it).
+            var text = prompt.IsSsh
+                ? Localizer.Format("msg.hosting.passedToSshOnceNotStored", "{0}\n\nThis is passed to ssh once and not stored.", prompt.Text.Trim())
+                : Localizer.Format("msg.hosting.passedToGitOnceNotStored", "{0}\n\nThis is passed to git once and not stored; a credential helper (such as Git Credential Manager) may store it.", prompt.Text.Trim());
             var request = prompt.IsConfirmation
-                ? new DialogRequest(prompt.Title, prompt.Text.Trim(), [yes, no]) { DefaultButton = no }
-                : new DialogRequest(prompt.Title, Localizer.Format("msg.hosting.passedToGitOnceNotStored", "{0}\n\nThis is passed to git once and not stored; a credential helper (such as Git Credential Manager) may store it.", prompt.Text.Trim()), [ok, Localizer.Get("msg.hosting.cancel", "Cancel")])
+                ? new DialogRequest(title, prompt.Text.Trim(), [yes, no]) { DefaultButton = no }
+                : new DialogRequest(title, text, [ok, Localizer.Get("msg.hosting.cancel", "Cancel")])
                 {
                     Input = string.Empty,
                     IsPassword = prompt.IsSecret,
@@ -1075,6 +1080,17 @@ public sealed partial class ShellHost : IHostingActions
                 ? answer.Button == yes ? "yes" : null
                 : answer.Button == ok ? answer.Input ?? string.Empty : null;
         });
+
+    /// <summary>The askpass dialog's title, translated.</summary>
+    internal static string AskpassTitle(AskpassKind kind) => kind switch
+    {
+        AskpassKind.SshHostKey => Localizer.Get("msg.hosting.askpassSshHostKey", "SSH: Confirm the Host"),
+        AskpassKind.SshPassphrase => Localizer.Get("msg.hosting.askpassSshPassphrase", "SSH Key Passphrase"),
+        AskpassKind.SshPassword => Localizer.Get("msg.hosting.askpassSshPassword", "SSH Password"),
+        AskpassKind.GitUsername => Localizer.Get("msg.hosting.askpassGitSignIn", "Git: Sign In"),
+        AskpassKind.GitPassword => Localizer.Get("msg.hosting.askpassGitPassword", "Git: Password"),
+        _ => Localizer.Get("msg.hosting.askpassGit", "Git"),
+    };
 
     // ------------------------------------------------------------------ worktrees
 

@@ -184,7 +184,7 @@ The repository's host is found from its remotes (`origin` first). Then:
 
 ## Credentials and SSH passphrases
 
-Git asks your credential helper first (Git Credential Manager, the macOS Keychain helper, …). When none answers, or an SSH key needs its passphrase, or ssh asks whether to trust a new host, Codalus IDE asks in a dialog (passwords and passphrases are masked). The answer goes to git once and isn't stored; your credential helper may store it, as it would in a terminal.
+Git asks your credential helper first (Git Credential Manager, the macOS Keychain helper, …). When none answers, or an SSH key needs its passphrase, or ssh asks whether to trust a new host, Codalus IDE asks in a dialog (passwords and passphrases are masked). A password goes to git once and isn't stored; your credential helper may store it, as it would in a terminal. A passphrase or a host key answer goes to ssh once, and nothing stores it.
 
 ## Diffs
 

@@ -40,6 +40,10 @@ public sealed partial class ShellHost
     private void InitializeData()
     {
         Data = new DataService(() => DataHostLaunch.Resolve(), Paths.State, Secrets) { Library = DataLibraryAsync };
+
+        // An SSH tunnel's passphrase or unknown host key is asked here (found by hand: only a remote debug session gave
+        // ssh the askpass, so a tunnel opened before one failed with "Host key verification failed").
+        Data.Tunnels.AskpassEnvironment = Askpass?.Environment;
         Workbench.LanguageServers.Register(new LanguageServiceDescriptor(SqlLanguageId, "SQL", [], null, DataHostLaunch.ResolveLanguageServer) { Languages = [SqlLanguageId] });
         DbExplorer = new DatabaseExplorerViewModel(id => CommandFor(id));
         QueryResults = new QueryResultsViewModel(id => CommandFor(id), row => _ = OpenQueryAsync(null, row.Entry.Text)) { Font = EditorFont };
@@ -778,6 +782,9 @@ public sealed partial class ShellHost
             return;
         }
 
+        // Every connection's schemas are read again too (found by hand: a table made elsewhere stayed missing, as the
+        // rebuilt tree showed the schemas read before).
+        Data.ForgetSchemas();
         _treeConnections.Clear();
         SyncDataTree();
     }
