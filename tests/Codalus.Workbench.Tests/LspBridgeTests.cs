@@ -662,6 +662,31 @@ public sealed class LspBridgeTests : IAsyncLifetime
     /// A document closed while a restarted server reopens documents isn't opened there: the replay began with it open,
     /// but its close went out first, and an open after it would leave the server with a document no edit or close reaches.
     /// </summary>
+    /// <summary>
+    /// A restart the IDE asks for (FsAutoComplete after a restore, M36) says so once the documents are open again, as a
+    /// crash's restart does: the editors ask again for what they asked the stopped service, or found none while it started.
+    /// Without it, the F# navigation bar stayed empty for good (1.4.0's release run 50417563151, Windows shell-2: "no
+    /// symbols for Shapes.fs … 0 requests … no service that lists symbols (yet)" for 240 s).
+    /// </summary>
+    [Fact]
+    public async Task A_requested_restart_says_the_service_runs_again_with_its_documents()
+    {
+        var ct = Timeout();
+        var log = Path.Combine(_root, "requested-restart.log");
+        await using var service = LoggingService(log, incremental: false);
+        var path = Path.Combine(_root, "restarted.conf");
+        Assert.True(await service.OpenAsync(new LanguageDocument(path, "conf", () => ("r = 1\n", 1))));
+        var first = await service.ClientAsync("conf");
+
+        var restarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.HostRestarted += (_, language) => restarted.TrySetResult(language == "conf" && service.RunningClient("conf") is { } running && !ReferenceEquals(running, first));
+        Assert.True(await service.RestartAsync("conf"));
+        Assert.True(await restarted.Task.WaitAsync(ct), "HostRestarted came before the new service was running");
+
+        await LogAsync(service, path, log, ct); // the new server has the document
+        Assert.Equal("r = 1\n", await File.ReadAllTextAsync(log + ".text", ct));
+    }
+
     [Fact]
     public async Task A_document_closed_while_a_restarted_server_reopens_documents_is_not_opened_there()
     {
