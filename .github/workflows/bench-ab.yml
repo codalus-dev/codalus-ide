@@ -1,0 +1,40 @@
+# A one-off same-runner A/B (scratch commit, never merged): 1.3.0 against 1.4.0's release commit (d20ca7d2), the
+# self-driven and editor-100k scenarios on one Windows runner, alternating ABBA rounds, for 1.4.0's release run
+# 50446229841, whose gate refused Windows' self-driven memory_file_private_mb (418.5 against 404.8).
+name: bench-ab
+on:
+  push:
+    branches: [claude/intelligent-davinci-c2go76]
+jobs:
+  ab:
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          display: true
+      - name: Generate fixtures
+        run: dotnet run --project benchmarks/Codalus.Benchmarks.FixtureGen -c Release -- all samples
+      - name: Publish 1.3.0 and 1.4.0 (d20ca7d2)
+        shell: bash
+        run: |
+          git worktree add ../a v1.3.0
+          git worktree add ../b d20ca7d294acb302179152d6c2da9887439fb98d
+          (cd ../a && dotnet publish src/Codalus.Shell -c Release -r win-x64 -o "$RUNNER_TEMP/a-shell" -v q -nologo)
+          (cd ../b && dotnet publish src/Codalus.Shell -c Release -r win-x64 -o "$RUNNER_TEMP/b-shell" -v q -nologo)
+          dotnet build benchmarks/Codalus.Benchmarks.Harness -c Release -v q -nologo
+      - name: A/B, ABBA rounds
+        shell: bash
+        run: |
+          powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"
+          for t in a b b a a b b a; do
+            CODALUS_BENCH_SHELL_DIR="$RUNNER_TEMP/$t-shell" dotnet run --project benchmarks/Codalus.Benchmarks.Harness -c Release --no-build -- run --results "ab/$t" --targets shell --scenarios self-driven,editor-100k --runs 5
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-ab-windows
+          path: ab/
