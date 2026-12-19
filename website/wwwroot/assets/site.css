@@ -496,6 +496,18 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .docs-toc a:hover { color: #fff; }
 
 .prose { line-height: 1.65; color: var(--text-soft); }
+/* What's new: the release's showcase (website/Site/Showcase.cs), each major feature with its picture and the text
+   beside it, the sides alternating on a wide screen, above the release notes. */
+.showcase { padding-top: 56px; display: flex; flex-direction: column; gap: clamp(40px, 6vw, 72px); }
+.showcase-item { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 48px; }
+.showcase-item:nth-of-type(even) { flex-direction: row-reverse; }
+.showcase-item > .shot { flex: 3 1 560px; min-width: 0; }
+.showcase-text { flex: 2 1 300px; display: flex; flex-direction: column; gap: 12px; }
+.showcase-text h3 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+.showcase-text p { margin: 0; color: var(--text-body); font-size: 17px; }
+.showcase-text ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); font-size: 15px; }
+/* Features: the same features as cards, each with its picture. */
+.showcase-card > .shot { border-radius: 10px; }
 .whats-new { max-width: 860px; padding-block: 56px 96px; }
 .whats-new .prose li + li { margin-top: 14px; }
 .prose > :first-child { margin-top: 0; }

@@ -26,6 +26,33 @@ else
         </div>
     </section>
 
+    @if (Notes.Latest is { } release && Showcases.For(release.Version) is { } showcase)
+    {
+        <section class="showcase rise rise-2" aria-labelledby="headlines">
+            <div class="section-head">
+                <p class="eyebrow">The headlines</p>
+                <h2 class="heading" id="headlines">What @showcase.Version brings, in pictures.</h2>
+            </div>
+            @foreach (var feature in showcase.Features)
+            {
+                <article class="showcase-item reveal" id="new-@feature.Key" aria-labelledby="new-@(feature.Key)-title">
+                    <div class="shot"><figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" data-video="@feature.VideoUrl" alt="@feature.Alt" /></figure></div>
+                    <div class="showcase-text">
+                        <h3 id="new-@(feature.Key)-title">@feature.Title</h3>
+                        <p>@feature.Summary</p>
+                        <ul>
+                            @foreach (var point in feature.Points)
+                            {
+                                <li>@point</li>
+                            }
+                        </ul>
+                        <a class="link-arrow" href="@feature.Guide">@feature.Title in the guide <Icon Name="arrow" Size="16" /></a>
+                    </div>
+                </article>
+            }
+        </section>
+    }
+
     <article class="whats-new rise rise-2">
         @if (Notes.Latest is { } current)
         {

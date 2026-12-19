@@ -21,6 +21,8 @@ blazor.png                Linux     smoke-test-blazor-compound-debug.png
 code-search.png           Linux     smoke-test-code-search.png
 connect.mp4               Linux     eng/showcase/connect.sh
 console.mp4               Linux     eng/showcase/console.sh
+continuous-testing.png    Linux     smoke-test-continuous-testing.png
+database-explorer.png     Linux     smoke-test-data-table.png
 debugging.png             Linux     smoke-test-debug-depth.png
 editor-dark.png           Linux     smoke-test-theme-dark.png
 editor.mp4                Linux     eng/showcase/editor.sh
@@ -28,6 +30,7 @@ ef-core.png               Linux     smoke-test-ef-model.png
 find-in-files.png         Linux     smoke-test-find-results.png
 git-commit.png            Linux     smoke-test-git-commit.png
 git-repository.png        Linux     smoke-test-git-repository.png
+godot.png                 Linux     smoke-test-godot-debug.png
 intellisense.png          Linux     smoke-test-intellisense.png
 maui.png                  Linux     maui-devices.png
 netfx.mp4                 Windows   eng/showcase/netfx.ps1
@@ -38,6 +41,8 @@ profiler.png              Linux     smoke-test-profiler.png
 references.png            Linux     smoke-test-references.png
 setup-ai.png              Linux     setup-ai.png
 setup.png                 Linux     setup-appearance.png
+snapshot-points.png       Linux     smoke-test-debug-snapshots.png
+step-back.png             Linux     smoke-test-debug-timeline.png
 theme-classic.png         Linux     smoke-test-theme-light.png
 theme-daylight.png        Linux     smoke-test-theme-daylight.light.png
 theme-ember.png           Linux     smoke-test-theme-ember.dark.png
