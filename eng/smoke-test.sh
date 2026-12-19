@@ -225,9 +225,15 @@ results="${3:-$repo/artifacts/smoke-test}"
 # Installed outside the source checkout, so nothing can fall back to the checkout (netcoredbg in .work/, for one).
 install="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/codalus-package-XXXXXX")"
 
-# The one package of a kind in the folder (eng/package.sh names them codalus-<version>-<rid><suffix>).
-package() { ls "$packages"/codalus-*"$1" 2> /dev/null | head -n 1; }
 fail() { echo "error: $*" >&2; exit 1; }
+# The one package of a kind in the folder (eng/package.sh names them codalus-<version>-<rid><suffix>). None fails with
+# what the folder holds: in 1.4.0's release run (50417563151) the step stopped with ls's exit code 2 and no message.
+package() {
+  local found
+  found="$(ls "$packages"/codalus-*"$1" 2> /dev/null | head -n 1 || true)"
+  [ -n "$found" ] || fail "no codalus-*$1 package in $packages, which holds: $(ls -A "$packages" 2> /dev/null | tr '\n' ' ')"
+  printf '%s\n' "$found"
+}
 
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
