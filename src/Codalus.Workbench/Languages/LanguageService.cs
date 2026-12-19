@@ -79,6 +79,11 @@ public sealed class LanguageService : IAsyncDisposable
     /// </summary>
     public event EventHandler<(string LanguageId, Exception Error)>? StartFailed;
 
+    /// <summary>
+    /// A language's service runs again with the open documents: its host restarted after a crash, or the IDE started it
+    /// again (<see cref="RestartAsync"/>, a retry). The editors ask again for what they asked the stopped service, or
+    /// found no service for while it started.
+    /// </summary>
     public event EventHandler<string>? HostRestarted;
 
     public WorkspaceStatusParams? Status(string languageId) => _status.GetValueOrDefault(languageId);
@@ -213,6 +218,10 @@ public sealed class LanguageService : IAsyncDisposable
             await Open(client, document).ConfigureAwait(false);
         }
 
+        // As a crash's restart does: an editor that asked while the old service stopped, or found none while the new one
+        // started, asks again. Without it the F# navigation bar stayed empty after FsAutoComplete's restart for a restore
+        // (1.4.0's release run 50417563151, Windows shell-2).
+        HostRestarted?.Invoke(this, languageId);
         return true;
     }
 
