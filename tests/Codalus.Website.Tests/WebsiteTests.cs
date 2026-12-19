@@ -346,7 +346,8 @@ public sealed class WebsiteTests : IDisposable
         Assert.Contains("<p class=\"eyebrow\">New in 1.4</p>", home, StringComparison.Ordinal);
         Assert.DoesNotMatch("<div class=\"card lift reveal\">\\s*<h3>", home);
         Assert.Single(Regex.Matches(home, "role=\"tabpanel\" id=\"new-[a-z-]+\" aria-labelledby=\"newtab-[a-z-]+\">"));
-        Assert.InRange(home.IndexOf("id=\"new\"", StringComparison.Ordinal), 0, home.IndexOf("id=\"app-models\"", StringComparison.Ordinal));
+        // Under the app models (above them, its first picture was fetched with the page: Lighthouse's performance 94).
+        Assert.InRange(home.IndexOf("id=\"new\"", StringComparison.Ordinal), home.IndexOf("id=\"app-models\"", StringComparison.Ordinal), home.IndexOf("id=\"ai\"", StringComparison.Ordinal));
 
         // Features: a card for each, under the screenshot tour.
         Assert.Equal(
