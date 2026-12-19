@@ -217,7 +217,7 @@ Setup.exe>|arm64" --submit`, which opens a pull request in [`microsoft/winget-pk
 from the token's account's fork; winget's moderators merge it.
 
 `wingetcreate update` only updates a package that's already there, with the same installers, so **the first version is
-submitted by hand**:
+submitted by hand**, and until winget's moderators merge it the `winget` job skips with a notice instead of submitting:
 
 1. Take `winget-manifests-X.Y.Z.zip` from a stable release, unzip it, and check it on Windows: `winget validate
    --manifest <folder>`, and `winget install --manifest <folder>` (after `winget settings --enable LocalManifestFiles`)
