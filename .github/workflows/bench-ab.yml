@@ -5,6 +5,14 @@ name: bench-ab
 on:
   push:
     branches: [claude/intelligent-davinci-c2go76]
+# The tools' telemetry opt-outs (M59): .github/actions/setup fails a job without them.
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+  DOTNET_SVCUTIL_TELEMETRY_OPTOUT: "1"
+
 jobs:
   ab:
     runs-on: windows-latest
