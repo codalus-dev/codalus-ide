@@ -423,6 +423,7 @@ WSL (20 cores, Release, their projects at once, 55 rounds) and the web rows' on 
 
 ## Not flakes, but red runs
 
+- **The merge back into `develop` after a release** (`finish`, 1.3.0's 47653508915 on 2026-12-06 and 1.4.0's 50467862709 on 2026-12-19, both after the release was published): the job merged `master` and pushed `develop-after/X.Y.Z`, then stopped at "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests". The repository's setting *Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General → Workflow permissions) is off. The pull request was opened by hand both times (#701, #835). Until the setting is on, `docs/release/releasing.md` says to open it by hand.
 - **A test that depended on the directory's order** (PR #757's 49765413724, 2026-12-16: the test's first run, as the container tests skip
   without a container engine): `SchemaCompareContainerTests.SqlServer_a_database_project_and_a_database_bring_a_database_level`
   failed with "Invalid object name 'dbo.Orders'" while making its source database from the project's files, which it

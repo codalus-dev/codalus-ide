@@ -136,7 +136,7 @@ to the tap ([Homebrew](#homebrew), nightlies too) and submits the release to win
 merged by the run; the workflow token's pull request starts no run, so the job posts its `ci` check itself, since `master`
 passed the release run's gates): it brings in the release branch's fixes and keeps
 `develop`'s `VERSION` (already past the release since step 3). If anything else conflicts, it stops with an error; merge `master` into `develop` in a pull request
-(a branch off `develop` that merges `master`, the conflicts resolved). Then delete `release/X.Y.Z`.
+(a branch off `develop` that merges `master`, the conflicts resolved). The job needs the repository's *Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General → Workflow permissions); with it off, the job pushes `develop-after/X.Y.Z` and stops at "GitHub Actions is not permitted to create or approve pull requests": open that branch's pull request into `develop` by hand and merge it when its checks pass. Then delete `release/X.Y.Z`.
 
 ## Hotfixes
 
