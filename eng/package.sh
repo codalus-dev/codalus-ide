@@ -28,6 +28,23 @@
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/telemetry-optout.sh" # the tools' telemetry opt-outs (M59)
 
+# Each step says its name (`step`), and the script says where it was whenever it ends early. The win-arm64 package of
+# 1.4.0's release run (50417563151) ended right after the debugger step with exit 0, no output and no package, so the
+# step after it failed on a missing zip instead. An exit 0 before the last step now fails here, naming the step and
+# the last command.
+phase="start"
+key_file=""
+step() { phase="$1"; echo "== $1"; }
+on_exit() {
+  local status=$? command="$BASH_COMMAND"
+  [ -z "$key_file" ] || rm -f "$key_file"
+  if [ "$phase" != done ]; then
+    echo "error: eng/package.sh ended with exit $status in the step \"$phase\" (last command: $command)" >&2
+    [ "$status" -ne 0 ] || exit 1
+  fi
+}
+trap on_exit EXIT
+
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 base="$(tr -d '[:space:]' < "$repo/VERSION")"
 version="${1:-$base-dev}"
@@ -62,14 +79,14 @@ if [ "$(uname -s)" = Darwin ] && [ -z "${SDKROOT:-}" ] && command -v xcrun > /de
   SDKROOT="$(xcrun --sdk macosx --show-sdk-path 2> /dev/null || true)"
   [ -n "$SDKROOT" ] && export SDKROOT
 fi
-echo "== Publishing the shell ($rid, $version, channel $channel)"
+step "Publishing the shell ($rid, $version, channel $channel)"
 dotnet publish "$repo/src/Codalus.Shell" -c Release -r "$rid" -o "$app" -p:Version="$version" -p:DebugType=none -p:DebugSymbols=false
 # Symbols stay out of packages (they are large); CI keeps them as a separate artifact. On macOS, Native AOT writes the
 # shell's as codalus.dSYM, a folder.
 find "$app" -name '*.pdb' -delete
 find "$app" -name '*.dSYM' -type d -prune -exec rm -rf {} +
 
-echo "== Debugger (netcoredbg)"
+step "Debugger (netcoredbg)"
 # This package's platform, not the shell's guess at the machine's: Git Bash runs as x64 on Windows on Arm.
 status=0
 "$repo/eng/get-netcoredbg.sh" --platform "$rid" "$stage/netcoredbg" || status=$?
@@ -126,7 +143,7 @@ if [ "$kind" = stable ] || [ "$kind" = nightly ]; then
   fi
   if [ -s "$out/components.jsonl" ]; then
     { echo '['; sed -e '$!s/$/,/' "$out/components.jsonl"; echo ']'; } > "$app/components.json"
-    echo "== components.json:"
+    step "components.json:"
     cat "$app/components.json"
   fi
   rm -f "$out/components.jsonl"
@@ -144,7 +161,7 @@ vpk="$vpk_dir/vpk"
 # runtime that packaging jobs install.
 export DOTNET_ROLL_FORWARD=Major
 if [ -n "${CODALUS_PREVIOUS_RELEASE:-}" ] && [ -d "$CODALUS_PREVIOUS_RELEASE" ]; then
-  echo "== Previous release of $channel (for a delta package)"
+  step "Previous release of $channel (for a delta package)"
   cp "$CODALUS_PREVIOUS_RELEASE"/* "$feed/" 2> /dev/null || true
 fi
 # Delta packages need zstd on macOS and Linux (vpk brings its own on Windows): without it, full packages only.
@@ -201,7 +218,7 @@ notarize_pkg() {
 
 case "$rid" in
   win-*)
-    echo "== Windows: zip"
+    step "Windows: zip"
     rm -f "$out/$name.zip"
     # Windows PowerShell's Compress-Archive writes backslash separators; zip or Windows' bsdtar write portable archives.
     if command -v zip > /dev/null; then
@@ -210,14 +227,14 @@ case "$rid" in
       (cd "$stage" && "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -a -cf "$(native "$out/$name.zip")" codalus)
     fi
 
-    echo "== Windows: Setup.exe (Velopack)"
+    step "Windows: Setup.exe (Velopack)"
     "$vpk" pack "${vpk_args[@]}" --packDir "$(native "$app")" --mainExe codalus.exe --icon "$(native "$repo/assets/logo/codalus.ico")" \
       --shortcuts StartMenuRoot --skipVeloAppCheck # a Native AOT exe has no IL for vpk to look for VelopackApp.Run in
     mv "$feed/$packid-$channel-Setup.exe" "$out/$name-setup.exe"
     rm -f "$feed/$packid-$channel-Portable.zip" # the plain zip above is the portable build
     ;;
   osx-*)
-    echo "== macOS: .pkg and .app (Velopack)"
+    step "macOS: .pkg and .app (Velopack)"
     # Velopack puts the app in Contents/MacOS, where codesign takes a folder with a dot in its name for a nested bundle
     # and refuses to sign the app ("bundle format unrecognized"). Coverlet's Windows-only assemblies (runtimes/win/lib/
     # net8.0) are never loaded on macOS; anything else dotted is a layout to fix where it's made.
@@ -277,7 +294,7 @@ case "$rid" in
     mv "$feed/$packid-$channel-Portable.zip" "$out/$name.app.zip"
     ;;
   linux-*)
-    echo "== Linux: tar.gz"
+    step "Linux: tar.gz"
     tar -C "$stage" -czf "$out/$name.tar.gz" codalus
     arch="${rid#linux-}"
     [ "$arch" = "x64" ] && debarch=amd64 || debarch="$arch"
@@ -285,7 +302,7 @@ case "$rid" in
     # A prerelease sorts before its release in both formats: 0.2.0~nightly.20261011.1 < 0.2.0.
     pkgversion="${version//-/\~}"
     if command -v dpkg-deb > /dev/null; then
-      echo "== Linux: deb"
+      step "Linux: deb"
       deb="$stage/deb"
       mkdir -p "$deb/DEBIAN" "$deb/opt" "$deb/usr/bin" "$deb/usr/share/applications" "$deb/usr/share/icons/hicolor/256x256/apps"
       cp -R "$app" "$deb/opt/codalus"
@@ -296,7 +313,7 @@ case "$rid" in
       dpkg-deb --root-owner-group --build "$deb" "$out/$name.deb"
     fi
     if command -v rpmbuild > /dev/null; then
-      echo "== Linux: rpm"
+      step "Linux: rpm"
       rpmtop="$stage/rpm"
       mkdir -p "$rpmtop/SPECS" "$rpmtop/RPMS"
       sed -e "s|{{VERSION}}|$pkgversion|g" -e "s|{{STAGE}}|$app|g" -e "s|{{REPO}}|$repo|g" \
@@ -308,7 +325,7 @@ case "$rid" in
       mv "$rpmtop/RPMS/$rpmarch/"codalus-*.rpm "$out/$name.rpm"
       # The dnf repository serves this very file from the release (eng/linux-repos.sh), with gpgcheck on.
       if [ -n "${CODALUS_PACKAGES_KEY:-}" ]; then
-        echo "== Linux: sign the rpm"
+        step "Linux: sign the rpm"
         gnupg="$(mktemp -d)"
         printf '%s\n' "$CODALUS_PACKAGES_KEY" | GNUPGHOME="$gnupg" gpg --batch --quiet --import
         fingerprint="$(GNUPGHOME="$gnupg" gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')"
@@ -322,7 +339,7 @@ case "$rid" in
       echo "No rpmbuild on this machine: no .rpm." >&2
     fi
 
-    echo "== Linux: AppImage (Velopack)"
+    step "Linux: AppImage (Velopack)"
     "$vpk" pack "${vpk_args[@]}" --packDir "$app" --mainExe codalus --icon "$repo/assets/logo/png/codalus-512.png" \
       --categories "Development;IDE"
     mv "$feed/$packid-$channel.AppImage" "$out/$name.AppImage"
@@ -338,7 +355,7 @@ fi
 
 # The .NET runtime this release's hosts need (M49, ADR 0080), in the feed before it's signed: an installed IDE compares it
 # with the runtimes it finds before it downloads the release, so an update can't leave it unable to start its hosts.
-echo "== The hosts' .NET runtime in the update feed"
+step "The hosts' .NET runtime in the update feed"
 for file in "$feed"/releases.*.json; do
   [ -e "$file" ] || continue
   dotnet run --project "$repo/eng/Codalus.Release" -- feed-runtime "$(native "$file")" "$version" "$(native "$app")"
@@ -347,22 +364,23 @@ done
 # The feed signature (M32, ADR 0029): base64 of an ECDSA P-256 / SHA-256 signature over the feed's bytes, which the app
 # checks with the project's public key (eng/packaging/update-feed-key.pub.pem) before it trusts the feed's hashes.
 if [ -n "${CODALUS_FEED_KEY:-}" ]; then
-  echo "== Signing the update feed"
+  step "Signing the update feed"
   key_file="$(mktemp)"
-  trap 'rm -f "$key_file"' EXIT
   printf '%s\n' "$CODALUS_FEED_KEY" > "$key_file"
   for file in "$feed"/releases.*.json; do
     openssl dgst -sha256 -sign "$key_file" "$file" | openssl base64 -A > "$file.sig"
   done
   rm -f "$key_file"
+  key_file=""
 else
   echo "CODALUS_FEED_KEY isn't set: the update feed is unsigned, and installed builds will refuse it." >&2
 fi
 
-echo "== Checksums"
+step "Checksums"
 (cd "$out" && for file in "$name".* "$name"-* velopack/*; do
   [ -f "$file" ] && printf '%s  %s\n' "$(sha256 "$file")" "$(basename "$file")"
 done) > "$out/SHA256SUMS-$rid.txt"
 
-echo "== Packages in $out:"
+step "Packages in $out:"
 ls -la "$out" "$feed"
+phase=done
