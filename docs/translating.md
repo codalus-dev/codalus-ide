@@ -31,7 +31,7 @@ Plugins carry their own translations next to their manifests (`codalus-plugin.nl
   - `setting.<key>.title`, `.description`, `.enum.<value>`, `settingCategory.<category>`
   - `menu.<menu or submenu location>`, `toolWindow.<id>`
   - `menuItem.<location>/<command>`: a menu entry's own title, where it isn't its command's (Solution Explorer's **Build**, File → Open → **Folder…**)
-- **Views** use `{l:T <view>.<words>}` (`xmlns:l="using:Codalus.Shell.Infrastructure"`). Their English lives only in `en.json`. `python3 eng/localize-xaml.py <view.axaml>…` moves a view's literal text there.
+- **Views** use `{l:T <view>.<words>}` (`xmlns:l="using:Codalus.Shell.Infrastructure"`). Their English lives only in `en.json`. `python3 eng/localize-xaml.py <view.axaml>…` moves a view's literal text there. A binding that puts its value into words takes its format from there too: `{Binding Name, StringFormat={l:T accounts.signInTo}}`, with `"accounts.signInTo": "Sign in to {0}"` in `en.json`, never `StringFormat='Sign in to {0}'`. `LocalizationCatalogTests` counts a format with words as a hard-coded string.
 - **Code**: `Localizer.Get("<key>", "English")` for a string, and `Localizer.Format("<key>", "English {0}", value)` for one with placeholders.
 
 **Tests.** `LocalizationCatalogTests` keeps `en.json` equal to what the code and the views have, and stops any view gaining a hard-coded string (`tests/Codalus.Shell.Tests/localization-literals.txt`, the count left in each view, may only go down). After changing UI text, run the shell tests with `CODALUS_UPDATE_LOCALIZATION=1` to regenerate both files, and commit them.

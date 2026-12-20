@@ -130,6 +130,7 @@ internal sealed class WorkspaceManager : IDisposable
     private readonly Dictionary<string, ProjectEntry> _projects = new(Paths.Comparer);
     private readonly Dictionary<string, OpenDocument> _open = new(Paths.Comparer);
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(Paths.Comparer);
+    private readonly Dictionary<string, (FileSystemWatcher Watcher, HashSet<string> Names)> _configWatchers = new(Paths.Comparer);
     private readonly HashSet<string> _changedFiles = new(Paths.Comparer);
     private readonly Timer _reloadTimer;
     private readonly ProjectId _miscId = ProjectId.CreateNewId("Miscellaneous Files");
@@ -255,8 +256,11 @@ internal sealed class WorkspaceManager : IDisposable
     /// <summary>The solution changed: projects were added, updated or removed (not raised for document edits).</summary>
     public event EventHandler? ProjectsChanged;
 
-    /// <summary>A closed document changed on disk.</summary>
-    public event EventHandler<string>? FileReloaded;
+    /// <summary>
+    /// Closed files changed on disk and were read again, once for each batch the watcher gathered: documents, additional
+    /// files and analyzer config files (an <c>.editorconfig</c>, which the C# host never has open).
+    /// </summary>
+    public event EventHandler<IReadOnlyList<string>>? FilesReloaded;
 
     public event EventHandler<string>? Log;
 
@@ -345,6 +349,7 @@ internal sealed class WorkspaceManager : IDisposable
                 entry.Updates++;
                 entry.Updated = DateTime.UtcNow;
                 Watch(Path.GetDirectoryName(path)!);
+                WatchConfigsAbove(Path.GetDirectoryName(path)!, parsed.AnalyzerConfigFiles);
                 applying += System.Diagnostics.Stopwatch.GetElapsedTime(step);
             }
 
@@ -930,7 +935,71 @@ internal sealed class WorkspaceManager : IDisposable
         watcher.Renamed += (_, e) => OnFileChanged(e.FullPath);
         watcher.EnableRaisingEvents = true;
         _watchers[directory] = watcher;
+
+        // The folders of .editorconfig files this watcher covers now need no watcher of their own.
+        foreach (var covered in _configWatchers.Keys.Where(c => IsUnder(c, directory)).ToList())
+        {
+            _configWatchers[covered].Watcher.Dispose();
+            _configWatchers.Remove(covered);
+        }
     }
+
+    /// <summary>
+    /// The analyzer config files above a project's folder (an <c>.editorconfig</c> next to the solution file, a
+    /// <c>.globalconfig</c> at the repository's root), which no project folder's watcher covers when the solution has
+    /// one project, or its projects have no solution folder in common: their folders, without the folders below them,
+    /// for those files only. The SDK's and packages' config files are in no folder above a project's.
+    /// </summary>
+    private void WatchConfigsAbove(string projectDirectory, IReadOnlyList<string> configFiles)
+    {
+        foreach (var file in configFiles)
+        {
+            if (Path.GetDirectoryName(file) is not { } directory || !IsUnder(projectDirectory, directory) || Paths.Comparer.Equals(projectDirectory, directory)
+                || _watchers.Keys.Any(w => IsUnder(directory, w)) || !Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            if (!_configWatchers.TryGetValue(directory, out var entry))
+            {
+                var names = new HashSet<string>(Paths.Comparer);
+                var watcher = new FileSystemWatcher(directory)
+                {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+                };
+                void Changed(string path)
+                {
+                    bool watched;
+                    lock (names)
+                    {
+                        watched = names.Contains(Path.GetFileName(path));
+                    }
+
+                    if (watched)
+                    {
+                        OnFileChanged(path);
+                    }
+                }
+
+                watcher.Changed += (_, e) => Changed(e.FullPath);
+                watcher.Created += (_, e) => Changed(e.FullPath);
+                watcher.Renamed += (_, e) => Changed(e.FullPath);
+                watcher.EnableRaisingEvents = true;
+                entry = (watcher, names);
+                _configWatchers[directory] = entry;
+            }
+
+            lock (entry.Names)
+            {
+                entry.Names.Add(Path.GetFileName(file));
+            }
+        }
+    }
+
+    /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or a path below it.</summary>
+    private static bool IsUnder(string path, string folder) =>
+        Paths.Comparer.Equals(path, folder) || path.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The folder of the solution that holds both <paramref name="a"/> and <paramref name="b"/>: their common ancestor,
@@ -1028,9 +1097,9 @@ internal sealed class WorkspaceManager : IDisposable
             }
         }
 
-        foreach (var path in reloaded)
+        if (reloaded.Count > 0)
         {
-            FileReloaded?.Invoke(this, path);
+            FilesReloaded?.Invoke(this, reloaded);
         }
     }
 
@@ -1045,6 +1114,12 @@ internal sealed class WorkspaceManager : IDisposable
             }
 
             _watchers.Clear();
+            foreach (var (watcher, _) in _configWatchers.Values)
+            {
+                watcher.Dispose();
+            }
+
+            _configWatchers.Clear();
         }
 
         _workspace.Dispose();

@@ -1,0 +1,132 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.WorkloadPickerView"
+             x:DataType="vm:WorkloadPickerViewModel">
+  <!--
+    The workloads as cards (ADR 0140), on the setup's Workloads step and the Workloads tab of Tools → Workloads and
+    Components: grouped under headings with their counts, two to a row where there's room, each with its icon, name,
+    size, what it brings and a check box at its top right; a checked card has the accent bar at its left. The pane at
+    the right lists what the choices download and remove, with the total under it.
+  -->
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.workloadCard">
+      <Setter Property="Width" Value="{DynamicResource WorkloadCardWidth}" />
+      <Setter Property="MinHeight" Value="84" />
+      <Setter Property="Padding" Value="0,10,10,10" />
+      <Setter Property="Margin" Value="0,0,10,10" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource Shell.Editor.Background}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ToggleButton.workloadCard:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Shell.Editor.Background}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
+    </Style>
+    <Style Selector="ToggleButton.workloadCard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Shell.Editor.Background}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
+    </Style>
+    <Style Selector="ToggleButton.workloadCard:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Shell.Editor.Background}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Accent}" />
+    </Style>
+    <Style Selector="ToggleButton.workloadCard:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Shell.Editor.Background}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
+    </Style>
+    <Style Selector="ToggleButton.workloadCard:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.Resources>
+    <x:Double x:Key="WorkloadCardWidth">300</x:Double>
+  </UserControl.Resources>
+
+  <Grid ColumnDefinitions="*,Auto">
+    <ScrollViewer x:Name="CardScroller" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="GroupList" ItemsSource="{Binding Groups}" AutomationProperties.Name="{l:T workloadPicker.workloads}" Margin="0,0,6,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:WorkloadGroup">
+            <StackPanel Margin="0,0,0,8">
+              <TextBlock Classes="subheading" Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <ItemsControl ItemsSource="{Binding Cards}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:WorkloadCard">
+                    <ToggleButton Classes="workloadCard" IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanChange}"
+                                  AutomationProperties.Name="{Binding AccessibleName}" AutomationProperties.HelpText="{Binding Description}">
+                      <Grid ColumnDefinitions="4,Auto,*,Auto">
+                        <Border Background="{DynamicResource Shell.Accent}" IsVisible="{Binding IsChecked}" CornerRadius="0,2,2,0" Margin="-1,-10,0,-10" />
+                        <controls:Icon Grid.Column="1" Kind="{Binding IconKind}" Width="28" Height="28" Margin="10,0,12,0" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="2" Spacing="3">
+                          <WrapPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,8,0" />
+                            <TextBlock Classes="muted small" Text="{Binding SizeText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Classes="muted small" Text="{Binding Note}" IsVisible="{Binding HasNote}" VerticalAlignment="Center" />
+                          </WrapPanel>
+                          <TextBlock Classes="muted small" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Description}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="3" IsChecked="{Binding IsChecked, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" IsTabStop="False"
+                                  VerticalAlignment="Top" MinWidth="0" MinHeight="0" Padding="0" Margin="8,0,0,0" />
+                      </Grid>
+                    </ToggleButton>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+    <!-- What the choices do: each workload checked, and each to remove; the total under them. -->
+    <Border x:Name="DetailsPane" Grid.Column="1" Width="250" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Shell.Border}" Padding="16,0,0,0">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="subheading" Text="{l:T workloadPicker.details}" FontWeight="SemiBold" Margin="0,0,0,8" />
+        <StackPanel DockPanel.Dock="Bottom" Spacing="2" Margin="0,10,0,0">
+          <TextBlock Text="{Binding TotalText}" FontWeight="SemiBold" TextWrapping="Wrap" HorizontalAlignment="Right" />
+          <TextBlock Classes="muted small" Text="{Binding FreesText}" IsVisible="{Binding HasFrees}" HorizontalAlignment="Right" />
+        </StackPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <TextBlock Classes="muted small" Text="{l:T workloadPicker.noneChecked}" TextWrapping="Wrap" IsVisible="{Binding !HasDetails}" />
+            <ItemsControl ItemsSource="{Binding Details}" AutomationProperties.Name="{l:T workloadPicker.details}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WorkloadDetailRow">
+                  <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                    <controls:Icon Kind="{Binding IconKind}" Width="16" Height="16" Margin="0,1,8,0" VerticalAlignment="Top" />
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                      <TextBlock Classes="muted small" TextWrapping="Wrap">
+                        <Run Text="{Binding SizeText}" />
+                        <Run Text=" · " />
+                        <Run Text="{Binding Status}" />
+                      </TextBlock>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

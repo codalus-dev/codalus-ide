@@ -10,11 +10,8 @@ namespace Codalus.Projects.Host;
 /// <c>CodeSharing</c> targets, which the .NET SDK doesn't have, so it is never evaluated or built: its items are read
 /// from the <c>.projitems</c>' XML, and they compile into each project that imports that file.
 /// </summary>
-internal static class SharedProject
+internal static partial class SharedProject
 {
-    /// <summary>What a <c>.projitems</c> file writes before every path: the folder the file is in.</summary>
-    public const string ThisFileDirectory = "$(MSBuildThisFileDirectory)";
-
     public static bool Is(string path) => path.EndsWith(".shproj", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A shared project's items file (<c>.projitems</c>).</summary>
@@ -49,26 +46,6 @@ internal static class SharedProject
 
         var sameName = Path.ChangeExtension(path, ".projitems");
         return File.Exists(sameName) ? sameName : null;
-    }
-
-    /// <summary>
-    /// The full path an item's <c>Include</c> names: after <see cref="ThisFileDirectory"/>, or relative to the file's
-    /// folder. Null for a wildcard and for a value with another property or an item list in it.
-    /// </summary>
-    public static string? FullPath(string itemsDirectory, string value)
-    {
-        value = value.Trim();
-        if (value.StartsWith(ThisFileDirectory, StringComparison.OrdinalIgnoreCase))
-        {
-            value = value[ThisFileDirectory.Length..];
-        }
-
-        if (value.Length == 0 || value.IndexOfAny(['*', '?', '$', '@', '%']) >= 0)
-        {
-            return null;
-        }
-
-        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(itemsDirectory, value.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar))));
     }
 
     public static EvaluatedProject Read(string path, string name)

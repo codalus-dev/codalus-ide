@@ -486,6 +486,23 @@
         </DockPanel>
 
         <!--
+          Workloads (ADR 0140): the parts of the IDE only some users need, which this installation downloads. None is checked
+          at a first start (D68); the checked ones download in the background when the setup ends. Shown only where some are
+          downloaded.
+        -->
+        <DockPanel IsVisible="{Binding IsWorkloads}">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Classes="pageTitle" Text="{l:T setupWindow.pickYourWorkloads}" />
+            <TextBlock Classes="lead" Text="{l:T setupWindow.workloadsLead}" />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock Text="{Binding WorkloadsTotal}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted" Text="{l:T setupWindow.workloadsLater}" TextWrapping="Wrap" Margin="0,2,0,0" />
+          </StackPanel>
+          <views:WorkloadPickerView x:Name="WorkloadPicker" DataContext="{Binding WorkloadPicker}" />
+        </DockPanel>
+
+        <!--
           5. AI (ADR 0096): three paths as cards with the same four facts each, so they compare side by side; No AI is
           chosen unless the user chooses another. The chosen path's own choices follow below. Nothing here is applied
           before the summary's button ends the setup.

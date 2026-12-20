@@ -199,7 +199,9 @@ public sealed partial class ShellHost
 
         var node = Explorer.Selected?.Node;
         var item = node is { Kind: ExplorerNodeKind.File, Path: { } file, IsExcluded: false } && !SolutionTree.IsProjectFile(file) ? file : null;
-        var viewModel = new ExportTemplateViewModel(Templates, TemplatesFolder, [.. solution.Projects.Select(p => new SolutionProjectChoice(p.Name, p.Path))], node?.ProjectPath ?? CurrentProject(), item);
+        // A shared project isn't a project template: it has no output, and dotnet new couldn't make one from it.
+        var projects = solution.Projects.Where(p => Solutions.Projects.GetValueOrDefault(p.Path)?.IsSharedProject != true).Select(p => new SolutionProjectChoice(p.Name, p.Path));
+        var viewModel = new ExportTemplateViewModel(Templates, TemplatesFolder, [.. projects], node?.ProjectPath ?? CurrentProject(), item);
         Layout.OpenDocument(new SolutionManagementDocument("exportTemplate", Localizer.Get("exportTemplate.exportTemplate", "Export Template"), viewModel), focus: true);
         return viewModel;
     }
@@ -212,7 +214,10 @@ public sealed partial class ShellHost
         RegisterExternalTools();
     }
 
-    /// <summary>One command per tool (<c>externalTools.run.&lt;id&gt;</c>), in the Tools menu's External Tools group.</summary>
+    /// <summary>
+    /// One command per tool (<c>externalTools.run.&lt;id&gt;</c>), in the Tools menu's External Tools group. Their category
+    /// is the window's name in the display language, which External Tools tells users to search Keyboard Shortcuts for.
+    /// </summary>
     private void RegisterExternalTools()
     {
         foreach (var registration in _externalToolCommands)
@@ -227,7 +232,7 @@ public sealed partial class ShellHost
         {
             var captured = tool;
             _externalToolCommands.Add(Workbench.Commands.Register(
-                new CommandDescriptor(tool.CommandId, tool.Title, s_externalToolsSource) { Category = "External Tools" },
+                new CommandDescriptor(tool.CommandId, tool.Title, s_externalToolsSource) { Category = Localizer.Get("externalTools.externalTools", "External Tools") },
                 async (_, _) =>
                 {
                     await Ui.RunAsync(() => RunExternalToolAsync(captured)).ConfigureAwait(false);
@@ -275,7 +280,7 @@ public sealed partial class ShellHost
             arguments = edited;
         }
 
-        var channel = tool.UseOutputWindow ? Workbench.Output.GetOrCreate("codalus.externalTools", "External Tools") : null;
+        var channel = tool.UseOutputWindow ? Workbench.Output.GetOrCreate("codalus.externalTools", Localizer.Get("externalTools.externalTools", "External Tools")) : null;
         if (channel is not null)
         {
             Workbench.Output.Show(channel);

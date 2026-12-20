@@ -110,8 +110,8 @@
             <StackPanel DockPanel.Dock="Top" Spacing="4" IsVisible="{Binding HasCurrentFunction}">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding CurrentFunction.Name, FallbackValue=''}" />
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Classes="muted" Text="{Binding CurrentFunction.Inclusive, StringFormat='Total {0}', FallbackValue=''}" />
-                <TextBlock Classes="muted" Text="{Binding CurrentFunction.Exclusive, StringFormat='Self {0}', FallbackValue=''}" />
+                <TextBlock Classes="muted" Text="{Binding CurrentFunction.Inclusive, StringFormat={l:T profilingReport.totalNamed}, FallbackValue=''}" />
+                <TextBlock Classes="muted" Text="{Binding CurrentFunction.Exclusive, StringFormat={l:T profilingReport.selfNamed}, FallbackValue=''}" />
                 <Button Classes="iconText compact" controls:ButtonIcon.Kind="go-to" Content="{l:T profilingReport.goToSource}" Command="{Binding GoToSourceCommand}" Padding="8,2" />
               </StackPanel>
             </StackPanel>
@@ -181,10 +181,10 @@
             <DataTemplate x:DataType="vm:CounterSummaryRow">
               <Grid ColumnDefinitions="260,90,90,90,90,*" AutomationProperties.Name="{Binding AccessibleName}">
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Provider}" />
-                <TextBlock Grid.Column="1" Text="{Binding Average, StringFormat='avg {0}'}" />
-                <TextBlock Grid.Column="2" Text="{Binding Minimum, StringFormat='min {0}'}" Classes="muted" />
-                <TextBlock Grid.Column="3" Text="{Binding Maximum, StringFormat='max {0}'}" Classes="muted" />
-                <TextBlock Grid.Column="4" Text="{Binding Last, StringFormat='last {0}'}" Classes="muted" />
+                <TextBlock Grid.Column="1" Text="{Binding Average, StringFormat={l:T profilingReport.averageNamed}}" />
+                <TextBlock Grid.Column="2" Text="{Binding Minimum, StringFormat={l:T profilingReport.minimumNamed}}" Classes="muted" />
+                <TextBlock Grid.Column="3" Text="{Binding Maximum, StringFormat={l:T profilingReport.maximumNamed}}" Classes="muted" />
+                <TextBlock Grid.Column="4" Text="{Binding Last, StringFormat={l:T profilingReport.lastNamed}}" Classes="muted" />
                 <TextBlock Grid.Column="5" Text="{Binding Unit}" Classes="muted" />
               </Grid>
             </DataTemplate>
@@ -199,7 +199,7 @@
               <TreeDataTemplate x:DataType="vm:CpuTreeNodeViewModel" ItemsSource="{Binding Children}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <TextBlock Text="{Binding Inclusive}" Width="56" TextAlignment="Right" ToolTip.Tip="{l:T profilingReport.shareOfTheKbAllocated}" />
-                  <TextBlock Text="{Binding Samples, StringFormat='{}{0} KB'}" Width="90" TextAlignment="Right" Classes="muted" />
+                  <TextBlock Text="{Binding Samples, StringFormat={l:T profilingReport.kilobytes}}" Width="90" TextAlignment="Right" Classes="muted" />
                   <TextBlock Text="{Binding Name}" MaxWidth="900" TextTrimming="CharacterEllipsis" Classes.muted="{Binding IsPlaceholder}" />
                   <TextBlock Text="{Binding Module}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
                 </StackPanel>
@@ -447,7 +447,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <TextBlock Text="{Binding Count}" Width="56" TextAlignment="Right" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding Type}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding ThrowSite, StringFormat='thrown by {0}'}" TextTrimming="CharacterEllipsis" MaxWidth="700" />
+                      <TextBlock Text="{Binding ThrowSite, StringFormat={l:T profilingReport.thrownBy}}" TextTrimming="CharacterEllipsis" MaxWidth="700" />
                       <TextBlock Text="{Binding Location}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
                     </StackPanel>
                     <TextBlock Text="{Binding Message}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Margin="64,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -548,7 +548,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <TextBlock Text="{Binding Time}" Width="100" Classes="muted" />
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Thread, StringFormat='thread {0}'}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Thread, StringFormat={l:T profilingReport.threadNamed}}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" />
                     </StackPanel>
                     <TextBlock Text="{Binding Payload}" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Margin="108,0,0,0" TextWrapping="Wrap" MaxHeight="48" />
                   </StackPanel>

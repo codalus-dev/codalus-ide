@@ -165,6 +165,11 @@ public sealed partial class ShellHost
         }
 
         var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (IsGodotReloadable(path))
+        {
+            return; // a Godot game's script, scene or resource: its own Hot Reload (M77b)
+        }
+
         if (extension is ".fs" or ".fsx" or ".fsi" or ".xaml" or ".axaml")
         {
             // XAML reaches an app with the live agent through XAML Hot Reload (M64).

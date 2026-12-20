@@ -521,7 +521,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         if (Options.SmokeTest is null && Options.Bench is null)
         {
             // The workloads of a folder an earlier version used, downloaded in the background (ADR 0140).
-            ChooseWorkloadsAtFirstStart();
+            StartWorkloads();
 
             // The required tools at every start; the first-run setup's Tools step shows them all.
             _ = CheckEnvironmentAsync(offer: setup != SetupDecision.Show, requiredOnly: setup != SetupDecision.Show);
@@ -1142,7 +1142,8 @@ public sealed partial class ShellHost : IAsyncDisposable
             UpdateToolbarHotReload();
         }
 
-        if (e.Affects("languageServices.analysisScope") || e.Affects("navigation.sourceLink") || e.Affects(XmlSchemasSetting) || e.Affects(MessagesLanguageSetting))
+        if (e.Affects("languageServices.analysisScope") || e.Affects("navigation.sourceLink") || e.Affects(XmlSchemasSetting) || e.Affects(MessagesLanguageSetting)
+            || e.Affects(Editor.EditorOptions.TabSizeKey) || e.Affects(Editor.EditorOptions.InsertSpacesKey))
         {
             _ = ConfigureLanguagesAsync();
         }

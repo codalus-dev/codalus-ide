@@ -12,12 +12,12 @@
                     AutomationProperties.Name="{l:T liveTree.selectElementInTheApp}">
         <controls:Icon Kind="select-expand" />
       </ToggleButton>
-      <ToggleButton Classes="toolbar" IsChecked="{Binding ShowVisualTree}"
+      <ToggleButton Classes="toolbar" IsVisible="{Binding !IsGodot}" IsChecked="{Binding ShowVisualTree}"
                     ToolTip.Tip="{l:T liveTree.showTheVisualTreeTemplatesParts}"
                     AutomationProperties.Name="{l:T liveTree.showVisualTree}">
         <controls:Icon Kind="layers" Classes="accent-purple" />
       </ToggleButton>
-      <Button Classes="toolbar" Command="{Binding GoToXamlCommand}" ToolTip.Tip="{l:T liveTree.goToTheElementSXaml}" AutomationProperties.Name="{l:T liveTree.goToXaml}">
+      <Button Classes="toolbar" Command="{Binding GoToXamlCommand}" ToolTip.Tip="{Binding GoToTip}" AutomationProperties.Name="{Binding GoToName}">
         <controls:Icon Kind="go-to" />
       </Button>
       <Button Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T liveTree.refresh}" AutomationProperties.Name="{l:T liveTree.refresh}">

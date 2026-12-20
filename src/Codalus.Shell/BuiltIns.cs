@@ -461,7 +461,7 @@ internal static partial class BuiltIns
         {
             Title = "Download Components",
             Category = "Components",
-            Description = "Parts that only some features use (the remote server and hosts for other platforms, the Codalus debugger for remote machines, Android and iOS, its x64 and 32-bit builds) aren't in the package: a feature downloads them from this version's release the first time it needs them. Ask first, download without asking, or never download (Tools → Components still imports them).",
+            Description = "Parts that only some features use (the remote server and hosts for other platforms, the Codalus debugger for remote machines, Android and iOS, its x64 and 32-bit builds) aren't in the package: a feature downloads them from this version's release the first time it needs them. Ask first, download without asking, or never download (Tools → Workloads and Components still imports them).",
             Enum = ["ask", "always", "never"],
             EnumDescriptions = ["Ask before downloading", "Download without asking", "Never download"],
         },
