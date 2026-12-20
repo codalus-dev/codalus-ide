@@ -39,7 +39,7 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:PackageSourceRowViewModel">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <CheckBox IsChecked="{Binding Enabled}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding Name, StringFormat='Enable {0}'}" />
+                <CheckBox IsChecked="{Binding Enabled}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{Binding Name, StringFormat={l:T packageSources.enableSource}}" />
                 <StackPanel>
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                   <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Url}" TextTrimming="CharacterEllipsis" MaxWidth="220" />

@@ -77,6 +77,33 @@ public sealed class DisplayLanguageTests
             Localizer.Load("en", ShellHost.Catalog);
         }
     }
+
+    /// <summary>
+    /// A binding's format comes from the catalogue too (StringFormat={l:T key}): External Tools' "Command: {0}" was
+    /// English in every language, as were 27 other formats of the views.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_bindings_format_is_in_the_display_language()
+    {
+        var f = ShellFixture.Create();
+        await using var _ = f;
+        try
+        {
+            Localizer.Load(Localizer.PseudoLocale, ShellHost.Catalog);
+            var tools = f.Shell.OpenExternalTools();
+            tools.Add();
+            var id = tools.Selected!.CommandId;
+            TextBlock? line = null;
+            await ShellFixture.PumpUntil(() => (line = f.Window.GetVisualDescendants().OfType<ExternalToolsView>().SelectMany(v => v.GetVisualDescendants()).OfType<TextBlock>()
+                .FirstOrDefault(t => t.Text?.Contains(id, StringComparison.Ordinal) == true)) is not null);
+            var text = line!.Text!;
+            Assert.True(text.StartsWith('[') && !text.Contains("Command:", StringComparison.Ordinal), $"The format isn't in the display language: {text}");
+        }
+        finally
+        {
+            Localizer.Load("en", ShellHost.Catalog);
+        }
+    }
 }
 
 [CollectionDefinition(DisplayLanguageTests.Name, DisableParallelization = true)]

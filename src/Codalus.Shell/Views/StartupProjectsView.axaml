@@ -56,9 +56,9 @@
               <controls:ColumnsPanel>
                 <TextBlock Classes="tableCell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
                 <ComboBox controls:ColumnsPanel.Column="1" Margin="4,0" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:StartupProjectRowViewModel.Actions}" SelectedIndex="{Binding ActionIndex}"
-                          AutomationProperties.Name="{Binding Name, StringFormat='{}{0} action'}" />
+                          AutomationProperties.Name="{Binding Name, StringFormat={l:T startupProjects.actionOf}}" />
                 <ComboBox controls:ColumnsPanel.Column="2" Margin="4,0" HorizontalAlignment="Stretch" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" IsVisible="{Binding HasProfiles}"
-                          AutomationProperties.Name="{Binding Name, StringFormat='{}{0} launch profile'}" />
+                          AutomationProperties.Name="{Binding Name, StringFormat={l:T startupProjects.launchProfileOf}}" />
               </controls:ColumnsPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>

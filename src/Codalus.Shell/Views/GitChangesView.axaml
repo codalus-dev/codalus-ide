@@ -292,7 +292,7 @@
                 <StackPanel Spacing="4" IsVisible="{Binding Row.CanSignIn}">
                   <TextBlock Classes="small" Text="{Binding TokenPrompt}" TextWrapping="Wrap" />
                   <TextBox x:Name="HostingToken" Text="{Binding Row.Token}" PasswordChar="●" PlaceholderText="{l:T accounts.personalAccessToken}"
-                           AutomationProperties.Name="{Binding Row.Label, StringFormat='Personal access token for {0}'}" />
+                           AutomationProperties.Name="{Binding Row.Label, StringFormat={l:T accounts.personalAccessTokenFor}}" />
                   <Button Content="{l:T accounts.signInWithToken}" Command="{Binding Row.SignInWithTokenCommand}" HorizontalAlignment="Left" />
                   <TextBlock Classes="small" Text="{Binding Row.TokenHint}" IsVisible="{Binding Row.HasTokenHint}" TextWrapping="Wrap" />
                   <Button Classes="link" Content="{l:T gitChanges.createAToken}" Command="{Binding CreateTokenCommand}" IsVisible="{Binding HasTokenUrl}" HorizontalAlignment="Left" />
