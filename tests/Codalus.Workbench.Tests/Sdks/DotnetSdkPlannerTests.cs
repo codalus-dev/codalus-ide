@@ -1,4 +1,5 @@
 using Codalus.Platform;
+using Codalus.Rpc;
 using Codalus.Workbench.Sdks;
 using Codalus.Workbench.Setup;
 
@@ -35,6 +36,24 @@ public sealed class DotnetSdkPlannerTests
     {
         Assert.Equal(band, DotnetSdkPlanner.BandOf(sdk));
         Assert.Equal(folder, DotnetSdkPlanner.BandFolderOf(sdk));
+    }
+
+    [Fact]
+    public void A_project_runtime_uses_its_own_fedora_root_and_only_rolls_to_a_compatible_patch()
+    {
+        const string root = "/usr/lib64/dotnet";
+        var machine = new FakeDotnetMachine().WithRoot(Home, ["10.0.110"]).WithRoot(root, ["11.0.100"]);
+        var facts = Facts(machine, Home, root);
+        facts = facts with { Install = facts.Install with { LinuxDistribution = "fedora" } };
+        var into = facts.Installations.Single(i => i.Root == root);
+        var reference = FrameworkReference.Create(DotnetFrameworks.AspNetCore, FrameworkVersion.Parse("10.0.0"));
+        var row = DotnetSdkPlanner.RequestedRuntime(facts, into, reference, "App");
+        Assert.Equal("ASP.NET Core Runtime 10.0.12", row.Title);
+        var package = DotnetSdkPlanner.InstallOptions(facts, row.Framework, row.Version, row.Into)[0];
+        Assert.Contains("dnf install", package.Command, StringComparison.Ordinal);
+        Assert.Contains("aspnetcore-runtime-10.0", package.Command, StringComparison.Ordinal);
+        Assert.Equal("10.0.0", DotnetSdkPlanner.RequestedRuntime(facts, into, reference with { RollForward = RollForwardPolicy.Disable }, "App").Version);
+        Assert.Equal("10.0.0", DotnetSdkPlanner.RequestedRuntime(facts with { Channels = [], Releases = new Dictionary<string, DotnetChannelReleases>() }, into, reference, "App").Version);
     }
 
     [Fact]
