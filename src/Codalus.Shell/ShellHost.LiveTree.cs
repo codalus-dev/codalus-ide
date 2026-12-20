@@ -64,7 +64,7 @@ public sealed partial class ShellHost
         {
             // MAUI's agent (M72b, ADR 0135), on any platform MAUI runs the app with here (a MAUI app on Avalonia's
             // backend included: its elements are the XAML's, Avalonia's controls are their drawing).
-            return PreviewService.ResolveMauiLiveAgent();
+            return PreviewService.ResolveMauiLiveAgent() ?? WorkloadForNextTime(Codalus.Workbench.Components.Workloads.Maui);
         }
 
         if (IsAvaloniaApp(projectPath))
@@ -79,12 +79,12 @@ public sealed partial class ShellHost
 
         if (project.UsesWpf)
         {
-            return PreviewService.WpfFrameworkProblem(project) is null ? PreviewService.ResolveWpfPreviewer() : null;
+            return PreviewService.WpfFrameworkProblem(project) is null ? PreviewService.ResolveWpfPreviewer() ?? WorkloadForNextTime(Codalus.Workbench.Components.Workloads.Desktop) : null;
         }
 
         // Windows Forms and WinUI 3 (M72c, ADR 0136): one agent for both, on the app's .NET 8 or later; a packaged WinUI
         // app is started by Windows, which doesn't pass the IDE's environment.
-        return IsWindowsLiveApp(project) ? PreviewService.ResolveWindowsLiveAgent() : null;
+        return IsWindowsLiveApp(project) ? PreviewService.ResolveWindowsLiveAgent() ?? WorkloadForNextTime(Codalus.Workbench.Components.Workloads.Desktop) : null;
     }
 
     /// <summary>Whether a project is a Windows Forms app or an unpackaged WinUI 3 app on .NET (not .NET Framework).</summary>

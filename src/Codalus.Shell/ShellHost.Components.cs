@@ -114,7 +114,8 @@ public sealed partial class ShellHost
 
     /// <summary>A downloadable part's row in the Components window.</summary>
     private static string ComponentTitle(string id) =>
-        id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHosts", "Hosts for remote machines of other platforms")
+        Workloads.OfComponent(id) is { } workload ? Localizer.Format("msg.components.workload", "{0} workload", workload.Name)
+        : id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHosts", "Hosts for remote machines of other platforms")
         : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServer", "Remote server for {0}", id["server-".Length..])
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) && !IntelMac ? Localizer.Get("msg.components.codalusDebuggerForX64", "Codalus debugger for x64 programs")
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) ? Localizer.Get("msg.components.codalusDebuggerForX86", "Codalus debugger for 32-bit .NET Framework programs")
@@ -124,7 +125,8 @@ public sealed partial class ShellHost
 
     /// <summary>What a downloadable part is for.</summary>
     private static string ComponentDescription(string id) =>
-        id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHostsDescription", "The build, C#, markup and plugin hosts built for any platform, copied to a remote machine that isn't this one's platform (a container, WSL or SSH from Windows; x64 to arm64). Downloaded from this version's release the first time one is opened.")
+        Workloads.OfComponent(id) is { } workload ? workload.Description
+        : id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHostsDescription", "The build, C#, markup and plugin hosts built for any platform, copied to a remote machine that isn't this one's platform (a container, WSL or SSH from Windows; x64 to arm64). Downloaded from this version's release the first time one is opened.")
         : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServerDescription", "The Codalus server with its own .NET runtime, copied to {0} machines, containers and WSL so the terminal and files work without .NET there. Downloaded from this version's release the first time one is opened; without it, a machine that has .NET gets the server built for it.", id["server-".Length..])
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) && IntelMac ? Localizer.Get("msg.components.codalusDebuggerIntelMacDescription", "Copied to the Intel Macs you debug on over SSH, with its own .NET runtime. Downloaded from this version's release the first time one is debugged.")
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) ? Localizer.Get("msg.components.codalusDebuggerX64Description", "On Apple silicon, debugs the programs that run as x64 under Rosetta 2 (.NET 5 and earlier). Downloaded from this version's release the first time one is debugged.")
@@ -217,10 +219,12 @@ public sealed partial class ShellHost
                 break;
             case ("install", "click") when _selectedComponent >= 0 && _selectedComponent < _componentStatus.Count && _componentStatus[_selectedComponent].Component.Install is { } install:
                 var name = _componentStatus[_selectedComponent].Component.Name;
+                var installing = _componentStatus[_selectedComponent].Component.Id;
                 var task = Workbench.Progress.Begin(Localizer.Format("msg.components.downloading", "Downloading {0}", name), "components");
                 try
                 {
                     await Task.Run(() => install(new Progress<string>(m => task.Report(m, null)), CancellationToken.None)).ConfigureAwait(true);
+                    AgreedToWorkload(installing);
                     _componentsMessage = Localizer.Format("msg.components.isInstalled", "{0} is installed.", name);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or InvalidDataException)
@@ -244,6 +248,15 @@ public sealed partial class ShellHost
                 try
                 {
                     Components.Remove(component);
+                    if (component.Id.StartsWith("codalus-", StringComparison.Ordinal) && Workloads.OfComponent(component.Id["codalus-".Length..]) is { } removedWorkload)
+                    {
+                        // Not downloaded again without asking (ADR 0140).
+                        lock (_workloadsLock)
+                        {
+                            WorkloadChoices.Remove(Paths.State, removedWorkload.Id);
+                        }
+                    }
+
                     _componentsMessage = Localizer.Format("msg.components.isRemoved", "{0} is removed.", component.Name);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

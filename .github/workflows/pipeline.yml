@@ -830,11 +830,15 @@ jobs:
         env:
           CODALUS_SMOKE_MINUTES: ${{ matrix.rid == 'osx-x64' && 60 || 40 }}
         # The installed packages download the parts they name on first use (ADR 0119), from a release that isn't out yet:
-        # the components jobs' assets stand in for it, checked against the same SHA-256s.
+        # the components jobs' assets and this package's workloads (ADR 0140) stand in for it, checked against the same
+        # SHA-256s.
         run: |
           export CODALUS_COMPONENTS_SOURCE="$RUNNER_TEMP/codalus-components"
           mkdir -p "$CODALUS_COMPONENTS_SOURCE"
           cp components-shared/*.tar.gz "$CODALUS_COMPONENTS_SOURCE/"
+          for workload in artifacts/packages/codalus-workload-*.tar.gz; do
+            if [ -f "$workload" ]; then cp "$workload" "$CODALUS_COMPONENTS_SOURCE/"; fi
+          done
           bash eng/smoke-test.sh --packages artifacts/packages artifacts/smoke-test
       - name: Anything downloaded (Node.js, vscode-js-debug)
         id: downloaded

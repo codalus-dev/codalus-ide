@@ -1,0 +1,119 @@
+using Codalus.Workbench.Components;
+
+namespace Codalus.Workbench.Tests;
+
+[CollectionDefinition(nameof(WorkloadsTests), DisableParallelization = true)]
+public sealed class WorkloadsTestsAlone;
+
+/// <summary>The workloads (issue #821, ADR 0140): where their hosts are, what a feature asks for, and the choices kept.</summary>
+[Collection(nameof(WorkloadsTests))]
+public sealed class WorkloadsTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("codalus-workloads-").FullName;
+
+    public void Dispose()
+    {
+        Workloads.Downloads = null;
+        Workloads.Ensure = null;
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void Ids_and_component_ids_map_both_ways()
+    {
+        Assert.Equal("workload-data", Workloads.ComponentId(Workloads.Data));
+        Assert.Equal(Workloads.Godot, Workloads.OfComponent("workload-godot")?.Id);
+        Assert.Null(Workloads.OfComponent("remote-hosts"));
+        Assert.Null(Workloads.OfComponent("workload-nothing"));
+        Assert.Equal(Workloads.Desktop, Workloads.OfFolder("winformsdesigner")?.Id);
+        Assert.Null(Workloads.OfFolder("lshost"));
+        Assert.Equal(OperatingSystem.IsWindows(), Workloads.ForThisOs.Any(w => w.Id == Workloads.Desktop));
+        Assert.All(Workloads.All, w => Assert.NotEqual(w.Id, w.Name));
+    }
+
+    [Fact]
+    public void A_downloaded_workload_is_where_its_hosts_are_found()
+    {
+        using var downloads = Downloads(out var folder);
+        Workloads.Downloads = downloads;
+
+        // Not downloaded yet: offered, so its feature can start (it asks), and its host is looked for next to the shell.
+        var t4 = Workloads.Find(Workloads.TextTemplating)!;
+        Assert.False(Workloads.IsInstalled(t4));
+        Assert.True(Workloads.IsOffered(Workloads.TextTemplating));
+        Assert.True(Workloads.IsAvailable(Workloads.TextTemplating));
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "t4host"), Workloads.HostFolder("t4host"));
+        Assert.Contains("T4 text templates", Workloads.MissingMessage(Workloads.TextTemplating, "not found"), StringComparison.Ordinal);
+        Assert.Contains("Tools → Components", Workloads.MissingMessage(Workloads.TextTemplating, "not found"), StringComparison.Ordinal);
+
+        // Downloaded: its folder in the components' cache.
+        Directory.CreateDirectory(Path.Combine(folder, "t4host"));
+        Assert.True(Workloads.IsInstalled(t4));
+        Assert.Equal(Path.Combine(folder, "t4host"), Workloads.HostFolder("t4host"));
+
+        // A folder of no workload is always next to the shell; a workload this installation doesn't offer says what it did.
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "lshost"), Workloads.HostFolder("lshost"));
+        Assert.False(Workloads.IsOffered(Workloads.Data));
+        Assert.Equal("not found", Workloads.MissingMessage(Workloads.Data, "not found"));
+    }
+
+    [Fact]
+    public void Without_downloads_nothing_is_offered_or_asked()
+    {
+        Assert.False(Workloads.IsOffered(Workloads.Profiling));
+        Assert.Equal("the old message", Workloads.MissingMessage(Workloads.Profiling, "the old message"));
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "diaghost"), Workloads.HostFolder("diaghost"));
+        Assert.True(Workloads.EnsureAsync(Workloads.Profiling, CancellationToken.None).IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task A_feature_asks_for_its_workload_only_when_it_is_not_here()
+    {
+        using var downloads = Downloads(out var folder);
+        Workloads.Downloads = downloads;
+        var asked = new List<string>();
+        Workloads.Ensure = (id, _) =>
+        {
+            asked.Add(id);
+            Directory.CreateDirectory(Path.Combine(folder, "t4host"));
+            return Task.CompletedTask;
+        };
+
+        await Workloads.EnsureAsync(Workloads.TextTemplating, CancellationToken.None);
+        await Workloads.EnsureAsync(Workloads.TextTemplating, CancellationToken.None);
+        Assert.Equal([Workloads.TextTemplating], asked);
+    }
+
+    [Fact]
+    public void Choices_are_kept_in_the_state_folder()
+    {
+        var state = Path.Combine(_root, "state");
+        Assert.Null(WorkloadChoices.Read(state));
+
+        WorkloadChoices.Write(state, []);
+        Assert.Equal([], WorkloadChoices.Read(state));
+
+        WorkloadChoices.Add(state, Workloads.Godot);
+        WorkloadChoices.Add(state, Workloads.Data);
+        WorkloadChoices.Add(state, Workloads.Godot);
+        Assert.Equal([Workloads.Data, Workloads.Godot], WorkloadChoices.Read(state)); // Workloads.All's order, each once
+
+        WorkloadChoices.Remove(state, Workloads.Data);
+        Assert.Equal([Workloads.Godot], WorkloadChoices.Read(state));
+
+        // A file that can't be read is a choice not made yet: the next start makes it again.
+        File.WriteAllText(Path.Combine(state, WorkloadChoices.FileName), "{ not json");
+        Assert.Null(WorkloadChoices.Read(state));
+    }
+
+    /// <summary>An installation whose <c>components.json</c> offers the T4 workload; <paramref name="folder"/> is where it unpacks.</summary>
+    private ComponentDownloads Downloads(out string folder)
+    {
+        var index = Path.Combine(_root, "components.json");
+        const string Asset = "codalus-workload-t4-1.5.0-test.tar.gz";
+        File.WriteAllText(index, $$"""[{"id":"workload-t4","asset":"{{Asset}}","sha256":"{{new string('0', 64)}}","size":1048576,"url":"https://example.invalid/{{Asset}}"}]""");
+        var downloads = new ComponentDownloads(Path.Combine(_root, "cache"), "1.5.0", indexPath: index);
+        folder = Path.Combine(downloads.CacheFolder, ComponentDownloads.RelativeFolder(downloads.Find("workload-t4")!));
+        return downloads;
+    }
+}

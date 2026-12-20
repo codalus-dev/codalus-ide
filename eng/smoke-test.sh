@@ -230,7 +230,8 @@ fail() { echo "error: $*" >&2; exit 1; }
 # what the folder holds: in 1.4.0's release run (50417563151) the step stopped with ls's exit code 2 and no message.
 package() {
   local found
-  found="$(ls "$packages"/codalus-*"$1" 2> /dev/null | head -n 1 || true)"
+  # Not a workload's asset (codalus-workload-<id>-<version>-<rid>.tar.gz, ADR 0140), which is a .tar.gz too.
+  found="$(ls "$packages"/codalus-*"$1" 2> /dev/null | grep -v '/codalus-workload-' | head -n 1 || true)"
   [ -n "$found" ] || fail "no codalus-*$1 package in $packages, which holds: $(ls -A "$packages" 2> /dev/null | tr '\n' ' ')"
   printf '%s\n' "$found"
 }

@@ -19,8 +19,8 @@ public static class TextTemplatingHostLaunch
         }
 
         var exe = OperatingSystem.IsWindows() ? "codalus-t4host.exe" : "codalus-t4host";
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "t4host", exe));
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "t4host", "codalus-t4host.dll"));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("t4host"), exe));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("t4host"), "codalus-t4host.dll"));
         return candidates.FirstOrDefault(File.Exists) is { } path ? ProcessLaunchInfo.Host(path) : null;
     }
 }
@@ -99,7 +99,19 @@ public sealed class TextTemplatingService(Func<ProcessLaunchInfo?> launch) : IAs
 
             if (_process is null)
             {
-                var info = launch() ?? throw new InvalidOperationException("The T4 host (codalus-t4host) was not found.");
+                var info = launch();
+                if (info is null)
+                {
+                    // The T4 workload isn't here (ADR 0140): asked for and downloaded first, then looked for again.
+                    await Components.Workloads.EnsureAsync(Components.Workloads.TextTemplating, cancellationToken).ConfigureAwait(false);
+                    info = launch();
+                }
+
+                if (info is null)
+                {
+                    throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.TextTemplating, "The T4 host (codalus-t4host) was not found."));
+                }
+
                 var process = new SupervisedProcess("T4 host", info, s_policy)
                 {
                     Initialize = async (connection, _, ct) =>

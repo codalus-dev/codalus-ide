@@ -1,0 +1,62 @@
+# 0140. Workloads: parts of the IDE picked at setup and downloaded on demand
+
+- **Status:** accepted (2026-12-20; issue #821 and the maintainer's answers, D68: ADR 0119's components as the mechanism; a feature of a workload that isn't here stays visible and asks at its first use; none picked by default at setup; six workloads; the offline routes ADR 0119 already has; an upgrade from 1.4 downloads every workload; Tools → Components becomes Workloads and Components)
+- **Date:** 2026-12-20
+- **Deciders:** maintainer
+- **Builds on:** ADR 0119 (components downloaded on first use), ADR 0061 (components and offline layouts), ADR 0029 (self-update), ADR 0028 (the pipeline)
+- **Amends:** ADR 0119 (its components were the parts of other platforms and remote machines; a package now leaves out parts of its own platform too)
+
+## Context
+
+ADR 0119 moved what only remote and device work needs out of the packages. What's left is the IDE every user installs, and a third of it serves features only some users have: in 1.4.0's Linux x64 package, unpacked,
+
+| Folder | MB | What uses it |
+|---|---|---|
+| `datahost/` | 81 | the Database Explorer, query editors, table data, schema compare, the SQL language server |
+| `mauipreviewer/` | 46 | the .NET MAUI XAML Previewer, and the live agent in MAUI apps (`liveagent/`) |
+| `t4host/` | 29 | running T4 text templates |
+| `diaghost/` | 20 | the Performance Profiler, Diagnostic Tools, counters, memory snapshots, dumps, the Requests window |
+| `gdscripthost/` | 6 | GDScript editing |
+
+182 of about 516 MB. On Windows, `wpfpreviewer/` (with the live agent for Windows Forms and WinUI 3 apps) and `winformsdesigner/` are another such group. The rest (the shell, the build, C#, markup, debug, plugin and C# Interactive hosts, the built-in plugins) is what a .NET developer needs on the first day.
+
+## Decision
+
+**A workload** is one of these groups: an id stable across versions, the host folders it takes out of the package, a name, a one-line description and what its question says it is for (`Workloads.All`, `src/Codalus.Workbench/Components/Workloads.cs`).
+
+| Id | Name | Folders | Platforms |
+|---|---|---|---|
+| `data` | Data | `datahost/` | all |
+| `maui` | .NET MAUI | `mauipreviewer/` | all |
+| `profiling` | Profiling and diagnostics | `diaghost/` | all |
+| `godot` | Godot | `gdscripthost/` | all |
+| `t4` | T4 text templates | `t4host/` | all |
+| `desktop` | Windows desktop designers | `wpfpreviewer/`, `winformsdesigner/` | Windows |
+
+C# Interactive (`replhost/`, 32 MB) stays: the maintainer's choice, as it's part of the C# experience.
+
+**Each workload is an ADR 0119 component of its platform**: `workload-<id>` in `components.json`, the asset `codalus-workload-<id>-<version>-<rid>.tar.gz` with one top folder, `codalus-workload-<id>/`, holding the host folders as they are next to the shell. `eng/package.sh` moves them out of the published app into that asset, with its SHA-256 and size in the package's index, for a release's packages only (`CODALUS_COMPONENTS` set): a source build, `dotnet publish`, a local package and the update test's packages carry every workload, as before. The release publishes the assets next to the packages, so an installed IDE downloads its own version's, checked against the SHA-256 it was packaged with, into `<cache>/codalus-components/` like any other part. An update fetches the downloaded ones for the new version before its restart (ADR 0119's prefetch), and the old version's are removed.
+
+**Where a host is.** Each host's lookup (`DataHostLaunch`, `DiagnosticsHostLaunch`, `GDScriptHostLaunch`, `TextTemplatingHostLaunch`, `PreviewService`, `WinFormsDesignerService`) asks `Workloads.HostFolder(folder)`: next to the shell when it is there, else the downloaded workload's folder. An environment variable that names a host (`CODALUS_WPF_PREVIEWER`, `CODALUS_MAUI_PREVIEWER`…) still comes first.
+
+**A feature of a workload that isn't here stays visible** (its menus, commands and windows), and its first use asks once: "*Feature* needs the *Name* workload (*N* MB), which this installation downloads once from its release. Download now?" with Download, Always Download and Cancel, ADR 0119's question and its `components.download` setting. Before a service starts its host, it calls `Workloads.EnsureAsync`; a language server's descriptor has a `Prepare` step (`LanguageServiceDescriptor.Prepare`) that does the same for GDScript. Cancel isn't asked again until the next start, and the feature says the workload isn't downloaded and where to get it (`Workloads.MissingMessage`). A lookup that can't wait (the live agent a run puts into a MAUI, WPF, Windows Forms or WinUI app) starts the question and the download in the background, for the next run. Two features that need one workload share its download.
+
+**The choices are kept** in the state folder's `workloads.json` (`WorkloadChoices`): the workloads picked at setup, downloaded from Tools → Workloads and Components or agreed to at a question. One of them that isn't in the cache (a cleared cache, a new version whose prefetch failed) is downloaded again without a question; Remove takes it off the list.
+
+**The setup** (M46) gets a Workloads page: each workload with its description and size, none checked, so a new user downloads what they pick at the end of the setup, or nothing.
+
+**An upgrade from 1.4** downloads every workload. 1.4's update can't prefetch them (it doesn't know they exist), so 1.5's first start, for a user data folder used before and with no `workloads.json`, agrees to every workload the package offers and downloads them in the background, without asking: the user had them all. A new folder agrees to none.
+
+**Offline**, a workload goes the ways ADR 0119's parts go: the offline layout (Export), Import Downloaded Component, and `CODALUS_COMPONENTS_SOURCE`. Nothing new.
+
+**Tools → Components becomes Tools → Workloads and Components**: the workloads first, each with a check box, its size and its state (Download; Remove frees its folder in the cache), then the other parts and the offline routes.
+
+**The size gate** (ADR 0002) measures the package without the workloads: `binary-size` leaves their folders out of `shell_mb` and `shell_zip_mb`, and reports each as `workload_<id>_mb`.
+
+## Consequences
+
+- A new install on Linux x64 is about 180 MB smaller unpacked; a Windows one more, with the desktop designers.
+- A feature of a workload that isn't downloaded takes one question and a download the first time, and needs the release's host (GitHub) or an offline route. A machine without either has the features of the workloads it was given only.
+- A workload's host runs from the cache folder instead of the install folder. On macOS it is outside the signed app bundle: the hosts are framework-dependent .NET hosts with an apphost signed by `dotnet publish`, and a file the IDE downloads itself isn't quarantined, so Gatekeeper doesn't check it. The SHA-256 in the signed package is what vouches for it, as for ADR 0119's parts.
+- The packages' smoke test downloads the workloads it uses from the package's own assets (`CODALUS_COMPONENTS_SOURCE`), so every release proves the split.
+- More workloads can follow the same way (a candidate: the web language servers, already downloaded on first use by ADR 0061).

@@ -33,6 +33,7 @@ public static class GDScriptHostLaunch
             Languages = [LanguageId, SceneLanguageId, ResourceLanguageId],
             InitializationOptions = settings(),
             Settings = settings,
+            Prepare = ct => Components.Workloads.EnsureAsync(Components.Workloads.Godot, ct),
         };
 
     /// <summary>Resolution order: <c>CODALUS_GDSCRIPTHOST</c> (an apphost or a .dll), then <c>gdscripthost/</c> next to the shell.</summary>
@@ -45,8 +46,8 @@ public static class GDScriptHostLaunch
         }
 
         var exe = OperatingSystem.IsWindows() ? "codalus-gdscripthost.exe" : "codalus-gdscripthost";
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "gdscripthost", exe));
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "gdscripthost", "codalus-gdscripthost.dll"));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("gdscripthost"), exe));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("gdscripthost"), "codalus-gdscripthost.dll"));
         return candidates.FirstOrDefault(File.Exists) is { } path ? ProcessLaunchInfo.Host(path) : null;
     }
 

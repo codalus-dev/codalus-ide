@@ -1,6 +1,6 @@
 # GDScript
 
-Codalus IDE edits GDScript, the scripting language of the Godot engine, with a language service of its own (`codalus-gdscripthost`). It knows the engine's API from the class reference of Godot 4.8, which ships inside it, so it works without Godot installed and without a network connection.
+Codalus IDE edits GDScript, the scripting language of the Godot engine, with a language service of its own (`codalus-gdscripthost`). It knows the engine's API from the class reference of Godot 4.8, which ships inside it, so it works without Godot installed and without a network connection. The language service is the **Godot** [workload](settings.md#workloads): from 1.5 it's downloaded when you first open a Godot project, after a question.
 
 ## When it starts
 

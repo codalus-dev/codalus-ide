@@ -27,6 +27,7 @@ public sealed partial class ShellHost
         id == ComponentIds.RemoteHosts ? Localizer.Get("msg.componentDownloads.remoteHosts", "the build, C#, markup and plugin hosts for other platforms")
         : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.componentDownloads.server", "the remote server for {0}", id["server-".Length..])
         : id.StartsWith("debugger-", StringComparison.Ordinal) ? Localizer.Format("msg.componentDownloads.debugger", "the Codalus debugger for {0}", id["debugger-".Length..])
+        : Workloads.OfComponent(id) is { } workload ? Localizer.Format("msg.componentDownloads.workload", "the {0} workload", workload.Name)
         : id;
 
     /// <summary>

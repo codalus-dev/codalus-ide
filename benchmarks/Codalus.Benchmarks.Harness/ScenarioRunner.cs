@@ -862,11 +862,24 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         if (target.IsPrototype)
         {
             var helpers = (target.HelperDirectories ?? []).Select(h => Path.Combine(dir, h)).ToList();
-            result.Add("shell_mb", DirectorySize(dir, exclude: helpers) / 1048576.0);
-            result.Add("shell_zip_mb", ZipSize(dir, exclude: helpers) / 1048576.0);
+            // The workloads (ADR 0140) are downloaded, not packaged: their folders are measured by themselves.
+            var workloads = s_workloads.Select(w => (w.Id, Folders: w.Folders.Select(f => Path.Combine(dir, f)).Where(Directory.Exists).ToList())).Where(w => w.Folders.Count > 0).ToList();
+            var excluded = helpers.Concat(workloads.SelectMany(w => w.Folders)).ToList();
+            result.Add("shell_mb", DirectorySize(dir, exclude: excluded) / 1048576.0);
+            result.Add("shell_zip_mb", ZipSize(dir, exclude: excluded) / 1048576.0);
             foreach (var helper in helpers.Where(Directory.Exists))
             {
                 result.Add($"{Path.GetFileName(helper)}_mb", DirectorySize(helper, exclude: []) / 1048576.0);
+            }
+
+            foreach (var (id, folders) in workloads)
+            {
+                result.Add($"workload_{id}_mb", folders.Sum(f => DirectorySize(f, exclude: [])) / 1048576.0);
+            }
+
+            if (workloads.Count > 0)
+            {
+                result.Notes.Add("Workloads (ADR 0140): downloaded when picked or first needed, so shell_mb leaves them out; workload_<id>_mb is each one unpacked.");
             }
 
             result.Notes.Add($"Debug symbols (*.pdb, Native AOT's *.dbg and *.dSYM) excluded, as in the packages. Helper processes (language service host, plugin host) need the .NET {Environment.Version.Major} runtime or later.");
@@ -878,6 +891,17 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             result.Notes.Add("Informative: whole install directory, including bundled runtimes and plugins.");
         }
     }
+
+    /// <summary>The workloads and their folders, as <c>Workloads.All</c> (<c>src/Codalus.Workbench/Components/Workloads.cs</c>) and <c>eng/package.sh</c> have them.</summary>
+    private static readonly (string Id, string[] Folders)[] s_workloads =
+    [
+        ("data", ["datahost"]),
+        ("maui", ["mauipreviewer"]),
+        ("profiling", ["diaghost"]),
+        ("godot", ["gdscripthost"]),
+        ("t4", ["t4host"]),
+        ("desktop", ["wpfpreviewer", "winformsdesigner"]),
+    ];
 
     /// <summary>
     /// The parts packages name instead of carrying them (ADR 0119), as they are downloaded: <c>component_&lt;id&gt;_mb</c>

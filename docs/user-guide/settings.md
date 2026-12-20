@@ -212,7 +212,22 @@ The first feature that needs some of them asks once for all of them, with their 
 
 **Offline layout**: on a machine with internet access, **Export Offline Layout…** copies the downloaded components to a folder. On a machine without it, **Import Offline Layout…** copies them in, so no feature tries to download anything. The .NET SDK has its own offline installer, and the layout doesn't include it.
 
-**Import Downloaded Component…** installs one of the parts above from a file downloaded by hand from your version's release page (`codalus-server-…`, `codalus-hosts-…`, `codalus-debugger-…`, `codalus-duckdb-…`): it's recognized by its checksum, whatever the file is called, and another version's is refused. An administrator can also point `CODALUS_COMPONENTS_SOURCE` at a shared folder of them.
+**Import Downloaded Component…** installs one of the parts above from a file downloaded by hand from your version's release page (`codalus-server-…`, `codalus-hosts-…`, `codalus-debugger-…`, `codalus-duckdb-…`, `codalus-workload-…`): it's recognized by its checksum, whatever the file is called, and another version's is refused. An administrator can also point `CODALUS_COMPONENTS_SOURCE` at a shared folder of them.
+
+### Workloads
+
+From 1.5, the parts of Codalus IDE that only some developers use are **workloads**, downloaded when you need them instead of coming with the package:
+
+| Workload | What it brings |
+|---|---|
+| **Data** | The [Database Explorer](data.md), query editors, table data and schema compare, for every database engine |
+| **.NET MAUI** | The [MAUI XAML Previewer](maui.md), and the Live Visual Tree in MAUI apps |
+| **Profiling and diagnostics** | The [Performance Profiler](profiling.md), Diagnostic Tools, counters, memory snapshots, dumps and the Requests window |
+| **Godot** | [GDScript](gdscript.md) editing |
+| **T4 text templates** | Running T4 text templates (`.tt` files) |
+| **Windows desktop designers** (Windows) | The WPF XAML Previewer, the [Windows Forms designer](windows-desktop.md), and live trees in WPF, Windows Forms and WinUI 3 apps |
+
+Every feature stays in the menus. The first time you use one whose workload isn't downloaded, it asks, as for the parts above (**Download**, **Always Download**, **Cancel**): the workload comes from your version's release, checked against the checksum your package lists, and stays for the next versions, which update it before their restart. **Cancel** isn't asked again until the IDE restarts; **Tools → Components…** downloads it any time, and **Remove** frees its space (it isn't downloaded again without asking). An IDE updated from 1.4, which had every workload, downloads them all at its first start, without asking. Workloads go to an air-gapped machine as the other parts do: an offline layout, **Import Downloaded Component…** with the release's `codalus-workload-…` file, or `CODALUS_COMPONENTS_SOURCE`. A build from source carries every workload.
 
 ## Keyboard shortcuts
 
