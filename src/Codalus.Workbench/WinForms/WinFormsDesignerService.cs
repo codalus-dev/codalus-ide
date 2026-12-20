@@ -202,7 +202,7 @@ public sealed class WinFormsDesignerService
     public ProjectInfo? OwnerOf(string path)
     {
         var projects = _solutions.Projects.Values.ToList();
-        return projects.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path)))
+        return projects.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path)))
             ?? projects.Where(p => path.StartsWith(Path.GetDirectoryName(p.Path) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(p => p.Path.Length).FirstOrDefault();
     }

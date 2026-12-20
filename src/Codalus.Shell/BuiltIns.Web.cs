@@ -117,12 +117,12 @@ internal static partial class BuiltIns
         menus.Add(
         [
             Item(OtherWindowsMenu, "web.endpoints", "windows", AlphabeticalOrder("Endpoints Explorer")),
-            Item(SolutionExplorerView.AddMenuLocation, "web.addScaffoldedItem", "1-new", 0, "(explorerItemKind == project || explorerItemKind == folder) && !explorerFolderView", "New Scaffolded Item…"),
-            Item(SolutionExplorerView.AddMenuLocation, "web.serviceReferences", "2-references", 2, "explorerItemKind == project", "Service References…"),
-            Item(SolutionExplorerView.AddMenuLocation, "wcf.addServiceReference", "2-references", 3, "explorerItemKind == project", "Service Reference (WCF)…"),
+            Item(SolutionExplorerView.AddMenuLocation, "web.addScaffoldedItem", "1-new", 0, "((explorerItemKind == project && !explorerProjectShared) || explorerItemKind == folder) && !explorerFolderView", "New Scaffolded Item…"),
+            Item(SolutionExplorerView.AddMenuLocation, "web.serviceReferences", "2-references", 2, "explorerItemKind == project && !explorerProjectShared", "Service References…"),
+            Item(SolutionExplorerView.AddMenuLocation, "wcf.addServiceReference", "2-references", 3, "explorerItemKind == project && !explorerProjectShared", "Service Reference (WCF)…"),
             Item(MenuLocations.MenuBar("project"), "wcf.addServiceReference", "2-references", 1),
             Item(MenuLocations.MenuBar("tools"), "wcf.testClient", "1-wcf"),
-            Item(SolutionExplorerView.ContextMenuLocation, "web.manageUserSecrets", "2-references", 4, "explorerItemKind == project"),
+            Item(SolutionExplorerView.ContextMenuLocation, "web.manageUserSecrets", "2-references", 4, "explorerItemKind == project && !explorerProjectShared"),
             Item(OtherWindowsMenu, "npm.taskRunner", "windows", AlphabeticalOrder("Task Runner Explorer")),
             Item(SolutionExplorerView.ContextMenuLocation, "npm.restore", "3-web", 2, "explorerItemName == 'package.json'", "Restore Packages"),
             Item(SolutionExplorerView.ContextMenuLocation, "debug.webPageFile", "3-web", 3, "explorerItemName =~ /(?i)\\.html?$/"),

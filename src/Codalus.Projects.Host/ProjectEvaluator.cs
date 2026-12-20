@@ -88,6 +88,9 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
         "PackageReference", "ProjectReference", "FrameworkReference", "Reference", "PackageVersion", "Using", "Analyzer",
     };
 
+    /// <summary>Whether items of this type are files (or folders) the Solution Explorer shows, without a project's <c>AvailableItemName</c>s.</summary>
+    internal static bool ShowsItemType(string itemType) => s_visibleItemTypes.Contains(itemType);
+
     public EvaluatedProject Evaluate(string path, string configuration, string platform, EvaluationContext context)
     {
         using var gate = StringCacheGate.Enter();
@@ -100,6 +103,11 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
         if (ComposeProject.Is(path))
         {
             return ComposeProject.Read(path, name);
+        }
+
+        if (SharedProject.Is(path))
+        {
+            return SharedProject.Read(path, name);
         }
 
         var global = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

@@ -511,7 +511,8 @@ public static class SolutionTree
             : [];
         return node with
         {
-            Detail = info.CannotBuildReason is not null ? Localization.Localizer.Get("msg.solutionTree.nonSdkStyleCannotBuild", "(non-SDK-style, can't build here)")
+            Detail = info.IsSharedProject ? Localization.Localizer.Get("msg.solutionTree.sharedProject", "(shared)")
+                : info.CannotBuildReason is not null ? Localization.Localizer.Get("msg.solutionTree.nonSdkStyleCannotBuild", "(non-SDK-style, can't build here)")
                 : info.IsNonSdkStyle ? Localization.Localizer.Get("msg.solutionTree.nonSdkStyle", "(non-SDK-style)")
                 : info.TargetFrameworks.Length > 1 ? string.Join(", ", info.TargetFrameworks) : null,
             IsWarning = info.CannotBuildReason is not null,

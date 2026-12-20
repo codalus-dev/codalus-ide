@@ -344,7 +344,7 @@ public sealed partial class ShellHost
         }
 
         path = Path.GetFullPath(path);
-        if (Solutions.Projects.Values.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) is not { } owner)
+        if (Solutions.Projects.Values.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) is not { } owner)
         {
             if (!quiet)
             {
@@ -425,7 +425,7 @@ public sealed partial class ShellHost
 
         var extension = Path.GetExtension(path);
         var candidate = extension.Equals(".resx", StringComparison.OrdinalIgnoreCase) || extension.Equals(".tt", StringComparison.OrdinalIgnoreCase) || Plugins.CustomTools.Count > 0;
-        if (candidate && Solutions.Projects.Values.Any(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))))
+        if (candidate && Solutions.Projects.Values.Any(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))))
         {
             Workbench.Log.AppendLine($"[custom tool] {path} saved: running its custom tool.");
             _ = RunCustomToolAsync(path, quiet: true);

@@ -60,14 +60,14 @@ internal static partial class BuiltIns
         const string Context = SolutionExplorerView.ContextMenuLocation;
         menus.Add(
         [
-            Item(Context, "project.references", "2-references", 3, "explorerItemKind == project || explorerItemKind == dependencies"),
+            Item(Context, "project.references", "2-references", 3, "(explorerItemKind == project && !explorerProjectShared) || explorerItemKind == dependencies"),
             Item(Context, "solution.configurationManager", "4-solution", 4, "explorerItemKind == solution"),
-            Item(Context, "solution.projectDependencies", "4-solution", 5, "explorerItemKind == solution || explorerItemKind == project"),
+            Item(Context, "solution.projectDependencies", "4-solution", 5, "explorerItemKind == solution || (explorerItemKind == project && !explorerProjectShared)"),
             Item(Context, "solution.saveFilter", "4-solution", 6, "explorerItemKind == solution"),
             Item(Context, "project.unload", "6-load", 1, "explorerItemKind == project && !explorerProjectUnloaded"),
             Item(Context, "project.reload", "6-load", 2, "explorerItemKind == project && explorerProjectUnloaded"),
             Item(Context, "project.convertToSdkStyle", "6-load", 3, "explorerItemKind == project && explorerProjectNonSdkStyle"),
-            Item(Context, "project.properties", "9-properties", 1, "explorerItemKind == project"),
+            Item(Context, "project.properties", "9-properties", 1, "explorerItemKind == project && !explorerProjectShared"),
         ]);
     }
 }

@@ -72,12 +72,12 @@ internal static partial class BuiltIns
             new(location, command, shell) { Group = group, Order = order, When = WhenClause.Parse(when), Title = title };
 
         const string Context = SolutionExplorerView.ContextMenuLocation;
-        const string ProjectLevel = "explorerItemKind == project || explorerItemKind == dependencies || explorerItemKind == dependencyGroup";
+        const string ProjectLevel = "(explorerItemKind == project && !explorerProjectShared) || explorerItemKind == dependencies || explorerItemKind == dependencyGroup";
         menus.Add(
         [
             Item(Context, "packages.manage", "2-references", 2, ProjectLevel),
             Item(Context, "packages.manageSolution", "2-references", 2, "explorerItemKind == solution"),
-            Item(Context, "project.pack", "0-build", 4, "explorerItemKind == project"),
+            Item(Context, "project.pack", "0-build", 4, "explorerItemKind == project && !explorerProjectShared"),
         ]);
     }
 }

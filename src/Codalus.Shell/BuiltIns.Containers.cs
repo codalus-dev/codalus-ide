@@ -94,13 +94,13 @@ internal static partial class BuiltIns
 
         menus.Add(
         [
-            Item(SolutionExplorerView.AddMenuLocation, "containers.addDockerSupport", "2-references", 3, "explorerItemKind == project && !(" + ComposeProjectWhen + ")", "Docker Support"),
+            Item(SolutionExplorerView.AddMenuLocation, "containers.addDockerSupport", "2-references", 3, "explorerItemKind == project && !explorerProjectShared && !(" + ComposeProjectWhen + ")", "Docker Support"),
             Item(SolutionExplorerView.ContextMenuLocation, "containers.composeUp", "3-containers", 2, ComposeFileWhen + " || " + ComposeProjectWhen),
             Item(SolutionExplorerView.ContextMenuLocation, "containers.composeDebug", "3-containers", 3, ComposeFileWhen + " || " + ComposeProjectWhen),
             Item(SolutionExplorerView.ContextMenuLocation, "containers.composeDown", "3-containers", 4, ComposeFileWhen + " || " + ComposeProjectWhen),
             Item(SolutionExplorerView.ContextMenuLocation, "containers.composeShowOverride", "3-containers", 5, ComposeFileWhen + " || " + ComposeProjectWhen),
             Item(OtherWindowsMenu, "containers.show", "windows", AlphabeticalOrder("Containers")),
-            Item(SolutionExplorerView.ContextMenuLocation, "project.publish", "3-containers", 0, "explorerItemKind == project && !(" + ComposeProjectWhen + ")"),
+            Item(SolutionExplorerView.ContextMenuLocation, "project.publish", "3-containers", 0, "explorerItemKind == project && !explorerProjectShared && !(" + ComposeProjectWhen + ")"),
             Item(OtherWindowsMenu, "aspire.show", "windows", AlphabeticalOrder("Aspire Resources")),
         ]);
     }
