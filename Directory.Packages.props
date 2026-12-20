@@ -120,6 +120,8 @@
     <PackageVersion Include="Mono.TextTemplating" Version="3.0.0" />
     <PackageVersion Include="Mono.TextTemplating.Roslyn" Version="3.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(RoslynVersion)" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="$(RoslynVersion)" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.VisualBasic" Version="$(RoslynVersion)" />
   </ItemGroup>
   <ItemGroup Label="Benchmarks">
     <PackageVersion Include="Vortice.Direct3D11" Version="3.9.0" />
