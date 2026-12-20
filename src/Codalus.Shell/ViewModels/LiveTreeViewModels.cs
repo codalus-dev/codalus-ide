@@ -55,8 +55,8 @@ public sealed class LiveTreeViewModel : ObservableObject
 
     /// <summary>What the tree says before an app runs: WPF apps run (and get the live tools) on Windows only (D31).</summary>
     internal static string NotRunning => OperatingSystem.IsWindows()
-        ? Localizer.Get("msg.liveTree.notRunningWindows", "Start an Avalonia or WPF app (F5 or Ctrl+F5) to see its live visual tree.")
-        : Localizer.Get("msg.liveTree.notRunning", "Start an Avalonia app (F5 or Ctrl+F5) to see its live visual tree. A WPF app's live visual tree is Windows only.");
+        ? Localizer.Get("msg.liveTree.notRunningWindows", "Start an Avalonia or WPF app (F5 or Ctrl+F5), or debug a Godot game (F5), to see its live visual tree.")
+        : Localizer.Get("msg.liveTree.notRunning", "Start an Avalonia app (F5 or Ctrl+F5), or debug a Godot game (F5), to see its live visual tree. A WPF app's live visual tree is Windows only.");
 
     public LiveTreeViewModel(Func<LiveSession?> session, Func<LiveNodeViewModel, Task> goToXaml)
     {
@@ -75,8 +75,30 @@ public sealed class LiveTreeViewModel : ObservableObject
 
     public RelayCommand RefreshCommand { get; }
 
-    /// <summary>Opens the XAML that declares the selected element, at its line.</summary>
+    /// <summary>Opens the XAML that declares the selected element, at its line (a Godot game's node: its scene's, M77b).</summary>
     public RelayCommand GoToXamlCommand { get; }
+
+    /// <summary>Whether the tree is a Godot game's scene tree (M77b): Go to XAML goes to the node's scene.</summary>
+    public bool IsGodot
+    {
+        get => _isGodot;
+        set
+        {
+            if (SetField(ref _isGodot, value))
+            {
+                OnPropertyChanged(nameof(GoToName));
+                OnPropertyChanged(nameof(GoToTip));
+            }
+        }
+    }
+
+    private bool _isGodot;
+
+    public string GoToName => IsGodot ? Localizer.Get("liveTree.goToScene", "Go to Scene") : Localizer.Get("liveTree.goToXaml", "Go to XAML");
+
+    public string GoToTip => IsGodot
+        ? Localizer.Get("liveTree.goToTheNodeSScene", "Go to the node in its scene file")
+        : Localizer.Get("liveTree.goToTheElementSXaml", "Go to the element's XAML");
 
     /// <summary>The selection changed (the Live Property Explorer follows it).</summary>
     public event EventHandler<LiveNodeViewModel?>? SelectionChanged;

@@ -832,6 +832,7 @@ public sealed partial class ShellHost : IEditorServices
         model.Saved += (_, _) => Ui.Post(() => OnSavedForPreview(model.Path));
         model.Saved += (_, _) => Ui.Post(() => OnSavedForDebugEdits(model.Path));
         model.Saved += (_, _) => Ui.Post(() => OnSavedForXamlHotReload(model.Path));
+        model.Saved += (_, _) => Ui.Post(() => OnSavedForGodotHotReload(model.Path));
         model.Saved += (_, _) => OnSavedForPairedWatch(model.Path);
         model.Saved += (_, _) => Ui.Post(() => OnSavedForContinuousTesting(model));
         model.Saved += (_, _) => OnSavedForGodotTests(model.Path);

@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://live.gd" id="1_live"]
+
+[node name="Live" type="Node2D"]
+script = ExtResource("1_live")
+
+[node name="Player" type="Node2D" parent="."]
+position = Vector2(10, 20)
+
+[node name="Score" type="Label" parent="Player"]
+text = "0"

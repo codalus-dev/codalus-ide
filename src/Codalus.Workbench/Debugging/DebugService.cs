@@ -1145,6 +1145,12 @@ public sealed partial class DebugService : IAsyncDisposable
     public Func<Codalus.Rpc.ProcessLaunchInfo?>? GDScriptHost { get; set; }
 
     /// <summary>
+    /// The live session a Godot game's GDScript debugger connects to (M77b): the Live Visual Tree and Live Property
+    /// Explorer, and Hot Reload of its scripts and scenes. Null, or a null answer (<c>debug.liveVisualTree</c> off): none.
+    /// </summary>
+    public Func<GodotGameLaunch, (int Port, string Token)?>? GodotLive { get; set; }
+
+    /// <summary>
     /// A Godot game under the debugger (M77a, ADR 0141): Godot starts with <c>--remote-debug</c> pointing at GDScript's
     /// debugger, which listens before the game starts, and with the game's GDScript breakpoints (<c>--breakpoints</c>, so
     /// <c>_ready</c>'s are hit). A game with C# is the .NET debugger's launch, which GDScript's debugger joins once it is
@@ -1155,6 +1161,7 @@ public sealed partial class DebugService : IAsyncDisposable
     {
         var port = Containers.ContainerLaunch.FreePort();
         var breakpoints = GodotBreakpoints(godot.GameDirectory);
+        var live = GodotLive?.Invoke(godot);
         List<string> extra = ["--remote-debug", "tcp://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture)];
         if (breakpoints.Length > 0)
         {
@@ -1179,7 +1186,7 @@ public sealed partial class DebugService : IAsyncDisposable
                 new DebugProcess(launch.Name, null, DebugProcess.Launched, null),
                 async ct => await StartAdapterAsync(ct).ConfigureAwait(false),
                 adapter => ((DebugAdapter)adapter).LaunchAsync(
-                    new GodotDebugArguments(godot.GameDirectory, plan.FileName, [.. arguments], plan.WorkingDirectory, new Dictionary<string, string>(plan.Environment), breakpoints, Request: "launch"),
+                    new GodotDebugArguments(godot.GameDirectory, plan.FileName, [.. arguments], plan.WorkingDirectory, new Dictionary<string, string>(plan.Environment), breakpoints, Request: "launch", LivePort: live?.Port, LiveToken: live?.Token),
                     DapJsonContext.Default.GodotDebugArguments,
                     cancellationToken));
         }
@@ -1220,7 +1227,7 @@ public sealed partial class DebugService : IAsyncDisposable
                         await compound.AddAsync(
                             joining,
                             "GDScript",
-                            adapter => ((DebugAdapter)adapter).AttachAsync(new GodotDebugArguments(godot.GameDirectory, Breakpoints: breakpoints), DapJsonContext.Default.GodotDebugArguments, cancellationToken),
+                            adapter => ((DebugAdapter)adapter).AttachAsync(new GodotDebugArguments(godot.GameDirectory, Breakpoints: breakpoints, LivePort: live?.Port, LiveToken: live?.Token), DapJsonContext.Default.GodotDebugArguments, cancellationToken),
                             cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception ex) when (ex is DapException or DapConnectionLostException or IOException or InvalidOperationException)
