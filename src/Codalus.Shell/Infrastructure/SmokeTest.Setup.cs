@@ -97,8 +97,9 @@ internal sealed partial class SmokeTest
             {
                 // Workloads (ADR 0140), in a package that downloads them: none picked at a first start (D68), and left
                 // so; shell.workloads downloads one.
-                Check(model.IsWorkloads && model.Workloads.Count == Workbench.Components.Workloads.Offered.Count && model.Workloads.All(w => w.IsChecked == w.IsHere),
-                    $"the Workloads step lists the package's workloads, none picked ({string.Join(", ", model.Workloads.Select(w => w.Id))})");
+                var cards = model.WorkloadPicker.Cards.ToList();
+                Check(model.IsWorkloads && cards.Count == Workbench.Components.Workloads.Offered.Count && cards.All(w => w.IsChecked == w.IsHere),
+                    $"the Workloads step lists the package's workloads as cards, none picked ({string.Join(", ", cards.Select(w => w.Id))})");
                 await RenderedAsync(window).ConfigureAwait(true);
                 Screenshot("setup-workloads.png", window);
                 await model.NextAsync().ConfigureAwait(true);

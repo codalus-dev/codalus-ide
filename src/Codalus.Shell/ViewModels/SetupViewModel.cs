@@ -331,49 +331,6 @@ public sealed class SetupToolRowViewModel : ObservableObject
 }
 
 /// <summary>
-/// A workload on the setup's Workloads step (ADR 0140): its name, size and what it brings. Checked: downloaded in the
-/// background when the setup ends. One that's here already shows checked and can't be cleared (the Workloads and
-/// Components window removes it).
-/// </summary>
-public sealed class SetupWorkloadChoice(Codalus.Workbench.Components.Workload workload, long size, bool isHere, bool isDownloading) : ObservableObject
-{
-    private bool _isChecked;
-
-    public string Id => workload.Id;
-
-    public string Title => workload.Name;
-
-    public string Description => workload.Description;
-
-    public long Size { get; } = size;
-
-    /// <summary>"75 MB".</summary>
-    public string SizeText => Codalus.Workbench.Components.Workloads.SizeText(Size);
-
-    /// <summary>It's downloaded already.</summary>
-    public bool IsHere { get; } = isHere;
-
-    /// <summary>It can be checked or cleared: it isn't here yet.</summary>
-    public bool CanChange => !IsHere;
-
-    /// <summary>"Downloaded", or "Downloading…" while an earlier choice's download runs.</summary>
-    public string? Note => IsHere ? Localizer.Get("msg.firstRun.workloadHere", "Downloaded")
-        : isDownloading ? Localizer.Get("msg.firstRun.workloadDownloading", "Downloading…")
-        : null;
-
-    public bool HasNote => Note is not null;
-
-    /// <summary>The name and size, as the check box reads to a screen reader.</summary>
-    public string AccessibleName => $"{Title}, {SizeText}";
-
-    public bool IsChecked
-    {
-        get => _isChecked;
-        set => SetField(ref _isChecked, value);
-    }
-}
-
-/// <summary>
 /// One of System Integration's choices on the Tools step (M51, ADR 0084): off until chosen; what's registered already shows
 /// checked when the setup runs again. Leaving the step applies a change the user made, and nothing else.
 /// </summary>
@@ -509,6 +466,7 @@ public sealed class SetupViewModel : ObservableObject
 
         // The Workloads step (ADR 0140) only where this installation downloads workloads: a build that carries them all has none.
         OffersWorkloads = Codalus.Workbench.Components.Workloads.Offered.Count > 0;
+        WorkloadPicker.Changed += OnWorkloadPickerChanged;
         var steps = new List<(SetupStep Step, string Title)>
         {
             (SetupStep.Appearance, Localizer.Get("msg.firstRun.appearance", "Appearance")),
@@ -742,15 +700,18 @@ public sealed class SetupViewModel : ObservableObject
     /// <summary>Whether this installation downloads workloads (ADR 0140), so the setup has their step.</summary>
     public bool OffersWorkloads { get; }
 
-    /// <summary>The Workloads step's boxes, none checked at a first start (D68); one that's here shows checked, and can't be cleared here.</summary>
-    public ObservableCollection<SetupWorkloadChoice> Workloads { get; } = [];
+    /// <summary>
+    /// The Workloads step's cards, none checked at a first start (D68); one that's here, or agreed to before, shows
+    /// checked, and one that's here can't be cleared here (the Workloads and Components window removes it).
+    /// </summary>
+    public WorkloadPickerViewModel WorkloadPicker { get; } = new(removable: false);
 
-    /// <summary>What Next and Done download: "Downloads 81 MB when the setup is done", or that nothing is.</summary>
+    /// <summary>When the checked workloads download: "Downloads 81 MB in the background when the setup is done", or that nothing is.</summary>
     public string WorkloadsTotal
     {
         get
         {
-            var size = Workloads.Where(w => w.IsChecked && !w.IsHere).Sum(w => w.Size);
+            var size = WorkloadPicker.DownloadSize;
             return size == 0
                 ? Localizer.Get("msg.firstRun.workloadsNone", "Nothing is downloaded now. A feature that needs a workload asks for it the first time.")
                 : Localizer.Format("msg.firstRun.workloadsTotal", "Downloads {0} in the background when the setup is done.", Codalus.Workbench.Components.Workloads.SizeText(size));
@@ -760,29 +721,20 @@ public sealed class SetupViewModel : ObservableObject
     /// <summary>Shows the workloads as they stand: here, agreed to (downloaded when the setup ends), or not.</summary>
     private void ShowWorkloads()
     {
-        foreach (var choice in Workloads)
+        var states = _shell.WorkloadStates();
+        WorkloadPicker.Load(states.Select(s => new WorkloadCardState(s.Workload, s.Size, s.Installed, s.Downloading)));
+        foreach (var card in WorkloadPicker.Cards)
         {
-            choice.PropertyChanged -= OnWorkloadChanged;
-        }
-
-        Workloads.Clear();
-        foreach (var state in _shell.WorkloadStates())
-        {
-            var choice = new SetupWorkloadChoice(state.Workload, state.Size, state.Installed, state.Downloading) { IsChecked = state.Installed || state.Agreed };
-            choice.PropertyChanged += OnWorkloadChanged;
-            Workloads.Add(choice);
+            if (states.FirstOrDefault(s => s.Workload.Id == card.Id) is { Agreed: true })
+            {
+                card.IsChecked = true;
+            }
         }
 
         OnPropertyChanged(nameof(WorkloadsTotal));
     }
 
-    private void OnWorkloadChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(SetupWorkloadChoice.IsChecked))
-        {
-            OnPropertyChanged(nameof(WorkloadsTotal));
-        }
-    }
+    private void OnWorkloadPickerChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(WorkloadsTotal));
 
     // ------------------------------------------------------------------ appearance
 
@@ -1733,7 +1685,12 @@ public sealed class SetupViewModel : ObservableObject
                 : t.Version is { } version ? $"{t.Title} {version}" : t.Title))));
         if (OffersWorkloads)
         {
-            var workloads = _shell.WorkloadStates().Where(w => w.Installed || w.Agreed).Select(w => w.Workload.Name).ToList();
+            // In the cards' order (apps and games first), as the step showed them; the step's cards aren't loaded when it
+            // was never shown (Use the defaults), so those keep the catalog's order.
+            var order = WorkloadPicker.Cards.Select(c => c.Id).ToList();
+            var workloads = _shell.WorkloadStates().Where(w => w.Installed || w.Agreed)
+                .OrderBy(w => order.IndexOf(w.Workload.Id) is var i and >= 0 ? i : int.MaxValue)
+                .Select(w => w.Workload.Name).ToList();
             Summary.Add(new(Localizer.Get("msg.firstRun.summaryWorkloads", "Workloads"), workloads.Count == 0
                 ? Localizer.Get("msg.firstRun.summaryNoWorkloads", "None yet: a feature that needs one asks for it")
                 : string.Join(", ", workloads)));
@@ -1967,7 +1924,7 @@ public sealed class SetupViewModel : ObservableObject
                 await SaveIntegrationsAsync().ConfigureAwait(true);
                 break;
             case SetupStep.Workloads:
-                _shell.ChooseWorkloads(Workloads.Where(w => w.IsChecked).Select(w => w.Id));
+                _shell.ChooseWorkloads(WorkloadPicker.Cards.Where(w => w.IsChecked).Select(w => w.Id));
                 break;
         }
     }

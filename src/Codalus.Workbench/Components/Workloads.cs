@@ -36,6 +36,24 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool Win
         _ => string.Empty,
     };
 
+    /// <summary>The icon its card shows (a kind of the shell's icon set).</summary>
+    public string IconKind => Id switch
+    {
+        Workloads.Data => "database",
+        Workloads.Maui => "template-mobile",
+        Workloads.Profiling => "gauge",
+        Workloads.Godot => "games",
+        Workloads.TextTemplating => "file-code",
+        Workloads.Desktop => "template-desktop",
+        _ => "package",
+    };
+
+    /// <summary>
+    /// The group its card is listed under: <see cref="Workloads.AppsGroup"/> for the kinds of apps and games it builds,
+    /// <see cref="Workloads.ToolsGroup"/> for the tools it adds.
+    /// </summary>
+    public string Group => Id is Workloads.Maui or Workloads.Desktop or Workloads.Godot ? Workloads.AppsGroup : Workloads.ToolsGroup;
+
     /// <summary>What uses it, as the download question starts: "… needs the Data workload (36 MB)".</summary>
     public string Purpose => Id switch
     {
@@ -63,6 +81,12 @@ public static class Workloads
     public const string Godot = "godot";
     public const string TextTemplating = "t4";
     public const string Desktop = "desktop";
+
+    /// <summary>The group of the workloads for kinds of apps and games (.NET MAUI, the Windows desktop designers, Godot).</summary>
+    public const string AppsGroup = "apps";
+
+    /// <summary>The group of the workloads that add tools (Data, Profiling and diagnostics, T4 text templates).</summary>
+    public const string ToolsGroup = "tools";
 
     /// <summary>Every workload, in the order the setup and the Components window list them.</summary>
     public static IReadOnlyList<Workload> All { get; } =

@@ -116,7 +116,7 @@ public sealed partial class SetupWindow : Window
             { Current: SetupStep.Settings, SuggestsVsSettings: true } => ImportVsSettingsButton,
             { Current: SetupStep.Settings } => ImportVsCodeButton.IsEnabled ? ImportVsCodeButton : null,
             { Current: SetupStep.Ai } => Chosen(AiPathList),
-            { Current: SetupStep.Workloads } => WorkloadList.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => c.IsEnabled),
+            { Current: SetupStep.Workloads } => WorkloadPicker.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(c => c.IsEffectivelyEnabled),
             _ => null,
         };
         (target ?? NextButton).Focus();

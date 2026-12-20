@@ -43,13 +43,13 @@ C# Interactive (`replhost/`, 32 MB) stays: the maintainer's choice, as it's part
 
 **The choices are kept** in the state folder's `workloads.json` (`WorkloadChoices`): the workloads picked at setup, downloaded from Tools → Workloads and Components or agreed to at a question. One of them that isn't in the cache (a cleared cache, a new version whose prefetch failed) is downloaded again without a question; Remove takes it off the list.
 
-**The setup** (M46) gets a Workloads page: each workload with its description and size, none checked, so a new user downloads what they pick at the end of the setup, or nothing. A package that carries every workload (a build from source) has no such page.
+**The setup** (M46) gets a Workloads page: each workload a card with its icon, name, size and description, none checked, under two headings with their counts (apps and games: MAUI, Godot, the desktop designers; data and tools: Data, Profiling, T4), with a details pane at the right that lists what's checked and the total download (the maintainer's design, after an installer's workloads screen), so a new user downloads what they pick at the end of the setup, or nothing. A package that carries every workload (a build from source) has no such page.
 
 **An upgrade from 1.4** downloads every workload. 1.4's update can't prefetch them (it doesn't know they exist), so 1.5's first start, for a user data folder used before and with no `workloads.json`, agrees to every workload the package offers and downloads them in the background, without asking: the user had them all. A new folder agrees to none.
 
 **Offline**, a workload goes the ways ADR 0119's parts go: the offline layout (Export), Import Downloaded Component, and `CODALUS_COMPONENTS_SOURCE`. Nothing new.
 
-**Tools → Components becomes Tools → Workloads and Components**: the workloads first, each with a check box, its size and its state; checking one downloads it and clearing one removes it (frees its folder in the cache), applied together by **Apply Changes**, which asks before it removes anything; then the other parts and the offline routes.
+**Tools → Components becomes Tools → Workloads and Components**, with two tabs. **Workloads** has the setup's cards (`WorkloadPickerView`, one view for both), each with its state; checking one downloads it and clearing one removes it (frees its folder in the cache); the details pane lists each change with the total download and the space freed, and **Apply Changes** applies them together, asking before it removes anything. **Individual components** has the other parts and the offline routes.
 
 **The size gate** (ADR 0002) measures the package without the workloads: `binary-size` leaves their folders out of `shell_mb` and `shell_zip_mb`, and reports each as `workload_<id>_mb`.
 

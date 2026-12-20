@@ -2,7 +2,11 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 using Codalus.Tests;
 using Codalus.Workbench.Components;
@@ -12,7 +16,7 @@ namespace Codalus.Shell.Tests;
 /// <summary>
 /// The workloads (issue #821, ADR 0140) in the shell: the setup's Workloads step, with none checked, downloads what was
 /// picked when it ends; the Workloads and Components window downloads a checked workload and removes a cleared one. A
-/// mock release serves the workloads; a build that carries them all has no Workloads step and no boxes.
+/// mock release serves the workloads; a build that carries them all has no Workloads step and no cards.
 /// </summary>
 public sealed class WorkloadsShellTests : IDisposable
 {
@@ -51,20 +55,36 @@ public sealed class WorkloadsShellTests : IDisposable
         Assert.True(model.IsWorkloads);
         Assert.Equal("Next: AI", model.NextTitle);
 
-        // None checked (D68), so nothing is downloaded unless the user picks.
-        Assert.Equal([Workloads.Data, Workloads.Godot], model.Workloads.Select(w => w.Id));
-        Assert.All(model.Workloads, w => Assert.False(w.IsChecked));
-        Assert.All(model.Workloads, w => Assert.True(w.CanChange));
+        // Cards, apps and games first, then data and tools; none checked (D68), so nothing is downloaded unless the user picks.
+        var picker = model.WorkloadPicker;
+        Assert.Equal(["Apps and games (1)", "Data and tools (1)"], picker.Groups.Select(g => g.Title));
+        Assert.Equal([Workloads.Godot, Workloads.Data], picker.Cards.Select(w => w.Id));
+        Assert.Equal(["games", "database"], picker.Cards.Select(w => w.IconKind));
+        Assert.All(picker.Cards, w => Assert.False(w.IsChecked));
+        Assert.All(picker.Cards, w => Assert.True(w.CanChange));
+        Assert.False(picker.HasDetails);
+        Assert.Equal("Nothing to download", picker.TotalText);
         Assert.StartsWith("Nothing is downloaded now", model.WorkloadsTotal, StringComparison.Ordinal);
-        model.Workloads.Single(w => w.Id == Workloads.Godot).IsChecked = true;
+        picker.Cards.Single(w => w.Id == Workloads.Godot).IsChecked = true;
         Assert.Equal("Downloads 1 MB in the background when the setup is done.", model.WorkloadsTotal);
+        Assert.Equal("Total download: 1 MB", picker.TotalText);
+        Assert.Equal(("Godot", "To download"), picker.Details.Select(d => (d.Title, d.Status)).Single());
 
         // Leaving the step records the pick; coming back shows it.
         await model.BackAsync();
         Assert.Equal([Workloads.Godot], WorkloadChoices.Read(f.Shell.Paths.State));
         await model.NextAsync();
-        Assert.True(model.Workloads.Single(w => w.Id == Workloads.Godot).IsChecked);
-        Assert.False(model.Workloads.Single(w => w.Id == Workloads.Data).IsChecked);
+        Assert.True(picker.Cards.Single(w => w.Id == Workloads.Godot).IsChecked);
+        Assert.False(picker.Cards.Single(w => w.Id == Workloads.Data).IsChecked);
+
+        // The summary names them in the cards' order (the catalog has Data first).
+        picker.Cards.Single(w => w.Id == Workloads.Data).IsChecked = true;
+        await model.NextAsync(); // AI
+        await model.NextAsync(); // the summary
+        Assert.Equal("Godot, Data", model.Summary.Single(r => r.Label == "Workloads").Value);
+        await model.BackAsync();
+        await model.BackAsync();
+        picker.Cards.Single(w => w.Id == Workloads.Data).IsChecked = false;
 
         await model.NextAsync(); // AI
         Assert.Equal(SetupStep.Ai, model.Current);
@@ -100,9 +120,11 @@ public sealed class WorkloadsShellTests : IDisposable
         await model.BackAsync();
         Assert.Equal(SetupStep.Tools, model.Current);
 
-        // Nor does the window show boxes.
+        // Nor does the window have cards: it opens on Individual components.
+        var view = new ShellHost.ComponentsView(f.Shell);
         await f.Shell.RefreshComponentsAsync();
-        Assert.DoesNotContain(f.Shell.ComponentsRoot().Children!, c => c.Kind == "checkbox");
+        Assert.Empty(f.Shell.WorkloadPicker.Cards);
+        Assert.Equal(1, view.Tabs.SelectedIndex);
     }
 
     [AvaloniaFact]
@@ -113,51 +135,76 @@ public sealed class WorkloadsShellTests : IDisposable
         using var http = new HttpClient();
         f.Shell.UseDownloads(Downloads(http, release, assets));
         var godot = Workloads.Find(Workloads.Godot)!;
-        f.Shell.Layout.ShowToolWindow(ShellHost.ComponentsWindow);
+        var view = new ShellHost.ComponentsView(f.Shell);
+        var window = new Window { Content = view, Width = 1100, Height = 700 };
+        window.Show();
         await f.Shell.RefreshComponentsAsync();
+        ShellFixture.Pump();
 
-        // A box per workload, none checked; the workloads aren't rows of the components' table.
-        var root = f.Shell.ComponentsRoot();
-        Assert.Equal(["workload:data:0", "workload:godot:0"], root.Children!.Where(c => c.Kind == "checkbox").Select(c => c.Id));
-        Assert.All(root.Children!.Where(c => c.Kind == "checkbox"), c => Assert.False(c.Checked));
-        Assert.Contains("Godot (1 MB): Not downloaded", root.Children!.Select(c => c.Text));
-        Assert.DoesNotContain(root.Children!.Single(c => c.Id == "components").Rows!, r => r[0].Contains("workload", StringComparison.Ordinal));
-        Assert.True(Apply(f).Disabled);
+        // The Workloads tab: a card per workload, none checked; the workloads aren't rows of the components' table.
+        var picker = f.Shell.WorkloadPicker;
+        Assert.Equal(0, view.Tabs.SelectedIndex);
+        Assert.Equal([Workloads.Godot, Workloads.Data], picker.Cards.Select(c => c.Id));
+        Assert.All(picker.Cards, c => Assert.False(c.IsChecked));
+        Assert.DoesNotContain(f.Shell.ComponentsRoot().Children!.Single(c => c.Id == "components").Rows!, r => r[0].Contains("workload", StringComparison.Ordinal));
+        Assert.False(view.Apply.IsEnabled);
 
-        // Checking and clearing again is no change.
-        await f.Shell.OnComponentsEventAsync("workload:godot:0", "change", null, value: "true");
-        Assert.False(Apply(f).Disabled);
-        Assert.Contains("Downloads Godot (1 MB).", f.Shell.ComponentsRoot().Children!.Select(c => c.Text));
-        await f.Shell.OnComponentsEventAsync("workload:godot:0", "change", null, value: "false");
-        Assert.True(Apply(f).Disabled);
+        // Its card clicked on, and off again: no change.
+        var card = picker.Cards.Single(c => c.Id == Workloads.Godot);
+        var toggle = view.Picker.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.DataContext == card && b.Classes.Contains("workloadCard"));
+        toggle.IsChecked = true;
+        Assert.True(card.IsChecked);
+        Assert.True(view.Apply.IsEnabled);
+        Assert.Equal(("Godot", "To download"), picker.Details.Select(d => (d.Title, d.Status)).Single());
+        Assert.Equal("Total download: 1 MB", picker.TotalText);
+        toggle.IsChecked = false;
+        Assert.False(view.Apply.IsEnabled);
+        Assert.False(picker.HasDetails);
 
-        // Checked and applied: downloaded, and agreed to.
-        await f.Shell.OnComponentsEventAsync("workload:godot:0", "change", null, value: "true");
-        await f.Shell.OnComponentsEventAsync("applyWorkloads", "click", null);
-        await ShellFixture.PumpUntil(() => Workloads.IsInstalled(godot) && f.Shell.ComponentsRoot().Children!.Any(c => c.Text == "Godot (1 MB): Downloaded"), 30);
+        // Checked and applied: downloaded, and agreed to; the card then says so.
+        toggle.IsChecked = true;
+        view.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ShellFixture.PumpUntil(() => Workloads.IsInstalled(godot) && card is { IsHere: true, IsDownloading: false }, 30);
         Assert.Equal([Workloads.Godot], WorkloadChoices.Read(f.Shell.Paths.State));
-        Assert.True(f.Shell.ComponentsRoot().Children!.Single(c => c.Id == "workload:godot:1").Checked);
+        Assert.True(card.IsChecked);
+        Assert.Equal("Downloaded", card.Note);
+        Assert.False(view.Apply.IsEnabled);
 
-        // The line under Apply Changes stopped saying it downloads once the box says Downloaded (it kept the words of the
-        // Apply in the smoke test's picture).
-        Assert.DoesNotContain(f.Shell.ComponentsRoot().Children!, c => c.Text?.Contains("in the background", StringComparison.Ordinal) == true);
+        // The line beside Apply Changes stopped saying it downloads once the card says Downloaded (it kept the words of
+        // the Apply in the smoke test's picture).
+        Assert.DoesNotContain("in the background", picker.Message ?? string.Empty, StringComparison.Ordinal);
 
         // Cleared and applied: asked once, then removed and no longer agreed to.
-        await f.Shell.OnComponentsEventAsync("workload:godot:1", "change", null, value: "false");
-        Assert.Contains("Removes Godot.", f.Shell.ComponentsRoot().Children!.Select(c => c.Text));
-        var applying = f.Shell.OnComponentsEventAsync("applyWorkloads", "click", null);
+        toggle.IsChecked = false;
+        Assert.Equal(("Godot", "To remove"), picker.Details.Select(d => (d.Title, d.Status)).Single());
+        Assert.Equal("Frees 1 MB", picker.FreesText);
+        view.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
         Assert.Equal("Remove Godot?", f.Shell.Dialogs.Title);
         ShellFixture.ConfirmDanger(f.Shell.Dialogs);
-        await applying;
-        Assert.False(Workloads.IsInstalled(godot));
+        await ShellFixture.PumpUntil(() => !Workloads.IsInstalled(godot) && !card.IsHere, 30);
         Assert.Empty(WorkloadChoices.Read(f.Shell.Paths.State)!);
-        Assert.Contains(f.Shell.ComponentsRoot().Children!, c => c.Text == "Godot (1 MB): Not downloaded");
-        Assert.Contains("Godot is removed.", f.Shell.ComponentsRoot().Children!.Select(c => c.Text));
+        Assert.False(card.IsChecked);
+        Assert.Equal("Godot is removed.", picker.Message);
+        Assert.False(view.Apply.IsEnabled);
+        window.Close();
     }
 
-    private static Codalus.Plugins.Protocol.ViewNodeDto Apply(ShellFixture f) =>
-        f.Shell.ComponentsRoot().Children!.Where(c => c.Kind == "toolbar").SelectMany(c => c.Children!).Single(b => b.Id == "applyWorkloads");
+    [AvaloniaFact]
+    public void A_card_that_cannot_change_keeps_its_state()
+    {
+        // On the setup, a workload that's here shows checked and can't be cleared (the window removes it).
+        var picker = new WorkloadPickerViewModel(removable: false);
+        picker.Load([new WorkloadCardState(Workloads.Find(Workloads.Data)!, 75 << 20, IsHere: true, IsDownloading: false)]);
+        var card = picker.Cards.Single();
+        Assert.True(card.IsChecked);
+        Assert.False(card.CanChange);
+        card.IsChecked = false;
+        Assert.True(card.IsChecked);
+        Assert.False(picker.HasChanges);
+        Assert.Equal(("Data", "Downloaded"), picker.Details.Select(d => (d.Title, d.Status)).Single());
+        Assert.Equal("Data, 75 MB, Downloaded", card.AccessibleName);
+    }
 
     /// <summary>A release with the Data and Godot workloads, each one folder with its host's folder in it, as eng/package.sh makes them.</summary>
     private static MockHttpServer Release(out (string Id, string Asset, byte[] Archive)[] assets)
