@@ -199,7 +199,9 @@ public sealed partial class ShellHost
 
         var node = Explorer.Selected?.Node;
         var item = node is { Kind: ExplorerNodeKind.File, Path: { } file, IsExcluded: false } && !SolutionTree.IsProjectFile(file) ? file : null;
-        var viewModel = new ExportTemplateViewModel(Templates, TemplatesFolder, [.. solution.Projects.Select(p => new SolutionProjectChoice(p.Name, p.Path))], node?.ProjectPath ?? CurrentProject(), item);
+        // A shared project isn't a project template: it has no output, and dotnet new couldn't make one from it.
+        var projects = solution.Projects.Where(p => Solutions.Projects.GetValueOrDefault(p.Path)?.IsSharedProject != true).Select(p => new SolutionProjectChoice(p.Name, p.Path));
+        var viewModel = new ExportTemplateViewModel(Templates, TemplatesFolder, [.. projects], node?.ProjectPath ?? CurrentProject(), item);
         Layout.OpenDocument(new SolutionManagementDocument("exportTemplate", Localizer.Get("exportTemplate.exportTemplate", "Export Template"), viewModel), focus: true);
         return viewModel;
     }

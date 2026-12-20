@@ -163,10 +163,8 @@ public sealed partial class ShellHost
             return Task.FromResult(false);
         }
 
-        if (Solutions.Projects.TryGetValue(project, out var info) && info.IsSharedProject)
+        if (RefuseSharedProject(project))
         {
-            // It has no output of its own (the command palette and the Build menu still reach here).
-            StatusBar.ShowMessage(Localizer.Format("msg.build.sharedProjectIsNotBuilt", "{0} is a shared project: its files build with the projects that import them.", info.Name), TimeSpan.FromSeconds(6));
             return Task.FromResult(false);
         }
 
@@ -506,6 +504,7 @@ public sealed partial class ShellHost
 
         var current = ToolbarStartupChoice();
         var items = solution.Projects
+            .Where(p => !(Solutions.Projects.TryGetValue(p.Path, out var info) && info.IsSharedProject)) // no startup of its own
             .Select(p => new QuickPickItem(p.Name)
             {
                 Tag = p.Path,
@@ -526,6 +525,11 @@ public sealed partial class ShellHost
 
     public void SetStartupProject(string? project)
     {
+        if (RefuseSharedProject(project))
+        {
+            return;
+        }
+
         Runs.SetStartupProject(project);
         SaveEditorSession();
     }

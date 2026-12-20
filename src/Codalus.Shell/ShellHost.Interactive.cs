@@ -63,6 +63,11 @@ public sealed partial class ShellHost
             return;
         }
 
+        if (RefuseSharedProject(project))
+        {
+            return;
+        }
+
         var window = ShowInteractive();
         if (!await BuildAsync(Codalus.Projects.Protocol.BuildTargets.Build, project).ConfigureAwait(true))
         {

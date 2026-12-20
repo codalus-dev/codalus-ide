@@ -15,7 +15,7 @@ public sealed partial class ShellHost
     /// <summary>Opens a project's Publish page (its profiles; a folder profile is made when it has none); a MAUI app's opens the Archive Manager.</summary>
     public PublishViewModel? OpenPublish(string? argument = null)
     {
-        if (!RequireTrustedSolution("Publishing") || RequireProject(argument, "publish") is not { } project)
+        if (!RequireTrustedSolution("Publishing") || RequireProject(argument, "publish") is not { } project || RefuseSharedProject(project))
         {
             return null;
         }
