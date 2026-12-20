@@ -419,9 +419,15 @@ public sealed partial class ShellHost
     /// A Start (F5, Ctrl+F5, Hot Reload) from the click until its program runs or its debug session starts: saving, the
     /// build, reading the launch profile. Meanwhile the toolbar shows Stop, which cancels it, and what it's doing.
     /// </summary>
-    private sealed class Launch(ShellHost shell, string status, bool debug) : IDisposable
+    private sealed class Launch(ShellHost shell, string status, bool debug, string? argument) : IDisposable
     {
         private readonly CancellationTokenSource _cancel = new();
+
+        /// <summary>The project the user started, or null for the startup project(s) or launch configuration.</summary>
+        public string? Argument { get; } = argument;
+
+        /// <summary>Folder mode: a launch configuration runs, not a project (what starts again after a runtime install).</summary>
+        public bool FromLaunchConfiguration { get; set; }
 
         /// <summary>F5 (true) or Ctrl+F5: how to start again what couldn't start yet (.NET installed in WSL).</summary>
         public bool Debug { get; } = debug;
@@ -461,7 +467,7 @@ public sealed partial class ShellHost
         var project = argument is not null ? Path.GetFullPath(argument) : Runs.StartupProject;
         var name = project is not null && (argument is not null || !Runs.MultipleStartup) ? Path.GetFileNameWithoutExtension(project) : null;
         var status = name is null ? Localizer.Get("msg.build.launchStarting", "Starting…") : Localizer.Format("msg.build.launchStartingProject", "Starting {0}…", name);
-        var launch = new Launch(this, status, debug);
+        var launch = new Launch(this, status, debug, argument);
         Volatile.Write(ref _launch, launch);
         Workbench.Context.Set("programStarting", true);
         Toolbar?.SetLaunching(status);
