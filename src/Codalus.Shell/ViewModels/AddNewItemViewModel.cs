@@ -78,6 +78,9 @@ public sealed class AddNewItemViewModel : ObservableObject, ILoadable
 
     public string Title => Localizer.Format("msg.addNewItem.title", "Add New Item: {0}", Path.GetFileNameWithoutExtension(Project));
 
+    /// <summary>The page's subtitle: where the new item goes.</summary>
+    public string AddsTo => Localizer.Format("msg.addNewItem.addsTo", "Adds to {0}", Location);
+
     public string Location => Path.GetRelativePath(Path.GetDirectoryName(Project)!, Folder) is "." ? Path.GetFileNameWithoutExtension(Project) : Path.GetFileNameWithoutExtension(Project) + Path.DirectorySeparatorChar + Path.GetRelativePath(Path.GetDirectoryName(Project)!, Folder);
 
     public ObservableCollection<string> Categories { get; } = [];

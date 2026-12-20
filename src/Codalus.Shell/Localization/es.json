@@ -2652,6 +2652,7 @@
   "msg.acp.thought": "Pensó",
   "msg.acp.turnLimit": "El agente alcanzó su límite de solicitudes por turno.",
   "msg.acp.withEnvironment": "Con estas variables de entorno:",
+  "msg.addNewItem.addsTo": "Se agrega a {0}",
   "msg.addNewItem.all": "Todo",
   "msg.addNewItem.alreadyExists": "'{0}' ya existe aquí.",
   "msg.addNewItem.anyLanguage": "cualquiera",

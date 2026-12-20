@@ -2652,6 +2652,7 @@
   "msg.acp.thought": "Ragionamento",
   "msg.acp.turnLimit": "L'agente ha raggiunto il limite di richieste per un turno.",
   "msg.acp.withEnvironment": "Con queste variabili di ambiente:",
+  "msg.addNewItem.addsTo": "Viene aggiunto a {0}",
   "msg.addNewItem.all": "Tutti",
   "msg.addNewItem.alreadyExists": "'{0}' esiste già qui.",
   "msg.addNewItem.anyLanguage": "qualsiasi",

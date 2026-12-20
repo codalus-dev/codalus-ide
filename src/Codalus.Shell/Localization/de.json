@@ -2652,6 +2652,7 @@
   "msg.acp.thought": "Überlegung",
   "msg.acp.turnLimit": "Der Agent hat sein Limit an Anforderungen für einen Durchgang erreicht.",
   "msg.acp.withEnvironment": "Mit diesen Umgebungsvariablen:",
+  "msg.addNewItem.addsTo": "Wird zu {0} hinzugefügt",
   "msg.addNewItem.all": "Alle",
   "msg.addNewItem.alreadyExists": "„{0}“ ist hier bereits vorhanden.",
   "msg.addNewItem.anyLanguage": "beliebig",

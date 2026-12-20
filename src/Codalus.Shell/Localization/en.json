@@ -2652,6 +2652,7 @@
   "msg.acp.thought": "Thought",
   "msg.acp.turnLimit": "The agent reached its limit of requests for one turn.",
   "msg.acp.withEnvironment": "With these environment variables:",
+  "msg.addNewItem.addsTo": "Adds to {0}",
   "msg.addNewItem.all": "All",
   "msg.addNewItem.alreadyExists": "'{0}' already exists here.",
   "msg.addNewItem.anyLanguage": "any",

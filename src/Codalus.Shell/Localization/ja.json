@@ -2652,6 +2652,7 @@
   "msg.acp.thought": "思考済み",
   "msg.acp.turnLimit": "エージェントが 1 ターンあたりの要求の上限に達しました。",
   "msg.acp.withEnvironment": "次の環境変数を使用:",
+  "msg.addNewItem.addsTo": "追加先: {0}",
   "msg.addNewItem.all": "すべて",
   "msg.addNewItem.alreadyExists": "'{0}' は既にここに存在します。",
   "msg.addNewItem.anyLanguage": "任意",

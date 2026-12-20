@@ -2652,6 +2652,7 @@
   "msg.acp.thought": "Σκέψη",
   "msg.acp.turnLimit": "Ο πράκτορας έφτασε το όριο αιτημάτων του για έναν γύρο.",
   "msg.acp.withEnvironment": "Με αυτές τις μεταβλητές περιβάλλοντος:",
+  "msg.addNewItem.addsTo": "Προστίθεται στο {0}",
   "msg.addNewItem.all": "Όλα",
   "msg.addNewItem.alreadyExists": "Το '{0}' υπάρχει ήδη εδώ.",
   "msg.addNewItem.anyLanguage": "οποιαδήποτε",

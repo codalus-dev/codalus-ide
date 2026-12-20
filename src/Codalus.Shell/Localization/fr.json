@@ -2652,6 +2652,7 @@
   "msg.acp.thought": "Réflexion",
   "msg.acp.turnLimit": "L'agent a atteint sa limite de requêtes pour un tour.",
   "msg.acp.withEnvironment": "Avec ces variables d'environnement :",
+  "msg.addNewItem.addsTo": "Ajouté à {0}",
   "msg.addNewItem.all": "Tous",
   "msg.addNewItem.alreadyExists": "'{0}' existe déjà ici.",
   "msg.addNewItem.anyLanguage": "tous",
