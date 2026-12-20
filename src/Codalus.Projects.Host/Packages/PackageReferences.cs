@@ -31,11 +31,11 @@ internal static class PackageReferences
             try
             {
                 _collection = new ProjectCollection(new Dictionary<string, string>(globalProperties, StringComparer.OrdinalIgnoreCase));
-                Outer = _collection.LoadProject(path);
+                Outer = ProjectLoading.Load(_collection, path);
                 Frameworks = ProjectEvaluator.TargetFrameworks(Outer);
                 Inner = Frameworks.Length <= 1
                     ? [(Frameworks.FirstOrDefault() ?? string.Empty, Outer)]
-                    : [.. Frameworks.Select(f => (f, _collection.LoadProject(path, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["TargetFramework"] = f }, null)))];
+                    : [.. Frameworks.Select(f => (f, ProjectLoading.Load(_collection, path, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["TargetFramework"] = f })))];
             }
             catch
             {

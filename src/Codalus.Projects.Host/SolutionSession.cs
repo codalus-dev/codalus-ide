@@ -1002,7 +1002,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         using var gate = StringCacheGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
         using var collection = new ProjectCollection(properties);
-        var project = collection.LoadProject(path);
+        var project = ProjectLoading.Load(collection, path);
         string? Property(string name) => project.GetPropertyValue(name) is { Length: > 0 } value ? value : null;
         var directory = System.IO.Path.GetDirectoryName(path)!;
         var launchSettings = System.IO.Path.Combine(directory, "Properties", "launchSettings.json");
