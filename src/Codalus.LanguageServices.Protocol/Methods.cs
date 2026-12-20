@@ -67,6 +67,9 @@ public static class Methods
     public const string DecompileModule = "codalus/decompileModule";
     public const string WorkspaceStatus = "codalus/workspaceStatus";
     public const string TestCandidates = "codalus/testCandidates";
+
+    /// <summary>A Godot workspace's GdUnit4 and GUT test suites, from the GDScript host (M77c).</summary>
+    public const string GodotTests = "codalus/godotTests";
     public const string TypeOutline = "codalus/typeOutline";
     public const string SymbolIndex = "codalus/symbolIndex";
     public const string ExternalSymbols = "codalus/externalSymbols";

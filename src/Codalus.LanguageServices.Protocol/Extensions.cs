@@ -173,6 +173,20 @@ public sealed record DocumentTestCandidates(string Uri, TestCandidate[] Candidat
 
 public sealed record TestCandidatesResult(DocumentTestCandidates[] Documents);
 
+/// <summary>
+/// <c>codalus/godotTests</c> (M77c): the GDScript test suites of the workspace's Godot projects. <see cref="Frameworks"/>
+/// are the frameworks the project has in its <c>addons</c> folder (<c>gdunit4</c>, <c>gut</c>).
+/// </summary>
+public sealed record GodotTestsResult(GodotTestProject[] Projects);
+
+public sealed record GodotTestProject(string Root, string[] Frameworks, GodotTestSuite[] Suites);
+
+/// <summary>A script that extends GdUnit4's <c>GdUnitTestSuite</c> or GUT's <c>GutTest</c>, itself or through its bases.</summary>
+public sealed record GodotTestSuite(string Uri, string ResPath, string Name, string Framework, Range Range, GodotTestCase[] Tests);
+
+/// <summary>A suite's <c>test_</c> function; <see cref="Range"/> is its name.</summary>
+public sealed record GodotTestCase(string Name, Range Range);
+
 /// <summary>The type around a position (<c>codalus/typeOutline</c>), for Create Unit Tests.</summary>
 public sealed record TypeOutlineParams(TextDocumentIdentifier TextDocument, Position Position);
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="GutTests" failures="1" tests="4" >
+  <testsuite name="test/test_inventory.gd" tests="4" failures="1" skipped="1" time="0.00029" >
+      <testcase name="test_adds_an_item" assertions="1" status="pass" classname="test/test_inventory.gd" time="0.000116" >
+      </testcase>
+      <testcase name="test_fails" assertions="1" status="fail" classname="test/test_inventory.gd" time="0.000106" >
+      <failure message="failed"><![CDATA[[2] expected to equal [3]:  two isn't three
+            at line 7]]></failure></testcase>
+      <testcase name="test_pending" assertions="0" status="pending" classname="test/test_inventory.gd" time="0.000044" >
+      <skipped message="pending"><![CDATA[not yet]]></skipped></testcase>
+      <testcase name="test_adds_an_item_twice" assertions="1" status="pass" classname="test/test_inventory.gd" time="0.000024" >
+      </testcase>
+  </testsuite>
+</testsuites>

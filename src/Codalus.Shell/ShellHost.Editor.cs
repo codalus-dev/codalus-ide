@@ -215,6 +215,11 @@ public sealed partial class ShellHost : IEditorServices
             if (GDScriptHostLaunch.IsGodotWorkspace(folder))
             {
                 await Languages.RestartAsync(GDScriptHostLaunch.LanguageId).ConfigureAwait(false);
+                RefreshGodotTests(TimeSpan.Zero); // the game's GdUnit4 and GUT suites in the Test Explorer (M77c)
+            }
+            else
+            {
+                RefreshGodotTests(TimeSpan.Zero); // another workspace: none
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -829,6 +834,7 @@ public sealed partial class ShellHost : IEditorServices
         model.Saved += (_, _) => Ui.Post(() => OnSavedForXamlHotReload(model.Path));
         model.Saved += (_, _) => OnSavedForPairedWatch(model.Path);
         model.Saved += (_, _) => Ui.Post(() => OnSavedForContinuousTesting(model));
+        model.Saved += (_, _) => OnSavedForGodotTests(model.Path);
         OnOpenedForContinuousTesting(model);
         model.ConflictDetected += (_, _) => _ = ResolveConflictAsync(model);
         TrackForDiffs(model);
