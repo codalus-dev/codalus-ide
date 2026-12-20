@@ -24,7 +24,7 @@ Codalus IDE uses Roslyn, with your projects' analyzers and source generators:
   - **Group By** groups the entries by project, file, severity, code or source. Click a group's header (or press Enter on it) to collapse or expand it. The choice is the `errorList.groupBy` setting.
   - Their messages, the lightbulb's code fixes and refactorings, Quick Info and completion's descriptions are in the display language, or in English with **Compiler Messages Language** ([settings.md](settings.md#compiler-messages-language)).
   - **Analysis Scope** sets where analyzers (warnings such as `CA2200`) run in the background: **open documents** (the default), the **current project**, or the whole **solution**. The current project is the active document's project, or the startup project when no document is open. Compiler errors are always reported for the whole solution. The choice is the `languageServices.analysisScope` setting.
-- **Quick actions** (`Ctrl+.` or the lightbulb): code fixes and refactorings, each previewed before it applies. Those that rename or delete files (Rename File to Match Type, Move Type to File) do it through the project, so its items follow; an open file is saved and reopened under its new name.
+- **Quick actions** (`Ctrl+.` or the lightbulb): code fixes and refactorings, each previewed before it applies. A fix can apply to every occurrence in its member, type, document, project or solution: [Fix all occurrences](#fix-all-occurrences). Those that rename or delete files (Rename File to Match Type, Move Type to File) do it through the project, so its items follow; an open file is saved and reopened under its new name.
 - **Rename** (`F2`): previewed across the solution.
 - **Format Document** (`Ctrl+K Ctrl+D`) and **Format Selection**, following `.editorconfig`, and formatting as you type (`;`, `}`).
 
@@ -204,6 +204,15 @@ Quick actions whose title ends with `…` open a dialog before they run:
 - **Change signature…**: reorder parameters (**Up**, **Down**) and uncheck the ones to remove. Calls are updated.
 
 The light bulb also offers, for each diagnostic, **Suppress with #pragma** and **Configure severity**, which writes the rule's severity to the nearest `.editorconfig`.
+
+## Fix all occurrences
+
+A code fix can fix every occurrence of its problem at once, as in the classic IDE: make every member of a struct `readonly`, use explicit types instead of `var` in a whole file, or remove every unnecessary cast in a project. A fix that can do it has an **Apply to:** box in its preview (`Ctrl+.`, then the fix): **This occurrence** (the one at the caret, as before), **Containing member**, **Containing type**, **Document**, **Project** or **Solution**, as far as the fix supports. Picking one shows its changes and how many files they're in before **Apply**; Apply waits for them. If the C# language service restarts while the preview is open, a scope it hasn't shown yet says the fix is out of date: **Cancel**, then `Ctrl+.` again.
+
+- **Edit → Refactor → Fix All Occurrences…** (also in the command palette, with no key of its own: bind one in [Keyboard shortcuts](settings.md#keyboard-shortcuts)) opens the same preview at **Document** for the fix at the caret, asking which fix when there are several.
+- **Project** and **Solution** check every file in them for the problem, with Roslyn's code-style analyzers too, even in files over 10,000 lines that the live analysis leaves them out of. The preview shows how many files it has checked, and picking another scope or **Cancel** stops it. A file of a project that targets several frameworks is fixed once.
+- Open files change in the editor, where `Ctrl+Z` takes the change back; files that aren't open are changed on disk, as Rename changes them, and the preview says how many there are. Over 3,000 lines of changes, the preview counts the rest of the files rather than showing them.
+- C# and Visual Basic fixes that have a Fix All provider offer it, the projects' analyzer packages' fixes too; **Suppress** and **Configure severity**, ESLint's fixes and AI's don't. [Code Cleanup](#editing-commands) fixes the diagnostic ids it's set up for in the document, on save or with `Ctrl+K Ctrl+E`.
 
 ## Safety nets
 

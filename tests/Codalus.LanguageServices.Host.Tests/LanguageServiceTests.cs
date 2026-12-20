@@ -719,7 +719,7 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
         Assert.True(location.Range.Start.Line > 0);
     }
 
-    private static string Apply(string text, IEnumerable<Protocol.TextEdit> edits)
+    internal static string Apply(string text, IEnumerable<Protocol.TextEdit> edits)
     {
         int Offset(Position p)
         {
