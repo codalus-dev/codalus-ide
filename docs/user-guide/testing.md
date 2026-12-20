@@ -4,6 +4,7 @@ Codalus IDE finds, runs and debugs **xUnit** (v2 and v3), **NUnit**, **MSTest** 
 test platforms: **VSTest** (the classic `Microsoft.NET.Test.Sdk` projects) and **Microsoft.Testing.Platform** (MTP:
 xUnit v3, `MSTest.Sdk`, TUnit, and projects that enable it). Each project uses the platform it is set up for. Run with
 Coverage measures code coverage with [Coverlet](https://github.com/coverlet-coverage/coverlet). Tests and coverage work on every .NET version from .NET Core 2.0, with the test SDK and adapter versions each one supports ([Older .NET versions](dotnet-versions.md)).
+A Godot game's GDScript tests, **GdUnit4** and **GUT**, run and debug from the same Test Explorer ([Godot games' tests](#godot-games-tests)).
 
 ## The Test Explorer
 
@@ -166,6 +167,28 @@ Each type of environment:
 
 The environment needs the .NET SDK (`dotnet test`) and the runtime of the test projects' framework; `~/.dotnet` is used when it's there. Debugging and coverage run locally only, and Run Failed Tests, Run Tests That Have Not Run and Repeat Last Run run locally too.
 
+## Godot games' tests
+
+A [Godot game](godot.md)'s GDScript tests show in the Test Explorer under the game's name, as soon as its folder opens:
+the suites of [GdUnit4](https://github.com/godot-gdunit-labs/gdUnit4) (scripts that extend `GdUnitTestSuite`) and of
+[GUT](https://github.com/bitwes/Gut) (scripts that extend `GutTest`, or `res://addons/gut/test.gd`), with each `test_`
+function as a test. They're found in the source, so a saved script's new or renamed tests show at once, without Godot.
+Each suite carries a **Framework** trait (`trait:GUT`).
+
+**Running** them saves your documents, builds the game's C# project when it has one, and starts Godot headless with the
+framework's own runner (GdUnit4's `GdUnitCmdTool.gd`, GUT's `gut_cmdln.gd`), once per framework, the picked suites and
+tests only. Godot's output fills Output → Tests, and the JUnit XML the runner writes gives each test its outcome, its
+time and, for a failure, the runner's message and the line it failed at. A parameterized GdUnit4 test is one test: it
+fails when one of its cases does, and its message names the case.
+
+**Debugging** them (Debug All Tests, `Ctrl+R Ctrl+A`, or a test's Debug) runs the same runner under GDScript's debugger
+([Debugging GDScript](godot.md#debugging-gdscript)): your breakpoints in tests and in the game's scripts stop there,
+with the C# debugger joined in a C# game.
+
+The framework is the game's own, in its `addons` folder, as Godot's editor installs it: Codalus doesn't download one. A
+suite whose framework isn't there is marked with a warning that says so, and its tests show the same message when run.
+GdUnit4's C# tests are .NET tests: they run through the test platform, as above.
+
 ## Create Unit Tests
 
 Right-click a class or method → **Create Unit Tests…** (also in the Test menu). Pick a test project; Codalus writes
@@ -200,4 +223,5 @@ DiffTools.AddTool(
 - Debugging a test has no [Step Back](debugging.md#step-back): the debugger attaches to the test host, and only programs it starts are recorded.
 - Tests in other environments run but can't be debugged or covered there yet.
 - [Pictures of failed UI tests](#pictures-of-failed-ui-tests) are taken for Avalonia's headless tests under xUnit v3 only; WPF, Windows Forms, .NET MAUI and browser tests have none.
+- [Godot games' tests](#godot-games-tests) have no code coverage and no continuous testing, and list a parameterized GdUnit4 test's cases as one test.
 - [Continuous testing](#continuous-testing) runs on save, not as you type; it finds tests through C# code only (an F# or Visual Basic edit runs its dependents' tests), doesn't run tests in other environments, and doesn't mark the tests an edit made stale before they run again.
