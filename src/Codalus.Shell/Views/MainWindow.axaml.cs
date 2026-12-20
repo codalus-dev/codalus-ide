@@ -1094,6 +1094,10 @@ public sealed partial class MainWindow : Window, IShellWindow
             _ => null,
         };
         _shell.Workbench.Context.Set("focusedView", view);
+        if (view is not null)
+        {
+            _shell.LastFocusedView = view;
+        }
 
         // A diff side the user types in is a text editor as far as the key bindings and the editor's commands are
         // concerned (ADR 0008): its editor is the file's own buffer.

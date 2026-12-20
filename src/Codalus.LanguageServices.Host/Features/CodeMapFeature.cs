@@ -194,7 +194,7 @@ internal static class CodeMapFeature
 
                 var text = await document.GetTextAsync(_cancellationToken).ConfigureAwait(false);
                 var position = at.Position is null or { Line: 0, Character: 0 } ? -1 : Positions.ToOffset(text, at.Position);
-                var symbol = position < 0 ? null : MapSymbol(await NavigationFeature.SymbolAtAsync(document, position, _cancellationToken).ConfigureAwait(false));
+                var symbol = position < 0 ? null : ProgramAt(model, position) ?? MapSymbol(await NavigationFeature.SymbolAtAsync(document, position, _cancellationToken).ConfigureAwait(false));
                 if (symbol is null && position >= 0)
                 {
                     // Between tokens: the member or type around the position.
@@ -206,6 +206,13 @@ internal static class CodeMapFeature
                     // Outside any type (or the whole file): the file's types.
                     found.AddRange(root.DescendantNodes(n => model.GetDeclaredSymbol(n, _cancellationToken) is not INamedTypeSymbol)
                         .Select(n => model.GetDeclaredSymbol(n, _cancellationToken)).OfType<INamedTypeSymbol>().Where(IsListedType));
+                    if (model.GetDeclaredSymbol(root, _cancellationToken) is IMethodSymbol { ContainingType: { } program } && IsTopLevelProgram(program))
+                    {
+                        // A file of top-level statements declares no type: they are Program's (QA of M78a: Show on Code
+                        // Map from the file, or from Class View's Program, added nothing).
+                        found.Add(program);
+                    }
+
                     continue;
                 }
 
@@ -813,6 +820,17 @@ internal static class CodeMapFeature
         /// What a map shows for a symbol: definitions, not constructions; a property or event for its accessors; the member
         /// around a local, a parameter, a lambda or a local function. Null for what it doesn't show.
         /// </summary>
+        /// <summary>
+        /// The top-level statements' <c>Program</c> when <paramref name="position"/> is where it's declared: the start of
+        /// the first statement, which is where Class View says it is (QA of M78a: its first call was shown instead).
+        /// </summary>
+        private INamedTypeSymbol? ProgramAt(SemanticModel model, int position) =>
+            model.GetEnclosingSymbol(position, _cancellationToken) is IMethodSymbol { ContainingType: { } program }
+            && IsTopLevelProgram(program)
+            && program.Locations.Any(l => l.SourceTree == model.SyntaxTree && l.SourceSpan.Start == position)
+                ? program
+                : null;
+
         private static ISymbol? MapSymbol(ISymbol? symbol)
         {
             for (var depth = 0; symbol is not null && depth < 16; depth++)

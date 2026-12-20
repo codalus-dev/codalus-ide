@@ -157,7 +157,7 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     /// <summary>Whether to say how to put something on the map.</summary>
     public bool IsMapEmpty => Map.IsEmpty && !_busy;
 
-    public string EmptyText => Localizer.Get("codeMap.empty", "Nothing is on this map yet. Use Architecture > Generate Code Map for Solution, or Show on Code Map in the editor's context menu.");
+    public string EmptyText => Localizer.Get("codeMap.empty", "Nothing is on this map yet. Use Architecture > Generate Code Map for Solution, or Show on Code Map in the editor, Solution Explorer or Class View.");
 
     public MapNode? Selected => _selectedId is null ? null : Map.Find(_selectedId);
 
@@ -244,6 +244,12 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     {
         if (await RequestAsync("symbols", null, null, positions, Localizer.Get("codeMap.adding", "Adding to the code map…")).ConfigureAwait(true) is not { } answer)
         {
+            return;
+        }
+
+        if (answer.Nodes.Count == 0)
+        {
+            Status = Localizer.Get("codeMap.nothingFound", "No type or member of C# or Visual Basic code was found there.");
             return;
         }
 

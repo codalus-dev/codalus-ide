@@ -444,6 +444,18 @@ public sealed class CodeMapTests
         var callers = await CodeMapFeature.MapAsync(solution, new CodeMapParams(CodeMapParams.Related, SaveId, null, CodeMapParams.Callers), token);
         Assert.Contains(callers.Nodes, n => n.Id == "App.Cli|T:Program");
         Assert.DoesNotContain(callers.Nodes, n => n.Id.Contains("<Main>$", StringComparison.Ordinal));
+
+        // Show on Code Map for the file (Solution Explorer) or for Program (Class View, which gives the file's start):
+        // its types are the statements' Program (QA of M78a: nothing was added, as the file declares no type).
+        var shown = await CodeMapFeature.MapAsync(solution, new CodeMapParams(CodeMapParams.SymbolsRequest, null,
+            [new CodeMapSymbol(new TextDocumentIdentifier(DocumentUris.FromPath(program)), new Position(0, 0))], null), token);
+        Assert.Contains(shown.Nodes, n => n.Id == "App.Cli|T:Program");
+
+        // Class View says Program is declared where its first statement starts: that's Program, not what it begins with.
+        var declared = await CodeMapFeature.MapAsync(solution, new CodeMapParams(CodeMapParams.SymbolsRequest, null,
+            [new CodeMapSymbol(new TextDocumentIdentifier(DocumentUris.FromPath(program)), new Position(2, 0))], null), token);
+        Assert.Contains(declared.Nodes, n => n.Id == "App.Cli|T:Program");
+        Assert.DoesNotContain(declared.Nodes, n => n.Id.Contains("Customer", StringComparison.Ordinal) && n.Category == "Type");
     }
 
     [Fact]

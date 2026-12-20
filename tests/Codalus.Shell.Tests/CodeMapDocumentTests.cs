@@ -168,6 +168,13 @@ public sealed class CodeMapDocumentTests
         await ShellFixture.PumpUntil(() => host.Requests.Count >= 3 && !document.IsBusy);
         Assert.DoesNotContain(host.Requests, r => r.Contains(CodeMap.ExternalsId, StringComparison.Ordinal));
         Assert.Contains("solution", host.Requests);
+
+        // Show on Code Map where the host finds nothing says so, and leaves the map as it was (QA of M78a: nothing
+        // happened at all).
+        var before = document.Map.Nodes.Count;
+        await document.ShowAsync([new CodeMapPosition("file:///work/Empty.cs", 0, 0)]);
+        Assert.Equal(before, document.Map.Nodes.Count);
+        Assert.Contains("No type or member", document.Status, StringComparison.Ordinal);
     }
 
     [Fact]

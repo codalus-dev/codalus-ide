@@ -57,7 +57,8 @@ public sealed partial class ShellHost
     public async Task ShowOnCodeMapAsync()
     {
         CodeMapPosition? position = null;
-        var focused = Workbench.Context.GetValue("focusedView") as string;
+        // From the main menu or the palette nothing has the focus: the pane that had it last says what to show.
+        var focused = Workbench.Context.GetValue("focusedView") as string ?? LastFocusedView;
         var explorerFocused = focused is "solutionExplorer";
         if (focused == SymbolBrowserViewModel.ClassViewId)
         {
