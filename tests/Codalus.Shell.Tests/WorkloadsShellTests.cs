@@ -138,6 +138,10 @@ public sealed class WorkloadsShellTests : IDisposable
         Assert.Equal([Workloads.Godot], WorkloadChoices.Read(f.Shell.Paths.State));
         Assert.True(f.Shell.ComponentsRoot().Children!.Single(c => c.Id == "workload:godot:1").Checked);
 
+        // The line under Apply Changes stopped saying it downloads once the box says Downloaded (it kept the words of the
+        // Apply in the smoke test's picture).
+        Assert.DoesNotContain(f.Shell.ComponentsRoot().Children!, c => c.Text?.Contains("in the background", StringComparison.Ordinal) == true);
+
         // Cleared and applied: asked once, then removed and no longer agreed to.
         await f.Shell.OnComponentsEventAsync("workload:godot:1", "change", null, value: "false");
         Assert.Contains("Removes Godot.", f.Shell.ComponentsRoot().Children!.Select(c => c.Text));
@@ -149,6 +153,7 @@ public sealed class WorkloadsShellTests : IDisposable
         Assert.False(Workloads.IsInstalled(godot));
         Assert.Empty(WorkloadChoices.Read(f.Shell.Paths.State)!);
         Assert.Contains(f.Shell.ComponentsRoot().Children!, c => c.Text == "Godot (1 MB): Not downloaded");
+        Assert.Contains("Godot is removed.", f.Shell.ComponentsRoot().Children!.Select(c => c.Text));
     }
 
     private static Codalus.Plugins.Protocol.ViewNodeDto Apply(ShellFixture f) =>

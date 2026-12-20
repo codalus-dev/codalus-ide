@@ -227,9 +227,25 @@ public sealed partial class ShellHost
         {
             nodes.Add(new ViewNodeDto("text") { Text = string.Join(" ", parts) });
         }
-        else if (_workloadsMessage is { } done)
+        else
         {
-            nodes.Add(new ViewNodeDto("text") { Text = done, Style = "muted" });
+            // What the last Apply did, and the downloads still under way: read from the states each time, so the line
+            // doesn't still say "Downloading" once the box says Downloaded.
+            var result = new List<string>();
+            if (_workloadsMessage is { Length: > 0 } done)
+            {
+                result.Add(done);
+            }
+
+            if (states.Where(s => s.Downloading).Select(s => s.Workload.Name).ToList() is { Count: > 0 } downloading)
+            {
+                result.Add(Localizer.Format("msg.components.workloadsDownloading", "Downloading {0} in the background.", string.Join(", ", downloading)));
+            }
+
+            if (result.Count > 0)
+            {
+                nodes.Add(new ViewNodeDto("text") { Text = string.Join(" ", result), Style = "muted" });
+            }
         }
 
         nodes.Add(new ViewNodeDto("separator"));
@@ -282,11 +298,6 @@ public sealed partial class ShellHost
         {
             AgreeToWorkload(workload.Workload.Id);
             _ = DownloadWorkloadAsync(workload.Workload.Id);
-        }
-
-        if (download.Count > 0)
-        {
-            messages.Add(Localizer.Format("msg.components.workloadsDownloading", "Downloading {0} in the background.", string.Join(", ", download.Select(w => w.Workload.Name))));
         }
 
         _workloadChanges.Clear();
