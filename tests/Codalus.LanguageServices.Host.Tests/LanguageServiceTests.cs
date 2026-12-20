@@ -513,6 +513,130 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
         }
     }
 
+    /// <summary>
+    /// A code action writes its code with the editor's indentation where there's no <c>.editorconfig</c> to say: "Use
+    /// explicit type" on a tab-indented line kept its tabs only with Format Document's options, as Roslyn formats what a
+    /// fix changes with its own four spaces (#830, after #788).
+    /// </summary>
+    [Fact]
+    public async Task Without_an_editorconfig_code_actions_indent_as_the_editor()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(fixture.Fixture)!, "NoEditorConfig");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Tabbed.cs");
+        var source = "internal static class Tabbed\n{\n\tpublic static int One()\n\t{\n\t\tvar x = 1;\n\t\tint unused = 2;\n\t\treturn x;\n\t}\n}\n";
+        await File.WriteAllTextAsync(path, source, Ct);
+        await fixture.OpenAsync(path);
+        try
+        {
+            var at = fixture.At(path, "var x", 1);
+            Assert.Contains("\t\tint x = 1;\n\t\tint unused = 2;\n\t\treturn x;\n\t}\n}\n", await ExplicitTypeAsync(new FormattingOptions(4, false)), StringComparison.Ordinal);
+            Assert.Contains("\t\tint x = 1;\n\t\tint unused = 2;\n\t\treturn x;\n\t}\n}\n", await ExplicitTypeAsync(new FormattingOptions(8, false)), StringComparison.Ordinal);
+
+            // Spaces as the editor's are what the fix writes on the line it changes, its own four as before.
+            Assert.Contains("\n        int x = 1;\n\t\tint unused", await ExplicitTypeAsync(new FormattingOptions(4, true)), StringComparison.Ordinal);
+            Assert.Contains("\n    int x = 1;\n\t\tint unused", await ExplicitTypeAsync(new FormattingOptions(2, true)), StringComparison.Ordinal);
+
+            // Roslyn's formatting analyzer (IDE0055, "Fix formatting") measures against the editor's indentation the
+            // shell sends with its settings: with tabs, not on a line in tabs; with spaces, there.
+            await IndentationAsync(fixture.Languages, "csharp", new FormattingOptions(4, false));
+            await FormattingFixAsync(false);
+            await IndentationAsync(fixture.Languages, "csharp", new FormattingOptions(4, true));
+            await FormattingFixAsync(true);
+
+            async Task FormattingFixAsync(bool offered)
+            {
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                while (true)
+                {
+                    var actions = await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(at, at), [], new FormattingOptions(4, !offered), Ct);
+                    if (actions.Any(a => a.Title == "Fix formatting") == offered)
+                    {
+                        return;
+                    }
+
+                    Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), string.Join(", ", actions.Select(a => a.Title)));
+                    await Task.Delay(250, Ct);
+                }
+            }
+
+            // A refactoring that writes a new member: Extract method wrote it, and the method it changed, with spaces.
+            var statement = fixture.At(path, "int unused", 0);
+            var selection = new Protocol.Range(statement, statement with { Character = statement.Character + "int unused = 2;".Length });
+            var extract = (await fixture.Client.CodeActionsAsync(Uri(path), selection, [], new FormattingOptions(4, false), Ct)).First(a => a.Title == "Extract method");
+            var extracted = Apply(source, Assert.Single((await fixture.Client.ResolveCodeActionAsync(extract, Ct)).Edit!.DocumentChanges).Edits);
+            Assert.Contains("\t{\n\t\tvar x = 1;\n\t\tNewMethod();\n\t\treturn x;\n\t}\n", extracted, StringComparison.Ordinal);
+            Assert.Contains("\tprivate static void NewMethod()\n\t{\n\t\tint unused = 2;\n\t}\n}\n", extracted, StringComparison.Ordinal);
+            Assert.DoesNotContain("  ", extracted, StringComparison.Ordinal);
+
+            // A line indented with spaces is flagged with tabs, and Fix formatting indents it with tabs, where Roslyn's
+            // own changed nothing.
+            await IndentationAsync(fixture.Languages, "csharp", new FormattingOptions(4, false));
+            await fixture.EditAsync(path, "\t\treturn x;", "        return x;");
+            var spaced = source.Replace("\t\treturn x;", "        return x;", StringComparison.Ordinal);
+            var returns = fixture.At(path, "return x", 0);
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            Protocol.CodeAction? fix;
+            while ((fix = (await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(returns, returns), [], new FormattingOptions(4, false), Ct)).FirstOrDefault(a => a.Title == "Fix formatting")) is null)
+            {
+                Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), "No Fix formatting on the line indented with spaces.");
+                await Task.Delay(250, Ct);
+            }
+
+            Assert.Equal(source, Apply(spaced, Assert.Single((await fixture.Client.ResolveCodeActionAsync(fix, Ct)).Edit!.DocumentChanges).Edits));
+
+            async Task<string> ExplicitTypeAsync(FormattingOptions options)
+            {
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                Protocol.CodeAction[] actions;
+                Protocol.CodeAction? explicitType;
+                while (true)
+                {
+                    actions = await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(at, at), [], options, Ct);
+                    explicitType = actions.FirstOrDefault(a => a.Title.Contains("explicit type", StringComparison.OrdinalIgnoreCase));
+                    if (explicitType is not null || started.Elapsed > TimeSpan.FromSeconds(60))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(250, Ct);
+                }
+
+                Assert.True(explicitType is not null, string.Join(", ", actions.Select(a => a.Title)));
+                var change = Assert.Single((await fixture.Client.ResolveCodeActionAsync(explicitType, Ct)).Edit!.DocumentChanges);
+                return Apply(source, change.Edits);
+            }
+        }
+        finally
+        {
+            await IndentationAsync(fixture.Languages, null, null);
+            await fixture.Languages.CloseAsync(path);
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>The editor's indentation for one language, as the shell sends it with its settings (#830); null: none.</summary>
+    internal static Task IndentationAsync(Codalus.Workbench.Languages.LanguageService languages, string? language, FormattingOptions? options) =>
+        languages.ConfigureAsync(System.Text.Json.JsonSerializer.SerializeToElement(language is null || options is null
+            ? new Dictionary<string, string>()
+            : new Dictionary<string, string>
+            {
+                [language + ".tabSize"] = options.TabSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                [language + ".insertSpaces"] = options.InsertSpaces ? "true" : "false",
+            }));
+
+    [Fact]
+    public void The_settings_carry_the_editors_indentation_per_language()
+    {
+        var settings = System.Text.Json.JsonElement.Parse("""
+            {"csharp.tabSize": "2", "csharp.insertSpaces": "true", "vb.tabSize": 8, "vb.insertSpaces": false, "analysisScope": "openDocuments"}
+            """);
+        var indentation = LanguageServer.EditorIndentation(settings);
+        Assert.Equal(new FormattingOptions(2, true), indentation[Microsoft.CodeAnalysis.LanguageNames.CSharp]);
+        Assert.Equal(new FormattingOptions(8, false), indentation[Microsoft.CodeAnalysis.LanguageNames.VisualBasic]);
+        Assert.Empty(LanguageServer.EditorIndentation(System.Text.Json.JsonElement.Parse("""{"csharp.tabSize": "0", "csharp.insertSpaces": "true", "vb.tabSize": "4"}""")));
+    }
+
     [Theory]
     [InlineData(null, null, null, null, null, null)]
     [InlineData("tab", null, null, false, null, null)]
