@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Start page: Codalus IDE control set</title>
+<link rel="stylesheet" href="./controls.css">
+<script src="./controls.js"></script>
+<script src="../shell-themes/support.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg-violet" gradientUnits="userSpaceOnUse" x1="0" y1="38" x2="0" y2="218"><stop offset="0" stop-color="#A47BFF"/><stop offset="1" stop-color="#5B2EC7"/></linearGradient>
+    <linearGradient id="lg-ember" gradientUnits="userSpaceOnUse" x1="0" y1="38" x2="0" y2="218"><stop offset="0" stop-color="#FFC24A"/><stop offset="1" stop-color="#F0662A"/></linearGradient>
+  </defs>
+  <!-- The two-wing mark (assets/logo/codalus.svg); High contrast draws codalus-mono.svg in the text color. -->
+  <symbol id="i-sp-logo" viewBox="0 0 256 256"><polygon fill="url(#lg-violet)" points="20,218 124,38 124,92 58,208"/><polygon fill="url(#lg-violet)" fill-opacity="0.82" points="74,204 124,117.4 124,161.4 104,196"/><polygon fill="url(#lg-ember)" points="236,218 132,38 132,92 198,208"/><polygon fill="url(#lg-ember)" fill-opacity="0.82" points="182,204 132,117.4 132,161.4 152,196"/></symbol>
+  <symbol id="i-sp-logo-mono" viewBox="0 0 256 256"><g fill="currentColor"><polygon points="20,218 124,38 124,92 58,208"/><polygon points="74,204 124,117.4 124,161.4 104,196"/><polygon points="236,218 132,38 132,92 198,208"/><polygon points="182,204 132,117.4 132,161.4 152,196"/></g></symbol>
+  <symbol id="i-sp-bulb" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 10.4C4.4 9.6 3.6 8.3 3.6 6.8a4.4 4.4 0 0 1 8.8 0c0 1.5-.8 2.8-2 3.6v1.1H5.6z"/><path d="M6 13.5h4"/></g></symbol>
+  <symbol id="i-sp-book" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.8h7.2a1.6 1.6 0 0 1 1.6 1.6v9H4.6A1.6 1.6 0 0 1 3 11.8z"/><path d="M3 11.8a1.6 1.6 0 0 1 1.6-1.6h7.2"/></g></symbol>
+  <symbol id="i-sp-home" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 8 2.6l5.5 4.6"/><path d="M4 6v7.4h3V10h2v3.4h3V6"/></g></symbol>
+  <symbol id="i-sp-pin-filled" viewBox="0 0 16 16"><path fill="currentColor" d="M9.6 1.8 14.2 6.4l-1.1 1.1-1-.3-2.4 2.4.2 2.4-1 1L6.4 10.5 3 13.9l-.9-.9 3.4-3.4L2.9 7 3.9 6l2.4.2 2.4-2.4-.3-1z"/></symbol>
+</svg>
+<x-dc>
+<helmet>
+<style>
+/* The Start page (docs/design/controls.md#start-page): a document in the editor area, the home of an empty IDE.
+   ?state= picks the state: data (default), empty (nothing opened yet), search (the recent list filtered), narrow (the
+   document at 720 px: one column). ?theme= picks the theme. */
+.canvas{width:1280px;height:800px;padding:6px;display:flex;flex-direction:column}
+.fam-classic .canvas{padding:4px}
+.canvas.narrow{width:720px;height:auto;min-height:800px}
+.doc{flex:1;overflow:hidden}
+.sp{flex:1;min-height:0;display:flex;flex-direction:column;padding:26px 40px 0}
+.narrow .sp{padding:20px 20px 0}
+
+/* The header: the mark, the product and its version, a line under it. */
+.hero{display:flex;align-items:center;gap:14px;flex:none}
+.hero svg.logo{width:44px;height:44px;flex:none}
+.hero h1{margin:0;font-size:22px;line-height:28px;font-weight:600;color:var(--strong);display:flex;align-items:center;gap:10px}
+.hero .lead{color:var(--muted);font-size:12px;margin-top:2px}
+
+/* Three columns when wide: Open recent | Get started and Customize | What's new, Tip and Learn. */
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px 320px;column-gap:36px;margin-top:22px}
+.narrow .cols{display:flex;flex-direction:column;gap:22px}
+.col{display:flex;flex-direction:column;min-height:0;min-width:0}
+h2{margin:0 0 8px;font-size:14px;line-height:20px;font-weight:600;color:var(--strong);display:flex;align-items:center;gap:8px}
+h2 .aside{margin-left:auto;font-size:11px;font-weight:400;color:var(--muted)}
+h2+.field{margin-bottom:8px}
+.sec+.sec{margin-top:20px}
+
+/* Open recent: the start window's list, grouped by date, a pin on hover and on pinned entries. */
+.recent{flex:1;min-height:0;overflow:hidden;position:relative}
+.narrow .recent,.recent.searching{flex:none}
+.grp{font-size:11px;line-height:14px;font-weight:600;color:var(--muted);padding:10px 8px 4px;display:flex;align-items:center;gap:6px}
+.grp:first-child{padding-top:2px}
+.re{display:grid;grid-template-columns:20px minmax(0,1fr) auto 24px;column-gap:10px;align-items:center;padding:5px 4px 5px 8px;border-radius:var(--radius)}
+.re .ic{align-self:start;margin-top:1px}
+.re .nm{font-weight:600;color:var(--strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.re .pa{font-size:11px;line-height:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.re .when{font-size:11px;color:var(--muted);white-space:nowrap;align-self:start;margin-top:1px}
+.re .pin{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius);color:var(--muted);visibility:hidden}
+.re .pin.on{visibility:visible;color:var(--accent)}
+.re.hover{background:var(--row-hover)}
+.re.hover .pin{visibility:visible}
+.re.sel{background:var(--sel);color:var(--sel-fg)}
+.re.sel .nm,.re.sel .pa,.re.sel .when,.re.sel .pin{color:inherit}
+.re.kfocus{box-shadow:inset 0 0 0 1px var(--focus)}
+.re.missing .nm{color:var(--muted);font-weight:400}
+.re .chip{margin-left:6px;vertical-align:1px}
+.fade{position:absolute;left:0;right:0;bottom:0;height:28px;background:linear-gradient(to bottom,transparent,var(--panel))}
+.kind-hc .fade{display:none}
+.more{padding:6px 8px 0;flex:none}
+.empty-r{border:1px dashed var(--border);border-radius:calc(var(--radius) + 4px);padding:28px 24px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:var(--muted)}
+.empty-r svg.big{width:32px;height:32px}
+.empty-r .t{font-size:13px;font-weight:600;color:var(--strong)}
+
+/* Get started: the start window's four ways in, as tiles. */
+.tiles{display:flex;flex-direction:column;gap:8px}
+.narrow .tiles{display:grid;grid-template-columns:1fr 1fr}
+.tile{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:12px;align-items:center;padding:10px 12px;background:var(--btn);border:1px solid var(--btn-border);border-radius:calc(var(--radius) + 3px);color:var(--fg)}
+.tile .sq{width:36px;height:36px;border-radius:calc(var(--radius) + 3px);display:flex;align-items:center;justify-content:center;background:var(--chip-info)}
+.kind-hc .tile .sq{background:transparent;border:1px solid var(--fg)}
+.tile .sq svg.i{width:20px;height:20px}
+.tile .tt{font-weight:600;color:var(--strong)}
+.tile .td{font-size:11px;line-height:14px;color:var(--muted)}
+.tile.hover{background:var(--btn-hover);border-color:var(--btn-hover-border)}
+.tile.kfocus{outline:2px solid var(--focus);outline-offset:1px}
+
+/* Customize: one row a setting, its current value on the right. */
+.cz .ln{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:10px;align-items:center;height:28px;padding:0 8px;border-radius:var(--radius)}
+.cz .ln .v{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px}
+.cz .ln.hover{background:var(--row-hover)}
+
+/* What's new, Tip and Learn: cards. */
+.card{background:var(--input);border:1px solid var(--soft-border);border-radius:calc(var(--radius) + 4px);padding:14px 16px}
+.kind-hc .card{border-color:var(--border)}
+.card+.card{margin-top:14px}
+.card h2{margin-bottom:6px}
+.wn{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.wn li{display:grid;grid-template-columns:6px minmax(0,1fr);column-gap:10px}
+.wn li::before{content:"";width:6px;height:6px;border-radius:3px;background:var(--accent);margin-top:5px}
+.wn .h{font-weight:600;color:var(--strong)}
+.wn .d{font-size:11px;line-height:14px;color:var(--muted)}
+.card .foot{display:flex;align-items:center;gap:12px;margin-top:10px}
+.tip{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:10px}
+.tip .acts{display:flex;align-items:center;gap:8px;margin-top:8px}
+.learn{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+.learn .btn.link{justify-content:flex-start;gap:6px;display:inline-flex;align-items:center;height:24px}
+
+/* The footer: the setting that brings the page back. */
+.sfoot{flex:none;display:flex;align-items:center;gap:12px;height:44px;margin-top:12px;border-top:1px solid var(--soft-border)}
+.narrow .sfoot{height:auto;padding:12px 0;flex-wrap:wrap}
+.chk{display:inline-flex;align-items:center;gap:8px}
+.chk .box{width:16px;height:16px;border:1px solid var(--chk-border);border-radius:var(--radius);background:var(--chk-bg);display:inline-flex;align-items:center;justify-content:center}
+.chk.on .box{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.chk .box svg{width:12px;height:12px}
+</style>
+</helmet>
+<div class="{{t.cls}}" style="{{t.vars}}">
+<div class="canvas {{layout}}">
+<div class="doc-tabs" role="tablist" aria-label="Open documents">
+  <span class="doc-tab on" role="tab" aria-selected="true"><svg class="i md c-blue" aria-hidden="true"><use href="#i-sp-home"></use></svg>Start<svg class="i sm c-fg" aria-hidden="true" style="margin-left:6px"><use href="#i-close"></use></svg></span>
+</div>
+<section class="doc" aria-label="Start">
+<div class="sp">
+  <header class="hero">
+    <sc-if value="{{t.hc}}"><svg class="logo" aria-hidden="true" style="color:var(--fg)"><use href="#i-sp-logo-mono"></use></svg></sc-if>
+    <sc-if value="{{color}}"><svg class="logo" aria-hidden="true"><use href="#i-sp-logo"></use></svg></sc-if>
+    <div>
+      <h1>Codalus IDE<span class="chip plain">1.4.0</span></h1>
+      <div class="lead">{{lead}}</div>
+    </div>
+  </header>
+
+  <div class="cols">
+    <!-- Column 1: Open recent. -->
+    <div class="col" role="region" aria-label="Open recent">
+      <h2>Open recent<span class="aside">{{count}}</span></h2>
+      <sc-if value="{{hasRecent}}">
+        <span class="field {{searchCls}}"><svg class="i lead" aria-hidden="true"><use href="#i-search"></use></svg><sc-if value="{{query}}"><span class="value fill">{{query}}</span><span class="caret"></span><span class="clear"><svg class="i sm" aria-hidden="true"><use href="#i-close"></use></svg></span></sc-if><sc-if value="{{noQuery}}"><span class="ph">Search recent</span></sc-if><span class="kbd">Alt+S</span></span>
+        <div class="recent {{recentCls}}" role="listbox" aria-label="Recent solutions, projects and folders">
+          <sc-for list="{{groups}}" as="g">
+            <sc-if value="{{g.title}}"><div class="grp" role="presentation"><sc-if value="{{g.pinned}}"><svg class="i sm c-accent" aria-hidden="true"><use href="#i-sp-pin-filled"></use></svg></sc-if>{{g.title}}</div></sc-if>
+            <sc-for list="{{g.items}}" as="r">
+              <div class="re {{r.cls}}" role="option" aria-selected="{{r.selected}}">
+                <svg class="i ic {{r.ic}}" aria-hidden="true"><use href="#i-{{r.icon}}"></use></svg>
+                <div class="trim"><div class="nm"><sc-for list="{{r.name}}" as="p"><span class="{{p.cls}}">{{p.t}}</span></sc-for></div><div class="pa"><sc-for list="{{r.path}}" as="p"><span class="{{p.cls}}">{{p.t}}</span></sc-for></div></div>
+                <span class="when">{{r.when}}<sc-if value="{{r.missing}}"><span class="chip warn">Not found</span></sc-if></span>
+                <span class="pin {{r.pin}}" title="{{r.pinTip}}"><sc-if value="{{r.pinned}}"><svg class="i sm" aria-hidden="true"><use href="#i-sp-pin-filled"></use></svg></sc-if><sc-if value="{{r.unpinned}}"><svg class="i sm" aria-hidden="true"><use href="#i-pin"></use></svg></sc-if></span>
+              </div>
+            </sc-for>
+          </sc-for>
+          <sc-if value="{{fade}}"><div class="fade" aria-hidden="true"></div></sc-if>
+        </div>
+        <sc-if value="{{searching}}"><div class="more small muted">Enter opens the first match · Esc clears the search</div></sc-if>
+      </sc-if>
+      <sc-if value="{{noRecent}}">
+        <div class="empty-r">
+          <svg class="i big c-blue" aria-hidden="true"><use href="#i-history"></use></svg>
+          <div class="t">Nothing opened yet</div>
+          <div>Solutions, projects and folders you open are listed here, newest first. Pin one to keep it at the top.</div>
+          <div class="small">Start with Get started, or drop a solution or folder here.</div>
+        </div>
+      </sc-if>
+    </div>
+
+    <!-- Column 2: Get started and Customize. -->
+    <div class="col">
+      <div class="sec" role="region" aria-label="Get started">
+        <h2>Get started</h2>
+        <div class="tiles">
+          <sc-for list="{{tiles}}" as="x">
+            <button class="tile {{x.cls}}"><span class="sq"><svg class="i {{x.ic}}" aria-hidden="true"><use href="#i-{{x.icon}}"></use></svg></span><span style="text-align:left"><div class="tt">{{x.title}}</div><div class="td">{{x.desc}}</div></span></button>
+          </sc-for>
+        </div>
+      </div>
+      <div class="sec cz" role="region" aria-label="Customize">
+        <h2>Customize</h2>
+        <sc-for list="{{customize}}" as="c">
+          <div class="ln {{c.cls}}" role="button"><svg class="i {{c.ic}}" aria-hidden="true"><use href="#i-{{c.icon}}"></use></svg><span class="trim">{{c.title}}</span><span class="v">{{c.value}}</span></div>
+        </sc-for>
+      </div>
+    </div>
+
+    <!-- Column 3: What's new, Tip and Learn. -->
+    <div class="col">
+      <div class="card" role="region" aria-label="What's new in 1.4">
+        <h2><svg class="i c-purple" aria-hidden="true"><use href="#i-sparkle"></use></svg>What's new in 1.4</h2>
+        <ul class="wn">
+          <sc-for list="{{news}}" as="n"><li><div><div class="h">{{n.h}}</div><div class="d">{{n.d}}</div></div></li></sc-for>
+        </ul>
+        <div class="foot"><button class="btn link">All release notes</button><span class="small muted">22 more in 1.4</span></div>
+      </div>
+      <div class="card" role="region" aria-label="Tip">
+        <div class="tip">
+          <svg class="i c-yellow" aria-hidden="true"><use href="#i-sp-bulb"></use></svg>
+          <div>
+            <div class="strong">Tip</div>
+            <div>Save window layouts and switch between them from the Window menu.</div>
+            <div class="acts"><button class="btn sm">Save Window Layout</button><button class="btn subtle sm has-icon"><svg class="i c-blue" aria-hidden="true"><use href="#i-chevron-right"></use></svg>Next tip</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="card" role="region" aria-label="Learn">
+        <h2>Learn</h2>
+        <div class="learn">
+          <sc-for list="{{learn}}" as="l"><button class="btn link"><svg class="i {{l.ic}}" aria-hidden="true"><use href="#i-{{l.icon}}"></use></svg>{{l.t}}</button></sc-for>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="sfoot">
+    <span class="chk on"><span class="box"><svg aria-hidden="true"><use href="#i-check"></use></svg></span>Show the Start page when nothing is open</span>
+    <span class="small muted">Tools &gt; Options &gt; Environment &gt; Startup</span>
+  </footer>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"Harbor Light","options":["Classic Blue","Classic Light","Classic Dark","Classic High Contrast","Harbor Light","Harbor Dark","Harbor High contrast"]},"state":{"editor":"enum","default":"data","options":["data","empty","search","narrow"]},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const C = window.CodalusControls;
+    const t = C.theme(this.props.theme);
+    const state = this.props.state || 'data';
+    const empty = state === 'empty', search = state === 'search', narrow = state === 'narrow';
+    const win = (p) => 'C:\\src\\' + p;
+    const plain = (s) => [{ t: s, cls: '' }];
+    const hl = (s, q) => {
+      const i = s.toLowerCase().indexOf(q);
+      return i < 0 ? plain(s) : [{ t: s.slice(0, i), cls: '' }, { t: s.slice(i, i + q.length), cls: 'hl' }, { t: s.slice(i + q.length), cls: '' }];
+    };
+    const e = (name, path, when, icon, ic, o = {}) => ({
+      name: plain(name), path: plain(path), when, icon, ic, cls: (o.cls ?? '') + (o.missing ? ' missing' : ''), selected: String(!!o.sel),
+      pinned: !!o.pinned, unpinned: !o.pinned, pin: o.pinned ? 'on' : '', pinTip: o.pinned ? 'Unpin' : 'Pin to the top',
+      missing: !!o.missing
+    });
+    const sln = ['solution', 'c-purple'], fold = ['folder', 'c-folder'], proj = ['cs-file', 'c-green'];
+    let groups = [
+      { title: 'Pinned', pinned: true, items: [e('Contoso.Web.slnx', win('Contoso.Web'), '09:12', ...sln, { pinned: true })] },
+      { title: 'Today', items: [
+        e('App.Core.sln', win('App.Core'), '10:41', ...sln, { cls: 'hover' }),
+        e('Fabrikam.Api.slnx', win('Fabrikam\\Api'), '08:05', ...sln)
+      ] },
+      { title: 'Yesterday', items: [
+        e('samples', 'D:\\work\\samples', '17:30', ...fold),
+        e('Contoso.Tools.csproj', win('Contoso.Tools\\src\\Contoso.Tools'), '11:02', ...proj)
+      ] },
+      { title: 'This week', items: [
+        e('Northwind.Desktop.sln', 'E:\\archive\\Northwind.Desktop', 'Monday', ...sln, { missing: true }),
+        e('Tailspin.Mobile.slnx', win('Tailspin\\Tailspin.Mobile'), 'Monday', ...sln)
+      ] },
+      { title: 'Older', items: [
+        e('AdventureWorks.Reports.sln', win('AdventureWorks\\Reports'), '3 Nov', ...sln),
+        e('Woodgrove.Bank.Services.Payments.Integration.Tests.slnx', win('Woodgrove\\Bank\\Services\\Payments\\Integration\\Tests'), '28 Oct', ...sln),
+        e('Litware.Plugins.slnx', win('Litware.Plugins'), '12 Oct', ...sln),
+        e('scratch', 'C:\\Users\\dev\\scratch', '2 Oct', ...fold)
+      ] }
+    ];
+    const query = search ? 'api' : '';
+    if (search) {
+      // A match in the name is marked there; a match in the folder only is marked in the path.
+      const a = e('Fabrikam.Api.slnx', win('Fabrikam\\Api'), 'Today', ...sln, { cls: 'sel', sel: true });
+      a.name = hl('Fabrikam.Api.slnx', query);
+      const b = e('Contoso.Gateway.sln', win('Contoso\\apis\\gateway'), '30 Sep', ...sln);
+      b.path = hl(b.path[0].t, query);
+      groups = [{ title: '', items: [a, b] }];
+    }
+    if (narrow) {
+      groups = groups.slice(0, 3);
+    }
+    const tiles = [
+      { title: 'Create a new project', desc: 'Choose a template, with its options', icon: 'add', ic: 'c-green', cls: '' },
+      { title: 'Open a project or solution', desc: 'A .sln, .slnx or project file', icon: 'folder-open', ic: 'c-folder', cls: empty ? 'kfocus' : '' },
+      { title: 'Open a folder', desc: 'Any folder, with or without a solution', icon: 'folder', ic: 'c-folder', cls: '' },
+      { title: 'Clone a repository', desc: 'From GitHub, Azure DevOps, GitLab or any URL', icon: 'branch', ic: 'c-orange', cls: '' }
+    ];
+    const customize = [
+      { title: 'Color theme', value: t.name, icon: 'palette', ic: 'c-purple', cls: '' },
+      { title: 'Keyboard scheme', value: 'Default', icon: 'keyboard', ic: 'c-blue', cls: '' },
+      { title: 'Display language', value: 'English', icon: 'globe', ic: 'c-blue', cls: '' },
+      { title: 'Import settings', value: 'VS Code, .vssettings', icon: 'download', ic: 'c-blue', cls: '' },
+      { title: 'Plugins', value: '3 installed', icon: 'plug', ic: 'c-green', cls: '' },
+      { title: 'All settings', value: 'Ctrl+,', icon: 'gear', ic: 'c-blue', cls: '' }
+    ];
+    const news = [
+      { h: 'Step Back in the Codalus debugger', d: 'Go back through the calls your code made, with their arguments and values.' },
+      { h: 'Godot games', d: 'Godot 4 games in C#, GDScript or both open, run and debug.' },
+      { h: 'Continuous testing', d: 'Saving a file runs the tests its edits reach.' },
+      { h: 'The .NET MAUI XAML Previewer', d: 'Shift+F7 shows a page as you type, on every OS.' }
+    ];
+    const learn = [
+      { t: 'User guide', icon: 'sp-book', ic: 'c-blue' },
+      { t: 'Keyboard shortcuts', icon: 'keyboard', ic: 'c-blue' },
+      { t: 'Writing plugins', icon: 'plug', ic: 'c-green' },
+      { t: 'Report an issue', icon: 'bug', ic: 'c-red' }
+    ];
+    const total = 9;
+    return {
+      t, color: !t.hc, layout: narrow ? 'narrow' : '',
+      lead: empty ? 'Welcome. Open something to work on, or start a new project.' : 'Pick up where you left off, or start something new.',
+      hasRecent: !empty, noRecent: empty, groups, query, noQuery: !query, searching: search,
+      searchCls: search ? 'is-focus' : '', recentCls: search ? 'searching' : '', fade: !search && !narrow,
+      count: empty ? '' : search ? '2 of ' + total : total + ' entries',
+      tiles, customize, news, learn
+    };
+  }
+}
+</script>
+</body>
+</html>
