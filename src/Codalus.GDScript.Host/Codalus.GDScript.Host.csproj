@@ -5,19 +5,21 @@
     <RollForward>Major</RollForward>
     <AssemblyName>codalus-gdscripthost</AssemblyName>
     <RootNamespace>Codalus.GDScript.Host</RootNamespace>
-    <Description>Language server for GDScript (ADR 0121), on the port of Godot's GDScript front end, speaking LSP over stdio.</Description>
+    <Description>Language server for GDScript (ADR 0121), on the port of Godot's GDScript front end, speaking LSP over stdio, and the GDScript debugger (DAP over stdio, Godot's remote debugger protocol to the game).</Description>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
-    <DefineConstants>$(DefineConstants);CODALUS_LOCALIZATION_INTERNAL</DefineConstants>
+    <DefineConstants>$(DefineConstants);CODALUS_LOCALIZATION_INTERNAL;CODALUS_DAP_SERVER_ONLY</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Codalus.Rpc\Codalus.Rpc.csproj" />
     <ProjectReference Include="..\Codalus.LanguageServices.Protocol\Codalus.LanguageServices.Protocol.csproj" />
     <ProjectReference Include="..\Codalus.GDScript\Codalus.GDScript.csproj" />
+    <!-- The GDScript debugger (M77a, ADR 0141): DAP's types and the debug host's DAP server. -->
+    <ProjectReference Include="..\Codalus.Debugging\Codalus.Debugging.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +27,7 @@
     <Compile Include="..\Codalus.Workbench\Localization\Localizer.cs" Link="Localization\Localizer.cs" />
     <Compile Include="..\Codalus.LanguageServices.Host\HostLocalization.cs" Link="Localization\HostLocalization.cs" />
     <EmbeddedResource Include="Localization\*.json" LogicalName="Localization.%(Filename).json" />
+    <Compile Include="..\Codalus.Debugging.Host\Mono\DapServer.cs" Link="Debugging\DapServer.cs" />
   </ItemGroup>
 
   <ItemGroup>

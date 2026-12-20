@@ -153,7 +153,7 @@ internal sealed class DapServer(Stream input, Stream output) : IDisposable
             var body = Handler is null ? null : await Handler(command, arguments, cancellationToken).ConfigureAwait(false);
             await RespondAsync(seq, command, success: true, body, null).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is DapRequestException or InvalidOperationException or ArgumentException or IOException or global::Mono.Debugger.Soft.VMDisconnectedException or global::Mono.Debugger.Soft.InvalidStackFrameException or global::Mono.Debugger.Soft.AbsentInformationException or global::Mono.Debugger.Soft.CommandException or global::Mono.Debugger.Soft.ObjectCollectedException or NotSupportedException or TimeoutException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (IsRequestError(ex))
         {
             if (ex is IDapErrorCode coded)
             {
@@ -168,6 +168,15 @@ internal sealed class DapServer(Stream input, Stream output) : IDisposable
         {
         }
     }
+
+    /// <summary>An error a request answers with, rather than one that ends the adapter.</summary>
+    private static bool IsRequestError(Exception ex) =>
+        ex is DapRequestException or InvalidOperationException or ArgumentException or IOException or NotSupportedException or TimeoutException or System.Runtime.InteropServices.COMException
+#if !CODALUS_DAP_SERVER_ONLY
+        // The debug host's own adapters' (the GDScript debugger links this file without them, M77a).
+        || ex is global::Mono.Debugger.Soft.VMDisconnectedException or global::Mono.Debugger.Soft.InvalidStackFrameException or global::Mono.Debugger.Soft.AbsentInformationException or global::Mono.Debugger.Soft.CommandException or global::Mono.Debugger.Soft.ObjectCollectedException
+#endif
+        ;
 
     /// <summary>Sends an event with a body of <typeparamref name="T"/>.</summary>
     public Task SendEventAsync<T>(string name, T body, JsonTypeInfo<T> info) =>

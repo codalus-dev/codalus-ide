@@ -981,6 +981,24 @@ public sealed partial class DebugService : IAsyncDisposable
 
     private LaunchPart CreatePart(DebugLaunch launch, int index, CancellationToken cancellationToken)
     {
+        if (launch.Remote is null && launch.Plan.Godot is { } godot)
+        {
+            if (GDScriptHost?.Invoke() is { } host)
+            {
+                return GodotPart(launch, index, godot, host, cancellationToken);
+            }
+
+            if (godot.CSharp)
+            {
+                Output?.Invoke(this, DebugOutput.Diagnostic($"[{launch.Name}] GDScript isn't debugged: GDScript's debugger (codalus-gdscripthost, the Godot workload's) isn't here.\n"));
+                launch = launch with { Plan = launch.Plan with { Godot = null } };
+            }
+            else
+            {
+                throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.Godot, "GDScript's debugger (codalus-gdscripthost) isn't here: set CODALUS_GDSCRIPTHOST, or build it in a source checkout."));
+            }
+        }
+
         if (launch.Remote is null && IsDesktopClrProgram(launch.Plan.FileName))
         {
             // A .NET Framework program (M43b, ADR 0076): the desktop-CLR adapter starts it, in a console window of its
@@ -1118,6 +1136,124 @@ public sealed partial class DebugService : IAsyncDisposable
             async ct => await StartForPlanAsync(launch.Plan, ct).ConfigureAwait(false),
             adapter => ((DebugAdapter)adapter).LaunchAsync(Arguments(launch.Plan) with { StopAtEntry = launch.StopAtEntry }, cancellationToken));
     }
+
+    /// <summary>
+    /// codalus-gdscripthost, whose <c>--dap</c> mode is GDScript's debugger (M77a, ADR 0141): it speaks Godot's remote
+    /// debugger protocol to the game. Null, or a null answer (the Godot workload isn't here): a Godot game's GDScript
+    /// isn't debugged (its C# still is), and a game without C# can't start under the debugger.
+    /// </summary>
+    public Func<Codalus.Rpc.ProcessLaunchInfo?>? GDScriptHost { get; set; }
+
+    /// <summary>
+    /// A Godot game under the debugger (M77a, ADR 0141): Godot starts with <c>--remote-debug</c> pointing at GDScript's
+    /// debugger, which listens before the game starts, and with the game's GDScript breakpoints (<c>--breakpoints</c>, so
+    /// <c>_ready</c>'s are hit). A game with C# is the .NET debugger's launch, which GDScript's debugger joins once it is
+    /// configured, as a web app's page joins its server (a group of the two); a game without C# is GDScript's debugger's
+    /// own launch, which starts Godot.
+    /// </summary>
+    private LaunchPart GodotPart(DebugLaunch launch, int index, GodotGameLaunch godot, Codalus.Rpc.ProcessLaunchInfo host, CancellationToken cancellationToken)
+    {
+        var port = Containers.ContainerLaunch.FreePort();
+        var breakpoints = GodotBreakpoints(godot.GameDirectory);
+        List<string> extra = ["--remote-debug", "tcp://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture)];
+        if (breakpoints.Length > 0)
+        {
+            extra.Add("--breakpoints");
+            extra.Add(string.Join(',', breakpoints));
+        }
+
+        // Before the plan's own arguments: a profile's can end with Godot's separator of the game's own ("++", "--").
+        var arguments = launch.Plan.SplitArguments().ToList();
+        var at = arguments.Count >= 2 && arguments[0] == "--path" ? 2 : 0;
+        arguments.InsertRange(at, extra);
+        var plan = launch.Plan with { Godot = null, ArgumentList = arguments, Arguments = (launch.Plan.Arguments + " " + string.Join(' ', extra)).Trim() }; // ArgumentList is what runs
+
+        Task<DebugAdapter> StartAdapterAsync(CancellationToken ct) =>
+            DebugAdapter.StartAsync(new DebugAdapterStartInfo(host.FileName, [.. host.Arguments, "--dap", "--port", port.ToString(CultureInfo.InvariantCulture)], host.WorkingDirectory, host.Environment), ct);
+
+        if (!godot.CSharp)
+        {
+            return new LaunchPart(
+                launch.Name,
+                index,
+                new DebugProcess(launch.Name, null, DebugProcess.Launched, null),
+                async ct => await StartAdapterAsync(ct).ConfigureAwait(false),
+                adapter => ((DebugAdapter)adapter).LaunchAsync(
+                    new GodotDebugArguments(godot.GameDirectory, plan.FileName, [.. arguments], plan.WorkingDirectory, new Dictionary<string, string>(plan.Environment), breakpoints, Request: "launch"),
+                    DapJsonContext.Default.GodotDebugArguments,
+                    cancellationToken));
+        }
+
+        var inner = CreatePart(launch with { Plan = plan }, index, cancellationToken);
+        DebugAdapter? gdscript = null;
+        CompoundDebugAdapter? group = null;
+        return inner with
+        {
+            CreateAsync = async ct =>
+            {
+                // Listening before the game starts: Godot tries to connect for about 3 seconds, then runs without it.
+                var started = await StartAdapterAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    var primary = await inner.CreateAsync(ct).ConfigureAwait(false);
+                    gdscript = started;
+                    return group = new CompoundDebugAdapter(primary, "C#", slots: CompoundDebugAdapter.GroupSlots);
+                }
+                catch
+                {
+                    await started.DisposeAsync().ConfigureAwait(false);
+                    throw;
+                }
+            },
+            StartAsync = adapter => inner.StartAsync(adapter is CompoundDebugAdapter compound ? compound.Primary : adapter),
+            ConfiguredAsync = async () =>
+            {
+                if (inner.ConfiguredAsync is { } configured)
+                {
+                    await configured().ConfigureAwait(false);
+                }
+
+                if (group is { } compound && Interlocked.Exchange(ref gdscript, null) is { } joining)
+                {
+                    try
+                    {
+                        await compound.AddAsync(
+                            joining,
+                            "GDScript",
+                            adapter => ((DebugAdapter)adapter).AttachAsync(new GodotDebugArguments(godot.GameDirectory, Breakpoints: breakpoints), DapJsonContext.Default.GodotDebugArguments, cancellationToken),
+                            cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is DapException or DapConnectionLostException or IOException or InvalidOperationException)
+                    {
+                        // The C# part goes on: GDScript's breakpoints say they aren't bound.
+                        Output?.Invoke(this, DebugOutput.Diagnostic($"[{launch.Name}] GDScript's debugger didn't join: {ex.Message}\n"));
+                    }
+                }
+            },
+            Abandon = () =>
+            {
+                inner.Abandon?.Invoke();
+                if (Interlocked.Exchange(ref gdscript, null) is { } abandoned)
+                {
+                    _ = abandoned.DisposeAsync().AsTask();
+                }
+            },
+        };
+    }
+
+    /// <summary>
+    /// The game's enabled GDScript breakpoints in <c>--breakpoints</c>' form (<c>res://player.gd:12</c>, spaces as
+    /// <c>%20</c>; a path with a comma, which the list can't hold, is set once the debugger joins).
+    /// </summary>
+    private string[] GodotBreakpoints(string gameDirectory) =>
+    [
+        .. Breakpoints.All
+            .Where(b => b.Enabled && b.Path.EndsWith(".gd", StringComparison.OrdinalIgnoreCase))
+            .Select(b => (b.Line, Res: Godot.GodotProject.ResPath(gameDirectory, b.Path)))
+            .Where(b => b.Res is not null && !b.Res.Contains(',', StringComparison.Ordinal))
+            .Select(b => b.Res!.Replace(" ", "%20", StringComparison.Ordinal) + ":" + b.Line.ToString(CultureInfo.InvariantCulture))
+            .Distinct(StringComparer.Ordinal),
+    ];
 
     /// <summary>A program of an independent compound session started or ended: its index is its place in <see cref="Processes"/> (<see cref="JoinAsync"/>).</summary>
     private void OnPartChanged(object? sender, CompoundPartEvent e)

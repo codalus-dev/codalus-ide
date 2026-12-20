@@ -5,8 +5,8 @@ namespace Codalus.Shell.Tests;
 
 /// <summary>
 /// A Godot game without C# (ADR 0121) in the headless shell, with a stand-in Godot that prints its command line: the
-/// startup list names the game, Start runs it with Godot from its folder, Run Current Scene runs the open scene, Debug says
-/// GDScript isn't debugged yet and runs it, and an untrusted folder runs nothing.
+/// startup list names the game, Start runs it with Godot from its folder, Run Current Scene runs the open scene, Debug runs it
+/// under GDScript's debugger, and an untrusted folder runs nothing.
 /// </summary>
 public sealed class GodotShellTests
 {
@@ -89,10 +89,32 @@ public sealed class GodotShellTests
         output = await OutputOfNextRunAsync(f, () => f.Shell.RunCurrentSceneAsync(Path.Combine(game, "player.gd"), debug: false));
         Assert.Contains($"--path {game} res://levels/level.tscn", output, StringComparison.Ordinal);
 
-        // Debug: GDScript isn't debugged yet, so it says so and runs the game without the debugger.
-        output = await OutputOfNextRunAsync(f, () => f.Shell.RunCurrentSceneAsync(scene, debug: true));
-        Assert.Contains("GDScript isn't debugged yet", output, StringComparison.Ordinal);
-        Assert.False(f.Shell.Debugger.IsActive);
+        // Debug (M77a): the scene runs under GDScript's debugger, Godot told where to connect, its output the debugger's.
+        var debugOutput = new System.Text.StringBuilder();
+        f.Shell.Debugger.Output += (_, o) =>
+        {
+            lock (debugOutput)
+            {
+                debugOutput.Append(o.Text);
+            }
+        };
+        string DebugOutput()
+        {
+            lock (debugOutput)
+            {
+                return debugOutput.ToString();
+            }
+        }
+
+        await f.Shell.RunCurrentSceneAsync(scene, debug: true);
+        await ShellFixture.PumpUntil(() => DebugOutput().Contains("stand-in godot", StringComparison.Ordinal), seconds: 60,
+            () => $"debugging {f.Shell.Debugger.IsActive}, status '{f.Shell.StatusBar.DisplayMessage}', output '{DebugOutput()}'");
+        Assert.Contains($"--path {game} --remote-debug tcp://127.0.0.1:", DebugOutput(), StringComparison.Ordinal);
+        Assert.Contains(" res://levels/level.tscn", DebugOutput(), StringComparison.Ordinal);
+        Assert.True(f.Shell.Debugger.IsActive);
+        Assert.Empty(f.Shell.Runs.Running);
+        await f.Shell.Debugger.StopAsync();
+        await ShellFixture.PumpUntil(() => !f.Shell.Debugger.IsActive, seconds: 30);
     }
 
     [AvaloniaFact]

@@ -43,15 +43,28 @@ Of the ones found on the `PATH` and in the usual places, Godot's **.NET build** 
 
 ## Running and debugging
 
-**A game with C#.** Its project is offered as a startup project, though it's a library. `F5` and `Ctrl+F5` build it, then start Godot with the game's folder (`godot --path <game>`), which runs its main scene; `F5` runs it under the Codalus debugger, which attaches as Godot loads .NET, so breakpoints, stepping, Locals, the Call Stack and the Debug Console work in the game's C#. What the game prints goes to the Debug Console (`F5`) or its Output pane (`Ctrl+F5`); on Windows with netcoredbg as the debugger (`debug.adapter`), `F5` shows only the debugger's own messages there, as netcoredbg starts Godot without the IDE's output.
+**A game with C#.** Its project is offered as a startup project, though it's a library. `F5` and `Ctrl+F5` build it, then start Godot with the game's folder (`godot --path <game>`), which runs its main scene; `F5` runs it under the Codalus debugger, which attaches as Godot loads .NET, so breakpoints, stepping, Locals, the Call Stack and the Debug Console work in the game's C#, and in its GDScript in the same session ([Debugging GDScript](#debugging-gdscript)). What the game prints goes to the Debug Console (`F5`) or its Output pane (`Ctrl+F5`); on Windows with netcoredbg as the debugger (`debug.adapter`), `F5` shows only the debugger's own messages there, as netcoredbg starts Godot without the IDE's output.
 
-**A game in GDScript only** has no project: the startup list names the game (its `config/name`), and `F5` and `Ctrl+F5` run it with Godot. GDScript isn't debugged yet: `F5` says so in the game's output and runs it without the debugger.
+**A game in GDScript only** has no project: the startup list names the game (its `config/name`), and `F5` and `Ctrl+F5` run it with Godot; `F5` runs it under GDScript's debugger ([Debugging GDScript](#debugging-gdscript)).
 
 **Run Current Scene** and **Debug Current Scene** (the Debug menu, and the editor's context menu) run the scene open in the editor, or the scene the open script is attached to (a list to pick from when it's attached to several), rather than the game's main scene: Godot gets the scene's `res://` path after the game's.
 
 **The first run of a game Godot's editor never opened** (a fresh clone, whose `.godot` folder isn't there or has only the C# build's output) imports its assets first, as Godot's editor does when it opens a game (`godot --headless --import`): without the import its textures don't load. The output says when it did, or why it couldn't.
 
 **Launch profiles.** A profile of the game's project in `Properties/launchSettings.json` with `commandName: Project` adds its `commandLineArgs` after Godot's own (`--headless`, `--quit-after 300`, your game's own arguments) and its `environmentVariables`; one with `commandName: Executable` runs exactly what it names, as for any project ([launch profiles](build-and-run.md#running)).
+
+## Debugging GDScript
+
+`F5` (and **Debug Current Scene**) debugs a game's GDScript with Godot's own debugger, which the GDScript service's host speaks for the IDE: Godot starts with `--remote-debug` pointing at Codalus, as Godot's editor starts it. A game with C# is debugged in both languages in one session: a breakpoint in a `.gd` file and one in a `.cs` file stop the same game, and the Call Stack, Threads, Locals and Watch windows show whichever language stopped.
+
+- **Breakpoints** in the game's `.gd` files are set before the game's first frame, so those in `_ready` stop; you can add, remove and disable them while it runs. Conditions, hit counts and log points work as in C#, their expressions in GDScript. A function breakpoint isn't GDScript's.
+- **Stepping**: Step Into, Step Over and Step Out go line by line through GDScript; Break All (`Ctrl+Alt+Break`) stops the game at its next line of GDScript.
+- **Locals** has three groups for each frame: **Locals**, **Members** (the script's variables, with `self`) and **Globals** (autoloads and global classes). An object, a node or `self`, expands into its script's members, then its constants and its properties, as Godot's Inspector lists them.
+- **Changing a value**: a member or an object's property changes in the running game (double-click its value in Locals, or `F2`). A local variable can't be changed, as in Godot's editor.
+- **Watch, Immediate and hovering** evaluate GDScript expressions in the stopped frame (`speed * 2`, `get_node("Player").position`).
+- **A script error** (a call on a null instance, a wrong type) stops the game where it happened, with Godot's message, as an exception does; it can't go on from there, so Continue and the steps end the frame's function.
+
+GDScript's debugger is the Godot workload's ([workloads](settings.md#workloads)): `F5` on a GDScript-only game asks for the workload when it isn't here. Without it, a game with C# is debugged in its C# only, and the Debug Console says so.
 
 ## C# checked against your scenes
 
@@ -96,7 +109,7 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 
 ## Not available yet
 
-- Debugging GDScript (Godot's own debugger protocol): `F5` runs a GDScript game without the debugger.
 - Hot Reload into a running game: `dotnet watch` doesn't run Godot games, so Hot Reload says it isn't available for them.
 - Godot's shader compiler's checks, Godot's test frameworks (GdUnit4, GUT), and the running game's scene tree.
+- GDScript's debugger doesn't attach to a game Godot's editor started, and doesn't debug a game in a remote window (WSL, SSH, a container) or on a device.
 - In a remote window, the companion files aren't renamed, moved or deleted with their file, and `res://` paths aren't updated after a rename.

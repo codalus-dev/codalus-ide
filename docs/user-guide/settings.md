@@ -223,7 +223,7 @@ From 1.5, the parts of Codalus IDE that only some developers use are **workloads
 | **Data** | The [Database Explorer](data.md), query editors, table data and schema compare, for every database engine |
 | **.NET MAUI** | The [MAUI XAML Previewer](maui.md), and the Live Visual Tree in MAUI apps |
 | **Profiling and diagnostics** | The [Performance Profiler](profiling.md), Diagnostic Tools, counters, memory snapshots, dumps and the Requests window |
-| **Godot** | [GDScript](gdscript.md) editing |
+| **Godot** | [GDScript](gdscript.md) editing, and [debugging GDScript](godot.md#debugging-gdscript) |
 | **T4 text templates** | Running T4 text templates (`.tt` files) |
 | **Windows desktop designers** (Windows) | The WPF XAML Previewer, the [Windows Forms designer](windows-desktop.md), and live trees in WPF, Windows Forms and WinUI 3 apps |
 

@@ -28,7 +28,7 @@ The engine's classes, built-in types, singletons, global functions, constants an
 
 ## Limits
 
-- **No GDScript debugging**: breakpoints and stepping in GDScript aren't available; run and debug the game from Godot.
+- **Debugging** is the game's ([Debugging GDScript](godot.md#debugging-gdscript)): `F5` debugs a game's GDScript, with its C#.
 - **Members of values typed only at run time**: completion and Quick Info know a value's members when Godot's analyzer knows its type (declared, inferred, or a node from a scene). On a value whose type is only known when the game runs (an untyped parameter, an untyped array's element), completion offers nothing after `.`, as in Godot.
 - **Rename stays in scripts and connections**: it doesn't change node paths or names in strings, and a connection to a node whose script only derives from the renamed function's script isn't found. A scene that's open with unsaved changes is changed as it is on disk: save it first.
 - **Local folders only**: the GDScript service doesn't run in a remote window (SSH, WSL, containers) yet.

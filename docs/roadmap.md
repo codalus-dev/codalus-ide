@@ -95,6 +95,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M74 | Continuous testing and failed-test pictures | planned 2026-12-10; D66 settled by defaults 2026-12-16, pending the maintainer's review; M74a built 2026-12-16 ([m74a](checkpoints/m74a.md), [ADR 0138](adr/0138-continuous-testing.md)): continuous testing on save from the Roslyn call graph; M74b built 2026-12-16 ([m74b](checkpoints/m74b.md)): pictures of failed Avalonia.Headless tests (`Codalus.Testing.Avalonia`) and every framework's per-test attachments in the Test Explorer. The plan: the tests an edit reaches rerun on save (the Roslyn call graph, or per-test coverage), with their status in the Test Explorer and the gutter; pictures of each window attached to a failed Avalonia.Headless test (xUnit v3) and shown in its details |
 | M75 | Architecture analyzers | built 2026-12-16; D67 settled by defaults 2026-12-16, pending the maintainer's review; M75a built 2026-12-16 ([m75a](checkpoints/m75a.md), [ADR 0139](adr/0139-architecture-analyzers.md)): `src/Codalus.Analyzers` with CDL0001 and CDL0005–CDL0009, every violation fixed or explained with a `[SuppressMessage]`; M75b built 2026-12-16 ([m75b](checkpoints/m75b.md)): CDL0002, CDL0003 and CDL0004, narrow at first. The plan: Roslyn analyzers of our own (`CDL0001`…) for CLAUDE.md's rules (`ProcessTree.Kill`, no blocking on the UI thread, `Ui.Post`, localized text, no reflection in the AOT shell, `SecretStorage`, `AiService`, no `forkpty`), applied to every project through `Directory.Build.props`, every existing violation fixed, none baselined |
 | M76 | Workloads picked at setup and downloaded on demand | built 2026-12-20 ([m76](checkpoints/m76.md)), validated on Linux; planned 2026-12-20 ([D68](#decision-register), settled by the maintainer 2026-12-20; issue #821; [ADR 0140](adr/0140-workloads.md)); M76a done (PR 841): the mechanism (workloads as ADR 0119 components, each host looked for in the download, the question at a feature's first use, the choices kept, 1.4's folders downloading every workload), the packaging split and the size gate's workload sizes; M76b done (PR 842): the setup's Workloads step and Tools → Workloads and Components's Workloads tab as cards in groups with a details pane and the total (one view for both), Apply Changes, the `shell.workloads` smoke step |
+| M77 | Godot, round 2 | planned 2026-12-20 ([D69](#decision-register), settled by the maintainer 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)); M77a built 2026-12-20: GDScript's debugger over Godot's remote debugger protocol, in one session with the game's C#; M77b the live scene tree and Hot Reload, M77c GdUnit4 and GUT, M77d the shader language service planned |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -174,7 +175,7 @@ All seven are settled:
 | 9. Ecosystem | M22, M23, M28, M60 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
 | 10. Mobile | M20 | .NET MAUI for Android, iOS and Mac Catalyst. |
 | Windows desktop | M42, M40, M41, M44, M43 | WinForms, WPF, WCF, .NET Framework and MAUI's Windows target, on Windows (D31, 2026-10-16); the other OSes are decided later. |
-| Game engines | M71 | Godot 4 .NET games and GDScript (added 2026-12-10). |
+| Game engines | M71, M77 | Godot 4 .NET games and GDScript (added 2026-12-10); GDScript debugging, the live scene tree, Hot Reload, Godot's test frameworks and shaders (M77, added 2026-12-20). |
 | 11. Polish | M34, M39, M37, M38, M45, M46, M47, M50, M51, M65, M75 | Every panel, window and feature brought to one finished standard; a setup that installs what's missing (M37); a start window (M38); four theme families (M45) and a first-run setup that offers them (M46); the hardening before 1.0 (M65); the repository's rules as analyzers (M75). |
 | 12. Visual Basic and F# | M35, M36 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
 
@@ -250,6 +251,7 @@ graph LR
   M27 --> M70
   M21 & M22 -.-> M70
   M11 & M58 --> M71
+  M71 --> M77
   M19 & M20 & M40 & M44 & M64 --> M72
   M41 -.-> M72
   M15 & M18 & M27 & M63 --> M73
@@ -2789,11 +2791,37 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 - moving a script moves its `.uid` file;
 - the GDScript conformance suite passes, and GDScript gets Godot's own diagnostics, completion, navigation, rename and formatting.
 
-**Out of scope** (a follow-up milestone, numbered when it's planned; an [unscheduled candidate](#unscheduled-candidates) until then): GDScript debugging over Godot's remote debugger protocol; the shader compiler's checks for `.gdshader`; Godot's test frameworks (GdUnit4, GUT) in the Test Explorer; the running game's live scene tree; Hot Reload into the running game. Also out: exporting games, and Godot 3 with its Mono builds.
+**Out of scope** (M77 since 2026-12-20): GDScript debugging over Godot's remote debugger protocol; the shader compiler's checks for `.gdshader`; Godot's test frameworks (GdUnit4, GUT) in the Test Explorer; the running game's live scene tree; Hot Reload into the running game. Also out: exporting games, and Godot 3 with its Mono builds.
 
 **Risks.** The port has to follow Godot's GDScript as it changes with each minor release (D63); Godot's install places and its .NET builds differ per OS and store.
 
 **Status.** Built 2026-12-12 ([m71](checkpoints/m71.md)). The round of 2026-12-12 added the signal checks (GODOT0005, GODOT0006 with Generate Method), completion in C# strings, `res://` paths updated after a rename or move, Godot's external-editor settings, the scenes' outline, `res://` links, and GDScript references and rename in scenes' connections. Validated on Linux; Windows and macOS on CI; a run with a real Godot on the maintainer's Windows and macOS machines is open.
+
+
+### M77 — Godot, round 2
+
+**Why.** M71's out-of-scope list, the maintainer's pick of 2026-12-20: a game's GDScript is debugged in Godot's editor today, its scene tree is seen only there, its tests run only there, and `.gdshader` files have no checks.
+
+**Decisions** (D69, the maintainer's answers of 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)):
+1. All five of M71's follow-ups: GDScript debugging, the running game's scene tree, Hot Reload, GdUnit4 and GUT, and the shaders.
+2. A game with C# and GDScript is debugged in both, always: `F5` starts Godot with `--remote-debug` pointing at the IDE, and GDScript's debugger joins the .NET debugger's session as a web app's page joins its server's; both languages' breakpoints, threads and frames are in one session.
+3. The scene tree is the Live Visual Tree and the Live Property Explorer: the game's nodes, their properties changed live, and picking a node in the game.
+4. Hot Reload on save: a `.gd` file reloads the game's scripts (`reload_scripts`), a `.tscn` or `.tres` reloads that resource; the Hot Reload on save setting turns it off; C# keeps .NET's Hot Reload.
+5. Tests in headless Godot: the GDScript host finds GdUnit4's (`extends GdUnitTestSuite`) and GUT's (`extends GutTest`) `test_` functions in the source; each framework's own runner runs them, and its JUnit XML gives the results; Debug Test runs them under GDScript's debugger. GdUnit4's C# tests run through the .NET test platform already.
+6. Shaders: Godot's MIT shader tokenizer, parser and type checks (`shader_language.cpp`) ported into the GDScript host, for errors as you type and completion of the built-ins, uniforms and render modes.
+7. Four pull requests (below). Godot 4 only; everything is in the GDScript host (the Godot workload).
+
+**Pull requests.**
+- **M77a** (built 2026-12-20): `codalus-gdscripthost --dap --port <n>`, a debug adapter that listens for the game and speaks Godot's remote debugger protocol (its Variant encoding, `debug_enter`, the stack, the variables of each scope, `evaluate`, an object's properties through the scene debugger, stepping, breakpoints before the first frame through `--breakpoints`); `DebugService` starts it before a Godot game and joins it to the .NET debugger's session as a group, or launches the game with it alone for a game without C#; `F5` debugs a GDScript-only game.
+- **M77b**: the Live Visual Tree and Live Property Explorer over the scene debugger (`scene:request_scene_tree`, `scene:inspect_object`, `scene:set_object_property`, picking), and Hot Reload on save.
+- **M77c**: GdUnit4 and GUT tests in the Test Explorer: discovered from the source, run and debugged in headless Godot.
+- **M77d**: the shader language service.
+
+**Tests.** The Variant encoding against bytes Godot wrote; the framing; a real Godot (`eng/get-godot.sh`) stopped at a `_ready` breakpoint, with its locals, members, an object's properties, an evaluation, a changed member and stepping; F5's session for `samples/Godot` stopping in its GDScript and then its C# with both .NET debuggers, and a GDScript-only session.
+
+**Exit criteria.** On Windows, Linux and macOS, with Godot 4's .NET build: a game's GDScript and C# stop at their breakpoints in one session; the running game's nodes show in the Live Visual Tree and change from the Live Property Explorer; a saved script reloads in the game; GdUnit4 and GUT tests run and debug from the Test Explorer; a `.gdshader` shows Godot's errors as you type.
+
+**Risks.** Godot's debugger protocol isn't a public contract and changes with minor releases; the port follows 4.x as the GDScript port does (D63).
 
 ---
 
@@ -4049,7 +4077,6 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Kubernetes tooling | Manifests, cluster explorer, debugging in a pod. Builds on M17 and M21. |
 | Notebooks | `.ipynb` and Polyglot Notebooks through .NET Interactive (MIT). |
 | Unity and other game-engine C# | Mono soft-debugger reuse from M20. Community plugins. Godot is M71. |
-| Godot, round 2 | After M71: GDScript debugging over Godot's remote debugger protocol, the shader compiler's checks, GdUnit4 and GUT in the Test Explorer, the running game's live scene tree, Hot Reload into the running game. |
 | Uno Platform tooling | Community plugin. Uno is Apache-2.0. |
 | Kernel-level profiling | ETW and `perf_events` with native stacks. After M18. |
 | WebAssembly-sandboxed plugins | Enforced capabilities. After M22. |
@@ -4140,6 +4167,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D66 | [M74](#m74--continuous-testing-and-failed-test-pictures)'s questions: (1) where the impact comes from: the Roslyn call graph, per-test coverage (a test at a time, or M67's recorder), or both; (2) what an edit the analysis can't bound runs; (3) the pictures: a package of ours the user adds, or a hook in the test host | M74's plan | (1) the call graph, which needs no run; per-test coverage when M67's recorder can give it; (2) its project's tests; (3) a package the IDE offers to add, so nothing changes the test's process unasked | settled 2026-12-16 by defaults pending the maintainer's review: (1) the call graph (M74a), per-test coverage not yet; (2) the tests of the test projects that depend on the edited project, with a setting for every test or none instead of a question (ADR 0138); (3) as proposed (M74b) |
 | D67 | [M75](#m75--architecture-analyzers)'s questions: (1) the rules' scope: `src/` only or `tests/` too, and which assemblies each covers; (2) suppressions: none at all, or `[SuppressMessage]` with a reason; (3) the simple bans through Roslyn's banned-API analyzer (MIT) or all of them ours; (4) the source scans' fate; (5) process starts without `ToolTelemetry` as a rule | M75's plan | (1) `src/` for every rule, `tests/` for CDL0001 and CDL0008; (2) `[SuppressMessage]` with a reason, listed in the checkpoint; (3) all ours, one assembly with tests in one place; (4) the scans an analyzer covers go; (5) yes, as CDL0009 | settled 2026-12-16 by defaults pending the maintainer's review: as proposed (M75a, ADR 0139) |
 | D68 | [M76](#m76--workloads-picked-at-setup-and-downloaded-on-demand)'s questions: (1) the mechanism; (2) a feature whose workload isn't here; (3) the setup's default; (4) which workloads; (5) offline machines; (6) an upgrade from 1.4; (7) where workloads are managed | issue #821 | (1) ADR 0119's components; (2) visible, asks at its first use; (3) none checked; (4) Data, .NET MAUI, Profiling, Godot, T4 text templates, Windows desktop designers; (5) ADR 0119's offline routes only; (6) every workload, downloaded in the background; (7) Tools → Workloads and Components | settled by the maintainer 2026-12-20 ([ADR 0140](adr/0140-workloads.md)) |
+| D69 | [M77](#m77--godot-round-2)'s questions: (1) the scope; (2) a game with C# and GDScript; (3) the scene tree; (4) Hot Reload; (5) Godot's test frameworks; (6) the shaders; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all five; (2) both, always, in one session; (3) the Live Visual Tree and Live Property Explorer, editable, with picking; (4) on save, GDScript and scenes; (5) headless Godot, GdUnit4 and GUT; (6) a port of Godot's shader front end; (7) four | settled by the maintainer 2026-12-20 ([ADR 0141](adr/0141-gdscript-debugging.md)) |
 
 ## Change log
 
@@ -4455,3 +4483,5 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-16: M74d built: a test's attachments in TRX files, exported and imported.
 - 2026-12-20: M76 added (issue #821, D68 settled by the maintainer, [ADR 0140](adr/0140-workloads.md)): six workloads, the data, MAUI, diagnostics, GDScript and T4 hosts and the Windows desktop designers, leave the packages for release assets that the IDE downloads when they are picked at setup or first used; phase 4.
 - 2026-12-20: M76 built ([m76](checkpoints/m76.md)): the workloads leave the release packages and download when a feature first needs one or when picked as cards at setup or in Tools → Workloads and Components. The roadmap has no milestone planned after it: the Unscheduled candidates wait for the maintainer's pick (D30).
+- 2026-12-20: M77 added (D69 settled by the maintainer, [ADR 0141](adr/0141-gdscript-debugging.md)): Godot's second round, GDScript debugging with C# in one session, the live scene tree, Hot Reload, GdUnit4 and GUT, and the shaders; four pull requests.
+- 2026-12-20: M77a built: GDScript's debugger (`codalus-gdscripthost --dap`) over Godot's remote debugger protocol, joined to a game's C# session.

@@ -5091,7 +5091,6 @@
   "msg.godot.externalEditorMessage": "Pour ouvrir les scripts de l'éditeur de Godot dans Codalus à leur ligne, définissez ceci dans les paramètres de l'éditeur de Godot (Editor → Editor Settings…, avec Advanced Settings activé) :",
   "msg.godot.externalEditorTitle": "Éditeur externe de Godot",
   "msg.godot.externalEditorUse": "Use External Editor: On",
-  "msg.godot.gdscriptNotDebugged": "GDScript n'est pas encore débogué : le jeu s'exécute sans le débogueur.",
   "msg.godot.importFailed": "Godot n'a pas pu importer les ressources du jeu (code de sortie {0}) : {1}",
   "msg.godot.imported": "Godot a importé les ressources du jeu : son éditeur ne l'avait pas encore ouvert.",
   "msg.godot.noHotReload": "Le Rechargement à chaud n'est pas disponible pour {0} : c'est un jeu Godot, que Godot exécute, et non dotnet watch.",

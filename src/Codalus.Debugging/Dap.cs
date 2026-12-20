@@ -152,6 +152,25 @@ public sealed record Capabilities
 /// test program), retrying until it answers or <see cref="TimeoutSeconds"/> pass; <c>listen</c> waits there for the
 /// runtime to connect (iOS simulators, Mac Catalyst).
 /// </summary>
+/// <summary>
+/// The GDScript debugger's <c>launch</c> and <c>attach</c> (<c>codalus-gdscripthost --dap</c>, M77a, ADR 0141). The
+/// adapter listens for the game from its start (<c>--port</c>); the game, started with <c>--remote-debug</c> to that
+/// port and <c>--breakpoints</c> <see cref="Breakpoints"/>, connects to it. A <c>launch</c> starts the game itself
+/// (<see cref="Program"/>, a game without C#); an <c>attach</c> waits for the game the C# debugger started.
+/// </summary>
+/// <param name="GameDirectory">The game's folder (its <c>project.godot</c>'s), where <c>res://</c> paths start.</param>
+/// <param name="Breakpoints">The <c>res://file.gd:line</c> breakpoints the game was started with.</param>
+public sealed record GodotDebugArguments(
+    string GameDirectory,
+    string? Program = null,
+    string[]? Args = null,
+    string? Cwd = null,
+    Dictionary<string, string>? Env = null,
+    string[]? Breakpoints = null,
+    string Name = "GDScript",
+    string Type = "godot",
+    string Request = "attach");
+
 public sealed record MonoDebugArguments(
     string Mode = MonoDebugArguments.Connect,
     string Address = "127.0.0.1",
@@ -831,6 +850,7 @@ public static class DapEvents
 [JsonSerializable(typeof(LaunchArguments))]
 [JsonSerializable(typeof(AttachArguments))]
 [JsonSerializable(typeof(MonoDebugArguments))]
+[JsonSerializable(typeof(GodotDebugArguments))]
 [JsonSerializable(typeof(NetFxDebugArguments))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(RunInTerminalRequestArguments))]
