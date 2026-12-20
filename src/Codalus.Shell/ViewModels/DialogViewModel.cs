@@ -60,7 +60,33 @@ public sealed record DialogRequest(string Title, string Message, IReadOnlyList<s
     /// each with what it does, its command and its note; the picked one's id is in <see cref="DialogResult.Checked"/>.
     /// </summary>
     public IReadOnlyList<DialogAlternative>? Alternatives { get; init; }
+
+    /// <summary>
+    /// What the preview covers, picked in a combo box above it (Fix All's "This occurrence" to "Solution", #829): picking
+    /// another computes its message and changes again, with progress, and the default button waits for them. The
+    /// request's own <see cref="Message"/> and <see cref="Details"/> are the selected scope's; the picked one is in
+    /// <see cref="DialogResult.Scope"/>.
+    /// </summary>
+    public DialogScope? Scope { get; init; }
 }
+
+/// <summary>A dialog's <see cref="DialogRequest.Scope"/>: its label, its scopes, the one selected, and how to preview one.</summary>
+public sealed record DialogScope(string Label, IReadOnlyList<DialogScopeItem> Items, string Selected, Func<string, IProgress<DialogProgress>, CancellationToken, Task<DialogPreview>> Preview);
+
+/// <summary>A scope of <see cref="DialogScope"/>: its id and what the combo box says.</summary>
+public sealed record DialogScopeItem(string Id, string Label)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>A scope's preview: the dialog's message and its changes; <see cref="CanApply"/> false when there's nothing to do.</summary>
+public sealed record DialogPreview(string Message, IReadOnlyList<DetailLine> Details)
+{
+    public bool CanApply { get; init; } = true;
+}
+
+/// <summary>How far a scope's preview is: what it's doing and the fraction done (null: not known).</summary>
+public sealed record DialogProgress(string Text, double? Fraction);
 
 /// <summary>One way of a dialog's <see cref="DialogRequest.Alternatives"/>: its name, and under it what it does, its command and a note.</summary>
 public sealed record DialogAlternative(string Id, string Label, bool Selected)
@@ -187,6 +213,9 @@ public sealed record DetailLine(string Text, string? Kind = null)
 public sealed record DialogResult(string? Button, string? Input)
 {
     public IReadOnlyList<string> Checked { get; init; } = [];
+
+    /// <summary>The scope picked (<see cref="DialogRequest.Scope"/>), or null.</summary>
+    public string? Scope { get; init; }
 }
 
 public sealed class DialogButtonViewModel(string label, bool isDefault, ICommand command)
@@ -256,6 +285,8 @@ public sealed class DialogViewModel : ObservableObject
                 OnPropertyChanged(nameof(HasOptionNote));
                 OnPropertyChanged(nameof(OptionLines));
                 OnPropertyChanged(nameof(HasOptionLines));
+                OnPropertyChanged(nameof(HasScope));
+                OnPropertyChanged(nameof(ScopeLabel));
             }
         }
     }
@@ -328,7 +359,7 @@ public sealed class DialogViewModel : ObservableObject
 
     public string Title => _request?.Title ?? string.Empty;
 
-    public string Message => _request?.Message ?? string.Empty;
+    public string Message => _preview?.Message ?? _request?.Message ?? string.Empty;
 
     public bool HasInput => _request?.Input is not null;
 
@@ -341,9 +372,139 @@ public sealed class DialogViewModel : ObservableObject
     /// <summary>The input's mask: a dot for passwords and passphrases (askpass, M13b), none otherwise.</summary>
     public char PasswordChar => _request?.IsPassword == true ? '●' : '\0';
 
-    public IReadOnlyList<DetailLine> Details => _request?.Details ?? [];
+    public IReadOnlyList<DetailLine> Details => _preview?.Details ?? _request?.Details ?? [];
 
-    public bool HasDetails => _request?.Details is { Count: > 0 };
+    public bool HasDetails => Details.Count > 0;
+
+    // ------------------------------------------------------------------ the scope (#829)
+
+    private DialogPreview? _preview;
+    private DialogScopeItem? _selectedScope;
+    private Action? _cancelPreview; // the running preview's (a token source with no timer: nothing to dispose)
+    private int _previewGeneration;
+    private bool _isComputing;
+    private bool _canApply = true;
+    private string _progressText = string.Empty;
+    private double? _progressFraction;
+
+    /// <summary>The request has scopes to pick (<see cref="DialogRequest.Scope"/>).</summary>
+    public bool HasScope => _request?.Scope is not null;
+
+    public string ScopeLabel => _request?.Scope?.Label ?? string.Empty;
+
+    public ObservableCollection<DialogScopeItem> Scopes { get; } = [];
+
+    /// <summary>The scope picked: picking another previews it (<see cref="DialogScope.Preview"/>).</summary>
+    public DialogScopeItem? SelectedScope
+    {
+        get => _selectedScope;
+        set
+        {
+            if (value is not null && SetField(ref _selectedScope, value) && _request?.Scope is { } scope)
+            {
+                _ = PreviewScopeAsync(scope, value.Id);
+            }
+        }
+    }
+
+    /// <summary>A scope's preview is being computed: the progress shows and the default button waits.</summary>
+    public bool IsComputing
+    {
+        get => _isComputing;
+        private set
+        {
+            if (SetField(ref _isComputing, value))
+            {
+                RaiseDefaultCanExecute();
+            }
+        }
+    }
+
+    public string ProgressText
+    {
+        get => _progressText;
+        private set => SetField(ref _progressText, value);
+    }
+
+    /// <summary>0 to 1, or null while how far it is isn't known (the bar runs).</summary>
+    public double ProgressValue => (_progressFraction ?? 0) * 100;
+
+    public bool IsProgressIndeterminate => _progressFraction is null;
+
+    /// <summary>Whether the default button can be chosen: the scope's preview is ready and has something to do.</summary>
+    private bool CanChooseDefault => !_isComputing && _canApply;
+
+    private void RaiseDefaultCanExecute()
+    {
+        foreach (var button in Buttons.Where(b => b.IsDefault))
+        {
+            (button.Command as RelayCommand)?.RaiseCanExecuteChanged();
+        }
+    }
+
+    /// <summary>Computes <paramref name="id"/>'s preview, cancelling the one before; a late answer or report of an earlier one is dropped.</summary>
+    private async Task PreviewScopeAsync(DialogScope scope, string id)
+    {
+        _cancelPreview?.Invoke();
+        var cancellation = new CancellationTokenSource();
+        _cancelPreview = cancellation.Cancel;
+        var generation = ++_previewGeneration;
+        _progressFraction = null;
+        ProgressText = string.Empty;
+        OnPropertyChanged(nameof(ProgressValue));
+        OnPropertyChanged(nameof(IsProgressIndeterminate));
+        IsComputing = true;
+        DialogPreview preview;
+        try
+        {
+            preview = await scope.Preview(id, new ScopeProgress(this, generation), cancellation.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            preview = new DialogPreview(Localizer.Format("dialog.previewFailed", "The preview could not be made: {0}", ex.Message), []) { CanApply = false };
+        }
+
+        if (generation != _previewGeneration || _request?.Scope != scope)
+        {
+            return;
+        }
+
+        SetPreview(preview);
+        IsComputing = false;
+    }
+
+    private void SetPreview(DialogPreview? preview)
+    {
+        _preview = preview;
+        _canApply = preview?.CanApply ?? true;
+        RaiseDefaultCanExecute();
+        OnPropertyChanged(nameof(Message));
+        OnPropertyChanged(nameof(Details));
+        OnPropertyChanged(nameof(HasDetails));
+        OnPropertyChanged(nameof(Notes));
+        OnPropertyChanged(nameof(HasNotes));
+        OnPropertyChanged(nameof(Changes));
+        OnPropertyChanged(nameof(HasChanges));
+    }
+
+    /// <summary>A preview's progress, shown on the UI thread while it is still the preview being computed.</summary>
+    private sealed class ScopeProgress(DialogViewModel dialog, int generation) : IProgress<DialogProgress>
+    {
+        public void Report(DialogProgress value) => Ui.Post(() =>
+        {
+            if (generation == dialog._previewGeneration && dialog._isComputing)
+            {
+                dialog._progressFraction = value.Fraction is { } f ? Math.Clamp(f, 0, 1) : null;
+                dialog.ProgressText = value.Text;
+                dialog.OnPropertyChanged(nameof(ProgressValue));
+                dialog.OnPropertyChanged(nameof(IsProgressIndeterminate));
+            }
+        });
+    }
 
     /// <summary>The details' notes (<see cref="DetailLine.IsNote"/>): prose, wrapped above the changes (M34g on M43).</summary>
     public IReadOnlyList<DetailLine> Notes => [.. Details.Where(d => d.IsNote)];
@@ -500,8 +661,22 @@ public sealed class DialogViewModel : ObservableObject
             OptionChecked = request.Option?.Checked ?? false;
             foreach (var label in Order(request.Buttons, DefaultButton, PrimaryLast))
             {
-                Buttons.Add(new DialogButtonViewModel(label, label == DefaultButton, new RelayCommand(() => Choose(label))));
+                Buttons.Add(new DialogButtonViewModel(label, label == DefaultButton,
+                    label == DefaultButton ? new RelayCommand(() => Choose(label), () => CanChooseDefault) : new RelayCommand(() => Choose(label))));
             }
+
+            _preview = null;
+            _canApply = true;
+            _isComputing = false;
+            OnPropertyChanged(nameof(IsComputing));
+            Scopes.Clear();
+            foreach (var item in request.Scope?.Items ?? [])
+            {
+                Scopes.Add(item);
+            }
+
+            _selectedScope = Scopes.FirstOrDefault(i => i.Id == request.Scope?.Selected) ?? Scopes.FirstOrDefault();
+            OnPropertyChanged(nameof(SelectedScope));
 
             Choices.Clear();
             foreach (var choice in request.Choices ?? [])
@@ -533,6 +708,12 @@ public sealed class DialogViewModel : ObservableObject
             OnPropertyChanged(nameof(AllChecked));
             OnPropertyChanged(nameof(CheckedSummary));
             Opened?.Invoke(this, EventArgs.Empty);
+
+            // A scope whose preview the request doesn't bring is computed as the dialog opens (Fix All Occurrences, #829).
+            if (request.Scope is { } scope && request.Details is null && _selectedScope is { } selected)
+            {
+                _ = PreviewScopeAsync(scope, selected.Id);
+            }
         }
         catch
         {
@@ -593,6 +774,11 @@ public sealed class DialogViewModel : ObservableObject
 
     private void Choose(string button)
     {
+        if (button == DefaultButton && !CanChooseDefault)
+        {
+            return; // Enter while the scope's preview is computed, or with nothing to do
+        }
+
         if (_problem is not null && button == DefaultButton)
         {
             // OK on the untouched empty box says why it can't.
@@ -602,7 +788,11 @@ public sealed class DialogViewModel : ObservableObject
         }
 
         IEnumerable<string> option = _request?.Option is { } single && _optionChecked ? [single.Id] : [];
-        Close(new DialogResult(button, HasInput ? _input : null) { Checked = [.. Choices.Where(c => c.IsChecked).Select(c => c.Id), .. option, .. Alternatives.Where(a => a.IsSelected).Select(a => a.Id)] });
+        Close(new DialogResult(button, HasInput ? _input : null)
+        {
+            Checked = [.. Choices.Where(c => c.IsChecked).Select(c => c.Id), .. option, .. Alternatives.Where(a => a.IsSelected).Select(a => a.Id)],
+            Scope = HasScope ? _selectedScope?.Id : null,
+        });
     }
 
     private void Close(DialogResult result)
@@ -613,8 +803,16 @@ public sealed class DialogViewModel : ObservableObject
         }
 
         _pending = null;
+        _cancelPreview?.Invoke();
+        _cancelPreview = null;
+        _previewGeneration++;
+        _preview = null;
+        _canApply = true;
+        _isComputing = false;
         Request = null;
         Buttons.Clear();
+        Scopes.Clear();
+        _selectedScope = null;
         foreach (var choice in Choices)
         {
             choice.PropertyChanged -= OnChoiceChanged;

@@ -235,6 +235,9 @@ internal sealed class LanguageServer : IAsyncDisposable
         }, [], async (xaml, p, ct) => await Xaml.XamlCodeActions.ActionsAsync(xaml, p.Range, _workspace.Version, ct).ConfigureAwait(false));
         _connection.OnRequest(Methods.CodeActionResolve, json.CodeAction, json.CodeAction, (action, ct) => _codeActions.ResolveAsync(action, _workspace.Version, ct));
         _connection.OnRequest(Methods.CodeActionOptions, json.CodeActionOptionsParams, json.CodeActionOptions, (p, _) => Task.FromResult(_codeActions.Options(p.Action)!));
+        _connection.OnRequest(Methods.FixAllScopes, json.CodeActionOptionsParams, json.FixAllScopesResult, (p, _) => Task.FromResult(_codeActions.ScopesOf(p.Action)!));
+        _connection.OnRequest(Methods.FixAll, json.FixAllParams, json.WorkspaceEdit,
+            async (p, ct) => (await _codeActions.FixAllAsync(p.Action, p.Scope, _workspace.Version, ProgressOn(p.WorkDoneToken), ct).ConfigureAwait(false))!);
         OnDocument(Methods.Formatting, json.DocumentFormattingParams, json.TextEditArray, p => p.TextDocument,
             async (document, p, ct) => await FormattingFeature.FormatAsync(document, null, p.Options, ct).ConfigureAwait(false), [],
             (xaml, p, _) => Task.FromResult<TextEdit[]?>(Xaml.XamlAnalysis.Format(xaml, null, p.Options)));
@@ -739,6 +742,36 @@ internal sealed class LanguageServer : IAsyncDisposable
         var text = await generated.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var generator = Path.GetFileName(Path.GetDirectoryName(generated.FilePath)) ?? string.Empty;
         return new SourceGeneratedText(text.ToString(), generated.HintName, generator);
+    }
+
+    /// <summary>
+    /// Reports "done of total" on a request's work done token with <c>$/progress</c> (Fix All's files checked), once per
+    /// percent; null without a token.
+    /// </summary>
+    private Action<int, int>? ProgressOn(string? token)
+    {
+        if (token is null)
+        {
+            return null;
+        }
+
+        var gate = new Lock();
+        var last = -1;
+        return (done, total) =>
+        {
+            var percentage = total == 0 ? 100 : (int)(done * 100L / total);
+            lock (gate)
+            {
+                if (percentage == last && done != total)
+                {
+                    return;
+                }
+
+                last = percentage;
+            }
+
+            _ = Notify(Methods.Progress, new ProgressParams(token, new WorkDoneProgress("report") { Percentage = percentage, Done = done, Total = total }), ProtocolJsonContext.Default.ProgressParams);
+        };
     }
 
     private Task Notify<T>(string method, T parameters, JsonTypeInfo<T> info)

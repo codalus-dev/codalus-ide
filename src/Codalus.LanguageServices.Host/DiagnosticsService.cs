@@ -236,10 +236,11 @@ internal sealed class DiagnosticsService : IDisposable
             .Select(d => Convert(d.Diagnostic) with { Range = Positions.ToRange(d.Mapped.Span) })];
 
     /// <summary>
-    /// Compiler, project analyzer and (for documents up to <see cref="IdeAnalyzerLineLimit"/> lines) IDE analyzer
-    /// diagnostics of a document, optionally only those in <paramref name="span"/> (code fixes).
+    /// Compiler, project analyzer and (for documents up to <see cref="IdeAnalyzerLineLimit"/> lines, or any size with
+    /// <paramref name="anySize"/>: Fix All, which the user asked for, #829) IDE analyzer diagnostics of a document,
+    /// optionally only those in <paramref name="span"/> (code fixes).
     /// </summary>
-    public async Task<IReadOnlyList<RoslynDiagnostic>> DiagnosticsInSpanAsync(Document document, Microsoft.CodeAnalysis.Text.TextSpan? span, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RoslynDiagnostic>> DiagnosticsInSpanAsync(Document document, Microsoft.CodeAnalysis.Text.TextSpan? span, CancellationToken cancellationToken, bool anySize = false)
     {
         var tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
         var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
@@ -249,7 +250,7 @@ internal sealed class DiagnosticsService : IDisposable
         }
 
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-        var withIde = text.Lines.Count <= IdeAnalyzerLineLimit;
+        var withIde = anySize || text.Lines.Count <= IdeAnalyzerLineLimit;
         var isMisc = document.Project.Id == _workspace.MiscellaneousProjectId;
         var analyzers = Analyzers(document.Project, model.Compilation, includeProject: !isMisc, includeIde: withIde, compilerDiagnostics: !Direct);
 
@@ -280,6 +281,9 @@ internal sealed class DiagnosticsService : IDisposable
 
     private static bool InSpan(RoslynDiagnostic diagnostic, Microsoft.CodeAnalysis.Text.TextSpan? span) =>
         span is not { } filter || (diagnostic.Location.IsInSource && diagnostic.Location.SourceSpan.IntersectsWith(filter));
+
+    /// <summary>Whether a project is the one that holds the files outside the solution (Miscellaneous Files).</summary>
+    public bool IsMiscellaneous(ProjectId project) => project == _workspace.MiscellaneousProjectId;
 
     /// <summary>Roslyn's IDE analyzers are skipped for very large files, which they would slow down a lot.</summary>
     public const int IdeAnalyzerLineLimit = 10_000;

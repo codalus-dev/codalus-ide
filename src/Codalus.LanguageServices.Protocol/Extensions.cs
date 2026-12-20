@@ -352,6 +352,48 @@ public sealed record CodeActionChoices(string? Name, string[] Selected)
 }
 
 
+/// <summary>
+/// Fix All's scopes (#829), as <c>codalus/fixAllScopes</c> names them, widest last. The client adds "this occurrence",
+/// which is the listed action resolved as it is.
+/// </summary>
+public static class FixAllScopes
+{
+    public const string ContainingMember = "containingMember";
+    public const string ContainingType = "containingType";
+    public const string Document = "document";
+    public const string Project = "project";
+    public const string Solution = "solution";
+}
+
+/// <summary><c>codalus/fixAllScopes</c>' answer: the scopes the listed fix can be applied in (<see cref="FixAllScopes"/>), narrowest first.</summary>
+public sealed record FixAllScopesResult(string[] Scopes);
+
+/// <summary>
+/// <c>codalus/fixAll</c>: the listed fix <paramref name="Action"/> applied to every occurrence of its diagnostic in
+/// <paramref name="Scope"/>. Progress (the files checked) is reported on <see cref="WorkDoneToken"/> with <c>$/progress</c>.
+/// </summary>
+public sealed record FixAllParams(CodeAction Action, string Scope)
+{
+    public string? WorkDoneToken { get; init; }
+}
+
+/// <summary><c>$/progress</c>: LSP's work done progress on a token (only <c>report</c> is sent).</summary>
+public sealed record ProgressParams(string Token, WorkDoneProgress Value);
+
+/// <summary>A work done progress report: <c>kind</c> is <c>begin</c>, <c>report</c> or <c>end</c>.</summary>
+public sealed record WorkDoneProgress(string Kind)
+{
+    public string? Message { get; init; }
+
+    /// <summary>0 to 100, or null when how far it is isn't known.</summary>
+    public int? Percentage { get; init; }
+
+    /// <summary>Codalus: how many items (files) are done of <see cref="Total"/>, for the client to say in its words.</summary>
+    public int? Done { get; init; }
+
+    public int? Total { get; init; }
+}
+
 // ------------------------------------------------------------------ M12b analysis extensions
 
 /// <summary>

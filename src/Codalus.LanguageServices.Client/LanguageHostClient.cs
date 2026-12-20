@@ -49,6 +49,7 @@ public sealed class LanguageHostClient : IAsyncDisposable
 {
     private readonly SupervisedProcess _process;
     private readonly string _clientName;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IProgress<WorkDoneProgress>> _progress = new(StringComparer.Ordinal);
     private JsonElement? _settings;
 
     public LanguageHostClient(string name, ProcessLaunchInfo launch, string clientName = "codalus", SupervisionPolicy? policy = null)
@@ -267,7 +268,16 @@ public sealed class LanguageHostClient : IAsyncDisposable
             return Task.FromResult<JsonElement?>(null);
         });
         connection.OnNotification("window/showMessage", json.LogMessageParams, p => Log?.Invoke(this, p.Message));
-        connection.OnNotification("$/progress", json.JsonElement, _ => { });
+        // Work done progress on a token one of our requests carries (Fix All's); other servers' tokens are theirs.
+        connection.OnNotification(Methods.Progress, json.JsonElement, raw =>
+        {
+            if (raw.ValueKind == JsonValueKind.Object && raw.TryGetProperty("token", out var token) && token.ValueKind == JsonValueKind.String
+                && _progress.TryGetValue(token.GetString()!, out var progress) && raw.TryGetProperty("value", out var value)
+                && value.Deserialize(json.WorkDoneProgress) is { } report)
+            {
+                progress.Report(report);
+            }
+        });
         connection.OnNotification("telemetry/event", json.JsonElement, _ => { });
         connection.OnNotification(Methods.WorkspaceStatus, json.WorkspaceStatusParams, p => WorkspaceStatus?.Invoke(this, p));
         connection.OnNotification(Methods.LogMessage, json.LogMessageParams, p => Log?.Invoke(this, p.Message));
@@ -671,6 +681,35 @@ public sealed class LanguageHostClient : IAsyncDisposable
     /// <summary>The options a refactoring asks for before it runs (our C# host only), or null when it needs none.</summary>
     public Task<CodeActionOptions?> CodeActionOptionsAsync(CodeAction action, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.CodeActionOptions, new CodeActionOptionsParams(action), ProtocolJsonContext.Default.CodeActionOptionsParams, ProtocolJsonContext.Default.CodeActionOptions, cancellationToken);
+
+    /// <summary>The Fix All scopes a listed code fix supports, narrowest first, or null (#829).</summary>
+    public async Task<string[]> FixAllScopesAsync(CodeAction action, CancellationToken cancellationToken) =>
+        (await InvokeNullable(Methods.FixAllScopes, new CodeActionOptionsParams(action), ProtocolJsonContext.Default.CodeActionOptionsParams, ProtocolJsonContext.Default.FixAllScopesResult, cancellationToken).ConfigureAwait(false))?.Scopes ?? [];
+
+    /// <summary>
+    /// A listed code fix applied to every occurrence in <paramref name="scope"/> (<see cref="FixAllScopes"/>), or null;
+    /// <paramref name="progress"/> hears how many files have been checked, of how many.
+    /// </summary>
+    public async Task<WorkspaceEdit?> FixAllAsync(CodeAction action, string scope, IProgress<WorkDoneProgress>? progress, CancellationToken cancellationToken)
+    {
+        var token = progress is null ? null : "codalus/fixAll/" + Guid.NewGuid().ToString("N");
+        if (token is not null)
+        {
+            _progress[token] = progress!;
+        }
+
+        try
+        {
+            return await InvokeNullable(Methods.FixAll, new FixAllParams(action, scope) { WorkDoneToken = token }, ProtocolJsonContext.Default.FixAllParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (token is not null)
+            {
+                _progress.TryRemove(token, out _);
+            }
+        }
+    }
 
     /// <summary>The syntax tree around a position and the semantics of the node there (the Syntax Visualizer).</summary>
     public Task<SyntaxTreeResult?> SyntaxTreeAsync(string uri, Position position, CancellationToken cancellationToken) =>

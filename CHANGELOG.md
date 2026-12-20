@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.5.0
+
+**New since 1.4.0:**
+- **Fix all occurrences** ([user guide](docs/user-guide/editing.md#fix-all-occurrences), [#829](https://github.com/codalus-dev/codalus-ide/issues/829)): a C# or Visual Basic code fix that has a Fix All provider fixes every occurrence of its problem at once. Its preview (`Ctrl+.`, then the fix) has **Apply to:** with **This occurrence**, **Containing member**, **Containing type**, **Document**, **Project** and **Solution**, as far as the fix supports; picking one shows its changes and file count before **Apply**. **Edit → Refactor → Fix All Occurrences…** opens it at **Document**. Project and Solution check every file in them with progress, Roslyn's code-style analyzers included in files over 10,000 lines, and stop when you pick another scope or cancel; files that aren't open are changed on disk, as the preview says. A long preview now counts the files it doesn't show.
+
 ## 1.4.0
 
 **New since 1.3.0:**
