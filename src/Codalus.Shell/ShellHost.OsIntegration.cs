@@ -72,7 +72,8 @@ public sealed partial class ShellHost
     /// <summary>
     /// <c>codalus &lt;folder or solution&gt;</c> from another process (Explorer's, the Finder's and the file managers'
     /// Open with…, or a terminal): this window opens it when it has nothing open, and says so; with a solution or folder
-    /// open it declines (unless it's the same one), and the other process opens a window of its own. Runs on the UI thread.
+    /// open, or one opening (<see cref="OpenPathAsync"/>), it declines unless it's the same one, and the other process
+    /// opens a window of its own. Runs on the UI thread.
     /// </summary>
     internal bool TakeOpenPath(string path)
     {
@@ -81,9 +82,9 @@ public sealed partial class ShellHost
             return false; // the window is closing (M56): the other process opens its own
         }
 
-        if (Solutions.IsOpen)
+        if (Solutions.IsOpen || _openingPath is not null)
         {
-            if (!IsOpenNow(path))
+            if (!IsOpenNow(path) && !IsOpeningNow(path))
             {
                 return false;
             }
@@ -94,9 +95,46 @@ public sealed partial class ShellHost
 
         Window?.BringToFront();
         _startWindow?.Close(); // it asked what to open: this
-        _ = Directory.Exists(path) ? OpenFolderAsync(path) : OpenSolutionAsync(path);
+        _ = OpenPathAsync(path);
         return true;
     }
+
+    /// <summary>The solution or folder the command line or the OS asked this window to open, while it opens (<see cref="OpenPathAsync"/>).</summary>
+    private string? _openingPath;
+
+    /// <summary>
+    /// Opens a solution, project or folder the command line or the OS named (a folder opens its solution, or itself in
+    /// folder mode, ADR 0033), once: the same path asked for again while it opens, still at its trust question, is that
+    /// open. macOS hands a path given on the command line to the app a second time, as the Finder's open-documents event,
+    /// and each asked whether to trust the folder.
+    /// </summary>
+    internal async Task OpenPathAsync(string path)
+    {
+        if (IsOpeningNow(path) || IsOpenNow(path))
+        {
+            return;
+        }
+
+        _openingPath = path;
+        try
+        {
+            await (Directory.Exists(path) ? OpenFolderAsync(path) : OpenSolutionAsync(path)).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_openingPath, path))
+            {
+                _openingPath = null;
+            }
+        }
+    }
+
+    /// <summary>Whether <paramref name="path"/> is the one <see cref="OpenPathAsync"/> is opening, however it's spelled (a link, as /tmp on macOS).</summary>
+    private bool IsOpeningNow(string path) =>
+        _openingPath is { } opening && (SamePath(opening, path) || SamePath(Codalus.Platform.RealPath.Resolve(opening), Codalus.Platform.RealPath.Resolve(path)));
+
+    private static bool SamePath(string a, string b) =>
+        SolutionService.PathComparer.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)));
 
     /// <summary>Whether <paramref name="path"/> is the open solution, its filter, or the folder it's in.</summary>
     private bool IsOpenNow(string path)

@@ -549,7 +549,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         else if (Options.Path is { } path)
         {
             // A folder opens its solution, or itself in folder mode (ADR 0033).
-            _ = Directory.Exists(path) ? OpenFolderAsync(path) : OpenSolutionAsync(path);
+            _ = OpenPathAsync(path);
         }
 
         if (Options.Diff is { } diff)
