@@ -5080,7 +5080,6 @@
   "msg.godot.externalEditorMessage": "要从 Godot 编辑器在 Codalus 中按行打开脚本，请在 Godot 的编辑器设置中进行如下设置 (Editor → Editor Settings…，并打开 Advanced Settings):",
   "msg.godot.externalEditorTitle": "Godot 的外部编辑器",
   "msg.godot.externalEditorUse": "Use External Editor: On",
-  "msg.godot.gdscriptNotDebugged": "尚不支持调试 GDScript: 游戏将在不附加调试器的情况下运行。",
   "msg.godot.importFailed": "Godot 无法导入游戏的资源(退出代码 {0}): {1}",
   "msg.godot.imported": "Godot 已导入游戏的资源: 其编辑器尚未打开过该游戏。",
   "msg.godot.noHotReload": "热重载不适用于 {0}: 它是 Godot 游戏，由 Godot 运行，而不是 dotnet watch。",

@@ -678,7 +678,7 @@ public sealed class RunService : IDisposable
             throw new InvalidOperationException(Localizer.Format("msg.godot.notDotnet", "The Godot at {0} is its standard build, which can't run C# games. Install Godot's .NET build and set it in Options (godot.executablePath).", godot.Executable));
         }
 
-        var plan = GodotLaunch.Plan(godot.Executable, gameDirectory, scene, profile);
+        var plan = GodotLaunch.Plan(godot.Executable, gameDirectory, scene, profile) with { Godot = new GodotGameLaunch(Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameDirectory)), csharp) };
         return godot.Version is { } version ? plan with { Notes = [Localizer.Format("msg.godot.version", "Godot {0}", version)] } : plan;
     }
 

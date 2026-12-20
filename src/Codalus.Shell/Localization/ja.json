@@ -5080,7 +5080,6 @@
   "msg.godot.externalEditorMessage": "Godot のエディターからスクリプトを Codalus のその行で開くには、Godot のエディター設定 (Editor → Editor Settings…、Advanced Settings をオン) で次のように設定してください:",
   "msg.godot.externalEditorTitle": "Godot の外部エディター",
   "msg.godot.externalEditorUse": "Use External Editor: On",
-  "msg.godot.gdscriptNotDebugged": "GDScript はまだデバッグできません。ゲームはデバッガーなしで実行されます。",
   "msg.godot.importFailed": "Godot はゲームのアセットをインポートできませんでした (終了コード {0}): {1}",
   "msg.godot.imported": "Godot がゲームのアセットをインポートしました。エディターでまだ開かれていなかったためです。",
   "msg.godot.noHotReload": "{0} ではホット リロードを使用できません。Godot ゲームは dotnet watch ではなく Godot が実行します。",

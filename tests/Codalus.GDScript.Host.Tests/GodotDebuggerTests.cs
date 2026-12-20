@@ -70,6 +70,17 @@ public sealed class GodotDebuggerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_game_connection_can_be_ended_twice()
+    {
+        // An attached session's Disconnect ends the connection, then the adapter's await using ends it again; the
+        // second call threw ObjectDisposedException and the host printed an unhandled exception (M77a QA).
+        var peer = GodotDebugPeer.Listen(0);
+        await peer.DisposeAsync();
+        await peer.DisposeAsync();
+        Assert.True(peer.Closed.IsCompleted);
+    }
+
+    [Fact]
     public void Godots_own_bytes_decode()
     {
         // Bytes written by Godot 4.8's encode_variant: an Int, a 32-bit Vector2, a String padded to 4 bytes, a NodePath.
@@ -217,6 +228,65 @@ public sealed class GodotDebuggerTests : IAsyncLifetime
 
             return default;
         }
+    }
+
+    /// <summary>
+    /// Break All (M77a's QA pass): Godot's <c>break</c> stops the game in its own loop, outside GDScript, where there's
+    /// nothing to show; the game goes on to its next line of GDScript, which is where the pause is reported.
+    /// </summary>
+    [Fact]
+    public async Task Break_All_stops_a_running_game_at_its_next_line_of_GDScript()
+    {
+        var godot = GodotSample.Executable;
+        Assert.SkipWhen(godot is null, GodotSample.SkipReason);
+        var game = Path.Combine(_root, "game");
+        Copy(Path.Combine(AppContext.BaseDirectory, "DebugGame"), game);
+        var script = Path.Combine(game, "loop.gd");
+
+        var port = TestPorts.Free();
+        await using var adapter = await DebugAdapter.StartAsync(new DebugAdapterStartInfo("dotnet", [HostSession.HostPath, "--dap", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)]), Ct);
+        var stopped = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var output = new System.Text.StringBuilder();
+        adapter.EventReceived += e =>
+        {
+            if (e.Name == DapEvents.Output)
+            {
+                lock (output)
+                {
+                    output.Append(e.Body.GetProperty("output").GetString());
+                    if (output.ToString().Contains("loop running", StringComparison.Ordinal))
+                    {
+                        running.TrySetResult();
+                    }
+                }
+            }
+            else if (e.Name == DapEvents.Stopped)
+            {
+                stopped.TrySetResult(e.Body);
+            }
+
+            return Task.CompletedTask;
+        };
+
+        await adapter.LaunchAsync(
+            new GodotDebugArguments(game, godot, ["--path", game, "--headless", "--remote-debug", $"tcp://127.0.0.1:{port}", "res://loop.tscn"], Request: "launch"),
+            DapJsonContext.Default.GodotDebugArguments,
+            Ct);
+        await adapter.Initialized.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        await adapter.ConfigurationDoneAsync(Ct);
+        await running.Task.WaitAsync(TimeSpan.FromMinutes(1), Ct);
+
+        var thread = (await adapter.ThreadsAsync(Ct)).Single().Id;
+        await adapter.PauseAsync(thread, Ct);
+        var stop = await stopped.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.Equal("pause", stop.GetProperty("reason").GetString());
+        var frames = (await adapter.StackTraceAsync(stop.GetProperty("threadId").GetInt32(), 20, Ct)).StackFrames;
+        Assert.Equal("_process", frames[0].Name);
+        Assert.Equal(script, frames[0].Source?.Path);
+        Assert.Equal(Line(script, "in-process"), frames[0].Line);
+
+        await adapter.DisconnectAsync(terminateDebuggee: true, Ct);
     }
 
     private static int Line(string path, string marker) =>

@@ -5080,7 +5080,6 @@
   "msg.godot.externalEditorMessage": "Para abrir os scripts do editor do Godot no Codalus na linha deles, defina isto nas configurações do editor do Godot (Editor → Editor Settings…, com Advanced Settings ativado):",
   "msg.godot.externalEditorTitle": "Editor Externo do Godot",
   "msg.godot.externalEditorUse": "Use External Editor: On",
-  "msg.godot.gdscriptNotDebugged": "GDScript ainda não é depurado: o jogo é executado sem o depurador.",
   "msg.godot.importFailed": "O Godot não conseguiu importar os recursos do jogo (código de saída {0}): {1}",
   "msg.godot.imported": "O Godot importou os recursos do jogo: o editor ainda não o tinha aberto.",
   "msg.godot.noHotReload": "O Hot Reload não está disponível para {0}: é um jogo do Godot, que o Godot executa, não o dotnet watch.",

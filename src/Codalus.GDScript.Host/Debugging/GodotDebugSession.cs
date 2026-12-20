@@ -57,12 +57,18 @@ internal sealed class GodotDebugSession : IDisposable
 
     private GodotDebugArguments? _arguments;
     private Process? _game;
+
+    /// <summary>The launched game's output, read to its end: its exit is reported after it.</summary>
+    private Task _output = Task.CompletedTask;
     private bool _configured;
     private Stop? _stop;
     private Stop? _pendingStop;
 
     /// <summary>The command that made the game go on (<c>step</c>, <c>next</c>, <c>out</c>, <c>break</c>), for the next stop's reason.</summary>
     private string? _lastCommand;
+
+    /// <summary>Break All's stop outside GDScript was stepped on to the next line of GDScript (<see cref="StepToScript"/>).</summary>
+    private bool _pauseStepped;
     private int _nextHandle = 1000;
     private int _nextBreakpoint = 1;
     private int _ending;
@@ -231,8 +237,7 @@ internal sealed class GodotDebugSession : IDisposable
 
         game.EnableRaisingEvents = true;
         _game = game;
-        _ = PumpAsync(game.StandardOutput, "stdout");
-        _ = PumpAsync(game.StandardError, "stderr");
+        _output = Task.WhenAll(PumpAsync(game.StandardOutput, "stdout"), PumpAsync(game.StandardError, "stderr"));
         _ = game.WaitForExitAsync().ContinueWith(_ => OnGameExitedAsync(game), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
     }
 
@@ -248,8 +253,16 @@ internal sealed class GodotDebugSession : IDisposable
 
     private async Task OnGameExitedAsync(Process game)
     {
-        // Its last output first: the pumps end with the game's pipes, which can outlive it a moment.
-        await Task.Delay(100).ConfigureAwait(false);
+        // Its last output first: the pumps end with the game's pipes, which can outlive it a moment, or, held by a
+        // process the game started, much longer (then what came is enough).
+        try
+        {
+            await _output.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or ObjectDisposedException)
+        {
+        }
+
         int? code = null;
         try
         {
@@ -280,6 +293,13 @@ internal sealed class GodotDebugSession : IDisposable
     private async Task OnGameClosedAsync()
     {
         _log.WriteLine("The game's connection ended.");
+        if (_game is null)
+        {
+            // Attached, in a session the C# debugger began (a game with C#): its end, the game's exit, ends the session,
+            // which disconnects this part; a game that quits before this part joined ends nothing here either.
+            return;
+        }
+
         if (_game is { } game)
         {
             // A launched game's end is its process's (its exit code); a game that only dropped the connection runs on.
@@ -478,6 +498,11 @@ internal sealed class GodotDebugSession : IDisposable
                 // [can continue, error, has a stack, thread]: GDScript says "Breakpoint" at a breakpoint and a step's end too
                 // (gdscript_vm.cpp's debug_break), so only a stop it can't continue from is a script error.
                 var canContinue = message.Data is not [false, ..];
+                if (canContinue && message.Data is [_, _, false, ..] && StepToScript(message.Data is [_, _, _, long caller, ..] ? unchecked((ulong)caller) : message.ThreadId))
+                {
+                    break;
+                }
+
                 var stop = new Stop(
                     message.Data is [_, _, _, long thread, ..] ? unchecked((ulong)thread) : message.ThreadId,
                     !canContinue && message.Data is [_, string error, ..] ? error : string.Empty,
@@ -522,6 +547,7 @@ internal sealed class GodotDebugSession : IDisposable
         {
             command = _lastCommand;
             _lastCommand = null;
+            _pauseStepped = false;
         }
 
         var thread = ThreadId(stop.Thread);
@@ -576,6 +602,41 @@ internal sealed class GodotDebugSession : IDisposable
         await _peer.SendAsync(command, stop.Thread, []).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Break All's first stop, which Godot makes in its own loop, with no GDScript on the stack: the game goes on to its
+    /// next line of GDScript, where the pause is reported (Godot's step from there). True when it does; false for the
+    /// stop after a second <c>break</c>, which comes when no GDScript ran for half a second, and is reported as it is.
+    /// </summary>
+    private bool StepToScript(ulong thread)
+    {
+        lock (_gate)
+        {
+            if (_lastCommand != "break" || _pauseStepped)
+            {
+                return false;
+            }
+
+            _pauseStepped = true;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await _peer.SendAsync("step", thread, []).ConfigureAwait(false);
+            await Task.Delay(500).ConfigureAwait(false);
+            bool again;
+            lock (_gate)
+            {
+                again = _pauseStepped && _stop is null && _lastCommand == "break";
+            }
+
+            if (again)
+            {
+                await _peer.SendAsync("break", MainThread, []).ConfigureAwait(false);
+            }
+        });
+        return true;
+    }
+
     private async Task PauseAsync()
     {
         lock (_gate)
@@ -586,6 +647,7 @@ internal sealed class GodotDebugSession : IDisposable
             }
 
             _lastCommand = "break";
+            _pauseStepped = false;
         }
 
         if (!await _peer.SendAsync("break", MainThread, []).ConfigureAwait(false))

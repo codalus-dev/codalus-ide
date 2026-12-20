@@ -146,8 +146,8 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
-    /// F5 and Ctrl+F5 when the workspace is a Godot game without a C# project: Godot runs it (GDScript isn't debugged yet:
-    /// F5 says so and runs it). False when the workspace isn't one.
+    /// F5 and Ctrl+F5 when the workspace is a Godot game without a C# project: Godot runs it, under GDScript's debugger
+    /// for F5 (M77a). False when the workspace isn't one.
     /// </summary>
     private async Task<bool> StartGodotGameAsync(Launch launch)
     {
@@ -237,7 +237,8 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// Runs a Godot game (<paramref name="scene"/> first, or its main scene): saves, builds <paramref name="project"/> (its
-    /// C#, when it has a project), then starts Godot, under the debugger for F5 when the game has C#.
+    /// C#, when it has a project), then starts Godot, under the debugger for F5: GDScript's, joined by the .NET debugger's when
+    /// the game has C# (M77a, ADR 0141).
     /// </summary>
     private async Task RunGodotAsync(string root, string? scene, string? project, Launch launch)
     {
@@ -268,8 +269,18 @@ public sealed partial class ShellHost
                 return;
             }
 
-            if (launch.Debug && project is not null)
+            if (launch.Debug)
             {
+                if (project is null)
+                {
+                    // GDScript's debugger is the Godot workload's: asked for when it isn't here.
+                    await Codalus.Workbench.Components.Workloads.EnsureAsync(Codalus.Workbench.Components.Workloads.Godot, launch.Token).ConfigureAwait(true);
+                    if (launch.IsCanceled)
+                    {
+                        return;
+                    }
+                }
+
                 ClearDebugLogForNewSession();
                 DebugLog.AppendLine($"> {plan.FileName} {plan.Arguments}".TrimEnd());
                 foreach (var note in plan.Notes)
@@ -285,11 +296,6 @@ public sealed partial class ShellHost
             }
 
             var program = Runs.StartPlan(project ?? root, name, plan);
-            if (launch.Debug)
-            {
-                // TODO(issue): debugging GDScript (Godot's own debugger protocol, ADR 0121) comes later.
-                program.Channel?.AppendLine(Localizer.Get("msg.godot.gdscriptNotDebugged", "GDScript isn't debugged yet: the game runs without the debugger."));
-            }
 
             if (program.Channel is { } channel)
             {

@@ -73,7 +73,7 @@ internal static class Showcases
             new("godot", "Godot games", "C# and GDScript", "godot.png",
                 "A Godot game's Main.cs stopped at a breakpoint under the Codalus debugger, the game started by Godot 4.8, and the Debug Console with Godot's banner and a variable evaluated",
                 "Godot 4 games in C#, GDScript or both open, run and debug with the Godot you installed.",
-                ["F5 debugs the game's C# in Godot under the Codalus debugger, and Run Current Scene runs the open scene",
+                ["F5 debugs the game's C# and GDScript in one session, and Run Current Scene runs the open scene",
                  "C# checked against your scenes, and GDScript with Godot's errors and warnings, completion and rename",
                  "The whole game in Solution Explorer, and New Project's Godot Game without Godot's editor"],
                 "docs/godot/"),

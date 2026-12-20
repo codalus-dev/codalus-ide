@@ -25,6 +25,7 @@ internal sealed class GodotDebugPeer : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private TcpClient? _client;
     private NetworkStream? _stream;
+    private int _disposed;
 
     private GodotDebugPeer(TcpListener listener)
     {
@@ -170,8 +171,18 @@ internal sealed class GodotDebugPeer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Ends the connection and stops listening. Safe to call more than once: an attached session's Disconnect disposes
+    /// the peer, and the adapter's <c>await using</c> disposes it again (M77a QA: the second call threw on the disposed
+    /// cancellation source and printed an unhandled exception in the Debug Console after Stop).
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         await _stop.CancelAsync().ConfigureAwait(false);
         _listener.Stop();
         _client?.Dispose();

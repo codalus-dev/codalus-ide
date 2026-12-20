@@ -5080,7 +5080,6 @@
   "msg.godot.externalEditorMessage": "Για να ανοίγουν τα σενάρια από τον επεξεργαστή του Godot στο Codalus στη γραμμή τους, ορίστε τα εξής στις ρυθμίσεις επεξεργαστή του Godot (Editor → Editor Settings…, με ενεργές τις Advanced Settings):",
   "msg.godot.externalEditorTitle": "Εξωτερικός επεξεργαστής του Godot",
   "msg.godot.externalEditorUse": "Use External Editor: On",
-  "msg.godot.gdscriptNotDebugged": "Ο εντοπισμός σφαλμάτων στο GDScript δεν υποστηρίζεται ακόμη: το παιχνίδι εκτελείται χωρίς το πρόγραμμα εντοπισμού σφαλμάτων.",
   "msg.godot.importFailed": "Το Godot δεν μπόρεσε να εισαγάγει τους πόρους του παιχνιδιού (κωδικός εξόδου {0}): {1}",
   "msg.godot.imported": "Το Godot εισήγαγε τους πόρους του παιχνιδιού: ο επεξεργαστής του δεν το είχε ανοίξει ακόμη.",
   "msg.godot.noHotReload": "Το Hot Reload δεν είναι διαθέσιμο για το {0}: είναι παιχνίδι Godot, το οποίο εκτελεί το Godot, όχι το dotnet watch.",
