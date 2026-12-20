@@ -222,6 +222,69 @@ public sealed class SharedProjectTests : IAsyncLifetime
         await Until(() => Has(SharedProject, "Compile", result.CreatedPaths[0]) && Has(App, "Compile", result.CreatedPaths[0]));
     }
 
+    [Fact]
+    public async Task Renaming_the_shared_folder_or_its_projitems_takes_the_imports_along()
+    {
+        // The .projitems renamed: the .shproj and the app import it by its new name.
+        var renamedItems = Path.Combine(Shared, "Common.projitems");
+        var rename = await _solutions.RenameAsync(ItemsFile, renamedItems, Timeout());
+        Assert.Contains(App, rename.UpdatedFiles);
+        Assert.Contains(SharedProject, rename.UpdatedFiles);
+        Assert.Contains("""<Import Project="Common.projitems" Label="Shared" />""", File.ReadAllText(SharedProject), StringComparison.Ordinal);
+        Assert.Contains("""<Import Project="..\Shared\Common.projitems" Label="Shared" />""", File.ReadAllText(App), StringComparison.Ordinal);
+
+        // Its folder renamed: the app imports it from there, and still compiles the shared files.
+        var common = Path.Combine(Fixture, "Common");
+        var move = await _solutions.RenameAsync(Shared, common, Timeout());
+        Assert.Contains(App, move.UpdatedFiles);
+        Assert.Contains("""<Import Project="..\Common\Common.projitems" Label="Shared" />""", File.ReadAllText(App), StringComparison.Ordinal);
+        Assert.Contains("""<Import Project="Common.projitems" Label="Shared" />""", File.ReadAllText(Path.Combine(common, "Shared.shproj")), StringComparison.Ordinal);
+        await Until(() => _solutions.Projects.TryGetValue(App, out var app) && app.State == ProjectStates.Loaded && Has(App, "Compile", Path.Combine(common, "Greeter.cs")));
+    }
+
+    [Fact]
+    public async Task A_projitems_path_without_MSBuildThisFileDirectory_is_the_importing_projects_and_left_alone()
+    {
+        // MSBuild reads a relative path in an imported file from the importing project's folder: App/Util.cs, not
+        // Shared/Util.cs, whatever is in the shared folder. The shared project doesn't list it as its own.
+        var appUtil = Path.Combine(Fixture, "App", "Util.cs");
+        var sharedUtil = Path.Combine(Shared, "Util.cs");
+        File.WriteAllText(appUtil, "namespace App;\n\ninternal static class Util;\n");
+        File.WriteAllText(sharedUtil, "// The shared folder's, which no item names.\n");
+        // (marker.txt, written as the classic IDE writes items, says the shared project has read the file again.)
+        var marker = Path.Combine(Shared, "marker.txt");
+        File.WriteAllText(marker, "marker");
+        File.WriteAllText(ItemsFile, File.ReadAllText(ItemsFile).Replace(
+            "</Project>", "  <ItemGroup>\n    <Compile Include=\"Util.cs\" />\n    <None Include=\"$(MSBuildThisFileDirectory)marker.txt\" />\n  </ItemGroup>\n</Project>", StringComparison.Ordinal));
+        await Until(() => Has(App, "Compile", appUtil) && Has(SharedProject, "None", marker));
+        Assert.DoesNotContain(_solutions.Projects[SharedProject].Items, i => i.Path == sharedUtil || i.Path == appUtil);
+
+        // Deleting or renaming the shared folder's Util.cs leaves the item, which names the app's file.
+        var renamed = Path.Combine(Shared, "Tools.cs");
+        await _solutions.RenameAsync(sharedUtil, renamed, Timeout());
+        await _solutions.DeleteAsync([renamed], Timeout());
+        Assert.Contains("""<Compile Include="Util.cs" />""", File.ReadAllText(ItemsFile), StringComparison.Ordinal);
+        Assert.DoesNotContain("Tools.cs", File.ReadAllText(ItemsFile), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_dotnet_new_template_on_a_shared_project_no_project_imports_says_why_and_writes_nothing()
+    {
+        // The app stops importing the shared project's files.
+        var greeter = Path.Combine(Shared, "Greeter.cs");
+        File.WriteAllText(App, File.ReadAllText(App).Replace("""  <Import Project="..\Shared\Shared.projitems" Label="Shared" />""", string.Empty, StringComparison.Ordinal));
+        await Until(() => _solutions.Projects.TryGetValue(App, out var app) && app.State == ProjectStates.Loaded && !Has(App, "Compile", greeter));
+
+        var models = Path.Combine(Shared, "Models");
+        var before = Directory.GetFiles(Shared, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
+        var items = new ProjectItemService(_solutions);
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => items.InstantiateAsync(new InstantiateTemplateParams("class", "Invoice", models, SharedProject), Timeout()));
+        Assert.Contains("No project imports Shared.shproj yet", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Shared.projitems", error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, Directory.GetFiles(Shared, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("Invoice", File.ReadAllText(ItemsFile), StringComparison.Ordinal);
+    }
+
     private bool Has(string project, string kind, string path) =>
         _solutions.Projects.TryGetValue(project, out var info) && info.Items.Any(i => i.Kind == kind && i.Path == path);
 

@@ -341,9 +341,22 @@ public sealed partial class ShellHost : IEditorServices
                 ["analysisProject"] = _analysisProject ?? string.Empty,
                 ["sourceLink"] = Workbench.Settings.GetBoolean("navigation.sourceLink") ? "true" : "false",
                 [MessagesLanguageKey] = MessagesLocale,
+
+                // The editor's indentation, which the analyzers (IDE0055, "Fix formatting") follow where the
+                // .editorconfig doesn't set it (#830).
+                ["csharp.tabSize"] = TabSizeOf(CSharpLanguageId),
+                ["csharp.insertSpaces"] = InsertSpacesOf(CSharpLanguageId),
+                ["vb.tabSize"] = TabSizeOf(VisualBasicLanguageId),
+                ["vb.insertSpaces"] = InsertSpacesOf(VisualBasicLanguageId),
             },
             Docking.ShellJsonContext.Default.DictionaryStringString));
     }
+
+    private string TabSizeOf(string languageId) =>
+        Math.Clamp(Workbench.Settings.ForLanguage(languageId).GetInt32(Editor.EditorOptions.TabSizeKey, 4), 1, 16).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private string InsertSpacesOf(string languageId) =>
+        Workbench.Settings.ForLanguage(languageId).GetBoolean(Editor.EditorOptions.InsertSpacesKey, true) ? "true" : "false";
 
     /// <summary>The current project of the <c>currentProject</c> analysis scope: the active document's, else the startup project.</summary>
     public string? CurrentAnalysisProject() =>

@@ -181,6 +181,29 @@ public sealed partial class TranslationCatalogTests
     /// The EditorConfig page and the markup host's hover and completion describe a key alike (#688): the shell's catalogue
     /// has every <c>editorconfig.key.*</c> the markup host's has, with the same English and the same translation.
     /// </summary>
+    /// <summary>
+    /// External Tools tells users to search Keyboard Shortcuts for its name, the tools' commands' category: German and
+    /// Japanese named the English (the category was English in every language, so the others found nothing).
+    /// </summary>
+    [Fact]
+    public async Task External_tools_hint_names_the_category_its_commands_show_under()
+    {
+        var shell = Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "Localization");
+        var wrong = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(shell, "*.json").Order(StringComparer.Ordinal))
+        {
+            var catalog = JsonNode.Parse(await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken))!.AsObject();
+            if (catalog["externalTools.externalTools"]?.GetValue<string>() is { } name
+                && catalog["externalTools.yourOwnCommandsInTheTools"]?.GetValue<string>() is { } hint
+                && !hint.Contains(name, StringComparison.Ordinal))
+            {
+                wrong.Add($"{Path.GetFileName(file)}: \"{hint}\" doesn't name \"{name}\"");
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
     [Fact]
     public async Task The_editorconfig_page_describes_each_key_as_the_markup_host_does()
     {

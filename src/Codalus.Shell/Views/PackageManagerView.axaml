@@ -168,7 +168,7 @@
                 <Panel>
                   <TextBlock Classes="muted" FontWeight="SemiBold" Margin="0,6,0,2" Text="{Binding Id}" IsVisible="{Binding IsHeader}" />
                   <Grid ColumnDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding !IsHeader}">
-                    <CheckBox VerticalAlignment="Top" IsChecked="{Binding IsChecked}" IsVisible="{Binding HasCheckBox}" Margin="0,0,4,0" AutomationProperties.Name="{Binding Id, StringFormat='Select {0}'}" />
+                    <CheckBox VerticalAlignment="Top" IsChecked="{Binding IsChecked}" IsVisible="{Binding HasCheckBox}" Margin="0,0,4,0" AutomationProperties.Name="{Binding Id, StringFormat={l:T packageManager.selectPackage}}" />
                     <Border Grid.Column="1" Classes="avatar" VerticalAlignment="Top" Margin="0,0,8,0"
                             Classes.green="{Binding AvatarGreen}" Classes.purple="{Binding AvatarPurple}" Classes.orange="{Binding AvatarOrange}" Classes.tan="{Binding AvatarTan}">
                       <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="19" FontWeight="Bold" />

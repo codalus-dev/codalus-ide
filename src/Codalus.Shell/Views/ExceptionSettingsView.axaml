@@ -49,7 +49,7 @@
             <TextBox controls:ColumnsPanel.Column="1" Margin="4,0" Text="{Binding Condition, UpdateSourceTrigger=LostFocus}" PlaceholderText="{l:T exceptionSettings.allModules}"
                      MinHeight="{DynamicResource Shell.Size.Input}" Padding="6,2" VerticalContentAlignment="Center"
                      ToolTip.Tip="{l:T exceptionSettings.breakOnlyWhenThrownInThese}"
-                     AutomationProperties.Name="{Binding Type, StringFormat=Module condition for {0}}" />
+                     AutomationProperties.Name="{Binding Type, StringFormat={l:T exceptionSettings.moduleConditionFor}}" />
           </controls:ColumnsPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>
