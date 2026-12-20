@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.5.0
+
+**Fixed and changed since 1.4.0:**
+- **Fixed: a changed `.editorconfig` reached an open C# file's diagnostics only after an edit** ([user guide](docs/user-guide/editing.md#other-languages)): after an `.editorconfig` was changed outside the IDE, or saved in it, the open files' squiggles and Error List rows kept the old severities and options (raising `IDE0055` with `indent_style = space` in a file indented with tabs listed nothing) until the file was typed in. The open files are checked again as soon as the change is on disk. In a solution of one project, an `.editorconfig` above the project's folder, such as one next to the solution file, wasn't watched at all; and one created or deleted above a project's folder was taken in only when the project was loaded again, so a deleted one's rules stayed. Both apply at once now.
+
 ## 1.4.0
 
 **New since 1.3.0:**

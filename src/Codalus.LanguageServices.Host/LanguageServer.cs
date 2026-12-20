@@ -56,7 +56,23 @@ internal sealed class LanguageServer : IAsyncDisposable
         // A notification that fails (a projects/update among them) left the workspace as it was without a word: said
         // now, in the Language Services channel.
         _connection.HandlerFailed += (_, ex) => Log(MessageType.Error, "A notification failed: " + ex);
-        _workspace.FileReloaded += (_, _) => _diagnostics.ScheduleBackground();
+        _workspace.FilesReloaded += (_, _) => FilesReloaded();
+    }
+
+    /// <summary>
+    /// Closed files changed on disk: the background pass, and the open documents checked again, since a file they don't
+    /// show can change what they report (an <c>.editorconfig</c>'s severities and options, an additional file, a type in
+    /// another file); until now they waited for an edit.
+    /// </summary>
+    private void FilesReloaded()
+    {
+        foreach (var path in _workspace.OpenPaths)
+        {
+            _diagnostics.DocumentChanged(path);
+        }
+
+        _xamlDiagnostics.OthersChanged();
+        _diagnostics.ScheduleBackground();
     }
 
     public Task ExitRequested => _exit.Task;
