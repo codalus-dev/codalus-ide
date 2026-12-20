@@ -133,6 +133,34 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
         await fixture.Languages.CloseAsync(path);
     }
 
+    /// <summary>
+    /// An <c>.editorconfig</c> changed on disk (outside the IDE, or saved in it: the C# host never has it open) checks
+    /// the open documents again without an edit (found in #830's QA): its severities show at once, and again when it's put back.
+    /// </summary>
+    [Fact]
+    public async Task An_editorconfig_changed_on_disk_checks_the_open_documents_again()
+    {
+        var reporter = fixture.File("src", "App", "Reporter.cs");
+        var editorConfig = fixture.File(".editorconfig");
+        var original = await File.ReadAllTextAsync(editorConfig, Ct);
+        await fixture.OpenAsync(reporter);
+        try
+        {
+            await WaitForDiagnosticsAsync(reporter, d => d.Any(x => x.Code == "CA2200" && x.Severity == DiagnosticSeverity.Warning));
+
+            await File.WriteAllTextAsync(editorConfig, original + "\ndotnet_diagnostic.CA2200.severity = error\n", Ct);
+            await WaitForDiagnosticsAsync(reporter, d => d.Any(x => x.Code == "CA2200" && x.Severity == DiagnosticSeverity.Error));
+
+            await File.WriteAllTextAsync(editorConfig, original, Ct);
+            await WaitForDiagnosticsAsync(reporter, d => d.Any(x => x.Code == "CA2200" && x.Severity == DiagnosticSeverity.Warning));
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(editorConfig, original, CancellationToken.None);
+            await fixture.Languages.CloseAsync(reporter);
+        }
+    }
+
     [Fact]
     public async Task Completion_lists_members_and_resolves_edits()
     {

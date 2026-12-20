@@ -26,6 +26,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
     {
         /// <summary>The OS dropped events: anything under the watched folders (then in <see cref="Directories"/>) may have changed.</summary>
         public bool Overflowed { get; init; }
+
+        /// <summary>
+        /// Folders where an analyzer config file (<c>.editorconfig</c>, <c>.globalconfig</c>) was added, deleted or renamed
+        /// away: every project below them compiles with another set of them, not only one in the folder itself.
+        /// </summary>
+        public IReadOnlyList<string> ConfigFolders { get; init; } = [];
     }
 
     private sealed class Pending
@@ -37,6 +43,8 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         public HashSet<string> MSBuildFiles { get; } = new(s_pathComparer);
 
         public HashSet<string> Directories { get; } = new(s_pathComparer);
+
+        public HashSet<string> ConfigFolders { get; } = new(s_pathComparer);
 
         public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0;
     }
@@ -73,12 +81,13 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
                     InternalBufferSize = 64 * 1024,
                 };
-                watcher.Created += (_, e) => OnEvent(e.FullPath, structural: true);
-                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true);
+                watcher.Created += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
+                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
                 watcher.Changed += (_, e) => OnEvent(e.FullPath, structural: false);
+                // A file renamed onto a name may have replaced one there (an editor's atomic save): not a file added.
                 watcher.Renamed += (_, e) =>
                 {
-                    OnEvent(e.OldFullPath, structural: true);
+                    OnEvent(e.OldFullPath, structural: true, added: true);
                     OnEvent(e.FullPath, structural: true);
                 };
                 watcher.Error += (_, _) => OnOverflow();
@@ -152,7 +161,8 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         }
     }
 
-    private void OnEvent(string path, bool structural)
+    /// <param name="added">The file is new there, or gone (created, deleted or renamed away), not written over.</param>
+    private void OnEvent(string path, bool structural, bool added = false)
     {
         lock (_gate)
         {
@@ -188,6 +198,10 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             else if (structural && !IsBuildOutput(path))
             {
                 _pending.Directories.Add(Path.GetDirectoryName(path)!);
+                if (added && IsAnalyzerConfig(path))
+                {
+                    _pending.ConfigFolders.Add(Path.GetDirectoryName(path)!);
+                }
             }
             else
             {
@@ -227,13 +241,17 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         if (!pending.IsEmpty)
         {
-            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed });
+            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = [.. pending.ConfigFolders] });
         }
     }
 
     private static bool IsMSBuildFile(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".csproj" or ".fsproj" or ".vbproj" or ".sqlproj" or ".dcproj" or ".shproj" or ".projitems" or ".props" or ".targets"
         || Path.GetFileName(path).Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A file the SDK passes to the compiler as an analyzer config: an <c>.editorconfig</c> of a folder above the project's files, or a <c>.globalconfig</c>.</summary>
+    private static bool IsAnalyzerConfig(string path) =>
+        Path.GetFileName(path).Equals(".editorconfig", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".globalconfig", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsRestoreOutput(string path) =>
         Path.GetFileName(path).Equals("project.assets.json", StringComparison.OrdinalIgnoreCase);
