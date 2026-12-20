@@ -33,9 +33,10 @@ public class EditingDepthTests
         var folder = await f.OpenLanguageFeaturesAsync(folder =>
         {
             var editorConfig = Path.Combine(folder, ".editorconfig");
-            File.WriteAllLines(editorConfig, File.ReadAllLines(editorConfig).Where(l => !l.StartsWith("indent_", StringComparison.Ordinal)));
+            File.WriteAllLines(editorConfig, [.. File.ReadAllLines(editorConfig).Where(l => !l.StartsWith("indent_", StringComparison.Ordinal)), "dotnet_diagnostic.IDE0055.severity = warning"]);
         });
-        var editor = await OpenAsync(f, Path.Combine(folder, "src", "Lib", "Shapes.cs"));
+        var path = Path.Combine(folder, "src", "Lib", "Shapes.cs");
+        var editor = await OpenAsync(f, path);
         await ShellFixture.PumpUntil(() => editor.DocumentOptionsLoaded, seconds: 90);
 
         Assert.False(editor.Editor.Options.ConvertTabsToSpaces);
@@ -76,9 +77,30 @@ public class EditingDepthTests
         Assert.Contains("\tpublic void Grow()\n\t{\n\t\tint grown = 2;\n", editor.Model.Text.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("\n    ", editor.Model.Text.Text, StringComparison.Ordinal);
 
-        // The setting back on: four spaces again, in the editor and the status bar.
+        // The Error List judges formatting (IDE0055) by the same settings: the tab lines are clean, a line indented with spaces isn't.
+        var spaced = editor.Model.Text.Text.IndexOf("\t\tint grown = 2;", StringComparison.Ordinal);
+        editor.Model.Text.Replace(spaced, 2, "        ");
+        var spacedLine = editor.Model.PositionAt(spaced).Line;
+        int[] Unformatted() => [.. f.Shell.Languages.Diagnostics.For(path).Where(d => d.Code == "IDE0055").Select(d => d.Range.Start.Line).Distinct()];
+        string Lines() => string.Join(", ", Unformatted());
+        await ShellFixture.PumpUntil(() => Unformatted().SequenceEqual([spacedLine]), seconds: 90, describe: Lines);
+
+        // Fix formatting there indents it with tabs, and the Error List is clear.
+        editor.Editor.CaretOffset = editor.Model.Text.Text.IndexOf("int grown", StringComparison.Ordinal);
+        fixing = f.Shell.ShowCodeActionsAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen, seconds: 60);
+        f.Shell.Palette.Accept(f.Shell.Palette.Rows.First(r => r.Label.StartsWith("Fix formatting", StringComparison.Ordinal)));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen && f.Shell.Dialogs.HasDetails, seconds: 60);
+        f.Shell.Dialogs.Accept();
+        await fixing;
+        Assert.Contains("\n\t\tint grown = 2;\n", editor.Model.Text.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n    ", editor.Model.Text.Text, StringComparison.Ordinal);
+        await ShellFixture.PumpUntil(() => Unformatted().Length == 0, seconds: 90, describe: Lines);
+
+        // The setting back on: four spaces again, in the editor, the status bar and the Error List.
         await f.Shell.Workbench.Settings.SetAsync(EditorOptions.InsertSpacesKey, true, SettingScope.User, CancellationToken.None);
         await ShellFixture.PumpUntil(() => editor.Editor.Options.ConvertTabsToSpaces && Indentation() == "Spaces: 4", describe: Indentation);
+        await ShellFixture.PumpUntil(() => Unformatted() is { Length: > 1 } lines && lines.Contains(spacedLine), seconds: 90, describe: Lines);
     }
 
     [AvaloniaFact]

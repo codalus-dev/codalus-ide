@@ -180,8 +180,29 @@ public sealed class VisualBasicLanguageTests(VisualBasicLanguageFixture vb) : IC
             Assert.Contains("\t\tNewMethod()\n\t\tDim sb", extracted, StringComparison.Ordinal);
             Assert.Contains("\tPrivate Sub NewMethod()\n\t\tDim unused As Integer = 2\n\tEnd Sub\n", extracted, StringComparison.Ordinal);
 
+            // With the editor's tabs sent as the shell does, Roslyn's formatting analyzer (IDE0055) doesn't flag them.
+            await LanguageServiceTests.IndentationAsync(vb.Languages, "vb", tabs);
             var at = vb.At(Product, "Dim x = 1", 0);
-            Assert.DoesNotContain(await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(at, at), diagnostics, tabs, Ct), a => a.Title == "Fix formatting");
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            Protocol.CodeAction[] listed;
+            while ((listed = await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(at, at), diagnostics, tabs, Ct)).Any(a => a.Title == "Fix formatting"))
+            {
+                Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), string.Join(", ", listed.Select(a => a.Title)));
+                await Task.Delay(250, Ct);
+            }
+
+            // A line indented with spaces is, and Fix formatting indents it with tabs.
+            await vb.EditAsync(Product, "\t\tDim x = 1\n", "        Dim x = 1\n");
+            var spaced = vb.Text(Product).Text;
+            started.Restart();
+            Protocol.CodeAction? fix;
+            while ((fix = (await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(at, at), [], tabs, Ct)).FirstOrDefault(a => a.Title == "Fix formatting")) is null)
+            {
+                Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), "No Fix formatting on the line indented with spaces.");
+                await Task.Delay(250, Ct);
+            }
+
+            Assert.Equal(source, Apply(spaced, Assert.Single((await vb.Client.ResolveCodeActionAsync(fix, Ct)).Edit!.DocumentChanges).Edits));
 
             async Task<string> ApplyAsync(string marker, int length, string title)
             {
@@ -196,6 +217,7 @@ public sealed class VisualBasicLanguageTests(VisualBasicLanguageFixture vb) : IC
         }
         finally
         {
+            await LanguageServiceTests.IndentationAsync(vb.Languages, null, null);
             await FreshAsync(Product);
         }
     }

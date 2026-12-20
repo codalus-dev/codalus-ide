@@ -167,8 +167,7 @@ internal static class FormattingFeature
 
     /// <summary>
     /// Whether <paramref name="options"/> (<see cref="OptionsAsync"/>'s) indent as Roslyn's own options for
-    /// <paramref name="document"/> do (its <c>.editorconfig</c>'s, else four spaces), which its code actions and its
-    /// formatting analyzer go by (#830).
+    /// <paramref name="document"/> do (its <c>.editorconfig</c>'s, else four spaces), which its code actions go by (#830).
     /// </summary>
     internal static async Task<bool> IsRoslynsAsync(Document document, OptionSet options, CancellationToken cancellationToken)
     {
@@ -247,6 +246,18 @@ internal static class FormattingFeature
     /// <c>.editorconfig</c>, Roslyn's formatter inserts the OS's (CRLF on Windows), so a file with LF lines got CRLF
     /// ones mixed in (Windows CI, runs 43452171892 and 43458220239).
     /// </summary>
+    /// <summary>
+    /// Roslyn's "Fix formatting" (IDE0055) with the editor's indentation: Roslyn's own formats with its defaults, so on
+    /// a line indented with spaces in a file in tabs it changes nothing (#830).
+    /// </summary>
+    internal static async Task<Solution> FormatSpanAsync(Document document, TextSpan span, OptionSet options, CancellationToken cancellationToken)
+    {
+        var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+        var formatted = await Formatter.FormatAsync(document, span, options, cancellationToken).ConfigureAwait(false);
+        var changes = await formatted.GetTextChangesAsync(document, cancellationToken).ConfigureAwait(false);
+        return document.WithText(text.WithChanges(changes.Select(c => new TextChange(c.Span, InDocumentsLineEndings(c.NewText, text))))).Project.Solution;
+    }
+
     internal static string InDocumentsLineEndings(string? newText, SourceText text)
     {
         if (string.IsNullOrEmpty(newText) || !newText.Contains('\n', StringComparison.Ordinal))

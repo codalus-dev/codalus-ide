@@ -509,10 +509,28 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
             Assert.Contains("\n        int x = 1;\n\t\tint unused", await ExplicitTypeAsync(new FormattingOptions(4, true)), StringComparison.Ordinal);
             Assert.Contains("\n    int x = 1;\n\t\tint unused", await ExplicitTypeAsync(new FormattingOptions(2, true)), StringComparison.Ordinal);
 
-            // Roslyn's formatting analyzer (IDE0055) measures against four spaces too: "Fix formatting" is offered on a
-            // line in the editor's tabs only where formatting with them changes something.
-            Assert.DoesNotContain(await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(at, at), [], new FormattingOptions(4, false), Ct), a => a.Title == "Fix formatting");
-            Assert.Contains(await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(at, at), [], new FormattingOptions(4, true), Ct), a => a.Title == "Fix formatting");
+            // Roslyn's formatting analyzer (IDE0055, "Fix formatting") measures against the editor's indentation the
+            // shell sends with its settings: with tabs, not on a line in tabs; with spaces, there.
+            await IndentationAsync(fixture.Languages, "csharp", new FormattingOptions(4, false));
+            await FormattingFixAsync(false);
+            await IndentationAsync(fixture.Languages, "csharp", new FormattingOptions(4, true));
+            await FormattingFixAsync(true);
+
+            async Task FormattingFixAsync(bool offered)
+            {
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                while (true)
+                {
+                    var actions = await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(at, at), [], new FormattingOptions(4, !offered), Ct);
+                    if (actions.Any(a => a.Title == "Fix formatting") == offered)
+                    {
+                        return;
+                    }
+
+                    Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), string.Join(", ", actions.Select(a => a.Title)));
+                    await Task.Delay(250, Ct);
+                }
+            }
 
             // A refactoring that writes a new member: Extract method wrote it, and the method it changed, with spaces.
             var statement = fixture.At(path, "int unused", 0);
@@ -522,6 +540,22 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
             Assert.Contains("\t{\n\t\tvar x = 1;\n\t\tNewMethod();\n\t\treturn x;\n\t}\n", extracted, StringComparison.Ordinal);
             Assert.Contains("\tprivate static void NewMethod()\n\t{\n\t\tint unused = 2;\n\t}\n}\n", extracted, StringComparison.Ordinal);
             Assert.DoesNotContain("  ", extracted, StringComparison.Ordinal);
+
+            // A line indented with spaces is flagged with tabs, and Fix formatting indents it with tabs, where Roslyn's
+            // own changed nothing.
+            await IndentationAsync(fixture.Languages, "csharp", new FormattingOptions(4, false));
+            await fixture.EditAsync(path, "\t\treturn x;", "        return x;");
+            var spaced = source.Replace("\t\treturn x;", "        return x;", StringComparison.Ordinal);
+            var returns = fixture.At(path, "return x", 0);
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            Protocol.CodeAction? fix;
+            while ((fix = (await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(returns, returns), [], new FormattingOptions(4, false), Ct)).FirstOrDefault(a => a.Title == "Fix formatting")) is null)
+            {
+                Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), "No Fix formatting on the line indented with spaces.");
+                await Task.Delay(250, Ct);
+            }
+
+            Assert.Equal(source, Apply(spaced, Assert.Single((await fixture.Client.ResolveCodeActionAsync(fix, Ct)).Edit!.DocumentChanges).Edits));
 
             async Task<string> ExplicitTypeAsync(FormattingOptions options)
             {
@@ -547,9 +581,32 @@ public sealed partial class LanguageServiceTests(LanguageFixture fixture) : ICla
         }
         finally
         {
+            await IndentationAsync(fixture.Languages, null, null);
             await fixture.Languages.CloseAsync(path);
             File.Delete(path);
         }
+    }
+
+    /// <summary>The editor's indentation for one language, as the shell sends it with its settings (#830); null: none.</summary>
+    internal static Task IndentationAsync(Codalus.Workbench.Languages.LanguageService languages, string? language, FormattingOptions? options) =>
+        languages.ConfigureAsync(System.Text.Json.JsonSerializer.SerializeToElement(language is null || options is null
+            ? new Dictionary<string, string>()
+            : new Dictionary<string, string>
+            {
+                [language + ".tabSize"] = options.TabSize.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                [language + ".insertSpaces"] = options.InsertSpaces ? "true" : "false",
+            }));
+
+    [Fact]
+    public void The_settings_carry_the_editors_indentation_per_language()
+    {
+        var settings = System.Text.Json.JsonElement.Parse("""
+            {"csharp.tabSize": "2", "csharp.insertSpaces": "true", "vb.tabSize": 8, "vb.insertSpaces": false, "analysisScope": "openDocuments"}
+            """);
+        var indentation = LanguageServer.EditorIndentation(settings);
+        Assert.Equal(new FormattingOptions(2, true), indentation[Microsoft.CodeAnalysis.LanguageNames.CSharp]);
+        Assert.Equal(new FormattingOptions(8, false), indentation[Microsoft.CodeAnalysis.LanguageNames.VisualBasic]);
+        Assert.Empty(LanguageServer.EditorIndentation(System.Text.Json.JsonElement.Parse("""{"csharp.tabSize": "0", "csharp.insertSpaces": "true", "vb.tabSize": "4"}""")));
     }
 
     [Theory]

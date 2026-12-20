@@ -1139,7 +1139,8 @@ public sealed partial class ShellHost : IAsyncDisposable
             UpdateToolbarHotReload();
         }
 
-        if (e.Affects("languageServices.analysisScope") || e.Affects("navigation.sourceLink") || e.Affects(XmlSchemasSetting) || e.Affects(MessagesLanguageSetting))
+        if (e.Affects("languageServices.analysisScope") || e.Affects("navigation.sourceLink") || e.Affects(XmlSchemasSetting) || e.Affects(MessagesLanguageSetting)
+            || e.Affects(Editor.EditorOptions.TabSizeKey) || e.Affects(Editor.EditorOptions.InsertSpacesKey))
         {
             _ = ConfigureLanguagesAsync();
         }

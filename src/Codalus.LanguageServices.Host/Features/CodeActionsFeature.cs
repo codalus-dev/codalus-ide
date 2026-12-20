@@ -21,6 +21,8 @@ namespace Codalus.LanguageServices.Host.Features;
 /// </summary>
 internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<string> log)
 {
+    private const string FormattingDiagnosticId = "IDE0055";
+
     private readonly Lock _gate = new();
     private Cached? _last;
     private long _nextResultId;
@@ -42,8 +44,11 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         // Code fixes for the diagnostics touching the span (a caret: its line).
         var line = text.Lines.GetLineFromPosition(span.Start);
         var lineSpan = span.Length == 0 ? TextSpan.FromBounds(line.Start, line.End) : span;
-        var found = await WithoutMisreportedFormattingAsync(document, await diagnostics.DiagnosticsInSpanAsync(document, lineSpan, cancellationToken).ConfigureAwait(false), options, cancellationToken).ConfigureAwait(false);
+        var found = await diagnostics.DiagnosticsInSpanAsync(document, lineSpan, cancellationToken).ConfigureAwait(false);
         var providers = ProviderCatalog.CodeFixes(document.Project).ToList();
+        // Where the editor's indentation isn't Roslyn's, "Fix formatting" formats with it, as the analyzer measured.
+        var formatting = await FormattingFeature.OptionsAsync(document, options, cancellationToken).ConfigureAwait(false) is { } editor
+            && !await FormattingFeature.IsRoslynsAsync(document, editor, cancellationToken).ConfigureAwait(false) ? editor : null;
         // Errors first, then the nearest to the caret: fixes are listed once per title, so where two diagnostics on the
         // line offer the same fix, the one under the caret is the one applied (#571).
         foreach (var diagnostic in found.Where(d => !d.IsSuppressed)
@@ -54,6 +59,12 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
             {
                 var context = new CodeFixContext(document, diagnostic, (action, _) =>
                 {
+                    if (formatting is not null && diagnostic.Id == FormattingDiagnosticId && action.NestedActions.IsDefaultOrEmpty)
+                    {
+                        var span = diagnostic.Location.SourceSpan;
+                        action = RoslynCodeAction.Create(action.Title, ct => FormattingFeature.FormatSpanAsync(document, span, formatting, ct), action.EquivalenceKey);
+                    }
+
                     lock (fixes)
                     {
                         fixes.Add((action, diagnostic.Severity == DiagnosticSeverity.Error));
@@ -174,37 +185,6 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
                 : null;
         }
     }
-
-    /// <summary>
-    /// <paramref name="found"/> without the formatting analyzer's reports (IDE0055, "Fix formatting") that formatting
-    /// with the editor's indentation wouldn't act on: the analyzer measures against Roslyn's own (the
-    /// <c>.editorconfig</c>'s, else four spaces), so every line indented with the editor's tabs had one, whose fix the
-    /// formatting of its changes then undid (#830).
-    /// </summary>
-    private static async Task<IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic>> WithoutMisreportedFormattingAsync(Document document, IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> found, FormattingOptions? editor, CancellationToken cancellationToken)
-    {
-        if (!found.Any(d => d.Id == FormattingDiagnosticId)
-            || await FormattingFeature.OptionsAsync(document, editor, cancellationToken).ConfigureAwait(false) is not { } options
-            || await FormattingFeature.IsRoslynsAsync(document, options, cancellationToken).ConfigureAwait(false))
-        {
-            return found;
-        }
-
-        var kept = new List<Microsoft.CodeAnalysis.Diagnostic>(found.Count);
-        foreach (var diagnostic in found)
-        {
-            if (diagnostic.Id != FormattingDiagnosticId
-                || (await (await Microsoft.CodeAnalysis.Formatting.Formatter.FormatAsync(document, diagnostic.Location.SourceSpan, options, cancellationToken).ConfigureAwait(false))
-                    .GetTextChangesAsync(document, cancellationToken).ConfigureAwait(false)).Any())
-            {
-                kept.Add(diagnostic);
-            }
-        }
-
-        return kept;
-    }
-
-    private const string FormattingDiagnosticId = "IDE0055";
 
     /// <summary>How far a diagnostic is from the caret or selection: 0 when they touch.</summary>
     private static int Distance(TextSpan diagnostic, TextSpan span) =>
