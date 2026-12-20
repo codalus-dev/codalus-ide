@@ -1,11 +1,12 @@
 using Codalus.Workbench.Components;
+using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
 // The workloads (issue #821, ADR 0140): parts of the IDE only some users need (Data, .NET MAUI, Profiling, Godot, T4
 // text templates, the Windows desktop designers), which packages don't carry. Each is a component of ADR 0119's kind,
-// downloaded once from this version's release: picked at setup, from Tools → Components, or at the first use of a
+// downloaded once from this version's release: picked at setup, from Tools → Workloads and Components, or at the first use of a
 // feature that needs it, after one question.
 public sealed partial class ShellHost
 {
@@ -39,37 +40,44 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
-    /// At a start that has no workload choices yet (ADR 0140): a folder used by an earlier version, whose IDE carried every
-    /// workload, agrees to them all and downloads them in the background without asking (1.4 can't fetch them before its
-    /// update's restart); a new folder agrees to none (the setup records its picks). Nothing for a build that carries
-    /// every workload, or offers none.
+    /// At every start (ADR 0140). With no workload choices yet: a folder used by an earlier version, whose IDE carried
+    /// every workload, agrees to them all and downloads them in the background without asking (1.4 can't fetch them
+    /// before its update's restart); a new folder agrees to none, and the setup records its picks. With choices: a
+    /// workload agreed to that isn't here (an update couldn't fetch the new version's, or the IDE closed during its
+    /// download) is downloaded in the background. Nothing for a build that carries every workload, or offers none.
     /// </summary>
-    private void ChooseWorkloadsAtFirstStart()
+    private void StartWorkloads()
     {
-        var offered = Workloads.ForThisOs.Where(w => !Workloads.IsInstalled(w) && Workloads.IsOffered(w.Id)).ToList();
+        var offered = Workloads.Offered;
         if (offered.Count == 0)
         {
             return;
         }
 
-        List<string> agreed;
+        bool chosenBefore;
+        List<string> agreed = [];
         lock (_workloadsLock)
         {
-            if (WorkloadChoices.Read(Paths.State) is not null)
+            chosenBefore = WorkloadChoices.Read(Paths.State) is not null;
+            if (!chosenBefore)
             {
-                return;
+                agreed = _usedBefore ? [.. offered.Where(w => !Workloads.IsInstalled(w)).Select(w => w.Id)] : [];
+                try
+                {
+                    WorkloadChoices.Write(Paths.State, agreed);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Workbench.Log.AppendLine($"[workloads] couldn't record the workloads' choice: {ex.Message}");
+                    return;
+                }
             }
+        }
 
-            agreed = _usedBefore ? [.. offered.Select(w => w.Id)] : [];
-            try
-            {
-                WorkloadChoices.Write(Paths.State, agreed);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Workbench.Log.AppendLine($"[workloads] couldn't record the workloads' choice: {ex.Message}");
-                return;
-            }
+        if (chosenBefore)
+        {
+            DownloadAgreedWorkloads();
+            return;
         }
 
         Workbench.Log.AppendLine(agreed.Count == 0
@@ -79,6 +87,109 @@ public sealed partial class ShellHost
         {
             _ = DownloadWorkloadAsync(id);
         }
+    }
+
+    /// <summary>
+    /// Downloads, in the background, each workload the user agreed to that isn't here (the setup's picks when it ends,
+    /// and at a start). Returns the ids it started.
+    /// </summary>
+    internal IReadOnlyList<string> DownloadAgreedWorkloads()
+    {
+        List<string> missing;
+        lock (_workloadsLock)
+        {
+            var agreed = WorkloadChoices.Read(Paths.State) ?? [];
+            missing = [.. Workloads.Offered.Where(w => agreed.Contains(w.Id, StringComparer.Ordinal) && !Workloads.IsInstalled(w)).Select(w => w.Id)];
+        }
+
+        if (missing.Count > 0)
+        {
+            Workbench.Log.AppendLine($"[workloads] downloading the workloads agreed to: {string.Join(", ", missing)}");
+        }
+
+        foreach (var id in missing)
+        {
+            _ = DownloadWorkloadAsync(id);
+        }
+
+        return missing;
+    }
+
+    /// <summary>A workload as the setup and the Workloads and Components window show it.</summary>
+    internal sealed record WorkloadState(Workload Workload, bool Installed, bool Agreed, bool Downloading, long Size);
+
+    /// <summary>The workloads this installation downloads (<see cref="Workloads.Offered"/>), each with how it stands.</summary>
+    internal IReadOnlyList<WorkloadState> WorkloadStates()
+    {
+        lock (_workloadsLock)
+        {
+            var agreed = WorkloadChoices.Read(Paths.State) ?? [];
+            return [.. Workloads.Offered.Select(w => new WorkloadState(
+                w,
+                Workloads.IsInstalled(w),
+                agreed.Contains(w.Id, StringComparer.Ordinal),
+                _workloadDownloads.ContainsKey(w.Id),
+                Workloads.DownloadSize(w.Id)))];
+        }
+    }
+
+    /// <summary>
+    /// The setup's Workloads step, left with Next or Back: the workloads checked are agreed to (and downloaded when the
+    /// setup ends, <see cref="DownloadAgreedWorkloads"/>); one cleared that isn't here is no longer. One that is here
+    /// stays: the Workloads and Components window removes it.
+    /// </summary>
+    internal void ChooseWorkloads(IEnumerable<string> picked)
+    {
+        var checkedIds = picked.ToHashSet(StringComparer.Ordinal);
+        lock (_workloadsLock)
+        {
+            var agreed = (WorkloadChoices.Read(Paths.State) ?? []).ToHashSet(StringComparer.Ordinal);
+            foreach (var workload in Workloads.Offered)
+            {
+                if (checkedIds.Contains(workload.Id))
+                {
+                    agreed.Add(workload.Id);
+                    _declinedWorkloads.Remove(workload.Id);
+                }
+                else if (!Workloads.IsInstalled(workload))
+                {
+                    agreed.Remove(workload.Id);
+                }
+            }
+
+            try
+            {
+                WorkloadChoices.Write(Paths.State, agreed);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Workbench.Log.AppendLine($"[workloads] couldn't record the workloads chosen: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Removes a downloaded workload (the Workloads and Components window): its folder goes, and it is no longer agreed
+    /// to, so its feature asks again before downloading it.
+    /// </summary>
+    internal void RemoveWorkload(string id)
+    {
+        if (Workloads.Find(id) is not { } workload)
+        {
+            return;
+        }
+
+        if (Downloads.Installed(Workloads.ComponentId(id)) is { } folder)
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        lock (_workloadsLock)
+        {
+            WorkloadChoices.Remove(Paths.State, workload.Id);
+        }
+
+        Workbench.Log.AppendLine($"[workloads] {workload.Name} is removed.");
     }
 
     /// <summary>
@@ -137,6 +248,7 @@ public sealed partial class ShellHost
 
             var task = Task.Run(() => DownloadWorkloadCoreAsync(id));
             _workloadDownloads[id] = task;
+            Ui.Post(() => _ = RefreshComponentsAsync()); // the window redraws on the UI thread
             return task;
         }
     }
@@ -158,7 +270,6 @@ public sealed partial class ShellHost
             }
 
             Workbench.Log.AppendLine($"[workloads] {workload.Name} is downloaded.");
-            _ = RefreshComponentsAsync();
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -172,6 +283,8 @@ public sealed partial class ShellHost
             {
                 _workloadDownloads.Remove(id);
             }
+
+            Ui.Post(() => _ = RefreshComponentsAsync()); // the window redraws on the UI thread
         }
     }
 
@@ -190,26 +303,21 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
-    /// A workload downloaded from Tools → Components (<paramref name="componentId"/> is the window's row id,
-    /// <c>codalus-workload-…</c>): kept as agreed to, and no longer declined in this session.
+    /// A workload the user asked for (the Workloads and Components window, an imported download): agreed to, and no
+    /// longer declined in this session.
     /// </summary>
-    private void AgreedToWorkload(string componentId)
+    private void AgreeToWorkload(string id)
     {
-        if (!componentId.StartsWith("codalus-", StringComparison.Ordinal) || Workloads.OfComponent(componentId["codalus-".Length..]) is not { } workload)
-        {
-            return;
-        }
-
         lock (_workloadsLock)
         {
-            _declinedWorkloads.Remove(workload.Id);
+            _declinedWorkloads.Remove(id);
             try
             {
-                WorkloadChoices.Add(Paths.State, workload.Id);
+                WorkloadChoices.Add(Paths.State, id);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Workbench.Log.AppendLine($"[workloads] couldn't record {workload.Name}: {ex.Message}");
+                Workbench.Log.AppendLine($"[workloads] couldn't record {id}: {ex.Message}");
             }
         }
     }

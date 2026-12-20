@@ -147,6 +147,7 @@ public static class CommandIcons
         ["files"] = Blue,
         ["find-in-files"] = Blue,
         ["format"] = Blue,
+        ["games"] = Purple,
         ["gauge"] = Blue,
         ["gear"] = Blue,
         ["globe"] = Blue,

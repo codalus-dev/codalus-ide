@@ -766,7 +766,7 @@ public sealed partial class ShellHost
         if (debugger is null)
         {
             Workbench.Notifications.Error(Downloads.Offers(component)
-                ? Localizer.Get("msg.mobile.inAppDebuggerNotDownloaded", "The debugger for iPhones and iPads isn't downloaded, so the app can't be debugged: Tools → Components downloads or imports it.")
+                ? Localizer.Get("msg.mobile.inAppDebuggerNotDownloaded", "The debugger for iPhones and iPads isn't downloaded, so the app can't be debugged: Tools → Workloads and Components downloads or imports it.")
                 : Localizer.Get("msg.mobile.noInAppDebugger", "The debugger for iPhones and iPads (CodalusDebugger.framework) wasn't found with Codalus IDE."));
         }
 
@@ -832,7 +832,7 @@ public sealed partial class ShellHost
         if (bundle is null)
         {
             Workbench.Notifications.Error(Downloads.Offers(bundleComponent)
-                ? Localizer.Format("msg.mobile.androidDebuggerNotDownloaded", "The Codalus debugger for {0} isn't downloaded, so the app can't be debugged on CoreCLR: Tools → Components downloads or imports it.", bundlePlatform)
+                ? Localizer.Format("msg.mobile.androidDebuggerNotDownloaded", "The Codalus debugger for {0} isn't downloaded, so the app can't be debugged on CoreCLR: Tools → Workloads and Components downloads or imports it.", bundlePlatform)
                 : Localizer.Format("msg.mobile.noAndroidDebugger", "The Codalus debugger for {0} isn't installed with Codalus IDE (in a source checkout: eng/get-codalus-debugger.sh {0}).", bundlePlatform));
             return;
         }

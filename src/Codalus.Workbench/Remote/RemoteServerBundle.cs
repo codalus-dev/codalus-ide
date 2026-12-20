@@ -197,12 +197,12 @@ public sealed class RemoteServerBundle(string cacheFolder, string version, IRead
 
         if (serverId is not null && wanted.Contains(serverId) && !got.ContainsKey(serverId))
         {
-            progress?.Report(Localizer.Format("msg.remoteServerBundle.serverNotDownloaded", "The remote server for {0} isn't downloaded, so {1} gets the one built for .NET, which runs only where .NET is installed (Tools → Components downloads or imports it).", platform!, display));
+            progress?.Report(Localizer.Format("msg.remoteServerBundle.serverNotDownloaded", "The remote server for {0} isn't downloaded, so {1} gets the one built for .NET, which runs only where .NET is installed (Tools → Workloads and Components downloads or imports it).", platform!, display));
         }
 
         if (hostsOffered && !got.ContainsKey(ComponentIds.RemoteHosts))
         {
-            progress?.Report(Localizer.Format("msg.remoteServerBundle.hostsNotDownloaded", "The hosts for other platforms aren't downloaded, so projects won't load on {0} (Tools → Components downloads or imports them).", display));
+            progress?.Report(Localizer.Format("msg.remoteServerBundle.hostsNotDownloaded", "The hosts for other platforms aren't downloaded, so projects won't load on {0} (Tools → Workloads and Components downloads or imports them).", display));
             return (server, [.. hosts.Where(h => !RemoteSession.RemoteHosts.Contains(h.Name))], true);
         }
 

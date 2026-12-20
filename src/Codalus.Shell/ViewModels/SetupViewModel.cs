@@ -18,6 +18,9 @@ public enum SetupStep
     Keyboard,
     Settings,
     Tools,
+
+    /// <summary>The workloads to download (ADR 0140): shown only when this installation downloads some.</summary>
+    Workloads,
     Ai,
 }
 
@@ -116,13 +119,14 @@ public sealed record SetupSummaryRow(string Label, string Value);
 public sealed record SetupShortcutRow(string Keys, string Title);
 
 /// <summary>A step in the setup's list: its number and title, and whether it's the current one.</summary>
-public sealed class SetupStepViewModel(SetupStep step, string title, int count) : ObservableObject
+public sealed class SetupStepViewModel(SetupStep step, string title, int number, int count) : ObservableObject
 {
     private bool _isCurrent;
 
     public SetupStep Step { get; } = step;
 
-    public int Number => (int)Step + 1;
+    /// <summary>Its place in the list: the Workloads step is left out where nothing is downloaded, and the steps after it move up.</summary>
+    public int Number { get; } = number;
 
     public string Title { get; } = title;
 
@@ -460,15 +464,23 @@ public sealed class SetupViewModel : ObservableObject
             language.IsSelected = string.Equals(language.Id, _language, StringComparison.OrdinalIgnoreCase);
         }
 
-        const int stepCount = 5;
-        Steps =
-        [
-            new(SetupStep.Appearance, Localizer.Get("msg.firstRun.appearance", "Appearance"), stepCount),
-            new(SetupStep.Keyboard, Localizer.Get("msg.firstRun.keyboard", "Keyboard"), stepCount),
-            new(SetupStep.Settings, Localizer.Get("msg.firstRun.yourSettings", "Your settings"), stepCount),
-            new(SetupStep.Tools, Localizer.Get("msg.firstRun.tools", "Tools"), stepCount),
-            new(SetupStep.Ai, Localizer.Get("msg.firstRun.ai", "AI"), stepCount),
-        ];
+        // The Workloads step (ADR 0140) only where this installation downloads workloads: a build that carries them all has none.
+        OffersWorkloads = Codalus.Workbench.Components.Workloads.Offered.Count > 0;
+        WorkloadPicker.Changed += OnWorkloadPickerChanged;
+        var steps = new List<(SetupStep Step, string Title)>
+        {
+            (SetupStep.Appearance, Localizer.Get("msg.firstRun.appearance", "Appearance")),
+            (SetupStep.Keyboard, Localizer.Get("msg.firstRun.keyboard", "Keyboard")),
+            (SetupStep.Settings, Localizer.Get("msg.firstRun.yourSettings", "Your settings")),
+            (SetupStep.Tools, Localizer.Get("msg.firstRun.tools", "Tools")),
+        };
+        if (OffersWorkloads)
+        {
+            steps.Add((SetupStep.Workloads, Localizer.Get("msg.firstRun.workloads", "Workloads")));
+        }
+
+        steps.Add((SetupStep.Ai, Localizer.Get("msg.firstRun.ai", "AI")));
+        Steps = [.. steps.Select((s, i) => new SetupStepViewModel(s.Step, s.Title, i + 1, steps.Count))];
         Origins =
         [
             new("classic", Localizer.Get("msg.firstRun.originClassic", "Visual Studio"), Localizer.Get("msg.firstRun.originClassicDescription", "The Default keys, which are its own, and the importer for its exported settings (a .vssettings file) marked."), SelectOrigin),
@@ -607,6 +619,7 @@ public sealed class SetupViewModel : ObservableObject
         OnPropertyChanged(nameof(IsKeyboard));
         OnPropertyChanged(nameof(IsSettings));
         OnPropertyChanged(nameof(IsTools));
+        OnPropertyChanged(nameof(IsWorkloads));
         OnPropertyChanged(nameof(IsAi));
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanSkip));
@@ -627,7 +640,15 @@ public sealed class SetupViewModel : ObservableObject
 
     public bool IsTools => _page == SetupPage.Steps && _current == SetupStep.Tools;
 
+    public bool IsWorkloads => _page == SetupPage.Steps && _current == SetupStep.Workloads;
+
     public bool IsAi => _page == SetupPage.Steps && _current == SetupStep.Ai;
+
+    /// <summary>The step after <paramref name="step"/>: Workloads is passed over where nothing is downloaded.</summary>
+    private SetupStep After(SetupStep step) => step + 1 == SetupStep.Workloads && !OffersWorkloads ? SetupStep.Ai : step + 1;
+
+    /// <summary>The step before <paramref name="step"/>.</summary>
+    private SetupStep Before(SetupStep step) => step - 1 == SetupStep.Workloads && !OffersWorkloads ? SetupStep.Tools : step - 1;
 
     /// <summary>Back: from the summary to AI, from a step to the one before, from the first step to the welcome page.</summary>
     public bool CanGoBack => _page != SetupPage.Welcome;
@@ -645,7 +666,8 @@ public sealed class SetupViewModel : ObservableObject
             SetupStep.Appearance => Localizer.Get("msg.firstRun.nextKeyboard", "Next: Keyboard"),
             SetupStep.Keyboard => Localizer.Get("msg.firstRun.nextYourSettings", "Next: Your settings"),
             SetupStep.Settings => Localizer.Get("msg.firstRun.nextTools", "Next: Tools"),
-            SetupStep.Tools => Localizer.Get("msg.firstRun.nextAi", "Next: AI"),
+            SetupStep.Tools when OffersWorkloads => Localizer.Get("msg.firstRun.nextWorkloads", "Next: Workloads"),
+            SetupStep.Tools or SetupStep.Workloads => Localizer.Get("msg.firstRun.nextAi", "Next: AI"),
             _ => Localizer.Get("msg.firstRun.nextSummary", "Next: Summary"),
         },
     };
@@ -672,6 +694,47 @@ public sealed class SetupViewModel : ObservableObject
 
     /// <summary>The Tools step was shown (its check offers what M37 would offer at startup).</summary>
     public bool VisitedTools { get; private set; }
+
+    // ------------------------------------------------------------------ workloads
+
+    /// <summary>Whether this installation downloads workloads (ADR 0140), so the setup has their step.</summary>
+    public bool OffersWorkloads { get; }
+
+    /// <summary>
+    /// The Workloads step's cards, none checked at a first start (D68); one that's here, or agreed to before, shows
+    /// checked, and one that's here can't be cleared here (the Workloads and Components window removes it).
+    /// </summary>
+    public WorkloadPickerViewModel WorkloadPicker { get; } = new(removable: false);
+
+    /// <summary>When the checked workloads download: "Downloads 81 MB in the background when the setup is done", or that nothing is.</summary>
+    public string WorkloadsTotal
+    {
+        get
+        {
+            var size = WorkloadPicker.DownloadSize;
+            return size == 0
+                ? Localizer.Get("msg.firstRun.workloadsNone", "Nothing is downloaded now. A feature that needs a workload asks for it the first time.")
+                : Localizer.Format("msg.firstRun.workloadsTotal", "Downloads {0} in the background when the setup is done.", Codalus.Workbench.Components.Workloads.SizeText(size));
+        }
+    }
+
+    /// <summary>Shows the workloads as they stand: here, agreed to (downloaded when the setup ends), or not.</summary>
+    private void ShowWorkloads()
+    {
+        var states = _shell.WorkloadStates();
+        WorkloadPicker.Load(states.Select(s => new WorkloadCardState(s.Workload, s.Size, s.Installed, s.Downloading)));
+        foreach (var card in WorkloadPicker.Cards)
+        {
+            if (states.FirstOrDefault(s => s.Workload.Id == card.Id) is { Agreed: true })
+            {
+                card.IsChecked = true;
+            }
+        }
+
+        OnPropertyChanged(nameof(WorkloadsTotal));
+    }
+
+    private void OnWorkloadPickerChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(WorkloadsTotal));
 
     // ------------------------------------------------------------------ appearance
 
@@ -1620,6 +1683,19 @@ public sealed class SetupViewModel : ObservableObject
             : string.Join(", ", tools.Select(t => t.NeedsAttention
                 ? Localizer.Format("msg.firstRun.summaryToolMissing", "{0} is missing", t.Title)
                 : t.Version is { } version ? $"{t.Title} {version}" : t.Title))));
+        if (OffersWorkloads)
+        {
+            // In the cards' order (apps and games first), as the step showed them; the step's cards aren't loaded when it
+            // was never shown (Use the defaults), so those keep the catalog's order.
+            var order = WorkloadPicker.Cards.Select(c => c.Id).ToList();
+            var workloads = _shell.WorkloadStates().Where(w => w.Installed || w.Agreed)
+                .OrderBy(w => order.IndexOf(w.Workload.Id) is var i and >= 0 ? i : int.MaxValue)
+                .Select(w => w.Workload.Name).ToList();
+            Summary.Add(new(Localizer.Get("msg.firstRun.summaryWorkloads", "Workloads"), workloads.Count == 0
+                ? Localizer.Get("msg.firstRun.summaryNoWorkloads", "None yet: a feature that needs one asks for it")
+                : string.Join(", ", workloads)));
+        }
+
         Summary.Add(new(Localizer.Get("msg.firstRun.summaryAi", "AI"), AiSummary));
 
         _summaryScheme = scheme;
@@ -1672,7 +1748,7 @@ public sealed class SetupViewModel : ObservableObject
             return;
         }
 
-        Enter(_current + 1);
+        Enter(After(_current));
     }
 
     public async Task BackAsync()
@@ -1695,7 +1771,7 @@ public sealed class SetupViewModel : ObservableObject
             return;
         }
 
-        Enter(_current - 1);
+        Enter(Before(_current));
     }
 
     /// <summary>
@@ -1716,6 +1792,12 @@ public sealed class SetupViewModel : ObservableObject
         _shell.Theme.Preview(null);
         EndUiTextPreview();
         await _shell.Workbench.Settings.SetAsync(ShellHost.SetupCompletedSetting, true, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        if (OffersWorkloads)
+        {
+            // The workloads picked (saved as their step was left) download in the background, Skip setup's too.
+            _shell.DownloadAgreedWorkloads();
+        }
+
         Finished?.Invoke(this, EventArgs.Empty);
     }
 
@@ -1768,6 +1850,9 @@ public sealed class SetupViewModel : ObservableObject
                 break;
             case SetupStep.Ai:
                 EnterAi();
+                break;
+            case SetupStep.Workloads:
+                ShowWorkloads();
                 break;
             case SetupStep.Tools:
                 VisitedTools = true;
@@ -1837,6 +1922,9 @@ public sealed class SetupViewModel : ObservableObject
                 break;
             case SetupStep.Tools:
                 await SaveIntegrationsAsync().ConfigureAwait(true);
+                break;
+            case SetupStep.Workloads:
+                _shell.ChooseWorkloads(WorkloadPicker.Cards.Where(w => w.IsChecked).Select(w => w.Id));
                 break;
         }
     }
