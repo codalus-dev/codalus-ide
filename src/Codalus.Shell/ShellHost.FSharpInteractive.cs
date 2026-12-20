@@ -127,6 +127,11 @@ public sealed partial class ShellHost
             return;
         }
 
+        if (RefuseSharedProject(project))
+        {
+            return;
+        }
+
         if (!await BuildAsync(Codalus.Projects.Protocol.BuildTargets.Build, project).ConfigureAwait(true))
         {
             StatusBar.ShowMessage(Localizer.Format("msg.fsharpInteractive.didntBuildNothingWasSent", "{0} didn't build; nothing was sent to F# Interactive.", Path.GetFileNameWithoutExtension(project)), TimeSpan.FromSeconds(5));

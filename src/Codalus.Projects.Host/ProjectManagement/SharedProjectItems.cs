@@ -367,8 +367,7 @@ internal sealed class SharedProjectItems : IProjectItemEdits, IDisposable
 
     // ------------------------------------------------------------------ paths
 
-    /// <summary>The path as the items file writes it: after <c>$(MSBuildThisFileDirectory)</c>, with backslashes.</summary>
-    private string Value(string path) => SharedProject.ThisFileDirectory + System.IO.Path.GetRelativePath(_directory, path).Replace('/', '\\');
+    private string Value(string path) => SharedProject.ItemValue(_directory, path);
 
     private static string Normalize(string path) => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
 
