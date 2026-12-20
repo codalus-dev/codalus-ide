@@ -1429,6 +1429,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Views.VariableActions.MakeObjectId = Unless(Views.VariableActions.MakeObjectId);
         Views.VariableActions.CanMakeObjectId = Unless(Views.VariableActions.CanMakeObjectId);
         Views.VariableActions.DeleteObjectId = Unless(Views.VariableActions.DeleteObjectId);
+        ReleaseWorkloads();
     }
 
     /// <summary>The callback, or null when it calls this shell.</summary>

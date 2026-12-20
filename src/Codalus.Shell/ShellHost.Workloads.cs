@@ -26,6 +26,20 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
+    /// Takes back the workloads' statics this shell set, unless another shell set them since: <see cref="Workloads.Ensure"/>
+    /// calls this shell and the downloads' consent asks it, so they held a disposed shell (ShellCollectionTests, PR 841's
+    /// run 50623724733).
+    /// </summary>
+    private void ReleaseWorkloads()
+    {
+        Workloads.Ensure = Unless(Workloads.Ensure);
+        if (_downloads is { } downloads && ReferenceEquals(Workloads.Downloads, downloads))
+        {
+            Workloads.Downloads = null;
+        }
+    }
+
+    /// <summary>
     /// At every start (ADR 0140). With no workload choices yet: a folder used by an earlier version, whose IDE carried
     /// every workload, agrees to them all and downloads them in the background without asking (1.4 can't fetch them
     /// before its update's restart); a new folder agrees to none, and the setup records its picks. With choices: a
