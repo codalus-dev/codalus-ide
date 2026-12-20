@@ -109,7 +109,7 @@ internal static partial class BuiltIns
             Item(Context, "folder.loadProject", "6-load", 3, "folderMode && explorerItemIsProjectFile && !explorerProjectLoaded"),
             Item(Context, "folder.unloadProject", "6-load", 4, "folderMode && explorerItemIsProjectFile && explorerProjectLoaded"),
             Item(Context, "folder.openProject", "6-load", 5, "explorerItemIsProjectFile"),
-            Item(Context, "project.exportTemplate", "8-templates", 1, "explorerItemKind == project || explorerItemKind == file"),
+            Item(Context, "project.exportTemplate", "8-templates", 1, "(explorerItemKind == project && !explorerProjectShared) || explorerItemKind == file"),
             Item(Context, "workbench.view.properties", "9-properties", 2, "explorerItemKind && explorerItemKind != project", "Properties"),
         ]);
     }

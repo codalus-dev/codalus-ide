@@ -210,16 +210,19 @@ internal static partial class BuiltIns
 
         const string Context = SolutionExplorerView.ContextMenuLocation;
         const string Startable = "explorerItemKind == project && explorerItemStartable";
+
+        // A shared project has no output of its own: it isn't built or started (its files build with the projects that import them).
+        const string Builds = "explorerItemKind == project && !explorerProjectShared";
         menus.Add(
         [
             // The menu bar is BuiltIns.Menus.cs.
             Item(Context, "build.buildSolution", "0-build", 1, "explorerItemKind == solution", "Build Solution"),
             Item(Context, "build.rebuildSolution", "0-build", 2, "explorerItemKind == solution", "Rebuild Solution"),
             Item(Context, "build.cleanSolution", "0-build", 3, "explorerItemKind == solution", "Clean Solution"),
-            Item(Context, "build.buildProject", "0-build", 1, "explorerItemKind == project", "Build"),
-            Item(Context, "build.rebuildProject", "0-build", 2, "explorerItemKind == project", "Rebuild"),
-            Item(Context, "build.cleanProject", "0-build", 3, "explorerItemKind == project", "Clean"),
-            Item(Context, "run.setStartupProject", "4-solution", 0, "explorerItemKind == project"),
+            Item(Context, "build.buildProject", "0-build", 1, Builds, "Build"),
+            Item(Context, "build.rebuildProject", "0-build", 2, Builds, "Rebuild"),
+            Item(Context, "build.cleanProject", "0-build", 3, Builds, "Clean"),
+            Item(Context, "run.setStartupProject", "4-solution", 0, Builds),
             // Debug ▸ (#547): the classic IDE's, for a project that starts (a program, or a Roslyn component's profile).
             MenuItemRule.ForSubmenu(Context, SolutionExplorerView.DebugMenuLocation, "Debug", shell) with { Group = "4-solution", Order = 1, When = WhenClause.Parse(Startable) },
             Item(SolutionExplorerView.DebugMenuLocation, "debug.startNewInstance", "1-start", 0, Startable),

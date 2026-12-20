@@ -121,6 +121,20 @@ Packages are managed in the [NuGet Package Manager](packages.md).
 - **Configuration Manager…** (Build menu, or the solution's context menu): for each solution configuration and platform, which configuration and platform of each project builds, and whether it builds at all. Add and remove solution configurations and platforms; **Make Active** switches to the shown one.
 - **Project Dependencies…**: projects a project waits for, besides those it references, and the resulting build order.
 
+## Shared projects
+
+A shared project (`.shproj`, with a `.projitems` file that lists its files) has no output of its own: each project that imports the `.projitems` compiles its files as its own. Solutions made in the classic IDE with shared projects open without errors.
+
+- **Solution Explorer** shows a shared project as *(shared)*, with the files and folders its `.projitems` lists. The projects that import it show the same files as links.
+- **Editing:** a file of a shared project gets completions, diagnostics and navigation from a project that imports it, as that is where it compiles. The Error List names that project.
+- **Files:** a file you add (**Add New Item**, **Add Existing Item**, a new file or folder, a file moved or copied in) is written to the `.projitems` as the classic IDE writes it (`<Compile Include="$(MSBuildThisFileDirectory)Models\Person.cs" />`): `.cs`, `.vb` and `.fs` files as `Compile`, `.resx` as `EmbeddedResource`, `.xaml` as `Page`, other files as `None`. A rename, move or delete rewrites or removes its item, and **Exclude From Project** and **Include In Project** remove and add it. The Properties window changes a file's Build Action and metadata there. The projects that import the file follow at once.
+- **Building:** a shared project isn't built, restored, packed or started, so its context menu has no Build, Set as Startup Project, Publish, Restore Packages, Manage NuGet Packages, References or Properties, and its Add menu no references, scaffolded items or Docker support. Building the solution, or a project that imports it, compiles its files. **Build Project** with one of its files in the editor builds the project that imports it.
+
+**Limits:**
+- A `dotnet new` item template runs for a project that imports the shared project, so the namespace it writes is that project's. Codalus's own templates (class, interface, record…) use the shared project's root namespace (`Import_RootNamespace` in the `.projitems`) and the folder.
+- There is no command to add a shared project to a solution, to create one, or to add a reference to one from a project: add the `<Import Project="..\Shared\Shared.projitems" Label="Shared" />` line to the project file, which Codalus IDE then follows.
+- Only items written out in the `.projitems` are shown and edited: a wildcard, an item in a conditioned group, or a path with a property other than `$(MSBuildThisFileDirectory)` is left as written.
+
 ## Unloading projects and solution filters
 
 - **Unload Project** (a project's context menu) stops loading, analyzing and building it; it shows dimmed as *(unloaded)*. **Reload Project** brings it back. Unloaded projects are remembered per user in `.codalus/state/` (see [What a solution reopens with](#what-a-solution-reopens-with)).
@@ -143,6 +157,8 @@ SDKs from 2.1.200 to 5.0, pinned in global.json, build in the build host's own p
 **Manage SDKs…** opens Tools → .NET SDKs, below, to install, update and remove SDKs for the whole machine.
 
 ### Managing the installed SDKs
+
+When a local project builds but needs a missing runtime, **F5** and **Ctrl+F5** show the framework, version and .NET folder the project uses. Choose **Install runtime…** to open **Available** with the compatible runtime selected for that folder. Review the command, choose **Install**, then start the project again. If the launch profile points outside the folders the manager knows, check its .NET location first.
 
 **Tools → .NET SDKs…** (also **Manage…** on the .NET SDK row of Help → Check Environment) manages the .NET on this machine, with or without a solution open. It has three lists, a search box, and the selection's details beside them:
 - **Installed**: each .NET folder (`~/.dotnet`, `/usr/lib/dotnet`, `/usr/local/share/dotnet`, `%ProgramFiles%\dotnet`…) as a heading, the one Codalus IDE uses first, with who manages it; under it its **SDKs**, then its **runtimes** (.NET, ASP.NET Core and Windows Desktop), folded into one row: the arrow (or Right) opens them. A row's chips say what needs you: a newer patch of its feature band (yellow when a release since fixes security issues), **Out of support**, **In use** for the SDK the open solution builds with, **Old patch** when a newer patch of its band sits beside it.

@@ -103,6 +103,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         List.ContextRequested += OnContextRequested;
         List.AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel);
         List.AddHandler(PointerMovedEvent, OnPointerMoved, RoutingStrategies.Tunnel);
+        List.AddHandler(PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel);
         DragDrop.AddDragOverHandler(List, OnDragOver);
         DragDrop.AddDragLeaveHandler(List, (_, _) => SetDropTarget(null));
         DragDrop.AddDropHandler(List, OnDrop);
@@ -249,6 +250,8 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         _dragOrigin = e.GetPosition(List);
     }
 
+    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e) => _dragStart = null;
+
     private async void OnPointerMoved(object? sender, PointerEventArgs e)
     {
         if (_dragStart is not { } start || !e.GetCurrentPoint(List).Properties.IsLeftButtonPressed)
@@ -270,8 +273,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
 
         ViewModel?.BeginDrag(node);
 
-        var transfer = new DataTransfer();
-        transfer.Add(DataTransferItem.Create(s_paths, new[] { path }));
+        var transfer = CreateDragData(path);
         try
         {
             await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Move | DragDropEffects.Copy).ConfigureAwait(true);
@@ -280,6 +282,21 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         {
             SetDropTarget(null);
         }
+    }
+
+    /// <summary>
+    /// Builds the drag payload for a file or folder. Includes <see cref="DataFormat.Text"/> alongside the in-process
+    /// <see cref="s_paths"/> format on the same item so macOS AppKit writes a matching <c>NSPasteboardItem</c> instead
+    /// of throwing <c>NSGenericException</c> (0 pasteboard items for 1 dragging item).
+    /// </summary>
+    internal static DataTransfer CreateDragData(string path)
+    {
+        var transfer = new DataTransfer();
+        var item = new DataTransferItem();
+        item.Set(s_paths, new[] { path });
+        item.Set(DataFormat.Text, path);
+        transfer.Add(item);
+        return transfer;
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

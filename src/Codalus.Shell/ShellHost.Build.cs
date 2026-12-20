@@ -37,6 +37,7 @@ public sealed partial class ShellHost
     {
         Builds = new BuildService(Solutions, Workbench.Output);
         Runs = new RunService(Solutions, Workbench.Output, uri => OpenExternalUrl(uri));
+        Runs.CheckProjectRuntime = CheckProjectRuntimeAsync;
         Runs.PrepareWsl = PrepareWslAsync; // the WSL launch profile's .NET there (M14c)
         Builds.Started += (_, request) =>
         {
@@ -147,7 +148,7 @@ public sealed partial class ShellHost
         }
 
         if (ActiveEditor?.Model.Path is { } path
-            && Solutions.Projects.Values.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) is { } owner)
+            && Solutions.Projects.Values.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) is { } owner)
         {
             return owner.Path;
         }
@@ -160,6 +161,13 @@ public sealed partial class ShellHost
         if (CurrentProject(argument) is not { } project)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.build.selectAProjectToBuild", "Select a project to build."), TimeSpan.FromSeconds(4));
+            return Task.FromResult(false);
+        }
+
+        if (Solutions.Projects.TryGetValue(project, out var info) && info.IsSharedProject)
+        {
+            // It has no output of its own (the command palette and the Build menu still reach here).
+            StatusBar.ShowMessage(Localizer.Format("msg.build.sharedProjectIsNotBuilt", "{0} is a shared project: its files build with the projects that import them.", info.Name), TimeSpan.FromSeconds(6));
             return Task.FromResult(false);
         }
 

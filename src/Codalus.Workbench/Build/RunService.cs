@@ -735,10 +735,18 @@ public sealed class RunService : IDisposable
         {
             plan = await ImportGodotGameAsync(plan, info.GodotProjectDir!, cancellationToken).ConfigureAwait(false);
         }
+        else if (profile is null or { CommandName: "Project" } && CheckProjectRuntime is { } check)
+        {
+            // Only an actual local start, before ProgramPlan creates a live session for the new process.
+            await check(info, plan, cancellationToken).ConfigureAwait(false);
+        }
 
         plan = profile is not { CommandName: LaunchProfile.RoslynComponent } && ProgramPlan is { } hook ? hook(info, plan) : plan;
         return plan.Wsl is not null && PrepareWsl is { } prepare ? await prepare(info, plan, cancellationToken).ConfigureAwait(false) : plan;
     }
+
+    /// <summary>Checks the local project's runtime for Run and Debug. Throws <see cref="RunNotStartedException"/> after offering an install.</summary>
+    public Func<RunInfo, LaunchPlan, CancellationToken, Task>? CheckProjectRuntime { get; set; }
 
     /// <summary>
     /// Readies the plan of a <c>WSL2</c> profile's run in its distribution, once per start (<see cref="LaunchPlanAsync(RunInfo, LaunchProfile?, CancellationToken)"/>):

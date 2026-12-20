@@ -188,7 +188,7 @@ public sealed partial class ShellHost
                     Localizer.Format("msg.xamlHotReload.classChanged", "Its x:Class changed ({0} → {1}).", started ?? "none", XClassOf(xaml) ?? "none")));
             }
 
-            var owner = Solutions.Projects.Values.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path)));
+            var owner = Solutions.Projects.Values.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path)));
             string loader = "-", assembly = "-", uri = "-";
             var compiled = false;
             if (owner is null || PreviewService.DialectOf(path, owner) == PreviewDialect.Avalonia)

@@ -14,7 +14,13 @@ internal sealed partial class SolutionSession
 
     /// <summary>The projects a solution build builds: loaded, and set to build in the active configuration.</summary>
     private List<string> BuiltProjects() =>
-        [.. ProjectPaths.Where(p => !ComposeProject.Is(p) && _evaluated.TryGetValue(p, out var project) && project.Info.State == ProjectStates.Loaded && project.Info.CannotBuildReason is null && BuildsInActiveConfiguration(p))];
+        [.. ProjectPaths.Where(p => !IsReadFromXml(p) && _evaluated.TryGetValue(p, out var project) && project.Info.State == ProjectStates.Loaded && project.Info.CannotBuildReason is null && BuildsInActiveConfiguration(p))];
+
+    /// <summary>
+    /// A project that is read from its XML and never evaluated, restored or built: a compose project
+    /// (<see cref="ComposeProject"/>) or a shared project (<see cref="SharedProject"/>).
+    /// </summary>
+    private static bool IsReadFromXml(string projectPath) => ComposeProject.Is(projectPath) || SharedProject.Is(projectPath);
 
     private bool BuildsInActiveConfiguration(string projectPath) =>
         _model?.SolutionProjects.FirstOrDefault(p => s_pathComparer.Equals(Full(System.IO.Path.GetDirectoryName(Path)!, p.FilePath), projectPath)) is not { } project
