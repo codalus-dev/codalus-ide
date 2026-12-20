@@ -15,5 +15,6 @@
   "gdscript.hover.patternBinding": "Δέσμευση μοτίβου",
   "gdscript.hover.sceneNode": "Κόμβος {0} του {1}.",
   "gdscript.rename.invalidName": "Το '{0}' δεν είναι έγκυρο όνομα GDScript.",
-  "gdscript.rename.notRenamable": "Μόνο ονόματα που δηλώνουν τα σενάρια του έργου μπορούν να μετονομαστούν, όχι αυτά του Godot."
+  "gdscript.rename.notRenamable": "Μόνο ονόματα που δηλώνουν τα σενάρια του έργου μπορούν να μετονομαστούν, όχι αυτά του Godot.",
+  "gdshader.diagnostic.inInclude": "{0} (στο {1}, γραμμή {2})"
 }

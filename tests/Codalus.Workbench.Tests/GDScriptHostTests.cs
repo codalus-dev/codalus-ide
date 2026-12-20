@@ -81,4 +81,31 @@ public sealed class GDScriptHostTests : IAsyncLifetime
         var names = await client.CompletionAsync(uri, new Position(5, 1), null, ct);
         Assert.Contains(names.Items, i => i.Label == "Game");
     }
+
+    [Fact]
+    public async Task A_shader_of_a_godot_project_is_checked_by_the_same_host()
+    {
+        var ct = Timeout();
+        var game = Path.Combine(_root, "game");
+        Directory.CreateDirectory(Path.Combine(game, "shaders"));
+        await File.WriteAllTextAsync(Path.Combine(game, "project.godot"), "config_version=5\n", ct);
+        await File.WriteAllTextAsync(Path.Combine(game, "shaders", "noise.gdshaderinc"), "float noise(vec2 p) {\n\treturn fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);\n}\n", ct);
+
+        // A .gdshader, opened as the gdshader language (the shell's language registry has it), goes to the GDScript host.
+        var path = Path.Combine(game, "shaders", "sky.gdshader");
+        var text = "shader_type canvas_item;\n#include \"noise.gdshaderinc\"\n\nvoid fragment() {\n\tCOLOR = vec4(noise(UV), 0.0, 0.0, 1.0)\n}\n";
+        await File.WriteAllTextAsync(path, text, ct);
+        Assert.True(await _service.OpenAsync(new LanguageDocument(path, GDScriptHostLaunch.ShaderLanguageId, () => (text, 1))));
+
+        // Godot's error for the missing semicolon, where Godot puts it; the relative include was read.
+        while (_service.Diagnostics.For(path).Count == 0)
+        {
+            await Task.Delay(20, ct);
+        }
+
+        var error = Assert.Single(_service.Diagnostics.For(path));
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal("Expected a ';'.", error.Message); // on the next token, as Godot reports it
+        Assert.Equal(5, error.Range.Start.Line);
+    }
 }

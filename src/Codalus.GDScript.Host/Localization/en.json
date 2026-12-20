@@ -15,5 +15,6 @@
   "gdscript.hover.patternBinding": "Pattern binding",
   "gdscript.hover.sceneNode": "Node {0} of {1}.",
   "gdscript.rename.invalidName": "'{0}' isn't a valid GDScript name.",
-  "gdscript.rename.notRenamable": "Only names the project's scripts declare can be renamed, not Godot's own."
+  "gdscript.rename.notRenamable": "Only names the project's scripts declare can be renamed, not Godot's own.",
+  "gdshader.diagnostic.inInclude": "{0} (in {1}, line {2})"
 }
