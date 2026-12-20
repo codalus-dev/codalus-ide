@@ -373,17 +373,24 @@ public sealed class ShaderCheckTests
         Assert.True(code.Count(c => c == '\n') >= 2000);
         NoErrors(Check(code));
 
-        // The best of a few runs, after the one above warmed up the JIT: the check's own time, not the machine's load.
+        // The best of a few runs, after the one above warmed up the JIT, in this thread's CPU time: the check's own
+        // time, not the machine's load. Wall-clock time failed on a CI runner with a load average of 39 on four cores
+        // (115 ms, run 50670535834), where the check takes 20 to 30 ms on a quiet machine.
         var best = TimeSpan.MaxValue;
+        var rounds = new List<string>();
         for (var i = 0; i < 5; i++)
         {
-            var watch = Stopwatch.StartNew();
+            var collections = GC.CollectionCount(0);
+            var wall = Stopwatch.StartNew();
+            var start = ThreadCpuTime.Now();
             Check(code);
-            watch.Stop();
-            best = watch.Elapsed < best ? watch.Elapsed : best;
+            var cpu = ThreadCpuTime.Now() - start;
+            wall.Stop();
+            rounds.Add($"{cpu.TotalMilliseconds:0.0} ms CPU, {wall.Elapsed.TotalMilliseconds:0.0} ms wall, {GC.CollectionCount(0) - collections} gen0 GCs");
+            best = cpu < best ? cpu : best;
         }
 
-        Assert.True(best < TimeSpan.FromMilliseconds(100), $"Checking took {best.TotalMilliseconds} ms.");
+        Assert.True(best < TimeSpan.FromMilliseconds(100), $"Checking took {best.TotalMilliseconds} ms of CPU at best: {string.Join("; ", rounds)}.");
     }
 
     internal const string RealisticSpatialShader = """
