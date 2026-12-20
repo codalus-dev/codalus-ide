@@ -417,6 +417,13 @@ public sealed partial class ShellHost : IEditorServices
             return null;
         }
 
+        // A .layerdiagram file opens as a layer diagram (M78b), unless the text editor was asked for or has it open.
+        if (initialContent is null && !textEditor && at is null && Views.LayerDiagramDocument.IsLayerDiagram(path) && !_models.ContainsKey(path) && File.Exists(path))
+        {
+            OpenLayerDiagram(path, preview, activate);
+            return null;
+        }
+
         // A .resx file opens in the resource editor, unless the text editor was asked for or has it open.
         if (initialContent is null && !textEditor && at is null && Views.ResxEditorDocument.IsResx(path) && !_models.ContainsKey(path) && File.Exists(path))
         {
@@ -636,7 +643,7 @@ public sealed partial class ShellHost : IEditorServices
                 return (FileOpening.Binary, false);
             }
 
-            if (at[i] is null && Views.CodeMapDocument.IsDgml(path) && !tracked[i] && exists)
+            if (at[i] is null && (Views.CodeMapDocument.IsDgml(path) || Views.LayerDiagramDocument.IsLayerDiagram(path)) && !tracked[i] && exists)
             {
                 return (FileOpening.Other, false);
             }

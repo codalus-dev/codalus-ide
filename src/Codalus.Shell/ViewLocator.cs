@@ -33,6 +33,7 @@ public sealed class ViewLocator : IDataTemplate
         HexDocument document => new PaneHost(document, new HexViewerView(document)),
         ResxEditorDocument document => new PaneHost(document, new ResxEditorView { DataContext = document }),
         CodeMapDocument document => new PaneHost(document, new CodeMapView { DataContext = document }),
+        LayerDiagramDocument document => new PaneHost(document, new LayerDiagramView { DataContext = document }),
         WinFormsDesignerDocument document => new PaneHost(document, new WinFormsDesignerView(document)),
         EditorConfigDocument document => new PaneHost(document, new EditorConfigView { DataContext = document }),
         CustomEditorDocument document => new PaneHost(document, new DeclarativeViewHost(document.ViewId, document.Plugins, activate: false, document.RowMenu, document.Editor.ViewType)),

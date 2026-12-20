@@ -232,6 +232,8 @@ internal static partial class BuiltIns
             Item(Context, "project.runCustomTool", "1-open", 9, "explorerItemInProject && explorerItemName =~ /(?i)\\.(resx|tt)$/"),
             // Show on Code Map (M78a): a code file's types.
             Item(Context, "architecture.showOnCodeMap", "1-open", 10, "explorerItemKind == file && explorerItemName =~ /(?i)\\.(cs|vb)$/"),
+            // Add to Layer Diagram (M78b): a C# or Visual Basic project.
+            Item(Context, "architecture.addToLayerDiagram", "4-solution", 3, "explorerItemKind == project && explorerProjectRoslyn"),
         ]);
     }
 }

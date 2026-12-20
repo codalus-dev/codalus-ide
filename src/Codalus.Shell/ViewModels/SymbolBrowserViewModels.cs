@@ -363,6 +363,34 @@ public sealed class SymbolBrowserViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The selected item and the items it's in, the outermost first (empty: nothing selected).</summary>
+    public IReadOnlyList<SymbolBrowserNode> SelectedChain()
+    {
+        if (_selected is null)
+        {
+            return [];
+        }
+
+        var path = new List<SymbolBrowserNode>();
+        bool Find(IEnumerable<SymbolBrowserNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                path.Add(node);
+                if (ReferenceEquals(node, _selected) || Find(node.Children))
+                {
+                    return true;
+                }
+
+                path.RemoveAt(path.Count - 1);
+            }
+
+            return false;
+        }
+
+        return Find(Roots) ? path : [_selected];
+    }
+
     /// <summary>Where the selected item is declared in source (null: nothing selected, or only in metadata).</summary>
     public async Task<Location?> SelectedLocationAsync()
     {

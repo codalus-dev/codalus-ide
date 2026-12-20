@@ -17,6 +17,9 @@
   <ItemGroup>
     <!-- The .editorconfig keys the markup host completes, for the EditorConfig settings page. -->
     <Compile Include="..\Codalus.Markup.Host\EditorConfig\EditorConfigCatalog.cs" Link="Settings\EditorConfigCatalog.cs" />
+    <!-- The layer diagram model, shared with the analyzer (M78b): one reader and writer of the classic format. -->
+    <Compile Include="..\Codalus.DependencyValidation\LayerDiagram.cs" Link="CodeMaps\LayerDiagram.cs" />
+    <Compile Include="..\Codalus.DependencyValidation\ArtifactId.cs" Link="CodeMaps\ArtifactId.cs" />
     <ProjectReference Include="..\Codalus.Data.Protocol\Codalus.Data.Protocol.csproj" />
     <ProjectReference Include="..\Codalus.Diagnostics.Protocol\Codalus.Diagnostics.Protocol.csproj" />
     <ProjectReference Include="..\Codalus.LanguageServices.Client\Codalus.LanguageServices.Client.csproj" />

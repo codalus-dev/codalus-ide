@@ -151,7 +151,7 @@ public sealed class ArtifactId
     // Type=Order, or Type=(Name=Line ParentType=Order), or a generic's Type=(Name=Box GenericParameterCount=1).
     private static string TypeName(string value)
     {
-        if (!value.StartsWith("(", StringComparison.Ordinal) || ReadGroup(value, 0, out _) is not { } pairs)
+        if (value.Length == 0 || value[0] != '(' || ReadGroup(value, 0, out _) is not { } pairs)
         {
             return value;
         }

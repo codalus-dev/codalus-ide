@@ -1607,6 +1607,8 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         _shell.Workbench.Context.Set("explorerItemIsProjectReference", value?.Node is { Kind: ExplorerNodeKind.Dependency } n && n.Id.Contains("|project|", StringComparison.Ordinal));
         _shell.Workbench.Context.Set("explorerProjectUnloaded", value?.Node.IsUnloaded == true);
         _shell.Workbench.Context.Set("explorerProjectNonSdkStyle", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } nonSdk } && _shell.Solutions.Projects.TryGetValue(nonSdk, out var nonSdkInfo) && nonSdkInfo.IsNonSdkStyle);
+        // A C# or Visual Basic project: its code can be linked to a layer diagram (M78b).
+        _shell.Workbench.Context.Set("explorerProjectRoslyn", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } code } && (code.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || code.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase)));
         _shell.Workbench.Context.Set("explorerProjectShared", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } shared } && _shell.Solutions.Projects.TryGetValue(shared, out var sharedInfo) && sharedInfo.IsSharedProject);
         _shell.Workbench.Context.Set("explorerItemName", value?.Node is { Kind: ExplorerNodeKind.File, Path: { } file } ? System.IO.Path.GetFileName(file) : null);
         _shell.Workbench.Context.Set("explorerItemExcluded", value?.Node.IsExcluded == true);

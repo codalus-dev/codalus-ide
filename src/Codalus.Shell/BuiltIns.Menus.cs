@@ -424,6 +424,11 @@ internal static partial class BuiltIns
             Item(Architecture, "architecture.generateCodeMap", "1-codeMap"),
             Item(Architecture, "architecture.showOnCodeMap", "1-codeMap"), // the editor's caret, Solution Explorer's file or Class View's item
 
+            // Architecture (M78b): layer diagrams.
+            Item(Architecture, "architecture.newLayerDiagram", "2-layers"),
+            Item(Architecture, "architecture.addToLayerDiagram", "2-layers"), // Solution Explorer's project or Class View's item
+            Item(Architecture, "architecture.validateLayerDiagram", "2-layers"),
+
             // Analyze.
             Sub(Analyze, AnalyzeMetricsMenu, "Calculate Code Metrics", "1-metrics"),
             Item(AnalyzeMetricsMenu, "analysis.codeMetrics.solution", "1-metrics", "For Solution"),
