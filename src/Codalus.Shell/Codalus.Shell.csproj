@@ -99,6 +99,8 @@
     <!-- VS Code's language configurations for the bundled grammars (MIT; THIRD-PARTY-NOTICES.md), one per language. -->
     <EmbeddedResource Include="Editor\LanguageConfigurations\*.json" LogicalName="Codalus.Shell.LanguageConfigurations.%(Filename).json" />
     <EmbeddedResource Include="Localization\*.json" LogicalName="Codalus.Shell.Localization.%(Filename).json" />
+    <!-- The release notes, for the Start page's What's new and Help → What's New (ReleaseNotes). -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" Link="CHANGELOG.md" LogicalName="Codalus.Shell.CHANGELOG.md" />
   </ItemGroup>
 
   <!-- Terminal shell integration scripts (ADR 0014), next to the shell in terminal/. Dotfiles are listed explicitly. -->

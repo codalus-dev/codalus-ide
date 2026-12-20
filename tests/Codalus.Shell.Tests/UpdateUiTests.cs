@@ -33,13 +33,18 @@ public class UpdateUiTests
     {
         await using var f = ShellFixture.Create();
         f.Shell.UseUpdates(new InstallInfo("9.8.0", InstallKind.SelfUpdating), new FakeBackend(s_offer));
-        Assert.Null(f.Shell.ShowWhatsNew()); // nothing yet: a notification says so
+        // Before any update: the notes of this version's release, which the shell carries.
+        var builtIn = f.Shell.ShowWhatsNew();
+        Assert.NotNull(builtIn);
+        Assert.StartsWith("# What's new in Codalus IDE ", builtIn.Source.Text.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("9.9.0", builtIn.Source.Text.Text, StringComparison.Ordinal);
 
         await f.Shell.CheckForUpdatesAsync();
         await ShellFixture.PumpUntil(() => Item(f) is not null);
         var document = f.Shell.ShowWhatsNew();
 
         Assert.NotNull(document);
+        Assert.NotSame(builtIn, document);
         Assert.Equal("What's New", document.Title);
         Assert.Contains("Faster everything.", document.Source.Text.Text, StringComparison.Ordinal);
         Assert.StartsWith("# What's new in Codalus IDE 9.9.0", document.Source.Text.Text, StringComparison.Ordinal); // no marker comment

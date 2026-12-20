@@ -22,7 +22,6 @@ public sealed class ToolTabClickTests
     public async Task A_bottom_tab_takes_a_single_click_with_its_tooltip_open()
     {
         await using var f = ShellFixture.Create();
-        await f.StartViewShownAsync(); // the Start page's column, shown late, moves the bottom tabs right
         var layout = f.Shell.Layout;
         var output = layout.ShowToolWindow(BuiltIns.OutputWindow, focus: false)!;
         var errorList = layout.ShowToolWindow(ErrorListViewModel.ToolWindowId, focus: false)!;

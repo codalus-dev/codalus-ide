@@ -53,6 +53,15 @@ public sealed partial class ShellHost
 
         switch (Workbench.Settings.GetString(StartupSetting, "startWindow"))
         {
+            case "empty":
+                Infrastructure.Ui.Post(() =>
+                {
+                    if (!IsClosing && !OpenedSomething)
+                    {
+                        ShowStartPageWhenEmpty();
+                    }
+                });
+                break;
             case "lastSolution":
                 _ = OpenLastSolutionAsync();
                 break;
@@ -117,7 +126,20 @@ public sealed partial class ShellHost
         _startWindow = new StartWindow { DataContext = model };
         _startWindow.Overlays = AddCompanion(_startWindow, new Thickness(0, 0, 14, 64)); // above Continue without code
         model.CloseRequested += (_, _) => _startWindow?.Close();
-        _startWindow.Closed += (_, _) => _startWindow = null;
+        _startWindow.Closed += (_, _) =>
+        {
+            _startWindow = null;
+            model.Dispose();
+
+            // Continue without code, Escape or the close box: the IDE is empty, so its home shows (unless something opens).
+            Infrastructure.Ui.Post(() =>
+            {
+                if (!IsClosing && !OpenedSomething)
+                {
+                    ShowStartPageWhenEmpty();
+                }
+            });
+        };
         if (Window is Window owner && owner.IsVisible)
         {
             _startWindow.Show(owner);

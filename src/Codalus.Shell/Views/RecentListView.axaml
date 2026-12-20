@@ -1,0 +1,63 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.RecentListView"
+             x:DataType="vm:RecentListViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.pin">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Button.pin.pinned, ListBoxItem:pointerover Button.pin, ListBoxItem:selected Button.pin">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.missing">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.MutedForeground}" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Text="{Binding Search}" PlaceholderText="{l:T start.searchRecentAltS}"
+             AutomationProperties.Name="{l:T start.searchRecent}" Margin="0,0,0,8" />
+    <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" Margin="4,8" />
+    <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent"
+             AutomationProperties.Name="{l:T start.recentSolutionsProjectsAndFolders}">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem" x:DataType="vm:StartEntryRowViewModel">
+          <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.DataTemplates>
+        <DataTemplate DataType="vm:StartGroupRowViewModel">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,8,0,2" />
+        </DataTemplate>
+        <DataTemplate DataType="vm:StartEntryRowViewModel">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Background="Transparent">
+            <Grid.ContextMenu>
+              <ContextMenu>
+                <MenuItem controls:MenuEntry.Icon="folder-open" Header="{l:T start.open}" Command="{Binding OpenCommand}" />
+                <MenuItem controls:MenuEntry.Icon="window-new" Header="{l:T start.openInNewWindow}" Command="{Binding OpenInNewWindowCommand}" />
+                <MenuItem controls:MenuEntry.Icon="pin" Header="{Binding PinTitle}" Command="{Binding PinCommand}" />
+                <MenuItem controls:MenuEntry.Icon="copy" Header="{l:T start.copyPath}" Command="{Binding CopyPathCommand}" />
+                <MenuItem controls:MenuEntry.Icon="close" Header="{l:T start.removeFromList}" Command="{Binding RemoveCommand}" />
+              </ContextMenu>
+            </Grid.ContextMenu>
+            <controls:Icon Kind="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,3,10,0" />
+            <StackPanel Grid.Column="1" Spacing="1">
+              <TextBlock Text="{Binding Name}" Classes.missing="{Binding !Exists}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+              <TextBlock Classes="muted" Text="{Binding Folder}" FontSize="{DynamicResource Shell.FontSize.Small}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Opened}" VerticalAlignment="Center" Margin="12,0" />
+            <Border Grid.Column="3" Classes="chip warning" IsVisible="{Binding !Exists}" Margin="0,0,8,0">
+              <TextBlock Text="{l:T start.notFound}" />
+            </Border>
+            <Button Grid.Column="4" Classes="toolbar pin" Classes.pinned="{Binding IsPinned}" Command="{Binding PinCommand}"
+                    ToolTip.Tip="{Binding PinTitle}" AutomationProperties.Name="{Binding PinTitle}">
+              <controls:Icon Kind="pin" />
+            </Button>
+          </Grid>
+        </DataTemplate>
+      </ListBox.DataTemplates>
+    </ListBox>
+  </DockPanel>
+</UserControl>

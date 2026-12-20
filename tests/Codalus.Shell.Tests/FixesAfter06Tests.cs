@@ -132,7 +132,6 @@ public class FixesAfter06Tests
     {
         await using var f = ShellFixture.Create();
         var layout = f.Shell.Layout;
-        await ShellFixture.PumpUntil(() => layout.OpenToolWindows.Any(t => t.Id == "welcome.view")); // the Start page takes its column first
         ShellFixture.Pump();
         ShellFixture.Pump();
         var tool = layout.OpenToolWindows.First(t => t.Id == "solutionExplorer");
@@ -165,7 +164,6 @@ public class FixesAfter06Tests
     {
         await using var f = ShellFixture.Create();
         var layout = f.Shell.Layout;
-        await ShellFixture.PumpUntil(() => layout.OpenToolWindows.Any(t => t.Id == "welcome.view"));
         var first = Path.Combine(f.UserData, "First.txt");
         var second = Path.Combine(f.UserData, "Second.txt");
         await File.WriteAllTextAsync(first, string.Join('\n', Enumerable.Range(1, 30).Select(i => $"first {i}")));

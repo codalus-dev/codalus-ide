@@ -57,9 +57,6 @@ public sealed class DocumentOutlineTests
 
     internal static async Task ShowOutlineAsync(ShellFixture f)
     {
-        // The Welcome plugin shows its Start view once at startup, as the left column's active tab: coming after the Outline
-        // (the plugin host starts seconds late on a busy machine), it hid it before its content was made. It comes first.
-        await ShellFixture.PumpUntil(() => f.Shell.Layout.OpenToolWindows.Any(t => t.Id == "welcome.view"), seconds: 60);
         f.Shell.Layout.ShowToolWindow(DocumentOutlineViewModel.ToolWindowId, focus: false);
         await ShellFixture.PumpUntil(
             () => f.Window.GetVisualDescendants().OfType<DocumentOutlineView>().Any(v => v.IsEffectivelyVisible) && f.Shell.DocumentOutline.IsShown,
