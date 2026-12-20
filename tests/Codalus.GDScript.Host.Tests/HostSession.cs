@@ -35,7 +35,7 @@ internal sealed class HostSession : IAsyncDisposable
         typeof(HostSession).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;
 
     /// <summary>A copy of the fixture project (or an empty folder), served by a new host.</summary>
-    public static async Task<HostSession> StartAsync(bool fixture = true, string? messagesLanguage = null)
+    public static async Task<HostSession> StartAsync(bool fixture = true, string? messagesLanguage = null, IReadOnlyDictionary<string, string>? files = null)
     {
         Assert.True(File.Exists(HostPath), $"GDScript host not built: {HostPath}");
         var root = Path.Combine(Path.GetTempPath(), "codalus-gdscript-" + Guid.NewGuid().ToString("N"));
@@ -47,6 +47,13 @@ internal sealed class HostSession : IAsyncDisposable
             // Godot's own folder: its scripts aren't the project's.
             Directory.CreateDirectory(Path.Combine(root, ".godot", "editor"));
             await File.WriteAllTextAsync(Path.Combine(root, ".godot", "editor", "stale.gd"), "class_name Stale\nextends Node\n", TestContext.Current.CancellationToken);
+        }
+
+        foreach (var (relative, text) in files ?? new Dictionary<string, string>())
+        {
+            var path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, text, TestContext.Current.CancellationToken);
         }
 
         var client = new LanguageHostClient("GDScript", ProcessLaunchInfo.FromPath(HostPath), policy: new SupervisionPolicy { InitialBackoff = TimeSpan.FromMilliseconds(50) })

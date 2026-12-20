@@ -622,6 +622,12 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<TestCandidatesResult> TestCandidatesAsync(IReadOnlyList<string> uris, CancellationToken cancellationToken) =>
         Invoke(Methods.TestCandidates, new TestCandidatesParams([.. uris.Select(u => new TextDocumentIdentifier(u))]), ProtocolJsonContext.Default.TestCandidatesParams, ProtocolJsonContext.Default.TestCandidatesResult, cancellationToken);
 
+    private static readonly System.Text.Json.JsonElement s_noParams = System.Text.Json.JsonElement.Parse("{}");
+
+    /// <summary>The GDScript host's GdUnit4 and GUT suites of the workspace's Godot projects (M77c).</summary>
+    public Task<GodotTestsResult> GodotTestsAsync(CancellationToken cancellationToken) =>
+        Invoke(Methods.GodotTests, s_noParams, ProtocolJsonContext.Default.JsonElement, ProtocolJsonContext.Default.GodotTestsResult, cancellationToken);
+
     /// <summary>The type around a position and its methods (Create Unit Tests), or null.</summary>
     public Task<TypeOutline?> TypeOutlineAsync(string uri, Position position, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.TypeOutline, new TypeOutlineParams(new TextDocumentIdentifier(uri), position), ProtocolJsonContext.Default.TypeOutlineParams, ProtocolJsonContext.Default.TypeOutline, cancellationToken);

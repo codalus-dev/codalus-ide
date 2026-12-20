@@ -211,6 +211,8 @@ internal sealed class GDScriptServer
                 : Document(p.TextDocument.Uri) is { } d ? FoldingFeature.Ranges(d.Text) : [], ct));
         _connection.OnRequest(Methods.Formatting, json.DocumentFormattingParams, json.TextEditArray, (p, ct) => Run(() =>
             Document(p.TextDocument.Uri) is { } d ? FormattingFeature.Format(d.Text, p.Options) : [], ct));
+        _connection.OnRequest(Methods.GodotTests, json.JsonElement, json.GodotTestsResult, (_, ct) => Run(() =>
+            TestsFeature.Find(Projects(), ct), ct));
     }
 
     /// <summary>The projects of the workspace folder and of the open documents.</summary>
