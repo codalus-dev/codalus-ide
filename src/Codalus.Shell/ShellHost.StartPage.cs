@@ -1,30 +1,27 @@
-using System.Text.Json;
-using Codalus.Plugins.Protocol;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Commands;
-using Codalus.Workbench.Context;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.Settings;
 using Codalus.Workbench.StatusBar;
-using Codalus.Workbench.ToolWindows;
 
 namespace Codalus.Shell;
 
 /// <summary>
-/// The Start page (M66): a tree tool window of actions, the recent solutions and a tip, with the Start status item and
-/// its commands. It was the built-in Welcome plugin, the only one that activated at startup, so the plugin host
-/// started at every launch for it alone; now it is the shell's own, with the same ids, commands, settings and items,
-/// shown through the same tree view as a plugin's. Get Started is the first-run setup (M46).
+/// The Start page (1.5, docs/design/controls.md#the-start-page-15): a document in the editor area, the home of an empty
+/// IDE, with the recent list, the ways to start, Customize, this version's headlines, a tip and Learn
+/// (<see cref="StartPageViewModel"/>). It opens when nothing is open (Continue without code in the start window, a start
+/// set to an empty window, Close Solution with no document left) unless <see cref="StartPageShowOnStartupSetting"/> is
+/// off, and from Help → Start Page and the status bar's Start item. Until 1.5 it was a tree tool window (M66,
+/// <c>welcome.view</c>); the commands and settings keep their ids.
 /// </summary>
 public sealed partial class ShellHost
 {
-    internal const string StartPageViewId = "welcome.view";
     internal const string StartPageShowOnStartupSetting = "welcome.showOnStartup";
     internal const string StartPageOnboardedSetting = "welcome.onboarded";
-    private const string StartPageRepository = "https://github.com/codalus-dev/codalus-ide";
+    internal const string StartPageGuide = "https://codalus.dev/docs/";
+    internal const string StartPagePluginsGuide = "https://github.com/codalus-dev/codalus-ide/blob/master/docs/plugins.md";
 
-    /// <summary>The keyboard schemes the shell offers (its <c>keyboard.scheme</c> setting).</summary>
     /// <summary>The keyboard schemes Choose Keyboard Scheme offers, translated by id (<c>startPage.scheme.&lt;id&gt;</c>).</summary>
     internal static readonly (string Id, string Title, string Description)[] StartPageKeyboardSchemes =
     [
@@ -49,19 +46,13 @@ public sealed partial class ShellHost
         ("C# Interactive evaluates C# as you type it", "workbench.view.interactive"),
     ];
 
-    /// <summary>Tips moved past with Next Tip, on top of the day's.</summary>
-    private int _startPageTipOffset;
-
-    internal static ToolWindowDescriptor StartPageToolWindow() =>
-        new(StartPageViewId, "Start", ToolWindowLocation.Left, ToolWindowKind.Tree, ContributionSource.Shell) { Icon = "home" };
-
     internal static IReadOnlyList<SettingDescriptor> StartPageSettings() =>
     [
         SettingDescriptor.Create(StartPageShowOnStartupSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
         {
-            Title = "Show on Startup",
+            Title = "Show the Start Page When Nothing Is Open",
             Category = "Welcome",
-            Description = "Show the Start page when Codalus IDE starts.",
+            Description = "Show the Start page when nothing is open: after Continue without code in the start window, at a start set to an empty window, and after Close Solution.",
             Scope = SettingScope.User,
         },
         SettingDescriptor.Create(StartPageOnboardedSetting, "false", SettingType.Boolean, ContributionSource.Shell) with
@@ -73,7 +64,10 @@ public sealed partial class ShellHost
         },
     ];
 
-    /// <summary>The Start page's commands, menus, status item and tree.</summary>
+    /// <summary>The open Start page, or null.</summary>
+    internal StartPageDocument? StartPage => Layout.FindDocument<StartPageDocument>(StartPageDocument.DocumentId);
+
+    /// <summary>The Start page's commands, menu entry and status item.</summary>
     private void InitializeStartPage()
     {
         var commands = Workbench.Commands;
@@ -86,58 +80,66 @@ public sealed partial class ShellHost
 
         Add("welcome.show", "Start Page", "Welcome", () =>
         {
-            Layout.ShowToolWindow(StartPageViewId);
+            ShowStartPage();
             return Task.CompletedTask;
         });
         Add("welcome.showOnboarding", "Get Started", "Welcome", () => RunAsync("help.setUp", []));
         Add("welcome.chooseKeyboardScheme", "Choose Keyboard Scheme", "Preferences", ChooseKeyboardSchemeAsync);
-        Add("welcome.toggleShowOnStartup", "Toggle Show Start Page on Startup", "Welcome", () =>
+        Add("welcome.chooseDisplayLanguage", "Choose Display Language", "Preferences", ChooseDisplayLanguageAsync);
+        Add("welcome.toggleShowOnStartup", "Toggle Show the Start Page When Nothing Is Open", "Welcome", () =>
             Workbench.Settings.SetAsync(StartPageShowOnStartupSetting, !Workbench.Settings.GetBoolean(StartPageShowOnStartupSetting, true), SettingScope.User, CancellationToken.None));
-        Add("welcome.refresh", "Refresh", "Welcome", () =>
-        {
-            RefreshStartPage();
-            return Task.CompletedTask;
-        });
         Add("welcome.nextTip", "Next Tip", "Welcome", () =>
         {
-            _startPageTipOffset++;
-            RefreshStartPage();
+            StartPage?.ViewModel.NextTipCommand.Execute(null);
             return Task.CompletedTask;
         }, palette: false);
 
-        var shell = ContributionSource.Shell;
         Workbench.Menus.Add(
         [
-            new MenuItemRule(MenuLocations.MenuBar("help"), "welcome.show", shell) { Group = "navigation", Order = 1 },
-            new MenuItemRule(MenuLocations.ToolWindowTitle, "welcome.refresh", shell) { When = WhenClause.Parse("view == " + StartPageViewId) },
-            new MenuItemRule(MenuLocations.ToolWindowTitle, "welcome.toggleShowOnStartup", shell) { When = WhenClause.Parse("view == " + StartPageViewId) },
+            new MenuItemRule(MenuLocations.MenuBar("help"), "welcome.show", ContributionSource.Shell) { Group = "navigation", Order = 1 },
         ]);
 
-        Workbench.StatusBar.Set(new StatusBarItem("start", "$(home) " + Localizer.Get("startPage.start", "Start"), StatusBarAlignment.Left, -100, shell.Id)
+        Workbench.StatusBar.Set(new StatusBarItem("start", "$(home) " + Localizer.Get("startPage.start", "Start"), StatusBarAlignment.Left, -100, ContributionSource.Shell.Id)
         {
             Tooltip = Localizer.Get("startPage.showTheStartPage", "Show the Start page"),
             Command = "welcome.show",
         });
 
-        Plugins.RegisterBuiltInTree(StartPageViewId, StartPageChildrenAsync);
-        Workbench.Settings.Changed += (_, e) =>
+        Layout.DocumentClosed += (_, document) =>
         {
-            if (e.Affects(StartPageShowOnStartupSetting))
+            if (document is StartPageDocument start)
             {
-                RefreshStartPage();
+                start.ViewModel.Dispose();
             }
         };
-        Recent.Changed += (_, _) => RefreshStartPage();
     }
 
-    private void RefreshStartPage() => Plugins.RefreshBuiltInTree(StartPageViewId);
-
-    /// <summary>At startup, unless turned off: shown without the focus, before anything else takes the left column.</summary>
-    private void ShowStartPageOnStartup()
+    /// <summary>Help → Start Page: opens the Start page, or brings it forward.</summary>
+    public StartPageDocument ShowStartPage(bool focus = true)
     {
-        if (Workbench.Settings.GetBoolean(StartPageShowOnStartupSetting, true))
+        var document = StartPage ?? new StartPageDocument(new StartPageViewModel(this));
+        Layout.OpenDocument(document, focus: focus);
+        return document;
+    }
+
+    /// <summary>
+    /// When the IDE has just become empty (the start window closed without opening anything, a start set to an empty
+    /// window, Close Solution): the Start page, unless it's turned off or a document is open.
+    /// </summary>
+    internal void ShowStartPageWhenEmpty()
+    {
+        if (Workbench.Settings.GetBoolean(StartPageShowOnStartupSetting, true) && !Solutions.IsOpen && !Layout.Documents.Any(d => d is not StartPageDocument))
         {
-            Layout.ShowToolWindow(StartPageViewId, focus: false);
+            ShowStartPage(); // with the keyboard: it's all there is (Alt+S, Tab, Enter work at once)
+        }
+    }
+
+    /// <summary>File → Close Solution: closes it, then shows the Start page if nothing is left open.</summary>
+    internal async Task CloseSolutionToStartPageAsync()
+    {
+        if (await CloseSolutionAsync().ConfigureAwait(true))
+        {
+            ShowStartPageWhenEmpty();
         }
     }
 
@@ -155,94 +157,20 @@ public sealed partial class ShellHost
         }
     }
 
-    // ------------------------------------------------------------------ the tree
-
-    private sealed record StartNode(string Handle, string Label, string? Icon = null, string? Description = null, string? Tooltip = null, TreeItemCommandDto? Command = null)
+    /// <summary>Choose Display Language: each offered language named in itself; the change applies at the next start.</summary>
+    private async Task ChooseDisplayLanguageAsync()
     {
-        public List<StartNode> Children { get; init; } = [];
-    }
-
-    private Task<IReadOnlyList<TreeItemDto>> StartPageChildrenAsync(string? handle, CancellationToken cancellationToken)
-    {
-        var roots = StartPageRoots();
-        var level = handle is null ? roots : Find(roots, handle)?.Children ?? [];
-        return Task.FromResult<IReadOnlyList<TreeItemDto>>(
-            [.. level.Select(n => new TreeItemDto(n.Handle, n.Label, n.Description, n.Tooltip, n.Icon, n.Children.Count > 0 ? "expanded" : "none", n.Command))]);
-
-        static StartNode? Find(List<StartNode> nodes, string handle)
+        var current = ChosenLocale;
+        var languages = DisplayLanguages;
+        var items = languages.Select(l => new QuickPickItem(l.Name)
         {
-            foreach (var node in nodes)
-            {
-                if (node.Handle == handle)
-                {
-                    return node;
-                }
-
-                if (Find(node.Children, handle) is { } found)
-                {
-                    return found;
-                }
-            }
-
-            return null;
+            Detail = l.Locale == current ? Localizer.Get("startPage.current", "current") : null,
+            Tag = l.Locale,
+        }).ToList();
+        var active = Math.Max(0, languages.ToList().FindIndex(l => l.Locale == current));
+        if (await Palette.ShowAsync(items, Localizer.Get("startPage.chooseADisplayLanguage", "Choose a display language (applies at the next start)"), active).ConfigureAwait(true) is { Tag: string locale } && locale != current)
+        {
+            await Workbench.Settings.SetAsync(LocaleSetting, locale, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
         }
-    }
-
-    private List<StartNode> StartPageRoots()
-    {
-        static TreeItemCommandDto Command(string id, params string[] args) => new(id, [.. args.Select(a => JsonSerializer.SerializeToElement(a, Docking.ShellJsonContext.Default.String))]);
-        StartNode Action(string group, string label, string icon, string command, params string[] args) =>
-            new($"{group}/{command}/{string.Join('|', args)}", label, icon, Command: Command(command, args));
-
-        var recent = Recent.Items.Take(8).Select(path => new StartNode("recent/" + path, Path.GetFileName(path), "solution", Path.GetDirectoryName(path), path, Command("workbench.openSolution", path))).ToList();
-        var tipIndex = (DateTime.Today.DayOfYear + _startPageTipOffset) % StartPageTips.Count;
-        var tip = StartPageTips[tipIndex];
-        var showOnStartup = Workbench.Settings.GetBoolean(StartPageShowOnStartupSetting, true);
-        return
-        [
-            new("start", Localizer.Get("startPage.start", "Start"))
-            {
-                Children =
-                [
-                    Action("start", Localizer.Get("startPage.openSolutionOrProject", "Open Solution or Project…"), "folder", "workbench.openSolution"),
-                    Action("start", Localizer.Get("startPage.showAllCommands", "Show All Commands"), "search", "workbench.showCommandPalette"),
-                    Action("start", Localizer.Get("startPage.openSettings", "Open Settings"), "gear", "workbench.openSettings"),
-                    Action("start", Localizer.Get("startPage.keyboardShortcuts", "Keyboard Shortcuts"), "keyboard", "workbench.openKeyboardShortcuts"),
-                    Action("start", Localizer.Get("startPage.selectColorTheme", "Select Color Theme"), "color-mode", "workbench.selectTheme"),
-                ],
-            },
-            new("recent", Localizer.Get("startPage.recent", "Recent"))
-            {
-                Children = recent.Count > 0
-                    ? recent
-                    : [new StartNode("recent/none", Localizer.Get("startPage.noRecentSolutionsYet", "No recent solutions yet"), "history", Tooltip: Localizer.Get("startPage.solutionsYouOpenWillBe", "Solutions you open will be listed here."))],
-            },
-            new("tip", Localizer.Get("startPage.tip", "Tip"))
-            {
-                Children =
-                [
-                    new StartNode($"tip/{tipIndex}", Localizer.Get($"startPage.tip.{tip.Command}", tip.Text), "lightbulb", Tooltip: Localizer.Get($"startPage.tip.{tip.Command}", tip.Text), Command: Command(tip.Command)),
-                    Action("tip", Localizer.Get("startPage.nextTip", "Next Tip"), "arrow-right", "welcome.nextTip"),
-                ],
-            },
-            new("plugins", Localizer.Get("startPage.plugins", "Plugins"))
-            {
-                Children =
-                [
-                    Action("plugins", Localizer.Get("startPage.installedPlugins", "Installed Plugins"), "extensions", "workbench.view.plugins"),
-                    Action("plugins", Localizer.Get("startPage.openUserPluginsFolder", "Open User Plugins Folder"), "folder", "workbench.openPluginsFolder"),
-                ],
-            },
-            new("learn", Localizer.Get("startPage.learn", "Learn"))
-            {
-                Children =
-                [
-                    Action("learn", Localizer.Get("startPage.documentation", "Documentation"), "book", "workbench.openExternal", StartPageRepository + "#readme"),
-                    Action("learn", Localizer.Get("startPage.writingPlugins", "Writing Plugins"), "book", "workbench.openExternal", StartPageRepository + "/blob/master/docs/plugins.md"),
-                ],
-            },
-            new("showOnStartup", Localizer.Get("startPage.showStartPageOnStartup", "Show Start Page on Startup"), showOnStartup ? "check" : "circle", showOnStartup ? Localizer.Get("startPage.on", "On") : Localizer.Get("startPage.off", "Off"),
-                Localizer.Get("startPage.toggleWhetherThisPageOpens", "Toggle whether this page opens when Codalus IDE starts."), Command("welcome.toggleShowOnStartup")),
-        ];
     }
 }

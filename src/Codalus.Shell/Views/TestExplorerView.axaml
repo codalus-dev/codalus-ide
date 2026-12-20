@@ -102,7 +102,10 @@
             <SelectableTextBlock Text="{Binding DetailsTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
           </StackPanel>
           <TextBlock Classes="muted" Text="{Binding DetailsOutcome}" />
-          <Button Classes="link" Content="{Binding DetailsSource}" IsVisible="{Binding HasSource}" Click="OnOpenSource" AutomationProperties.Name="{l:T testExplorer.openTheTestSSource}" />
+          <!-- A TextBlock, not the button's text: an underscore in a file name (calc_test.gd) isn't an access key. -->
+          <Button Classes="link" IsVisible="{Binding HasSource}" Click="OnOpenSource" AutomationProperties.Name="{l:T testExplorer.openTheTestSSource}">
+            <TextBlock Text="{Binding DetailsSource}" />
+          </Button>
           <StackPanel IsVisible="{Binding HasMessage}" Spacing="2">
             <TextBlock Classes="muted" Text="{l:T testExplorer.message}" />
             <SelectableTextBlock Text="{Binding DetailsMessage}" TextWrapping="Wrap" />
@@ -139,7 +142,9 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AttachmentRow">
                   <StackPanel Spacing="2" Margin="0,0,0,4">
-                    <Button Classes="link" Content="{Binding Name}" Click="OnOpenAttachment" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Name}" />
+                    <Button Classes="link" Click="OnOpenAttachment" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Name}">
+                      <TextBlock Text="{Binding Name}" />
+                    </Button>
                     <Button Classes="link" IsVisible="{Binding HasPicture}" Click="OnOpenAttachment" HorizontalAlignment="Left" Padding="0"
                             AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{l:T testExplorer.openThePicture}">
                       <Image Source="{Binding Picture}" MaxWidth="320" MaxHeight="200" Stretch="Uniform" />

@@ -722,7 +722,6 @@ public sealed class TreeRowsAutomationTests
     public async Task Test_explorer_rows_are_tree_items_that_expand_and_collapse_as_its_keys_do()
     {
         await using var f = ShellFixture.Create();
-        await f.StartViewShownAsync();
         const string Controller = "codalus.synthetic:tests";
         var uri = DocumentUris.FromPath(Path.Combine(f.UserData, "CalcTests.cs"));
         f.Shell.Tests.ControllerCreated(new TestControllerParams("codalus.synthetic", Controller, "Synthetic"), new TestRefreshTests.Connection());

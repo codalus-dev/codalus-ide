@@ -172,15 +172,21 @@ public partial class PolishTests
     }
 
     /// <summary>
-    /// A tree tool window (the Start window, a plugin's tree view) trims its rows to the pane, as the Solution Explorer
-    /// does, with the whole text in the row's tooltip. It scrolled sideways, so <see cref="Clipped"/> passed it by, and a
-    /// narrow pane cut its rows off at the edge with no ellipsis (the QA pass of <c>eng/qa.sh</c>, a 700 px window).
+    /// A tree tool window (a plugin's tree view, a built-in one: the Start page's until 1.5) trims its rows to the pane, as
+    /// the Solution Explorer does, with the whole text in the row's tooltip. It scrolled sideways, so <see cref="Clipped"/>
+    /// passed it by, and a narrow pane cut its rows off at the edge with no ellipsis (the QA pass of <c>eng/qa.sh</c>, a
+    /// 700 px window).
     /// </summary>
     [AvaloniaFact]
     public async Task A_tree_tool_window_trims_its_rows_instead_of_scrolling_sideways()
     {
         await using var f = ShellFixture.Create();
-        var tool = f.Shell.Layout.ShowToolWindow(ShellHost.StartPageViewId, focus: false) ?? throw new InvalidOperationException("no Start window");
+        const string ViewId = "test.tree";
+        f.Shell.Workbench.ToolWindows.Register(new Codalus.Workbench.ToolWindows.ToolWindowDescriptor(ViewId, "Recent", Codalus.Workbench.ToolWindows.ToolWindowLocation.Left, Codalus.Workbench.ToolWindows.ToolWindowKind.Tree, Codalus.Workbench.Commands.ContributionSource.Shell));
+        f.Shell.Plugins.RegisterBuiltInTree(ViewId, (handle, _) => Task.FromResult<IReadOnlyList<Codalus.Plugins.Protocol.TreeItemDto>>(handle is null
+            ? [new("group", "Recent solutions, projects and folders", null, null, null, "expanded", null)]
+            : [.. Enumerable.Range(1, 6).Select(i => new Codalus.Plugins.Protocol.TreeItemDto($"item{i}", $"Woodgrove.Bank.Services.Payments.Integration{i}.slnx", "/src/Woodgrove/Bank/Services/Payments", null, "solution", "none", null))]));
+        var tool = f.Shell.Layout.ShowToolWindow(ViewId, focus: false) ?? throw new InvalidOperationException("no tree window");
         var window = new Window { Width = 200, Height = 600, Content = new ContentControl { Content = tool } };
         window.Show();
         try
@@ -192,7 +198,7 @@ public partial class PolishTests
             Assert.DoesNotContain(tree.GetVisualDescendants().OfType<ScrollContentPresenter>(), p => p.CanHorizontallyScroll);
 
             var problems = Clipped(window).ToList();
-            Assert.True(problems.Count == 0, "Text cut off in the Start window at 200 px:\n" + string.Join('\n', problems));
+            Assert.True(problems.Count == 0, "Text cut off in the tree window at 200 px:\n" + string.Join('\n', problems));
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.TextTrimming != TextTrimming.None && t.Bounds.Width > 0
                 && new TextLayout(t.Text, new Typeface(t.FontFamily), t.FontSize, null).Width > t.Bounds.Width + 1);
         }

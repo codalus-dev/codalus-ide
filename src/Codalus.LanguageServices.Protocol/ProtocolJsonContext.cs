@@ -62,6 +62,7 @@ namespace Codalus.LanguageServices.Protocol;
 [JsonSerializable(typeof(DecompileModuleResult))]
 [JsonSerializable(typeof(TestCandidatesParams))]
 [JsonSerializable(typeof(TestCandidatesResult))]
+[JsonSerializable(typeof(GodotTestsResult))]
 [JsonSerializable(typeof(TypeOutlineParams))]
 [JsonSerializable(typeof(TypeOutline))]
 [JsonSerializable(typeof(SymbolIndexParams))]

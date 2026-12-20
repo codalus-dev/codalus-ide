@@ -657,6 +657,7 @@ public static class CommandIcons
         ["workbench.profiles.import"] = new("download"),
         ["welcome.showOnboarding"] = new("sparkle"),
         ["welcome.chooseKeyboardScheme"] = new("keyboard"),
+        ["welcome.chooseDisplayLanguage"] = new("globe"),
         ["workbench.showLogs"] = new("document-text"),
         ["help.about"] = new("info"),
         ["help.reportProblem"] = new("issue"),
@@ -704,9 +705,6 @@ public static class CommandIcons
         ["ios.openSimulator"] = new("simulator"),
         ["ios.openXcode"] = new("build"),
         ["run.setStartupProject"] = new("play-outline", Run),
-
-        // The built-in plugins' title commands (toolWindow/title), drawn as icons in their tree views' toolbars (M34h).
-        ["welcome.refresh"] = new("refresh"),
         ["welcome.toggleShowOnStartup"] = new("home"),
     };
 

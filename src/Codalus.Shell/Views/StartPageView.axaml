@@ -1,0 +1,223 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:views="using:Codalus.Shell.Views"
+             xmlns:infra="using:Codalus.Shell.Infrastructure"
+             xmlns:shell="using:Codalus.Shell"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.StartPageView"
+             x:DataType="vm:StartPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="{DynamicResource Shell.FontSize.Heading}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="TextBlock.small">
+      <Setter Property="FontSize" Value="{DynamicResource Shell.FontSize.Small}" />
+    </Style>
+    <Style Selector="Button.tile">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Shell.Card.CornerRadius}" />
+    </Style>
+    <Style Selector="Border.tileIcon">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Shell.Card.CornerRadius}" />
+      <Setter Property="Background" Value="{DynamicResource Shell.Status.Info}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Status.Info.Foreground}" />
+      <Setter Property="BorderThickness" Value="{DynamicResource Shell.Chip.BorderThickness}" />
+    </Style>
+    <Style Selector="Button.row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="MinHeight" Value="28" />
+    </Style>
+    <!-- On the page's own surface, outlined: Shell.Card.Background is the document well's strip (dark in Classic Blue,
+         where the text on it couldn't be read: QA), and its text and links are measured on Shell.Panel. -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource Shell.Panel}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Shell.Card.CornerRadius}" />
+      <Setter Property="Padding" Value="16,14" />
+      <Setter Property="Margin" Value="0,0,0,14" />
+    </Style>
+    <Style Selector="Ellipse.bullet">
+      <Setter Property="Width" Value="6" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="Fill" Value="{DynamicResource Shell.Accent}" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,6,10,0" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+    <Grid x:Name="Page" RowDefinitions="Auto,*,Auto" Margin="40,26,40,0">
+      <!-- The header: the mark, the product and its version, a line under it. -->
+      <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,22">
+        <Image Width="44" Height="44" Margin="0,0,14,0" VerticalAlignment="Center"
+               Source="avares://codalus/Assets/codalus-128.png" AutomationProperties.Name="{l:T about.logo}" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="heading" FontSize="22" Text="{x:Static shell:ShellInfo.ProductName}" />
+            <Border Classes="chip" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Version}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Classes="muted" Text="{Binding Lead}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+
+      <Grid x:Name="Columns" Grid.Row="1" ColumnDefinitions="*,36,300,36,320" RowDefinitions="*,Auto,Auto">
+        <!-- Open recent: the start window's list. -->
+        <DockPanel x:Name="RecentPanel" MinWidth="300">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+            <TextBlock Classes="section" Text="{l:T startPage.openRecent}" />
+            <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding Recent.CountText}" VerticalAlignment="Top" Margin="0,3,0,0" />
+          </Grid>
+          <Border DockPanel.Dock="Top" IsVisible="{Binding !HasRecent}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1"
+                  CornerRadius="{DynamicResource Shell.Card.CornerRadius}" Padding="24,28">
+            <StackPanel Spacing="10" HorizontalAlignment="Center">
+              <controls:Icon Kind="history" Width="32" Height="32" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:T startPage.nothingOpenedYet}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+              <TextBlock Classes="muted" Text="{l:T startPage.solutionsProjectsAndFoldersYou}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
+              <TextBlock Classes="muted small" Text="{l:T startPage.startWithGetStartedOr}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
+            </StackPanel>
+          </Border>
+          <Panel IsVisible="{Binding HasRecent}">
+            <views:RecentListView x:Name="Recent" DataContext="{Binding Recent}" />
+          </Panel>
+        </DockPanel>
+
+        <!-- Get started and Customize. The scroll bar sits in the gap after the column (its padding, taken back by the
+             margin), never over the tiles' edges. -->
+        <ScrollViewer x:Name="SideScroll" Padding="0,0,14,0" Margin="0,0,-14,0" Grid.Column="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="Side">
+            <StackPanel x:Name="StartPanel">
+              <TextBlock Classes="section" Text="{l:T start.getStarted}" />
+              <ItemsControl x:Name="TileList" ItemsSource="{Binding Tiles}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid x:Name="TileGrid" Columns="1" RowSpacing="8" ColumnSpacing="8" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StartPageTileViewModel">
+                    <Button Classes="tile" Command="{Binding Command}" VerticalAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Title}">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <Border Classes="tileIcon" Margin="0,0,12,0" VerticalAlignment="Center">
+                          <controls:Icon Kind="{Binding Icon}" Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Classes="muted small" Text="{Binding Description}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Classes="section" Text="{l:T startPage.customize}" Margin="0,12,0,6" />
+              <ItemsControl ItemsSource="{Binding Customize}" Margin="0,0,0,14">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StartPageSettingViewModel">
+                    <Button Classes="row" Command="{Binding Command}" AutomationProperties.Name="{Binding AccessibleName}">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <controls:Icon Kind="{Binding Icon}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <!-- The title is what the row is: it wraps rather than trims, and the value gives way first (QA, German). -->
+                        <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,4" />
+                        <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding Value}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                   MaxWidth="120" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Value}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- What's new, Tip and Learn. -->
+        <ScrollViewer x:Name="NewsScroll" Padding="0,0,14,0" Margin="0,0,-14,0" Grid.Column="4" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="NewsHost">
+            <StackPanel x:Name="NewsPanel">
+              <Border Classes="card" IsVisible="{Binding HasNotes}">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:Icon Kind="sparkle" VerticalAlignment="Center" />
+                    <TextBlock Classes="section" Text="{Binding NotesTitle}" Margin="0" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <ItemsControl ItemsSource="{Binding Headlines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="infra:ReleaseHeadline">
+                        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                          <Ellipse Classes="bullet" />
+                          <StackPanel Grid.Column="1" Spacing="1">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Classes="muted small" Text="{Binding Summary}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Classes="link" Content="{l:T startPage.allReleaseNotes}" Command="{Binding AllReleaseNotesCommand}" />
+                    <TextBlock Classes="muted small" Text="{Binding MoreText}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <Grid ColumnDefinitions="Auto,*">
+                  <controls:Icon Kind="lightbulb" VerticalAlignment="Top" Margin="0,1,10,0" />
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="{l:T startPage.tip}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding TipText}" TextWrapping="Wrap" />
+                    <!-- Wraps: a long command's title (and a long language's) puts Next tip on a line of its own. -->
+                    <WrapPanel Margin="0,4,0,0">
+                      <Button Content="{Binding TipActionTitle}" Command="{Binding TryTipCommand}" Margin="0,4,8,0" />
+                      <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="arrow-right" Content="{l:T startPage.nextTip}" Command="{Binding NextTipCommand}" Margin="0,4,0,0" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel>
+                  <TextBlock Classes="section" Text="{l:T startPage.learn}" Margin="0,0,0,4" />
+                  <!-- One a line: two columns cut the longer languages' titles off (QA, in German and the pseudo-language). -->
+                  <ItemsControl ItemsSource="{Binding Learn}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:StartPageLinkViewModel">
+                        <Button Classes="link" Command="{Binding Command}" HorizontalAlignment="Left" Margin="0,3"
+                                AutomationProperties.Name="{Binding Title}">
+                          <Grid ColumnDefinitions="Auto,*">
+                            <controls:Icon Kind="{Binding Icon}" VerticalAlignment="Top" Margin="0,1,6,0" />
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" />
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- The footer: the setting that brings the page back. -->
+      <Border Grid.Row="2" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10">
+        <CheckBox Content="{l:T startPage.showTheStartPageWhen}" IsChecked="{Binding ShowWhenEmpty}" HorizontalAlignment="Left" />
+      </Border>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

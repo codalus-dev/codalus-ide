@@ -171,7 +171,18 @@ File → Start Window brings it back. Environment → On Startup (`workbench.sta
 
 **Closing the IDE** hides its windows at once, and the helper processes shut down in parallel in the background, for up to 3 seconds. The programs you started (Start, Start Without Debugging, Start with Hot Reload) end with it, with the processes they started, first in that time. A `codalus` started meanwhile opens a window of its own.
 
-The Start page has the common actions, recent solutions and a tip that runs what it describes. (Get Started, the theme, keyboard scheme and imports that were at its top, is the first-run setup since 0.3: Help → Set Up Codalus IDE opens it.)
+### The Start page
+
+**The Start page** is a tab in the editor area, the home of an empty IDE. It opens whenever nothing is open: after **Continue without code** in the start window (or closing it without opening anything), when On Startup is set to an empty window, and after File → Close Solution leaves no documents. Help → Start Page, and **Start** in the status bar, bring it back at any time; it closes like any other tab, and opening a solution leaves it where it is.
+
+- **Open recent**: the start window's recent list, with its search (`Alt+S`; `Esc` clears it), its pins, its groups and its right-click menu. An entry whose files are gone is dimmed and marked **Not found**. `Enter` opens the first match or the selected entry, `Delete` takes the selected one off the list.
+- **Get started**: Create a new project, Open a project or solution, Open a folder and Clone a repository, as in the start window. A solution or folder dropped on the page opens too.
+- **Customize**: the color theme, keyboard scheme and display language (each with its picker, showing what's in use), Import Settings (VS Code, `.vssettings`), Plugins (how many are installed) and All settings.
+- **What's new**: the headlines of this version's release, from the release notes Codalus IDE carries, so it needs no connection; **All release notes** opens them in full (Help → What's New). A nightly build shows the last release's.
+- **Tip**: a tip with a button that does what it describes; **Next tip** shows another.
+- **Learn**: the documentation, the keyboard shortcuts, writing plugins and Report a Problem.
+
+The page lays itself out to the window: three columns when it's wide, two, then one when it's narrow. **Show the Start page when nothing is open**, at its foot (`welcome.showOnStartup`), turns it off; Help → Start Page still opens it. (Get Started, the theme, keyboard scheme and imports that were at its top before 0.3, is the first-run setup: Help → Set Up Codalus IDE opens it.)
 
 ### Opening a solution
 

@@ -16,7 +16,7 @@ public sealed class StartGroupRowViewModel(string title) : StartRowViewModel
     public string Title { get; } = title;
 }
 
-public sealed class StartEntryRowViewModel(RecentEntry entry, StartWindowViewModel owner, PathState? kind = null) : StartRowViewModel
+public sealed class StartEntryRowViewModel(RecentEntry entry, RecentListViewModel owner, PathState? kind = null) : StartRowViewModel
 {
     private PathState? _kind = kind;
 
@@ -71,33 +71,28 @@ public sealed class StartEntryRowViewModel(RecentEntry entry, StartWindowViewMod
 }
 
 /// <summary>
-/// The start window (M38): recent entries in groups (Pinned, Today, Yesterday, This week, This month, Older), filtered
-/// by the search box, and the ways to start. Choosing anything closes the window, then does it.
+/// Recent solutions, projects and folders in groups (Pinned, Today, Yesterday, This week, This month, Older), filtered by
+/// the search box: the start window's list (M38) and the Start page's (1.5). Each row is probed off the UI thread once.
 /// </summary>
-public sealed class StartWindowViewModel : ObservableObject
+public class RecentListViewModel : ObservableObject, IDisposable
 {
-    private readonly ShellHost _shell;
     private readonly Func<DateTimeOffset> _clock;
     private readonly Dictionary<string, PathState> _kinds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _probed = new(StringComparer.Ordinal);
+    private readonly EventHandler _onRecentChanged;
     private string _search = string.Empty;
     private StartRowViewModel? _selected;
 
-    public StartWindowViewModel(ShellHost shell, Func<DateTimeOffset>? clock = null)
+    public RecentListViewModel(ShellHost shell, Func<DateTimeOffset>? clock = null)
     {
-        _shell = shell;
+        Shell = shell;
         _clock = clock ?? (() => DateTimeOffset.Now);
-        shell.Recent.Changed += (_, _) => Ui.Post(Refresh);
-        // The command, so its enablement applies; with fromStartWindow, Back on New Project's first page comes back here.
-        CreateProjectCommand = Action("templates.newProject", BuiltIns.FromStartWindowArgument());
-        OpenSolutionCommand = Action("workbench.openSolution");
-        OpenFolderCommand = Action("workbench.openFolder");
-        CloneCommand = Action("git.clone");
-        ContinueCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
+        _onRecentChanged = (_, _) => Ui.Post(Refresh);
+        shell.Recent.Changed += _onRecentChanged;
         Refresh();
     }
 
-    public event EventHandler? CloseRequested;
+    protected ShellHost Shell { get; }
 
     public ObservableCollection<StartRowViewModel> Rows { get; } = [];
 
@@ -106,7 +101,7 @@ public sealed class StartWindowViewModel : ObservableObject
         get => _search;
         set
         {
-            if (SetField(ref _search, value))
+            if (SetField(ref _search, value ?? string.Empty))
             {
                 Refresh();
             }
@@ -121,26 +116,33 @@ public sealed class StartWindowViewModel : ObservableObject
 
     public bool IsEmpty => !Rows.OfType<StartEntryRowViewModel>().Any();
 
+    /// <summary>Whether the list has no entries at all, whatever the search (the Start page's empty state).</summary>
+    public bool HasNoRecent => Shell.Recent.Entries.Count == 0;
+
     /// <summary>"No recent solutions yet", or nothing matching the search.</summary>
     public string EmptyText => _search.Length > 0
         ? Localizer.Get("msg.startWindow.noMatches", "Nothing recent matches the search.")
         : Localizer.Get("msg.startWindow.noRecents", "Solutions, projects and folders you open will be listed here.");
 
-    public ICommand CreateProjectCommand { get; }
-
-    public ICommand OpenSolutionCommand { get; }
-
-    public ICommand OpenFolderCommand { get; }
-
-    public ICommand CloneCommand { get; }
-
-    public ICommand ContinueCommand { get; }
+    /// <summary>How many entries there are, or how many match the search ("2 of 9").</summary>
+    public string CountText
+    {
+        get
+        {
+            var total = Shell.Recent.Entries.Count;
+            var shown = Rows.OfType<StartEntryRowViewModel>().Count();
+            return total == 0 ? string.Empty
+                : _search.Length > 0 ? Localizer.Format("msg.startWindow.matchCount", "{0} of {1}", shown, total)
+                : total == 1 ? Localizer.Get("msg.startWindow.oneEntry", "1 entry")
+                : Localizer.Format("msg.startWindow.entryCount", "{0} entries", total);
+        }
+    }
 
     public void Refresh()
     {
         var keep = (_selected as StartEntryRowViewModel)?.Entry.Path;
         Rows.Clear();
-        var entries = _shell.Recent.Entries.Where(e => _search.Length == 0
+        var entries = Shell.Recent.Entries.Where(e => _search.Length == 0
             || e.Name.Contains(_search, StringComparison.CurrentCultureIgnoreCase)
             || e.Path.Contains(_search, StringComparison.CurrentCultureIgnoreCase));
         foreach (var (group, items) in RecentSolutions.Group(entries, _clock()))
@@ -158,13 +160,15 @@ public sealed class StartWindowViewModel : ObservableObject
 
         Selected = Rows.OfType<StartEntryRowViewModel>().FirstOrDefault(r => r.Entry.Path == keep);
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(HasNoRecent));
         OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(CountText));
     }
 
-    /// <summary>Whether an entry is there, checked once per window, off the UI thread; its rows show the answer.</summary>
+    /// <summary>Whether an entry is there, checked once per list, off the UI thread; its rows show the answer.</summary>
     private async Task ProbeAsync(string path)
     {
-        var kind = await _shell.RecentProbe.KindAsync(path).ConfigureAwait(true);
+        var kind = await Shell.RecentProbe.KindAsync(path).ConfigureAwait(true);
         _kinds[path] = kind;
         foreach (var row in Rows.OfType<StartEntryRowViewModel>().Where(r => r.Entry.Path == path))
         {
@@ -175,19 +179,25 @@ public sealed class StartWindowViewModel : ObservableObject
     /// <summary>The first entry (Enter in the search box opens it).</summary>
     public StartEntryRowViewModel? FirstEntry => Rows.OfType<StartEntryRowViewModel>().FirstOrDefault();
 
+    /// <summary>
+    /// Before an entry opens, in this window or another: the search is done with (the Start page, which stays, shows
+    /// the whole list when it's next seen); the start window closes.
+    /// </summary>
+    protected virtual void OnLeaving() => Search = string.Empty;
+
     internal void Open(StartEntryRowViewModel row)
     {
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-        _ = _shell.OpenRecentEntryAsync(row.Entry.Path);
+        OnLeaving();
+        _ = Shell.OpenRecentEntryAsync(row.Entry.Path);
     }
 
-    internal void SetPinned(StartEntryRowViewModel row, bool pinned) => _shell.Recent.SetPinned(row.Entry.Path, pinned);
+    internal void SetPinned(StartEntryRowViewModel row, bool pinned) => Shell.Recent.SetPinned(row.Entry.Path, pinned);
 
-    internal void Remove(StartEntryRowViewModel row) => _shell.Recent.Remove(row.Entry.Path);
+    internal void Remove(StartEntryRowViewModel row) => Shell.Recent.Remove(row.Entry.Path);
 
     internal void CopyPath(StartEntryRowViewModel row)
     {
-        if (_shell.Window?.Clipboard is { } clipboard)
+        if (Shell.Window?.Clipboard is { } clipboard)
         {
             _ = Codalus.Shell.Infrastructure.SafeClipboard.TrySetTextAsync(clipboard, row.Entry.Path);
         }
@@ -195,15 +205,16 @@ public sealed class StartWindowViewModel : ObservableObject
 
     internal void OpenInNewWindow(StartEntryRowViewModel row)
     {
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-        _shell.OpenRecentInNewWindow(row.Entry.Path);
+        OnLeaving();
+        Shell.OpenRecentInNewWindow(row.Entry.Path);
     }
 
-    private RelayCommand Action(string command, params System.Text.Json.JsonElement[] args) => new(() =>
+    /// <summary>Stops following the recent list (the window or the page closed).</summary>
+    public void Dispose()
     {
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-        _shell.Run(command, args);
-    });
+        Shell.Recent.Changed -= _onRecentChanged;
+        GC.SuppressFinalize(this);
+    }
 
     private static string GroupTitle(string group) => group switch
     {
@@ -214,4 +225,41 @@ public sealed class StartWindowViewModel : ObservableObject
         "This month" => Localizer.Get("msg.startWindow.thisMonth", "This month"),
         _ => Localizer.Get("msg.startWindow.older", "Older"),
     };
+}
+
+/// <summary>
+/// The start window (M38): the recent list and the ways to start. Choosing anything closes the window, then does it.
+/// </summary>
+public sealed class StartWindowViewModel : RecentListViewModel
+{
+    public StartWindowViewModel(ShellHost shell, Func<DateTimeOffset>? clock = null)
+        : base(shell, clock)
+    {
+        // The command, so its enablement applies; with fromStartWindow, Back on New Project's first page comes back here.
+        CreateProjectCommand = Action("templates.newProject", BuiltIns.FromStartWindowArgument());
+        OpenSolutionCommand = Action("workbench.openSolution");
+        OpenFolderCommand = Action("workbench.openFolder");
+        CloneCommand = Action("git.clone");
+        ContinueCommand = new RelayCommand(() => CloseRequested?.Invoke(this, EventArgs.Empty));
+    }
+
+    public event EventHandler? CloseRequested;
+
+    public ICommand CreateProjectCommand { get; }
+
+    public ICommand OpenSolutionCommand { get; }
+
+    public ICommand OpenFolderCommand { get; }
+
+    public ICommand CloneCommand { get; }
+
+    public ICommand ContinueCommand { get; }
+
+    protected override void OnLeaving() => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    private RelayCommand Action(string command, params System.Text.Json.JsonElement[] args) => new(() =>
+    {
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+        Shell.Run(command, args);
+    });
 }
