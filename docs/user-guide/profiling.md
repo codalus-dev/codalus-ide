@@ -1,6 +1,6 @@
 # Profiling and diagnostics
 
-Codalus IDE profiles .NET programs with the runtime's own **EventPipe**, on Windows, macOS and Linux. The work happens in a separate process, `codalus-diaghost`, started the first time you use a profiling tool: a trace being read never slows the IDE down, and a large trace stays there while you look at it a view at a time.
+Codalus IDE profiles .NET programs with the runtime's own **EventPipe**, on Windows, macOS and Linux. The work happens in a separate process, `codalus-diaghost`, started the first time you use a profiling tool: a trace being read never slows the IDE down, and a large trace stays there while you look at it a view at a time. It's the **Profiling and diagnostics** [workload](settings.md#workloads): from 1.5 it's downloaded the first time you use one of these tools, after a question.
 
 What you can profile: programs on .NET Core 3.0 or later (profiling from launch needs .NET 5 or later) running on this machine, and on Linux the .NET services of a compose app the IDE runs in fast mode, in their containers ([Containers](containers.md#compose)). Other programs in containers, in WSL or over SSH aren't reachable yet.
 

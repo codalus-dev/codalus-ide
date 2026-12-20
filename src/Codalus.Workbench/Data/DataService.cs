@@ -27,8 +27,8 @@ public static class DataHostLaunch
         }
 
         var exe = OperatingSystem.IsWindows() ? "codalus-datahost.exe" : "codalus-datahost";
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "datahost", exe));
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "datahost", "codalus-datahost.dll"));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("datahost"), exe));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("datahost"), "codalus-datahost.dll"));
         return candidates.FirstOrDefault(File.Exists);
     }
 
@@ -133,7 +133,8 @@ public sealed class DataService : IAsyncDisposable
     /// <summary>The tunnels of the connections that have one (ADR 0121).</summary>
     public DataTunnels Tunnels { get; } = new();
 
-    public bool IsAvailable => _launch() is not null;
+    /// <summary>Whether the data host is here, or its workload can be downloaded (ADR 0140).</summary>
+    public bool IsAvailable => _launch() is not null || Components.Workloads.IsOffered(Components.Workloads.Data);
 
     public int? HostProcessId => _process?.ProcessId;
 
@@ -750,7 +751,13 @@ public sealed class DataService : IAsyncDisposable
         {
             if (_process is null)
             {
-                var launch = _launch() ?? throw new InvalidOperationException("The data host (codalus-datahost) was not found.");
+                if (_launch() is null)
+                {
+                    // The Data workload isn't here (ADR 0140): asked for and downloaded first.
+                    await Components.Workloads.EnsureAsync(Components.Workloads.Data, cancellationToken).ConfigureAwait(false);
+                }
+
+                var launch = _launch() ?? throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.Data, "The data host (codalus-datahost) was not found."));
                 var process = new SupervisedProcess("data host", launch, s_policy) { Initialize = InitializeAsync };
                 process.Crashed += (_, e) =>
                 {

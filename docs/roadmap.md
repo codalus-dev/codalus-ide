@@ -94,6 +94,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M73 | The Requests window | planned 2026-12-10; D65 settled by defaults 2026-12-16, pending the maintainer's review; M73a built 2026-12-16 ([m73a](checkpoints/m73a.md), [ADR 0137](adr/0137-requests-window.md)): the Requests window and `app_requests` for apps run, debugged or profiled on this machine; M73b built 2026-12-16 ([m73b](checkpoints/m73b.md)): compose services (Linux), Aspire resources, `dotnet watch` runs. The plan: each request a running ASP.NET Core app serves, with the EF Core and ADO.NET commands it ran, their times and rows, N+1 and slow queries marked, from the app's own diagnostic events over EventPipe only while the window is shown; for Run, Debug, Profile, compose services and Aspire resources; a tool for agents |
 | M74 | Continuous testing and failed-test pictures | planned 2026-12-10; D66 settled by defaults 2026-12-16, pending the maintainer's review; M74a built 2026-12-16 ([m74a](checkpoints/m74a.md), [ADR 0138](adr/0138-continuous-testing.md)): continuous testing on save from the Roslyn call graph; M74b built 2026-12-16 ([m74b](checkpoints/m74b.md)): pictures of failed Avalonia.Headless tests (`Codalus.Testing.Avalonia`) and every framework's per-test attachments in the Test Explorer. The plan: the tests an edit reaches rerun on save (the Roslyn call graph, or per-test coverage), with their status in the Test Explorer and the gutter; pictures of each window attached to a failed Avalonia.Headless test (xUnit v3) and shown in its details |
 | M75 | Architecture analyzers | built 2026-12-16; D67 settled by defaults 2026-12-16, pending the maintainer's review; M75a built 2026-12-16 ([m75a](checkpoints/m75a.md), [ADR 0139](adr/0139-architecture-analyzers.md)): `src/Codalus.Analyzers` with CDL0001 and CDL0005–CDL0009, every violation fixed or explained with a `[SuppressMessage]`; M75b built 2026-12-16 ([m75b](checkpoints/m75b.md)): CDL0002, CDL0003 and CDL0004, narrow at first. The plan: Roslyn analyzers of our own (`CDL0001`…) for CLAUDE.md's rules (`ProcessTree.Kill`, no blocking on the UI thread, `Ui.Post`, localized text, no reflection in the AOT shell, `SecretStorage`, `AiService`, no `forkpty`), applied to every project through `Directory.Build.props`, every existing violation fixed, none baselined |
+| M76 | Workloads picked at setup and downloaded on demand | planned 2026-12-20 ([D68](#decision-register), settled by the maintainer 2026-12-20; issue #821; [ADR 0140](adr/0140-workloads.md)); M76a in progress: the mechanism (workloads as ADR 0119 components, each host looked for in the download, the question at a feature's first use, the choices kept, 1.4's folders downloading every workload), the packaging split and the size gate's workload sizes; M76b: the setup's Workloads page and Tools → Workloads and Components |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -165,7 +166,7 @@ All seven are settled:
 | 1. Daily driver | M8, M9, M10 | What a C# developer misses most on day one after the MVP: tests, packages, a terminal. |
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
 | 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
-| 4. Platform and release | M30, M31, M32, M33, M59 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
+| 4. Platform and release | M30, M31, M32, M33, M59, M76 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
 | 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
 | 6. Diagnostics | M18, M69, M73 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
 | 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
@@ -256,6 +257,7 @@ graph LR
   M8 & M12 --> M74
   M19 & M67 -.-> M74
   M59 -.-> M75
+  M31 & M32 & M46 --> M76
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -1600,6 +1602,27 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 - A CI step fails a job that runs without them.
 
 **Exit criteria.** On Windows, Linux and macOS, every process the IDE starts to build, test, watch, migrate or preview an Avalonia fixture runs with both opt-outs, CI's jobs run with them, and the scan test keeps new process starts on the helper.
+
+### M76 — Workloads picked at setup and downloaded on demand
+
+**Why.** Issue #821, the maintainer's request when 1.4.0's larger packages were accepted: a third of an installed IDE serves features only some users have. In 1.4.0's Linux x64 package, the data host (81 MB), the MAUI previewer (46 MB), the T4 host (29 MB), the diagnostics host (20 MB) and the GDScript host (6 MB) are 182 of about 516 MB unpacked; on Windows, the WPF previewer and the Windows Forms designer join them. ADR 0119 already downloads parts on first use; this milestone uses it for parts of the user's own platform, which the user picks.
+
+**Decisions** (D68, the maintainer's answers of 2026-12-20; [ADR 0140](adr/0140-workloads.md)):
+1. The mechanism is ADR 0119's components: one release asset per workload and platform, named in the package's `components.json` with its SHA-256.
+2. A feature of a workload that isn't here stays visible, and its first use asks once (Download, Always Download, Cancel).
+3. The setup lists the workloads with none checked.
+4. Six workloads: Data, .NET MAUI, Profiling and diagnostics, Godot, T4 text templates, Windows desktop designers. C# Interactive stays in the package.
+5. Offline: the routes ADR 0119 has (an offline layout, Import Downloaded Component, `CODALUS_COMPONENTS_SOURCE`).
+6. An upgrade from 1.4 downloads every workload, at 1.5's first start, in the background, without asking.
+7. Tools → Components becomes Tools → Workloads and Components, workloads first.
+
+**Pull requests.** M76 is two:
+- **M76a**: `Workloads` and `WorkloadChoices` in the workbench; every workload host's lookup through `Workloads.HostFolder`; the services and the GDScript language server ask before they start their host (`LanguageServiceDescriptor.Prepare`); the shell's question, the shared download, the choices in `workloads.json`, the first start of a folder 1.4 used, the live agents' background download; `eng/package.sh` splits the workloads into assets for a release's packages; the packages' smoke test downloads them from the package's own assets; `binary-size` reports `workload_<id>_mb` beside a `shell_mb` without them.
+- **M76b**: the setup's Workloads page (each with its size, none checked); Tools → Workloads and Components with a check box per workload (Download, Remove); a smoke step that removes and downloads a workload; the user guide and the website's Download page.
+
+**Tests.** Where a host is found (next to the shell, downloaded, neither); what a feature says when its workload is offered but not downloaded, or not offered; a feature asks only when the workload isn't here; the choices kept and read back; in the packages' smoke test, every feature of a workload works after its download.
+
+**Exit criteria.** A release's packages carry no workload; a new install downloads only what it picks or first uses, with one question each; a 1.4 install updated to 1.5 has every workload without a question; the offline routes install a workload on a machine without internet access.
 
 ---
 
@@ -4116,6 +4139,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D65 | [M73](#m73--the-requests-window)'s questions: (1) parameter values shown or not; (2) which events: the DiagnosticSource bridge, the ActivitySources, or both by runtime version; (3) the N+1 threshold and the slow thresholds' defaults | M73's plan | (1) shown when the app logs them itself (EF Core's `EnableSensitiveDataLogging`), otherwise behind a setting that is off; (2) both, the ActivitySources where the runtime has them; (3) the same command five times in a request, 100 ms for a command, 1 s for a request | settled 2026-12-16 by defaults pending the maintainer's review: (1) shown when the app logs them; no setting, since the values the app doesn't log are in no event (ADR 0137); (2) both, EF Core's and SqlClient's diagnostic events and the ActivitySources' database spans, a span EF Core reported not counted twice; (3) as proposed, as settings (M73a) |
 | D66 | [M74](#m74--continuous-testing-and-failed-test-pictures)'s questions: (1) where the impact comes from: the Roslyn call graph, per-test coverage (a test at a time, or M67's recorder), or both; (2) what an edit the analysis can't bound runs; (3) the pictures: a package of ours the user adds, or a hook in the test host | M74's plan | (1) the call graph, which needs no run; per-test coverage when M67's recorder can give it; (2) its project's tests; (3) a package the IDE offers to add, so nothing changes the test's process unasked | settled 2026-12-16 by defaults pending the maintainer's review: (1) the call graph (M74a), per-test coverage not yet; (2) the tests of the test projects that depend on the edited project, with a setting for every test or none instead of a question (ADR 0138); (3) as proposed (M74b) |
 | D67 | [M75](#m75--architecture-analyzers)'s questions: (1) the rules' scope: `src/` only or `tests/` too, and which assemblies each covers; (2) suppressions: none at all, or `[SuppressMessage]` with a reason; (3) the simple bans through Roslyn's banned-API analyzer (MIT) or all of them ours; (4) the source scans' fate; (5) process starts without `ToolTelemetry` as a rule | M75's plan | (1) `src/` for every rule, `tests/` for CDL0001 and CDL0008; (2) `[SuppressMessage]` with a reason, listed in the checkpoint; (3) all ours, one assembly with tests in one place; (4) the scans an analyzer covers go; (5) yes, as CDL0009 | settled 2026-12-16 by defaults pending the maintainer's review: as proposed (M75a, ADR 0139) |
+| D68 | [M76](#m76--workloads-picked-at-setup-and-downloaded-on-demand)'s questions: (1) the mechanism; (2) a feature whose workload isn't here; (3) the setup's default; (4) which workloads; (5) offline machines; (6) an upgrade from 1.4; (7) where workloads are managed | issue #821 | (1) ADR 0119's components; (2) visible, asks at its first use; (3) none checked; (4) Data, .NET MAUI, Profiling, Godot, T4 text templates, Windows desktop designers; (5) ADR 0119's offline routes only; (6) every workload, downloaded in the background; (7) Tools → Workloads and Components | settled by the maintainer 2026-12-20 ([ADR 0140](adr/0140-workloads.md)) |
 
 ## Change log
 
@@ -4429,3 +4453,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-16: M74c built: a smoke step for continuous testing (`testing.continuous`).
 - 2026-12-16: M73c built: a smoke step for the Requests window (`web.requests`).
 - 2026-12-16: M74d built: a test's attachments in TRX files, exported and imported.
+- 2026-12-20: M76 added (issue #821, D68 settled by the maintainer, [ADR 0140](adr/0140-workloads.md)): six workloads, the data, MAUI, diagnostics, GDScript and T4 hosts and the Windows desktop designers, leave the packages for release assets that the IDE downloads when they are picked at setup or first used; phase 4.

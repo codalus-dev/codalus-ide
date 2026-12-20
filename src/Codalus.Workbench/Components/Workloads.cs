@@ -1,0 +1,209 @@
+using Codalus.Workbench.Localization;
+
+namespace Codalus.Workbench.Components;
+
+/// <summary>
+/// A workload (issue #821, ADR 0140): a part of Codalus IDE that only some users need, which packages don't carry. It is
+/// a component of ADR 0119's kind, one per platform (<see cref="Workloads.ComponentId"/>): a release asset whose one top
+/// folder holds the workload's host folders, as they are next to the shell in a build that carries them.
+/// </summary>
+/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>, <c>t4</c>, <c>desktop</c>.</param>
+/// <param name="Folders">The folders it takes out of the package: the hosts' folders next to the shell.</param>
+/// <param name="WindowsOnly">Whether only Windows packages have it (the WPF previewer and the Windows Forms designer).</param>
+public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool WindowsOnly = false)
+{
+    /// <summary>Its name, as the setup, the Components window and the download question show it.</summary>
+    public string Name => Id switch
+    {
+        Workloads.Data => Localizer.Get("msg.workloads.data", "Data"),
+        Workloads.Maui => Localizer.Get("msg.workloads.maui", ".NET MAUI"),
+        Workloads.Profiling => Localizer.Get("msg.workloads.profiling", "Profiling and diagnostics"),
+        Workloads.Godot => Localizer.Get("msg.workloads.godot", "Godot"),
+        Workloads.TextTemplating => Localizer.Get("msg.workloads.t4", "T4 text templates"),
+        Workloads.Desktop => Localizer.Get("msg.workloads.desktop", "Windows desktop designers"),
+        _ => Id,
+    };
+
+    /// <summary>What it brings, in one line.</summary>
+    public string Description => Id switch
+    {
+        Workloads.Data => Localizer.Get("msg.workloads.dataDescription", "The Database Explorer, query editors, table data and schema compare, for every database engine"),
+        Workloads.Maui => Localizer.Get("msg.workloads.mauiDescription", "The .NET MAUI XAML Previewer, and the Live Visual Tree in MAUI apps"),
+        Workloads.Profiling => Localizer.Get("msg.workloads.profilingDescription", "The Performance Profiler, Diagnostic Tools, counters, memory snapshots, dumps and the Requests window"),
+        Workloads.Godot => Localizer.Get("msg.workloads.godotDescription", "GDScript editing: completion, checks and navigation in .gd and scene files"),
+        Workloads.TextTemplating => Localizer.Get("msg.workloads.t4Description", "Running T4 text templates (.tt files)"),
+        Workloads.Desktop => Localizer.Get("msg.workloads.desktopDescription", "The WPF XAML Previewer, the Windows Forms designer, and live trees in WPF, Windows Forms and WinUI 3 apps"),
+        _ => string.Empty,
+    };
+
+    /// <summary>What uses it, as the download question starts: "… needs the Data workload (36 MB)".</summary>
+    public string Purpose => Id switch
+    {
+        Workloads.Data => Localizer.Get("msg.workloads.dataPurpose", "The Database Explorer"),
+        Workloads.Maui => Localizer.Get("msg.workloads.mauiPurpose", "The .NET MAUI XAML Previewer"),
+        Workloads.Profiling => Localizer.Get("msg.workloads.profilingPurpose", "Profiling and diagnostics"),
+        Workloads.Godot => Localizer.Get("msg.workloads.godotPurpose", "GDScript editing"),
+        Workloads.TextTemplating => Localizer.Get("msg.workloads.t4Purpose", "Running T4 text templates"),
+        Workloads.Desktop => Localizer.Get("msg.workloads.desktopPurpose", "The WPF previewer and the Windows Forms designer"),
+        _ => Id,
+    };
+}
+
+/// <summary>
+/// The workloads (issue #821, ADR 0140) and where their hosts are. A host is looked for next to the shell first (a
+/// source build, <c>dotnet publish</c>, and installs from before 1.5 carry every workload), then in the workload this
+/// installation downloaded (<see cref="Downloads"/>). The shell asks for a missing one before a feature starts its host
+/// (<see cref="Ensure"/>); without one, the host isn't found and the feature says so, as it did before.
+/// </summary>
+public static class Workloads
+{
+    public const string Data = "data";
+    public const string Maui = "maui";
+    public const string Profiling = "profiling";
+    public const string Godot = "godot";
+    public const string TextTemplating = "t4";
+    public const string Desktop = "desktop";
+
+    /// <summary>Every workload, in the order the setup and the Components window list them.</summary>
+    public static IReadOnlyList<Workload> All { get; } =
+    [
+        new(Data, ["datahost"]),
+        new(Maui, ["mauipreviewer"]),
+        new(Profiling, ["diaghost"]),
+        new(Godot, ["gdscripthost"]),
+        new(TextTemplating, ["t4host"]),
+        new(Desktop, ["wpfpreviewer", "winformsdesigner"], WindowsOnly: true),
+    ];
+
+    /// <summary>The workloads this OS has: <see cref="Desktop"/> on Windows only.</summary>
+    public static IEnumerable<Workload> ForThisOs => All.Where(w => !w.WindowsOnly || OperatingSystem.IsWindows());
+
+    /// <summary>The workload with <paramref name="id"/>, or null.</summary>
+    public static Workload? Find(string id) => All.FirstOrDefault(w => w.Id == id);
+
+    /// <summary>The workload a host folder belongs to (<c>datahost</c> → Data), or null for a folder every package carries.</summary>
+    public static Workload? OfFolder(string folder) => All.FirstOrDefault(w => w.Folders.Contains(folder, StringComparer.Ordinal));
+
+    /// <summary>A workload's component id in <c>components.json</c> (ADR 0119): <c>workload-data</c>.</summary>
+    public static string ComponentId(string workload) => "workload-" + workload;
+
+    /// <summary>The workload a component id names, or null when it isn't a workload's.</summary>
+    public static Workload? OfComponent(string componentId) =>
+        componentId.StartsWith("workload-", StringComparison.Ordinal) ? Find(componentId["workload-".Length..]) : null;
+
+    /// <summary>
+    /// This installation's downloads (the shell sets them at its start): where a downloaded workload is. Null in tests
+    /// and tools that don't download, which find the hosts next to the shell only.
+    /// </summary>
+    public static ComponentDownloads? Downloads { get; set; }
+
+    /// <summary>
+    /// Asks for a workload that isn't here and downloads it (the shell sets it at its start): the workload's id, then
+    /// the cancellation. Returns when the workload is here, was declined or couldn't be had; the host's lookup then says
+    /// which. Null: nothing is asked (tests, and tools without a shell).
+    /// </summary>
+    public static Func<string, CancellationToken, Task>? Ensure { get; set; }
+
+    /// <summary>
+    /// A host folder: next to the shell when it is there (and for a folder of no workload), else the downloaded
+    /// workload's. A workload that is neither here nor downloaded gives the folder next to the shell, which has no host.
+    /// </summary>
+    public static string HostFolder(string folder)
+    {
+        var beside = Path.Combine(AppContext.BaseDirectory, folder);
+        if (Directory.Exists(beside) || OfFolder(folder) is not { } workload)
+        {
+            return beside;
+        }
+
+        return Downloads?.Installed(ComponentId(workload.Id)) is { } root && Path.Combine(root, folder) is var downloaded && Directory.Exists(downloaded)
+            ? downloaded
+            : beside;
+    }
+
+    /// <summary>Whether a workload is here: next to the shell (every folder of it), or downloaded.</summary>
+    public static bool IsInstalled(Workload workload) =>
+        workload.Folders.All(f => Directory.Exists(Path.Combine(AppContext.BaseDirectory, f)))
+        || Downloads?.Installed(ComponentId(workload.Id)) is not null;
+
+    /// <summary>Whether this installation can download a workload that isn't here: its <c>components.json</c> names it.</summary>
+    public static bool IsOffered(string workload) => Downloads?.Offers(ComponentId(workload)) == true;
+
+    /// <summary>Whether a feature of a workload can run: it is here, or can be downloaded.</summary>
+    public static bool IsAvailable(string workload) => Find(workload) is { } w && (IsInstalled(w) || IsOffered(workload));
+
+    /// <summary>
+    /// What a feature says when its workload's host isn't here: that the workload wasn't downloaded, and where to get
+    /// it, when this installation offers it; else <paramref name="otherwise"/> (a build without the host).
+    /// </summary>
+    public static string MissingMessage(string workload, string otherwise) =>
+        IsOffered(workload) && Find(workload) is { } w
+            ? Localizer.Format("msg.workloads.notDownloaded", "The {0} workload isn't downloaded: download it from Tools → Components.", w.Name)
+            : otherwise;
+
+    /// <summary>Asks for the workload (<see cref="Ensure"/>) when it isn't here; nothing when it is, or nothing asks.</summary>
+    public static Task EnsureAsync(string workload, CancellationToken cancellationToken) =>
+        Find(workload) is { } w && !IsInstalled(w) && Ensure is { } ensure ? ensure(workload, cancellationToken) : Task.CompletedTask;
+}
+
+/// <summary>
+/// The workloads the user agreed to (ADR 0140), in the state folder's <c>workloads.json</c>: those picked at setup,
+/// downloaded from Tools → Components or at a feature's question, and every workload for a folder that was used before
+/// 1.5 (whose IDE carried them all). One of them that isn't here is downloaded without asking again. No file: the
+/// choice wasn't made yet (the first start of 1.5).
+/// </summary>
+public static class WorkloadChoices
+{
+    public const string FileName = "workloads.json";
+
+    /// <summary>The ids agreed to, or null when the file isn't there (or can't be read: the choice is made again).</summary>
+    public static IReadOnlyList<string>? Read(string stateFolder)
+    {
+        var path = Path.Combine(stateFolder, FileName);
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));
+            return document.RootElement.TryGetProperty("agreed", out var agreed) && agreed.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? [.. agreed.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.String).Select(e => e.GetString()!)]
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes the ids agreed to (in <see cref="Workloads.All"/>'s order, each once).</summary>
+    public static void Write(string stateFolder, IEnumerable<string> agreed)
+    {
+        Directory.CreateDirectory(stateFolder);
+        var ids = agreed.Distinct(StringComparer.Ordinal).OrderBy(id => Workloads.All.ToList().FindIndex(w => w.Id == id) is var i and >= 0 ? i : int.MaxValue).ToList();
+        var path = Path.Combine(stateFolder, FileName);
+        using (var stream = File.Create(path + ".tmp"))
+        using (var writer = new System.Text.Json.Utf8JsonWriter(stream, new System.Text.Json.JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            writer.WriteStartArray("agreed");
+            foreach (var id in ids)
+            {
+                writer.WriteStringValue(id);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        File.Move(path + ".tmp", path, overwrite: true);
+    }
+
+    /// <summary>Adds <paramref name="id"/> to the ids agreed to (the file is made when it isn't there).</summary>
+    public static void Add(string stateFolder, string id) => Write(stateFolder, [.. Read(stateFolder) ?? [], id]);
+
+    /// <summary>Takes <paramref name="id"/> out of the ids agreed to (Tools → Components' Remove).</summary>
+    public static void Remove(string stateFolder, string id) => Write(stateFolder, (Read(stateFolder) ?? []).Where(i => i != id));
+}

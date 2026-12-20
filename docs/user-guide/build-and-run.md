@@ -50,7 +50,7 @@ The project properties' **Build Events** page edits the commands that run before
 A file whose **Custom Tool** is set (Properties window) generates another file: **Run Custom Tool** (Solution Explorer context menu) or saving the file runs it, writes the output next to it and nests it underneath.
 
 - `ResXFileCodeGenerator` and `PublicResXFileCodeGenerator`: a `.resx` file's strongly typed resource class (`Resources.Designer.cs`).
-- `TextTemplatingFileGenerator`: a T4 text template (`.tt`), with its `include`, `import`, `assembly` and `output` directives. Templates run code, so they run only in trusted folders, in a process of their own. `.tt` files are colored, and snippets cover the directives and blocks.
+- `TextTemplatingFileGenerator`: a T4 text template (`.tt`), with its `include`, `import`, `assembly` and `output` directives. Templates run code, so they run only in trusted folders, in a process of their own. `.tt` files are colored, and snippets cover the directives and blocks. Running them takes the **T4 text templates** [workload](settings.md#workloads), downloaded from 1.5 the first time a template runs, after a question.
 - Plugins can add custom tools.
 
 Errors go to Output → Custom Tool.

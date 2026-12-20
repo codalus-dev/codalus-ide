@@ -204,6 +204,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializePluginGallery();
         InitializePluginBisect();
         InitializePluginPerformance();
+        InitializeWorkloads();
         InitializeComponentsPage();
         InitializeDotnetSdks();
         InitializeAi();
@@ -519,6 +520,9 @@ public sealed partial class ShellHost : IAsyncDisposable
         Workbench.Log.AppendLine($"[setup] First-run setup: {setup}.");
         if (Options.SmokeTest is null && Options.Bench is null)
         {
+            // The workloads of a folder an earlier version used, downloaded in the background (ADR 0140).
+            ChooseWorkloadsAtFirstStart();
+
             // The required tools at every start; the first-run setup's Tools step shows them all.
             _ = CheckEnvironmentAsync(offer: setup != SetupDecision.Show, requiredOnly: setup != SetupDecision.Show);
         }

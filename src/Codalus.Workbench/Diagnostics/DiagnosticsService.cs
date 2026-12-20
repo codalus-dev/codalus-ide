@@ -20,8 +20,8 @@ public static class DiagnosticsHostLaunch
         }
 
         var exe = OperatingSystem.IsWindows() ? "codalus-diaghost.exe" : "codalus-diaghost";
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "diaghost", exe));
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "diaghost", "codalus-diaghost.dll"));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("diaghost"), exe));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("diaghost"), "codalus-diaghost.dll"));
         return candidates.FirstOrDefault(File.Exists) is { } path ? ProcessLaunchInfo.Host(path) : null;
     }
 }
@@ -53,7 +53,8 @@ public sealed class DiagnosticsService : IAsyncDisposable
 
     public event EventHandler<string>? Log;
 
-    public bool IsAvailable => _launch() is not null;
+    /// <summary>Whether the diagnostics host is here, or its workload can be downloaded (ADR 0140).</summary>
+    public bool IsAvailable => _launch() is not null || Components.Workloads.IsOffered(Components.Workloads.Profiling);
 
     public int? HostProcessId => _process?.ProcessId;
 
@@ -276,7 +277,13 @@ public sealed class DiagnosticsService : IAsyncDisposable
         {
             if (_process is null)
             {
-                var launch = _launch() ?? throw new InvalidOperationException("The diagnostics host (codalus-diaghost) was not found.");
+                if (_launch() is null)
+                {
+                    // The Profiling workload isn't here (ADR 0140): asked for and downloaded first.
+                    await Components.Workloads.EnsureAsync(Components.Workloads.Profiling, cancellationToken).ConfigureAwait(false);
+                }
+
+                var launch = _launch() ?? throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.Profiling, "The diagnostics host (codalus-diaghost) was not found."));
                 var process = new SupervisedProcess("diagnostics host", launch, s_policy)
                 {
                     Initialize = InitializeAsync,

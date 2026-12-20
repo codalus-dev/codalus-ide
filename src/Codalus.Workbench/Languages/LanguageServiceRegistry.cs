@@ -43,6 +43,12 @@ public sealed record LanguageServiceDescriptor(
     /// </summary>
     public Func<System.Text.Json.JsonElement>? Settings { get; init; }
 
+    /// <summary>
+    /// Run before the server starts when <see cref="Launch"/> finds none: GDScript's asks for the Godot workload
+    /// (ADR 0140), and <see cref="Launch"/> is asked again after it.
+    /// </summary>
+    public Func<CancellationToken, Task>? Prepare { get; init; }
+
     /// <summary>The server's own requests the client answers with null.</summary>
     public IReadOnlyList<string> AcceptedRequests { get; init; } = [];
 

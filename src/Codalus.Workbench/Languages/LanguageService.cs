@@ -263,6 +263,12 @@ public sealed class LanguageService : IAsyncDisposable
 
     private async Task<LanguageHostClient?> StartAsync(string languageId)
     {
+        if (_registry.Get(languageId) is { Prepare: { } prepare } needs && needs.Launch() is null)
+        {
+            // A workload that isn't here (ADR 0140): asked for and downloaded before the server starts.
+            await prepare(_lifetime.Token).ConfigureAwait(false);
+        }
+
         if (_registry.Get(languageId) is not { } descriptor || descriptor.Launch() is not { } launch)
         {
             Log?.Invoke(this, $"[{languageId}] No language service host was found.");

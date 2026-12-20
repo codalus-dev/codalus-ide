@@ -141,6 +141,33 @@ if [ "$kind" = stable ] || [ "$kind" = nightly ]; then
   else
     echo "warning: CODALUS_COMPONENTS isn't set: the package names no components (build them with eng/package-components.sh into a folder, and point CODALUS_COMPONENTS at it)" >&2
   fi
+  # The workloads (issue #821, ADR 0140): the hosts only some users need leave the package for release assets of this
+  # platform, each with one top folder holding the hosts' folders as they are next to the shell, which the installed IDE
+  # downloads when they are picked at setup or first needed. Only with the other parts: a package that names none (a
+  # local or update-test build) has nothing to download from, and carries every workload.
+  if [ -n "${CODALUS_COMPONENTS:-}" ]; then
+    rm -rf "$stage/workloads"
+    # Workloads.All (src/Codalus.Workbench/Components/Workloads.cs): id, then its folders.
+    for workload in data:datahost maui:mauipreviewer profiling:diaghost godot:gdscripthost t4:t4host desktop:wpfpreviewer,winformsdesigner; do
+      id="${workload%%:*}"
+      top="codalus-workload-$id"
+      moved=0
+      for folder in $(tr ',' ' ' <<< "${workload#*:}"); do
+        if [ -d "$app/$folder" ]; then
+          mkdir -p "$stage/workloads/$id/$top"
+          mv "$app/$folder" "$stage/workloads/$id/$top/"
+          moved=1
+        fi
+      done
+      [ "$moved" = 1 ] || continue # not on this platform (the desktop designers are Windows')
+      asset="$top-$version-$rid.tar.gz"
+      (cd "$stage/workloads/$id" && tar -czf "$out/$asset" "$top")
+      size="$(wc -c < "$out/$asset" | tr -d '[:space:]')"
+      url="https://github.com/${GITHUB_REPOSITORY:-codalus-dev/codalus-ide}/releases/download/v$version/$asset"
+      printf '{"id":"workload-%s","asset":"%s","sha256":"%s","size":%s,"url":"%s"}\n' "$id" "$asset" "$(sha256 "$out/$asset")" "$size" "$url" >> "$out/components.jsonl"
+      step "Workload $id: $asset ($((size / 1024 / 1024)) MB)"
+    done
+  fi
   if [ -s "$out/components.jsonl" ]; then
     { echo '['; sed -e '$!s/$/,/' "$out/components.jsonl"; echo ']'; } > "$app/components.json"
     step "components.json:"
@@ -377,7 +404,7 @@ else
 fi
 
 step "Checksums"
-(cd "$out" && for file in "$name".* "$name"-* velopack/*; do
+(cd "$out" && for file in "$name".* "$name"-* codalus-workload-*-"$version-$rid".tar.gz velopack/*; do
   [ -f "$file" ] && printf '%s  %s\n' "$(sha256 "$file")" "$(basename "$file")"
 done) > "$out/SHA256SUMS-$rid.txt"
 
