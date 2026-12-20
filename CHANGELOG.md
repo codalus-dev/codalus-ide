@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.5.0
+
+**New since 1.4.0:**
+- **The Start page** ([user guide](docs/user-guide/getting-started.md#the-start-page)): a tab in the editor area whenever nothing is open (after Continue without code, at a start set to an empty window, after Close Solution), in place of the Start tool window. It has your recent solutions with the start window's search and pins, the common actions, the theme, keyboard scheme and display language with what's in use, the headlines of this version's release notes, a tip that does what it says and the documentation, in three columns, two or one as the window allows. Help → What's New shows the release notes of the version you have before any update brings others.
+
 ## 1.4.0
 
 **New since 1.3.0:**

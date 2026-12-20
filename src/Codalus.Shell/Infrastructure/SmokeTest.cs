@@ -288,12 +288,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             var broken = builtIn.Where(p => p.State is PluginState.Invalid or PluginState.Incompatible or PluginState.Failed).ToList();
             Check(broken.Count == 0, $"no built-in plugin is broken ({string.Join(", ", broken.Select(p => $"{p.Id}: {p.State}"))})");
 
-            // The Start page is the shell's own tree view (M66), shown as a plugin's: no plugin activates at startup for it.
+            // The Start page is the shell's own (M66, a document since 1.5): no plugin activates at startup for it.
             Check(builtIn.All(p => !p.ActivationEvents.Contains("onStartup")), "no built-in plugin starts the plugin host at every launch");
-            await shell.RunAsync("welcome.show", []).ConfigureAwait(true);
-            await WaitAsync(() => shell.Layout.IsVisible("welcome.view"), "welcome.show shows the Start page", 60).ConfigureAwait(true);
-            var tree = (TreeToolViewModel)shell.Layout.OpenToolWindows.Single(t => t.Id == "welcome.view").Content!;
-            await WaitAsync(() => tree.Roots.Count > 0, "the Start page has items").ConfigureAwait(true);
         }).ConfigureAwait(true);
 
         // M49: the shipped hosts' runtime requirement, resolved by the check as hostfxr resolves it: the plugin host ran
@@ -316,7 +312,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("setup.dotnetSdks", "ADR 0113", "Tools → .NET SDKs lists this machine's SDKs and runtimes by folder, the folder in use marked, with their updates and what's available; nothing is installed or removed", DotnetSdksStepAsync).ConfigureAwait(true);
 
         // M38: the start window, with the recent list the run has so far (the website's screenshot).
-        await StepAsync("shell.startWindow", "M38", "The start window lists recent solutions and closes on Continue without code", async () =>
+        await StepAsync("shell.startWindow", "M38", "The start window lists recent solutions, and Continue without code closes it for the Start page", async () =>
         {
             shell.Recent.Add(Path.Combine(samples, "BuildAndRun", "BuildAndRun.slnx"));
             shell.ShowStartWindow();
@@ -329,6 +325,14 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Screenshot("start-window.png", start);
             shell.StartWindowModel!.ContinueCommand.Execute(null);
             await WaitAsync(() => !shell.IsStartWindowOpen, "Continue without code closes it").ConfigureAwait(true);
+
+            // 1.5: the IDE is empty, so the Start page shows, with the recent list, the headlines and the rest.
+            await WaitAsync(() => shell.StartPage is { ViewModel: { HasRecent: true, HasNotes: true } }, "the Start page shows, with the recent list and What's new").ConfigureAwait(true);
+            shell.Layout.OpenDocument(shell.StartPage!);
+            await RenderedAsync().ConfigureAwait(true);
+            Screenshot("start-page.png");
+            shell.Layout.CloseDocument(shell.StartPage!);
+            await WaitAsync(() => shell.StartPage is null, "the Start page closes like any document").ConfigureAwait(true);
         }).ConfigureAwait(true);
 
         // M23: personalization in the shipped app; the screenshots are the website's.

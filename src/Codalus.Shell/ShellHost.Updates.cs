@@ -332,17 +332,33 @@ public sealed partial class ShellHost
         }
     }
 
-    /// <summary>Help → What's New: the notes of the last update, in a Markdown preview.</summary>
+    /// <summary>
+    /// Help → What's New: the notes of the last update, in a Markdown preview; before any update, the notes of this
+    /// version the shell carries (<see cref="Infrastructure.ReleaseNotes"/>).
+    /// </summary>
     public MarkdownPreviewDocument? ShowWhatsNew()
     {
         var path = Path.Combine(Paths.State, WhatsNewFile);
-        if (!File.Exists(path))
+        var id = "codalus-whatsnew:" + ShellInfo.Version;
+        string text;
+        if (File.Exists(path))
+        {
+            text = File.ReadAllText(path);
+        }
+        else if (Infrastructure.ReleaseNotes.ForVersion(ShellInfo.Version) is { } notes)
+        {
+            // Its own document: the downloaded notes, once there are some, open beside it rather than behind its tab.
+            text = Infrastructure.ReleaseNotes.AsPage(notes, Localizer.Format("msg.updates.whatsNewInCodalusIde", "What's new in Codalus IDE {0}", notes.Version));
+            path = Path.Combine(Paths.State, "whats-new-" + notes.Version + ".md");
+            id += ":built-in";
+        }
+        else
         {
             Workbench.Notifications.Info(Localizer.Format("msg.updates.noReleaseNotesYetTheyAppear", "No release notes yet: they appear here after the next update. This is Codalus IDE {0}.", ShellInfo.Version));
             return null;
         }
 
-        var model = CodeDocument.ReadOnly(path, "codalus-whatsnew:" + ShellInfo.Version, File.ReadAllText(path), "release notes");
+        var model = CodeDocument.ReadOnly(path, id, text, "release notes");
         var preview = new MarkdownPreviewDocument(model, link =>
         {
             if (Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
