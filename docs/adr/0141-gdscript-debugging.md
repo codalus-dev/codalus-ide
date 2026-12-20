@@ -1,4 +1,4 @@
-# 0141. GDScript debugging, the live scene tree and Hot Reload over Godot's remote debugger protocol
+# 0141. GDScript debugging, the live scene tree, Hot Reload and tests over Godot's remote debugger protocol
 
 - **Status:** accepted (2026-12-20; the maintainer's answers, D69: a game with C# and GDScript is debugged in both, always, in one session; four pull requests, M77a to M77d)
 - **Date:** 2026-12-20
@@ -31,11 +31,14 @@ Godot's editor debugs GDScript through its **remote debugger**: the editor liste
 - **Hot Reload on save** is the agent's `reload`: a `.gd` file with Godot's `reload_scripts` (a script that doesn't parse isn't sent, since Godot stops the game at a parse error and keeps the old code anyway; the status bar says where the error is); a resource or shader with `scene:reload_cached_files`; a scene with `scene:reload_cached_files` for later instances, and for the instances running now, the differences between the text the game loaded and the saved text sent as Godot's live-edit messages (`scene:live_*`, as Godot's editor does for a scene it plays). What live editing can't do (the scene's root, a node's type, a property back to its default, an embedded resource, a signal connection) is a warning in the Error List with an offer to restart. `debug.hotReload` turns it off; C# keeps .NET's Hot Reload while debugging, so a game's two languages apply together on save.
 - It is only for a debugged game: `Ctrl+F5` runs the game without GDScript's debugger, and Start with Hot Reload still says it isn't available (Godot runs the game, not `dotnet watch`).
 
+**Tests (M77c).** A game's GdUnit4 and GUT tests are found by the GDScript host in the source (`codalus/godotTests`: a script whose base chain reaches `GdUnitTestSuite` or `GutTest`, its `test_` functions), so they show before Godot runs and follow a save. A built-in test controller in the Workbench, not a plugin, runs them: the plugin API's debugger starts only .NET programs, and Debug Test needs GDScript's. Each framework's own command-line runner runs in headless Godot (`GdUnitCmdTool.gd`, `gut_cmdln.gd`), once per framework and game, with the picked suites and tests; the JUnit XML it writes gives the results (GdUnit4's `res://…:line`, GUT's "at line N"), a parameterized GdUnit4 test's cases folded into one. Debug runs the same plan under this adapter. The framework is the game's, in `addons`: Codalus installs none.
+
 ## Consequences
 
 - One `F5` debugs both languages of a game, with the same breakpoints, Call Stack, Threads, Locals, Watch and Immediate windows.
 - Godot's protocol can change in a minor release: the host follows Godot 4.x, as its GDScript port does (D63); the tests run the real Godot `eng/get-godot.sh` gets.
 - The live scene tree and Hot Reload (M77b) and Debug Test for GdUnit4 and GUT (M77c) reuse this adapter's connection to the game.
+- Godot's tests depend on their frameworks' command lines and JUnit files: GdUnit4 7 and GUT 9 are what the recorded results come from, and a framework that changes its report changes what the Test Explorer reads.
 - A scene's live edits are computed from the scene files, not read back from the game: a node the game's code moved or renamed since it loaded isn't found, and Godot ignores the edit (the Error List shows what couldn't be applied only for what the files say).
 
 ## Alternatives considered

@@ -87,6 +87,13 @@ While you debug a game, saving a file of the game applies it to the running game
 
 **Hot Reload while debugging** (`debug.hotReload`) turns it off. **Start with Hot Reload** isn't available for a Godot game: Godot runs it, not `dotnet watch`.
 
+## Testing GDScript
+
+A game's **GdUnit4** and **GUT** tests show in the Test Explorer when its folder opens, run in headless Godot with the
+framework's own runner, and debug under GDScript's debugger, with their outcomes, failure messages and lines in the
+Test Explorer ([Godot games' tests](testing.md#godot-games-tests)). The framework is the one in the game's `addons`
+folder.
+
 ## C# checked against your scenes
 
 In a Godot game written in C#, Codalus reads the game's scenes and `project.godot` and checks your open C# files against them. The checks run in any project that references Godot's C# API. The game is the folder the Godot .NET SDK's `GodotProjectDir` names, or else the nearest folder above the file that has `project.godot`.
@@ -131,6 +138,6 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 ## Not available yet
 
 - Hot Reload and the running game's scene tree in a game run without the debugger (`Ctrl+F5`): `dotnet watch` doesn't run Godot games, so Start with Hot Reload isn't available for them.
-- Godot's shader compiler's checks, and Godot's test frameworks (GdUnit4, GUT).
+- Godot's shader compiler's checks.
 - GDScript's debugger, and with it the scene tree and Hot Reload of scripts and scenes, doesn't attach to a game Godot's editor started, and doesn't debug a game in a remote window (WSL, SSH, a container) or on a device.
 - In a remote window, the companion files aren't renamed, moved or deleted with their file, and `res://` paths aren't updated after a rename.
