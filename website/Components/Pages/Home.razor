@@ -43,7 +43,7 @@
         </figure>
     </section>
 
-    @if (Notes.Latest is { Highlights.Count: > 0 } note)
+    @if (Showcases.For(Releases.Stable) is null && Notes.Latest is { Highlights.Count: > 0 } note)
     {
         <section class="section" aria-labelledby="new">
             <div class="head-row">
@@ -105,6 +105,52 @@
         </div>
     </section>
 
+    @* A release's showcase (Showcase.cs) under the app models, not above them: its first picture so close to the top was
+       fetched as the page loaded, and Lighthouse's mobile performance fell to 94 (eng/lighthouse.sh needs 95). *@
+    @if (Showcases.For(Releases.Stable) is { } showcase)
+    {
+        <section class="spotlight reveal" aria-labelledby="new">
+            <div class="head-row">
+                <div class="section-head">
+                    <p class="eyebrow">New in @showcase.Version</p>
+                    <h2 class="heading" id="new">Codalus IDE @showcase.Version is out.</h2>
+                </div>
+                <a class="link-arrow" href="@ReleaseNotes.Url">Everything in @(Releases.Stable) <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="viewer tour" data-tabs>
+                <div class="tabs tabs-rail" role="tablist" aria-label="New in @showcase.Version" aria-orientation="vertical" hidden>
+                    @foreach (var feature in showcase.Features)
+                    {
+                        <button class="tab" type="button" role="tab" id="newtab-@feature.Key" aria-controls="new-@feature.Key" data-key="new-@feature.Key"><span>@feature.Title</span><span class="tab-ext">@feature.Tag</span></button>
+                    }
+                </div>
+                <div class="tour-shots">
+                    @foreach (var (feature, i) in showcase.Features.Select((f, i) => (f, i)))
+                    {
+                        <div class="shot model" role="tabpanel" id="new-@feature.Key" aria-labelledby="newtab-@feature.Key" hidden="@(i != 0)">
+                            <figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" data-video="@feature.VideoUrl" alt="@feature.Alt" /></figure>
+                            <div class="model-text">
+                                <div class="model-what">
+                                    <h3>@feature.Title</h3>
+                                    <ul>
+                                        @foreach (var point in feature.Points)
+                                        {
+                                            <li>@point</li>
+                                        }
+                                    </ul>
+                                </div>
+                                <div class="model-where">
+                                    <p class="model-where-label">What it's for</p>
+                                    <p>@feature.Summary</p>
+                                    <a class="link-arrow" href="@feature.Guide">@feature.Title in the guide <Icon Name="arrow" Size="16" /></a>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    }
     <section class="spotlight reveal" aria-labelledby="ai">
         <div class="head-row">
             <div class="section-head">

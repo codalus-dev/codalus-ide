@@ -1739,7 +1739,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Snapshots.Selected = shell.Snapshots.Rows[0];
             await WaitAsync(() => shell.Snapshots.Locals.Any(v => v.Name == "args") && window.GetVisualDescendants().OfType<SnapshotsView>().Any(v => v.IsEffectivelyVisible),
                 "selected, its frame's values show in the Snapshots window").ConfigureAwait(true);
-            Screenshot("smoke-test-debug-snapshots.png");
+            await WebsiteScreenshotAsync("smoke-test-debug-snapshots.png").ConfigureAwait(true);
         }
         finally
         {
@@ -2160,7 +2160,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Layout.ShowToolWindow(TimelineViewModel.ToolWindowId);
             await WaitAsync(() => window.GetVisualDescendants().OfType<TimelineView>().Any() && shell.Timeline.Rows.Any(r => r.Call.Name.EndsWith("Shout", StringComparison.Ordinal) && r.Result == "\"A-BB!\""),
                 "the Timeline lists Shout's call and what it returned: " + shell.Timeline.Problem, 60).ConfigureAwait(true);
-            Screenshot("smoke-test-debug-timeline.png");
+            await WebsiteScreenshotAsync("smoke-test-debug-timeline.png").ConfigureAwait(true);
             shell.Timeline.Selected = shell.Timeline.Rows.First(r => r.Call.Name.EndsWith("Shout", StringComparison.Ordinal));
             await WaitAsync(() => shell.Debugger.InRecordedHistory && shell.Debugger.SelectedFrame?.Name.Contains("Shout", StringComparison.Ordinal) == true, "selecting a call in the Timeline shows it", 60).ConfigureAwait(true);
             await RunWhenEnabledAsync("debug.returnToLive").ConfigureAwait(true);
@@ -4235,8 +4235,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await WaitAsync(() => table.Grid is { Rows.Count: 5 } && !table.IsBusy, "the table's rows are shown", 60).ConfigureAwait(true);
         var name = Array.FindIndex(table.Grid!.Columns, c => c.Name == "Name");
         table.Grid.Rows[1].Set(name, "Chang (smoke)");
-        await RenderedAsync().ConfigureAwait(true);
-        Screenshot("smoke-test-data-table.png");
+        // The Error List in the bottom pane, not the Output with the WCF step's run, which ended when it stopped.
+        await WebsiteScreenshotAsync("smoke-test-data-table.png", ErrorListViewModel.ToolWindowId).ConfigureAwait(true);
         Check(await table.CommitAsync().ConfigureAwait(true), "the edit commits: " + table.Message);
         Check(table.Grid!.Rows[1].Values[name] == "Chang (smoke)", "the committed value is read back");
 
@@ -5586,7 +5586,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var last = shell.ContinuousTests.LastRun!;
         Check(last is { Passed: 1, Failed: 0, Projects.Count: 0 }, $"one test ran and passed, not a project's tests (passed {last.Passed}, failed {last.Failed}, projects {last.Projects.Count})");
         await WaitAsync(() => shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).Any(i => i.Id == "codalus.continuousTests" && i.Text.Contains("1 passed", StringComparison.Ordinal)), "the status bar says one test passed").ConfigureAwait(true);
-        Screenshot("smoke-test-continuous-testing.png");
+        await WebsiteScreenshotAsync("smoke-test-continuous-testing.png").ConfigureAwait(true);
 
         shell.Run("testing.toggleContinuous");
         await WaitAsync(() => !shell.ContinuousTests.IsEnabled && shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).All(i => i.Id != "codalus.continuousTests"), "turned off, the status bar item goes").ConfigureAwait(true);
@@ -5732,6 +5732,28 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             _screenshotSuffix = string.Empty;
             await shell.Workbench.Settings.SetAsync(ShellHost.DebugAdapterSetting, Workbench.Debugging.DebugService.CodalusAdapter, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
         }
+    }
+
+    /// <summary>
+    /// A picture the website shows (website/screenshots.txt) of its step's feature, across the documents' width: earlier
+    /// steps' windows are closed first. web.http's HTTP Response, beside the documents, took half of it, and the pages
+    /// earlier steps opened (.NET SDKs, Build Timings, Batch Build, a binary log) were tabs before the step's own. The
+    /// active document and the editors stay. <paramref name="bottom"/>, when given, is shown in the bottom pane in place
+    /// of what an earlier step left there.
+    /// </summary>
+    private async Task WebsiteScreenshotAsync(string name, string? bottom = null)
+    {
+        shell.Layout.CloseToolWindow(HttpResponseViewModel.ToolWindowId);
+        shell.Layout.CloseToolWindow(ShellHost.DotnetSdksWindow);
+        var active = shell.Layout.ActiveDocument;
+        shell.Layout.CloseDocuments([.. shell.Layout.Documents.Where(d => d is PageDocument && d != active)]);
+        if (bottom is not null)
+        {
+            shell.Layout.ShowToolWindow(bottom, focus: false);
+        }
+
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot(name);
     }
 
     /// <summary>

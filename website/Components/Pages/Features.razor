@@ -1,5 +1,6 @@
 @page "/features"
 @inject SiteOptions Site
+@inject Releases Releases
 
 <PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, Godot games, profiling and more." />
 
@@ -35,6 +36,30 @@
             }
         </div>
     </section>
+
+    @if (Showcases.For(Releases.Stable) is { } showcase)
+    {
+        <section class="section" aria-labelledby="new">
+            <div class="head-row">
+                <div class="section-head">
+                    <p class="eyebrow">New in @showcase.Version</p>
+                    <h2 class="heading" id="new">What @showcase.Version brings.</h2>
+                </div>
+                <a class="link-arrow" href="whats-new/">Everything in @(Releases.Stable) <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="grid grid-wide">
+                @foreach (var feature in showcase.Features)
+                {
+                    <article class="card showcase-card lift reveal" id="new-@feature.Key">
+                        <div class="shot"><figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" alt="@feature.Alt" /></figure></div>
+                        <h3>@feature.Title</h3>
+                        <p>@feature.Summary</p>
+                        <a class="link-arrow" href="@feature.Guide">In the guide<span class="visually-hidden">: @feature.Title</span> <Icon Name="arrow" Size="16" /></a>
+                    </article>
+                }
+            </div>
+        </section>
+    }
 
     <section class="section themes" aria-labelledby="themes">
         <div class="head-row">

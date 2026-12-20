@@ -169,8 +169,7 @@ internal sealed partial class SmokeTest
         shell.DebugConsole.Input = "_ticks";
         await shell.DebugConsole.SubmitAsync().ConfigureAwait(true);
         await WaitAsync(() => shell.DebugLog.GetText().Contains("> _ticks\n0", StringComparison.Ordinal), () => "the Debug Console evaluates _ticks to 0:\n" + Tail(shell.DebugLog.GetText(), 1000)).ConfigureAwait(true);
-        await RenderedAsync().ConfigureAwait(true);
-        Screenshot("smoke-test-godot-debug.png");
+        await WebsiteScreenshotAsync("smoke-test-godot-debug.png").ConfigureAwait(true);
 
         shell.Debugger.Breakpoints.Clear();
         await RunWhenEnabledAsync("debug.continue").ConfigureAwait(true);

@@ -1,0 +1,89 @@
+namespace Codalus.Website.Site;
+
+/// <summary>
+/// One major feature of a release, shown with its picture: the picture from the smoke test (or a video from a story of
+/// <c>eng/showcase/</c>, played over it), both listed in <c>website/screenshots.txt</c>, what it does, and its guide page.
+/// </summary>
+/// <param name="Key">The feature's id on a page (its tab and its section): lower-case letters and dashes.</param>
+/// <param name="Tag">A word or two for the home page's tab, beside the title (the menu or window it's in).</param>
+/// <param name="Picture">The picture's file in <c>wwwroot/assets/screenshots</c>.</param>
+/// <param name="Summary">One sentence: what it does for you.</param>
+/// <param name="Points">Two or three lines: what it shows and how you use it.</param>
+/// <param name="Guide">Its guide page, relative to the site (<c>docs/debugging/#step-back</c>).</param>
+/// <param name="Video">The looping video's file, beside the picture, or none.</param>
+internal sealed record ShowcaseFeature(
+    string Key, string Title, string Tag, string Picture, string Alt, string Summary, string[] Points, string Guide, string? Video = null)
+{
+    public string PictureUrl => "assets/screenshots/" + Picture;
+
+    public string? VideoUrl => Video is null ? null : "assets/screenshots/" + Video;
+}
+
+/// <summary>A minor release's showcase: its major features, for the version it names (<c>1.4</c>).</summary>
+internal sealed record ReleaseShowcase(string Version, IReadOnlyList<ShowcaseFeature> Features);
+
+/// <summary>
+/// Each minor release's major new features, with a picture or a video each (docs/release/releasing.md, "Before"): the
+/// What's new page shows them above the release notes, the home page in its <b>New in X.Y</b> spotlight in place of the
+/// changelog's first entries, and the Features page in its <b>New in X.Y</b> section. A patch release shows its minor
+/// release's (1.4.1 shows 1.4.0's), so the pages keep them until the next minor release is out.
+/// </summary>
+internal static class Showcases
+{
+    /// <summary>The showcase of a stable release's minor version, or <see langword="null"/> when it has none.</summary>
+    public static ReleaseShowcase? For(string? version)
+    {
+        if (version is null || version.Split('.') is not [var major, var minor, ..])
+        {
+            return null;
+        }
+
+        var name = $"{major}.{minor}";
+        return s_releases.TryGetValue(name + ".0", out var features) ? new ReleaseShowcase(name, features) : null;
+    }
+
+    /// <summary>The releases with a showcase, by their <c>X.Y.0</c> version: each from 1.4.0 on has one.</summary>
+    internal static IReadOnlyDictionary<string, ShowcaseFeature[]> Releases => s_releases;
+
+    private static readonly Dictionary<string, ShowcaseFeature[]> s_releases = new(StringComparer.Ordinal)
+    {
+        ["1.4.0"] =
+        [
+            new("step-back", "Step Back", "Alt+[", "step-back.png",
+                "Stopped in a method, with the Timeline below the editor: the method's recorded calls in order, Twice, Join and Shout, each with its arguments, the value it returned, its duration and its time",
+                "Go back over the calls your code made before a stop, which the call stack no longer shows, with their arguments, this and what they returned or threw.",
+                ["Step Back (Alt+[) shows the newest recorded call, then the one before it, its line marked in the editor and its values in Locals",
+                 "Step Forward, Step Out and Return to Live, and the Timeline of the calls, searchable by name, argument or result",
+                 "Recorded in the programs the Codalus debugger starts, on by default, your own code only"],
+                "docs/debugging/#step-back"),
+            new("snapshot-points", "Snapshot points", "Shift+Alt+F9", "snapshot-points.png",
+                "A snapshot point on a line of Program.cs, and the Snapshots window below with its capture: the location, the method, the thread and the 16 ms it held the program, and the capture's Call Stack and Locals",
+                "A breakpoint that doesn't break: each hit captures the thread's call stack and values in a few milliseconds, and the program goes on.",
+                ["Arguments, locals, properties and the expressions you list, captured up to a limit and a time budget per point",
+                 "The Snapshots window shows each capture as a stop would: its Call Stack, a frame's values and the expressions",
+                 "Captures exported to a file and read back, on this machine, remote machines and containers"],
+                "docs/debugging/#snapshot-points"),
+            new("continuous-testing", "Continuous testing", "Test Explorer", "continuous-testing.png",
+                "Test Explorer with the xUnit test projects, CalculatorTests.cs with each test's result in the margin and in CodeLens, Coverage Results below, and the status bar saying Continuous testing: 1 passed",
+                "Save a file and the tests its edits reach run in the background, found through the C# call graph.",
+                ["An edit of a library method runs every xUnit, NUnit or MSTest test that calls it, and an edit inside a test runs that test",
+                 "Results in the Test Explorer, the editor's margin and the status bar, as for any run",
+                 "Saves close together run once, and nothing runs during a build, a test run of yours or a debug session"],
+                "docs/testing/#continuous-testing"),
+            new("godot", "Godot games", "C# and GDScript", "godot.png",
+                "A Godot game's Main.cs stopped at a breakpoint under the Codalus debugger, the game started by Godot 4.8, and the Debug Console with Godot's banner and a variable evaluated",
+                "Godot 4 games in C#, GDScript or both open, run and debug with the Godot you installed.",
+                ["F5 debugs the game's C# in Godot under the Codalus debugger, and Run Current Scene runs the open scene",
+                 "C# checked against your scenes, and GDScript with Godot's errors and warnings, completion and rename",
+                 "The whole game in Solution Explorer, and New Project's Godot Game without Godot's editor"],
+                "docs/godot/"),
+            new("database-explorer", "Database Explorer", "13 engines", "database-explorer.png",
+                "The Database Explorer with a SQLite database's tables, and the Products table's data open in a grid with a filter, Add Row, Commit and Revert, and one change pending",
+                "SQL Server, PostgreSQL, MySQL, SQLite, DuckDB, ClickHouse, Redshift, Snowflake, Cassandra, MongoDB, Redis, Cosmos DB and DynamoDB, from one explorer.",
+                ["Table data edited in a grid, a query editor with completion and plans, and every change shown before it's committed",
+                 "Signed in with your Azure or AWS account, and connected through an SSH host or a Kubernetes cluster",
+                 "Schema compare, with the script that brings one database level with the other"],
+                "docs/data/#the-database-explorer"),
+        ],
+    };
+}

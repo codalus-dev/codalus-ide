@@ -286,6 +286,99 @@ public sealed class WebsiteTests : IDisposable
         Assert.DoesNotMatch(@"href=""(?!https?:)[^""]*\.md(#[^""]*)?""", html);
     }
 
+    [Fact]
+    public void Every_minor_release_once_it_is_out_showcases_its_major_features_with_pictures()
+    {
+        // docs/release/releasing.md, "Before": each minor release from 1.4.0 on has a showcase (Showcase.cs). The
+        // changelog's sections older than VERSION, the next version, are out.
+        var next = Version.Parse(File.ReadAllText(Path.Combine(s_repoRoot, "VERSION")).Trim());
+        var released = Regex.Matches(File.ReadAllText(Path.Combine(s_repoRoot, "CHANGELOG.md")), @"^## (?<version>\d+\.\d+\.0)\s*$", RegexOptions.Multiline)
+            .Select(m => Version.Parse(m.Groups["version"].Value))
+            .Where(v => v >= new Version(1, 4, 0) && v < next)
+            .ToList();
+        Assert.Contains(new Version(1, 4, 0), released);
+        Assert.All(released, v => Assert.True(Showcases.Releases.ContainsKey(v.ToString()), $"{v} has no showcase in website/Site/Showcase.cs"));
+
+        var listed = File.ReadLines(Path.Combine(s_repoRoot, "website", "screenshots.txt"))
+            .Where(line => line.Trim().Length > 0 && !line.StartsWith('#'))
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0])
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var (version, features) in Showcases.Releases)
+        {
+            Assert.NotEmpty(features);
+            Assert.Equal(features.Length, features.Select(f => f.Key).Distinct(StringComparer.Ordinal).Count());
+            Assert.All(features, f =>
+            {
+                Assert.Matches("^[a-z]+(-[a-z]+)*$", f.Key);
+                Assert.True(listed.Contains(f.Picture), $"{version}'s {f.Picture} isn't in website/screenshots.txt");
+                Assert.True(f.Video is null || listed.Contains(f.Video), $"{version}'s {f.Video} isn't in website/screenshots.txt");
+                Assert.NotEmpty(f.Points);
+                Assert.StartsWith("docs/", f.Guide, StringComparison.Ordinal);
+            });
+        }
+
+        // A patch release shows its minor release's; a release without one, nothing.
+        Assert.Equal("1.4", Showcases.For("1.4.1")?.Version);
+        Assert.Same(Showcases.For("1.4.0")!.Features, Showcases.For("1.4.2")!.Features);
+        Assert.Null(Showcases.For("1.3.0"));
+        Assert.Null(Showcases.For(null));
+    }
+
+    [Fact]
+    public async Task The_releases_showcase_is_on_the_whats_new_home_and_features_pages_with_its_pictures_and_guide_sections()
+    {
+        var options = Options(stable: "v1.4.0");
+        var features = Showcases.For("1.4.0")!.Features;
+        var whatsNew = await Get(options, "whats-new/");
+        var home = await Get(options, "");
+        var featuresPage = await Get(options, "features/");
+
+        // What's new: every feature with its picture, above the release notes.
+        Assert.InRange(whatsNew.IndexOf("id=\"headlines\"", StringComparison.Ordinal), 0, whatsNew.IndexOf("<article class=\"whats-new", StringComparison.Ordinal));
+        Assert.Equal(
+            features.Select(f => f.Key),
+            Regex.Matches(whatsNew, "<article class=\"showcase-item reveal\" id=\"new-(?<key>[a-z-]+)\"").Select(m => m.Groups["key"].Value));
+
+        // Home: the New in 1.4 spotlight in place of the changelog's first entries, the first feature shown as it loads.
+        Assert.Equal(
+            features.Select(f => f.Key),
+            Regex.Matches(home, "role=\"tab\" id=\"newtab-(?<key>[a-z-]+)\" aria-controls=\"new-\\k<key>\"").Select(m => m.Groups["key"].Value));
+        Assert.Contains("<p class=\"eyebrow\">New in 1.4</p>", home, StringComparison.Ordinal);
+        Assert.DoesNotMatch("<div class=\"card lift reveal\">\\s*<h3>", home);
+        Assert.Single(Regex.Matches(home, "role=\"tabpanel\" id=\"new-[a-z-]+\" aria-labelledby=\"newtab-[a-z-]+\">"));
+        // Under the app models (above them, its first picture was fetched with the page: Lighthouse's performance 94).
+        Assert.InRange(home.IndexOf("id=\"new\"", StringComparison.Ordinal), home.IndexOf("id=\"app-models\"", StringComparison.Ordinal), home.IndexOf("id=\"ai\"", StringComparison.Ordinal));
+
+        // Features: a card for each, under the screenshot tour.
+        Assert.Equal(
+            features.Select(f => f.Key),
+            Regex.Matches(featuresPage, "<article class=\"card showcase-card lift reveal\" id=\"new-(?<key>[a-z-]+)\"").Select(m => m.Groups["key"].Value));
+
+        foreach (var feature in features)
+        {
+            foreach (var html in new[] { whatsNew, home, featuresPage })
+            {
+                // Each picture lazy in a frame of its own (site.css renders it as it nears the viewport), and its guide link.
+                Assert.Matches($"<div class=\"shot[^\"]*\"[^>]*>\\s*<figure><img src=\"{Regex.Escape(feature.PictureUrl)}\"[^>]*loading=\"lazy\"[^>]*></figure>", html);
+                Assert.Contains($"href=\"{feature.Guide}\"", html, StringComparison.Ordinal);
+            }
+
+            Assert.True(File.Exists(Path.Combine(s_repoRoot, "website", "wwwroot", feature.PictureUrl)), $"{feature.PictureUrl} doesn't exist");
+            var (page, anchor) = feature.Guide.Split('#') is [var p, var a] ? (p, a) : (feature.Guide, null);
+            if (anchor is not null)
+            {
+                Assert.Contains($"id=\"{anchor}\"", await Get(options, page), StringComparison.Ordinal);
+            }
+        }
+
+        // A release without a showcase keeps the changelog's headlines on the home page, and nothing on the others.
+        var older = Options(stable: "v1.3.0");
+        Assert.DoesNotContain("newtab-", await Get(older, ""), StringComparison.Ordinal);
+        Assert.Matches("<div class=\"card lift reveal\">\\s*<h3>", await Get(older, ""));
+        Assert.DoesNotContain("showcase-item", await Get(older, "whats-new/"), StringComparison.Ordinal);
+        Assert.DoesNotContain("showcase-card", await Get(older, "features/"), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("v9.9.9")]
@@ -468,10 +561,10 @@ public sealed class WebsiteTests : IDisposable
             .Select(Path.GetFileName).Order(StringComparer.Ordinal);
         Assert.Equal(onSite, entries.Select(e => e[0]).Order(StringComparer.Ordinal));
 
-        // The names in SmokeTest's Screenshot calls, an interpolation's holes matching anything; not a failed step's
-        // picture (smoke-test-{id}.png), which would match every name.
+        // The names in SmokeTest's Screenshot and WebsiteScreenshotAsync calls, an interpolation's holes matching anything;
+        // not a failed step's picture (smoke-test-{id}.png), which would match every name.
         var source = string.Concat(Directory.GetFiles(Path.Combine(s_repoRoot, "src", "Codalus.Shell", "Infrastructure"), "SmokeTest*.cs").Select(File.ReadAllText));
-        var saved = Regex.Matches(source, @"Screenshot\(\$?""(?<name>[^""]+\.png)""")
+        var saved = Regex.Matches(source, @"Screenshot(?:Async)?\(\$?""(?<name>[^""]+\.png)""")
             .Select(m => m.Groups["name"].Value)
             .Where(name => name != "smoke-test-{id}.png")
             .Select(name => new Regex("^" + Regex.Replace(Regex.Escape(name), @"\\\{[^}]*\}", ".+") + "$"))
