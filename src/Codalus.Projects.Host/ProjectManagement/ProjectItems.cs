@@ -14,7 +14,7 @@ namespace Codalus.Projects.Host.ProjectManagement;
 /// what the project would evaluate to without its own definition removes that definition (the minimal change).
 /// Only unconditioned items in top-level item groups are edited; imports are never edited.
 /// </summary>
-internal sealed class ProjectItems : IDisposable
+internal sealed class ProjectItems : IProjectItemEdits, IDisposable
 {
     private static readonly StringComparison s_pathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

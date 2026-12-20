@@ -290,7 +290,7 @@ public sealed class PreviewService : IAsyncDisposable
         }
 
         var projects = _solutions.Projects.Values.ToList();
-        var owner = projects.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, xamlPath)))
+        var owner = projects.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, xamlPath)))
             ?? projects.Where(p => xamlPath.StartsWith(Path.GetDirectoryName(p.Path) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(p => p.Path.Length).FirstOrDefault()
             ?? throw new PreviewerException($"{Path.GetFileName(xamlPath)} isn't in a project of the solution.");

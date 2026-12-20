@@ -235,6 +235,13 @@ public sealed record ProjectInfo(
     /// <summary>A Docker Compose project (<c>.dcproj</c>, M17a): loaded from its XML, never evaluated or built (ADR 0042).</summary>
     [JsonIgnore]
     public bool IsComposeProject => Path.EndsWith(".dcproj", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A shared project (<c>.shproj</c>): loaded from its XML with the items of its <c>.projitems</c>, never evaluated
+    /// or built. Its files compile into the projects that import the <c>.projitems</c>.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsSharedProject => Path.EndsWith(".shproj", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>A restored package for a target framework, and the packages it depends on (their ids).</summary>

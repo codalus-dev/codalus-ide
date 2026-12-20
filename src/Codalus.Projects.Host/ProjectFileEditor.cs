@@ -7,7 +7,8 @@ namespace Codalus.Projects.Host;
 /// Keeps project files consistent with file operations, through MSBuild's construction model with formatting
 /// preserved. Only explicit paths are touched: an item whose Include/Update/Remove names a renamed, moved or
 /// deleted file or folder, <c>DependentUpon</c> metadata, <c>Folder</c> items and project references. Globs are
-/// left alone, since they follow the files by themselves.
+/// left alone, since they follow the files by themselves. A shared project's <c>.projitems</c> file is edited the same
+/// way: its paths come after <c>$(MSBuildThisFileDirectory)</c>, which stays.
 /// </summary>
 internal sealed class ProjectFileEditor(ProjectCollection collection)
 {
@@ -31,7 +32,7 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
             {
                 edited |= Rewrite(item, directory, oldPath, newPath);
                 if (item.Metadata.FirstOrDefault(m => m.Name == "DependentUpon") is { } dependent
-                    && Path.GetDirectoryName(Path.Combine(directory, FirstPath(item)))?.Equals(Path.GetDirectoryName(oldPath), s_pathComparison) == true
+                    && Path.GetDirectoryName(Full(directory, FirstPath(item)))?.Equals(Path.GetDirectoryName(oldPath), s_pathComparison) == true
                     && dependent.Value.Equals(Path.GetFileName(oldPath), s_pathComparison))
                 {
                     dependent.Value = Path.GetFileName(newPath);
@@ -62,7 +63,7 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
             foreach (var item in xml.Items.ToList())
             {
                 var value = item.Include.Length > 0 ? item.Include : item.Update.Length > 0 ? item.Update : item.Remove;
-                if (value.Contains('*', StringComparison.Ordinal) || value.Contains(';', StringComparison.Ordinal) || value.Length == 0)
+                if (value.Contains('*', StringComparison.Ordinal) || value.Contains(';', StringComparison.Ordinal) || value.Length == 0 || HasProperty(value))
                 {
                     continue;
                 }
@@ -103,7 +104,7 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
         foreach (var item in xml.ItemGroups.Where(g => g.Parent == xml && g.Condition.Length == 0).SelectMany(g => g.Items).Where(i => i.Condition.Length == 0).ToList())
         {
             var value = item.Include.Length > 0 ? item.Include : item.Update.Length > 0 ? item.Update : item.Remove;
-            if (value.Length == 0 || value.IndexOfAny(['*', '?', ';', '$', '@']) >= 0)
+            if (value.Length == 0 || value.IndexOfAny(['*', '?', ';', '@']) >= 0 || HasProperty(value))
             {
                 continue;
             }
@@ -258,7 +259,7 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
         var edited = false;
         string Map(string value)
         {
-            if (value.Length == 0 || value.Contains('*', StringComparison.Ordinal) || value.Contains('$', StringComparison.Ordinal))
+            if (value.Length == 0 || value.Contains('*', StringComparison.Ordinal))
             {
                 return value;
             }
@@ -267,17 +268,19 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
             for (var i = 0; i < parts.Length; i++)
             {
                 var trimmed = parts[i].Trim();
-                if (trimmed.Length == 0)
+                if (trimmed.Length == 0 || HasProperty(trimmed))
                 {
                     continue;
                 }
+
+                var prefix = trimmed.StartsWith(SharedProject.ThisFileDirectory, StringComparison.OrdinalIgnoreCase) ? trimmed[..SharedProject.ThisFileDirectory.Length] : string.Empty;
 
                 var full = Full(directory, trimmed);
                 if (IsSameOrUnder(full, oldPath))
                 {
                     var mapped = newPath + full[oldPath.TrimEnd(Path.DirectorySeparatorChar).Length..];
                     var separator = trimmed.Contains('/', StringComparison.Ordinal) && !trimmed.Contains('\\', StringComparison.Ordinal) ? '/' : '\\';
-                    var relative = Relative(directory, mapped).Replace(Path.DirectorySeparatorChar, separator);
+                    var relative = prefix + Relative(directory, mapped).Replace(Path.DirectorySeparatorChar, separator);
                     if (trimmed.EndsWith('\\') || trimmed.EndsWith('/'))
                     {
                         relative += separator;
@@ -323,8 +326,18 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
     }
 
     private static string Full(string directory, string value) =>
-        Path.GetFullPath(Path.Combine(directory, value.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)))
+        Path.GetFullPath(Path.Combine(directory, WithoutThisFileDirectory(value).Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)))
             .TrimEnd(Path.DirectorySeparatorChar);
+
+    /// <summary>The path after <c>$(MSBuildThisFileDirectory)</c>, which a <c>.projitems</c> file writes before each: the folder it is in.</summary>
+    private static string WithoutThisFileDirectory(string value)
+    {
+        var trimmed = value.TrimStart();
+        return trimmed.StartsWith(SharedProject.ThisFileDirectory, StringComparison.OrdinalIgnoreCase) ? trimmed[SharedProject.ThisFileDirectory.Length..] : value;
+    }
+
+    /// <summary>Whether the value has a property in it besides a leading <c>$(MSBuildThisFileDirectory)</c>: its path isn't known without an evaluation.</summary>
+    private static bool HasProperty(string value) => WithoutThisFileDirectory(value).Contains('$', StringComparison.Ordinal);
 
     private static string Relative(string directory, string path) => Path.GetRelativePath(directory, path);
 

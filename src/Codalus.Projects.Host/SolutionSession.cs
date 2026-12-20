@@ -601,8 +601,8 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         }
 
         // SQL database projects (.sqlproj, ADR 0038) have no compiler command line: they build, but get no design-time build.
-        // Compose projects (.dcproj, ADR 0042) aren't MSBuild projects to us at all.
-        if (!_designTimeQueue.Add([.. projects.Where(p => !IsUnloaded(p) && !p.EndsWith(".sqlproj", StringComparison.OrdinalIgnoreCase) && !ComposeProject.Is(p))]))
+        // Compose projects (.dcproj, ADR 0042) and shared projects (.shproj) aren't MSBuild projects to us at all.
+        if (!_designTimeQueue.Add([.. projects.Where(p => !IsUnloaded(p) && !p.EndsWith(".sqlproj", StringComparison.OrdinalIgnoreCase) && !IsReadFromXml(p))]))
         {
             // Nothing to build: say so, or the shell would wait for design-time builds that never come (M34b).
             _ = _events.DesignTimeProgressAsync(new DesignTimeProgressParams(0, 0, true));
@@ -1142,9 +1142,9 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
             path = FolderBuildEntryPoint();
         }
-        else if (path is null && !IsFolder && ProjectPaths.Any(p => ComposeProject.Is(p) || CannotBuild(p)))
+        else if (path is null && !IsFolder && ProjectPaths.Any(p => IsReadFromXml(p) || CannotBuild(p)))
         {
-            path = BuildEntryPoint(); // without the compose projects and those that need the classic IDE's targets, which dotnet restore can't load
+            path = BuildEntryPoint(); // without the compose projects, the shared projects and those that need the classic IDE's targets, which dotnet restore can't load
         }
 
         lock (_restoreGate)
@@ -1174,7 +1174,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 // build and get their packages' completions. Not when a package source couldn't be reached: each project
                 // would wait for it in turn (minutes each off a VPN) and fail the same way.
                 var leftOut = WithDependents([.. failing]);
-                var others = ProjectPaths.Where(p => !IsUnloaded(p) && !ComposeProject.Is(p) && !CannotBuild(p) && !leftOut.Contains(p)).ToList();
+                var others = ProjectPaths.Where(p => !IsUnloaded(p) && !IsReadFromXml(p) && !CannotBuild(p) && !leftOut.Contains(p)).ToList();
                 if (failing.Count > 0 && others.Count > 1 && (await RunRestoreAsync(RestoreEntryPoint(others), force).ConfigureAwait(false)).Code == 0)
                 {
                     restoredWithout = others.Count; // (an up-to-date project's assets file isn't written again)
@@ -1337,7 +1337,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         var oldPath = System.IO.Path.GetFullPath(parameters.OldPath).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         var newPath = System.IO.Path.GetFullPath(parameters.NewPath).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         MovePath(oldPath, newPath, copy: false);
-        var updated = new List<string>(_editor.Renamed(ProjectPathsAfter(oldPath, newPath), oldPath, newPath));
+        var updated = new List<string>(_editor.Renamed(ProjectAndItemsFiles(ProjectPathsAfter(oldPath, newPath)), oldPath, newPath));
         updated.AddRange(await UpdateSolutionPathsAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false));
         return new FileOperationResult([.. updated.Distinct(s_pathComparer)], [newPath]);
     }
@@ -1365,7 +1365,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             updated.AddRange(CarryItems(source, destination, parameters.Copy));
             if (!parameters.Copy)
             {
-                updated.AddRange(_editor.Renamed(ProjectPathsAfter(source, destination), source, destination));
+                updated.AddRange(_editor.Renamed(ProjectAndItemsFiles(ProjectPathsAfter(source, destination)), source, destination));
                 updated.AddRange(await UpdateSolutionPathsAsync(source, destination, cancellationToken).ConfigureAwait(false));
             }
         }
@@ -1395,7 +1395,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         foreach (var path in parameters.Paths.Select(p => System.IO.Path.GetFullPath(p).TrimEnd(System.IO.Path.DirectorySeparatorChar)))
         {
             Trash.Move(path);
-            updated.AddRange(_editor.Deleted(ProjectPaths.Where(File.Exists), path));
+            updated.AddRange(_editor.Deleted(ProjectAndItemsFiles(ProjectPaths).Where(File.Exists), path));
             if (IsFolder && ProjectPaths.Any(p => ProjectFileEditor.IsSameOrUnder(p, path)))
             {
                 await ChangeFolderProjectsAsync([.. ProjectPaths.Where(p => !ProjectFileEditor.IsSameOrUnder(p, path))], cancellationToken).ConfigureAwait(false);

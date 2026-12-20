@@ -746,7 +746,7 @@ public sealed class ErrorListViewModel : ObservableObject
     public static ProjectInfo? ProjectOf(IEnumerable<ProjectInfo> projects, string path)
     {
         var list = projects as IReadOnlyCollection<ProjectInfo> ?? [.. projects];
-        return list.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) ?? ProjectHolding(list, path);
+        return list.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) ?? ProjectHolding(list, path);
     }
 
     /// <summary>The project whose folder holds <paramref name="path"/>, the deepest.</summary>

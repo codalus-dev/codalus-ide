@@ -30,7 +30,7 @@ public sealed partial class ShellHost
             return null;
         }
 
-        var project = Solutions.Projects.Values.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, file)));
+        var project = Solutions.Projects.Values.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, file)));
         if (project is null)
         {
             return null;
