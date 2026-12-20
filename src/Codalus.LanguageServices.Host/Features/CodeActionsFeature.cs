@@ -16,7 +16,8 @@ namespace Codalus.LanguageServices.Host.Features;
 /// <summary>
 /// The lightbulb: code fixes for the diagnostics in a range and refactorings available there. Actions are listed by
 /// title (nested actions flattened as "Parent: Child"); <c>codeAction/resolve</c> runs the chosen one and returns its
-/// edits, which the client previews before applying. The last list is kept for resolving, like completion.
+/// edits, which the client previews before applying. The last list is kept for resolving, like completion, with the
+/// editor's indentation the request carried, which what the chosen action writes is formatted with (#830).
 /// </summary>
 internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<string> log)
 {
@@ -24,7 +25,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
     private Cached? _last;
     private long _nextResultId;
 
-    private sealed record Cached(long ResultId, Document Document, IReadOnlyList<RoslynCodeAction> Actions);
+    private sealed record Cached(long ResultId, Document Document, IReadOnlyList<RoslynCodeAction> Actions, FormattingOptions? Options);
 
     /// <summary>Which listed action; for a refactoring with a dialog, the user's answers (ADR 0018).</summary>
     internal sealed record ActionData(long ResultId, int Index)
@@ -32,7 +33,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         public CodeActionChoices? Choices { get; init; }
     }
 
-    public async Task<LspCodeAction[]> ActionsAsync(Document document, TextSpan span, CancellationToken cancellationToken)
+    public async Task<LspCodeAction[]> ActionsAsync(Document document, TextSpan span, FormattingOptions? options, CancellationToken cancellationToken)
     {
         var fixes = new List<(RoslynCodeAction Action, bool Preferred)>();
         var refactorings = new List<RoslynCodeAction>();
@@ -41,7 +42,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         // Code fixes for the diagnostics touching the span (a caret: its line).
         var line = text.Lines.GetLineFromPosition(span.Start);
         var lineSpan = span.Length == 0 ? TextSpan.FromBounds(line.Start, line.End) : span;
-        var found = await diagnostics.DiagnosticsInSpanAsync(document, lineSpan, cancellationToken).ConfigureAwait(false);
+        var found = await WithoutMisreportedFormattingAsync(document, await diagnostics.DiagnosticsInSpanAsync(document, lineSpan, cancellationToken).ConfigureAwait(false), options, cancellationToken).ConfigureAwait(false);
         var providers = ProviderCatalog.CodeFixes(document.Project).ToList();
         // Errors first, then the nearest to the caret: fixes are listed once per title, so where two diagnostics on the
         // line offer the same fix, the one under the caret is the one applied (#571).
@@ -107,7 +108,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         lock (_gate)
         {
             resultId = ++_nextResultId;
-            _last = new Cached(resultId, document, [.. unique.Select(a => a.Action)]);
+            _last = new Cached(resultId, document, [.. unique.Select(a => a.Action)], options);
         }
 
         return [.. unique.Select((a, i) => new LspCodeAction(a.Title)
@@ -153,6 +154,8 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
             return action with { Edit = new WorkspaceEdit([]) };
         }
 
+        changed = await FormattingFeature.FormatChangesAsync(solution, changed, cached.Options, cancellationToken).ConfigureAwait(false);
+
         return action with { Edit = await WorkspaceEdits.ComputeAsync(solution, changed, versionOf, cancellationToken).ConfigureAwait(false) };
     }
 
@@ -171,6 +174,37 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
                 : null;
         }
     }
+
+    /// <summary>
+    /// <paramref name="found"/> without the formatting analyzer's reports (IDE0055, "Fix formatting") that formatting
+    /// with the editor's indentation wouldn't act on: the analyzer measures against Roslyn's own (the
+    /// <c>.editorconfig</c>'s, else four spaces), so every line indented with the editor's tabs had one, whose fix the
+    /// formatting of its changes then undid (#830).
+    /// </summary>
+    private static async Task<IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic>> WithoutMisreportedFormattingAsync(Document document, IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> found, FormattingOptions? editor, CancellationToken cancellationToken)
+    {
+        if (!found.Any(d => d.Id == FormattingDiagnosticId)
+            || await FormattingFeature.OptionsAsync(document, editor, cancellationToken).ConfigureAwait(false) is not { } options
+            || await FormattingFeature.IsRoslynsAsync(document, options, cancellationToken).ConfigureAwait(false))
+        {
+            return found;
+        }
+
+        var kept = new List<Microsoft.CodeAnalysis.Diagnostic>(found.Count);
+        foreach (var diagnostic in found)
+        {
+            if (diagnostic.Id != FormattingDiagnosticId
+                || (await (await Microsoft.CodeAnalysis.Formatting.Formatter.FormatAsync(document, diagnostic.Location.SourceSpan, options, cancellationToken).ConfigureAwait(false))
+                    .GetTextChangesAsync(document, cancellationToken).ConfigureAwait(false)).Any())
+            {
+                kept.Add(diagnostic);
+            }
+        }
+
+        return kept;
+    }
+
+    private const string FormattingDiagnosticId = "IDE0055";
 
     /// <summary>How far a diagnostic is from the caret or selection: 0 when they touch.</summary>
     private static int Distance(TextSpan diagnostic, TextSpan span) =>

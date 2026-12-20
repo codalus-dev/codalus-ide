@@ -84,7 +84,7 @@ public sealed partial class ShellHost
         try
         {
             StatusBar.ShowMessage(Localizer.Get("msg.refactoring.lookingForCodeActions", "Looking for code actions…"));
-            var actions = await client.CodeActionsAsync(editor.Model.Uri, diagnostic.Range, [diagnostic], CancellationToken.None).ConfigureAwait(true);
+            var actions = await client.CodeActionsAsync(editor.Model.Uri, diagnostic.Range, [diagnostic], FormattingOptionsFor(editor.Model.Path), CancellationToken.None).ConfigureAwait(true);
             StatusBar.ClearMessage();
             // Not one with a dialog (its title ends in an ellipsis in every language), nor a suppression (its kind, as titles are translated).
             static bool Direct(CodeAction a) => !a.Title.EndsWith('…') && !a.Title.EndsWith("...", StringComparison.Ordinal) && a.Kind != CodeActionKind.Configure;

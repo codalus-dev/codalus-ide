@@ -166,6 +166,83 @@ internal static class FormattingFeature
     }
 
     /// <summary>
+    /// Whether <paramref name="options"/> (<see cref="OptionsAsync"/>'s) indent as Roslyn's own options for
+    /// <paramref name="document"/> do (its <c>.editorconfig</c>'s, else four spaces), which its code actions and its
+    /// formatting analyzer go by (#830).
+    /// </summary>
+    internal static async Task<bool> IsRoslynsAsync(Document document, OptionSet options, CancellationToken cancellationToken)
+    {
+        var own = await document.GetOptionsAsync(cancellationToken).ConfigureAwait(false);
+        var language = document.Project.Language;
+        return options.GetOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.UseTabs, language) == own.GetOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.UseTabs, language)
+            && options.GetOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.TabSize, language) == own.GetOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.TabSize, language)
+            && options.GetOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.IndentationSize, language) == own.GetOption(Microsoft.CodeAnalysis.Formatting.FormattingOptions.IndentationSize, language);
+    }
+
+    /// <summary>
+    /// <paramref name="changed"/> with what a code action wrote formatted again where <see cref="OptionsAsync"/>'s
+    /// indentation isn't Roslyn's own: a fix formats the code it writes with the <c>.editorconfig</c>'s indentation, else
+    /// four spaces, whatever <paramref name="editor"/> says, and Roslyn's way to give it the editor's (the solution's
+    /// fallback options) isn't public (#830). Only the changed spans of the C# and Visual Basic documents it changed,
+    /// and the whole of those it added, are formatted. Without editor options: <paramref name="changed"/> as it is.
+    /// </summary>
+    internal static async Task<Solution> FormatChangesAsync(Solution original, Solution changed, Protocol.FormattingOptions? editor, CancellationToken cancellationToken)
+    {
+        if (editor is null)
+        {
+            return changed;
+        }
+
+        var result = changed;
+        foreach (var project in changed.GetChanges(original).GetProjectChanges())
+        {
+            foreach (var id in project.GetChangedDocuments(onlyGetDocumentsWithTextChanges: true).Concat(project.GetAddedDocuments()))
+            {
+                if (changed.GetDocument(id) is not { SupportsSyntaxTree: true } document
+                    || await OptionsAsync(document, editor, cancellationToken).ConfigureAwait(false) is not { } options
+                    || await IsRoslynsAsync(document, options, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                var spans = original.GetDocument(id) is { } before
+                    ? Changed(await document.GetTextChangesAsync(before, cancellationToken).ConfigureAwait(false))
+                    : [new TextSpan(0, text.Length)];
+                if (spans.Count == 0)
+                {
+                    continue;
+                }
+
+                var formatted = await Formatter.FormatAsync(document, spans, options, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var changes = await formatted.GetTextChangesAsync(document, cancellationToken).ConfigureAwait(false);
+                result = result.WithDocumentText(id, text.WithChanges(changes.Select(c => new TextChange(c.Span, InDocumentsLineEndings(c.NewText, text)))));
+            }
+        }
+
+        return result;
+
+        // The changes' spans in the changed text (theirs are in the original's).
+        static List<TextSpan> Changed(IEnumerable<TextChange> changes)
+        {
+            var spans = new List<TextSpan>();
+            var delta = 0;
+            foreach (var change in changes.OrderBy(c => c.Span.Start))
+            {
+                var length = change.NewText?.Length ?? 0;
+                if (length > 0)
+                {
+                    spans.Add(new TextSpan(change.Span.Start + delta, length));
+                }
+
+                delta += length - change.Span.Length;
+            }
+
+            return spans;
+        }
+    }
+
+    /// <summary>
     /// <paramref name="newText"/> with the document's own line ending: without <c>end_of_line</c> in the
     /// <c>.editorconfig</c>, Roslyn's formatter inserts the OS's (CRLF on Windows), so a file with LF lines got CRLF
     /// ones mixed in (Windows CI, runs 43452171892 and 43458220239).

@@ -63,6 +63,19 @@ public class EditingDepthTests
         await ShellFixture.PumpUntil(() => editor.Model.Text.Text.Contains("\n\tdouble Area();\n", StringComparison.Ordinal), seconds: 60, describe: () => editor.Model.Text.Text[..200]);
         Assert.DoesNotContain("\n    ", editor.Model.Text.Text, StringComparison.Ordinal);
 
+        // A quick action keeps the line it rewrites in tabs, where Roslyn wrote it with four spaces (#830).
+        var body = editor.Model.Text.Text.IndexOf("public void Grow()\n\t{", StringComparison.Ordinal) + "public void Grow()\n\t{".Length;
+        editor.Model.Text.Insert(body, "\n\t\tvar grown = 2;");
+        editor.Editor.CaretOffset = body + "\n\t\tv".Length;
+        var fixing = f.Shell.ShowCodeActionsAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen, seconds: 60);
+        f.Shell.Palette.Accept(f.Shell.Palette.Rows.First(r => r.Label.Contains("explicit type", StringComparison.OrdinalIgnoreCase)));
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen && f.Shell.Dialogs.HasDetails, seconds: 60);
+        f.Shell.Dialogs.Accept();
+        await fixing;
+        Assert.Contains("\tpublic void Grow()\n\t{\n\t\tint grown = 2;\n", editor.Model.Text.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n    ", editor.Model.Text.Text, StringComparison.Ordinal);
+
         // The setting back on: four spaces again, in the editor and the status bar.
         await f.Shell.Workbench.Settings.SetAsync(EditorOptions.InsertSpacesKey, true, SettingScope.User, CancellationToken.None);
         await ShellFixture.PumpUntil(() => editor.Editor.Options.ConvertTabsToSpaces && Indentation() == "Spaces: 4", describe: Indentation);
