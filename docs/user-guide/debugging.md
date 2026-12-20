@@ -413,7 +413,7 @@ Edit and Continue after an `await` and the profiler's .NET Async view haven't be
 ## Settings
 
 - `debug.adapter`: the debugger for .NET programs, `codalus` ([the Codalus debugger](#the-codalus-debugger), the default) or `netcoredbg` (the supported fallback; [compatibility.md](compatibility.md#netcoredbg)).
-- `debug.hotReload` (Hot Reload while debugging): saving a file applies the edit to the program being debugged ([under the Codalus debugger](#hot-reload-while-debugging); a Blazor app's WebAssembly components under either debugger). Off, a Blazor Web App's WebAssembly edits wait for a restart.
+- `debug.hotReload` (Hot Reload while debugging): saving a file applies the edit to the program being debugged ([under the Codalus debugger](#hot-reload-while-debugging); a Blazor app's WebAssembly components under either debugger; [a Godot game's scripts and scenes](godot.md#hot-reload-into-the-running-game)). Off, a Blazor Web App's WebAssembly edits wait for a restart.
 - `debug.codalusOffer`: offer the Codalus debugger when you save an edit while netcoredbg debugs.
 - `debug.breakAllProcesses`: with several startup projects, a stop in one program pauses the others (the Codalus debugger's programs; on by default).
 - `debug.symbols.*`: symbol paths, symbol servers (off by default), the cache and the modules to look up, for [the Codalus debugger](#symbols).
@@ -442,7 +442,7 @@ The Codalus debugger's own limits:
 - an exception thrown in an `async` method and caught by no code of yours stops where it ends unhandled, not where it's thrown: the editor shows the line that threw it, but without that method's variables ([Exceptions](#exceptions))
 - the async call stack is for state machines only, and ends at `Task.WhenAll`, `Task.WhenAny` and `ContinueWith`; runtime async has none, and its limits for Step Out of a resumed method ([Async code](#async-code-and-runtime-async-net-11))
 - on **Windows on Arm**, it is the only debugger (netcoredbg has no build for it), and it debugs Arm64 programs: those that run as x64 under emulation (built for `x64`, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) aren't debugged yet (.NET Framework programs that run as x64 are, by the debugger's x64 build)
-- a Godot game's C# and GDScript are debugged in one session, but a game has no Hot Reload, and GDScript's debugger doesn't attach to a game Godot's editor started ([Godot games](godot.md#not-available-yet))
+- a Godot game's C# and GDScript are debugged in one session, with [its scene tree](godot.md#the-running-games-scene-tree) and [Hot Reload of its scripts and scenes](godot.md#hot-reload-into-the-running-game), but GDScript's debugger doesn't attach to a game Godot's editor started ([Godot games](godot.md#not-available-yet))
 - a [snapshot point](#snapshot-points)'s getters and expressions run in the program: one that's still running when the capture's time is up is stopped only when it returns, so a slow getter holds the program until then (the capture still ends there, marked partial)
 - [Step Back](#step-back) shows the calls, not the lines between them: a recorded call has its arguments and its returned value, not its local variables, and objects as their type and identity, not their fields. Only programs the debugger starts on this machine are recorded: not programs it attaches to, remote machines and containers, .NET Framework programs, Android, iOS and Mac Catalyst apps, nor programs run by the debugger's x64 and 32-bit builds
 
