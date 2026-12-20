@@ -34,6 +34,12 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
     /// <summary>Drag payload: paths of the dragged files and folders, within this process.</summary>
     internal static readonly DataFormat<string[]> s_paths = DataFormat.CreateInProcessFormat<string[]>("codalus.explorer.paths");
 
+    /// <summary>
+    /// Drag payload: the dragged path in a format of Codalus's own that the platform holds (on macOS, a pasteboard type
+    /// of its own), which no editor or other app reads as text.
+    /// </summary>
+    internal static readonly DataFormat<string> s_platformPath = DataFormat.CreateStringApplicationFormat("codalus.explorer.path");
+
     private PointerPressedEventArgs? _dragStart;
     private Point _dragOrigin;
     private ListBoxItem? _dropTarget;
@@ -285,16 +291,18 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
     }
 
     /// <summary>
-    /// Builds the drag payload for a file or folder. Includes <see cref="DataFormat.Text"/> alongside the in-process
-    /// <see cref="s_paths"/> format on the same item so macOS AppKit writes a matching <c>NSPasteboardItem</c> instead
-    /// of throwing <c>NSGenericException</c> (0 pasteboard items for 1 dragging item).
+    /// Builds the drag payload for a file or folder: <see cref="s_paths"/> for this process's drop targets, and on the
+    /// same item <see cref="s_platformPath"/>, a format the platform holds. macOS needs one: with only an in-process
+    /// format AppKit finds no pasteboard item for the dragged item and throws (<c>NSGenericException</c>, #837). It isn't
+    /// <see cref="DataFormat.Text"/>, which the code editor (AvaloniaEdit's text drag and drop) and other apps would take,
+    /// inserting the path where the file was dropped.
     /// </summary>
     internal static DataTransfer CreateDragData(string path)
     {
         var transfer = new DataTransfer();
         var item = new DataTransferItem();
         item.Set(s_paths, new[] { path });
-        item.Set(DataFormat.Text, path);
+        item.Set(s_platformPath, path);
         transfer.Add(item);
         return transfer;
     }
