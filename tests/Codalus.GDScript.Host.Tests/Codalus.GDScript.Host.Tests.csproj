@@ -6,5 +6,8 @@
   <ItemGroup>
     <!-- A small Godot project the tests copy to a temporary folder (tests/Shared/FixtureSdk.cs's rule). -->
     <None Include="Fixture\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="Fixture" />
+    <!-- A GDScript game the GDScript debugger's tests run in Godot (M77a). -->
+    <None Include="DebugGame\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="DebugGame" />
+    <Compile Include="..\Shared\GodotSample.cs" Link="Shared\GodotSample.cs" />
   </ItemGroup>
 </Project>

@@ -109,6 +109,51 @@ public sealed class FixAllTests(CodeStyleLanguageFixture fixture) : IClassFixtur
         }
     }
 
+    /// <summary>
+    /// Fix All writes with the editor's indentation where no <c>.editorconfig</c> says, as one fix does (#830): Roslyn
+    /// formats what a fix changes with its own four spaces.
+    /// </summary>
+    [Fact]
+    public async Task Fix_all_indents_as_the_editor_without_an_editorconfig()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(fixture.Fixture)!, "FixAllNoEditorConfig");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Tabbed.cs");
+        await File.WriteAllTextAsync(path, "internal static class Tabbed\n{\n\tpublic static int One() => 1;\n\n\tpublic static int Two() => 2;\n}\n", Ct);
+        await fixture.OpenAsync(path);
+        try
+        {
+            var at = fixture.At(path, "One()", 1);
+            var tabs = new FormattingOptions(4, false);
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            Protocol.CodeAction? blockBody;
+            Protocol.CodeAction[] actions;
+            while (true)
+            {
+                actions = await fixture.Client.CodeActionsAsync(Uri(path), new Protocol.Range(at, at), [], tabs, Ct);
+                blockBody = actions.FirstOrDefault(a => a.Kind == CodeActionKind.QuickFix && a.Title.Contains("block body", StringComparison.Ordinal));
+                if (blockBody is not null || started.Elapsed > TimeSpan.FromSeconds(60))
+                {
+                    break;
+                }
+
+                await Task.Delay(250, Ct);
+            }
+
+            Assert.True(blockBody is not null, string.Join(", ", actions.Select(a => a.Title)));
+            var edit = await fixture.Client.FixAllAsync(blockBody, FixAllScopes.Document, null, Ct);
+            Assert.NotNull(edit);
+            var fixedText = Apply(fixture.Text(path).Text, Assert.Single(edit.DocumentChanges).Edits);
+            Assert.Contains("\tpublic static int One()\n\t{\n\t\treturn 1;\n\t}\n", fixedText, StringComparison.Ordinal);
+            Assert.Contains("\tpublic static int Two()\n\t{\n\t\treturn 2;\n\t}\n", fixedText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await fixture.Languages.CloseAsync(path);
+            File.Delete(path);
+        }
+    }
+
     private static readonly string[] s_members = ["First", "Second", "Third", "Gauged", "Metered"];
 
     /// <summary>Reports as they come, not posted to a synchronization context as <see cref="Progress{T}"/> does.</summary>

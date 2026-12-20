@@ -152,6 +152,95 @@ public sealed class VisualBasicLanguageTests(VisualBasicLanguageFixture vb) : IC
         await FreshAsync(Program);
     }
 
+    /// <summary>
+    /// A VB quick action writes its code with the editor's indentation where there's no <c>.editorconfig</c> to say:
+    /// with Roslyn's own four spaces, Add Imports re-indented the whole module, and Remove redundant assignment and
+    /// Extract method the lines they changed (#830). "Fix formatting" isn't offered on a line already in the editor's tabs.
+    /// </summary>
+    [Fact]
+    public async Task Without_an_editorconfig_code_actions_indent_as_the_editor()
+    {
+        await FreshAsync(Product);
+        await vb.EditAsync(Product, "End Class\n", "End Class\n\nPublic Module Tabbed\n\tPublic Function One() As Integer\n\t\tDim x = 1\n\t\tDim unused As Integer = 2\n\t\tDim sb = New StringBuilder()\n\t\tReturn x + sb.Length\n\tEnd Function\nEnd Module\n");
+        try
+        {
+            await LanguageFixture.WaitUntilAsync(() => vb.Languages.Diagnostics.Get(Product, "csharp") is { } d && d.Items.Any(x => x.Code == "BC30002"), TimeSpan.FromSeconds(90));
+            var diagnostics = vb.Languages.Diagnostics.Get(Product, "csharp")!.Items.ToArray();
+            var source = vb.Text(Product).Text;
+            var tabs = new FormattingOptions(4, false);
+
+            var imports = await ApplyAsync("StringBuilder()", 0, "Imports System.Text");
+            Assert.StartsWith("Imports System.Text\n", imports, StringComparison.Ordinal);
+            Assert.Contains("\tPublic Function One() As Integer\n\t\tDim x = 1\n", imports, StringComparison.Ordinal);
+
+            var removed = await ApplyAsync("Dim unused As Integer = 2", "Dim unused As Integer = 2".Length, "Remove redundant assignment");
+            Assert.Contains("\t\tDim x = 1\n\t\tDim sb = New StringBuilder()\n", removed, StringComparison.Ordinal);
+
+            var extracted = await ApplyAsync("Dim unused As Integer = 2", "Dim unused As Integer = 2".Length, "Extract method");
+            Assert.Contains("\t\tNewMethod()\n\t\tDim sb", extracted, StringComparison.Ordinal);
+            Assert.Contains("\tPrivate Sub NewMethod()\n\t\tDim unused As Integer = 2\n\tEnd Sub\n", extracted, StringComparison.Ordinal);
+
+            // With the editor's tabs sent as the shell does, Roslyn's formatting analyzer (IDE0055) doesn't flag them.
+            await LanguageServiceTests.IndentationAsync(vb.Languages, "vb", tabs);
+            var at = vb.At(Product, "Dim x = 1", 0);
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            Protocol.CodeAction[] listed;
+            while ((listed = await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(at, at), diagnostics, tabs, Ct)).Any(a => a.Title == "Fix formatting"))
+            {
+                Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), string.Join(", ", listed.Select(a => a.Title)));
+                await Task.Delay(250, Ct);
+            }
+
+            // A line indented with spaces is, and Fix formatting indents it with tabs.
+            await vb.EditAsync(Product, "\t\tDim x = 1\n", "        Dim x = 1\n");
+            var spaced = vb.Text(Product).Text;
+            started.Restart();
+            Protocol.CodeAction? fix;
+            while ((fix = (await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(at, at), [], tabs, Ct)).FirstOrDefault(a => a.Title == "Fix formatting")) is null)
+            {
+                Assert.True(started.Elapsed < TimeSpan.FromSeconds(60), "No Fix formatting on the line indented with spaces.");
+                await Task.Delay(250, Ct);
+            }
+
+            Assert.Equal(source, Apply(spaced, Assert.Single((await vb.Client.ResolveCodeActionAsync(fix, Ct)).Edit!.DocumentChanges).Edits));
+
+            async Task<string> ApplyAsync(string marker, int length, string title)
+            {
+                var start = vb.At(Product, marker, 0);
+                var actions = await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(start, start with { Character = start.Character + length }), diagnostics, tabs, Ct);
+                var action = actions.FirstOrDefault(a => a.Title == title);
+                Assert.True(action is not null, string.Join(", ", actions.Select(a => a.Title)));
+                var result = Apply(source, Assert.Single((await vb.Client.ResolveCodeActionAsync(action, Ct)).Edit!.DocumentChanges, c => c.TextDocument.Uri == Uri(Product)).Edits);
+                Assert.DoesNotContain("\n    ", result[result.IndexOf("Public Module", StringComparison.Ordinal)..], StringComparison.Ordinal);
+                return result;
+            }
+        }
+        finally
+        {
+            await LanguageServiceTests.IndentationAsync(vb.Languages, null, null);
+            await FreshAsync(Product);
+        }
+    }
+
+    private string Product => vb.File("VbLibrary", "Product.vb");
+
+    private static string Apply(string text, IEnumerable<Protocol.TextEdit> edits)
+    {
+        int Offset(Position p)
+        {
+            var lines = text.Split('\n');
+            return lines.Take(p.Line).Sum(l => l.Length + 1) + p.Character;
+        }
+
+        foreach (var edit in edits.OrderByDescending(e => e.Range.Start.Line).ThenByDescending(e => e.Range.Start.Character))
+        {
+            var start = Offset(edit.Range.Start);
+            text = text[..start] + edit.NewText + text[Offset(edit.Range.End)..];
+        }
+
+        return text;
+    }
+
     [Fact]
     public async Task Rename_file_to_match_its_type_is_a_rename_of_the_file()
     {

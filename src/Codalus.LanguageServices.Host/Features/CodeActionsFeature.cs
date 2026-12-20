@@ -17,11 +17,14 @@ namespace Codalus.LanguageServices.Host.Features;
 /// <summary>
 /// The lightbulb: code fixes for the diagnostics in a range and refactorings available there. Actions are listed by
 /// title (nested actions flattened as "Parent: Child"); <c>codeAction/resolve</c> runs the chosen one and returns its
-/// edits, which the client previews before applying. The last few lists are kept for resolving, like completion. A listed fix
+/// edits, which the client previews before applying. The last few lists are kept for resolving, like completion, with the
+/// editor's indentation the request carried, which what the chosen action writes is formatted with (#830). A listed fix
 /// whose provider has a Fix All provider can also be applied to every occurrence in a scope (<c>codalus/fixAll</c>, #829).
 /// </summary>
 internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<string> log)
 {
+    private const string FormattingDiagnosticId = "IDE0055";
+
     private readonly Lock _gate = new();
     // The last few lists, newest last: a preview of Fix All's scopes stays open while the hover's Fix or an AI agent lists
     // actions again, and its fix must still be found then (#829).
@@ -29,7 +32,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
     private const int KeptLists = 4;
     private long _nextResultId;
 
-    private sealed record Cached(long ResultId, Document Document, IReadOnlyList<RoslynCodeAction> Actions, IReadOnlyList<FixOrigin?> Origins);
+    private sealed record Cached(long ResultId, Document Document, IReadOnlyList<RoslynCodeAction> Actions, IReadOnlyList<FixOrigin?> Origins, FormattingOptions? Options);
 
     /// <summary>Where a listed fix came from, for Fix All: the provider that offered it and the diagnostic it fixes.</summary>
     private sealed record FixOrigin(CodeFixProvider Provider, RoslynDiagnostic Diagnostic);
@@ -50,7 +53,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         public CodeActionChoices? Choices { get; init; }
     }
 
-    public async Task<LspCodeAction[]> ActionsAsync(Document document, TextSpan span, CancellationToken cancellationToken)
+    public async Task<LspCodeAction[]> ActionsAsync(Document document, TextSpan span, FormattingOptions? options, CancellationToken cancellationToken)
     {
         var fixes = new List<(RoslynCodeAction Action, bool Preferred, FixOrigin Origin)>();
         var refactorings = new List<RoslynCodeAction>();
@@ -61,6 +64,9 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         var lineSpan = span.Length == 0 ? TextSpan.FromBounds(line.Start, line.End) : span;
         var found = await diagnostics.DiagnosticsInSpanAsync(document, lineSpan, cancellationToken).ConfigureAwait(false);
         var providers = ProviderCatalog.CodeFixes(document.Project).ToList();
+        // Where the editor's indentation isn't Roslyn's, "Fix formatting" formats with it, as the analyzer measured.
+        var formatting = await FormattingFeature.OptionsAsync(document, options, cancellationToken).ConfigureAwait(false) is { } editor
+            && !await FormattingFeature.IsRoslynsAsync(document, editor, cancellationToken).ConfigureAwait(false) ? editor : null;
         // Errors first, then the nearest to the caret: fixes are listed once per title, so where two diagnostics on the
         // line offer the same fix, the one under the caret is the one applied (#571).
         foreach (var diagnostic in found.Where(d => !d.IsSuppressed)
@@ -71,6 +77,12 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
             {
                 var context = new CodeFixContext(document, diagnostic, (action, _) =>
                 {
+                    if (formatting is not null && diagnostic.Id == FormattingDiagnosticId && action.NestedActions.IsDefaultOrEmpty)
+                    {
+                        var span = diagnostic.Location.SourceSpan;
+                        action = RoslynCodeAction.Create(action.Title, ct => FormattingFeature.FormatSpanAsync(document, span, formatting, ct), action.EquivalenceKey);
+                    }
+
                     lock (fixes)
                     {
                         fixes.Add((action, diagnostic.Severity == DiagnosticSeverity.Error, new FixOrigin(provider, diagnostic)));
@@ -125,7 +137,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         lock (_gate)
         {
             resultId = ++_nextResultId;
-            _lists.Add(new Cached(resultId, document, [.. unique.Select(a => a.Action)], [.. unique.Select(a => a.Origin)]));
+            _lists.Add(new Cached(resultId, document, [.. unique.Select(a => a.Action)], [.. unique.Select(a => a.Origin)], options));
             if (_lists.Count > KeptLists)
             {
                 _lists.RemoveAt(0);
@@ -168,6 +180,8 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         {
             return action with { Edit = new WorkspaceEdit([]) };
         }
+
+        changed = await FormattingFeature.FormatChangesAsync(solution, changed, cached.Options, cancellationToken).ConfigureAwait(false);
 
         return action with { Edit = await WorkspaceEdits.ComputeAsync(solution, changed, versionOf, cancellationToken).ConfigureAwait(false) };
     }
@@ -260,7 +274,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
 
         try
         {
-            return await FixFoundAsync(document, origin, key, fixAll, named.Scope, found, versionOf, cancellationToken).ConfigureAwait(false);
+            return await FixFoundAsync(document, origin, key, fixAll, named.Scope, found, cached.Options, versionOf, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -271,7 +285,8 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
     }
 
     private static async Task<WorkspaceEdit> FixFoundAsync(Document document, FixOrigin origin, string key, FixAllProvider fixAll, FixAllScope scope,
-        System.Collections.Concurrent.ConcurrentDictionary<DocumentId, ImmutableArray<RoslynDiagnostic>> found, Func<string, int?> versionOf, CancellationToken cancellationToken)
+        System.Collections.Concurrent.ConcurrentDictionary<DocumentId, ImmutableArray<RoslynDiagnostic>> found, FormattingOptions? options, Func<string, int?> versionOf,
+        CancellationToken cancellationToken)
     {
         var solution = document.Project.Solution;
         var id = origin.Diagnostic.Id;
@@ -285,9 +300,14 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         }
 
         var operations = await fix.GetOperationsAsync(cancellationToken).ConfigureAwait(false);
-        return operations.OfType<ApplyChangesOperation>().LastOrDefault()?.ChangedSolution is { } changed
-            ? await WorkspaceEdits.ComputeAsync(solution, changed, versionOf, cancellationToken).ConfigureAwait(false)
-            : new WorkspaceEdit([]);
+        if (operations.OfType<ApplyChangesOperation>().LastOrDefault()?.ChangedSolution is not { } changed)
+        {
+            return new WorkspaceEdit([]);
+        }
+
+        // Written with the editor's indentation where the .editorconfig doesn't set it, as one fix is (#830).
+        changed = await FormattingFeature.FormatChangesAsync(solution, changed, options, cancellationToken).ConfigureAwait(false);
+        return await WorkspaceEdits.ComputeAsync(solution, changed, versionOf, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The listed action <paramref name="action"/> names, in the last list, or null.</summary>

@@ -545,7 +545,14 @@ public static class CodeActionKind
 
 public sealed record CodeActionContext(Diagnostic[] Diagnostics, string[]? Only);
 
-public sealed record CodeActionParams(TextDocumentIdentifier TextDocument, Range Range, CodeActionContext Context);
+/// <summary>
+/// <see cref="Options"/> is a Codalus extension: the editor's indentation, which our C# host formats what the actions
+/// write with where the <c>.editorconfig</c> doesn't set it, as <c>textDocument/formatting</c>'s (#830).
+/// </summary>
+public sealed record CodeActionParams(TextDocumentIdentifier TextDocument, Range Range, CodeActionContext Context)
+{
+    public FormattingOptions? Options { get; init; }
+}
 
 /// <summary>Listed without <see cref="Edit"/>; <c>codeAction/resolve</c> computes it.</summary>
 public sealed record CodeAction(string Title)

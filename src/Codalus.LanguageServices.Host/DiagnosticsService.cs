@@ -103,6 +103,26 @@ internal sealed class DiagnosticsService : IDisposable
     /// </summary>
     public void AnalyzerInputsChanged() => _analyzerTables.Clear();
 
+    private IReadOnlyDictionary<string, Protocol.FormattingOptions> _indentation = new Dictionary<string, Protocol.FormattingOptions>();
+
+    /// <summary>
+    /// The editor's indentation for each language (Roslyn's names, <see cref="LanguageNames"/>), which the analyzers
+    /// read where a file's <c>.editorconfig</c> doesn't set it (<see cref="EditorIndentationOptionsProvider"/>, #830);
+    /// whether it changed. A change makes the analyzers again: the caller schedules the documents to check again.
+    /// </summary>
+    public bool SetEditorIndentation(IReadOnlyDictionary<string, Protocol.FormattingOptions> indentation)
+    {
+        var current = _indentation;
+        if (current.Count == indentation.Count && indentation.All(i => current.TryGetValue(i.Key, out var o) && o == i.Value))
+        {
+            return false;
+        }
+
+        _indentation = indentation;
+        AnalyzerInputsChanged();
+        return true;
+    }
+
     private void Schedule(string path, TimeSpan delay)
     {
         path = Path.GetFullPath(path);
@@ -1100,7 +1120,9 @@ internal sealed class DiagnosticsService : IDisposable
             : null;
 
     private CompilationWithAnalyzersOptions AnalyzerOptions(Project project) => new(
-        project.AnalyzerOptions,
+        _indentation.TryGetValue(project.Language, out var editor)
+            ? new AnalyzerOptions(project.AnalyzerOptions.AdditionalFiles, new EditorIndentationOptionsProvider(project.AnalyzerOptions.AnalyzerConfigOptionsProvider, editor))
+            : project.AnalyzerOptions,
         onAnalyzerException: (ex, analyzer, _) => _log($"Analyzer {analyzer.GetType().Name} failed: {ex.Message}"),
         concurrentAnalysis: true,
         logAnalyzerExecutionTime: false,

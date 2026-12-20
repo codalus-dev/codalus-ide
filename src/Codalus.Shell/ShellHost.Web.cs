@@ -402,6 +402,11 @@ public sealed partial class ShellHost
             return;
         }
 
+        if (RefuseSharedProject(project))
+        {
+            return;
+        }
+
         try
         {
             var file = await WebDevelopment.SecretsFileAsync(project, CancellationToken.None).ConfigureAwait(true);

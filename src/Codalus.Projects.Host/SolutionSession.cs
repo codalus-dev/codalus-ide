@@ -1104,11 +1104,15 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 }
             }
 
-            // Projects whose own folder changed, plus every project that imports a changed MSBuild file. TODO(issue): after an
-            // overflow (changes.Overflowed) the changed folders are the watched ones, so a project nested below one isn't
-            // evaluated again, and its globs miss what the dropped events added or deleted until its folder changes again.
+            // Projects whose own folder changed, every project below a folder whose .editorconfig came or went (the
+            // compiler's analyzer config files are those of the folders above a project's files: the language service
+            // knew none of a new one, and kept a deleted one's rules), plus every project that imports a changed MSBuild
+            // file. TODO(issue): after an overflow (changes.Overflowed) the changed folders are the watched ones, so a
+            // project nested below one isn't evaluated again, and its globs miss what the dropped events added or deleted
+            // until its folder changes again.
             var affected = ProjectPaths
                 .Where(p => changes.Directories.Any(d => ProjectFileEditor.IsSameOrUnder(d, System.IO.Path.GetDirectoryName(p)!))
+                            || changes.ConfigFolders.Any(f => ProjectFileEditor.IsSameOrUnder(System.IO.Path.GetDirectoryName(p)!, f))
                             || changes.MSBuildFiles.Any(f => s_pathComparer.Equals(f, p)
                                                              || (_evaluated.TryGetValue(p, out var e) && e.Imports.Contains(f, s_pathComparer))))
                 .ToList();

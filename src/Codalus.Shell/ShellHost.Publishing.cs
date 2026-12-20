@@ -15,7 +15,7 @@ public sealed partial class ShellHost
     /// <summary>Opens a project's Publish page (its profiles; a folder profile is made when it has none); a MAUI app's opens the Archive Manager.</summary>
     public PublishViewModel? OpenPublish(string? argument = null)
     {
-        if (!RequireTrustedSolution("Publishing") || RequireProject(argument, "publish") is not { } project)
+        if (!RequireTrustedSolution("Publishing") || RequireProject(argument, "publish") is not { } project || RefuseSharedProject(project))
         {
             return null;
         }
@@ -40,7 +40,7 @@ public sealed partial class ShellHost
                 info.TargetFrameworks,
                 profile => PublishAsync(project, profile),
                 suggested => Dialogs.InputAsync(Localizer.Get("msg.publishing.newPublishProfile", "New Publish Profile"), Localizer.Get("msg.publishing.theProfilesNameItsFileIs", "The profile's name (its file is Properties/PublishProfiles/<name>.pubxml)."), suggested, text => string.IsNullOrWhiteSpace(text) || text.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? Localizer.Get("msg.publishing.enterAFileName", "Enter a file name.") : null)),
-            vm => "Publish " + vm.ProjectName);
+            vm => Localizer.Format("publish.publishNamed", "Publish {0}", vm.ProjectName));
     }
 
     /// <summary>Publishes <paramref name="project"/> with <paramref name="profile"/>; the result says where it went, or why not.</summary>

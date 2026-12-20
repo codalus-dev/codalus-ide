@@ -122,6 +122,37 @@ public sealed class ProjectWatcherTests : IAsyncLifetime
         Assert.Single(Reported(), c => c.Overflowed);
     }
 
+    /// <summary>
+    /// An <c>.editorconfig</c> added or deleted above the projects' folders changes what each one below compiles with: the
+    /// language service kept a deleted one's rules, and knew nothing of a new one, until the project was evaluated again.
+    /// One written over in place, or by an editor's atomic save (renamed onto it), is a change to its text, which the
+    /// language service reads itself: not a reason to evaluate every project below the solution's folder again.
+    /// </summary>
+    [Fact]
+    public async Task An_editorconfig_added_or_deleted_is_reported_with_its_folder()
+    {
+        var editorConfig = Path.Combine(_root, ".editorconfig");
+        await File.WriteAllTextAsync(editorConfig, "root = true\n", TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+
+        lock (_reported)
+        {
+            _reported.Clear();
+        }
+
+        // Written over, in place and by a rename onto it; then a fence, so everything before it has been reported.
+        await File.WriteAllTextAsync(editorConfig, "root = true\n[*.cs]\n", TestContext.Current.CancellationToken);
+        var temporary = Path.Combine(_root, ".editorconfig.tmp");
+        await File.WriteAllTextAsync(temporary, "root = true\n[*]\n", TestContext.Current.CancellationToken);
+        File.Move(temporary, editorConfig, overwrite: true);
+        Directory.CreateDirectory(Path.Combine(_root, "App", "Fence2"));
+        await WaitUntilAsync(() => Reported().Any(c => c.Directories.Contains(Path.Combine(_root, "App"))));
+        Assert.All(Reported(), c => Assert.Empty(c.ConfigFolders));
+
+        File.Delete(editorConfig);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+    }
+
     [Fact]
     public async Task Other_changes_are_reported_during_a_restore()
     {

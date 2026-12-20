@@ -30,7 +30,7 @@ public sealed partial class ShellHost
     /// <summary>The project's property pages (the current project when null).</summary>
     public ProjectPropertiesViewModel? OpenProjectProperties(string? argument)
     {
-        if (!RequireTrustedSolution(Localizer.Get("msg.projectManagement.projectPropertiesFeature", "Project properties")) || RequireProject(argument, Localizer.Get("msg.projectManagement.seeItsProperties", "see its properties")) is not { } project)
+        if (!RequireTrustedSolution(Localizer.Get("msg.projectManagement.projectPropertiesFeature", "Project properties")) || RequireProject(argument, Localizer.Get("msg.projectManagement.seeItsProperties", "see its properties")) is not { } project || RefuseSharedProject(project))
         {
             return null;
         }
@@ -48,7 +48,7 @@ public sealed partial class ShellHost
 
     public ReferenceManagerViewModel? OpenReferenceManager(string? argument)
     {
-        if (!RequireTrustedSolution(Localizer.Get("msg.projectManagement.referenceManagerFeature", "The Reference Manager")) || RequireProject(argument, Localizer.Get("msg.projectManagement.manageItsReferences", "manage its references")) is not { } project)
+        if (!RequireTrustedSolution(Localizer.Get("msg.projectManagement.referenceManagerFeature", "The Reference Manager")) || RequireProject(argument, Localizer.Get("msg.projectManagement.manageItsReferences", "manage its references")) is not { } project || RefuseSharedProject(project))
         {
             return null;
         }
@@ -136,6 +136,22 @@ public sealed partial class ShellHost
         }
 
         return project;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="project"/> is a shared project (<c>.shproj</c>), which has no output, packages, properties or
+    /// startup of its own: its files build with the projects that import them. Then the status bar says so, for a command
+    /// that needs them and was run from the menu bar, the palette or a key binding (its context menu doesn't have it).
+    /// </summary>
+    internal bool RefuseSharedProject(string? project)
+    {
+        if (project is null || !Solutions.Projects.TryGetValue(project, out var info) || !info.IsSharedProject)
+        {
+            return false;
+        }
+
+        StatusBar.ShowMessage(Localizer.Format("msg.build.sharedProjectIsNotBuilt", "{0} is a shared project: its files build with the projects that import them.", info.Name), TimeSpan.FromSeconds(6));
+        return true;
     }
 
     private bool RequireSolutionFile(string feature)

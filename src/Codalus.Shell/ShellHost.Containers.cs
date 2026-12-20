@@ -127,6 +127,11 @@ public sealed partial class ShellHost
     public async Task<string?> AddDockerSupportAsync(string? argument)
     {
         var projectPath = argument ?? SelectedProjectPath() ?? Runs.StartupProject;
+        if (RefuseSharedProject(projectPath))
+        {
+            return null;
+        }
+
         if (projectPath is null || !Solutions.Projects.TryGetValue(projectPath, out var project) || project.IsComposeProject)
         {
             Workbench.Notifications.Warning(Localizer.Get("msg.containers.selectAProjectToAddDocker", "Select a project to add Docker support to."));

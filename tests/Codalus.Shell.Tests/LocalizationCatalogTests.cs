@@ -28,6 +28,15 @@ public sealed partial class LocalizationCatalogTests
     [GeneratedRegex("""(?<![\w.])(?:Text|Content|Header|Title|ToolTip\.Tip|PlaceholderText|Watermark|AutomationProperties\.Name)="([^"{][^"]*)" """, RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Literal();
 
+    // A binding's own format ("{Binding Name, StringFormat='Sign in to {0}'}"), quoted or not; one from the catalogue is
+    // StringFormat={l:T key}.
+    [GeneratedRegex("""StringFormat=(?:'([^']*)'|([^'{,}][^,}]*))""")]
+    private static partial Regex LiteralFormat();
+
+    // A format's items ({0}, {0:N0}, and the {} that escapes a leading one) aren't text.
+    [GeneratedRegex(@"\{[^{}]*\}")]
+    private static partial Regex FormatItem();
+
     [GeneratedRegex(@"\{l:T ([A-Za-z0-9_.]+)\}")]
     private static partial Regex ViewKey();
 
@@ -288,9 +297,12 @@ public sealed partial class LocalizationCatalogTests
     [Fact]
     public void No_view_gains_a_hard_coded_string()
     {
-        // Each view's literal UI strings may only go down (eng/localize-xaml.py moves them into the catalogue).
+        // Each view's literal UI strings, its bindings' own formats among them, may only go down (eng/localize-xaml.py
+        // moves them into the catalogue).
         var counts = Views()
-            .Select(v => (File: Relative(v), Count: Literal().Matches(File.ReadAllText(v)).Count(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value).Any(char.IsLetter))))
+            .Select(v => (File: Relative(v), Text: File.ReadAllText(v)))
+            .Select(v => (v.File, Count: Literal().Matches(v.Text).Count(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value).Any(char.IsLetter))
+                                        + LiteralFormat().Matches(v.Text).Count(m => FormatItem().Replace(System.Net.WebUtility.HtmlDecode(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value), string.Empty).Any(char.IsLetter))))
             .Where(c => c.Count > 0)
             .ToList();
         if (Update)

@@ -2922,14 +2922,15 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
     public async Task AddProjectReferenceAsync()
     {
-        if (Node?.ProjectPath is not { } project || _shell.Solutions.Solution is not { } solution)
+        if (Node?.ProjectPath is not { } project || _shell.Solutions.Solution is not { } solution || _shell.RefuseSharedProject(project))
         {
             return;
         }
 
+        // (A shared project is imported, not referenced: it has no output to reference.)
         var existing = _shell.Solutions.Projects.GetValueOrDefault(project)?.References.Where(r => r.Kind == ReferenceKinds.Project).Select(r => r.Path).ToHashSet(SolutionService.PathComparer) ?? [];
         var candidates = solution.Projects
-            .Where(p => !SolutionService.PathComparer.Equals(p.Path, project) && !existing.Contains(p.Path))
+            .Where(p => !SolutionService.PathComparer.Equals(p.Path, project) && !existing.Contains(p.Path) && _shell.Solutions.Projects.GetValueOrDefault(p.Path)?.IsSharedProject != true)
             .Select(p => new QuickPickItem(p.Name) { Detail = Display(p.Path), Tag = p.Path })
             .ToList();
         if (candidates.Count == 0)

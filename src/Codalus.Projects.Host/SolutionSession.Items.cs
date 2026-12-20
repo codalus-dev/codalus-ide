@@ -400,18 +400,23 @@ internal sealed partial class SolutionSession
             throw new ArgumentException("A template and a name are required.");
         }
 
+        // A shared project can't be evaluated for a template's constraints (and dotnet new, finding it in the folder,
+        // refuses): a project that imports its files stands in, since that is where they compile. With none, dotnet new
+        // has nothing to run for, so it isn't run.
+        var project = parameters.Project is { Length: > 0 } named ? System.IO.Path.GetFullPath(named) : null;
+        if (project is not null && SharedProject.Is(project))
+        {
+            var sharedItems = SharedProject.ItemsFile(project);
+            project = (sharedItems is null ? null : ImportersOf(sharedItems).FirstOrDefault(p => !SharedProject.Is(p)))
+                ?? throw new InvalidOperationException(
+                    $"No project imports {System.IO.Path.GetFileName(project)} yet, and a dotnet new template runs in the project that compiles its files: "
+                    + $"add <Import Project=\"...\\{System.IO.Path.GetFileName(sharedItems ?? System.IO.Path.ChangeExtension(project, ".projitems"))}\" Label=\"Shared\" /> to one, or pick one of Codalus's own templates.");
+        }
+
         var output = System.IO.Path.GetFullPath(parameters.OutputDirectory);
         Directory.CreateDirectory(output);
         var before = Snapshot(output);
         var args = new List<string> { "new", parameters.Template, "--name", parameters.Name, "--output", output };
-        // A shared project can't be evaluated for a template's constraints (and dotnet new, finding it in the folder,
-        // refuses): a project that imports its files stands in, since that is where they compile.
-        var project = parameters.Project is { Length: > 0 } named ? System.IO.Path.GetFullPath(named) : null;
-        if (project is not null && SharedProject.Is(project))
-        {
-            project = SharedProject.ItemsFile(project) is { } sharedItems ? ImportersOf(sharedItems).FirstOrDefault(p => !SharedProject.Is(p)) : null;
-        }
-
         if (project is not null)
         {
             args.AddRange(["--project", project]);
