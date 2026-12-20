@@ -57,7 +57,7 @@ internal static class Showcases
                  "Recorded in the programs the Codalus debugger starts, on by default, your own code only"],
                 "docs/debugging/#step-back"),
             new("snapshot-points", "Snapshot points", "Shift+Alt+F9", "snapshot-points.png",
-                "A snapshot point on a line of Program.cs, and the Snapshots window below with its capture: the location, the method, the thread and the 16 ms it held the program, and the capture's Call Stack and Locals",
+                "A snapshot point on a line of Program.cs, and the Snapshots window below with its capture: the location, the method, the thread and how long it held the program, and the capture's Call Stack and Locals",
                 "A breakpoint that doesn't break: each hit captures the thread's call stack and values in a few milliseconds, and the program goes on.",
                 ["Arguments, locals, properties and the expressions you list, captured up to a limit and a time budget per point",
                  "The Snapshots window shows each capture as a stop would: its Call Stack, a frame's values and the expressions",
