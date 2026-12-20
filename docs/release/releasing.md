@@ -18,8 +18,8 @@ and it is never force-pushed.
   Put the headlines first, and give each one a link to its guide page.
 - A minor release (`X.Y.0`) showcases each of its major new features, with a screenshot or a video each, in
   `website/Site/Showcase.cs`: its title, a sentence on what it does for you, two or three lines on how it's used, its
-  guide section, and its picture, a smoke test's (`SmokeTest`'s `Screenshot` calls, with a step added if none shows
-  the feature) copied by `eng/update-screenshots.sh <run id> <picture>`, or a video recorded from a story of
+  guide section, and its picture, a smoke test's (taken with `SmokeTest`'s `WebsiteScreenshotAsync`, which closes
+  the windows earlier steps left open, in a step added if none shows the feature) copied by `eng/update-screenshots.sh <run id> <picture>`, or a video recorded from a story of
   `eng/showcase/` (`eng/showcase/record.sh <name>`), each listed in `website/screenshots.txt`. Look at each picture:
   it shows the feature at work, not an empty window. The What's new page shows them above the release notes, the home
   page in its **New in X.Y** spotlight (in place of the changelog's first entries), and the Features page in its

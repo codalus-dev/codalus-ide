@@ -561,10 +561,10 @@ public sealed class WebsiteTests : IDisposable
             .Select(Path.GetFileName).Order(StringComparer.Ordinal);
         Assert.Equal(onSite, entries.Select(e => e[0]).Order(StringComparer.Ordinal));
 
-        // The names in SmokeTest's Screenshot calls, an interpolation's holes matching anything; not a failed step's
-        // picture (smoke-test-{id}.png), which would match every name.
+        // The names in SmokeTest's Screenshot and WebsiteScreenshotAsync calls, an interpolation's holes matching anything;
+        // not a failed step's picture (smoke-test-{id}.png), which would match every name.
         var source = string.Concat(Directory.GetFiles(Path.Combine(s_repoRoot, "src", "Codalus.Shell", "Infrastructure"), "SmokeTest*.cs").Select(File.ReadAllText));
-        var saved = Regex.Matches(source, @"Screenshot\(\$?""(?<name>[^""]+\.png)""")
+        var saved = Regex.Matches(source, @"Screenshot(?:Async)?\(\$?""(?<name>[^""]+\.png)""")
             .Select(m => m.Groups["name"].Value)
             .Where(name => name != "smoke-test-{id}.png")
             .Select(name => new Regex("^" + Regex.Replace(Regex.Escape(name), @"\\\{[^}]*\}", ".+") + "$"))
