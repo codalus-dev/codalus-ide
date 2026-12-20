@@ -48,6 +48,11 @@ internal sealed class CounterSession : IAsyncDisposable
     private double _firstAt = -1;
     private readonly System.Diagnostics.Stopwatch _clock = new();
 
+    // Which events they were, by provider (read on the stream's thread only): run 50584180591's session had 7117 events
+    // and no value. A CPU trace's samples bring the runtime's suspensions under the GC keyword, so most were those; whether
+    // System.Runtime sent anything (its counters unparsed, or none at all) the count alone didn't say.
+    private readonly Dictionary<string, Dictionary<string, int>> _seenByProvider = new(StringComparer.Ordinal);
+
     public CounterSession(CountersStartParams parameters, Func<CountersUpdate, Task> publish, Func<RuntimeEventsUpdate, Task> publishEvents, Func<string?, Task> ended)
     {
         _parameters = parameters;
@@ -155,8 +160,51 @@ internal sealed class CounterSession : IAsyncDisposable
 
         await FlushAsync().ConfigureAwait(false);
         Console.Error.WriteLine(FormattableString.Invariant(
-            $"[counters] {Id} on {Target.Display} ended after {_clock.ElapsedMilliseconds} ms ({(_stop.IsCancellationRequested && error is null ? "stopped or the stream ended" : error)}): {_eventsSeen} events, {_valuesSeen} values, the first at {_firstAt:0.###} s"));
+            $"[counters] {Id} on {Target.Display} ended after {_clock.ElapsedMilliseconds} ms ({(_stop.IsCancellationRequested && error is null ? "stopped or the stream ended" : error)}): {_eventsSeen} events, {_valuesSeen} values, the first at {_firstAt:0.###} s; {Seen()}"));
         await _ended(error).ConfigureAwait(false);
+    }
+
+    internal void Tally(string? provider, string? name)
+    {
+        provider = string.IsNullOrEmpty(provider) ? "(no provider)" : provider;
+        if (!_seenByProvider.TryGetValue(provider, out var names))
+        {
+            _seenByProvider[provider] = names = new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        name = string.IsNullOrEmpty(name) ? "(no name)" : name;
+        names[name] = names.GetValueOrDefault(name) + 1;
+    }
+
+    /// <summary>
+    /// What <see cref="Tally"/> counted, for the session's end line: "by provider: System.Runtime 54 (EventCounters 54);
+    /// Microsoft-Windows-DotNETRuntime 7063 (GCSuspendEEBegin 1765, …)", with each provider the session enabled that sent
+    /// nothing named too ("System.Runtime none"). Call after <see cref="Providers"/>.
+    /// </summary>
+    internal string Seen()
+    {
+        var providers = new List<string>(_eventCounterFilters.Keys);
+        if (_parameters.Providers.Any(p => p.Kind == CounterProviderKinds.Meter))
+        {
+            providers.Add(MetricsProvider);
+        }
+
+        if (_parameters.RuntimeEvents)
+        {
+            providers.Add(DiagnosticsPort.RuntimeProvider);
+        }
+
+        providers.AddRange(_seenByProvider.Keys.Where(k => !providers.Contains(k, StringComparer.Ordinal)));
+        return "by provider: " + string.Join("; ", providers.Select(provider =>
+        {
+            if (!_seenByProvider.TryGetValue(provider, out var names))
+            {
+                return provider + " none";
+            }
+
+            var top = names.OrderByDescending(n => n.Value).ThenBy(n => n.Key, StringComparer.Ordinal).Take(4).Select(n => FormattableString.Invariant($"{n.Key} {n.Value}"));
+            return FormattableString.Invariant($"{provider} {names.Values.Sum()} ({string.Join(", ", top)}{(names.Count > 4 ? ", …" : string.Empty)})");
+        }));
     }
 
     private async Task<bool> StillAliveAsync()
@@ -181,6 +229,7 @@ internal sealed class CounterSession : IAsyncDisposable
             _firstAt = data.TimeStampRelativeMSec / 1000;
         }
 
+        Tally(data.ProviderName, data.EventName);
         if (data.EventName == "EventCounters" && _eventCounterFilters.TryGetValue(data.ProviderName, out var filter))
         {
             OnEventCounter(data, filter);
