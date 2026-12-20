@@ -1,4 +1,4 @@
-# 0141. GDScript debugging, the live scene tree, Hot Reload and tests over Godot's remote debugger protocol
+# 0141. GDScript debugging, the live scene tree, Hot Reload and tests over Godot's remote debugger protocol, and Godot's shaders
 
 - **Status:** accepted (2026-12-20; the maintainer's answers, D69: a game with C# and GDScript is debugged in both, always, in one session; four pull requests, M77a to M77d)
 - **Date:** 2026-12-20
@@ -33,12 +33,15 @@ Godot's editor debugs GDScript through its **remote debugger**: the editor liste
 
 **Tests (M77c).** A game's GdUnit4 and GUT tests are found by the GDScript host in the source (`codalus/godotTests`: a script whose base chain reaches `GdUnitTestSuite` or `GutTest`, its `test_` functions), so they show before Godot runs and follow a save. A built-in test controller in the Workbench, not a plugin, runs them: the plugin API's debugger starts only .NET programs, and Debug Test needs GDScript's. Each framework's own command-line runner runs in headless Godot (`GdUnitCmdTool.gd`, `gut_cmdln.gd`), once per framework and game, with the picked suites and tests; the JUnit XML it writes gives the results (GdUnit4's `res://…:line`, GUT's "at line N"), a parameterized GdUnit4 test's cases folded into one. Debug runs the same plan under this adapter. The framework is the game's, in `addons`: Codalus installs none.
 
+**Shaders (M77d).** Godot's shader front end (`servers/rendering/shader_language.cpp`, `shader_types.cpp`, `shader_preprocessor.cpp`, `shader_warnings.cpp`, Godot 4.8, MIT) is ported to C# in `src/Codalus.GDScript/Shaders`, as GDScript's parser and analyzer were (D63, D69: our own port, not Godot's binary and not a GLSL validator, which would neither know Godot's built-ins nor word its errors). The GDScript host serves the `gdshader` language with it, so a shader is checked without Godot installed: the preprocessor (its macros, conditions and includes, every character it outputs mapped back to the file, an include's problem to its `#include` line), the tokenizer, parser and type checker with the built-ins of every shader type, Godot's warnings and Godot's completion with its call hints. Nothing reaches a GPU: no code generation, and the uniform size warning that needs the device's limits is left out. As Godot's editor does, a `.gdshaderinc` is checked as an include (no shader type, no unused warnings). Where the IDE departs from Godot's editor: while there's an error, Godot's warnings about something unused are left out (what comes after the error wasn't read); lines with an error above the caret are blanked before completion, Parameter Info, Quick Info and Go to Definition, where Godot's editor offers only keywords below an error; and the parser records every name it resolves, for Quick Info and Go to Definition, which Godot's editor doesn't have. The project's global uniforms (Project Settings → Shader Globals) aren't read: a global uniform isn't type-checked.
+
 ## Consequences
 
 - One `F5` debugs both languages of a game, with the same breakpoints, Call Stack, Threads, Locals, Watch and Immediate windows.
 - Godot's protocol can change in a minor release: the host follows Godot 4.x, as its GDScript port does (D63); the tests run the real Godot `eng/get-godot.sh` gets.
 - The live scene tree and Hot Reload (M77b) and Debug Test for GdUnit4 and GUT (M77c) reuse this adapter's connection to the game.
 - Godot's tests depend on their frameworks' command lines and JUnit files: GdUnit4 7 and GUT 9 are what the recorded results come from, and a framework that changes its report changes what the Test Explorer reads.
+- The shader port follows Godot 4.x like the GDScript port: a new built-in, render mode or message in a Godot release comes with an update of the port, and until then a shader for a newer Godot can show an error Godot wouldn't.
 - A scene's live edits are computed from the scene files, not read back from the game: a node the game's code moved or renamed since it loaded isn't found, and Godot ignores the edit (the Error List shows what couldn't be applied only for what the files say).
 
 ## Alternatives considered

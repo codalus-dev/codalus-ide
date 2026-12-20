@@ -15,5 +15,6 @@
   "gdscript.hover.patternBinding": "模式绑定",
   "gdscript.hover.sceneNode": "{1} 的节点 {0}。",
   "gdscript.rename.invalidName": "“{0}”不是有效的 GDScript 名称。",
-  "gdscript.rename.notRenamable": "只能重命名项目脚本声明的名称，不能重命名 Godot 自己的名称。"
+  "gdscript.rename.notRenamable": "只能重命名项目脚本声明的名称，不能重命名 Godot 自己的名称。",
+  "gdshader.diagnostic.inInclude": "{0}（在 {1} 的第 {2} 行）"
 }

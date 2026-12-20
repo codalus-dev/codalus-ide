@@ -15,5 +15,6 @@
   "gdscript.hover.patternBinding": "パターン バインド",
   "gdscript.hover.sceneNode": "{1} のノード {0}。",
   "gdscript.rename.invalidName": "'{0}' は有効な GDScript の名前ではありません。",
-  "gdscript.rename.notRenamable": "名前を変更できるのはプロジェクトのスクリプトが宣言した名前だけで、Godot の名前は変更できません。"
+  "gdscript.rename.notRenamable": "名前を変更できるのはプロジェクトのスクリプトが宣言した名前だけで、Godot の名前は変更できません。",
+  "gdshader.diagnostic.inInclude": "{0} ({1} の {2} 行目)"
 }
