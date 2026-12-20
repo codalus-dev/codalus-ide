@@ -4366,6 +4366,7 @@
   "msg.externalTools.macroTargetExt": "L'extension de la sortie de génération.",
   "msg.externalTools.macroTargetName": "Le nom de la sortie de génération sans son extension.",
   "msg.externalTools.macroTargetPath": "La sortie de génération du projet actuel (l'assembly).",
+  "msg.externalToolsViewModel.newTool": "Nouvel outil",
   "msg.feedback.cancel": "Annuler",
   "msg.feedback.context": "Un nouveau problème sur github.com/{0}, ouvert dans votre navigateur pour que vous le soumettiez",
   "msg.feedback.copied": "Rapport copié.",

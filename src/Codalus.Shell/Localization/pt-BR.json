@@ -4366,6 +4366,7 @@
   "msg.externalTools.macroTargetExt": "A extensão da saída da compilação.",
   "msg.externalTools.macroTargetName": "O nome da saída da compilação sem a extensão.",
   "msg.externalTools.macroTargetPath": "A saída da compilação do projeto atual (o assembly).",
+  "msg.externalToolsViewModel.newTool": "Nova Ferramenta",
   "msg.feedback.cancel": "Cancelar",
   "msg.feedback.context": "Um novo problema em github.com/{0}, aberto no navegador para você enviar",
   "msg.feedback.copied": "Relatório copiado.",

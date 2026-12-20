@@ -4366,6 +4366,7 @@
   "msg.externalTools.macroTargetExt": "The build output's extension.",
   "msg.externalTools.macroTargetName": "The build output's name without its extension.",
   "msg.externalTools.macroTargetPath": "The current project's build output (the assembly).",
+  "msg.externalToolsViewModel.newTool": "New Tool",
   "msg.feedback.cancel": "Cancel",
   "msg.feedback.context": "A new issue on github.com/{0}, opened in your browser for you to submit",
   "msg.feedback.copied": "Copied the report.",

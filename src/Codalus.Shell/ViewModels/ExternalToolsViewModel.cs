@@ -168,7 +168,8 @@ public sealed class ExternalToolsViewModel : ObservableObject
 
     public void Add()
     {
-        var tool = new ExternalTool(ExternalTool.NewId("New Tool", Tools.Select(t => t.Tool.Id)), "New Tool", string.Empty, "$(ItemPath)", "$(ItemDir)");
+        // The title is in the display language; the id (the command's, which key bindings name) stays newtool in each.
+        var tool = new ExternalTool(ExternalTool.NewId("New Tool", Tools.Select(t => t.Tool.Id)), Localizer.Get("msg.externalToolsViewModel.newTool", "New Tool"), string.Empty, "$(ItemPath)", "$(ItemDir)");
         var row = new ExternalToolRowViewModel(tool, MarkModified);
         Tools.Add(row);
         Selected = row;

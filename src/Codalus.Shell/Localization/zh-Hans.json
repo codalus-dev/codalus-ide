@@ -4366,6 +4366,7 @@
   "msg.externalTools.macroTargetExt": "生成输出的扩展名。",
   "msg.externalTools.macroTargetName": "生成输出的名称（不含扩展名）。",
   "msg.externalTools.macroTargetPath": "当前项目的生成输出（程序集）。",
+  "msg.externalToolsViewModel.newTool": "新工具",
   "msg.feedback.cancel": "取消",
   "msg.feedback.context": "github.com/{0} 上的新问题，将在你的浏览器中打开以供你提交",
   "msg.feedback.copied": "已复制报告。",

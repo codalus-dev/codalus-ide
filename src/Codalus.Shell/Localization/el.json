@@ -4366,6 +4366,7 @@
   "msg.externalTools.macroTargetExt": "Η επέκταση της εξόδου δόμησης.",
   "msg.externalTools.macroTargetName": "Το όνομα της εξόδου δόμησης χωρίς την επέκτασή του.",
   "msg.externalTools.macroTargetPath": "Η έξοδος δόμησης του τρέχοντος έργου (το συγκρότημα).",
+  "msg.externalToolsViewModel.newTool": "Νέο εργαλείο",
   "msg.feedback.cancel": "Άκυρο",
   "msg.feedback.context": "Ένα νέο ζήτημα στο github.com/{0}, ανοιγμένο στο πρόγραμμα περιήγησής σας για να το υποβάλετε",
   "msg.feedback.copied": "Η αναφορά αντιγράφηκε.",

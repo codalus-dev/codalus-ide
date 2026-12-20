@@ -98,6 +98,15 @@ public sealed class DisplayLanguageTests
                 .FirstOrDefault(t => t.Text?.Contains(id, StringComparison.Ordinal) == true)) is not null);
             var text = line!.Text!;
             Assert.True(text.StartsWith('[') && !text.Contains("Command:", StringComparison.Ordinal), $"The format isn't in the display language: {text}");
+
+            // A new tool's title is in the display language and its id isn't, and its command shows under the window's
+            // name there, which the window's hint tells users to search Keyboard Shortcuts for.
+            Assert.StartsWith("[", tools.Selected.Title, StringComparison.Ordinal);
+            Assert.Equal("externalTools.run.newtool", id);
+            await f.Shell.SaveExternalToolsAsync([tools.Selected.Tool with { Command = "dotnet" }]);
+            var command = f.Shell.Workbench.Commands.Find(id)!;
+            Assert.Equal(Localizer.Get("externalTools.externalTools", "External Tools"), command.Category);
+            Assert.StartsWith("[", command.Category, StringComparison.Ordinal);
         }
         finally
         {
