@@ -14,8 +14,10 @@ using Codalus.Workbench.ToolWindows;
 namespace Codalus.Shell;
 
 /// <summary>
-/// The Components window (M22d): what Codalus IDE downloads on demand, with version, size and licence, to install
-/// ahead, remove, or carry to an air-gapped machine as an offline layout. A declarative view.
+/// The Workloads and Components window (M22d, ADR 0140): the workloads this installation downloads, as check boxes (check
+/// one to download it, clear it to remove it, then Apply Changes), and the other parts Codalus IDE downloads on demand,
+/// with version, size and licence, to install ahead, remove, or carry to an air-gapped machine as an offline layout. A
+/// declarative view.
 /// </summary>
 public sealed partial class ShellHost
 {
@@ -26,6 +28,15 @@ public sealed partial class ShellHost
     private int _selectedComponent = -1;
     private string? _componentsMessage;
     private Action? _componentsChanged;
+
+    /// <summary>The workloads' boxes the user changed and hasn't applied: the id, and whether it's wanted.</summary>
+    private readonly Dictionary<string, bool> _workloadChanges = new(StringComparer.Ordinal);
+
+    /// <summary>Part of the boxes' ids, raised when changes are applied, so the boxes show how the workloads stand again.</summary>
+    private int _workloadBoxes;
+
+    /// <summary>What Apply Changes did, under its button.</summary>
+    private string? _workloadsMessage;
 
     public sealed class ComponentsContent
     {
@@ -138,9 +149,9 @@ public sealed partial class ShellHost
 
     private void InitializeComponentsPage()
     {
-        Workbench.ToolWindows.Register(new ToolWindowDescriptor(ComponentsWindow, "Components", ToolWindowLocation.Document, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "package" });
+        Workbench.ToolWindows.Register(new ToolWindowDescriptor(ComponentsWindow, "Workloads and Components", ToolWindowLocation.Document, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "package" });
         Workbench.Commands.Register(
-            new CommandDescriptor("components.show", "Components…", ContributionSource.Shell) { Category = "Tools" },
+            new CommandDescriptor("components.show", "Workloads and Components…", ContributionSource.Shell) { Category = "Tools" },
             (_, _) =>
             {
                 Ui.Post(() => Layout.ShowToolWindow(ComponentsWindow, focus: true));
@@ -150,18 +161,145 @@ public sealed partial class ShellHost
         RemoveOlderComponents();
     }
 
-    /// <summary>Reads each component's state (folder sizes: off the UI thread), then redraws.</summary>
+    /// <summary>
+    /// Reads each component's state (folder sizes: off the UI thread), then redraws. The workloads have their boxes above
+    /// the table, so they aren't rows of it.
+    /// </summary>
     internal async Task RefreshComponentsAsync()
     {
         var catalog = Components;
-        _componentStatus = await Task.Run(catalog.Status).ConfigureAwait(true);
+        var status = await Task.Run(catalog.Status).ConfigureAwait(true);
+        _componentStatus = [.. status.Where(s => !IsWorkloadRow(s.Component.Id))];
         _componentsChanged?.Invoke();
+    }
+
+    /// <summary>Whether a catalog row (<c>codalus-workload-data</c>) is a workload's.</summary>
+    private static bool IsWorkloadRow(string componentId) =>
+        componentId.StartsWith("codalus-", StringComparison.Ordinal) && Workloads.OfComponent(componentId["codalus-".Length..]) is not null;
+
+    /// <summary>The window's Workloads section: a box per workload, what Apply Changes will do, and the button.</summary>
+    private List<ViewNodeDto> WorkloadNodes()
+    {
+        var states = WorkloadStates();
+        if (states.Count == 0)
+        {
+            return [];
+        }
+
+        var nodes = new List<ViewNodeDto>
+        {
+            new("text") { Text = Localizer.Get("msg.components.workloads", "Workloads"), Style = "heading" },
+            new("text") { Text = Localizer.Get("msg.components.workloadsLead", "The parts of Codalus IDE that only some users need. Check a workload to download it, or clear it to remove it, then apply the changes. A feature whose workload isn't here asks for it the first time."), Style = "muted" },
+        };
+        foreach (var state in states)
+        {
+            var wanted = _workloadChanges.TryGetValue(state.Workload.Id, out var changed) ? changed : state.Installed || state.Downloading;
+            var status = state.Downloading ? Localizer.Get("msg.components.workloadDownloading", "Downloading…")
+                : state.Installed ? Localizer.Get("msg.components.workloadDownloaded", "Downloaded")
+                : Localizer.Get("msg.components.workloadNotDownloaded", "Not downloaded");
+            nodes.Add(new ViewNodeDto("checkbox")
+            {
+                Id = $"workload:{state.Workload.Id}:{_workloadBoxes}",
+                Text = Localizer.Format("msg.components.workloadBox", "{0} ({1}): {2}", state.Workload.Name, Workloads.SizeText(state.Size), status),
+                Checked = wanted,
+                Disabled = state.Downloading,
+            });
+            nodes.Add(new ViewNodeDto("text") { Text = state.Workload.Description, Style = "muted" });
+        }
+
+        var (download, remove) = WorkloadChangesToApply(states);
+        var parts = new List<string>();
+        if (download.Count > 0)
+        {
+            parts.Add(Localizer.Format("msg.components.workloadsDownloads", "Downloads {0} ({1}).", string.Join(", ", download.Select(w => w.Workload.Name)), Workloads.SizeText(download.Sum(w => w.Size))));
+        }
+
+        if (remove.Count > 0)
+        {
+            parts.Add(Localizer.Format("msg.components.workloadsRemoves", "Removes {0}.", string.Join(", ", remove.Select(w => w.Workload.Name))));
+        }
+
+        nodes.Add(new ViewNodeDto("toolbar")
+        {
+            Children = [new ViewNodeDto("button") { Id = "applyWorkloads", Text = Localizer.Get("msg.components.applyChanges", "Apply Changes"), Disabled = parts.Count == 0 }],
+        });
+        if (parts.Count > 0)
+        {
+            nodes.Add(new ViewNodeDto("text") { Text = string.Join(" ", parts) });
+        }
+        else if (_workloadsMessage is { } done)
+        {
+            nodes.Add(new ViewNodeDto("text") { Text = done, Style = "muted" });
+        }
+
+        nodes.Add(new ViewNodeDto("separator"));
+        nodes.Add(new ViewNodeDto("text") { Text = Localizer.Get("msg.components.componentsHeading", "Components"), Style = "heading" });
+        return nodes;
+    }
+
+    /// <summary>The workloads the boxes say to download (checked, not here) and to remove (cleared, here).</summary>
+    private (List<WorkloadState> Download, List<WorkloadState> Remove) WorkloadChangesToApply(IReadOnlyList<WorkloadState> states) =>
+        ([.. states.Where(s => !s.Installed && !s.Downloading && _workloadChanges.GetValueOrDefault(s.Workload.Id))],
+         [.. states.Where(s => s.Installed && _workloadChanges.TryGetValue(s.Workload.Id, out var wanted) && !wanted)]);
+
+    /// <summary>
+    /// Apply Changes: removes the cleared workloads after one confirmation, and downloads the checked ones in the
+    /// background (the status bar's tasks show them). The boxes then show how the workloads stand.
+    /// </summary>
+    private async Task ApplyWorkloadChangesAsync()
+    {
+        var (download, remove) = WorkloadChangesToApply(WorkloadStates());
+        if (remove.Count > 0)
+        {
+            var names = string.Join(", ", remove.Select(w => w.Workload.Name));
+            if (!await Dialogs.ConfirmAsync(
+                    Localizer.Format("msg.components.removeWorkloads", "Remove {0}?", names),
+                    remove.Count == 1
+                        ? Localizer.Get("msg.components.removeWorkloadDetail", "Its features ask to download it again when they need it.")
+                        : Localizer.Get("msg.components.removeWorkloadsDetail", "Their features ask to download them again when they need them."),
+                    Localizer.Get("msg.components.removeAction", "Remove"),
+                    danger: true).ConfigureAwait(true))
+            {
+                return;
+            }
+        }
+
+        var messages = new List<string>();
+        foreach (var workload in remove)
+        {
+            try
+            {
+                await Task.Run(() => RemoveWorkload(workload.Workload.Id)).ConfigureAwait(true);
+                messages.Add(Localizer.Format("msg.components.isRemoved", "{0} is removed.", workload.Workload.Name));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                messages.Add(Localizer.Format("msg.components.isInUse", "{0} is in use: {1}", workload.Workload.Name, ex.Message));
+            }
+        }
+
+        foreach (var workload in download)
+        {
+            AgreeToWorkload(workload.Workload.Id);
+            _ = DownloadWorkloadAsync(workload.Workload.Id);
+        }
+
+        if (download.Count > 0)
+        {
+            messages.Add(Localizer.Format("msg.components.workloadsDownloading", "Downloading {0} in the background.", string.Join(", ", download.Select(w => w.Workload.Name))));
+        }
+
+        _workloadChanges.Clear();
+        _workloadBoxes++;
+        _workloadsMessage = string.Join(" ", messages);
+        await RefreshComponentsAsync().ConfigureAwait(true);
     }
 
     internal ViewNodeDto ComponentsRoot()
     {
         static string Size(long bytes) => bytes == 0 ? "" : bytes >= 1 << 20 ? $"{bytes / (1024.0 * 1024):0.#} MB" : $"{Math.Max(1, bytes / 1024)} KB";
-        var children = new List<ViewNodeDto>
+        var children = WorkloadNodes();
+        children.AddRange(new List<ViewNodeDto>
         {
             new("text") { Text = Localizer.Format("msg.components.downloadedInto", "Downloaded when a feature first needs them, into {0}.", Components.CacheFolder), Style = "muted" },
             new("table")
@@ -173,7 +311,7 @@ public sealed partial class ShellHost
                     s.Component.Name, s.Component.Version ?? string.Empty, s.Installed ? Localizer.Get("msg.components.installed", "installed") : Localizer.Get("msg.components.notDownloaded", "not downloaded"), Size(s.Size), s.Component.License,
                 })],
             },
-        };
+        });
         if (_selectedComponent >= 0 && _selectedComponent < _componentStatus.Count)
         {
             var selected = _componentStatus[_selectedComponent];
@@ -210,21 +348,43 @@ public sealed partial class ShellHost
     }
 
     /// <summary>What the user did in the window. <paramref name="folder"/> stands in for the folder picker (tests).</summary>
-    internal async Task OnComponentsEventAsync(string id, string kind, int? row, string? folder = null)
+    internal async Task OnComponentsEventAsync(string id, string kind, int? row, string? folder = null, string? value = null)
     {
+        if (kind == "change" && id.StartsWith("workload:", StringComparison.Ordinal) && id.Split(':') is [_, var workload, _])
+        {
+            var state = WorkloadStates().FirstOrDefault(s => s.Workload.Id == workload);
+            if (state is not null && value is "true" or "false")
+            {
+                // A box put back as the workload stands is no change.
+                if ((value == "true") == (state.Installed || state.Downloading))
+                {
+                    _workloadChanges.Remove(workload);
+                }
+                else
+                {
+                    _workloadChanges[workload] = value == "true";
+                }
+            }
+
+            _workloadsMessage = null;
+            _componentsChanged?.Invoke();
+            return;
+        }
+
         switch (id, kind)
         {
+            case ("applyWorkloads", "click"):
+                await ApplyWorkloadChangesAsync().ConfigureAwait(true);
+                return;
             case ("components", "select" or "activate"):
                 _selectedComponent = row ?? -1;
                 break;
             case ("install", "click") when _selectedComponent >= 0 && _selectedComponent < _componentStatus.Count && _componentStatus[_selectedComponent].Component.Install is { } install:
                 var name = _componentStatus[_selectedComponent].Component.Name;
-                var installing = _componentStatus[_selectedComponent].Component.Id;
                 var task = Workbench.Progress.Begin(Localizer.Format("msg.components.downloading", "Downloading {0}", name), "components");
                 try
                 {
                     await Task.Run(() => install(new Progress<string>(m => task.Report(m, null)), CancellationToken.None)).ConfigureAwait(true);
-                    AgreedToWorkload(installing);
                     _componentsMessage = Localizer.Format("msg.components.isInstalled", "{0} is installed.", name);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or InvalidDataException)
@@ -248,14 +408,6 @@ public sealed partial class ShellHost
                 try
                 {
                     Components.Remove(component);
-                    if (component.Id.StartsWith("codalus-", StringComparison.Ordinal) && Workloads.OfComponent(component.Id["codalus-".Length..]) is { } removedWorkload)
-                    {
-                        // Not downloaded again without asking (ADR 0140).
-                        lock (_workloadsLock)
-                        {
-                            WorkloadChoices.Remove(Paths.State, removedWorkload.Id);
-                        }
-                    }
 
                     _componentsMessage = Localizer.Format("msg.components.isRemoved", "{0} is removed.", component.Name);
                 }
@@ -301,6 +453,10 @@ public sealed partial class ShellHost
                         _componentsMessage = imported is null
                             ? Localizer.Format("msg.components.notThisVersionsComponent", "{0} isn't a component of this version ({1}): download it from this version's release page.", Path.GetFileName(file), ShellInfo.Version)
                             : Localizer.Format("msg.components.imported", "Imported {0}.", ComponentTitle(imported));
+                        if (imported is not null && Workloads.OfComponent(imported) is { } importedWorkload)
+                        {
+                            AgreeToWorkload(importedWorkload.Id);
+                        }
                     }
                     catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
                     {
@@ -330,7 +486,7 @@ public sealed partial class ShellHost
         {
             Content = new ScrollViewer { Content = _view };
             shell._componentsChanged = () => _view.Root = shell.ComponentsRoot();
-            _view.Raised += (id, kind, value, row) => _ = shell.OnComponentsEventAsync(id, kind, row);
+            _view.Raised += (id, kind, value, row) => _ = shell.OnComponentsEventAsync(id, kind, row, value: value);
             _view.Root = shell.ComponentsRoot();
             _ = shell.RefreshComponentsAsync();
         }

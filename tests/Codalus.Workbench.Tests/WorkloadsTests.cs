@@ -44,7 +44,7 @@ public sealed class WorkloadsTests : IDisposable
         Assert.True(Workloads.IsAvailable(Workloads.TextTemplating));
         Assert.Equal(Path.Combine(AppContext.BaseDirectory, "t4host"), Workloads.HostFolder("t4host"));
         Assert.Contains("T4 text templates", Workloads.MissingMessage(Workloads.TextTemplating, "not found"), StringComparison.Ordinal);
-        Assert.Contains("Tools → Components", Workloads.MissingMessage(Workloads.TextTemplating, "not found"), StringComparison.Ordinal);
+        Assert.Contains("Tools → Workloads and Components", Workloads.MissingMessage(Workloads.TextTemplating, "not found"), StringComparison.Ordinal);
 
         // Downloaded: its folder in the components' cache.
         Directory.CreateDirectory(Path.Combine(folder, "t4host"));

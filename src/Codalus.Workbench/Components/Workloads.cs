@@ -121,10 +121,26 @@ public static class Workloads
             : beside;
     }
 
+    /// <summary>Whether the package carries a workload: every folder of it is next to the shell (a build from source, or before 1.5).</summary>
+    public static bool IsCarried(Workload workload) =>
+        workload.Folders.All(f => Directory.Exists(Path.Combine(AppContext.BaseDirectory, f)));
+
     /// <summary>Whether a workload is here: next to the shell (every folder of it), or downloaded.</summary>
     public static bool IsInstalled(Workload workload) =>
-        workload.Folders.All(f => Directory.Exists(Path.Combine(AppContext.BaseDirectory, f)))
-        || Downloads?.Installed(ComponentId(workload.Id)) is not null;
+        IsCarried(workload) || Downloads?.Installed(ComponentId(workload.Id)) is not null;
+
+    /// <summary>
+    /// The workloads this installation downloads (the setup's and the Workloads and Components window's): this OS's, that
+    /// its <c>components.json</c> names and the package doesn't carry. None for a build that carries them all.
+    /// </summary>
+    public static IReadOnlyList<Workload> Offered => [.. ForThisOs.Where(w => IsOffered(w.Id) && !IsCarried(w))];
+
+    /// <summary>A workload's download size in bytes, from <c>components.json</c> (0 when it isn't named).</summary>
+    public static long DownloadSize(string workload) => Downloads?.Find(ComponentId(workload))?.Size ?? 0;
+
+    /// <summary>A size as the setup and the window show it: "75 MB", at least 1 MB.</summary>
+    public static string SizeText(long bytes) =>
+        Localizer.Format("msg.workloads.size", "{0} MB", Math.Max(1, (bytes + (512 * 1024)) / (1024 * 1024)).ToString(System.Globalization.CultureInfo.CurrentCulture));
 
     /// <summary>Whether this installation can download a workload that isn't here: its <c>components.json</c> names it.</summary>
     public static bool IsOffered(string workload) => Downloads?.Offers(ComponentId(workload)) == true;
@@ -138,7 +154,7 @@ public static class Workloads
     /// </summary>
     public static string MissingMessage(string workload, string otherwise) =>
         IsOffered(workload) && Find(workload) is { } w
-            ? Localizer.Format("msg.workloads.notDownloaded", "The {0} workload isn't downloaded: download it from Tools → Components.", w.Name)
+            ? Localizer.Format("msg.workloads.notDownloaded", "The {0} workload isn't downloaded: download it from Tools → Workloads and Components.", w.Name)
             : otherwise;
 
     /// <summary>Asks for the workload (<see cref="Ensure"/>) when it isn't here; nothing when it is, or nothing asks.</summary>
@@ -148,7 +164,7 @@ public static class Workloads
 
 /// <summary>
 /// The workloads the user agreed to (ADR 0140), in the state folder's <c>workloads.json</c>: those picked at setup,
-/// downloaded from Tools → Components or at a feature's question, and every workload for a folder that was used before
+/// downloaded from Tools → Workloads and Components or at a feature's question, and every workload for a folder that was used before
 /// 1.5 (whose IDE carried them all). One of them that isn't here is downloaded without asking again. No file: the
 /// choice wasn't made yet (the first start of 1.5).
 /// </summary>
@@ -204,6 +220,6 @@ public static class WorkloadChoices
     /// <summary>Adds <paramref name="id"/> to the ids agreed to (the file is made when it isn't there).</summary>
     public static void Add(string stateFolder, string id) => Write(stateFolder, [.. Read(stateFolder) ?? [], id]);
 
-    /// <summary>Takes <paramref name="id"/> out of the ids agreed to (Tools → Components' Remove).</summary>
+    /// <summary>Takes <paramref name="id"/> out of the ids agreed to (the Workloads and Components window).</summary>
     public static void Remove(string stateFolder, string id) => Write(stateFolder, (Read(stateFolder) ?? []).Where(i => i != id));
 }

@@ -311,6 +311,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M46: the first-run setup, as at a first start, to the start window (the website's screenshot of its appearance step).
         await StepAsync("shell.setup", "M46", "The first-run setup: the welcome page's origin preselects the keys, a theme family previewed live, VS Code's settings imported, the tools checked, the AI step's three ways compared and left as they were; the summary's Done opens the start window with them applied", SetupStepAsync).ConfigureAwait(true);
+        await StepAsync("shell.workloads", "M76", "Tools → Workloads and Components lists the workloads the package downloads as boxes; one checked and applied downloads in the background, and its host is found in the download", WorkloadsStepAsync).ConfigureAwait(true);
 
         // ADR 0113: Tools → .NET SDKs on this machine's own .NET, against the local copy of the release metadata (the website's picture).
         await StepAsync("setup.dotnetSdks", "ADR 0113", "Tools → .NET SDKs lists this machine's SDKs and runtimes by folder, the folder in use marked, with their updates and what's available; nothing is installed or removed", DotnetSdksStepAsync).ConfigureAwait(true);

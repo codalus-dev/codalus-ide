@@ -204,7 +204,7 @@ public sealed partial class ShellHost
         }
         else if (session.HostsMissing)
         {
-            Workbench.Notifications.Warning(Localizer.Format("msg.remote.hostsNotDownloaded", "The hosts for other platforms aren't downloaded, so projects won't load or build on {0}. Files and the terminal work. Tools → Components downloads or imports them; then open the remote window again.", session.Display));
+            Workbench.Notifications.Warning(Localizer.Format("msg.remote.hostsNotDownloaded", "The hosts for other platforms aren't downloaded, so projects won't load or build on {0}. Files and the terminal work. Tools → Workloads and Components downloads or imports them; then open the remote window again.", session.Display));
         }
 
         if (remotePath is not null)

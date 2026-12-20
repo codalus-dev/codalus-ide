@@ -486,6 +486,38 @@
         </DockPanel>
 
         <!--
+          Workloads (ADR 0140): the parts of the IDE only some users need, which this installation downloads. None is checked
+          at a first start (D68); the checked ones download in the background when the setup ends. Shown only where some are
+          downloaded.
+        -->
+        <ScrollViewer IsVisible="{Binding IsWorkloads}" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <TextBlock Classes="pageTitle" Text="{l:T setupWindow.pickYourWorkloads}" />
+            <TextBlock Classes="lead" Text="{l:T setupWindow.workloadsLead}" />
+            <ItemsControl x:Name="WorkloadList" ItemsSource="{Binding Workloads}" AutomationProperties.Name="{l:T setupWindow.workloads}" MaxWidth="720" HorizontalAlignment="Left">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SetupWorkloadChoice">
+                  <Border Classes="section">
+                    <StackPanel Spacing="4">
+                      <CheckBox IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanChange}" AutomationProperties.Name="{Binding AccessibleName}" AutomationProperties.HelpText="{Binding Description}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Classes="muted" Text="{Binding SizeText}" />
+                          <TextBlock Classes="muted" Text="{Binding Note}" IsVisible="{Binding HasNote}" />
+                        </StackPanel>
+                      </CheckBox>
+                      <TextBlock Classes="muted small" Text="{Binding Description}" TextWrapping="Wrap" Margin="26,0,0,0" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding WorkloadsTotal}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left" Margin="2,8,0,0" />
+            <TextBlock Classes="muted" Text="{l:T setupWindow.workloadsLater}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left" Margin="2,4,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!--
           5. AI (ADR 0096): three paths as cards with the same four facts each, so they compare side by side; No AI is
           chosen unless the user chooses another. The chosen path's own choices follow below. Nothing here is applied
           before the summary's button ends the setup.

@@ -11,7 +11,8 @@
 #     --locale <name>     the display language (de, ja, qps-ploc for the pseudo-language's long strings, …)
 #     --scale <factor>    the UI scale (AVALONIA_GLOBAL_SCALE_FACTOR, e.g. 1.5 or 2)
 #     --size <w>x<h>      the virtual screen (default 1600x1000); the window is maximized to it
-#     --first-run         a new user: the first-run setup shows (it's marked done otherwise)
+#     --first-run         a new user: no settings, and the first-run setup shows (it's marked done otherwise);
+#                         --theme and --setting don't apply
 #     --setting <k>=<json>  a line of settings.json, e.g. --setting 'ai.enabled=true'. Repeatable.
 #     --plugin-dir <dir>  load a plugin from its build folder (the folder with its codalus-plugin.json), as
 #                         codalus --plugin-dir does: a plugin you're working on. Repeatable; give it again with --keep.
@@ -126,13 +127,15 @@ start() {
     trusted="\"$QA/src/$name\""
   fi
 
-  [ "$keep" = 1 ] || {
+  # A new user (--first-run) has no settings at all: a folder whose settings.json holds one counts as used before, and
+  # the setup doesn't show for it (SetupDecision.UsedBefore), so --theme and --setting don't apply then.
+  [ "$keep" = 1 ] || if [ "$first_run" = 1 ]; then echo "{}"; else
     echo "{"
     echo "  \"workbench.colorTheme\": \"$theme\""
-    [ "$first_run" = 1 ] || echo "  ,\"workbench.setupCompleted\": true"
+    echo "  ,\"workbench.setupCompleted\": true"
     for line in "${settings[@]}"; do echo "  ,\"${line%%=*}\": ${line#*=}"; done
     echo "}"
-  } > "$QA/ud/config/settings.json"
+  fi > "$QA/ud/config/settings.json"
   [ "$keep" = 1 ] || echo "{\"folders\":[$trusted]}" > "$QA/ud/state/trusted-folders.json"
 
   Xvfb "$display" -screen 0 "${size}x24" -nolisten tcp > "$QA/xvfb.log" 2>&1 &

@@ -110,7 +110,7 @@ To build from source, see the repository's README.
 
 ### The first-run setup
 
-The first time Codalus IDE starts for a user data folder, **Set up Codalus IDE** opens in its own window, before the start window. It opens on a welcome page, then has five steps, each optional, and ends on a summary.
+The first time Codalus IDE starts for a user data folder, **Set up Codalus IDE** opens in its own window, before the start window. It opens on a welcome page, then has six steps, each optional, and ends on a summary (five in a build from source, which has every workload).
 
 **The welcome page** has **Language** at its top, each language listed by its own name: the language of menus, commands and windows, and of compiler messages, code fixes and hovers ([Compiler messages language](settings.md#compiler-messages-language)). It's English unless you choose another, and a choice is saved at once, so **Use the defaults** keeps it too. Codalus IDE shows it once it starts again: at the end of the setup it restarts by itself, or offers to when the AI step still has something to set up in the main window. Later, Tools → Options → Environment → Display Language changes it ([Display language](settings.md#display-language)). The welcome page also says what the setup covers and asks where you come from: **Visual Studio**, **VS Code**, **Rider or ReSharper** or **Somewhere else**. Answering is optional and saves nothing. It only preselects the keyboard scheme on the Keyboard step (the Default keys, VS Code's or ReSharper's) and marks the matching importer on Your settings (a `.vssettings` file, or VS Code's settings); you can still choose otherwise on both. **Get Started** goes on; **Use the defaults** ends the setup there.
 
@@ -118,7 +118,8 @@ The first time Codalus IDE starts for a user data folder, **Set up Codalus IDE**
 2. **Keyboard**: the keyboard scheme: **Default** (the classic IDE's keys: F5 debugs, F6 builds, Ctrl+Q searches), VS Code's, ReSharper's or Emacs. Your own key bindings go over any of them ([Keyboard shortcuts](settings.md#keyboard-shortcuts)).
 3. **Your settings**: import from VS Code (its settings and key bindings, found in its user folder), from a `.vssettings` file the classic IDE exported (**From Visual Studio**), or from a file exported with Tools → Export Settings ([Moving your settings](settings.md#moving-your-settings)); or turn on [Settings Sync](settings.md#settings-sync) with a folder or a Git repository. When the folder or repository already has settings, they replace this machine's, without asking.
 4. **Tools**: the .NET SDK and git, found or offered. **Install…** shows exactly what would run; nothing installs until you choose **Install** (or **Run in Terminal**, or **Open Page**). The ways to install .NET, the notifications an install brings, and an install that runs in the terminal (where `sudo` asks for your password) open over the setup. Help → Check Environment lists everything else. Under **Your system**, two choices, both off: **Open Folders from the File Manager** (Open with Codalus IDE on a folder's right-click) and **Open Solutions and Project Files** (`.sln`, `.slnx`, `.slnf`, `.csproj`, `.vbproj`, `.fsproj` open in Codalus IDE). Leaving the step registers what you checked, for you alone ([System integration](settings.md#system-integration)); Skip setup doesn't.
-5. **AI**: your AI experience, as three cards. **No AI** is the IDE as it is: nothing is sent anywhere. The other two carry the same four facts, so you can compare them: who answers, what it does, what leaves this machine, and what you need.
+5. **Workloads** (from 1.5): Data, .NET MAUI, Profiling and diagnostics, Godot, T4 text templates and, on Windows, the Windows desktop designers, each with its size and what it brings, none checked. The ones you check download in the background when the setup is done. A workload you leave out is still in the menus: the first feature that needs it asks, and Tools → Workloads and Components… adds or removes them later ([Workloads](settings.md#workloads)).
+6. **AI**: your AI experience, as three cards. **No AI** is the IDE as it is: nothing is sent anywhere. The other two carry the same four facts, so you can compare them: who answers, what it does, what leaves this machine, and what you need.
 
    | | A coding agent | The built-in assistant |
    |---|---|---|
@@ -148,7 +149,7 @@ It doesn't show:
 - when the command line opens something: a solution, folder or file, `--remote`, `codalus diff`, `codalus merge` or `--wait`;
 - with `--skip-setup` or `CODALUS_SKIP_SETUP=1`, and in the smoke test, benchmarks and `--screenshot` runs;
 - when Settings Sync is already on (its target is in your settings): your profile comes from it;
-- for a user data folder used before the setup existed (one with settings or a saved window), so an upgrade doesn't ask. That holds for the AI step too: if you set Codalus IDE up before it had one, nothing asks you now; Help → Set Up Codalus IDE shows it.
+- for a user data folder used before the setup existed (one with settings or a saved window), so an upgrade doesn't ask. That holds for the AI step too: if you set Codalus IDE up before it had one, nothing asks you now; Help → Set Up Codalus IDE shows it. The Workloads step too: an IDE updated from 1.4 downloads every workload in the background instead, as 1.4 had them all.
 
 ### The start window
 

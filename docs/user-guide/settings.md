@@ -200,7 +200,7 @@ Language Services → **Compiler Messages Language** (`languageServices.messages
 
 ## Components
 
-Some tools are downloaded the first time a feature needs them: Node.js, the web language servers, the F# language service (FsAutoComplete and Fantomas), the browser debugger, netcoredbg for remote machines, and converted icon themes. **Tools → Components…** lists them with their version, size and licence. **Download Now** gets one ahead of time, and **Remove** frees its space; it comes back when a feature needs it.
+Some tools are downloaded the first time a feature needs them: Node.js, the web language servers, the F# language service (FsAutoComplete and Fantomas), the browser debugger, netcoredbg for remote machines, and converted icon themes. **Tools → Workloads and Components…** lists them with their version, size and licence. **Download Now** gets one ahead of time, and **Remove** frees its space; it comes back when a feature needs it.
 
 The parts of Codalus IDE that only some features use aren't in the package either. They come from the release of your version, checked against the checksum your package lists:
 - the **remote server** for Linux x64 and Arm64, and the build, C#, markup and plugin **hosts for other platforms**, for a [remote window](remote.md#the-server);
@@ -227,7 +227,11 @@ From 1.5, the parts of Codalus IDE that only some developers use are **workloads
 | **T4 text templates** | Running T4 text templates (`.tt` files) |
 | **Windows desktop designers** (Windows) | The WPF XAML Previewer, the [Windows Forms designer](windows-desktop.md), and live trees in WPF, Windows Forms and WinUI 3 apps |
 
-Every feature stays in the menus. The first time you use one whose workload isn't downloaded, it asks, as for the parts above (**Download**, **Always Download**, **Cancel**): the workload comes from your version's release, checked against the checksum your package lists, and stays for the next versions, which update it before their restart. **Cancel** isn't asked again until the IDE restarts; **Tools → Components…** downloads it any time, and **Remove** frees its space (it isn't downloaded again without asking). An IDE updated from 1.4, which had every workload, downloads them all at its first start, without asking. Workloads go to an air-gapped machine as the other parts do: an offline layout, **Import Downloaded Component…** with the release's `codalus-workload-…` file, or `CODALUS_COMPONENTS_SOURCE`. A build from source carries every workload.
+**Pick them at setup**: the first-run setup has a **Workloads** step, with each workload's size and none checked. The ones you check are downloaded in the background when the setup is done; skip the step and nothing is downloaded.
+
+**Later**: **Tools → Workloads and Components…** lists the workloads first, each a checkbox with its size and whether it's downloaded. Check one to download it, clear one to remove it (it frees its space and isn't downloaded again without asking), then **Apply Changes**; removing asks first. The other components are listed below them.
+
+Every feature stays in the menus. The first time you use one whose workload isn't downloaded, it asks, as for the parts above (**Download**, **Always Download**, **Cancel**): the workload comes from your version's release, checked against the checksum your package lists, and stays for the next versions, which update it before their restart. **Cancel** isn't asked again until the IDE restarts. An IDE updated from 1.4, which had every workload, downloads them all at its first start, without asking. Workloads go to an air-gapped machine as the other parts do: an offline layout, **Import Downloaded Component…** with the release's `codalus-workload-…` file, or `CODALUS_COMPONENTS_SOURCE`. A build from source carries every workload, and its setup has no Workloads step.
 
 ## Keyboard shortcuts
 

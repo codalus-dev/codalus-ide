@@ -19,6 +19,15 @@ public sealed partial class ShellHost
     /// <summary>The parts this install downloads on first use, into the components' cache (the Components window's).</summary>
     public ComponentDownloads Downloads => _downloads ??= new ComponentDownloads(ComponentsCache, ShellInfo.Version) { Consent = AgreeToDownloadAsync };
 
+    /// <summary>Tests: the parts come from <paramref name="downloads"/> (an index and a release of their own) from now on.</summary>
+    internal void UseDownloads(ComponentDownloads downloads)
+    {
+        downloads.Consent = AgreeToDownloadAsync;
+        _downloads = downloads;
+        _components = null;
+        Workloads.Downloads = downloads;
+    }
+
     /// <summary>The cache the components live in: <c>CODALUS_NODE_CACHE</c>, else the cache folder.</summary>
     internal string ComponentsCache => Environment.GetEnvironmentVariable(NodeCacheVariable) is { Length: > 0 } shared ? shared : Paths.Cache;
 
@@ -52,7 +61,7 @@ public sealed partial class ShellHost
         var cancel = Localizer.Get("msg.componentDownloads.cancel", "Cancel");
         var answer = await Dialogs.ShowAsync(new ViewModels.DialogRequest(
             Localizer.Get("msg.componentDownloads.title", "Download Components"),
-            Localizer.Format("msg.componentDownloads.question", "{0} needs {1} ({2} MB), which this installation downloads once from its release. Download now?\n\nTools → Components lists them, and imports them on a machine without internet access.", purpose, names, size.ToString(CultureInfo.InvariantCulture)),
+            Localizer.Format("msg.componentDownloads.question", "{0} needs {1} ({2} MB), which this installation downloads once from its release. Download now?\n\nTools → Workloads and Components lists them, and imports them on a machine without internet access.", purpose, names, size.ToString(CultureInfo.InvariantCulture)),
             [download, always, cancel])).ConfigureAwait(false);
         if (answer.Button == always)
         {
