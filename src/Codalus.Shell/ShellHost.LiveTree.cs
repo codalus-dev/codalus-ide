@@ -121,6 +121,8 @@ public sealed partial class ShellHost
         // (with a read, then a write, both ended the same old session and one of theirs was neither in Live nor ended).
         var previous = Interlocked.Exchange(ref _live, session);
         _liveProject = info.Path;
+        _liveGodotGame = null;
+        Ui.Post(() => LiveTree.IsGodot = false);
         session.Connected += (_, _) => Ui.Post(() => _ = LiveTree.RefreshAsync());
         session.Disconnected += (_, _) => Ui.Post(() =>
         {
@@ -168,6 +170,12 @@ public sealed partial class ShellHost
         try
         {
             var path = await session.PathAsync(node.Id, CancellationToken.None).ConfigureAwait(true);
+            if (_liveGodotGame is { } game)
+            {
+                await GoToSceneAsync(game, path).ConfigureAwait(true);
+                return;
+            }
+
             if (LiveAppIsWindowsForms())
             {
                 await GoToDesignerCodeAsync(path).ConfigureAwait(true);
@@ -203,7 +211,9 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is PreviewerException or OperationCanceledException)
         {
-            StatusBar.ShowMessage(Localizer.Format("msg.liveTree.goToXamlFailed", "Go to XAML: {0}", ex.Message), TimeSpan.FromSeconds(6));
+            StatusBar.ShowMessage(_liveGodotGame is not null
+                ? Localizer.Format("msg.godotLive.goToSceneFailed", "Go to Scene: {0}", ex.Message)
+                : Localizer.Format("msg.liveTree.goToXamlFailed", "Go to XAML: {0}", ex.Message), TimeSpan.FromSeconds(6));
         }
     }
 

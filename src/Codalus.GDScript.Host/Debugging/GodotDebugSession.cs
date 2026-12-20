@@ -17,7 +17,7 @@ namespace Codalus.GDScript.Host.Debugging;
 /// (<c>--breakpoints</c>, so one in <c>_ready</c> stops). Conditions, hit counts and log messages are the IDE's: this
 /// adapter stops at every hit. Handles (frames, variable references) live until the game goes on.
 /// </summary>
-internal sealed class GodotDebugSession : IDisposable
+internal sealed class GodotDebugSession : IDisposable, IGodotGame
 {
     /// <summary>Godot's main thread's id (<c>Thread::MAIN_ID</c>): commands outside a stop go to it.</summary>
     private const ulong MainThread = 1;
@@ -57,6 +57,9 @@ internal sealed class GodotDebugSession : IDisposable
 
     private GodotDebugArguments? _arguments;
     private Process? _game;
+
+    /// <summary>The Live Visual Tree's agent (M77b), once the game and the IDE's live session are both there.</summary>
+    private GodotLiveAgent? _live;
 
     /// <summary>The launched game's output, read to its end: its exit is reported after it.</summary>
     private Task _output = Task.CompletedTask;
@@ -197,7 +200,29 @@ internal sealed class GodotDebugSession : IDisposable
         if (_peer.Connected.IsCompletedSuccessfully)
         {
             await SyncBreakpointsAsync().ConfigureAwait(false);
+            StartLive();
         }
+    }
+
+    /// <summary>The live agent, when the IDE gave its live session (<c>debug.liveVisualTree</c>) and the game is connected.</summary>
+    private void StartLive()
+    {
+        GodotLiveAgent agent;
+        int port;
+        string token;
+        lock (_gate)
+        {
+            if (_live is not null || _arguments is not { LivePort: { } p, LiveToken: { } t } arguments)
+            {
+                return;
+            }
+
+            port = p;
+            token = t;
+            agent = _live = new GodotLiveAgent(this, arguments.GameDirectory, _log);
+        }
+
+        _ = agent.RunAsync(port, token);
     }
 
     /// <summary>
@@ -287,12 +312,18 @@ internal sealed class GodotDebugSession : IDisposable
         if (started)
         {
             await SyncBreakpointsAsync().ConfigureAwait(false);
+            StartLive();
         }
     }
 
     private async Task OnGameClosedAsync()
     {
         _log.WriteLine("The game's connection ended.");
+        if (Interlocked.Exchange(ref _live, null) is { } live)
+        {
+            await live.DisposeAsync().ConfigureAwait(false); // the IDE's live session sees the game end
+        }
+
         if (_game is null)
         {
             // Attached, in a session the C# debugger began (a game with C#): its end, the game's exit, ends the session,
@@ -1054,6 +1085,38 @@ internal sealed class GodotDebugSession : IDisposable
         lock (_gate)
         {
             return new SetVariableResponse(GodotDisplay.Value(value), GodotDisplay.Type(value));
+        }
+    }
+
+    // ------------------------------------------------------------------ the live agent's access to the game (M77b)
+
+    event Action<GodotMessage>? IGodotGame.MessageReceived
+    {
+        add => _peer.MessageReceived += value;
+        remove => _peer.MessageReceived -= value;
+    }
+
+    async Task<GodotMessage> IGodotGame.QueryAsync(string command, IReadOnlyList<object?> data, Func<GodotMessage, bool> isAnswer)
+    {
+        GodotMessage? answer = null;
+        await AskAsync(CurrentStop()?.Thread ?? MainThread, command, data, message =>
+        {
+            if (!isAnswer(message))
+            {
+                return false;
+            }
+
+            answer = message;
+            return true;
+        }).ConfigureAwait(false);
+        return answer!;
+    }
+
+    async Task IGodotGame.TellAsync(string command, IReadOnlyList<object?> data)
+    {
+        if (!await _peer.SendAsync(command, CurrentStop()?.Thread ?? MainThread, data).ConfigureAwait(false))
+        {
+            throw new DapRequestException("The game isn't connected to the debugger.");
         }
     }
 

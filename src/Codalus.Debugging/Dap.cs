@@ -169,7 +169,9 @@ public sealed record GodotDebugArguments(
     string[]? Breakpoints = null,
     string Name = "GDScript",
     string Type = "godot",
-    string Request = "attach");
+    string Request = "attach",
+    int? LivePort = null,
+    string? LiveToken = null);
 
 public sealed record MonoDebugArguments(
     string Mode = MonoDebugArguments.Connect,

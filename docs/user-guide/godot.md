@@ -66,6 +66,27 @@ Of the ones found on the `PATH` and in the usual places, Godot's **.NET build** 
 
 GDScript's debugger is the Godot workload's ([workloads](settings.md#workloads)): `F5` on a GDScript-only game asks for the workload when it isn't here. Without it, a game with C# is debugged in its C# only, and the Debug Console says so.
 
+## The running game's scene tree
+
+While you debug a game (`F5`), open Debug → Windows → **Live Visual Tree** and **Live Property Explorer**. They show the game as Godot's editor's Remote tab and Inspector do, through GDScript's debugger, so a game in C#, in GDScript or in both has them.
+
+- **Live Visual Tree** shows the game's nodes, from its root window down: the autoloads and the current scene. A node shows its name and its type: its script's file (`player.gd`, `Main.cs`) or its Godot class.
+- **Live Property Explorer** shows the selected node's properties as Godot's Inspector lists them: its script's variables and constants first (their source is the script's file), then each of its classes' properties, and its path in the tree (read-only). Change a value and leave the cell (`Tab`) to set it in the running game. Write values as GDScript does: `Vector2(10, 20)`, `Color(1, 0, 0)`, `true`; text can be written without quotes.
+- **Selecting** a node shows it in the game with Godot's selection box. **Select Element in the Running App** (the tree's first button), then a click in the game, selects the node under the pointer.
+- **Go to Scene** opens the scene file that declares the selected node and selects its `[node]` line. A node the game's code made at run time isn't in any scene, and the status bar says so.
+
+The tree is the game's own, read from Godot's scene debugger: it needs GDScript's debugger (the Godot workload) and doesn't show while the game runs without the debugger (`Ctrl+F5`). **Live Visual Tree for running apps** (`debug.liveVisualTree`) turns it off, and with it Hot Reload of scripts and scenes.
+
+## Hot Reload into the running game
+
+While you debug a game, saving a file of the game applies it to the running game:
+- **A GDScript file** is reloaded with Godot's own script reload: functions run their new code from their next call, and the nodes keep their state. A script with errors isn't sent: the status bar says on which line, and the game keeps its old code.
+- **A scene** (`.tscn`) changes the instances of it that run now: nodes added or removed, properties changed. The scene's later instances load the saved file. What Godot can't change in a running scene (a signal connection, a node's type, a property set back to its default, a resource embedded in the scene) is listed in the Error List as a warning, with an offer to restart the game.
+- **A resource or a shader** (`.tres`, `.gdshader`) is loaded again by the game.
+- **C#** is .NET's [Hot Reload while debugging](debugging.md#hot-reload-while-debugging), as in any program: on save, with **Apply Code Changes** (`Alt+F10`), or on Continue.
+
+**Hot Reload while debugging** (`debug.hotReload`) turns it off. **Start with Hot Reload** isn't available for a Godot game: Godot runs it, not `dotnet watch`.
+
 ## C# checked against your scenes
 
 In a Godot game written in C#, Codalus reads the game's scenes and `project.godot` and checks your open C# files against them. The checks run in any project that references Godot's C# API. The game is the folder the Godot .NET SDK's `GodotProjectDir` names, or else the nearest folder above the file that has `project.godot`.
@@ -109,7 +130,7 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 
 ## Not available yet
 
-- Hot Reload into a running game: `dotnet watch` doesn't run Godot games, so Hot Reload says it isn't available for them.
-- Godot's shader compiler's checks, Godot's test frameworks (GdUnit4, GUT), and the running game's scene tree.
-- GDScript's debugger doesn't attach to a game Godot's editor started, and doesn't debug a game in a remote window (WSL, SSH, a container) or on a device.
+- Hot Reload and the running game's scene tree in a game run without the debugger (`Ctrl+F5`): `dotnet watch` doesn't run Godot games, so Start with Hot Reload isn't available for them.
+- Godot's shader compiler's checks, and Godot's test frameworks (GdUnit4, GUT).
+- GDScript's debugger, and with it the scene tree and Hot Reload of scripts and scenes, doesn't attach to a game Godot's editor started, and doesn't debug a game in a remote window (WSL, SSH, a container) or on a device.
 - In a remote window, the companion files aren't renamed, moved or deleted with their file, and `res://` paths aren't updated after a rename.
