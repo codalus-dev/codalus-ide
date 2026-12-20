@@ -83,8 +83,6 @@ internal sealed partial class BenchDriver
             Note("the C# language service wasn't ready within 3 minutes");
         }
 
-        // The Start page opens in the Solution Explorer's column once the Welcome plugin's host runs, and takes its tab.
-        await UntilAsync(() => shell.Layout.IsVisible("welcome.view"), TimeSpan.FromSeconds(30)).ConfigureAwait(true);
         var explorer = shell.Explorer;
         shell.Layout.ShowToolWindow(SolutionExplorerViewModel.ToolWindowId, focus: false);
         explorer.TrackActiveItem = true;

@@ -1,5 +1,6 @@
 # Every command the menus offered before M34a restructured them (menuBar/*, editor/context, solutionExplorer/context).
-# UxPassTests checks each one is still reachable from its menu tree.
+# UxPassTests checks each one is still reachable from its menu tree. (The Start tool window, workbench.view.welcome.view, became
+# the Start page in 1.5: welcome.show.)
 [menuBar/]
 analysis.codeMetrics.project
 analysis.codeMetrics.solution
@@ -289,7 +290,6 @@ workbench.view.syntaxVisualizer
 workbench.view.taskList
 workbench.view.terminal
 workbench.view.testExplorer
-workbench.view.welcome.view
 xaml.showPreview
 [editor/context]
 data.chooseConnection

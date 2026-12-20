@@ -76,6 +76,11 @@ const PAGES = [
   // Harbor's sheets draw the window as Harbor keeps it, then the Classic theme of the same kind for the rest (only Classic changes shape).
   { file: 'RoundedCorners.dc.html', name: 'rounded-corners', width: 1280, height: 800, full: true, cues: true, themes: ['Classic Blue', ...VIEW_THEMES, 'Classic High Contrast'] },
   { file: 'RoundedCorners.dc.html', name: 'rounded-corners-proposed', query: 'state=proposed', width: 400, height: 300, full: true, cues: true, themes: ['Classic Light', 'Classic Dark'] },
+  // The Start page (controls.md#start-page): a document, the home of an empty IDE; nothing opened yet, a search, and 720 px wide.
+  { file: 'StartPage.dc.html', name: 'start-page', width: 1280, height: 800, themes: [...VIEW_THEMES, 'Classic High Contrast', 'Harbor High contrast'] },
+  { file: 'StartPage.dc.html', name: 'start-page-empty', query: 'state=empty', width: 1280, height: 800, themes: ['Harbor Light', 'Classic Dark'] },
+  { file: 'StartPage.dc.html', name: 'start-page-search', query: 'state=search', width: 1280, height: 800, themes: ['Classic Light', 'Harbor Dark'] },
+  { file: 'StartPage.dc.html', name: 'start-page-narrow', query: 'state=narrow', width: 720, height: 800, full: true, themes: ['Harbor Light', 'Classic Dark'] },
   { file: 'Toolbox.dc.html', name: 'toolbox', width: 1280, height: 800, full: true, themes: ['Classic Light', 'Classic Dark', 'Classic High Contrast', 'Harbor Light', 'Harbor Dark'] }
 ];
 

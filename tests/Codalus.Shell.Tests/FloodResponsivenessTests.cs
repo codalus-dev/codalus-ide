@@ -448,8 +448,6 @@ public sealed class FloodResponsivenessTests
         Assert.EndsWith(chunk, text, StringComparison.Ordinal);
 
         // The details pane shows the end of the output and the start of the message, and opens all of it.
-        // The Start page takes the left column once the Welcome plugin runs: the Test Explorer shows after it.
-        await ShellFixture.PumpUntil(() => f.Shell.Layout.IsVisible("welcome.view"), seconds: 60);
         f.Shell.Layout.ShowToolWindow(TestExplorerViewModel.ToolWindowId, focus: false);
         var explorer = f.Shell.TestExplorer;
         await ShellFixture.PumpUntil(() => explorer.IsViewShown && explorer.Rows.Count > 0, seconds: 60);

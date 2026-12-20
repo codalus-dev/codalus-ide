@@ -11,7 +11,7 @@ public sealed class WindowLayoutTests
         await using var f = ShellFixture.Create();
 
         // The tool windows the test arranges: the Start page opens on its own when the Welcome plugin activates.
-        List<string> Tools() => [.. f.Shell.Layout.OpenToolWindows.Select(t => t.Id).Where(id => id != "welcome.view").Order(StringComparer.Ordinal)];
+        List<string> Tools() => [.. f.Shell.Layout.OpenToolWindows.Select(t => t.Id).Order(StringComparer.Ordinal)];
         f.Shell.Layout.ShowToolWindow(ViewModels.ErrorListViewModel.ToolWindowId, focus: false);
         ShellFixture.Pump();
         var withErrorList = Tools();
