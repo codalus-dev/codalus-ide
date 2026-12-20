@@ -78,8 +78,9 @@ public sealed partial class DialogView : UserControl
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        // The layer gives the dialog the window's size to center in.
-        if (_viewModel is { HasChanges: true } && double.IsFinite(availableSize.Width) && double.IsFinite(availableSize.Height))
+        // The layer gives the dialog the window's size to center in. A preview with scopes keeps the preview's size
+        // while a scope computes or has nothing to change, so picking one doesn't resize the dialog (#829).
+        if (_viewModel is { HasChanges: true } or { HasScope: true } && double.IsFinite(availableSize.Width) && double.IsFinite(availableSize.Height))
         {
             var size = PreviewSize(availableSize);
             Set(Frame, MinWidthProperty, 0);
@@ -164,6 +165,11 @@ public sealed partial class DialogView : UserControl
             var (start, length) = vm.Request?.InputSelection ?? (0, Input.Text?.Length ?? 0);
             Input.SelectionStart = start;
             Input.SelectionEnd = start + length;
+        }
+        else if (_viewModel is { HasScope: true })
+        {
+            // The scope (Fix All's, #829): the arrows pick another, Enter applies the one previewed.
+            Scope.Focus(NavigationMethod.Tab);
         }
         else if (_viewModel is { HasAlternatives: true })
         {

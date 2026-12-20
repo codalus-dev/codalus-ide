@@ -375,6 +375,7 @@ internal static partial class BuiltIns
         }, Editor, palette: false);
         Add("editor.action.rename", "Rename…", "Editor", Ui(shell.RenameSymbolAsync), Editor);
         Add("editor.action.quickFix", "Quick Actions and Refactorings…", "Editor", Ui(shell.ShowCodeActionsAsync), Editor);
+        Add("editor.action.fixAll", "Fix All Occurrences…", "Editor", Ui(shell.FixAllOccurrencesAsync), Editor);
         Add("editor.action.formatDocument", "Format Document", "Editor", Ui(() => shell.FormatAsync(selectionOnly: false)), Editor);
         Add("editor.action.commentLine", "Toggle Line Comment", "Editor", OnEditor(c => c.Comment(CommentAction.Toggle)), Editor);
         Add("markdown.showPreviewToSide", "Open Preview to the Side", "Markdown", Ui(() => shell.ShowMarkdownPreview()), Editor);

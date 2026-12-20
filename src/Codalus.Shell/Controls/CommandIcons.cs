@@ -455,6 +455,7 @@ public static class CommandIcons
         ["editor.action.unfoldAll"] = new("unfold-all"),
         ["editor.action.rename"] = new("rename"),
         ["editor.action.quickFix"] = new("lightbulb"),
+        ["editor.action.fixAll"] = new("lightbulb"),
         ["editor.action.codeCleanup"] = new("broom"),
 
         // View and Window.

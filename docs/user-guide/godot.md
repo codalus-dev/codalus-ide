@@ -20,7 +20,7 @@ As for any project, the folder must be trusted to load and build its project and
 
 **Paths that follow a rename.** After you rename or move a file or folder of a game in Solution Explorer, the Properties window or Open Folder, Codalus looks for the `res://` paths that named its old place, in the game's scenes, resources, `project.godot`, GDScript, shaders and C#, and shows them in the preview of changes. **Apply** changes them all (open files are changed in their editor, unsaved, so `Ctrl+Z` undoes it); **Cancel** leaves them as they are. A path to a subresource (`res://Level.tscn::Mesh_1`) is changed too. A path built at run time, or written in another case, isn't found.
 
-**Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text. A scene has an outline in **Document Outline** and the navigation bar: its nodes as the tree Godot's Scene dock shows, each with its type or the scene it instances, after its external and internal resources and before its signal connections. Resources, `.import` files and `project.godot` are outlined by their sections, and each section of these files folds. A `res://` path is a link in scenes, resources, GDScript and C#: `Ctrl+click` it (`Cmd+click` on macOS), or **Go to Definition** (`F12`) on it, to open its file. GDScript also has a language service of its own, built on Godot's parser and analyzer: Godot's errors and warnings as you type, completion, Quick Info, navigation, rename and formatting ([GDScript](gdscript.md)).
+**Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text. A scene has an outline in **Document Outline** and the navigation bar: its nodes as the tree Godot's Scene dock shows, each with its type or the scene it instances, after its external and internal resources and before its signal connections. Resources, `.import` files and `project.godot` are outlined by their sections, and each section of these files folds. A `res://` path is a link in scenes, resources, GDScript and C#: `Ctrl+click` it (`Cmd+click` on macOS), or **Go to Definition** (`F12`) on it, to open its file. GDScript also has a language service of its own, built on Godot's parser and analyzer: Godot's errors and warnings as you type, completion, Quick Info, navigation, rename and formatting ([GDScript](gdscript.md)). Shaders are checked by Godot's shader compiler front end as you type, with completion ([Shaders](#shaders)).
 
 **Opening scripts from Godot's editor.** Godot's editor can open a script in Codalus at its line, when you double-click it or an error. Run **Godot: Use Codalus as Godot's External Editor…** from the command palette (`Ctrl+Shift+P`): it shows the values to set in Godot's **Editor → Editor Settings…** (with **Advanced Settings** on), with buttons that copy them:
 - for GDScript, under **Text Editor → External**: **Use External Editor** on, **Exec Path** the path of Codalus, **Exec Flags** `{file}:{line}:{col}`;
@@ -94,6 +94,27 @@ framework's own runner, and debug under GDScript's debugger, with their outcomes
 Test Explorer ([Godot games' tests](testing.md#godot-games-tests)). The framework is the one in the game's `addons`
 folder.
 
+## Shaders
+
+A game's shaders (`.gdshader`) and shader includes (`.gdshaderinc`) are checked as you type by Godot's own shader
+compiler front end, ported into the GDScript language service: the error Godot's shader editor shows, worded as Godot
+words it and underlined where it is, and Godot's warnings (an unused uniform, varying or function, a float compared with
+`==`), with their names as codes. A problem in an included file stands on the `#include` line, and says which file and
+line it's in; an include you edit is read as you type, so the shaders that include it are checked again. The lines an
+`#if` or `#ifdef` leaves out are faded.
+
+Completion offers what Godot's shader editor offers, where it offers it: the shader type's built-ins in each function
+(`ALBEDO` in `fragment()`, not in `vertex()`), the shader's and its includes' uniforms, varyings, functions and structs,
+render modes after `render_mode`, hints after a uniform's `:`, a vector's components, the preprocessor's directives and
+macros, and the game's include files in `#include "…"`. Inside a call, **Parameter Info** shows each of the function's
+signatures with the argument you're on. **Quick Info** shows a name's type, a built-in function's signatures and where
+something is declared, and **Go to Definition** (`F12`) opens the declaration, in an include too. Document Outline lists
+the shader's uniforms, varyings, constants, structs and functions, and braces, block comments and `#if` blocks fold.
+
+Godot stops at a shader's first error, so that's the one error shown; while it's there, Godot's warnings about
+something unused are left out, since what comes after the error wasn't read. Completion, Parameter Info, Quick Info and
+Go to Definition still work below it. Like GDScript's, the shaders' checks run in local folders, not in a remote window ([GDScript's limits](gdscript.md#limits)).
+
 ## C# checked against your scenes
 
 In a Godot game written in C#, Codalus reads the game's scenes and `project.godot` and checks your open C# files against them. The checks run in any project that references Godot's C# API. The game is the folder the Godot .NET SDK's `GodotProjectDir` names, or else the nearest folder above the file that has `project.godot`.
@@ -138,6 +159,7 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 ## Not available yet
 
 - Hot Reload and the running game's scene tree in a game run without the debugger (`Ctrl+F5`): `dotnet watch` doesn't run Godot games, so Start with Hot Reload isn't available for them.
-- Godot's shader compiler's checks.
+- A shader's checks don't know the project's global uniforms (Project Settings → Shader Globals): they aren't type-checked, and a global uniform is taken as declared.
+- Shaders have no Find All References, Rename or formatting, and visual shaders (a `VisualShader` resource) aren't checked.
 - GDScript's debugger, and with it the scene tree and Hot Reload of scripts and scenes, doesn't attach to a game Godot's editor started, and doesn't debug a game in a remote window (WSL, SSH, a container) or on a device.
 - In a remote window, the companion files aren't renamed, moved or deleted with their file, and `res://` paths aren't updated after a rename.

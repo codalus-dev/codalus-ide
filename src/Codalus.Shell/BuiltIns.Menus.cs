@@ -193,6 +193,7 @@ internal static partial class BuiltIns
 
             Item(EditRefactorMenu, "editor.action.rename", "1-refactor"),
             Item(EditRefactorMenu, "editor.action.quickFix", "1-refactor"),
+            Item(EditRefactorMenu, "editor.action.fixAll", "1-refactor"),
             Item(EditRefactorMenu, "editor.action.codeCleanup", "2-cleanup"),
 
             // View: the main tool windows come from ViewMenuEntry (group "view", orders 0–100).

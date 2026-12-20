@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- LibraryImport's generated marshalling: ThreadCpuTime reads the thread's CPU time for the speed checks. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Codalus.GDScript\Codalus.GDScript.csproj" />
   </ItemGroup>

@@ -1142,9 +1142,10 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>Whether a filter's matches are still being found, or the folder view's listing for it is on its way (tests).</summary>
     internal bool IsFiltering => _filterDebounce?.IsPending == true || _filtering || _folderSearchLoading;
 
-    /// <summary>The search box's listing of the folder, for a test's failure message: none, on its way, or the folders it has.</summary>
+    /// <summary>The search box's listing of the folder (none, on its way, or the folders it has) and its search's rows, for a test's failure message.</summary>
     internal string FolderSearchState =>
-        $"filtering {IsFiltering}, folder search listing {(_folderSearchLoading ? "on its way" : _folderSearch is { } whole ? $"of {whole.Count} folders" : "none")}, generation {_folderSearchGeneration}";
+        $"filtering {IsFiltering}, folder search listing {(_folderSearchLoading ? "on its way" : _folderSearch is { } whole ? $"of {whole.Count} folders" : "none")}, generation {_folderSearchGeneration}; "
+        + $"filter '{_filter}', rows of the search '{_searchRowsFor}' ({_searchRows?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}), filter generation {Volatile.Read(ref _filterGeneration)}";
 
     /// <summary>The filter is cleared (or there's no tree to filter): its matches being found are stale, and the folder view's listing for it goes.</summary>
     private void CancelFilter()
