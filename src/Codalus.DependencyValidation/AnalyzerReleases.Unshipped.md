@@ -13,3 +13,4 @@ DV2001 | Architecture | Warning | Layer diagram presence
 DV2002 | Architecture | Disabled | Unmapped types
 DV3001 | Architecture | Warning | Missing link
 DV9001 | Architecture | Warning | Architectural analysis found internal errors
+DV0000 | Architecture | Hidden | LayerDependencyCollector (the IDE's Generate Dependencies; never reported)

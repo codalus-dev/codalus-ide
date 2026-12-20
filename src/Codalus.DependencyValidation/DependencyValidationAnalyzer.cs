@@ -92,19 +92,19 @@ public sealed class DependencyValidationAnalyzer : DiagnosticAnalyzer
                 if (!map.Allows(from, to) && reported.TryAdd((dependency.Location, dependency.Target, i), 0))
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
-                    ReportDependency(dependency, Rules.InvalidDependency, CodeNames.Display(dependency.Source), Names(from), CodeNames.Display(dependency.Target), Names(to), name);
+                    ReportDependency(dependency, Rules.InvalidDependency, Layers(from, to), CodeNames.Display(dependency.Source), Names(from), CodeNames.Display(dependency.Target), Names(to), name);
                 }
 
                 var targetNamespace = CodeNames.Namespace(dependency.Target.ContainingNamespace);
                 if (from.SelectMany(l => map.Rules(l, r => r.ForbiddenNamespaceDependencies)).Any(n => LayerMap.Holds(n, targetNamespace))
                     && reported.TryAdd((dependency.Location, dependency.Target.ContainingNamespace, i), 0))
                 {
-                    ReportDependency(dependency, Rules.UnreferenceableNamespace, CodeNames.Display(dependency.Source), Names(from), CodeNames.Display(dependency.Target), targetNamespace);
+                    ReportDependency(dependency, Rules.UnreferenceableNamespace, Layers(from, to), CodeNames.Display(dependency.Source), Names(from), CodeNames.Display(dependency.Target), targetNamespace);
                 }
             }
 
-            void ReportDependency(Dependency d, DiagnosticDescriptor rule, params object[] arguments) =>
-                d.Report(Diagnostic.Create(rule, d.Location, arguments));
+            void ReportDependency(Dependency d, DiagnosticDescriptor rule, ImmutableDictionary<string, string?> layers, params object[] arguments) =>
+                d.Report(Diagnostic.Create(rule, d.Location, layers, arguments));
         });
 
         // The namespace rules, on each type declared here.
@@ -137,12 +137,12 @@ public sealed class DependencyValidationAnalyzer : DiagnosticAnalyzer
                         var required = map.Rules(layer, r => r.RequiredNamespaces).ToList();
                         if (required.Count > 0 && !required.Any(n => n == ns))
                         {
-                            symbolContext.ReportDiagnostic(Diagnostic.Create(Rules.InvalidNamespace, type.Locations[0], CodeNames.Display(type), layer.Name, string.Join("; ", required), ns));
+                            symbolContext.ReportDiagnostic(Diagnostic.Create(Rules.InvalidNamespace, type.Locations[0], Layers([layer], []), CodeNames.Display(type), layer.Name, string.Join("; ", required), ns));
                         }
 
                         if (map.Rules(layer, r => r.ForbiddenNamespaces).Any(n => n == ns))
                         {
-                            symbolContext.ReportDiagnostic(Diagnostic.Create(Rules.DisallowedNamespace, type.Locations[0], CodeNames.Display(type), layer.Name, ns));
+                            symbolContext.ReportDiagnostic(Diagnostic.Create(Rules.DisallowedNamespace, type.Locations[0], Layers([layer], []), CodeNames.Display(type), layer.Name, ns));
                         }
                     }
                 }
@@ -162,11 +162,21 @@ public sealed class DependencyValidationAnalyzer : DiagnosticAnalyzer
                     }
 
                     var file = files.First(f => Path.GetFileName(f.Path) == maps[i].Name);
-                    end.ReportDiagnostic(Diagnostic.Create(Rules.MissingLink, FileLocation(file), layer.Name, artifact.Kind == ArtifactKind.Type ? artifact.FullTypeName : artifact.Namespace, assembly));
+                    end.ReportDiagnostic(Diagnostic.Create(Rules.MissingLink, FileLocation(file), Layers([layer], []), layer.Name, artifact.Kind == ArtifactKind.Type ? artifact.FullTypeName : artifact.Namespace, assembly));
                 }
             }
         });
     }
+
+    /// <summary>The diagnostic's property with the ids of the layers of the code that uses (<c>from</c>) and is used (<c>to</c>), <c>;</c>-separated.</summary>
+    public const string FromLayers = "from";
+
+    public const string ToLayers = "to";
+
+    private static ImmutableDictionary<string, string?> Layers(IReadOnlyList<Layer> from, IReadOnlyList<Layer> to) =>
+        ImmutableDictionary<string, string?>.Empty
+            .Add(FromLayers, string.Join(";", from.Select(l => l.Id)))
+            .Add(ToLayers, string.Join(";", to.Select(l => l.Id)));
 
     private static string Names(IReadOnlyList<Layer> layers) => layers.Count == 0 ? "no layer" : string.Join(", ", layers.Select(l => l.Name));
 
