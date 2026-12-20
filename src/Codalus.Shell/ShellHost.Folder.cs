@@ -313,6 +313,11 @@ public sealed partial class ShellHost
             return false;
         }
 
+        if (_launch is { } launch)
+        {
+            launch.FromLaunchConfiguration = true;
+        }
+
         if (!RequireTrustedSolution(Localizer.Get("msg.folder.launchConfigurationsFeature", "Launch configurations")))
         {
             return true;
@@ -384,6 +389,10 @@ public sealed partial class ShellHost
                     Workbench.Output.Show(channel);
                 }
             }
+        }
+        catch (RunNotStartedException)
+        {
+            // Said already, with what to do (a runtime to install).
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException)
         {

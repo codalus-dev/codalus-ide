@@ -40,6 +40,9 @@ public sealed partial class ShellHost
     internal sealed record SdkRequest(string? Version, string? Channel, string Reason, bool ReloadSolution)
     {
         public (FrameworkReference Reference, string Root)? Runtime { get; init; }
+
+        /// <summary>What runs once the requested row is installed (the start that waited for a project's runtime), given its title.</summary>
+        public Func<string, Task>? AfterInstall { get; init; }
     }
 
     public sealed class DotnetSdksContent
@@ -124,6 +127,7 @@ public sealed partial class ShellHost
 
     private async Task ShowRequestedDotnetAsync(SdkRequest request)
     {
+        SdksMessage = null; // an earlier install's "is installed" isn't about this request
         _sdkRequest = request;
         _selectRequest = true;
         Layout.ShowToolWindow(DotnetSdksWindow, focus: true);
@@ -425,6 +429,11 @@ public sealed partial class ShellHost
         if (available.IsSdk)
         {
             OfferWorkloads(available.Version);
+        }
+
+        if (request?.AfterInstall is { } then)
+        {
+            await then(available.Title).ConfigureAwait(true);
         }
     }
 
