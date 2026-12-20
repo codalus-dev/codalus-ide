@@ -100,6 +100,9 @@ release needs goes into `develop` too. The release pull request's `gate` job fai
 A release that fails only a benchmark gate the maintainer accepts gets its `benchmarks/accepted.json` entry the same
 way, through the release branch. The evidence is a same-runner A/B on CI (both versions on one runner, alternating
 rounds; `benchmarks/README.md`), never numbers from a developer's machine.
+To see the gate before the release pull request, dispatch the release branch with benchmarks
+(`gh workflow run pipeline.yml --ref release/X.Y.Z -f dry_run=true -f benchmarks=true`): its benchmarks jobs compare
+with `master`'s runs as the release run will. A run on any other branch measures without comparing.
 
 **The components.** Every package names release assets that it doesn't carry (ADR 0119): the portable hosts
 (`codalus-hosts-<version>-portable.tar.gz`), the self-contained remote servers (`codalus-server-<version>-<rid>.tar.gz`)
@@ -142,7 +145,7 @@ to the tap ([Homebrew](#homebrew), nightlies too) and submits the release to win
 merged by the run; the workflow token's pull request starts no run, so the job posts its `ci` check itself, since `master`
 passed the release run's gates): it brings in the release branch's fixes and keeps
 `develop`'s `VERSION` (already past the release since step 3). If anything else conflicts, it stops with an error; merge `master` into `develop` in a pull request
-(a branch off `develop` that merges `master`, the conflicts resolved). Then delete `release/X.Y.Z`.
+(a branch off `develop` that merges `master`, the conflicts resolved). The job needs the repository's *Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General → Workflow permissions); with it off, the job pushes `develop-after/X.Y.Z` and stops at "GitHub Actions is not permitted to create or approve pull requests": open that branch's pull request into `develop` by hand and merge it when its checks pass. Then delete `release/X.Y.Z`.
 
 ## Hotfixes
 
@@ -223,7 +226,7 @@ Setup.exe>|arm64" --submit`, which opens a pull request in [`microsoft/winget-pk
 from the token's account's fork; winget's moderators merge it.
 
 `wingetcreate update` only updates a package that's already there, with the same installers, so **the first version is
-submitted by hand**:
+submitted by hand**, and until winget's moderators merge it the `winget` job skips with a notice instead of submitting:
 
 1. Take `winget-manifests-X.Y.Z.zip` from a stable release, unzip it, and check it on Windows: `winget validate
    --manifest <folder>`, and `winget install --manifest <folder>` (after `winget settings --enable LocalManifestFiles`)
