@@ -4235,8 +4235,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await WaitAsync(() => table.Grid is { Rows.Count: 5 } && !table.IsBusy, "the table's rows are shown", 60).ConfigureAwait(true);
         var name = Array.FindIndex(table.Grid!.Columns, c => c.Name == "Name");
         table.Grid.Rows[1].Set(name, "Chang (smoke)");
-        // The Error List in the bottom pane, not the Output with the WCF step's run, which ended when it stopped.
-        await WebsiteScreenshotAsync("smoke-test-data-table.png", ErrorListViewModel.ToolWindowId).ConfigureAwait(true);
+        // Query Results in the bottom pane, not the Output with the WCF step's stopped run (nor the Error List with its
+        // fixture's package warnings).
+        await WebsiteScreenshotAsync("smoke-test-data-table.png", QueryResultsViewModel.ToolWindowId).ConfigureAwait(true);
         Check(await table.CommitAsync().ConfigureAwait(true), "the edit commits: " + table.Message);
         Check(table.Grid!.Rows[1].Values[name] == "Chang (smoke)", "the committed value is read back");
 
@@ -5736,17 +5737,17 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
     /// <summary>
     /// A picture the website shows (website/screenshots.txt) of its step's feature, across the documents' width: earlier
-    /// steps' windows are closed first. web.http's HTTP Response, beside the documents, took half of it, and the pages
-    /// earlier steps opened (.NET SDKs, Build Timings, Batch Build, a binary log) were tabs before the step's own. The
-    /// active document and the editors stay. <paramref name="bottom"/>, when given, is shown in the bottom pane in place
-    /// of what an earlier step left there.
+    /// steps' windows are closed first. web.http's HTTP Response, beside the documents, took half of it, and the
+    /// documents earlier steps opened (.NET SDKs, Build Timings, a binary log, Git Repository, a commit, Git Hosting
+    /// Accounts, a diff in a group of its own) were tabs before the step's own. The active document and the code editors
+    /// stay. <paramref name="bottom"/>, when given, is shown in the bottom pane in place of what an earlier step left there.
     /// </summary>
     private async Task WebsiteScreenshotAsync(string name, string? bottom = null)
     {
         shell.Layout.CloseToolWindow(HttpResponseViewModel.ToolWindowId);
         shell.Layout.CloseToolWindow(ShellHost.DotnetSdksWindow);
         var active = shell.Layout.ActiveDocument;
-        shell.Layout.CloseDocuments([.. shell.Layout.Documents.Where(d => d is PageDocument && d != active)]);
+        shell.Layout.CloseDocuments([.. shell.Layout.Documents.Where(d => d != active && d is not CodeEditorDocument)]);
         if (bottom is not null)
         {
             shell.Layout.ShowToolWindow(bottom, focus: false);
