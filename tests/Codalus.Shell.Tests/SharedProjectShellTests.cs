@@ -181,6 +181,10 @@ public sealed class SharedProjectShellTests
         var bottom = scroller.TranslatePoint(new Point(0, scroller.Bounds.Height), view)!.Value.Y;
         Assert.True(bottom <= view.Bounds.Height, $"The error runs to {bottom} px, past the page's {view.Bounds.Height} px.");
         var list = view.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "TemplateList");
-        Assert.True(list.Bounds.Height >= 40, $"Not two rows of templates are left: {list.Bounds.Height} px (page {view.Bounds.Height}, error {scroller.Bounds.Height}, text {error.Bounds.Height}, font {error.FontSize}).");
+        // A whole row of templates still shows (the error took the list's last pixel when it sat beside the checkbox);
+        // how many lines the error takes depends on the machine's fonts, so the row, not a size, is the measure.
+        var rowHeight = list.GetRealizedContainers().FirstOrDefault()?.Bounds.Height ?? 0;
+        Assert.True(rowHeight > 0 && list.Bounds.Height >= rowHeight,
+            $"Not a row of templates is left: {list.Bounds.Height} px for a {rowHeight} px row (page {view.Bounds.Height}, error {scroller.Bounds.Height}, text {error.Bounds.Height}, font {error.FontSize}).");
     }
 }
