@@ -5,7 +5,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 ## 1.5.0
 
 **Fixed and changed since 1.4.0:**
-- **Fixed: quick actions indented with spaces where Insert Spaces was off** ([user guide](docs/user-guide/editing.md), [#830](https://github.com/codalus-dev/codalus-ide/issues/830)): without an `.editorconfig` that sets the indentation, a C# quick action or refactoring (such as **Use explicit type instead of 'var'** or **Extract method**) rewrote the lines it changed with four spaces, even with **Text Editor → Insert Spaces** off. What it writes now follows **Insert Spaces** and **Tab Size** for whatever the `.editorconfig` doesn't set, as Format Document does. **Fix formatting** is no longer offered on every line indented with tabs, only where formatting would change something.
+- **Fixed: quick actions indented with spaces where Insert Spaces was off** ([user guide](docs/user-guide/editing.md), [#830](https://github.com/codalus-dev/codalus-ide/issues/830)): without an `.editorconfig` that sets the indentation, a C# or Visual Basic quick action or refactoring (such as **Use explicit type instead of 'var'**, **Extract method** or Visual Basic's **Imports**, which re-indented the whole file) rewrote the lines it changed with four spaces, even with **Text Editor → Insert Spaces** off. What it writes now follows **Insert Spaces** and **Tab Size** for whatever the `.editorconfig` doesn't set, as Format Document does. **Fix formatting** is no longer offered on every line indented with tabs, only where formatting would change something.
 
 ## 1.4.0
 

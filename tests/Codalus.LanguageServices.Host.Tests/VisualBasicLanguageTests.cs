@@ -152,6 +152,73 @@ public sealed class VisualBasicLanguageTests(VisualBasicLanguageFixture vb) : IC
         await FreshAsync(Program);
     }
 
+    /// <summary>
+    /// A VB quick action writes its code with the editor's indentation where there's no <c>.editorconfig</c> to say:
+    /// with Roslyn's own four spaces, Add Imports re-indented the whole module, and Remove redundant assignment and
+    /// Extract method the lines they changed (#830). "Fix formatting" isn't offered on a line already in the editor's tabs.
+    /// </summary>
+    [Fact]
+    public async Task Without_an_editorconfig_code_actions_indent_as_the_editor()
+    {
+        await FreshAsync(Product);
+        await vb.EditAsync(Product, "End Class\n", "End Class\n\nPublic Module Tabbed\n\tPublic Function One() As Integer\n\t\tDim x = 1\n\t\tDim unused As Integer = 2\n\t\tDim sb = New StringBuilder()\n\t\tReturn x + sb.Length\n\tEnd Function\nEnd Module\n");
+        try
+        {
+            await LanguageFixture.WaitUntilAsync(() => vb.Languages.Diagnostics.Get(Product, "csharp") is { } d && d.Items.Any(x => x.Code == "BC30002"), TimeSpan.FromSeconds(90));
+            var diagnostics = vb.Languages.Diagnostics.Get(Product, "csharp")!.Items.ToArray();
+            var source = vb.Text(Product).Text;
+            var tabs = new FormattingOptions(4, false);
+
+            var imports = await ApplyAsync("StringBuilder()", 0, "Imports System.Text");
+            Assert.StartsWith("Imports System.Text\n", imports, StringComparison.Ordinal);
+            Assert.Contains("\tPublic Function One() As Integer\n\t\tDim x = 1\n", imports, StringComparison.Ordinal);
+
+            var removed = await ApplyAsync("Dim unused As Integer = 2", "Dim unused As Integer = 2".Length, "Remove redundant assignment");
+            Assert.Contains("\t\tDim x = 1\n\t\tDim sb = New StringBuilder()\n", removed, StringComparison.Ordinal);
+
+            var extracted = await ApplyAsync("Dim unused As Integer = 2", "Dim unused As Integer = 2".Length, "Extract method");
+            Assert.Contains("\t\tNewMethod()\n\t\tDim sb", extracted, StringComparison.Ordinal);
+            Assert.Contains("\tPrivate Sub NewMethod()\n\t\tDim unused As Integer = 2\n\tEnd Sub\n", extracted, StringComparison.Ordinal);
+
+            var at = vb.At(Product, "Dim x = 1", 0);
+            Assert.DoesNotContain(await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(at, at), diagnostics, tabs, Ct), a => a.Title == "Fix formatting");
+
+            async Task<string> ApplyAsync(string marker, int length, string title)
+            {
+                var start = vb.At(Product, marker, 0);
+                var actions = await vb.Client.CodeActionsAsync(Uri(Product), new Protocol.Range(start, start with { Character = start.Character + length }), diagnostics, tabs, Ct);
+                var action = actions.FirstOrDefault(a => a.Title == title);
+                Assert.True(action is not null, string.Join(", ", actions.Select(a => a.Title)));
+                var result = Apply(source, Assert.Single((await vb.Client.ResolveCodeActionAsync(action, Ct)).Edit!.DocumentChanges, c => c.TextDocument.Uri == Uri(Product)).Edits);
+                Assert.DoesNotContain("\n    ", result[result.IndexOf("Public Module", StringComparison.Ordinal)..], StringComparison.Ordinal);
+                return result;
+            }
+        }
+        finally
+        {
+            await FreshAsync(Product);
+        }
+    }
+
+    private string Product => vb.File("VbLibrary", "Product.vb");
+
+    private static string Apply(string text, IEnumerable<Protocol.TextEdit> edits)
+    {
+        int Offset(Position p)
+        {
+            var lines = text.Split('\n');
+            return lines.Take(p.Line).Sum(l => l.Length + 1) + p.Character;
+        }
+
+        foreach (var edit in edits.OrderByDescending(e => e.Range.Start.Line).ThenByDescending(e => e.Range.Start.Character))
+        {
+            var start = Offset(edit.Range.Start);
+            text = text[..start] + edit.NewText + text[Offset(edit.Range.End)..];
+        }
+
+        return text;
+    }
+
     [Fact]
     public async Task Rename_file_to_match_its_type_is_a_rename_of_the_file()
     {
