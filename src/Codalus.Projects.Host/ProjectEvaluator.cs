@@ -373,8 +373,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
             GlobalProperties = global,
             ProjectCollection = collection,
             EvaluationContext = context,
-            LoadSettings = ProjectLoadSettings.IgnoreMissingImports | ProjectLoadSettings.IgnoreInvalidImports
-                           | ProjectLoadSettings.IgnoreEmptyImports | ProjectLoadSettings.RecordDuplicateButNotCircularImports,
+            LoadSettings = ProjectLoading.IgnoringImports | ProjectLoadSettings.RecordDuplicateButNotCircularImports,
         });
 
     private static EvaluatedProject Failed(string path, string name, string state, string error) =>

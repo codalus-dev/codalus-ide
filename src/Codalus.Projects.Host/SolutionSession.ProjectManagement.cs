@@ -152,7 +152,7 @@ internal sealed partial class SolutionSession
         {
             using var gate = StringCacheGate.Enter();
             using var collection = new Microsoft.Build.Evaluation.ProjectCollection(SolutionProperties());
-            var project = collection.LoadProject(path);
+            var project = ProjectLoading.Load(collection, path);
             static string[] Split(string value, string[] fallback) =>
                 value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } values ? values : fallback;
             return (Split(project.GetPropertyValue("Configurations"), ["Debug", "Release"]), Split(project.GetPropertyValue("Platforms"), ["AnyCPU"]));

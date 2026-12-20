@@ -59,13 +59,13 @@ internal sealed class ProjectItems : IProjectItemEdits, IDisposable
         Xml = ProjectRootElement.Open(path, _collection, preserveFormatting: true);
         Xml.Reload(throwIfUnsavedChanges: false, preserveFormatting: true); // always the file on disk
         _before = Xml.RawXml; // Reload marks the element dirty, so a change is a different text, not HasUnsavedChanges
-        _project = new Project(Xml, _globals, null, _collection);
+        _project = ProjectLoading.Load(_collection, Xml, _globals);
 
         // A multi-targeted project's default items (Compile globs…) come with a target framework.
         if (_project.GetPropertyValue("TargetFramework").Length == 0 && ProjectEvaluator.TargetFrameworks(_project) is [var first, ..])
         {
             _globals["TargetFramework"] = first;
-            _project = new Project(Xml, _globals, null, _collection);
+            _project = ProjectLoading.Load(_collection, Xml, _globals);
         }
     }
 
@@ -312,7 +312,7 @@ internal sealed class ProjectItems : IProjectItemEdits, IDisposable
         var copy = ProjectRootElement.Create(XmlReader.Create(new StringReader(Xml.RawXml)), _collection, preserveFormatting: false);
         copy.FullPath = System.IO.Path.Combine(_directory, $"~{Guid.NewGuid():N}{System.IO.Path.GetExtension(Path)}");
         RemoveDefinitions(copy, file, type, name);
-        var trial = new Project(copy, _globals, null, _collection);
+        var trial = ProjectLoading.Load(_collection, copy, _globals);
         try
         {
             return trial.GetItems(type).FirstOrDefault(i => SamePath(Full(i.EvaluatedInclude), file))?.GetMetadataValue(name) ?? string.Empty;
