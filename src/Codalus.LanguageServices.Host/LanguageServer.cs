@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Codalus.LanguageServices.Host.Features;
@@ -231,7 +232,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         OnDocument(Methods.CodeAction, json.CodeActionParams, json.CodeActionArray, p => p.TextDocument, async (document, p, ct) =>
         {
             var text = await document.GetTextAsync(ct).ConfigureAwait(false);
-            return await _codeActions.ActionsAsync(document, Positions.ToSpan(text, p.Range), ct).ConfigureAwait(false);
+            return await _codeActions.ActionsAsync(document, Positions.ToSpan(text, p.Range), p.Options, ct).ConfigureAwait(false);
         }, [], async (xaml, p, ct) => await Xaml.XamlCodeActions.ActionsAsync(xaml, p.Range, _workspace.Version, ct).ConfigureAwait(false));
         _connection.OnRequest(Methods.CodeActionResolve, json.CodeAction, json.CodeAction, (action, ct) => _codeActions.ResolveAsync(action, _workspace.Version, ct));
         _connection.OnRequest(Methods.CodeActionOptions, json.CodeActionOptionsParams, json.CodeActionOptions, (p, _) => Task.FromResult(_codeActions.Options(p.Action)!));
@@ -384,6 +385,16 @@ internal sealed class LanguageServer : IAsyncDisposable
             PdbSources.AllowSourceLink = sourceLink.ValueKind == JsonValueKind.True || sourceLink.GetString() == "true";
         }
 
+        // The editor's indentation for C# and Visual Basic, which the analyzers read where the .editorconfig doesn't set
+        // it (#830): the open documents' diagnostics again, as Roslyn's formatting analyzer (IDE0055) changes with it.
+        if (_diagnostics.SetEditorIndentation(EditorIndentation(settings)))
+        {
+            foreach (var path in _workspace.OpenPaths)
+            {
+                _diagnostics.DocumentChanged(path);
+            }
+        }
+
         // The language of code messages (#688): the open documents' diagnostics in the new one, and the background
         // pass's (whose results are kept per language); lightbulbs, hovers and completion use it from their next request.
         if (HostLocalization.Apply(settings))
@@ -395,6 +406,41 @@ internal sealed class LanguageServer : IAsyncDisposable
 
             _xamlDiagnostics.OthersChanged();
         }
+    }
+
+    /// <summary>
+    /// <c>csharp.tabSize</c> and <c>csharp.insertSpaces</c> (<c>vb.…</c> for Visual Basic) in the settings, by Roslyn's
+    /// language name; a language without both isn't there.
+    /// </summary>
+    internal static Dictionary<string, FormattingOptions> EditorIndentation(JsonElement settings)
+    {
+        var indentation = new Dictionary<string, FormattingOptions>(StringComparer.Ordinal);
+        foreach (var (id, language) in new[] { ("csharp", LanguageNames.CSharp), ("vb", LanguageNames.VisualBasic) })
+        {
+            if (settings.TryGetProperty(id + ".tabSize", out var size) && Number(size) is > 0 and var tabSize
+                && settings.TryGetProperty(id + ".insertSpaces", out var spaces) && Boolean(spaces) is { } insertSpaces)
+            {
+                indentation[language] = new FormattingOptions(tabSize, insertSpaces);
+            }
+        }
+
+        return indentation;
+
+        // The shell sends strings; JSON's own numbers and booleans are taken too.
+        static int? Number(JsonElement value) => value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetInt32(out var number) ? number : null,
+            JsonValueKind.String => int.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null,
+            _ => null,
+        };
+
+        static bool? Boolean(JsonElement value) => value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => value.GetString() switch { "true" => true, "false" => false, _ => null },
+            _ => null,
+        };
     }
 
     private void ProjectsChanged()

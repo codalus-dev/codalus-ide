@@ -16,15 +16,18 @@ namespace Codalus.LanguageServices.Host.Features;
 /// <summary>
 /// The lightbulb: code fixes for the diagnostics in a range and refactorings available there. Actions are listed by
 /// title (nested actions flattened as "Parent: Child"); <c>codeAction/resolve</c> runs the chosen one and returns its
-/// edits, which the client previews before applying. The last list is kept for resolving, like completion.
+/// edits, which the client previews before applying. The last list is kept for resolving, like completion, with the
+/// editor's indentation the request carried, which what the chosen action writes is formatted with (#830).
 /// </summary>
 internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<string> log)
 {
+    private const string FormattingDiagnosticId = "IDE0055";
+
     private readonly Lock _gate = new();
     private Cached? _last;
     private long _nextResultId;
 
-    private sealed record Cached(long ResultId, Document Document, IReadOnlyList<RoslynCodeAction> Actions);
+    private sealed record Cached(long ResultId, Document Document, IReadOnlyList<RoslynCodeAction> Actions, FormattingOptions? Options);
 
     /// <summary>Which listed action; for a refactoring with a dialog, the user's answers (ADR 0018).</summary>
     internal sealed record ActionData(long ResultId, int Index)
@@ -32,7 +35,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         public CodeActionChoices? Choices { get; init; }
     }
 
-    public async Task<LspCodeAction[]> ActionsAsync(Document document, TextSpan span, CancellationToken cancellationToken)
+    public async Task<LspCodeAction[]> ActionsAsync(Document document, TextSpan span, FormattingOptions? options, CancellationToken cancellationToken)
     {
         var fixes = new List<(RoslynCodeAction Action, bool Preferred)>();
         var refactorings = new List<RoslynCodeAction>();
@@ -43,6 +46,9 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         var lineSpan = span.Length == 0 ? TextSpan.FromBounds(line.Start, line.End) : span;
         var found = await diagnostics.DiagnosticsInSpanAsync(document, lineSpan, cancellationToken).ConfigureAwait(false);
         var providers = ProviderCatalog.CodeFixes(document.Project).ToList();
+        // Where the editor's indentation isn't Roslyn's, "Fix formatting" formats with it, as the analyzer measured.
+        var formatting = await FormattingFeature.OptionsAsync(document, options, cancellationToken).ConfigureAwait(false) is { } editor
+            && !await FormattingFeature.IsRoslynsAsync(document, editor, cancellationToken).ConfigureAwait(false) ? editor : null;
         // Errors first, then the nearest to the caret: fixes are listed once per title, so where two diagnostics on the
         // line offer the same fix, the one under the caret is the one applied (#571).
         foreach (var diagnostic in found.Where(d => !d.IsSuppressed)
@@ -53,6 +59,12 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
             {
                 var context = new CodeFixContext(document, diagnostic, (action, _) =>
                 {
+                    if (formatting is not null && diagnostic.Id == FormattingDiagnosticId && action.NestedActions.IsDefaultOrEmpty)
+                    {
+                        var span = diagnostic.Location.SourceSpan;
+                        action = RoslynCodeAction.Create(action.Title, ct => FormattingFeature.FormatSpanAsync(document, span, formatting, ct), action.EquivalenceKey);
+                    }
+
                     lock (fixes)
                     {
                         fixes.Add((action, diagnostic.Severity == DiagnosticSeverity.Error));
@@ -107,7 +119,7 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         lock (_gate)
         {
             resultId = ++_nextResultId;
-            _last = new Cached(resultId, document, [.. unique.Select(a => a.Action)]);
+            _last = new Cached(resultId, document, [.. unique.Select(a => a.Action)], options);
         }
 
         return [.. unique.Select((a, i) => new LspCodeAction(a.Title)
@@ -152,6 +164,8 @@ internal sealed class CodeActionsFeature(DiagnosticsService diagnostics, Action<
         {
             return action with { Edit = new WorkspaceEdit([]) };
         }
+
+        changed = await FormattingFeature.FormatChangesAsync(solution, changed, cached.Options, cancellationToken).ConfigureAwait(false);
 
         return action with { Edit = await WorkspaceEdits.ComputeAsync(solution, changed, versionOf, cancellationToken).ConfigureAwait(false) };
     }
