@@ -751,13 +751,13 @@ public sealed class DataService : IAsyncDisposable
         {
             if (_process is null)
             {
-                if (_launch() is null)
+                // Looked for once, and again only after the Data workload was downloaded (ADR 0140): a launch callback can count.
+                var launch = _launch();
+                if (launch is null)
                 {
-                    // The Data workload isn't here (ADR 0140): asked for and downloaded first.
                     await Components.Workloads.EnsureAsync(Components.Workloads.Data, cancellationToken).ConfigureAwait(false);
+                    launch = _launch() ?? throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.Data, "The data host (codalus-datahost) was not found."));
                 }
-
-                var launch = _launch() ?? throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.Data, "The data host (codalus-datahost) was not found."));
                 var process = new SupervisedProcess("data host", launch, s_policy) { Initialize = InitializeAsync };
                 process.Crashed += (_, e) =>
                 {

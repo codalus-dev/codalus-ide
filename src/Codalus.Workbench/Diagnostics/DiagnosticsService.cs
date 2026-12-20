@@ -277,13 +277,13 @@ public sealed class DiagnosticsService : IAsyncDisposable
         {
             if (_process is null)
             {
-                if (_launch() is null)
+                // Looked for once, and again only after the Profiling workload was downloaded (ADR 0140): a launch callback can count.
+                var launch = _launch();
+                if (launch is null)
                 {
-                    // The Profiling workload isn't here (ADR 0140): asked for and downloaded first.
                     await Components.Workloads.EnsureAsync(Components.Workloads.Profiling, cancellationToken).ConfigureAwait(false);
+                    launch = _launch() ?? throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.Profiling, "The diagnostics host (codalus-diaghost) was not found."));
                 }
-
-                var launch = _launch() ?? throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.Profiling, "The diagnostics host (codalus-diaghost) was not found."));
                 var process = new SupervisedProcess("diagnostics host", launch, s_policy)
                 {
                     Initialize = InitializeAsync,

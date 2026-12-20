@@ -99,13 +99,19 @@ public sealed class TextTemplatingService(Func<ProcessLaunchInfo?> launch) : IAs
 
             if (_process is null)
             {
-                if (launch() is null)
+                var info = launch();
+                if (info is null)
                 {
-                    // The T4 workload isn't here (ADR 0140): asked for and downloaded first.
+                    // The T4 workload isn't here (ADR 0140): asked for and downloaded first, then looked for again.
                     await Components.Workloads.EnsureAsync(Components.Workloads.TextTemplating, cancellationToken).ConfigureAwait(false);
+                    info = launch();
                 }
 
-                var info = launch() ?? throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.TextTemplating, "The T4 host (codalus-t4host) was not found."));
+                if (info is null)
+                {
+                    throw new InvalidOperationException(Components.Workloads.MissingMessage(Components.Workloads.TextTemplating, "The T4 host (codalus-t4host) was not found."));
+                }
+
                 var process = new SupervisedProcess("T4 host", info, s_policy)
                 {
                     Initialize = async (connection, _, ct) =>
