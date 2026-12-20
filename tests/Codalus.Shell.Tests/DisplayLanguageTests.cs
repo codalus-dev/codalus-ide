@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Shell.Docking;
@@ -34,12 +36,17 @@ public sealed class DisplayLanguageTests
         }
     }
 
-    /// <summary>Add New Item's subtitle ("Adds to App") was an English format in its view (the QA pass, in German).</summary>
+    /// <summary>
+    /// Add New Item's subtitle ("Adds to App") was an English format in its view, and its title, longer in another
+    /// language, ran under the search box beside it in a narrow window (the QA pass, in German at 200 %).
+    /// </summary>
     [AvaloniaFact]
-    public async Task Add_new_items_subtitle_says_where_the_item_goes_in_the_display_language()
+    public async Task Add_new_items_header_says_where_the_item_goes_in_the_display_language_and_fits()
     {
         var f = ShellFixture.Create();
         await using var _ = f;
+        f.Window.Width = 800;
+        f.Window.Height = 500;
         var folder = f.CopySample("SharedProjects");
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "SharedProjects.slnx"));
@@ -52,6 +59,18 @@ public sealed class DisplayLanguageTests
             await ShellFixture.PumpUntil(() => (subtitle = f.Window.GetVisualDescendants().OfType<AddNewItemView>().SelectMany(v => v.GetVisualDescendants()).OfType<TextBlock>().FirstOrDefault(t => t.Name == "AddsToText")) is { Text.Length: > 0 });
             var text = subtitle!.Text!;
             Assert.True(text.StartsWith('[') && text.Contains("App", StringComparison.Ordinal) && !text.Contains("Adds to", StringComparison.Ordinal), $"The subtitle isn't in the display language: {text}");
+
+            // The title and the subtitle end before the search box, trimmed where they're longer than their room.
+            var view = f.Window.GetVisualDescendants().OfType<AddNewItemView>().Single();
+            var search = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "SearchBox");
+            var searchLeft = search.TranslatePoint(default, view)!.Value.X;
+            foreach (var name in (string[])["TitleText", "AddsToText"])
+            {
+                var block = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == name);
+                var ink = Math.Min(block.TextLayout.WidthIncludingTrailingWhitespace, block.TextTrimming == TextTrimming.None ? double.MaxValue : block.Bounds.Width);
+                var right = block.TranslatePoint(default, view)!.Value.X + ink;
+                Assert.True(right <= searchLeft, $"{name} ({block.Text}) runs to {right} px, under the search box at {searchLeft} px.");
+            }
         }
         finally
         {
