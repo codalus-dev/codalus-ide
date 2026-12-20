@@ -154,7 +154,7 @@ internal static partial class BuiltIns
             Item(SolutionExplorerView.AddMenuLocation, "fsharp.addBelow", "2-order", 2, "explorerItemOrdered"),
             Item(Context, "fsharp.moveUp", "3-order", 1, "explorerItemOrdered"),
             Item(Context, "fsharp.moveDown", "3-order", 2, "explorerItemOrdered"),
-            Item(Context, "fsi.sendReferences", "5-path", 5, "explorerItemKind == project"),
+            Item(Context, "fsi.sendReferences", "5-path", 5, "explorerItemKind == project && !explorerProjectShared"),
             Item(OtherWindowsMenu, "fsi.show", "windows", AlphabeticalOrder("F# Interactive")),
         ]);
     }

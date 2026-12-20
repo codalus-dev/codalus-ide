@@ -57,7 +57,7 @@ internal static partial class BuiltIns
         menus.Add(
         [
             Item(OtherWindowsMenu, "workbench.view.interactive", "windows", AlphabeticalOrder("C# Interactive")),
-            Item(SolutionExplorerView.ContextMenuLocation, "interactive.initializeWithProject", "5-path", 4, "explorerItemKind == project"),
+            Item(SolutionExplorerView.ContextMenuLocation, "interactive.initializeWithProject", "5-path", 4, "explorerItemKind == project && !explorerProjectShared"),
         ]);
     }
 }

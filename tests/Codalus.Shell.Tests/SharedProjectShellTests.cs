@@ -8,7 +8,7 @@ namespace Codalus.Shell.Tests;
 /// <summary>
 /// Shared projects in the headless shell on samples/SharedProjects: the <c>.shproj</c> loads with the files of its
 /// <c>.projitems</c> and says it is shared, the commands that need an output of its own (Build, Set as Startup Project,
-/// NuGet, Properties) aren't on its context menu, and a file of it belongs to the project that compiles it.
+/// NuGet, Publish, Properties…) aren't on its context menu, and a file of it belongs to the project that compiles it.
 /// </summary>
 public sealed class SharedProjectShellTests
 {
@@ -57,18 +57,24 @@ public sealed class SharedProjectShellTests
         Assert.DoesNotContain(Path.Combine(folder, "Shared", "Unlisted.cs"), files);
         Assert.DoesNotContain(All(node), n => n.Kind is ExplorerNodeKind.Dependencies or ExplorerNodeKind.Message);
 
-        // Its context menu has no Build, Set as Startup Project, NuGet or Properties; the app's has them.
-        string[] needOutput = ["build.buildProject", "build.rebuildProject", "build.cleanProject", "run.setStartupProject", "project.pack", "packages.manage", "project.references", "project.properties"];
+        // Its context menu has none of the commands that build, restore, pack, publish or start it; the app's has them.
+        string[] needOutput = ["build.buildProject", "build.rebuildProject", "build.cleanProject", "run.setStartupProject", "project.pack", "packages.manage", "project.references", "project.properties",
+            "solution.restore", "solution.projectDependencies", "project.publish", "web.manageUserSecrets", "interactive.initializeWithProject", "fsi.sendReferences", "project.exportTemplate"];
         IReadOnlyList<string> Menu() => [.. f.Shell.Workbench.Menus.GetItems(SolutionExplorerView.ContextMenuLocation).Select(i => i.Command)];
+        IReadOnlyList<string> AddMenu() => [.. f.Shell.Workbench.Menus.GetItems(SolutionExplorerView.AddMenuLocation).Select(i => i.Command)];
+        string[] addsToAnOutput = ["project.addReference", "web.serviceReferences", "wcf.addServiceReference", "containers.addDockerSupport", "web.addScaffoldedItem"];
         explorer.Reveal("p:" + shared);
         explorer.Selected = explorer.Rows.First(r => r.Id == "p:" + shared);
         Assert.Equal(true, f.Shell.Workbench.Context.GetValue("explorerProjectShared"));
         Assert.Empty(Menu().Intersect(needOutput));
         Assert.Contains("explorer.rename", Menu());
+        Assert.Empty(AddMenu().Intersect(addsToAnOutput));
+        Assert.Contains("project.addNewItem", AddMenu());
         explorer.Reveal("p:" + app);
         explorer.Selected = explorer.Rows.First(r => r.Id == "p:" + app);
         Assert.Equal(false, f.Shell.Workbench.Context.GetValue("explorerProjectShared"));
         Assert.Equal(needOutput.Order(), Menu().Intersect(needOutput).Order());
+        Assert.Equal(addsToAnOutput.Order(), AddMenu().Intersect(addsToAnOutput).Order());
 
         // Build Project on it (from the palette, or the Build menu) says why nothing is built.
         var last = f.Shell.Builds.LastBuild;
