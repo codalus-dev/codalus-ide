@@ -765,6 +765,14 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<CodeMetricsResult?> CodeMetricsAsync(string? uri, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.CodeMetrics, new CodeMetricsParams(uri is null ? null : new TextDocumentIdentifier(uri)), ProtocolJsonContext.Default.CodeMetricsParams, ProtocolJsonContext.Default.CodeMetricsResult, cancellationToken);
 
+    /// <summary>A code map's nodes and links (M78a): the solution's assemblies, a node's children, symbols, or related symbols.</summary>
+    public Task<CodeMapResult?> CodeMapAsync(CodeMapParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.CodeMap, p, ProtocolJsonContext.Default.CodeMapParams, ProtocolJsonContext.Default.CodeMapResult, cancellationToken);
+
+    /// <summary>The layered layout of a graph with nested groups and its routed links (M78a, MSAGL in the language host).</summary>
+    public Task<GraphLayoutResult?> GraphLayoutAsync(GraphLayoutParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.GraphLayout, p, ProtocolJsonContext.Default.GraphLayoutParams, ProtocolJsonContext.Default.GraphLayoutResult, cancellationToken);
+
     /// <summary><c>codalus/pasteImports</c>: the usings pasted code needs (null: none, or not a C#/VB document).</summary>
     public Task<WorkspaceEdit?> PasteImportsAsync(string uri, Protocol.Range range, string[]? namespaces, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.PasteImports, new PasteImportsParams(new TextDocumentIdentifier(uri), range, namespaces), ProtocolJsonContext.Default.PasteImportsParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken);

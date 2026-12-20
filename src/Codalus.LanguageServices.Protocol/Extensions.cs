@@ -429,6 +429,96 @@ public sealed record CodeMetricsItem(string Name, string Kind, int Maintainabili
 
 public sealed record CodeMetricsResult(CodeMetricsItem[] Projects);
 
+/// <summary>
+/// <c>codalus/graphLayout</c> (M78a): a layered layout of a graph with nested groups, for code maps, layer diagrams and
+/// class diagrams (MSAGL, in this host: the shell is Native AOT and MSAGL isn't trim-safe). <see cref="Direction"/> is
+/// <see cref="TopToBottom"/>, <see cref="BottomToTop"/>, <see cref="LeftToRight"/> or <see cref="RightToLeft"/>: the
+/// way links point from layer to layer.
+/// </summary>
+public sealed record GraphLayoutParams(GraphLayoutNode[] Nodes, GraphLayoutLink[] Links, string Direction)
+{
+    public const string TopToBottom = "TopToBottom";
+    public const string BottomToTop = "BottomToTop";
+    public const string LeftToRight = "LeftToRight";
+    public const string RightToLeft = "RightToLeft";
+}
+
+/// <summary>
+/// A node to place. <see cref="Parent"/> is the id of the group that encloses it (an expanded group), or null at the
+/// top. A node that is some node's parent is a group: its size is computed, padded around its children, with a header
+/// band of <see cref="Height"/> at the top, and <see cref="Width"/> and <see cref="Height"/> are its header's minimum size.
+/// </summary>
+public sealed record GraphLayoutNode(string Id, double Width, double Height, string? Parent);
+
+public sealed record GraphLayoutLink(string Source, string Target);
+
+public sealed record GraphPoint(double X, double Y);
+
+/// <summary>A placed node: its top-left corner and size, in the input's units; never negative.</summary>
+public sealed record GraphLayoutNodeResult(string Id, double X, double Y, double Width, double Height);
+
+/// <summary>
+/// A routed link: <see cref="Index"/> into <see cref="GraphLayoutParams.Links"/>, and a polyline from the source's
+/// boundary to the target's (at least two points; the arrowhead goes at the last one). A link to an unknown node has none.
+/// </summary>
+public sealed record GraphLayoutLinkResult(int Index, GraphPoint[] Points);
+
+/// <summary>The placed nodes, the routed links, and the size of the whole drawing.</summary>
+public sealed record GraphLayoutResult(GraphLayoutNodeResult[] Nodes, GraphLayoutLinkResult[] Links, double Width, double Height);
+
+/// <summary>
+/// <c>codalus/codeMap</c> (M78a): the nodes and links of a code map (a dependency graph, as the classic IDE's Code Map
+/// draws it). <see cref="Request"/>:
+/// <list type="bullet">
+/// <item><see cref="Solution"/>: the projects and the external assemblies they use, with their references;</item>
+/// <item><see cref="Expand"/> (<see cref="NodeId"/>): a node's children, and the links from each of them;</item>
+/// <item><see cref="SymbolsRequest"/> (<see cref="Symbols"/>): the symbols at positions (a file's types at 0,0 or outside
+/// any type) with their ancestors;</item>
+/// <item><see cref="Related"/> (<see cref="NodeId"/>, <see cref="Relation"/>): the nodes related to one, with their
+/// ancestors and the links.</item>
+/// </list>
+/// </summary>
+public sealed record CodeMapParams(string Request, string? NodeId, CodeMapSymbol[]? Symbols, string? Relation)
+{
+    public const string Solution = "solution";
+    public const string Expand = "expand";
+    public const string SymbolsRequest = "symbols";
+    public const string Related = "related";
+
+    public const string Calls = "calls";
+    public const string Callers = "callers";
+    public const string Base = "base";
+    public const string Derived = "derived";
+    public const string References = "references";
+    public const string Fields = "fields";
+    public const string Members = "members";
+    public const string ContainingType = "containingType";
+}
+
+/// <summary>A position in a document: the symbol there, or the file's types (0,0, or outside any type).</summary>
+public sealed record CodeMapSymbol(TextDocumentIdentifier TextDocument, Position Position);
+
+/// <summary>
+/// A node of a code map. <see cref="Id"/> is stable, so a saved map can be expanded again: an assembly's name
+/// (<c>App.Core</c>), a namespace (<c>App.Core|N:App.Core.Models</c>; the global namespace is <c>App.Core|N:</c>), a type
+/// or a member (<c>App.Core|</c> and its documentation comment id). <see cref="Parent"/> is the id of the node it nests
+/// in (namespaces in assemblies, types in namespaces, nested types and members in types); <see cref="Category"/> is
+/// <c>Assembly</c>, <c>Namespace</c>, <c>Class</c>, <c>Interface</c>, <c>Struct</c>, <c>Enum</c>, <c>Delegate</c>,
+/// <c>Record</c>, <c>Module</c>, <c>Method</c>, <c>Property</c>, <c>Field</c>, <c>Event</c>, <c>Constructor</c> or
+/// <c>Operator</c>. <see cref="Uri"/> and <see cref="Range"/> are the declaration's first place in source (null for
+/// metadata); <see cref="External"/> is true for what isn't in the solution.
+/// </summary>
+public sealed record CodeMapNode(string Id, string Label, string Category, string? Parent, bool HasChildren, string? Uri, Range? Range, string? Accessibility, bool External);
+
+/// <summary>
+/// A dependency. <see cref="Category"/> is <c>Calls</c>, <c>InheritsFrom</c>, <c>Implements</c> or <c>References</c>.
+/// <see cref="TargetPath"/> is the target's ancestor chain from its assembly down to the target itself, so the shell can
+/// draw the link to the deepest node of it that the map shows; <see cref="Count"/> is how many uses it rolls up.
+/// </summary>
+public sealed record CodeMapLink(string Source, string Target, string Category, string[] TargetPath, int Count);
+
+public sealed record CodeMapResult(CodeMapNode[] Nodes, CodeMapLink[] Links);
+
 /// <summary><c>codalus/aspnet/endpoints</c>: every project's endpoints, or one project's (by the path of its project file).</summary>
 public sealed record AspNetEndpointsParams(string? Project = null);
 

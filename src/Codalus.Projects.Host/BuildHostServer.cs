@@ -89,6 +89,7 @@ internal sealed class BuildHostServer : IAsyncDisposable, IHostEvents
         OnRequest(ProjectMethods.AddProject, json.AddProjectParams, json.EmptyResult, (p, ct) => GuardEmpty(() => Session.AddProjectAsync(p, ct)));
         OnRequest(ProjectMethods.RemoveProject, json.ProjectPathParams, json.EmptyResult, (p, ct) => GuardEmpty(() => Session.RemoveProjectAsync(p, ct)));
         OnRequest(ProjectMethods.AddSolutionFolder, json.SolutionFolderParams, json.EmptyResult, (p, ct) => GuardEmpty(() => Session.AddFolderAsync(p, ct)));
+        OnRequest(ProjectMethods.AddSolutionFile, json.AddSolutionFileParams, json.EmptyResult, (p, ct) => GuardEmpty(() => Session.AddFileAsync(p, ct)));
         OnRequest(ProjectMethods.RenameSolutionFolder, json.RenameSolutionFolderParams, json.EmptyResult, (p, ct) => GuardEmpty(() => Session.RenameFolderAsync(p, ct)));
         OnRequest(ProjectMethods.RemoveSolutionFolder, json.RemoveSolutionFolderParams, json.EmptyResult, (p, ct) => GuardEmpty(() => Session.RemoveFolderAsync(p, ct)));
         OnRequest(ProjectMethods.MoveInSolution, json.MoveInSolutionParams, json.EmptyResult, (p, ct) => GuardEmpty(() => Session.MoveInSolutionAsync(p, ct)));

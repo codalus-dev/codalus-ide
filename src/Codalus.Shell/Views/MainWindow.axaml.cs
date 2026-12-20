@@ -790,11 +790,15 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     public Task<string?> PickFileAsync(string title, string filterName, string[] patterns) => PickAsync(title, filterName, patterns);
 
-    public async Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns)
+    public Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns) => SaveFileAsync(title, suggestedName, filterName, patterns, null);
+
+    public async Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns, string? folder)
     {
+        using var start = folder is not null && Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(folder).ConfigureAwait(true) : null;
         var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
         {
             Title = title,
+            SuggestedStartLocation = start,
             SuggestedFileName = suggestedName,
             FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(filterName) { Patterns = patterns }],
         }).ConfigureAwait(true);

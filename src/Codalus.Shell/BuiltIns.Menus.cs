@@ -63,6 +63,7 @@ internal static partial class BuiltIns
         menus.AddMenuBarMenu(new MenuBarMenu("build", "_Build", 50));
         menus.AddMenuBarMenu(new MenuBarMenu("debug", "_Debug", 60));
         menus.AddMenuBarMenu(new MenuBarMenu("test", "_Test", 65));
+        menus.AddMenuBarMenu(new MenuBarMenu("architecture", "Ar_chitecture", 66));
         menus.AddMenuBarMenu(new MenuBarMenu("analyze", "_Analyze", 67));
         menus.AddMenuBarMenu(new MenuBarMenu("tools", "_Tools", 70));
         menus.AddMenuBarMenu(new MenuBarMenu("window", "_Window", 80));
@@ -77,7 +78,7 @@ internal static partial class BuiltIns
         string File = MenuLocations.MenuBar("file"), Edit = MenuLocations.MenuBar("edit"), View = MenuLocations.MenuBar("view"),
             Git = MenuLocations.MenuBar("git"), Project = MenuLocations.MenuBar("project"), Build = MenuLocations.MenuBar("build"),
             Debug = MenuLocations.MenuBar("debug"), Test = MenuLocations.MenuBar("test"), Analyze = MenuLocations.MenuBar("analyze"),
-            Tools = MenuLocations.MenuBar("tools"), Window = MenuLocations.MenuBar("window"), Help = MenuLocations.MenuBar("help");
+            Architecture = MenuLocations.MenuBar("architecture"), Tools = MenuLocations.MenuBar("tools"), Window = MenuLocations.MenuBar("window"), Help = MenuLocations.MenuBar("help");
 
         // macOS apps start Edit with Undo, Redo and the clipboard; a classic IDE starts it with Go To and Find.
         string Undo = platform == Codalus.Platform.PlatformKind.MacOS ? "0a-undo" : "2-undo",
@@ -417,6 +418,11 @@ internal static partial class BuiltIns
             Item(TestCoverageMenu, "testing.exportCoverage", "2-files"),
             Item(TestCoverageMenu, "testing.clearCoverage", "2-files"),
 
+            // Architecture (M78a): code maps.
+            Item(Architecture, "architecture.newCodeMap", "1-codeMap"),
+            Item(Architecture, "architecture.generateCodeMap", "1-codeMap"),
+            Item(Architecture, "architecture.showOnCodeMap", "1-codeMap"), // the editor's caret, Solution Explorer's file or Class View's item
+
             // Analyze.
             Sub(Analyze, AnalyzeMetricsMenu, "Calculate Code Metrics", "1-metrics"),
             Item(AnalyzeMetricsMenu, "analysis.codeMetrics.solution", "1-metrics", "For Solution"),
@@ -530,6 +536,7 @@ internal static partial class BuiltIns
             Item(Context, "editor.action.goToImplementation", "2-navigation"),
             Item(Context, "editor.action.referenceSearch", "2-navigation"),
             Item(Context, "editor.action.showCallHierarchy", "2-navigation", when: "editorLanguageId == csharp"),
+            Item(Context, "architecture.showOnCodeMap", "2-navigation", when: "editorLanguageId == csharp || editorLanguageId == vb"),
             Item(Context, "testing.runAtCursor", "3-tests", "Run Tests"),
             Item(Context, "testing.debugAtCursor", "3-tests", "Debug Tests"),
             Item(Context, "testing.coverAtCursor", "3-tests", "Run Tests with Coverage"),

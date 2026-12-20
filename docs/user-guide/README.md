@@ -34,6 +34,7 @@ Codalus IDE is a free, open-source (MIT) IDE for .NET on Windows, macOS and Linu
 28. [.NET Framework: SDK-style and non-SDK-style projects on every OS, packages.config, the reference assemblies, Convert to SDK-style, running, debugging and tests on Windows](net-framework.md)
 29. [Compatibility: what 1.x keeps stable, from settings and the command line to profiles, layouts and Settings Sync](compatibility.md)
 30. [Plugin API reference: every type and member of the plugin API](plugin-api.md)
+31. [Architecture: code maps of a solution's assemblies, namespaces, types and members, and the dependencies between them](architecture.md)
 
 Writing plugins is covered in [plugins.md](../plugins.md), with the [API reference](plugin-api.md).
 

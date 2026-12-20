@@ -96,6 +96,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M75 | Architecture analyzers | built 2026-12-16; D67 settled by defaults 2026-12-16, pending the maintainer's review; M75a built 2026-12-16 ([m75a](checkpoints/m75a.md), [ADR 0139](adr/0139-architecture-analyzers.md)): `src/Codalus.Analyzers` with CDL0001 and CDL0005–CDL0009, every violation fixed or explained with a `[SuppressMessage]`; M75b built 2026-12-16 ([m75b](checkpoints/m75b.md)): CDL0002, CDL0003 and CDL0004, narrow at first. The plan: Roslyn analyzers of our own (`CDL0001`…) for CLAUDE.md's rules (`ProcessTree.Kill`, no blocking on the UI thread, `Ui.Post`, localized text, no reflection in the AOT shell, `SecretStorage`, `AiService`, no `forkpty`), applied to every project through `Directory.Build.props`, every existing violation fixed, none baselined |
 | M76 | Workloads picked at setup and downloaded on demand | built 2026-12-20 ([m76](checkpoints/m76.md)), validated on Linux; planned 2026-12-20 ([D68](#decision-register), settled by the maintainer 2026-12-20; issue #821; [ADR 0140](adr/0140-workloads.md)); M76a done (PR 841): the mechanism (workloads as ADR 0119 components, each host looked for in the download, the question at a feature's first use, the choices kept, 1.4's folders downloading every workload), the packaging split and the size gate's workload sizes; M76b done (PR 842): the setup's Workloads step and Tools → Workloads and Components's Workloads tab as cards in groups with a details pane and the total (one view for both), Apply Changes, the `shell.workloads` smoke step |
 | M77 | Godot, round 2 | planned 2026-12-20 ([D69](#decision-register), settled by the maintainer 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)); M77a built 2026-12-20: GDScript's debugger over Godot's remote debugger protocol, in one session with the game's C#; M77b built 2026-12-20: the running game's scene tree in the Live Visual Tree and Live Property Explorer, and Hot Reload of its scripts, scenes and resources on save; M77c built 2026-12-20: GdUnit4 and GUT tests in the Test Explorer, found in the source, run with their runners in headless Godot and debugged under GDScript's debugger; M77d the shader language service planned |
+| M78 | Code maps, layer validation and class diagrams | planned 2026-12-20 ([D70](#decision-register), settled by the maintainer 2026-12-20; [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)); M78a built 2026-12-20 ([m78a](checkpoints/m78a.md)): code maps as `.dgml` documents, laid out by MSAGL in the C# language host; M78b layer diagrams and dependency validation, M78c the Class Designer planned |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -166,7 +167,7 @@ All seven are settled:
 |---|---|---|
 | 1. Daily driver | M8, M9, M10 | What a C# developer misses most on day one after the MVP: tests, packages, a terminal. |
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
-| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
+| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74, M78 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
 | 4. Platform and release | M30, M31, M32, M33, M59, M76 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
 | 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
 | 6. Diagnostics | M18, M69, M73 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
@@ -252,6 +253,7 @@ graph LR
   M21 & M22 -.-> M70
   M11 & M58 --> M71
   M71 --> M77
+  M12 & M75 --> M78
   M19 & M20 & M40 & M44 & M64 --> M72
   M41 -.-> M72
   M15 & M18 & M27 & M63 --> M73
@@ -2825,6 +2827,32 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 
 ---
 
+### M78 — Code maps, layer validation and class diagrams
+
+**Why.** The Unscheduled candidates' review of 2026-12-20, the maintainer's pick: the classic IDE's Code Map, dependency validation and Class Designer are the largest of its features Codalus doesn't have. Class View, the Object Browser and the hierarchies (M12) show a solution's structure as lists; nothing shows it as a graph, and M75's architecture rules are only the repository's own.
+
+**Decisions** (D70, the maintainer's answers of 2026-12-20; [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)):
+1. All three: code maps, layer validation and the Class Designer.
+2. Code maps are `.dgml` documents, the classic IDE's format: *Generate Code Map for Solution* and *Show on Code Map* make one; groups expand from assemblies to namespaces, types and members; related items (calls, callers, bases, derived types, references) are added on request; a map saves and any `.dgml` opens.
+3. Layer diagrams are drawn in the IDE, and an analyzer package of our own (`Codalus.DependencyValidation`, MIT, on nuget.org) reports the dependencies they don't allow, in the editor, in `dotnet build` and in CI; *Add Dependency Validation* adds it to the projects.
+4. Layer diagrams are the classic IDE's `.layerdiagram` files, referenced from the projects directly, without a modeling project.
+5. The Class Designer opens and saves the classic IDE's `.cd` files, and its edits change the code (members added, renamed, retyped and deleted, inheritance and interfaces drawn, associations shown) through the language host's refactorings, in C# and Visual Basic.
+6. Layout is MSAGL (MIT), in the C# language host, as the shell is Native AOT and MSAGL isn't trim-clean.
+7. Three pull requests (below).
+
+**Pull requests.**
+- **M78a** (built 2026-12-20): code maps: `codalus/graphLayout` and `codalus/codeMap` in the language host, the graph control, `.dgml` documents, the Architecture menu's *Generate Code Map for Solution* and *Show on Code Map* (from the editor, Solution Explorer and Class View), a new map saved to Solution Items (`solution/addFile`) ([checkpoint](checkpoints/m78a.md)).
+- **M78b**: layer diagrams and dependency validation: the `.layerdiagram` document, the analyzer package, *Add Dependency Validation*.
+- **M78c**: the Class Designer.
+
+**Tests.** The layout's boxes and routes; the code map's graphs of a two-project solution with C# and Visual Basic, ids that round-trip; `.dgml` read and written as the classic IDE writes it; the map's documents through the shell; the analyzer against diagrams the classic IDE wrote; each Class Designer edit's code change and its undo; a smoke step for each.
+
+**Exit criteria.** On Windows, Linux and macOS: a solution's code map is generated, expanded and saved, and opens again; a layer diagram's broken dependency is an error in the editor and in `dotnet build`; a class diagram's new member is in the code.
+
+**Risks.** MSAGL's layout of a large solution's graph may be slow: the host lays out what's visible, not the whole solution. The classic IDE's `.layerdiagram` and `.cd` formats aren't documented; they're read as the classic IDE writes them, from samples.
+
+---
+
 ## Phase 11: Polish
 
 ### M34 — UI polish
@@ -4065,7 +4093,6 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Candidate | Notes |
 |---|---|
 | Real-time collaboration | A Live Share alternative. Large. Would need its own protocol and relay design. |
-| Code maps and dependency diagrams, architecture validation, Class Designer | Project, namespace and type graphs; layer rules as analyzers in users' solutions (M75 is only the repository's own rules); class diagrams (`.cd`) that can be viewed and edited. |
 | Data breakpoints | Break When Value Changes, on Windows x64 and x86 only: the runtime has them nowhere else. M68's spike ([ADR 0123](adr/0123-data-breakpoints.md)) works there, with the watched object pinned; deferred at M68's plan (D60). |
 | Native debugging | `lldb-dap` sessions for native dependencies, side by side with a managed session. True mixed mode needs netcoredbg changes. |
 | Instrumentation profiler | Exact call counts through our own `ICorProfiler`. From M18; M67's recorder is the base. |
@@ -4168,6 +4195,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D67 | [M75](#m75--architecture-analyzers)'s questions: (1) the rules' scope: `src/` only or `tests/` too, and which assemblies each covers; (2) suppressions: none at all, or `[SuppressMessage]` with a reason; (3) the simple bans through Roslyn's banned-API analyzer (MIT) or all of them ours; (4) the source scans' fate; (5) process starts without `ToolTelemetry` as a rule | M75's plan | (1) `src/` for every rule, `tests/` for CDL0001 and CDL0008; (2) `[SuppressMessage]` with a reason, listed in the checkpoint; (3) all ours, one assembly with tests in one place; (4) the scans an analyzer covers go; (5) yes, as CDL0009 | settled 2026-12-16 by defaults pending the maintainer's review: as proposed (M75a, ADR 0139) |
 | D68 | [M76](#m76--workloads-picked-at-setup-and-downloaded-on-demand)'s questions: (1) the mechanism; (2) a feature whose workload isn't here; (3) the setup's default; (4) which workloads; (5) offline machines; (6) an upgrade from 1.4; (7) where workloads are managed | issue #821 | (1) ADR 0119's components; (2) visible, asks at its first use; (3) none checked; (4) Data, .NET MAUI, Profiling, Godot, T4 text templates, Windows desktop designers; (5) ADR 0119's offline routes only; (6) every workload, downloaded in the background; (7) Tools → Workloads and Components | settled by the maintainer 2026-12-20 ([ADR 0140](adr/0140-workloads.md)) |
 | D69 | [M77](#m77--godot-round-2)'s questions: (1) the scope; (2) a game with C# and GDScript; (3) the scene tree; (4) Hot Reload; (5) Godot's test frameworks; (6) the shaders; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all five; (2) both, always, in one session; (3) the Live Visual Tree and Live Property Explorer, editable, with picking; (4) on save, GDScript and scenes; (5) headless Godot, GdUnit4 and GUT; (6) a port of Godot's shader front end; (7) four | settled by the maintainer 2026-12-20 ([ADR 0141](adr/0141-gdscript-debugging.md)) |
+| D70 | [M78](#m78--code-maps-layer-validation-and-class-diagrams)'s questions: (1) the scope; (2) code maps; (3) layer validation; (4) the layer diagram's format; (5) the Class Designer's edits; (6) the layout; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all three; (2) `.dgml` documents; (3) a diagram drawn in the IDE and an analyzer of our own; (4) the classic IDE's `.layerdiagram`; (5) they change the code, in C# and Visual Basic; (6) MSAGL; (7) three | settled by the maintainer 2026-12-20 ([ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)) |
 
 ## Change log
 
@@ -4486,3 +4514,5 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-20: M77 added (D69 settled by the maintainer, [ADR 0141](adr/0141-gdscript-debugging.md)): Godot's second round, GDScript debugging with C# in one session, the live scene tree, Hot Reload, GdUnit4 and GUT, and the shaders; four pull requests.
 - 2026-12-20: M77a built: GDScript's debugger (`codalus-gdscripthost --dap`) over Godot's remote debugger protocol, joined to a game's C# session.
 - 2026-12-20: The Start page redesigned for 1.5 by the maintainer's choices ([design](design/controls.md#the-start-page-15)): a document in the editor area whenever nothing is open, in place of M66's Start tool window (`welcome.view`), with the start window's recent list, Get started, Customize, the running version's What's new from the `CHANGELOG.md` the shell carries, a tip and Learn; `StartPageTests`, `ReleaseNotesTests`, and the `shell.startWindow` smoke step's `start-page.png`. Its QA pass (Linux; Harbor Dark and Light, Classic Blue, High Contrast; English, German and the pseudo-language; 100 % and 200 %; wide, medium and narrow) found and fixed: the cards on the document well's dark fill in Classic Blue, a tip's buttons and the Learn links running past their card, uneven tiles touching in the narrow grid, scroll bars over the tiles, the keyboard nowhere after Close Solution and after the last entry was removed, a recent entry's long name or folder trimmed without a tooltip (the start window's too), and a search left in the list after opening from it. Open: the website's Features screenshot, from the first CI run's `start-page.png` (`eng/update-screenshots.sh`).
+- 2026-12-20: M78 added (the Unscheduled candidates' review, D70 settled by the maintainer, [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)): code maps, layer validation and the Class Designer; three pull requests.
+- 2026-12-20: M78a built ([m78a](checkpoints/m78a.md)): code maps, `.dgml` documents generated from the solution or a symbol, expanded group by group and laid out by MSAGL in the C# language host.
