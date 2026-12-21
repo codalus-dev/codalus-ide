@@ -9181,7 +9181,7 @@
   "setting.ai.nextEdit.enabled.title": "下一处编辑建议",
   "setting.ai.provider.description": "请求所发往的语言模型提供程序(提供程序插件的 ID：openai、ollama、anthropic，或第三方插件的)。为空：无，且不发送任何内容。",
   "setting.ai.provider.title": "提供程序",
-  "setting.ai.turns.enabled.description": "在每个代理轮次(AI 控制台的 CLI、AI 聊天的代理和代理模式)前后记录检查点，以便“视图 → 代理更改”显示其更改内容、保留或撤消每处更改，并回退到任意轮次之前。检查点保存在你自己的状态文件夹中，绝不会放在存储库中。",
+  "setting.ai.turns.enabled.description": "在每个代理轮次(AI 控制台的 CLI、AI 聊天的代理和代理模式)前后记录检查点，以便“视图 → 其他窗口 → 代理更改”显示其更改内容、保留或撤消每处更改，并回退到任意轮次之前。检查点保存在你自己的状态文件夹中，绝不会放在存储库中。",
   "setting.ai.turns.enabled.title": "代理更改",
   "setting.ai.turns.keepDays.description": "代理轮次及其检查点保留的天数。",
   "setting.ai.turns.keepDays.title": "代理更改: 保留天数",

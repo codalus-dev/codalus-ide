@@ -348,7 +348,7 @@ Not supported yet: find in a console, the IDE's tools and resuming for pi and Op
 
 ## Agent Changes
 
-Agent Changes records what each agent turn changed, so you can review it change by change, keep or undo each one, and go back to before any turn. A turn is one prompt and the work the agent does to answer it: in [AI Console](#ai-console), and in AI Chat with an external agent or in [agent mode](#agent-mode). **View > Agent Changes** (also **Tools > AI**) lists the turns, newest first, each with its agent, prompt, time and the files it changed; a turn still running says *working…*.
+Agent Changes records what each agent turn changed, so you can review it change by change, keep or undo each one, and go back to before any turn. A turn is one prompt and the work the agent does to answer it: in [AI Console](#ai-console), and in AI Chat with an external agent or in [agent mode](#agent-mode). **View > Other Windows > Agent Changes** (also **Tools > AI**) lists the turns, newest first, each with its agent, prompt, time and the files it changed; a turn still running says *working…*.
 
 **Reviewing a turn.** Double-click a file (or select it and press `Enter`) to open its changes: a diff of the file before the turn and as the agent left it. Each change has **Keep** and **Undo** in its margin, on its context menu and for the selected lines, and **Keep File** and **Undo File** are on the diff's toolbar. A kept change stays in the file and leaves the review; an undone change leaves the file. **Keep** and **Undo** on the window's toolbar act on the selected file, or on every file of the selected turn. A reviewed file is greyed.
 

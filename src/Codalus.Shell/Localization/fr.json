@@ -9181,7 +9181,7 @@
   "setting.ai.nextEdit.enabled.title": "Suggestions de modification suivante",
   "setting.ai.provider.description": "Le fournisseur de modèle de langage auquel les requêtes sont envoyées (l'id d'un plug-in fournisseur : openai, ollama, anthropic, ou celui d'un plug-in tiers). Vide : aucun, et rien n'est envoyé.",
   "setting.ai.provider.title": "Fournisseur",
-  "setting.ai.turns.enabled.description": "Enregistrer chaque tour d'agent (les CLI de la Console IA, les agents et le mode agent du Chat IA) avec un point de contrôle avant et après, pour qu'Affichage → Modifications des agents puisse montrer ce qu'il a modifié, conserver ou annuler chaque modification, et revenir à avant n'importe quel tour. Les points de contrôle sont gardés dans votre propre dossier d'état, jamais dans le dépôt.",
+  "setting.ai.turns.enabled.description": "Enregistrer chaque tour d'agent (les CLI de la Console IA, les agents et le mode agent du Chat IA) avec un point de contrôle avant et après, pour qu'Affichage → Autres fenêtres → Modifications des agents puisse montrer ce qu'il a modifié, conserver ou annuler chaque modification, et revenir à avant n'importe quel tour. Les points de contrôle sont gardés dans votre propre dossier d'état, jamais dans le dépôt.",
   "setting.ai.turns.enabled.title": "Modifications des agents",
   "setting.ai.turns.keepDays.description": "Le nombre de jours pendant lesquels un tour d'agent et ses points de contrôle sont gardés.",
   "setting.ai.turns.keepDays.title": "Modifications des agents : jours conservés",

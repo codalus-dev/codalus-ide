@@ -9181,7 +9181,7 @@
   "setting.ai.nextEdit.enabled.title": "Sugerencias de la siguiente edición",
   "setting.ai.provider.description": "El proveedor de modelos de lenguaje al que van las solicitudes (el id. de un complemento de proveedor: openai, ollama, anthropic o el de un complemento de terceros). Vacío: ninguno y no se envía nada.",
   "setting.ai.provider.title": "Proveedor",
-  "setting.ai.turns.enabled.description": "Registrar cada turno de un agente (las CLI de la Consola de IA, los agentes y el modo agente del Chat de IA) con un punto de control antes y después, para que Ver → Cambios de agentes muestre lo que cambió, conserve o deshaga cada cambio y rebobine hasta antes de cualquier turno. Los puntos de control se guardan en su propia carpeta de estado, nunca en el repositorio.",
+  "setting.ai.turns.enabled.description": "Registrar cada turno de un agente (las CLI de la Consola de IA, los agentes y el modo agente del Chat de IA) con un punto de control antes y después, para que Ver → Otras ventanas → Cambios de agentes muestre lo que cambió, conserve o deshaga cada cambio y rebobine hasta antes de cualquier turno. Los puntos de control se guardan en su propia carpeta de estado, nunca en el repositorio.",
   "setting.ai.turns.enabled.title": "Cambios de agentes",
   "setting.ai.turns.keepDays.description": "Cuántos días se conservan un turno de agente y sus puntos de control.",
   "setting.ai.turns.keepDays.title": "Cambios de agentes: días conservados",

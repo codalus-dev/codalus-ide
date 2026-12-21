@@ -9181,7 +9181,7 @@
   "setting.ai.nextEdit.enabled.title": "Sugestões da Próxima Edição",
   "setting.ai.provider.description": "O provedor de modelo de linguagem para o qual as solicitações vão (o ID de um plug-in de provedor: openai, ollama, anthropic ou de um plug-in de terceiros). Vazio: nenhum, e nada é enviado.",
   "setting.ai.provider.title": "Provedor",
-  "setting.ai.turns.enabled.description": "Registrar cada turno de um agente (as CLIs do Console de IA, os agentes e o modo agente do Chat de IA) com um ponto de verificação antes e depois, para que Exibir → Alterações de Agentes mostre o que ele alterou, mantenha ou desfaça cada alteração e volte para antes de qualquer turno. Os pontos de verificação ficam na sua própria pasta de estado, nunca no repositório.",
+  "setting.ai.turns.enabled.description": "Registrar cada turno de um agente (as CLIs do Console de IA, os agentes e o modo agente do Chat de IA) com um ponto de verificação antes e depois, para que Exibir → Outras Janelas → Alterações de Agentes mostre o que ele alterou, mantenha ou desfaça cada alteração e volte para antes de qualquer turno. Os pontos de verificação ficam na sua própria pasta de estado, nunca no repositório.",
   "setting.ai.turns.enabled.title": "Alterações de Agentes",
   "setting.ai.turns.keepDays.description": "Por quantos dias um turno de agente e seus pontos de verificação são mantidos.",
   "setting.ai.turns.keepDays.title": "Alterações de Agentes: Dias Mantidos",

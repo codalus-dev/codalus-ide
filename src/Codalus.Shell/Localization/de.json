@@ -9181,7 +9181,7 @@
   "setting.ai.nextEdit.enabled.title": "Vorschläge für nächste Bearbeitung",
   "setting.ai.provider.description": "Der Sprachmodellanbieter, an den Anforderungen gehen (die ID eines Anbieter-Plug-Ins: openai, ollama, anthropic oder die eines Drittanbieter-Plug-Ins). Leer: keiner, und es wird nichts gesendet.",
   "setting.ai.provider.title": "Anbieter",
-  "setting.ai.turns.enabled.description": "Jeden Durchlauf eines Agenten (die CLIs der KI-Konsole, die Agenten und der Agentenmodus des KI-Chats) mit einem Prüfpunkt davor und danach aufzeichnen, damit Ansicht → Agentenänderungen zeigen kann, was er geändert hat, jede Änderung behalten oder rückgängig machen und vor jeden Durchlauf zurückspringen kann. Die Prüfpunkte liegen in Ihrem eigenen Statusordner, nie im Repository.",
+  "setting.ai.turns.enabled.description": "Jeden Durchlauf eines Agenten (die CLIs der KI-Konsole, die Agenten und der Agentenmodus des KI-Chats) mit einem Prüfpunkt davor und danach aufzeichnen, damit Ansicht → Weitere Fenster → Agentenänderungen zeigen kann, was er geändert hat, jede Änderung behalten oder rückgängig machen und vor jeden Durchlauf zurückspringen kann. Die Prüfpunkte liegen in Ihrem eigenen Statusordner, nie im Repository.",
   "setting.ai.turns.enabled.title": "Agentenänderungen",
   "setting.ai.turns.keepDays.description": "Wie viele Tage ein Durchlauf eines Agenten und seine Prüfpunkte aufbewahrt werden.",
   "setting.ai.turns.keepDays.title": "Agentenänderungen: Aufbewahrte Tage",

@@ -489,9 +489,10 @@ public sealed class AiChat(AiService ai)
         }
         finally
         {
+            // The checkpoint after the turn is part of it: the turn ends, and Stop turns back into Send, once it's taken.
+            await AroundAgentTurnAsync(AgentTurnEnded, turn, null).ConfigureAwait(false);
             turn.IsStreaming = false;
             TurnChanged?.Invoke(this, turn);
-            await AroundAgentTurnAsync(AgentTurnEnded, turn, null).ConfigureAwait(false);
         }
 
         return turn;
@@ -545,9 +546,9 @@ public sealed class AiChat(AiService ai)
         finally
         {
             Ai.EndRequest();
+            await AroundAgentTurnAsync(AgentTurnEnded, turn, agent).ConfigureAwait(false); // part of the turn, as above
             turn.IsStreaming = false;
             TurnChanged?.Invoke(this, turn);
-            await AroundAgentTurnAsync(AgentTurnEnded, turn, agent).ConfigureAwait(false);
         }
 
         return turn;

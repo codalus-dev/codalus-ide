@@ -135,7 +135,6 @@ internal static partial class BuiltIns
         [
             Item(view, "ai.console.show", "view") with { Order = 85 },
             Item(view, "ai.chat.show", "view") with { Order = 86 },
-            Item(view, "ai.turns.show", "view") with { Order = 87 },
             MenuItemRule.ForSubmenu(tools, ToolsAiMenu, "AI", shell) with { Group = "1-data", Order = 50 },
             Item(ToolsAiMenu, "ai.console.show", "1-chat"),
             Item(ToolsAiMenu, "ai.console.new", "1-chat", "aiConsoleAvailable"),

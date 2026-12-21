@@ -9181,7 +9181,7 @@
   "setting.ai.nextEdit.enabled.title": "Suggerimenti di modifica successiva",
   "setting.ai.provider.description": "Il provider di modelli linguistici a cui vanno le richieste (l'id di un plug-in provider: openai, ollama, anthropic o quello di un plug-in di terze parti). Vuoto: nessuno e non viene inviato nulla.",
   "setting.ai.provider.title": "Provider",
-  "setting.ai.turns.enabled.description": "Registra ogni turno di un agente (le CLI della Console IA, gli agenti e la modalità agente della Chat IA) con un checkpoint prima e dopo, così che Visualizza → Modifiche degli agenti possa mostrare cosa ha modificato, mantenere o annullare ogni modifica e tornare a prima di qualsiasi turno. I checkpoint sono conservati nella propria cartella di stato, mai nel repository.",
+  "setting.ai.turns.enabled.description": "Registra ogni turno di un agente (le CLI della Console IA, gli agenti e la modalità agente della Chat IA) con un checkpoint prima e dopo, così che Visualizza → Altre finestre → Modifiche degli agenti possa mostrare cosa ha modificato, mantenere o annullare ogni modifica e tornare a prima di qualsiasi turno. I checkpoint sono conservati nella propria cartella di stato, mai nel repository.",
   "setting.ai.turns.enabled.title": "Modifiche degli agenti",
   "setting.ai.turns.keepDays.description": "Per quanti giorni vengono conservati un turno di un agente e i suoi checkpoint.",
   "setting.ai.turns.keepDays.title": "Modifiche degli agenti: giorni conservati",

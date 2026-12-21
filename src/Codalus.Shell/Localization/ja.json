@@ -9181,7 +9181,7 @@
   "setting.ai.nextEdit.enabled.title": "次の編集の候補",
   "setting.ai.provider.description": "要求の送信先となる言語モデル プロバイダーです (プロバイダー プラグインの ID: openai、ollama、anthropic、またはサードパーティ プラグインのもの)。空の場合: なし。何も送信されません。",
   "setting.ai.provider.title": "プロバイダー",
-  "setting.ai.turns.enabled.description": "エージェントの各ターン (AI コンソールの CLI、AI チャットのエージェントとエージェント モード) の前後にチェックポイントを記録し、表示 → エージェントの変更で変更内容の表示、変更ごとの保持または元に戻す操作、任意のターンの前への巻き戻しができるようにします。チェックポイントはリポジトリではなく、あなた自身の状態フォルダーに保存されます。",
+  "setting.ai.turns.enabled.description": "エージェントの各ターン (AI コンソールの CLI、AI チャットのエージェントとエージェント モード) の前後にチェックポイントを記録し、表示 → その他のウィンドウ → エージェントの変更で変更内容の表示、変更ごとの保持または元に戻す操作、任意のターンの前への巻き戻しができるようにします。チェックポイントはリポジトリではなく、あなた自身の状態フォルダーに保存されます。",
   "setting.ai.turns.enabled.title": "エージェントの変更",
   "setting.ai.turns.keepDays.description": "エージェントのターンとそのチェックポイントを保持する日数。",
   "setting.ai.turns.keepDays.title": "エージェントの変更: 保持日数",
