@@ -100,7 +100,10 @@ internal static class SiteHost
     }
 
     /// <summary>The pages a sitemap lists, relative to the site's base, with the file each is written in.</summary>
-    public static IEnumerable<(string Url, string Source)> Pages(UserGuide guide) => s_pages.Concat(guide.Pages.Select(p => (p.Url, p.Source)));
+    public static IEnumerable<(string Url, string Source)> Pages(UserGuide guide, ReleaseNotes notes) =>
+        s_pages
+            .Concat(notes.All.Where(n => n != notes.Latest).Select(n => (notes.PageOf(n.Version), "CHANGELOG.md")))
+            .Concat(guide.Pages.Select(p => (p.Url, p.Source)));
 
     private static readonly (string Url, string Source)[] s_pages =
     [
@@ -115,10 +118,10 @@ internal static class SiteHost
         app.MapGet("/docs/search-index.json", (UserGuide guide) =>
             Results.Json(guide.Pages.Select(p => new { title = p.Title, url = p.Url, sections = p.Sections })));
 
-        app.MapGet("/sitemap.xml", (UserGuide guide, SiteOptions site, PageDates dates) =>
+        app.MapGet("/sitemap.xml", (UserGuide guide, ReleaseNotes notes, SiteOptions site, PageDates dates) =>
         {
             var xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-            foreach (var (url, source) in Pages(guide))
+            foreach (var (url, source) in Pages(guide, notes))
             {
                 xml.Append("  <url><loc>").Append(site.BaseUrl).Append(url).Append("</loc>");
                 if (dates.Of(source) is { } day)

@@ -287,6 +287,51 @@ public sealed class WebsiteTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_older_release_has_a_page_of_its_own_listed_under_every_release()
+    {
+        var options = Options(stable: "v1.3.0");
+
+        var latest = await Get(options, "whats-new/");
+        var older = await Get(options, "whats-new/1.2.0/");
+
+        // The newest release's page lists every released version, itself first and marked, each other on its own page.
+        var list = latest[latest.IndexOf("<nav class=\"release-list\"", StringComparison.Ordinal)..];
+        Assert.Contains("<span aria-current=\"page\">1.3.0</span>", list, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/1.2.0/\">1.2.0</a>", list, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/0.1.0/\">0.1.0</a>", list, StringComparison.Ordinal);
+        Assert.DoesNotContain(">1.4.0<", list, StringComparison.Ordinal);
+
+        // An older release's page: its own section, its links on the site, the newest release linked, and the list.
+        Assert.Contains("<title>What&#x27;s new in 1.2.0 &#xB7; Codalus IDE</title>", older, StringComparison.Ordinal);
+        Assert.Contains("<h1 class=\"display display-l\">What&#x27;s new in Codalus IDE 1.2.0</h1>", older, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://github.com/codalus-dev/codalus-ide/releases/tag/v1.2.0\"", older, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/\">Codalus IDE 1.3.0</a>", older, StringComparison.Ordinal);
+        Assert.Contains("<span aria-current=\"page\">1.2.0</span>", older, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/\">1.3.0</a>", older, StringComparison.Ordinal);
+        Assert.DoesNotContain("New since 1.2.0", older, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"href=""(?!https?:)[^""]*\.md(#[^""]*)?""", older);
+
+        // The sitemap has each older release's page.
+        var sitemap = await Get(options, "sitemap.xml");
+        Assert.Contains("<loc>https://codalus.dev/whats-new/1.2.0/</loc>", sitemap, StringComparison.Ordinal);
+        Assert.DoesNotContain("<loc>https://codalus.dev/whats-new/1.3.0/</loc>", sitemap, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1.4.0")]
+    [InlineData("9.9.9")]
+    [InlineData("latest")]
+    public async Task A_version_that_is_not_released_has_no_page(string version)
+    {
+        // 1.4.0 has a section, but the stable release is 1.3.0.
+        using var site = await RunningSite.StartAsync(Options(stable: "v1.3.0"));
+
+        using var response = await site.Http.GetAsync(new Uri($"whats-new/{version}/", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public void Every_minor_release_once_it_is_out_showcases_its_major_features_with_pictures()
     {
         // docs/release/releasing.md, "Before": each minor release from 1.4.0 on has a showcase (Showcase.cs). The
