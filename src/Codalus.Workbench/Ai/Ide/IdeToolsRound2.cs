@@ -18,5 +18,6 @@ public static class IdeToolsRound2
         .. IdeGitTools.Tools,
         .. IdeShellTools.Tools,
         .. IdeDesktopAppTools.Tools,
+        .. IdeKubernetesTools.Tools,
     ];
 }

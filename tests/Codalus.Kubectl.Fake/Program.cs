@@ -688,7 +688,7 @@ internal sealed class FakeKubectl(string clusterFile)
             null or "" or "null" or "~" => null,
             "true" => JsonValue.Create(true),
             "false" => JsonValue.Create(false),
-            var v when long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) => JsonValue.Create(n),
+            var v when long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) => n is >= int.MinValue and <= int.MaxValue ? JsonValue.Create((int)n) : JsonValue.Create(n),
             var v when double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) => JsonValue.Create(x),
             var v => JsonValue.Create(v),
         },

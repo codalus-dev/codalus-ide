@@ -34,6 +34,11 @@ public sealed partial class ShellHost
             return await PackageToolAsync(tool, args, root, cancellationToken).ConfigureAwait(true);
         }
 
+        if (In(IdeKubernetesTools.Tools, tool))
+        {
+            return await KubernetesReadToolAsync(tool, args, cancellationToken).ConfigureAwait(true);
+        }
+
         if (In(IdeGitTools.Tools, tool))
         {
             return await GitToolAsync(tool, args, root, cancellationToken).ConfigureAwait(true);

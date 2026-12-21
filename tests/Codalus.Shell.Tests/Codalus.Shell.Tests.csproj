@@ -8,6 +8,7 @@
     <Compile Include="..\Shared\FakePersistentCredentialStore.cs" Link="Shared\FakePersistentCredentialStore.cs" />
     <!-- Godot for the tests that run a game, and samples/Godot copied and imported (ADR 0121). -->
     <Compile Include="..\Shared\GodotSample.cs" Link="Shared\GodotSample.cs" />
+    <Compile Include="..\Shared\FakeKubectl.cs" Link="Shared\FakeKubectl.cs" />
     <!-- New Project's recorded templates (ADR 0082): the Workbench tests' data, and its stand-in CLI. -->
     <Compile Include="..\Codalus.Workbench.Tests\TemplateTestData.cs" Link="Shared\TemplateTestData.cs" />
     <ProjectReference Include="..\..\src\Codalus.Shell\Codalus.Shell.csproj" />
@@ -32,6 +33,7 @@
     <ProjectReference Include="..\..\src\Codalus.LanguageServices.Host\Codalus.LanguageServices.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.Remote.Server\Codalus.Remote.Server.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Codalus.Svcutil.Fake\Codalus.Svcutil.Fake.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Codalus.Kubectl.Fake\Codalus.Kubectl.Fake.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless.XUnit" />

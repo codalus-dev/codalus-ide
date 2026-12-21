@@ -102,8 +102,12 @@ public sealed class Kubectl(IReadOnlyList<string> tool)
         JsonAsync([.. Scope(context, resource.Namespace), "get", resource.Kind.Resource, resource.Name, "-o", "json"], cancellationToken);
 
     /// <summary>One resource as YAML, without the server's bookkeeping (<see cref="KubeYaml.ForDisplay"/>).</summary>
-    public async Task<string> YamlAsync(string? context, KubeResource resource, CancellationToken cancellationToken) =>
-        KubeYaml.Write(KubeYaml.ForDisplay(await GetAsync(context, resource, cancellationToken).ConfigureAwait(false)));
+    public async Task<string> YamlAsync(string? context, KubeResource resource, CancellationToken cancellationToken)
+    {
+        var json = KubeYaml.ForDisplay(await GetAsync(context, resource, cancellationToken).ConfigureAwait(false));
+        // A secret's values aren't shown: the window can be on a shared screen, and an agent reads what the IDE shows.
+        return KubeYaml.Write(resource.Kind.Resource == "secrets" ? KubeYaml.RedactSecret(json) : json);
+    }
 
     /// <summary>kubectl's <c>describe</c> of a resource: its state and its events.</summary>
     public async Task<string> DescribeAsync(string? context, KubeResource resource, CancellationToken cancellationToken) =>
