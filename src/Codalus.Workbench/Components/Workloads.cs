@@ -188,9 +188,9 @@ public static class Workloads
 
 /// <summary>
 /// The workloads the user agreed to (ADR 0140), in the state folder's <c>workloads.json</c>: those picked at setup,
-/// downloaded from Tools → Workloads and Components or at a feature's question, and every workload for a folder that was used before
-/// 1.5 (whose IDE carried them all). One of them that isn't here is downloaded without asking again. No file: the
-/// choice wasn't made yet (the first start of 1.5).
+/// downloaded from Tools → Workloads and Components or at a feature's question, and those kept at the choice a folder used
+/// before 1.5 is shown (Choose Workloads, every workload checked, as its IDE carried them all). One of them that isn't
+/// here is downloaded without asking again. No file: the choice wasn't made yet (the first start of 1.5).
 /// </summary>
 public static class WorkloadChoices
 {
