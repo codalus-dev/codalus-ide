@@ -229,7 +229,7 @@ public sealed class AgentCheckpoints : IDisposable
         foreach (var (key, value) in new[]
         {
             ("core.autocrlf", "false"), ("core.safecrlf", "false"), ("core.fsmonitor", "false"), ("core.longpaths", "true"),
-            ("core.quotepath", "false"), ("core.hooksPath", OperatingSystem.IsWindows() ? "NUL" : "/dev/null"), ("gc.auto", "0"),
+            ("core.quotepath", "false"), ("core.hooksPath", OperatingSystem.IsWindows() ? "NUL" : "/dev/null"), ("gc.auto", "0"), ("maintenance.auto", "false"),
             ("advice.addEmbeddedRepo", "false"), ("advice.addIgnoredFile", "false"),
         })
         {

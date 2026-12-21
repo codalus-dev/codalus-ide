@@ -98,6 +98,11 @@ public sealed class AgentTurnsTests : IDisposable
         await Git("init", "-q", "-b", "main");
         await Git("config", "user.email", "test@example.com");
         await Git("config", "user.name", "Test");
+
+        // Git 2.56 runs its maintenance after a commit in a process of its own, which can write to .git while the test
+        // reads it (CI, run 50910807927): the repository's own writers stay out of what the test compares.
+        await Git("config", "maintenance.auto", "false");
+        await Git("config", "gc.auto", "0");
         Write("a.txt", "a\n");
         await Git("add", ".");
         await Git("commit", "-q", "-m", "initial");
@@ -110,7 +115,10 @@ public sealed class AgentTurnsTests : IDisposable
         await turns.UndoAsync(turn!, turn!.Files[0], (await turns.ReviewAsync(turn, turn.Files[0], Ct)).Left, _files, Ct);
 
         Assert.Equal("a\n", Read("a.txt"));
-        Assert.Equal(before, Snapshot(Path.Combine(Workspace, ".git")));
+        var after = Snapshot(Path.Combine(Workspace, ".git"));
+        Assert.True(
+            before.Count == after.Count && before.All(e => after.TryGetValue(e.Key, out var hash) && hash == e.Value),
+            "Changed in .git: " + string.Join(", ", before.Keys.Union(after.Keys).Where(k => before.GetValueOrDefault(k) != after.GetValueOrDefault(k))));
         Assert.Equal(["a.txt"], [.. turn.Files.Select(f => f.Path)]);
         Assert.DoesNotContain(".git", (await turns.Checkpoints.ChangesAsync(turn.Before, turn.After!, Ct)).Select(c => c.Path.Split('/')[0]));
     }
