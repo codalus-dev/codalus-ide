@@ -13,14 +13,20 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly Lock _gate = new();
+
+    /// <summary>
+    /// Whether each analyzer config file the watcher reported was there when it was reported (read and written by
+    /// <see cref="Flush"/> only): one is reported in <see cref="Changes.ConfigFolders"/> when that changes, or the first
+    /// time it's seen. The events alone don't say it: Windows reports a file renamed onto one (an editor's atomic save)
+    /// as that one deleted first (nightly 50696418829), and macOS reports one written over soon after it was made as
+    /// created again (FSEvents merges the flags, PR #860's run 50723818590).
+    /// </summary>
+    private readonly Dictionary<string, bool> _configsThere = new(s_pathComparer);
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(s_pathComparer);
     private readonly Dictionary<string, DateTime> _suppressed = new(s_pathComparer);
 
     /// <summary>When each watched folder's watcher started.</summary>
     private readonly Dictionary<string, DateTime> _watchedSince = new(s_pathComparer);
-
-    /// <summary>The analyzer config files an event has named, and whether each existed then.</summary>
-    private readonly Dictionary<string, bool> _configFiles = new(s_pathComparer);
     private HashSet<string> _imports = new(s_pathComparer);
     private string _solution = string.Empty;
     private Pending _pending = new();
@@ -50,7 +56,11 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         public HashSet<string> Directories { get; } = new(s_pathComparer);
 
-        public HashSet<string> ConfigFolders { get; } = new(s_pathComparer);
+        /// <summary>Analyzer config files reported added or gone: <see cref="Flush"/> says which really were.</summary>
+        public HashSet<string> Configs { get; } = new(s_pathComparer);
+
+        /// <summary>Analyzer config files something was renamed onto: there now, whether they replaced one or not.</summary>
+        public HashSet<string> RenamedOnto { get; } = new(s_pathComparer);
 
         public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0;
     }
@@ -89,12 +99,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                     InternalBufferSize = 64 * 1024,
                 };
                 watcher.Created += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
-                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true, gone: true);
+                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
                 watcher.Changed += (_, e) => OnEvent(e.FullPath, structural: false);
                 // A file renamed onto a name may have replaced one there (an editor's atomic save): not a file added.
                 watcher.Renamed += (_, e) =>
                 {
-                    OnEvent(e.OldFullPath, structural: true, added: true, gone: true);
+                    OnEvent(e.OldFullPath, structural: true, added: true);
                     OnEvent(e.FullPath, structural: true);
                 };
                 watcher.Error += (_, _) => OnOverflow();
@@ -169,12 +179,8 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         }
     }
 
-    /// <param name="added">
-    /// The event says the file is new there, or gone (created, deleted or renamed away), not written over. For an analyzer
-    /// config file, <see cref="ConfigFileCameOrWent"/> checks that it is.
-    /// </param>
-    /// <param name="gone">The event says the file is gone (deleted or renamed away), not created.</param>
-    private void OnEvent(string path, bool structural, bool added = false, bool gone = false)
+    /// <param name="added">The file is new there, or gone (created, deleted or renamed away), not written over.</param>
+    internal void OnEvent(string path, bool structural, bool added = false)
     {
         lock (_gate)
         {
@@ -212,15 +218,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                 _pending.Directories.Add(Path.GetDirectoryName(path)!);
                 if (IsAnalyzerConfig(path))
                 {
-                    if (!added)
-                    {
-                        // Renamed onto: it's there now, whether it replaced one or not.
-                        _configFiles[path] = File.Exists(path);
-                    }
-                    else if (ConfigFileCameOrWent(path, gone))
-                    {
-                        _pending.ConfigFolders.Add(Path.GetDirectoryName(path)!);
-                    }
+                    (added ? _pending.Configs : _pending.RenamedOnto).Add(path);
                 }
             }
             else
@@ -231,42 +229,6 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             _timer ??= new Timer(_ => Flush());
             _timer.Change(s_debounce, Timeout.InfiniteTimeSpan);
         }
-    }
-
-    /// <summary>
-    /// Whether the analyzer config file at <paramref name="path"/> was added or removed, rather than written over, for a
-    /// Created or Deleted (<paramref name="gone"/>) event. The event isn't enough, and each one taken at its word made
-    /// every project below the folder evaluate again: on macOS FSEvents keeps a recently created file's "created" flag in
-    /// the events of later writes, so .NET's watcher raised Created for an in-place overwrite and for a file renamed onto
-    /// one (an editor's atomic save); on Windows a file renamed onto one raises Deleted for it first, while it's there.
-    /// So the file's existence is compared with what the last event that named it found, or, for one no event has named
-    /// yet, with what the event says.
-    /// </summary>
-    private bool ConfigFileCameOrWent(string path, bool gone)
-    {
-        var exists = File.Exists(path);
-        var known = _configFiles.TryGetValue(path, out var existed);
-        _configFiles[path] = exists;
-        if (known)
-        {
-            return exists != existed;
-        }
-
-        if (gone || !exists)
-        {
-            // Deleted and gone: it was there. Deleted but there (replaced), or created but not there (gone again, which
-            // its own Deleted reports): not a change of its own.
-            return gone && !exists;
-        }
-
-        if (!OperatingSystem.IsMacOS())
-        {
-            return true;
-        }
-
-        // Not named by an event since the watch started: new if it was created since, not one that was there before.
-        var since = _watchedSince.Where(w => IsSameOrUnder(path, w.Key)).Select(w => w.Value).DefaultIfEmpty(DateTime.MinValue).Min();
-        return File.GetCreationTimeUtc(path) >= since;
     }
 
     /// <summary>
@@ -281,7 +243,6 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             _pending.Solution = true;
             _pending.Overflowed = true;
             _pending.Directories.UnionWith(_watchers.Keys);
-            _configFiles.Clear(); // what the dropped events did to them isn't known
             _timer ??= new Timer(_ => Flush());
             _timer.Change(s_debounce, Timeout.InfiniteTimeSpan);
         }
@@ -298,8 +259,53 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         if (!pending.IsEmpty)
         {
-            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = [.. pending.ConfigFolders] });
+            // One there as it was before was written over or replaced: a change to its text, which the language service reads
+            // itself, not one added or deleted.
+            var configFolders = new List<string>();
+            lock (_configsThere)
+            {
+                foreach (var config in pending.RenamedOnto)
+                {
+                    // Seen for the first time as a rename's new name (macOS adds Created for it too): there as it was.
+                    _configsThere.TryAdd(config, File.Exists(config));
+                }
+
+                foreach (var config in pending.Configs)
+                {
+                    var there = File.Exists(config);
+                    if (_configsThere.TryGetValue(config, out var was) ? was != there : !there || CreatedSinceWatched(config))
+                    {
+                        configFolders.Add(Path.GetDirectoryName(config)!);
+                    }
+
+                    _configsThere[config] = there;
+                }
+            }
+
+            configFolders = [.. configFolders.Distinct(s_pathComparer)];
+            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = configFolders });
         }
+    }
+
+    /// <summary>
+    /// Whether an analyzer config file seen for the first time, and there, is new rather than one that was there before
+    /// the watch. On Windows and Linux the event says so; on macOS FSEvents keeps a file's "created" flag in the events of
+    /// later writes, also for one made before the watch started, so .NET's watcher raises Created for it written over.
+    /// </summary>
+    private bool CreatedSinceWatched(string config)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return true;
+        }
+
+        DateTime since;
+        lock (_gate)
+        {
+            since = _watchedSince.Where(w => IsSameOrUnder(config, w.Key)).Select(w => w.Value).DefaultIfEmpty(DateTime.MinValue).Min();
+        }
+
+        return File.GetCreationTimeUtc(config) >= since;
     }
 
     private static bool IsMSBuildFile(string path) =>

@@ -234,7 +234,9 @@ public sealed class DiffPaneLayoutTests
         var changed = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('x', i is 5 or 35 ? 200 : 0)}\n"));
         var (f, _, file) = await DiffDocumentTests.RepositoryAsync(original);
         await using var fixture = f;
-        f.Window.Width = 1500;
+        // The old side's long line outgrows its pane at 1400 and fits it at 1800 ("wider window"), in Windows's Cascadia Mono
+        // as in Linux's wider fonts: at 1500 it fit on Windows, 513 in 522 (run 50719788125).
+        f.Window.Width = 1400;
         await File.WriteAllTextAsync(file, changed, TestContext.Current.CancellationToken);
         await f.Shell.Git.RefreshAsync(TestContext.Current.CancellationToken);
         var document = await f.Shell.OpenDiffAsync(file, staged: false);
@@ -250,7 +252,14 @@ public sealed class DiffPaneLayoutTests
         {
             ShellFixture.RenderFrame(f.Window);
             return scroll.Extent.Width > scroll.Viewport.Width + 300 && oldScroll.Extent.Width > oldScroll.Viewport.Width;
-        });
+        }, describe: () =>
+            // It timed out in both cases on Windows (PR #860's runs 50708255462 and 50713843574, develop since 2026-12-20;
+            // the nightly of 379c7ca4 passed it there): what each side measured, and what could keep its lines short.
+            $"the new side's extent is {scroll.Extent.Width:0} wide in a viewport of {scroll.Viewport.Width:0}, the old side's {oldScroll.Extent.Width:0} in {oldScroll.Viewport.Width:0}; "
+            + $"word wrap {oldSide.WordWrap}/{newSide.WordWrap}; font {newSide.FontFamily} {newSide.FontSize}; "
+            + $"the window {f.Window.Bounds.Width:0} wide, the view {view.Bounds.Width:0} wide and {(view.IsEffectivelyVisible ? "visible" : "hidden")}; "
+            + $"the active document {f.Shell.Layout.ActiveDocument?.GetType().Name} of {f.Shell.Layout.Documents.Count()} ({string.Join(", ", f.Shell.Layout.Documents.Select(d => d.GetType().Name))}); "
+            + $"the diff's state {vm.State}, its rows {newSide.Document.LineCount}/{oldSide.Document.LineCount}");
 
         // Drag the new side's thumb right, past the old side's last column: the old side stops there.
         var bar = scroll.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Horizontal);

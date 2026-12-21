@@ -154,6 +154,37 @@ public sealed class ProjectWatcherTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The events an <c>.editorconfig</c> written over or replaced raises elsewhere, raised on any OS: Windows reports a
+    /// file renamed onto one (an editor's atomic save, <c>File.Move</c> with overwrite) as that one deleted, then the rename
+    /// (nightly 50696418829); macOS reports one written over soon after it was made as created again (FSEvents merges the
+    /// flags, PR #860's run 50723818590). Each was taken for one added or deleted, evaluating every project below again.
+    /// </summary>
+    [Fact]
+    public async Task An_editorconfig_replaced_or_written_over_is_not_reported_as_added_or_deleted()
+    {
+        var editorConfig = Path.Combine(_root, ".editorconfig");
+        var temporary = Path.Combine(_root, ".editorconfig.tmp");
+        await File.WriteAllTextAsync(editorConfig, "root = true\n[*]\n", TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+        lock (_reported)
+        {
+            _reported.Clear();
+        }
+
+        _watcher.OnEvent(editorConfig, structural: true, added: true); // Windows: Deleted
+        _watcher.OnEvent(temporary, structural: true, added: true); // and Renamed: the old name, gone
+        _watcher.OnEvent(editorConfig, structural: true); // and the new
+        _watcher.OnEvent(editorConfig, structural: true, added: true); // macOS: Created, for one written over
+        await WaitUntilAsync(() => Reported().Any(c => c.Directories.Contains(_root)));
+        Assert.All(Reported(), c => Assert.Empty(c.ConfigFolders));
+
+        // Deleted for good: reported.
+        File.Delete(editorConfig);
+        _watcher.OnEvent(editorConfig, structural: true, added: true);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+    }
+
+    /// <summary>
     /// An <c>.editorconfig</c> that was there before the watch started, written over in place and by an editor's atomic
     /// save, isn't reported as added (macOS raised Created for both); deleted, it is.
     /// </summary>
