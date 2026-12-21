@@ -59,7 +59,7 @@ Setup shows the folder it installs to, `%LocalAppData%\Codalus`, with the room i
 
 - **A folder of its own**: a folder that's new or empty is used as it is. When the one you pick has other files, or is a drive's root, Codalus IDE gets a `Codalus` folder inside it, which Setup shows before it installs.
 - **What Setup refuses**: a network folder, a removable drive, a folder you can't create files in (`C:\Program Files`, say) and a drive without enough room. It says which, and **Change Folder…** picks another.
-- **What goes there**: the app and its updates, the [workloads](settings.md#workloads) and other components it downloads, its caches and its logs. Settings stay in `%AppData%\Codalus`, and plugins in `%LocalAppData%\Codalus`. An app installed in another folder before 1.6 keeps its downloads, caches and logs in `%LocalAppData%\Codalus`.
+- **What goes there**: the app and its updates, the [workloads](settings.md#workloads) and other components it downloads, its caches and its logs. Settings stay in `%AppData%\Codalus`, and plugins in `%LocalAppData%\Codalus`. An app installed in another folder before 1.5 keeps its downloads, caches and logs in `%LocalAppData%\Codalus`.
 - **Already installed**: Setup offers to install over it, where it is. Your settings, plugins, downloads and logs are kept. Close Codalus IDE first. To move it, uninstall it in Settings → Apps first.
 - **From the command line**: `--installto` names the folder, and Setup doesn't ask. Give it a new folder: one that's already there is replaced, with what's in it.
 

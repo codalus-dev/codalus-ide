@@ -140,7 +140,7 @@ public class AppPathsTests
             Assert.Null(AppPaths.InstallFolderOf(app)); // the zip
 
             File.WriteAllText(Path.Combine(root, "Update.exe"), string.Empty);
-            Assert.Null(AppPaths.InstallFolderOf(app)); // an install from before 1.6: its cache stays in the profile
+            Assert.Null(AppPaths.InstallFolderOf(app)); // an install from before 1.5: its cache stays in the profile
 
             AppPaths.CreateInstallFolders(root);
             Assert.Equal(root, AppPaths.InstallFolderOf(app));

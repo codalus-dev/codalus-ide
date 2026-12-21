@@ -170,7 +170,7 @@ public sealed partial class SetupTests : IDisposable
         var output = Bundle(installer);
 
         var payload = SetupPayload.Read(output)!;
-        Assert.Equal((installer.LongLength, Size, "Codalus", "1.6.0-nightly.20270101.1"), (payload.Length, payload.InstalledSize, payload.Id, payload.Version));
+        Assert.Equal((installer.LongLength, Size, "Codalus", "1.5.0-nightly.20270101.1"), (payload.Length, payload.InstalledSize, payload.Id, payload.Version));
         var extracted = payload.Extract(Folder("staging"), TestContext.Current.CancellationToken);
         Assert.Equal(".exe", Path.GetExtension(extracted));
         Assert.Equal(installer, File.ReadAllBytes(extracted));
@@ -196,7 +196,7 @@ public sealed partial class SetupTests : IDisposable
         var output = Path.Combine(_root, "codalus-setup.exe");
         File.WriteAllBytes(program, [.. "MZ a program"u8]);
         File.WriteAllBytes(source, installer);
-        Codalus.Setup.SetupPayload.Append(program, source, output, "Codalus", "1.6.0-nightly.20270101.1", Size); // the release tool's
+        Codalus.Setup.SetupPayload.Append(program, source, output, "Codalus", "1.5.0-nightly.20270101.1", Size); // the release tool's
         return output;
     }
 

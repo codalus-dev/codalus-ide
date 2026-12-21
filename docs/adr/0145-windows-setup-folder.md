@@ -1,6 +1,6 @@
 # 0145. A folder choice in Windows' Setup.exe
 
-- **Status:** accepted (2026-12-21; the maintainer's answers, D94: a plain Windows dialog; the chosen folder takes the app, its downloads, caches and logs; in 1.6)
+- **Status:** accepted (2026-12-21; the maintainer's answers, D94: a plain Windows dialog; the chosen folder takes the app, its downloads, caches and logs; in 1.5, first planned for 1.6)
 - **Date:** 2026-12-21
 - **Deciders:** maintainer
 - **Builds on:** ADR 0028 (the Velopack installers), ADR 0029 (self-update), ADR 0119 and 0140 (components and workloads downloaded into the cache)
@@ -21,7 +21,7 @@ Velopack's installer replaces a folder that exists. With a folder picker in fron
 - **No window** with `--silent`, `--installto` or `--help`: the arguments go to Velopack's installer, and its exit code comes back.
 - **The installer is extracted** to the temp folder, or next to the chosen folder when the temp folder's drive has no room for it.
 
-**Cache and logs next to the app.** Velopack's install hook creates `Cache` and `Logs` in the install folder, and `AppPaths` uses them when the app runs from an install that has a `Cache` folder. In the default folder that's where they were. An install from before 1.6 in another folder has no such folder and keeps its cache in the profile, so its workloads aren't downloaded again. Settings, plugins and state stay in the profile; `CODALUS_USER_DATA_DIR` still moves everything.
+**Cache and logs next to the app.** Velopack's install hook creates `Cache` and `Logs` in the install folder, and `AppPaths` uses them when the app runs from an install that has a `Cache` folder. In the default folder that's where they were. An install from before 1.5 in another folder has no such folder and keeps its cache in the profile, so its workloads aren't downloaded again. Settings, plugins and state stay in the profile; `CODALUS_USER_DATA_DIR` still moves everything.
 
 ## Consequences
 
