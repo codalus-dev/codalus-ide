@@ -168,5 +168,28 @@ public static class AiSettings
             Scope = SettingScope.User,
             Order = 23,
         },
+        SettingDescriptor.Create(Turns.AgentTurns.EnabledSetting, "true", SettingType.Boolean, source) with
+        {
+            Title = "Agent Changes",
+            Category = "AI",
+            Description = "Record each agent turn (AI Console's CLIs, AI Chat's agents and agent mode) with a checkpoint before and after it, so View → Other Windows → Agent Changes can show what it changed, keep or undo each change, and rewind to before any turn. The checkpoints are kept in your own state folder, never in the repository.",
+            Order = 28,
+        },
+        SettingDescriptor.Create(Turns.AgentTurns.KeepDaysSetting, "30", SettingType.Integer, source) with
+        {
+            Title = "Agent Changes: Days Kept",
+            Category = "AI",
+            Description = "How many days an agent turn and its checkpoints are kept.",
+            Scope = SettingScope.User,
+            Order = 29,
+        },
+        SettingDescriptor.Create(Turns.AgentTurns.MaxSizeSetting, "1024", SettingType.Integer, source) with
+        {
+            Title = "Agent Changes: Most Disk Space (MB)",
+            Category = "AI",
+            Description = "The most disk space a workspace's agent checkpoints take, in megabytes: past it, the oldest turns go first.",
+            Scope = SettingScope.User,
+            Order = 30,
+        },
     ];
 }

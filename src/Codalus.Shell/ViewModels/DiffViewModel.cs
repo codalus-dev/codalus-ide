@@ -42,6 +42,12 @@ public enum DiffAction
 
     /// <summary>The working tree's lines back to the index's.</summary>
     Discard,
+
+    /// <summary>An agent turn's change kept (M88): the review's left side takes it, the file stays.</summary>
+    Keep,
+
+    /// <summary>An agent turn's change undone (M88): out of the review's right side and out of the file.</summary>
+    UndoTurn,
 }
 
 /// <summary>
@@ -126,6 +132,16 @@ public sealed class DiffViewModel : ObservableObject
     public DiffServices? Services { get; set; }
 
     /// <summary>
+    /// An agent turn's review (M88, ADR 0144): Keep and Undo for each change, instead of staging. It is given the action
+    /// and the side's new text (Keep: the left side with the change taken in; Undo: the right side with it taken out),
+    /// and answers whether it was applied; the sides are read again after.
+    /// </summary>
+    public Func<DiffAction, string, Task<bool>>? TurnReview { get; init; }
+
+    /// <summary>Whether this is an agent turn's review (Keep and Undo for each change, always shown).</summary>
+    public bool IsTurnReview => TurnReview is not null;
+
+    /// <summary>
     /// The language service's view of the working-tree side (Quick Info, CodeLens, the navigation bar's symbols), while
     /// that side is the open document's text; null otherwise (a staged or revision diff, a file without a service).
     /// </summary>
@@ -161,7 +177,7 @@ public sealed class DiffViewModel : ObservableObject
     /// </summary>
     public bool ShowStagingControls
     {
-        get => _showStagingControls;
+        get => _showStagingControls || IsTurnReview;
         set
         {
             if (SetField(ref _showStagingControls, value))
@@ -1125,7 +1141,9 @@ public sealed class DiffViewModel : ObservableObject
         ChangeIndexAt(row) is var index and >= 0 ? [.. Enumerable.Range(Changes[index].FirstRow, Changes[index].LastRow - Changes[index].FirstRow + 1)] : [];
 
     /// <summary>Whether an action applies to this document: Stage and Discard to the working tree's diff, Unstage to the staged one.</summary>
-    public bool Allows(DiffAction action) => action == DiffAction.Unstage ? CanUnstage : CanStage;
+    public bool Allows(DiffAction action) => IsTurnReview
+        ? action is DiffAction.Keep or DiffAction.UndoTurn
+        : action is not (DiffAction.Keep or DiffAction.UndoTurn) && (action == DiffAction.Unstage ? CanUnstage : CanStage);
 
     /// <summary>
     /// Reads the texts again after a pause (an edit in the open document, a save, the index or the status changed),
@@ -1161,6 +1179,11 @@ public sealed class DiffViewModel : ObservableObject
     /// </summary>
     public async Task<bool> ApplyAsync(DiffAction action, IReadOnlyCollection<int> rows)
     {
+        if (TurnReview is { } review)
+        {
+            return await ReviewAsync(review, action, rows).ConfigureAwait(true);
+        }
+
         if (_git is null || IsBusy || !Allows(action) || Diff is { IsBinary: true })
         {
             return false;
@@ -1204,6 +1227,44 @@ public sealed class DiffViewModel : ObservableObject
             }
 
             return true;
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyText = null;
+            await LoadAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// Keep or Undo of an agent turn's change (M88): the chosen rows taken into the left side, or out of the right side,
+    /// as a whole text handed to the review. False when nothing was applied.
+    /// </summary>
+    private async Task<bool> ReviewAsync(Func<DiffAction, string, Task<bool>> review, DiffAction action, IReadOnlyCollection<int> rows)
+    {
+        var chosen = rows.Where(r => (uint)r < (uint)Rows.Count && Rows[r].IsChange).ToHashSet();
+        if (IsBusy || !Allows(action) || chosen.Count == 0)
+        {
+            return false;
+        }
+
+        string text;
+        if (action == DiffAction.UndoTurn)
+        {
+            text = LineEditText.Apply(NewText, NewLines, DiffRevert.Edits(Rows, chosen, OldLines, NewLines));
+        }
+        else
+        {
+            // Keep: the same edits from the other side, so the left side takes the right side's lines.
+            var swapped = Rows.Select(r => new DiffRow(r.NewLine, r.OldLine, r.Kind switch { '+' => '-', '-' => '+', var k => k })).ToList();
+            text = LineEditText.Apply(OldText, OldLines, DiffRevert.Edits(swapped, chosen, NewLines, OldLines));
+        }
+
+        IsBusy = true;
+        BusyText = action == DiffAction.Keep ? Localizer.Get("diff.keeping", "Keeping…") : Localizer.Get("diff.undoing", "Undoing…");
+        try
+        {
+            return await review(action, text).ConfigureAwait(true);
         }
         finally
         {

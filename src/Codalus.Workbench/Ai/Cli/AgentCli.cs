@@ -22,6 +22,19 @@ public enum AgentCliMcp
     GooseExtension,
 }
 
+/// <summary>How a CLI says where its turns begin and end (M88, D81 (2)), without anything written to its own config.</summary>
+public enum AgentCliTurns
+{
+    /// <summary>It says nothing: a turn begins when the user submits a prompt in the console (Enter).</summary>
+    Prompts,
+
+    /// <summary>Claude: <c>--settings &lt;file&gt;</c> with <c>UserPromptSubmit</c> and <c>Stop</c> hooks.</summary>
+    ClaudeHooks,
+
+    /// <summary>Codex: <c>-c notify=[…]</c>, run when a turn ends; it begins at the prompt.</summary>
+    CodexNotify,
+}
+
 /// <summary>How a CLI's prompt names a file of the workspace.</summary>
 public enum AgentCliReference
 {
@@ -61,6 +74,9 @@ public sealed record AgentCli(string Id, string Program)
 
     public AgentCliMcp Mcp { get; init; }
 
+    /// <summary>How its turns are seen (M88).</summary>
+    public AgentCliTurns Turns { get; init; }
+
     /// <summary>The flag that gives a new conversation an id Codalus makes (a UUID), or null.</summary>
     public string? NewSessionFlag { get; init; }
 
@@ -93,6 +109,7 @@ public static class AgentClis
         new("claude", "claude")
         {
             Mcp = AgentCliMcp.ClaudeConfigFile,
+            Turns = AgentCliTurns.ClaudeHooks,
             NewSessionFlag = "--session-id",
             ResumeSessionFlag = "--resume",
             ContinueArgs = ["--continue"],
@@ -102,6 +119,7 @@ public static class AgentClis
         new("codex", "codex")
         {
             Mcp = AgentCliMcp.CodexConfigOverride,
+            Turns = AgentCliTurns.CodexNotify,
             ContinueArgs = ["resume", "--last"],
             Reference = AgentCliReference.AtPath,
             InstallPage = "https://developers.openai.com/codex/cli",
