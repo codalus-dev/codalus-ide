@@ -44,7 +44,8 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         public HashSet<string> Directories { get; } = new(s_pathComparer);
 
-        public HashSet<string> ConfigFolders { get; } = new(s_pathComparer);
+        /// <summary>Analyzer config files added (false) or gone (true): their folders are <see cref="Changes.ConfigFolders"/>.</summary>
+        public Dictionary<string, bool> Configs { get; } = new(s_pathComparer);
 
         public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0;
     }
@@ -82,12 +83,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                     InternalBufferSize = 64 * 1024,
                 };
                 watcher.Created += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
-                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
+                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true, gone: true);
                 watcher.Changed += (_, e) => OnEvent(e.FullPath, structural: false);
                 // A file renamed onto a name may have replaced one there (an editor's atomic save): not a file added.
                 watcher.Renamed += (_, e) =>
                 {
-                    OnEvent(e.OldFullPath, structural: true, added: true);
+                    OnEvent(e.OldFullPath, structural: true, added: true, gone: true);
                     OnEvent(e.FullPath, structural: true);
                 };
                 watcher.Error += (_, _) => OnOverflow();
@@ -162,7 +163,10 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
     }
 
     /// <param name="added">The file is new there, or gone (created, deleted or renamed away), not written over.</param>
-    private void OnEvent(string path, bool structural, bool added = false)
+    /// <param name="gone">Deleted or renamed away: on Windows, a file renamed onto another (an editor's atomic save) deletes
+    /// that one first, so a file reported gone that is there again when the changes are flushed was replaced (Windows nightly
+    /// 50696418829).</param>
+    internal void OnEvent(string path, bool structural, bool added = false, bool gone = false)
     {
         lock (_gate)
         {
@@ -200,7 +204,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                 _pending.Directories.Add(Path.GetDirectoryName(path)!);
                 if (added && IsAnalyzerConfig(path))
                 {
-                    _pending.ConfigFolders.Add(Path.GetDirectoryName(path)!);
+                    _pending.Configs[path] = gone;
                 }
             }
             else
@@ -241,7 +245,10 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         if (!pending.IsEmpty)
         {
-            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = [.. pending.ConfigFolders] });
+            // One reported gone that is there now was replaced (renamed onto, or deleted and written again): a change to its
+            // text, which the language service reads itself, not one added or deleted.
+            var configFolders = pending.Configs.Where(c => !c.Value || !File.Exists(c.Key)).Select(c => Path.GetDirectoryName(c.Key)!).Distinct(s_pathComparer).ToList();
+            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = configFolders });
         }
     }
 
