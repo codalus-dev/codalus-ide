@@ -156,6 +156,7 @@ public sealed partial class ShellHost
         var vm = (Layout.ActiveDocument as DiffDocument)?.ViewModel;
         Workbench.Context.Set("diffCanStage", vm?.CanStage == true);
         Workbench.Context.Set("diffCanUnstage", vm?.CanUnstage == true);
+        Workbench.Context.Set("diffTurnReview", vm?.IsTurnReview == true);
 
         // Save acts on the active diff when the user types in one of its sides (ADR 0008).
         Workbench.Context.Set("diffCanSave", vm?.HasLiveSide == true);

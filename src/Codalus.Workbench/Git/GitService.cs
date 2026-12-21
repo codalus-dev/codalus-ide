@@ -205,11 +205,20 @@ public sealed partial class GitService : IDisposable
     /// Runs git with bytes in and out (a file's content, a patch), in the repository: no text decoding, so a byte
     /// order mark, line endings and any encoding pass unchanged (#86).
     /// </summary>
-    private async Task<(int ExitCode, byte[] Output, string Error)> RunBytesAsync(IReadOnlyList<string> arguments, byte[]? input, bool readOnly, CancellationToken cancellationToken)
+    private Task<(int ExitCode, byte[] Output, string Error)> RunBytesAsync(IReadOnlyList<string> arguments, byte[]? input, bool readOnly, CancellationToken cancellationToken) =>
+        RunBytesAsync(Root ?? throw new InvalidOperationException("No git repository is open."), arguments, null, input, readOnly, cancellationToken);
+
+    /// <summary>
+    /// Runs git in <paramref name="directory"/> with bytes in and out and its own <paramref name="environment"/> (the agent
+    /// turns' checkpoint store, M88, runs it on a Git folder of its own with <c>GIT_DIR</c>). A busy lock is tried again
+    /// as <see cref="RunAsync"/> does; the exit code isn't checked.
+    /// </summary>
+    public async Task<(int ExitCode, byte[] Output, string Error)> RunBytesAsync(
+        string directory, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment, byte[]? input, bool readOnly, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
-            var result = await RunBytesOnceAsync(arguments, input, readOnly, cancellationToken).ConfigureAwait(false);
+            var result = await RunBytesOnceAsync(directory, arguments, environment, input, readOnly, cancellationToken).ConfigureAwait(false);
             if (readOnly || attempt >= s_lockRetryDelays.Length || !IsLockBusy(result.ExitCode, result.Error))
             {
                 return result;
@@ -219,11 +228,11 @@ public sealed partial class GitService : IDisposable
         }
     }
 
-    private async Task<(int ExitCode, byte[] Output, string Error)> RunBytesOnceAsync(IReadOnlyList<string> arguments, byte[]? input, bool readOnly, CancellationToken cancellationToken)
+    private async Task<(int ExitCode, byte[] Output, string Error)> RunBytesOnceAsync(
+        string directory, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? environment, byte[]? input, bool readOnly, CancellationToken cancellationToken)
     {
-        var root = Root ?? throw new InvalidOperationException("No git repository is open.");
         await Codalus.Rpc.ProcessEnvironment.WhenReadyAsync(cancellationToken).ConfigureAwait(false); // the login shell's PATH and proxies (M56)
-        var process = await Task.Run(() => Start(root, arguments, input is not null, readOnly, null), CancellationToken.None).ConfigureAwait(false);
+        var process = await Task.Run(() => Start(directory, arguments, input is not null, readOnly, environment), CancellationToken.None).ConfigureAwait(false);
         using (process)
         {
             var output = new MemoryStream();

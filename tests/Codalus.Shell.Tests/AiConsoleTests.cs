@@ -186,7 +186,7 @@ public sealed class AiConsoleTests
         Assert.Equal("The IDE's tools are connected (codalus).", f.Shell.AiConsole.ToolsNote);
 
         // The file is codalus mcp for this console's own pipe, which reaches this IDE though ai.mcpServer.enabled is off.
-        var config = start[(start.IndexOf("--mcp-config", StringComparison.Ordinal) + "--mcp-config".Length)..].Trim();
+        var config = args[3];
         var server = JsonElement.Parse(await File.ReadAllTextAsync(config, TestContext.Current.CancellationToken)).GetProperty("mcpServers").GetProperty("codalus");
         var command = server.GetProperty("command").GetString()!;
         var mcpArgs = server.GetProperty("args").EnumerateArray().Select(a => a.GetString()!).ToList();
@@ -509,5 +509,67 @@ public sealed class AiConsoleTests
         Assert.Empty(f.Shell.AiConsole.Tabs);
         Assert.True(f.Shell.AiConsole.ShowEmptyState);
         Assert.Single(Starts(setup.Log));
+    }
+
+    /// <summary>
+    /// Runs a hook command as Claude would (a shell's command line), without blocking the UI thread the IDE answers it on.
+    /// </summary>
+    private static async Task RunHookAsync(string command, string input)
+    {
+        var start = OperatingSystem.IsWindows()
+            ? new System.Diagnostics.ProcessStartInfo("cmd.exe") { ArgumentList = { "/d", "/s", "/c", "\"" + command + "\"" } }
+            : new System.Diagnostics.ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", command } };
+        start.RedirectStandardInput = true;
+        start.UseShellExecute = false;
+        using var process = System.Diagnostics.Process.Start(start)!;
+        await process.StandardInput.WriteAsync(input);
+        process.StandardInput.Close();
+        await ShellFixture.PumpUntil(() => process.HasExited, 60);
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    [AvaloniaFact]
+    public async Task Claudes_hooks_record_each_turn_and_agent_changes_undoes_it()
+    {
+        await using var f = ShellFixture.Create();
+        var setup = await SetUpAsync(f);
+        await f.RunAsync("ai.console.show");
+        var tab = await ShownAsync(f);
+
+        // Claude gets its turn hooks in a settings file of this run: codalus agent-turn on the console's pipe.
+        var args = Assert.Single(Starts(setup.Log)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var settings = args[Array.IndexOf(args, "--settings") + 1];
+        var hooks = JsonElement.Parse(File.ReadAllText(settings)).GetProperty("hooks");
+        string Hook(string name) => hooks.GetProperty(name)[0].GetProperty("hooks")[0].GetProperty("command").GetString()!;
+        Assert.Contains("agent-turn", Hook("UserPromptSubmit"), StringComparison.Ordinal);
+
+        // A turn: its prompt from the hook's input, the files it changed when it stops.
+        var file = Path.Combine(setup.Folder, "README.md");
+        var before = File.ReadAllText(file);
+        await RunHookAsync(Hook("UserPromptSubmit"), """{ "prompt": "Add a greeting" }""");
+        var turns = f.Shell.CurrentAgentTurns!;
+        var turn = Assert.Single(turns.Turns);
+        Assert.Equal(("Add a greeting", true, "Claude"), (turn.Prompt, turn.IsRunning, turn.Agent));
+        File.WriteAllText(file, before + "Hello\n");
+        await RunHookAsync(Hook("Stop"), "{}");
+        Assert.False(turn.IsRunning);
+        Assert.Equal("README.md", Assert.Single(turn.Files).Path);
+
+        // Agent Changes lists it, newest first, and Undo puts the file back.
+        await f.RunAsync("ai.turns.show");
+        var changes = f.Shell.AgentChanges;
+        await ShellFixture.PumpUntil(() => changes.Roots.Count == 1 && f.Window.GetVisualDescendants().OfType<AgentChangesView>().Any());
+        changes.Selected = changes.Roots[0].Children[0];
+        Assert.True(changes.UndoCommand.CanExecute(null));
+        changes.UndoCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => File.ReadAllText(file) == before && turn.IsReviewed);
+        Assert.False(tab.Exited);
+
+        // Clear forgets the turns, and their open reviews close with them (found in QA: one stayed, with buttons that
+        // had nothing to act on).
+        await f.Shell.OpenAgentTurnFileAsync(turn, turn.Files[0]);
+        Assert.Contains(f.Shell.Layout.Documents, d => d.Id.StartsWith("diff:revisions:agentTurn:", StringComparison.Ordinal));
+        await turns.ClearAsync(TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => changes.Roots.Count == 0 && !f.Shell.Layout.Documents.Any(d => d.Id.StartsWith("diff:revisions:agentTurn:", StringComparison.Ordinal)));
     }
 }
