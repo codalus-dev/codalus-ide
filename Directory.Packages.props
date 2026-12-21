@@ -28,7 +28,7 @@
     <!-- Tests only: the previewer's hand-written codec is checked against Avalonia's own transport (M19a). -->
     <PackageVersion Include="Avalonia.Remote.Protocol" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <!-- TextMate grammars and themes (ADR 0016): the tokenizer, VS Code's grammars and themes. -->
     <PackageVersion Include="Tint" Version="0.3.0" />
     <PackageVersion Include="Tint.Grammars" Version="0.3.0" />
@@ -129,7 +129,7 @@
     <PackageVersion Include="System.Drawing.Common" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Website (website/, the Blazor app GitHub Pages serves an export of; not shipped)">
-    <PackageVersion Include="Markdig" Version="1.6.0" />
+    <PackageVersion Include="Markdig" Version="1.8.0" />
   </ItemGroup>
   <ItemGroup Label="Testing (the .NET test plugin, ADR 0010 and 0011)">
     <PackageVersion Include="Microsoft.TestPlatform.TranslationLayer" Version="18.13.0" />
