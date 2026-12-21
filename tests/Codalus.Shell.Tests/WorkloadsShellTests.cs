@@ -17,7 +17,8 @@ namespace Codalus.Shell.Tests;
 /// The workloads (issue #821, ADR 0140) in the shell: the setup's Workloads step, with none checked, downloads what was
 /// picked when it ends; the Workloads and Components window downloads a checked workload and removes a cleared one. A
 /// mock release serves the workloads; a build that carries them all has no Workloads step and no cards. After an update
-/// from 1.4, every workload is offered checked, and only the ones kept download.
+/// from 1.4, every workload is offered checked, and only the ones kept download; a workload a later version adds is offered
+/// marked New.
 /// </summary>
 public sealed class WorkloadsShellTests : IDisposable
 {
@@ -250,6 +251,72 @@ public sealed class WorkloadsShellTests : IDisposable
         Assert.Empty(model.Chosen);
         Assert.Empty(WorkloadChoices.Read(f.Shell.Paths.State)!);
         Assert.Empty(release.Requests);
+    }
+
+    [AvaloniaFact]
+    public async Task A_workload_a_version_adds_is_offered_marked_new_and_dont_show_again_turns_the_offer_off()
+    {
+        await using var f = ShellFixture.Create();
+        await using var release = Release(out var assets);
+        using var http = new HttpClient();
+        f.Shell.UseDownloads(Downloads(http, release, assets));
+        var godot = Workloads.Find(Workloads.Godot)!;
+        var data = Workloads.Find(Workloads.Data)!;
+
+        // Data was offered and agreed to before (not downloaded yet); Godot is new to the user.
+        var state = f.Shell.Paths.State;
+        Directory.CreateDirectory(state);
+        File.WriteAllText(Path.Combine(state, WorkloadChoices.FileName), """{ "agreed": ["data"], "seen": ["data"] }""");
+        Assert.Equal([Workloads.Godot], ShellHost.NewToUser(Workloads.Offered, WorkloadChoices.ReadSeen(state)!));
+        Assert.Empty(ShellHost.NewToUser(Workloads.Offered, WorkloadChoices.FirstWorkloads)); // a file from before
+
+        f.Shell.ShowWorkloadsChoice([Workloads.Godot]);
+        ShellFixture.Pump();
+        var model = f.Shell.WorkloadsChoiceModel!;
+        Assert.Equal("New workloads", model.Heading);
+        var godotCard = model.Picker.Cards.Single(c => c.Id == Workloads.Godot);
+        var dataCard = model.Picker.Cards.Single(c => c.Id == Workloads.Data);
+        Assert.True(godotCard.IsNew);
+        Assert.False(godotCard.IsChecked);
+        Assert.Equal("Godot, 1 MB, New", godotCard.AccessibleName);
+        Assert.False(dataCard.IsNew);
+        Assert.True(dataCard.IsChecked);
+
+        // The badge shows on the new card only.
+        var badges = f.Shell.WorkloadsChoiceWindowView!.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Text == "New" && t.IsEffectivelyVisible).ToList();
+        Assert.Single(badges);
+        Assert.Same(godotCard, badges[0].DataContext);
+
+        // Godot checked, "Don't show this again", Download: both agreed to, Godot offered, the offer of new ones off.
+        godotCard.IsChecked = true;
+        model.DontShowAgain = true;
+        model.DownloadCommand.Execute(null);
+        ShellFixture.Pump();
+        Assert.Null(f.Shell.WorkloadsChoiceModel);
+        Assert.Equal([Workloads.Data, Workloads.Godot], WorkloadChoices.Read(state));
+        Assert.Contains(Workloads.Godot, WorkloadChoices.ReadSeen(state)!);
+        await ShellFixture.PumpUntil(() => Workloads.IsInstalled(godot) && Workloads.IsInstalled(data), 30);
+        Assert.False(f.Shell.Workbench.Settings.GetBoolean(ShellHost.OfferNewWorkloadsSetting, fallback: true));
+    }
+
+    [AvaloniaFact]
+    public async Task Skipping_new_workloads_keeps_what_was_agreed_to_and_does_not_ask_again()
+    {
+        await using var f = ShellFixture.Create();
+        await using var release = Release(out var assets);
+        using var http = new HttpClient();
+        f.Shell.UseDownloads(Downloads(http, release, assets));
+        var state = f.Shell.Paths.State;
+        Directory.CreateDirectory(state);
+        File.WriteAllText(Path.Combine(state, WorkloadChoices.FileName), """{ "agreed": ["data"], "seen": ["data"] }""");
+
+        f.Shell.ShowWorkloadsChoice([Workloads.Godot]);
+        ShellFixture.Pump();
+        f.Shell.WorkloadsChoiceModel!.SkipCommand.Execute(null);
+        ShellFixture.Pump();
+        Assert.Equal([Workloads.Data], WorkloadChoices.Read(state));
+        Assert.Empty(ShellHost.NewToUser(Workloads.Offered, WorkloadChoices.ReadSeen(state)!));
+        Assert.True(f.Shell.Workbench.Settings.GetBoolean(ShellHost.OfferNewWorkloadsSetting, fallback: true));
     }
 
     [Theory]

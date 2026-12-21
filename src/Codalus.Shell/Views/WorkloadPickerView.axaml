@@ -78,6 +78,10 @@
                           <WrapPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,8,0" />
                             <TextBlock Classes="muted small" Text="{Binding SizeText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Border IsVisible="{Binding IsNew}" BorderBrush="{DynamicResource Shell.Accent}" BorderThickness="1" CornerRadius="3" Padding="4,0"
+                                    VerticalAlignment="Center" Margin="0,0,8,0">
+                              <TextBlock Text="{Binding NewText}" FontSize="{DynamicResource Shell.FontSize.Small}" Foreground="{DynamicResource Shell.Link}" />
+                            </Border>
                             <TextBlock Classes="muted small" Text="{Binding Note}" IsVisible="{Binding HasNote}" VerticalAlignment="Center" />
                           </WrapPanel>
                           <TextBlock Classes="muted small" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
