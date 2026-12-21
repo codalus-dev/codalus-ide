@@ -19,5 +19,6 @@
   "overScope": "Se conservan su configuración, los complementos, las cargas de trabajo descargadas y los registros. Para mover Codalus IDE a otra carpeta, desinstálelo primero en Configuración > Aplicaciones.",
   "installing": "Instalando Codalus IDE…",
   "running": "Codalus IDE se está ejecutando. Ciérrelo y vuelva a elegir Instalar.",
-  "exitCode": "el instalador terminó con el código {0}"
+  "exitCode": "el instalador terminó con el código {0}",
+  "runningQuiet": "Codalus IDE se está ejecutando. Ciérrelo y vuelva a ejecutar la instalación."
 }

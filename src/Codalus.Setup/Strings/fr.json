@@ -19,5 +19,6 @@
   "overScope": "Vos paramètres, plug-ins, charges de travail téléchargées et journaux sont conservés. Pour déplacer Codalus IDE dans un autre dossier, désinstallez-le d'abord dans Paramètres > Applications.",
   "installing": "Installation de Codalus IDE…",
   "running": "Codalus IDE est en cours d'exécution. Fermez-le, puis choisissez de nouveau Installer.",
-  "exitCode": "le programme d'installation s'est terminé avec le code {0}"
+  "exitCode": "le programme d'installation s'est terminé avec le code {0}",
+  "runningQuiet": "Codalus IDE est en cours d'exécution. Fermez-le, puis relancez l'installation."
 }

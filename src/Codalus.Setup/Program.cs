@@ -73,7 +73,7 @@ internal static partial class Program
 
         if (IsRunning(folder))
         {
-            return Fail(text["running"]);
+            return Fail(text[quiet ? "runningQuiet" : "running"]);
         }
 
         // Asked here already: Velopack's own question would come with the files moved away.
@@ -99,6 +99,11 @@ internal static partial class Program
                 }
 
                 var code = quiet ? RunOver(installer, passed, target) : SetupWindow.Wait(text, () => RunOver(installer, passed, target));
+                if (code == 0 && !quiet)
+                {
+                    Start(target); // a silent installer doesn't
+                }
+
                 return code == 0 || quiet ? code : Fail(text.Format("failed", text.Format("exitCode", code)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
@@ -132,6 +137,16 @@ internal static partial class Program
         using var process = Process.Start(new ProcessStartInfo(installer, arguments) { UseShellExecute = false })!;
         process.WaitForExit();
         return process.ExitCode;
+    }
+
+    [SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "The IDE gets the user's own environment.")]
+    private static void Start(string folder)
+    {
+        using var app = Process.Start(new ProcessStartInfo(Path.Combine(folder, "current", "codalus.exe"))
+        {
+            UseShellExecute = false,
+            WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        });
     }
 
     /// <summary>Installs over the app in <paramref name="folder"/> and keeps the user's files there.</summary>

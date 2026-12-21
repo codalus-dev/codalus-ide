@@ -19,5 +19,6 @@
   "overScope": "Suas configurações, plug-ins, cargas de trabalho baixadas e logs são mantidos. Para mover o Codalus IDE para outra pasta, desinstale-o primeiro em Configurações > Aplicativos.",
   "installing": "Instalando o Codalus IDE…",
   "running": "O Codalus IDE está em execução. Feche-o e escolha Instalar novamente.",
-  "exitCode": "o instalador terminou com o código {0}"
+  "exitCode": "o instalador terminou com o código {0}",
+  "runningQuiet": "O Codalus IDE está em execução. Feche-o e execute a instalação novamente."
 }

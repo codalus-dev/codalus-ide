@@ -19,5 +19,6 @@
   "overScope": "Impostazioni, plug-in, carichi di lavoro scaricati e log vengono conservati. Per spostare Codalus IDE in un'altra cartella, disinstallalo prima in Impostazioni > App.",
   "installing": "Installazione di Codalus IDE…",
   "running": "Codalus IDE è in esecuzione. Chiudilo, poi scegli di nuovo Installa.",
-  "exitCode": "il programma di installazione è terminato con il codice {0}"
+  "exitCode": "il programma di installazione è terminato con il codice {0}",
+  "runningQuiet": "Codalus IDE è in esecuzione. Chiudilo, poi avvia di nuovo l'installazione."
 }

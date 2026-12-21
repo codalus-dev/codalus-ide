@@ -19,5 +19,6 @@
   "overScope": "Ihre Einstellungen, Plug-ins, heruntergeladenen Workloads und Protokolle bleiben erhalten. Um Codalus IDE in einen anderen Ordner zu verschieben, deinstallieren Sie es zuerst unter Einstellungen > Apps.",
   "installing": "Codalus IDE wird installiert…",
   "running": "Codalus IDE wird ausgeführt. Schließen Sie es, und wählen Sie dann erneut „Installieren“.",
-  "exitCode": "Das Installationsprogramm wurde mit Code {0} beendet"
+  "exitCode": "Das Installationsprogramm wurde mit Code {0} beendet",
+  "runningQuiet": "Codalus IDE wird ausgeführt. Schließen Sie es, und starten Sie das Setup dann erneut."
 }

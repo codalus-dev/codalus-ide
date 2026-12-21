@@ -19,5 +19,6 @@
   "overScope": "Your settings, plugins, downloaded workloads and logs are kept. To move Codalus IDE to another folder, uninstall it first in Settings > Apps.",
   "installing": "Installing Codalus IDE…",
   "running": "Codalus IDE is running. Close it, then choose Install again.",
-  "exitCode": "the installer ended with code {0}"
+  "exitCode": "the installer ended with code {0}",
+  "runningQuiet": "Codalus IDE is running. Close it, then run Setup again."
 }

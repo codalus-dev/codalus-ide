@@ -8,8 +8,8 @@ namespace Codalus.Setup;
 /// </summary>
 internal static class KeptFiles
 {
-    /// <summary>What Velopack and its hooks put in the install folder.</summary>
-    private static readonly string[] s_app = ["current", "packages", "bin", "Update.exe", "codalus.exe"];
+    /// <summary>What Velopack and its hooks put in the install folder; its launcher has the package's title (<c>eng/package.sh</c>).</summary>
+    private static readonly string[] s_app = ["current", "packages", "bin", "Update.exe", "Codalus IDE.exe"];
 
     public static string FolderOf(string installFolder) => Path.TrimEndingDirectorySeparator(installFolder) + ".kept";
 

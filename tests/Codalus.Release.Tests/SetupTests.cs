@@ -102,11 +102,11 @@ public sealed partial class SetupTests : IDisposable
     [Fact]
     public void Installing_over_the_app_keeps_the_users_files()
     {
-        var root = Folder("Codalus", "Update.exe", "codalus.exe", Path.Combine("current", "codalus.exe"), Path.Combine("bin", "codalus.cmd"),
+        var root = Folder("Codalus", "Update.exe", "Codalus IDE.exe", Path.Combine("current", "codalus.exe"), Path.Combine("bin", "codalus.cmd"),
             Path.Combine("Cache", "workload", "host.dll"), Path.Combine("Logs", "shell.log"), Path.Combine("State", "layout.json"), Path.Combine("plugins", "a", "a.dll"));
 
         KeptFiles.SetAside(root);
-        Assert.Equal(["Update.exe", "bin", "codalus.exe", "current"], Directory.GetFileSystemEntries(root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["Codalus IDE.exe", "Update.exe", "bin", "current"], Directory.GetFileSystemEntries(root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
         // Velopack replaces the folder, and the app may have made its own already.
         Directory.Delete(root, recursive: true);
@@ -122,6 +122,10 @@ public sealed partial class SetupTests : IDisposable
         Assert.False(Directory.Exists(KeptFiles.FolderOf(root)));
         KeptFiles.Restore(root); // nothing to do
     }
+
+    [Fact]
+    public void The_launcher_has_the_title_the_package_gives_it() =>
+        Assert.Contains("--packTitle \"Codalus IDE\"", File.ReadAllText(Path.Combine(Root(), "eng", "package.sh")), StringComparison.Ordinal);
 
     [Fact]
     public void Files_kept_by_a_setup_that_was_ended_come_back_at_the_next_one()

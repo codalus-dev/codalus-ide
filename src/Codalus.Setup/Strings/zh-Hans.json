@@ -19,5 +19,6 @@
   "overScope": "你的设置、插件、下载的工作负载和日志都会保留。若要将 Codalus IDE 移动到其他文件夹,请先在“设置”>“应用”中将其卸载。",
   "installing": "正在安装 Codalus IDE…",
   "running": "Codalus IDE 正在运行。请将其关闭,然后再次选择“安装”。",
-  "exitCode": "安装程序已退出,代码为 {0}"
+  "exitCode": "安装程序已退出,代码为 {0}",
+  "runningQuiet": "Codalus IDE 正在运行。请将其关闭,然后重新运行安装程序。"
 }
