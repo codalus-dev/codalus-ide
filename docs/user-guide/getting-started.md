@@ -30,7 +30,7 @@ Every release on the [releases page](https://github.com/codalus-dev/codalus-ide/
 
 | OS | Download | How |
 |---|---|---|
-| Windows | `codalus-<version>-win-x64-setup.exe`, or `-win-arm64-setup.exe` on Windows on Arm | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus`, adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. |
+| Windows | `codalus-<version>-win-x64-setup.exe`, or `-win-arm64-setup.exe` on Windows on Arm | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus`, adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. For another folder or drive, see [below](#another-folder-or-drive-on-windows). |
 | Windows | winget | `winget install Codalus.Codalus` installs the same Setup.exe, for your PC's architecture, once the package is published there (stable releases only). |
 | Windows | `codalus-<version>-win-x64.zip` or `-win-arm64.zip` | A portable build: unzip anywhere and run `codalus.exe`. It doesn't update itself. |
 | macOS | `codalus-<version>-osx-arm64.pkg`, or `-osx-x64.pkg` on an Intel Mac | Open it and choose to install for you (`~/Applications`) or for every user (`/Applications`). The app belongs to you either way, and updates itself. |
@@ -52,6 +52,19 @@ What only some features use isn't in the packages: the remote server and helper 
 A macOS build from before 0.13.0 isn't signed: if Gatekeeper says "Apple could not verify…", close the message, open System Settings → Privacy & Security, and choose **Open Anyway** next to the installer or the app, then open it again. (Since macOS 15, right-click → Open no longer skips the check.)
 
 From a Windows terminal, `codalus` runs the installed app and waits for it, so `git config core.editor "codalus --wait"` works. As a windowed program it prints `--version` and `--help` to the console window rather than to a pipe.
+
+### Another folder or drive on Windows
+
+Setup doesn't ask where to install. To choose, start it from a terminal in the folder you downloaded it to, with `--installto`:
+
+```powershell
+.\codalus-<version>-win-x64-setup.exe --installto "D:\Codalus"
+```
+
+- **Use a new folder** that only Codalus IDE will have: Setup replaces a folder that's already there, with what's in it.
+- **Updates** stay in the folder you chose.
+- **With winget**: `winget install Codalus.Codalus --location "D:\Codalus"`, once the package is published there.
+- **What stays on `C:`**: settings are in `%AppData%\Codalus`; plugins, caches, logs and downloaded [workloads](settings.md#workloads) in `%LocalAppData%\Codalus`. To keep all of them in one other folder, set the environment variable `CODALUS_USER_DATA_DIR` to it (`setx CODALUS_USER_DATA_DIR "D:\CodalusData"`) before the first start. If you've already used Codalus IDE, it then starts as new: your settings and plugins aren't moved.
 
 ### Arch Linux
 
