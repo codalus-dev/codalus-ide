@@ -7,7 +7,7 @@ namespace Codalus.Workbench.Components;
 /// a component of ADR 0119's kind, one per platform (<see cref="Workloads.ComponentId"/>): a release asset whose one top
 /// folder holds the workload's host folders, as they are next to the shell in a build that carries them.
 /// </summary>
-/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>data-cloud</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>. (<c>desktop</c>, the Windows
+/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>data-cloud</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>, <c>vb</c>. (<c>desktop</c>, the Windows
 /// desktop designers, and <c>t4</c>, T4 text templates, were ones until they went back into the packages.)</param>
 /// <param name="Folders">The folders it takes out of the package: the hosts' folders next to the shell.</param>
 public sealed record Workload(string Id, IReadOnlyList<string> Folders)
@@ -20,6 +20,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => Localizer.Get("msg.workloads.maui", ".NET MAUI"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profiling", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godot", "Godot"),
+        Workloads.VisualBasic => Localizer.Get("msg.workloads.visualBasic", "Visual Basic"),
         _ => Id,
     };
 
@@ -31,6 +32,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => Localizer.Get("msg.workloads.mauiDescription", "The .NET MAUI XAML Previewer, and the Live Visual Tree in MAUI apps"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingDescription", "The Performance Profiler, Diagnostic Tools, counters, memory snapshots, dumps and the Requests window"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotDescription", "GDScript editing: completion, checks and navigation in .gd and scene files"),
+        Workloads.VisualBasic => Localizer.Get("msg.workloads.visualBasicDescription", "Visual Basic projects: completion, errors, refactorings, the Windows Forms designer and debugging expressions in .vb files"),
         _ => string.Empty,
     };
 
@@ -42,6 +44,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => "template-mobile",
         Workloads.Profiling => "gauge",
         Workloads.Godot => "games",
+        Workloads.VisualBasic => "file-code",
         _ => "package",
     };
 
@@ -49,7 +52,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
     /// The group its card is listed under: <see cref="Workloads.AppsGroup"/> for the kinds of apps and games it builds,
     /// <see cref="Workloads.ToolsGroup"/> for the tools it adds.
     /// </summary>
-    public string Group => Id is Workloads.Maui or Workloads.Godot ? Workloads.AppsGroup : Workloads.ToolsGroup;
+    public string Group => Id is Workloads.Maui or Workloads.Godot or Workloads.VisualBasic ? Workloads.AppsGroup : Workloads.ToolsGroup;
 
     /// <summary>What uses it, as the download question starts: "… needs the Data workload (36 MB)".</summary>
     public string Purpose => Id switch
@@ -59,6 +62,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => Localizer.Get("msg.workloads.mauiPurpose", "The .NET MAUI XAML Previewer"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingPurpose", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotPurpose", "GDScript editing"),
+        Workloads.VisualBasic => Localizer.Get("msg.workloads.visualBasicPurpose", "Opening Visual Basic projects"),
         _ => Id,
     };
 }
@@ -79,7 +83,10 @@ public static class Workloads
     public const string Profiling = "profiling";
     public const string Godot = "godot";
 
-    /// <summary>The group of the workloads for kinds of apps and games (.NET MAUI, Godot).</summary>
+    /// <summary>Roslyn's Visual Basic: the C# language host's part in <c>lshost-vb/</c>, which it loads when it's there.</summary>
+    public const string VisualBasic = "vb";
+
+    /// <summary>The group of the workloads for kinds of apps and games, and languages (.NET MAUI, Godot, Visual Basic).</summary>
     public const string AppsGroup = "apps";
 
     /// <summary>The group of the workloads that add tools (Data, Cloud and NoSQL databases, Profiling and diagnostics).</summary>
@@ -93,6 +100,7 @@ public static class Workloads
         new(Maui, ["mauipreviewer"]),
         new(Profiling, ["diaghost"]),
         new(Godot, ["gdscripthost"]),
+        new(VisualBasic, ["lshost-vb"]),
     ];
 
     /// <summary>The workload with <paramref name="id"/>, or null.</summary>

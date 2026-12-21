@@ -49,6 +49,13 @@ public sealed record LanguageServiceDescriptor(
     /// </summary>
     public Func<CancellationToken, Task>? Prepare { get; init; }
 
+    /// <summary>
+    /// The workloads (ADR 0140) parts of the server need, by design-time build language or document language: the C#
+    /// host's Visual Basic (<c>VB</c> projects and <c>vb</c> documents need the Visual Basic workload). The first such
+    /// project or document asks for the workload; a server started without it starts again once it's here.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Workloads { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
     /// <summary>The server's own requests the client answers with null.</summary>
     public IReadOnlyList<string> AcceptedRequests { get; init; } = [];
 

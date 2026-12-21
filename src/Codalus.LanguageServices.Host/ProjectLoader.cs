@@ -55,7 +55,7 @@ internal sealed class ProjectLoader
     public static string? RoslynLanguage(string language) => language switch
     {
         "C#" => LanguageNames.CSharp,
-        "VB" => LanguageNames.VisualBasic,
+        "VB" when VisualBasicPart.IsAvailable => LanguageNames.VisualBasic, // without the Visual Basic workload, not this host's (ADR 0140)
         _ => null,
     };
 
@@ -64,12 +64,17 @@ internal sealed class ProjectLoader
     {
         if (RoslynLanguage(data.Language) is not { } language)
         {
+            if (data.Language == "VB")
+            {
+                Log?.Invoke(this, $"{Path.GetFileName(data.Path)}: not loaded, Visual Basic isn't here (the Visual Basic workload, ADR 0140).");
+            }
+
             return null;
         }
 
         var directory = Path.GetDirectoryName(data.Path)!;
         CommandLineArguments args = language == LanguageNames.VisualBasic
-            ? Microsoft.CodeAnalysis.VisualBasic.VisualBasicCommandLineParser.Default.Parse(VisualBasicArguments(data.Arguments), directory, sdkDirectory: null)
+            ? ParseVisualBasic(data.Arguments, directory)
             : CSharpCommandLineParser.Default.Parse(data.Arguments, directory, sdkDirectory: null);
         foreach (var error in args.Errors.Where(e => e.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error))
         {
@@ -126,6 +131,12 @@ internal sealed class ProjectLoader
     /// MSBuild on Linux and macOS also turns the backslash of <c>\"</c> into a slash (its path normalization of item
     /// specs), so its <c>/"</c> is put back first. Other arguments are left as they are.
     /// </summary>
+    /// <summary><c>vbc</c>'s command line: a method of its own, which names Visual Basic's types (<see cref="VisualBasicPart"/>).</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "A Visual Basic type in its signature would be loaded by its C# callers (VisualBasicPart).")]
+    private static CommandLineArguments ParseVisualBasic(IReadOnlyList<string> arguments, string directory) =>
+        Microsoft.CodeAnalysis.VisualBasic.VisualBasicCommandLineParser.Default.Parse(VisualBasicArguments(arguments), directory, sdkDirectory: null);
+
     internal static IEnumerable<string> VisualBasicArguments(IReadOnlyList<string> arguments)
     {
         foreach (var argument in arguments)

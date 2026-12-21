@@ -79,7 +79,7 @@ internal static class SignatureHelpFeature
             var name = target.Arguments.ElementAtOrDefault(argumentIndex) switch
             {
                 ArgumentSyntax { NameColon.Name.Identifier.ValueText: var n } => n,
-                VB.SimpleArgumentSyntax { NameColonEquals.Name.Identifier.ValueText: var vbName } => vbName,
+                { Language: LanguageNames.VisualBasic } vbArgument => VisualBasicCalls.ArgumentName(vbArgument),
                 _ => null,
             };
             var chosen = model.GetSymbolInfo(target.Node, cancellationToken).Symbol;
@@ -104,6 +104,11 @@ internal static class SignatureHelpFeature
         static bool Inside(SyntaxToken open, SyntaxToken close, int position) =>
             position > open.SpanStart && (close.IsMissing || position <= close.SpanStart);
 
+        if (node.Language == LanguageNames.VisualBasic)
+        {
+            return VisualBasicCalls.Target(node, position) is var (arguments, separators) ? new ArgumentTarget(node, arguments, separators) : null;
+        }
+
         return node switch
         {
             InvocationExpressionSyntax { ArgumentList: var list } when Inside(list.OpenParenToken, list.CloseParenToken, position) =>
@@ -118,21 +123,13 @@ internal static class SignatureHelpFeature
                 new ArgumentTarget(node, list.Arguments, list.Arguments.GetSeparators().ToList()),
             AttributeSyntax { ArgumentList: { } list } when Inside(list.OpenParenToken, list.CloseParenToken, position) =>
                 new ArgumentTarget(node, list.Arguments, list.Arguments.GetSeparators().ToList()),
-
-            // Visual Basic (M35): calls, New and attributes.
-            VB.InvocationExpressionSyntax { ArgumentList: { } list } when Inside(list.OpenParenToken, list.CloseParenToken, position) =>
-                new ArgumentTarget(node, list.Arguments, list.Arguments.GetSeparators().ToList()),
-            VB.ObjectCreationExpressionSyntax { ArgumentList: { } list } when Inside(list.OpenParenToken, list.CloseParenToken, position) =>
-                new ArgumentTarget(node, list.Arguments, list.Arguments.GetSeparators().ToList()),
-            VB.AttributeSyntax { ArgumentList: { } list } when Inside(list.OpenParenToken, list.CloseParenToken, position) =>
-                new ArgumentTarget(node, list.Arguments, list.Arguments.GetSeparators().ToList()),
             _ => null,
         };
     }
 
     private static List<IMethodSymbol> Candidates(SemanticModel model, SyntaxNode node, int position, CancellationToken cancellationToken)
     {
-        IEnumerable<ISymbol> symbols = node switch
+        IEnumerable<ISymbol> symbols = node.Language == LanguageNames.VisualBasic ? VisualBasicCalls.Candidates(model, node, cancellationToken) : node switch
         {
             InvocationExpressionSyntax invocation => model.GetMemberGroup(invocation.Expression, cancellationToken),
             BaseObjectCreationExpressionSyntax creation => (model.GetTypeInfo(creation, cancellationToken).Type as INamedTypeSymbol)?.InstanceConstructors ?? [],
@@ -141,9 +138,6 @@ internal static class SignatureHelpFeature
             ElementAccessExpressionSyntax access => model.GetTypeInfo(access.Expression, cancellationToken).Type?.GetMembers()
                 .OfType<IPropertySymbol>().Where(p => p.IsIndexer).Select(p => p.GetMethod).OfType<IMethodSymbol>() ?? [],
             AttributeSyntax attribute => (model.GetTypeInfo(attribute, cancellationToken).Type as INamedTypeSymbol)?.InstanceConstructors ?? [],
-            VB.InvocationExpressionSyntax { Expression: { } expression } => model.GetMemberGroup(expression, cancellationToken),
-            VB.ObjectCreationExpressionSyntax creation => (model.GetTypeInfo(creation.Type, cancellationToken).Type as INamedTypeSymbol)?.InstanceConstructors ?? [],
-            VB.AttributeSyntax attribute => (model.GetTypeInfo(attribute.Name, cancellationToken).Type as INamedTypeSymbol)?.InstanceConstructors ?? [],
             _ => [],
         };
 
@@ -307,5 +301,43 @@ internal static class SignatureHelpFeature
             _ => string.Empty,
         });
         return string.Join(' ', string.Concat(parts).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
+    /// Visual Basic's calls, New and attributes (M35), in methods of their own whose signatures name only Roslyn's common
+    /// types: the Visual Basic workload may not be here (VisualBasicPart), and C#'s signature help mustn't need it.
+    /// </summary>
+    private static class VisualBasicCalls
+    {
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static string? ArgumentName(SyntaxNode argument) =>
+            argument is VB.SimpleArgumentSyntax { NameColonEquals.Name.Identifier.ValueText: var name } ? name : null;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static (IReadOnlyList<SyntaxNode> Arguments, IReadOnlyList<SyntaxToken> Separators)? Target(SyntaxNode node, int position)
+        {
+            static bool Inside(SyntaxToken open, SyntaxToken close, int position) =>
+                position > open.SpanStart && (close.IsMissing || position <= close.SpanStart);
+
+            var list = node switch
+            {
+                VB.InvocationExpressionSyntax { ArgumentList: { } l } => l,
+                VB.ObjectCreationExpressionSyntax { ArgumentList: { } l } => l,
+                VB.AttributeSyntax { ArgumentList: { } l } => l,
+                _ => null,
+            };
+            return list is not null && Inside(list.OpenParenToken, list.CloseParenToken, position)
+                ? (list.Arguments, list.Arguments.GetSeparators().ToList())
+                : null;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public static IEnumerable<ISymbol> Candidates(SemanticModel model, SyntaxNode node, CancellationToken cancellationToken) => node switch
+        {
+            VB.InvocationExpressionSyntax { Expression: { } expression } => model.GetMemberGroup(expression, cancellationToken),
+            VB.ObjectCreationExpressionSyntax creation => (model.GetTypeInfo(creation.Type, cancellationToken).Type as INamedTypeSymbol)?.InstanceConstructors ?? [],
+            VB.AttributeSyntax attribute => (model.GetTypeInfo(attribute.Name, cancellationToken).Type as INamedTypeSymbol)?.InstanceConstructors ?? [],
+            _ => [],
+        };
     }
 }

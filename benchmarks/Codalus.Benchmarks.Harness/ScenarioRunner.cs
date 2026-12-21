@@ -900,6 +900,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         ("maui", ["mauipreviewer"]),
         ("profiling", ["diaghost"]),
         ("godot", ["gdscripthost"]),
+        ("vb", ["lshost-vb"]),
     ];
 
     /// <summary>

@@ -42,8 +42,10 @@
     <HelperProcess Include="..\Codalus.Markup.Host\Codalus.Markup.Host.csproj" Folder="markuphost" />
     <HelperProcess Include="..\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" Folder="gdscripthost" />
     <HelperProcess Include="..\Codalus.Data.Host\Codalus.Data.Host.csproj" Folder="datahost" />
-    <!-- Not a process: the data host's Cloud and NoSQL part, which it loads (ADR 0140); only its own files stay (CodalusDataCloudOwnFiles). -->
+    <!-- Not a process: the data host's Cloud and NoSQL part, which it loads (ADR 0140); only its own files stay (CodalusPartOwnFiles). -->
     <HelperProcess Include="..\Codalus.Data.Cloud\Codalus.Data.Cloud.csproj" Folder="datahost-cloud" />
+    <!-- Not a process: Roslyn's Visual Basic, which the C# language host loads (the Visual Basic workload, ADR 0140); only its own files stay (CodalusPartOwnFiles). -->
+    <HelperProcess Include="..\Codalus.LanguageServices.VisualBasic\Codalus.LanguageServices.VisualBasic.csproj" Folder="lshost-vb" />
     <HelperProcess Include="..\Codalus.Debugging.Host\Codalus.Debugging.Host.csproj" Folder="debughost" />
     <HelperProcess Include="..\Codalus.TextTemplating.Host\Codalus.TextTemplating.Host.csproj" Folder="lshost" />
     <HelperProcess Include="..\Codalus.Diagnostics.Host\Codalus.Diagnostics.Host.csproj" Folder="diaghost" />
@@ -129,6 +131,8 @@
       buildhost/                  codalus-buildhost (likewise; MSBuild comes from the installed SDK)
       lshost/                     codalus-lshost, the C# language service (likewise), and with it, sharing its copy of the
                                   C# compiler, codalus-replhost (C# Interactive) and codalus-t4host (T4 text templates)
+      lshost-vb/                  Roslyn's Visual Basic, which lshost loads (the Visual Basic workload), with only the files
+                                  lshost/ doesn't have
       markuphost/                 codalus-markuphost, JSON/XML/MSBuild/YAML/.editorconfig (likewise)
       gdscripthost/               codalus-gdscripthost, GDScript for Godot projects (likewise)
       datahost/                   codalus-datahost, databases and the SQL language server (likewise)
@@ -217,7 +221,8 @@
     -->
     <ItemGroup>
       <!-- lshost/ also holds C# Interactive and T4, which a remote window doesn't start: only the language service goes. -->
-      <_CodalusRemoteHost Include="@(HelperProcess)" Condition="'%(Folder)' == 'buildhost' Or '%(Filename)' == 'Codalus.LanguageServices.Host' Or '%(Folder)' == 'markuphost' Or '%(Folder)' == 'pluginhost'" />
+      <!-- lshost-vb/ is the C# host's Visual Basic, beside it there as here (ADR 0140). -->
+      <_CodalusRemoteHost Include="@(HelperProcess)" Condition="'%(Folder)' == 'buildhost' Or '%(Filename)' == 'Codalus.LanguageServices.Host' Or '%(Folder)' == 'lshost-vb' Or '%(Folder)' == 'markuphost' Or '%(Folder)' == 'pluginhost'" />
     </ItemGroup>
     <Exec Condition="'$(CodalusPortableHosts)' == 'true'" Command="&quot;$(_CodalusDotnet)&quot; publish &quot;%(_CodalusRemoteHost.FullPath)&quot; -c $(Configuration) --no-self-contained -p:UseAppHost=false -p:PublishReadyToRun=false -p:Version=$(Version) -p:DebugType=none -o &quot;$(_CodalusRemoteDir)hosts/%(_CodalusRemoteHost.Folder)&quot; -nologo" />
     <!--
@@ -226,6 +231,7 @@
       dot in its name, which codesign takes for a bundle (eng/package.sh).
     -->
     <RemoveDir Condition="'$(CodalusPortableHosts)' == 'true'" Directories="$(_CodalusRemoteDir)hosts/%(_CodalusRemoteHost.Folder)/runtimes/win" />
+    <MSBuild Condition="'$(CodalusPortableHosts)' == 'true'" Projects="$(MSBuildProjectFullPath)" Targets="CodalusPartOwnFiles" Properties="CodalusAppDir=$(_CodalusRemoteDir)hosts/;CodalusPart=lshost-vb;CodalusPartHost=lshost" />
     <!--
       The Codalus debugger's bundle for the same platforms (M58b, ADR 0094): the debug companion host with its own
       runtime, so a target needs only the program's (the host's project has the bundle's settings). Its id names the
@@ -322,7 +328,13 @@
       </_CodalusHostFiles>
     </ItemGroup>
     <Copy SourceFiles="@(_CodalusHostFiles)" DestinationFiles="@(_CodalusHostFiles->'$(OutDir)%(Folder)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusDataCloudOwnFiles" Properties="CodalusAppDir=$(OutDir)" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusPartOwnFiles" Properties="CodalusAppDir=$(OutDir);CodalusPart=datahost-cloud;CodalusPartHost=datahost" />
+    <!-- A build from before the Visual Basic workload left Visual Basic's Roslyn in lshost/: it is lshost-vb/'s now. -->
+    <ItemGroup>
+      <_CodalusStaleVisualBasic Include="$(OutDir)lshost\**\Microsoft.CodeAnalysis.VisualBasic*.dll" />
+    </ItemGroup>
+    <Delete Files="@(_CodalusStaleVisualBasic)" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusPartOwnFiles" Properties="CodalusAppDir=$(OutDir);CodalusPart=lshost-vb;CodalusPartHost=lshost" />
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusCopyBuiltInPlugins" Properties="CodalusPluginTarget=$(OutDir)plugins\" />
   </Target>
 
@@ -333,21 +345,23 @@
     <MSBuild Projects="%(HelperProcess.FullPath)" Targets="Restore;Publish"
              Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true;PublishDir=$(_CodalusPublishDir)%(HelperProcess.Folder)\"
              RemoveProperties="PublishAot;_IsPublishing" />
-    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusDataCloudOwnFiles" Properties="CodalusAppDir=$(_CodalusPublishDir)" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusPartOwnFiles" Properties="CodalusAppDir=$(_CodalusPublishDir);CodalusPart=datahost-cloud;CodalusPartHost=datahost" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusPartOwnFiles" Properties="CodalusAppDir=$(_CodalusPublishDir);CodalusPart=lshost-vb;CodalusPartHost=lshost" />
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusCopyBuiltInPlugins" Properties="CodalusPluginTarget=$(_CodalusPublishDir)plugins\" />
   </Target>
 
   <!--
-    datahost-cloud/ keeps only what datahost/ doesn't have (ADR 0140): the data host loads the part into its own context,
-    so a file both have (the protocol, the host itself, a library both use) comes from datahost/. SharedLibrariesTests
-    checks that the two take the same versions.
+    A host's part keeps only what its host's folder doesn't have (ADR 0140): datahost-cloud/ (the data host's Cloud and
+    NoSQL part) against datahost/, lshost-vb/ (Roslyn's Visual Basic) against lshost/. The host loads the part's
+    assemblies into its own context, so a file both have (the protocol, the host itself, a library both use) comes from
+    the host's folder. SharedLibrariesTests checks that the two take the same versions.
   -->
-  <Target Name="CodalusDataCloudOwnFiles">
+  <Target Name="CodalusPartOwnFiles">
     <ItemGroup>
-      <_CodalusCloudFile Include="$(CodalusAppDir)datahost-cloud\**\*" />
-      <_CodalusCloudShared Include="@(_CodalusCloudFile)" Condition="Exists('$(CodalusAppDir)datahost\%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_CodalusPartFile Include="$(CodalusAppDir)$(CodalusPart)\**\*" />
+      <_CodalusPartShared Include="@(_CodalusPartFile)" Condition="Exists('$(CodalusAppDir)$(CodalusPartHost)\%(RecursiveDir)%(Filename)%(Extension)')" />
     </ItemGroup>
-    <Delete Files="@(_CodalusCloudShared)" />
+    <Delete Files="@(_CodalusPartShared)" />
   </Target>
 
   <Target Name="CodalusCopyBuiltInPlugins">

@@ -35,6 +35,11 @@ public sealed class LanguageService : IAsyncDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ConcurrentDictionary<(string Server, string Path), CancellationTokenSource> _pulls = new();
     private readonly LanguageRegistry? _languages;
+
+    // The workloads each started server's host had when it started (LanguageServiceDescriptor.Workloads, ADR 0140).
+    private readonly ConcurrentDictionary<string, IReadOnlySet<string>> _workloadsAtStart = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string Server, string Workload), Task> _workloadQuestions = new();
+    private readonly SemaphoreSlim _workloadRestarts = new(1, 1);
     private JsonElement? _settings;
 
     /// <param name="languages">The language of a file (ADR 0016); without it, files map to services by extension.</param>
@@ -225,6 +230,93 @@ public sealed class LanguageService : IAsyncDisposable
         return true;
     }
 
+    /// <summary>
+    /// Asks for the workloads a server's part needs for these project or document languages (its descriptor's
+    /// <see cref="LanguageServiceDescriptor.Workloads"/>, ADR 0140), once each, without holding up the projects and
+    /// documents meanwhile; and starts the server again once one it lacked is here, with every project and document.
+    /// </summary>
+    private void AskForWorkloads(string? server, IEnumerable<string> languages)
+    {
+        if (server is null || _registry.Get(server) is not { Workloads.Count: > 0 } descriptor)
+        {
+            return;
+        }
+
+        foreach (var workload in languages.Select(l => descriptor.Workloads.GetValueOrDefault(l)).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            if (Components.Workloads.Find(workload) is not { } known || _workloadQuestions.ContainsKey((server, workload)))
+            {
+                continue;
+            }
+
+            var question = new TaskCompletionSource();
+            if (!_workloadQuestions.TryAdd((server, workload), question.Task))
+            {
+                continue;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Components.Workloads.EnsureAsync(workload, _lifetime.Token).ConfigureAwait(false);
+                    await WorkloadArrivedAsync(workload).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or JsonRpcConnectionLostException or InvalidOperationException or IOException)
+                {
+                    Log?.Invoke(this, $"[{server}] the {workload} workload: {ex.Message}");
+                }
+                finally
+                {
+                    // Asked once per server: a declined workload isn't asked for again until the next start.
+                    question.TrySetResult();
+                }
+            });
+        }
+    }
+
+    /// <summary>
+    /// A workload is here now (asked for by a project or document, or downloaded from Tools → Workloads and Components):
+    /// each started server that needs it for a project or document it has, and started without it, starts again with
+    /// every project and document (<see cref="LanguageServiceDescriptor.Workloads"/>, ADR 0140).
+    /// </summary>
+    public async Task WorkloadArrivedAsync(string workload)
+    {
+        if (Components.Workloads.Find(workload) is not { } known || !Components.Workloads.IsInstalled(known))
+        {
+            return;
+        }
+
+        try
+        {
+            await _workloadRestarts.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            return; // the IDE is closing
+        }
+
+        try
+        {
+            foreach (var descriptor in _registry.All.Where(d => d.Workloads.Values.Contains(workload, StringComparer.Ordinal)))
+            {
+                var server = descriptor.LanguageId;
+                var languages = descriptor.Workloads.Where(w => w.Value == workload).Select(w => w.Key).ToHashSet(StringComparer.Ordinal);
+                var needed = _projects.Values.Any(p => languages.Contains(p.Language)) || _documents.Values.Any(d => languages.Contains(d.LanguageId));
+                if (needed && _workloadsAtStart.TryGetValue(server, out var atStart) && !atStart.Contains(workload)
+                    && _clients.TryGetValue(server, out var lazy) && lazy.IsValueCreated)
+                {
+                    Record($"{server}: the {workload} workload is here now, starting again with it");
+                    await StartAgainAsync(server, restart: true).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            _workloadRestarts.Release();
+        }
+    }
+
     /// <summary>Whether a linter takes a document: one of its languages, and a file its configuration covers.</summary>
     private static bool Takes(LanguageServiceDescriptor linter, LanguageDocument document) =>
         linter.Serves(document.LanguageId) && (linter.Accepts?.Invoke(document.Path) ?? true);
@@ -267,6 +359,13 @@ public sealed class LanguageService : IAsyncDisposable
         {
             // A workload that isn't here (ADR 0140): asked for and downloaded before the server starts.
             await prepare(_lifetime.Token).ConfigureAwait(false);
+        }
+
+        // Before Launch, which names the folders of the workloads it finds.
+        if (_registry.Get(languageId) is { Workloads.Count: > 0 } withWorkloads)
+        {
+            _workloadsAtStart[languageId] = withWorkloads.Workloads.Values.Distinct(StringComparer.Ordinal)
+                .Where(w => Components.Workloads.Find(w) is { } workload && Components.Workloads.IsInstalled(workload)).ToHashSet(StringComparer.Ordinal);
         }
 
         if (_registry.Get(languageId) is not { } descriptor || descriptor.Launch() is not { } launch)
@@ -436,6 +535,7 @@ public sealed class LanguageService : IAsyncDisposable
     public async Task<bool> OpenAsync(LanguageDocument document)
     {
         _documents[document.Path] = document;
+        AskForWorkloads(ServerOf(document.LanguageId), [document.LanguageId]);
         foreach (var linter in _registry.LintersFor(document.LanguageId).Where(l => Takes(l, document)))
         {
             _ = Task.Run(async () =>
@@ -828,6 +928,7 @@ public sealed class LanguageService : IAsyncDisposable
                 updated.Add(data);
             }
 
+            AskForWorkloads(descriptor.LanguageId, updated.Select(p => p.Language));
             try
             {
                 // A new client sends every known project (and the loading state) once it has started.
