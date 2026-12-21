@@ -153,8 +153,12 @@ internal static class PackageReferences
 
     // ------------------------------------------------------------------ editing
 
-    /// <summary>Adds or updates the reference; returns the files that changed.</summary>
-    public static IReadOnlyList<string> Install(Evaluation evaluation, string id, string version, string? framework, bool versionOverride)
+    /// <summary>
+    /// Adds or updates the reference; returns the files that changed. A new reference to a development dependency (an
+    /// analyzer, a code generator) gets the assets <c>dotnet add package</c> gives one, so it doesn't flow on to the
+    /// projects that reference this one.
+    /// </summary>
+    public static IReadOnlyList<string> Install(Evaluation evaluation, string id, string version, string? framework, bool versionOverride, bool developmentDependency = false)
     {
         var projectPath = evaluation.Outer.FullPath;
         var changed = new List<string>();
@@ -171,6 +175,8 @@ internal static class PackageReferences
                 {
                     item.AddMetadata("VersionOverride", version, expressAsAttribute: true);
                 }
+
+                DevelopmentAssets(item, developmentDependency);
             }
             else if (overriding)
             {
@@ -215,7 +221,9 @@ internal static class PackageReferences
             var existing = ReferencesTo(xml, id).Where(i => framework is null || i.Parent.Condition == FrameworkCondition(framework) || i.Parent.Condition.Length == 0).ToList();
             if (existing.Count == 0)
             {
-                Group(xml, PackageReference, framework).AddItem(PackageReference, id).AddMetadata("Version", version, expressAsAttribute: true);
+                var item = Group(xml, PackageReference, framework).AddItem(PackageReference, id);
+                item.AddMetadata("Version", version, expressAsAttribute: true);
+                DevelopmentAssets(item, developmentDependency);
             }
             else
             {
@@ -228,6 +236,16 @@ internal static class PackageReferences
 
         changed.AddRange(files.SaveAll());
         return changed;
+    }
+
+    /// <summary>What <c>dotnet add package</c> writes for a package whose nuspec says <c>developmentDependency</c>.</summary>
+    private static void DevelopmentAssets(ProjectItemElement item, bool developmentDependency)
+    {
+        if (developmentDependency)
+        {
+            item.AddMetadata("PrivateAssets", "all", expressAsAttribute: false);
+            item.AddMetadata("IncludeAssets", "runtime; build; native; contentfiles; analyzers; buildtransitive", expressAsAttribute: false);
+        }
     }
 
     /// <summary>

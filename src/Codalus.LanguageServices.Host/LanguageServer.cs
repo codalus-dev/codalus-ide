@@ -360,6 +360,10 @@ internal sealed class LanguageServer : IAsyncDisposable
 
             return await CodeMetricsFeature.MetricsAsync(solution, project, _workspace.MiscellaneousProjectId, ct).ConfigureAwait(false);
         });
+        // Code maps (M78a): their graphs, and the layout of code maps, layer diagrams and class diagrams.
+        _connection.OnRequest(Methods.CodeMap, json.CodeMapParams, json.CodeMapResult, (p, ct) => CodeMapFeature.MapAsync(_workspace.CurrentSolution, p, ct));
+        _connection.OnRequest(Methods.GraphLayout, json.GraphLayoutParams, json.GraphLayoutResult, GraphLayoutFeature.LayoutAsync);
+        _connection.OnRequest(Methods.LayerValidation, json.LayerValidationParams, json.LayerValidationResult, (p, ct) => LayerValidationFeature.RunAsync(_workspace.CurrentSolution, p, ct));
         _connection.OnRequest(Methods.HotReloadStart, json.HotReloadStartParams, json.Boolean, _hotReload.StartAsync);
         _connection.OnRequest(Methods.HotReloadUpdate, json.HotReloadSessionParams, json.HotReloadUpdateResult, _hotReload.UpdateAsync);
         _connection.OnRequest(Methods.HotReloadCommit, json.HotReloadSessionParams, json.Boolean, (p, _) => Task.FromResult(_hotReload.Commit(p)));

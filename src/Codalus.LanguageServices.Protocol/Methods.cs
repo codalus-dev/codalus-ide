@@ -93,6 +93,15 @@ public static class Methods
     public const string SyntaxTree = "codalus/syntaxTree";
     public const string CodeMetrics = "codalus/codeMetrics";
 
+    /// <summary>A code map's nodes and links: the solution's assemblies, a node's children, symbols, related symbols (M78a).</summary>
+    public const string CodeMap = "codalus/codeMap";
+
+    /// <summary>A layered layout of a graph with nested groups, with routed links (M78a, MSAGL).</summary>
+    public const string GraphLayout = "codalus/graphLayout";
+
+    /// <summary>M78b: a layer diagram checked against the solution's code, or the dependencies between its layers.</summary>
+    public const string LayerValidation = "codalus/layerValidation";
+
     /// <summary>ASP.NET Core endpoints in the solution: minimal API routes and controller actions (M15a).</summary>
     public const string AspNetEndpoints = "codalus/aspnet/endpoints";
 

@@ -93,7 +93,8 @@ internal sealed partial class SolutionSession
                 parameters.Id.Trim(),
                 parameters.Version.Trim(),
                 parameters.Projects.First(p => System.IO.Path.GetFullPath(p.Project) == project).Framework,
-                parameters.VersionOverride),
+                parameters.VersionOverride,
+                parameters.DevelopmentDependency),
             cancellationToken).ConfigureAwait(false);
     }
 

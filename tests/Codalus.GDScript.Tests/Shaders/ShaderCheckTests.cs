@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Codalus.GDScript.Shaders;
+using Codalus.Tests;
 
 namespace Codalus.GDScript.Tests.Shaders;
 

@@ -36,6 +36,7 @@ The build host (`codalus-buildhost`, [ADR 0004](adr/0004-project-system.md)) own
 | `solution/addProject` | `{projectPath, solutionFolder?}` | `{}` | `solutionFolder` is a folder id such as `/src/`; created if missing. |
 | `solution/removeProject` | `{path}` | `{}` | |
 | `solution/addFolder` | `{name, parent?}` | `{}` | |
+| `solution/addFile` | `{path, solutionFolder}` | `{}` | Lists a file in a solution folder (an id such as `/Solution Items/`, created if missing), unless a folder already lists it; a saved new code map goes there (M78a). |
 | `solution/renameFolder` | `{id, newName}` | `{}` | |
 | `solution/removeFolder` | `{id}` | `{}` | |
 | `solution/move` | `{item, targetFolder?}` | `{}` | `item` is a project path or a folder id; null target = solution root. |
@@ -104,7 +105,7 @@ NuGet package management ([ADR 0012](adr/0012-package-management.md)) uses the N
 | `packages/installed` | `{project?}` | `{projects: ProjectPackages[]}` | From each target framework's evaluation and `project.assets.json`. All loaded projects when `project` is null. |
 | `packages/status` | `{packages: [{id, version?}], prerelease, offline, refresh}` | `{packages: [{id, latest?, deprecated, vulnerabilitySeverity, iconUrl?}], errors}` | The latest version across sources, and the deprecation and vulnerability badges of the given version. |
 | `packages/why` | `{project, id}` | `{paths: [{framework, chain}]}` | Every chain (`id/version` steps) from a top-level dependency to the package. |
-| `packages/install` | `{projects: [{project, framework?}], id, version, versionOverride, restore}` | `{updatedFiles}` | Adds or updates the reference as `dotnet add package` does. Under CPM the version goes to the central `PackageVersion` (or, with `versionOverride`, the project's `VersionOverride`). A restore follows. |
+| `packages/install` | `{projects: [{project, framework?}], id, version, versionOverride, restore, developmentDependency?}` | `{updatedFiles}` | Adds or updates the reference as `dotnet add package` does. Under CPM the version goes to the central `PackageVersion` (or, with `versionOverride`, the project's `VersionOverride`). With `developmentDependency` (an analyzer package, M78b), a new reference gets `PrivateAssets` `all` and `IncludeAssets` as the CLI writes them for a development dependency. A restore follows. |
 | `packages/uninstall` | `{projects, id, restore}` | `{updatedFiles}` | Removes the project's references, as `dotnet remove package` does; a central `PackageVersion` stays. |
 | `packages/sources` | `{}` | `{sources, mappings, configFiles, globalPackagesFolder}` | Effective sources in priority order (`{name, url, enabled, isMachineWide, configFile?}`), package source mapping (`{source, patterns}`), and the config files (most specific first). |
 | `packages/setSources` | `{sources, mappings}` | `{}` | Saves the whole list. Existing sources change in the file that defines them; new sources and mappings go to the most specific config file under the solution folder (created when there is none); machine-wide files are never written. |

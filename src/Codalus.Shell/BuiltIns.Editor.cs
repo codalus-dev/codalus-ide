@@ -422,6 +422,12 @@ internal static partial class BuiltIns
         Add("analysis.syntaxVisualizer", "Syntax Visualizer", "View", Ui(shell.ShowSyntaxVisualizer));
         Add("analysis.codeMetrics.solution", "Calculate Code Metrics for Solution", "Analyze", Ui(() => shell.CalculateCodeMetricsAsync(projectOnly: false)));
         Add("analysis.codeMetrics.project", "Calculate Code Metrics for Project", "Analyze", Ui(() => shell.CalculateCodeMetricsAsync(projectOnly: true)), Editor);
+        Add("architecture.newCodeMap", "New Code Map", "Architecture", Ui(shell.NewEmptyCodeMap));
+        Add("architecture.generateCodeMap", "Generate Code Map for Solution", "Architecture", Ui(shell.GenerateCodeMapForSolutionAsync));
+        Add("architecture.showOnCodeMap", "Show on Code Map", "Architecture", Ui(shell.ShowOnCodeMapAsync));
+        Add("architecture.newLayerDiagram", "New Layer Diagram", "Architecture", Ui(() => shell.NewEmptyLayerDiagram()));
+        Add("architecture.addToLayerDiagram", "Add to Layer Diagram", "Architecture", Ui(shell.AddToLayerDiagram));
+        Add("architecture.validateLayerDiagram", "Validate Layer Diagram", "Architecture", Ui(shell.ValidateLayerDiagramAsync));
         Add("workbench.splitEditorRight", "Split Editor Right", "Window", Ui(() => shell.SplitActiveEditor(below: false)), Editor);
         Add("workbench.splitEditorDown", "Split Editor Down", "Window", Ui(() => shell.SplitActiveEditor(below: true)), Editor);
         Add("workbench.toggleEditorSplit", "Split", "Window", Ui(shell.ToggleEditorSplit), Editor);

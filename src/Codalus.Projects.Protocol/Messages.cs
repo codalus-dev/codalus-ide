@@ -27,6 +27,7 @@ public static class ProjectMethods
     public const string AddProject = "solution/addProject";
     public const string RemoveProject = "solution/removeProject";
     public const string AddSolutionFolder = "solution/addFolder";
+    public const string AddSolutionFile = "solution/addFile";
     public const string RenameSolutionFolder = "solution/renameFolder";
     public const string RemoveSolutionFolder = "solution/removeFolder";
     public const string MoveInSolution = "solution/move";
@@ -331,6 +332,9 @@ public sealed record AddProjectParams(string ProjectPath, string? SolutionFolder
 
 public sealed record SolutionFolderParams(string Name, string? Parent);
 
+/// <summary>A file the solution lists in <see cref="SolutionFolder"/> (a folder id such as <c>/Solution Items/</c>, created if missing).</summary>
+public sealed record AddSolutionFileParams(string Path, string SolutionFolder);
+
 public sealed record RenameSolutionFolderParams(string Id, string NewName);
 
 public sealed record RemoveSolutionFolderParams(string Id);
@@ -515,6 +519,7 @@ public sealed record LogParams(string Level, string Message);
 [JsonSerializable(typeof(FileOperationResult))]
 [JsonSerializable(typeof(AddProjectParams))]
 [JsonSerializable(typeof(SolutionFolderParams))]
+[JsonSerializable(typeof(AddSolutionFileParams))]
 [JsonSerializable(typeof(RenameSolutionFolderParams))]
 [JsonSerializable(typeof(RemoveSolutionFolderParams))]
 [JsonSerializable(typeof(MoveInSolutionParams))]

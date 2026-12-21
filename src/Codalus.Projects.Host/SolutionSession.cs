@@ -1599,6 +1599,24 @@ internal sealed partial class SolutionSession : IAsyncDisposable
     public Task AddFolderAsync(SolutionFolderParams parameters, CancellationToken cancellationToken) =>
         EditSolutionAsync(model => model.AddFolder($"{parameters.Parent?.TrimEnd('/') ?? string.Empty}/{parameters.Name}/"), cancellationToken);
 
+    /// <summary>Lists a file in a solution folder (created if missing), as the classic IDE does for a new code map; once.</summary>
+    public Task AddFileAsync(AddSolutionFileParams parameters, CancellationToken cancellationToken)
+    {
+        var added = false;
+        return EditSolutionAsync(model =>
+        {
+            var full = System.IO.Path.GetFullPath(parameters.Path);
+            if (model.SolutionFolders.Any(f => (f.Files ?? []).Any(file => s_pathComparer.Equals(Full(SolutionDirectory, file), full))))
+            {
+                return;
+            }
+
+            var folder = model.FindFolder(parameters.SolutionFolder) ?? model.AddFolder(parameters.SolutionFolder);
+            folder.AddFile(System.IO.Path.GetRelativePath(SolutionDirectory, full));
+            added = true;
+        }, cancellationToken, saveOnlyIf: () => added);
+    }
+
     public Task RenameFolderAsync(RenameSolutionFolderParams parameters, CancellationToken cancellationToken) =>
         EditSolutionAsync(model =>
         {

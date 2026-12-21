@@ -410,6 +410,20 @@ public sealed partial class ShellHost : IEditorServices
             return null;
         }
 
+        // A .dgml file opens as a code map (M78a), unless the text editor was asked for or has it open.
+        if (initialContent is null && !textEditor && at is null && Views.CodeMapDocument.IsDgml(path) && !_models.ContainsKey(path) && File.Exists(path))
+        {
+            OpenCodeMap(path, preview, activate);
+            return null;
+        }
+
+        // A .layerdiagram file opens as a layer diagram (M78b), unless the text editor was asked for or has it open.
+        if (initialContent is null && !textEditor && at is null && Views.LayerDiagramDocument.IsLayerDiagram(path) && !_models.ContainsKey(path) && File.Exists(path))
+        {
+            OpenLayerDiagram(path, preview, activate);
+            return null;
+        }
+
         // A .resx file opens in the resource editor, unless the text editor was asked for or has it open.
         if (initialContent is null && !textEditor && at is null && Views.ResxEditorDocument.IsResx(path) && !_models.ContainsKey(path) && File.Exists(path))
         {
@@ -627,6 +641,11 @@ public sealed partial class ShellHost : IEditorServices
             if (!tracked[i] && exists && Views.HexDocument.LooksBinary(path))
             {
                 return (FileOpening.Binary, false);
+            }
+
+            if (at[i] is null && (Views.CodeMapDocument.IsDgml(path) || Views.LayerDiagramDocument.IsLayerDiagram(path)) && !tracked[i] && exists)
+            {
+                return (FileOpening.Other, false);
             }
 
             if (at[i] is null && Views.ResxEditorDocument.IsResx(path) && !tracked[i] && exists)

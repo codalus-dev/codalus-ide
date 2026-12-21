@@ -4,6 +4,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ThreadCpuTime.cs" Link="Shared\ThreadCpuTime.cs" />
     <ProjectReference Include="..\..\src\Codalus.GDScript\Codalus.GDScript.csproj" />
   </ItemGroup>
 </Project>

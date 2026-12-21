@@ -790,11 +790,15 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     public Task<string?> PickFileAsync(string title, string filterName, string[] patterns) => PickAsync(title, filterName, patterns);
 
-    public async Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns)
+    public Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns) => SaveFileAsync(title, suggestedName, filterName, patterns, null);
+
+    public async Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns, string? folder)
     {
+        using var start = folder is not null && Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(folder).ConfigureAwait(true) : null;
         var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
         {
             Title = title,
+            SuggestedStartLocation = start,
             SuggestedFileName = suggestedName,
             FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(filterName) { Patterns = patterns }],
         }).ConfigureAwait(true);
@@ -972,6 +976,12 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
+        // A code map or layer diagram takes its zoom keys before key bindings.
+        if (e.Source is GraphCanvas canvas && canvas.TakesKey(e))
+        {
+            return;
+        }
+
         // The Ctrl+Tab switcher: the arrows move, Enter switches, Esc leaves (Tab comes through its key binding).
         if (_shell.Switcher.IsOpen && e.Key is Key.Up or Key.Down or Key.Enter or Key.Escape)
         {
@@ -1090,6 +1100,10 @@ public sealed partial class MainWindow : Window, IShellWindow
             _ => null,
         };
         _shell.Workbench.Context.Set("focusedView", view);
+        if (view is not null)
+        {
+            _shell.LastFocusedView = view;
+        }
 
         // A diff side the user types in is a text editor as far as the key bindings and the editor's commands are
         // concerned (ADR 0008): its editor is the file's own buffer.

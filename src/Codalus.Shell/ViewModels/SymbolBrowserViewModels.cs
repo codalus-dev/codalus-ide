@@ -357,14 +357,48 @@ public sealed class SymbolBrowserViewModel : ObservableObject, IDisposable
     /// <summary>Goes to the selected item's declaration.</summary>
     public async Task OpenSelectedAsync()
     {
-        if (_selected?.Id is not { } id || _client() is not { } client)
-        {
-            return;
-        }
-
-        if (await client.DescribeAsync(_selected.Project, id, CancellationToken.None).ConfigureAwait(true) is { Location: { } location })
+        if (await SelectedLocationAsync().ConfigureAwait(true) is { } location)
         {
             await _open(location).ConfigureAwait(true);
         }
+    }
+
+    /// <summary>The selected item and the items it's in, the outermost first (empty: nothing selected).</summary>
+    public IReadOnlyList<SymbolBrowserNode> SelectedChain()
+    {
+        if (_selected is null)
+        {
+            return [];
+        }
+
+        var path = new List<SymbolBrowserNode>();
+        bool Find(IEnumerable<SymbolBrowserNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                path.Add(node);
+                if (ReferenceEquals(node, _selected) || Find(node.Children))
+                {
+                    return true;
+                }
+
+                path.RemoveAt(path.Count - 1);
+            }
+
+            return false;
+        }
+
+        return Find(Roots) ? path : [_selected];
+    }
+
+    /// <summary>Where the selected item is declared in source (null: nothing selected, or only in metadata).</summary>
+    public async Task<Location?> SelectedLocationAsync()
+    {
+        if (_selected?.Id is not { } id || _client() is not { } client)
+        {
+            return null;
+        }
+
+        return (await client.DescribeAsync(_selected.Project, id, CancellationToken.None).ConfigureAwait(true))?.Location;
     }
 }
