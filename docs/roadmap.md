@@ -98,6 +98,14 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M77 | Godot, round 2 | done 2026-12-20 (M77a–M77d), validated on Linux; planned 2026-12-20 ([D69](#decision-register), settled by the maintainer 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)); M77a built 2026-12-20: GDScript's debugger over Godot's remote debugger protocol, in one session with the game's C#; M77b built 2026-12-20: the running game's scene tree in the Live Visual Tree and Live Property Explorer, and Hot Reload of its scripts, scenes and resources on save; M77c built 2026-12-20: GdUnit4 and GUT tests in the Test Explorer, found in the source, run with their runners in headless Godot and debugged under GDScript's debugger; M77d built 2026-12-20 ([m77d](checkpoints/m77d.md)): Godot's shader front end ported, for a `.gdshader`'s errors and warnings as you type, completion, Parameter Info, Quick Info, Go to Definition, the outline and folding |
 | M78 | Code maps, layer validation and class diagrams | planned 2026-12-20 ([D70](#decision-register), settled by the maintainer 2026-12-20; [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)); M78a built 2026-12-20 ([m78a](checkpoints/m78a.md)): code maps as `.dgml` documents, laid out by MSAGL in the C# language host; M78b built 2026-12-21 ([m78b](checkpoints/m78b.md)): layer diagrams and the `Codalus.DependencyValidation` analyzer; M78c built 2026-12-21 ([m78c](checkpoints/m78c.md)): the Class Designer, whose edits change the code in C# and Visual Basic with one undo across files (D71) |
 | M79 | Kubernetes tooling | planned 2026-12-21 ([D72](#decision-register), settled by the maintainer 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)); M79a built 2026-12-21 ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards (production contexts ask for their name), port forwards and shells, and the agents' `kubernetes_*` tools; M79b built 2026-12-21 ([m79b](checkpoints/m79b.md)): manifests checked and completed against Kubernetes 1.38's schemas and the cluster's own, snippets, and Render for Helm charts and kustomizations; M79c debugging in a pod planned |
+| M80 | The OpenTelemetry window | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D73](#decision-register) open, settled at its plan |
+| M81 | Mutation testing | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D74](#decision-register) open, settled at its plan |
+| M82 | Dependency audit | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D75](#decision-register) open, settled at its plan |
+| M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
+| M84 | Public API compatibility | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D77](#decision-register) open, settled at its plan |
+| M85 | Scratch files | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D78](#decision-register) open, settled at its plan |
+| M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
+| M87 | The project dependency graph | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D80](#decision-register) open, settled at its plan |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -168,10 +176,10 @@ All seven are settled:
 |---|---|---|
 | 1. Daily driver | M8, M9, M10 | What a C# developer misses most on day one after the MVP: tests, packages, a terminal. |
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
-| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74, M78 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
+| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74, M78, M81, M82, M84, M85, M86, M87 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
 | 4. Platform and release | M30, M31, M32, M33, M59, M76 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
-| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
-| 6. Diagnostics | M18, M69, M73 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
+| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70, M83 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
+| 6. Diagnostics | M18, M69, M73, M80 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
 | 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
 | 8. Remote | M21 | SSH, WSL, Dev Containers. |
 | 9. Ecosystem | M22, M23, M28, M60 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
@@ -263,6 +271,19 @@ graph LR
   M19 & M67 -.-> M74
   M59 -.-> M75
   M31 & M32 & M46 --> M76
+  M18 & M73 --> M80
+  M63 & M60 -.-> M80
+  M8 --> M81
+  M74 -.-> M81
+  M9 --> M82
+  M60 -.-> M82
+  M15 --> M83
+  M60 -.-> M83
+  M9 & M26 --> M84
+  M10 & M12 --> M85
+  M12 --> M86
+  M60 -.-> M86
+  M9 & M78 --> M87
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -1290,6 +1311,160 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 ---
 
+### M81 — Mutation testing
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Coverage (M8b) says which lines the tests run, not whether they'd notice a change: mutation testing changes the code and reports the changes no test fails on.
+
+**Depends on.** M8 (the Test Explorer, test runs); better with M74 (the tests an edit reaches).
+
+**Decisions.** [D74](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Stryker.NET** (Apache-2.0), the user's `dotnet tool` (installed with consent, trusted folders only), run from the Test Explorer (**Run Mutation Tests** on a test project, or on the test projects of a project), one process per run, cancellable, its JSON report read.
+2. **The results:** the mutation score per project and file in a window of its own, and each survived or uncovered mutant in the editor's gutter and as a squiggle with the change it made (as a diff), Run the tests that cover it, and Go to the tests.
+3. **On a change:** Stryker's `--since` against a branch, so a run checks only the changed code.
+4. **Docs:** the testing page, the Features page.
+
+**Tests.** A fixture with a weak test: the report read, the mutants on their lines, a cancelled run leaving no change; against recorded Stryker output and one real run on Linux CI.
+
+**Exit criteria.** On Windows, Linux and macOS, a solution's mutation run shows its score and the survived mutants in the editor, and a run since `develop` checks only the changed files.
+
+**Out of scope.** Mutating languages other than C#; a mutation engine of our own.
+
+**Risks.** Runs are long on large solutions: `--since` and a per-project run keep them bounded; Stryker's report format follows its releases.
+
+---
+
+### M82 — Dependency audit
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. NuGet's window (M9) badges a vulnerable, deprecated or outdated package one project at a time; nothing shows the whole solution's packages, their transitive ones, or their licences, and nothing writes the bill of materials that a release often needs.
+
+**Depends on.** M9 (NuGet, the package sources and their vulnerability data); better with M60 (tools for agents).
+
+**Decisions.** [D75](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Project → Audit Dependencies** (and the solution's context menu): one window with every package of the solution, direct and transitive, with its versions per project, the vulnerabilities (severity, advisory link), deprecation and its alternative, the latest version, and the licence (an expression, a file or a URL).
+2. **Filters and fixes:** vulnerable, deprecated, outdated, inconsistent versions across projects, licences outside an allow list (a setting, per solution); update one, a selection or all to the latest or the lowest fixed version, through M9's edits (and `Directory.Packages.props` with central package management), with a preview.
+3. **An SBOM:** Export as CycloneDX JSON (or SPDX), from the restored assets.
+4. **In the build:** NuGet's own audit warnings (`NuGetAudit`) linked to the window.
+5. **A tool for agents:** `packages_audit` (Read).
+6. **Docs:** the packages page, the Features page.
+
+**Architecture.** `dotnet list package --vulnerable|--deprecated|--outdated --include-transitive --format json`, one process per question, and the assets file; licences from the packages' `.nuspec`s in the global packages folder. The SBOM is written by our own code from that data.
+
+**Tests.** Against the mock NuGet V3 server (`tests/Shared`) with vulnerable, deprecated and outdated packages and licences of each kind; updates with and without central package management; the SBOM checked against CycloneDX's schema.
+
+**Exit criteria.** On Windows, Linux and macOS, a solution's vulnerable transitive package is listed with the project that brings it, updated from the window, and an SBOM is exported.
+
+**Out of scope.** npm and other ecosystems' packages; a vulnerability database of our own.
+
+**Risks.** `dotnet list package` is slow on large solutions (run on demand, cached until a restore); licence data is often a URL only.
+
+---
+
+### M84 — Public API compatibility
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. A library's breaking change is found by its users after it ships; the .NET SDK's package validation and ApiCompat (MIT) can compare a library with its last release, but only from the command line, and the IDE shows nothing of a project's public API.
+
+**Depends on.** M9 (packages), M26 (project properties, packing).
+
+**Decisions.** [D77](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Project → Compare API with Released Version:** the project's public API against a version on its package source (the latest stable by default) or against a built assembly, listed as added, removed and changed members, each marked breaking or not, with Go to Definition on both sides.
+2. **Package validation turned on** from the project's properties (`EnablePackageValidation`, `PackageValidationBaselineVersion`), its errors in the Error List with their members.
+3. **Suppressions:** a breaking change accepted into `CompatibilitySuppressions.xml` from the window, with its reason.
+4. **Docs:** the packages and solutions pages, the Features page.
+
+**Architecture.** The SDK's own ApiCompat in the build host (MSBuild targets), its output read; the baseline package downloaded through the user's sources.
+
+**Tests.** A fixture library with two versions on the mock NuGet server: each kind of change reported and marked, a suppression written, package validation's errors listed.
+
+**Exit criteria.** On Windows, Linux and macOS, a library's removed public method is reported as breaking against its last released version before packing.
+
+**Out of scope.** Semantic version suggestions beyond "breaking or not"; APIs of other languages.
+
+**Risks.** ApiCompat's output isn't a public format; it's read as the SDK writes it, per SDK band.
+
+---
+
+### M85 — Scratch files
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Trying a snippet, a JSON payload or a query means a file in the repository or another editor; C# Interactive (M10) runs code but keeps no file.
+
+**Depends on.** M10 (C# Interactive), M12 (the editor); the .NET 10 SDK's file-based apps (`dotnet run app.cs`).
+
+**Decisions.** [D78](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **File → New Scratch File** (its key binding settled at the plan): a language picked from the registry (C#, JSON, XML, SQL, HTTP, Markdown, any other), saved in the user data folder, outside the solution and its source control.
+2. **The Scratches node** in Solution Explorer (and the start window's recent list): rename, delete, Copy to Project.
+3. **Running:** a C# scratch runs and debugs as a file-based app (`#:package`, `#:sdk`), with full editing (completion, diagnostics) in the language host; a SQL scratch runs against a Server Explorer connection; an HTTP scratch sends.
+4. **Docs:** the editing page, the Features page.
+
+**Tests.** Scratches made, renamed and kept across a restart; a C# scratch with a `#:package` run and debugged; editing services on a scratch.
+
+**Exit criteria.** On Windows, Linux and macOS, a C# scratch with a package runs and stops at a breakpoint, without a solution open.
+
+**Out of scope.** Sharing scratches; per-solution scratches (unless D78 picks them).
+
+**Risks.** File-based apps' directives follow the SDK's releases.
+
+---
+
+### M86 — Duplicate code
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Copied code drifts apart, and Codalus has no way to find it: the analyzers and code maps (M78) see one place at a time.
+
+**Depends on.** M12 (the language host's analysis, Extract Method); better with M60 (tools for agents).
+
+**Decisions.** [D79](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Analyze → Find Duplicate Code** for the solution, a project or the selection: groups of similar code (same syntax with renamed identifiers and literals, D79's minimum size), each with its places and similarity.
+2. **The results window:** groups by size, each place's preview, compare two places side by side (the diff view), Go to each.
+3. **Fixes:** Extract Method from one place offered for the others (the language host's refactoring), with a preview.
+4. **A tool for agents:** `code_duplicates` (Read).
+5. **Docs:** the code analysis page, the Features page.
+
+**Architecture.** Normalized syntax trees hashed in windows (our own, on Roslyn) in the C# language host, C# and Visual Basic, run in the background and cancellable.
+
+**Tests.** A fixture with exact, renamed and near clones: each group found with its places, none from generated code; Extract Method across two places.
+
+**Exit criteria.** On Windows, Linux and macOS, a solution's copied method with renamed variables is found and extracted into one method.
+
+**Out of scope.** Clones across languages; semantic clones (same behavior, different code).
+
+**Risks.** Large solutions: the hash index is built per project and kept with the language host's other caches.
+
+---
+
+### M87 — The project dependency graph
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Why a package is in a project, or how two projects depend on each other, is read from lists today; M78's code maps draw types and members, not the solution's projects and packages.
+
+**Depends on.** M9 (packages and the assets file), M78 (the graph control and the language host's layout).
+
+**Decisions.** [D80](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Project → View Dependency Graph** (and the solution's context menu): the solution's projects and their references as a graph, with packages, direct or also transitive (a toggle), and target frameworks.
+2. **Questions:** Why is this here (every path from the projects to a package), cycles marked, a package's versions across projects, filter by name.
+3. **From a node:** open the project, its NuGet page, Remove Reference.
+4. **Save** as `.dgml`, so M78's documents open it.
+5. **Docs:** the solutions and packages pages, the Features page.
+
+**Tests.** A fixture solution with transitive packages and a version conflict: the graph's nodes and edges, the paths to a package, the `.dgml` written.
+
+**Exit criteria.** On Windows, Linux and macOS, a transitive package's paths through the solution are shown and the graph saves as `.dgml`.
+
+**Out of scope.** Graphs across solutions.
+
+**Risks.** A large solution's transitive graph is too big to draw whole: it starts with projects and direct packages.
+
+---
+
 ## Phase 4: Platform and release
 
 The maintainer added this phase on 2026-10-10 and put it next, after M16b and before M16c. It has four goals:
@@ -1980,6 +2155,34 @@ Windows and macOS get the tests that need no engine.
 
 ---
 
+### M83 — gRPC requests
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. `.http` files (M15) call REST endpoints from the editor; a gRPC service can only be called from another tool (grpcurl, Postman), though M15c already adds `.proto` service references.
+
+**Depends on.** M15 (`.http` files, the Endpoints Explorer, service references); better with M60 (tools for agents).
+
+**Decisions.** [D76](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **gRPC requests in `.http` files** (or a format of our own, D76): a method named by service and method, a JSON body, metadata, the environment's variables, a Send link as for HTTP.
+2. **Where the service's shape comes from:** the project's `.proto` files, or server reflection (`grpc.reflection.v1`).
+3. **Calls:** unary, server streaming (messages as they come), client and bidirectional streaming (messages sent from the editor); deadlines; TLS and the development certificate.
+4. **The editor:** completion of services, methods and message fields from the descriptors; the response as JSON with its status and trailers.
+5. **From the Endpoints Explorer:** a gRPC service's methods listed, and Generate Request.
+6. **Docs:** the web page, the Features page.
+
+**Architecture.** A dynamic client on `Grpc.Net.Client` and Google.Protobuf's descriptors (Apache-2.0 and BSD-3), in a host, not the shell, as descriptors aren't Native AOT clean; `.proto` files compiled with `Grpc.Tools`' `protoc`.
+
+**Tests.** A fixture gRPC service with each kind of call and reflection: requests sent from `.proto` and from reflection, streams, deadlines, errors with their status.
+
+**Exit criteria.** On Windows, Linux and macOS, a running gRPC service's unary and streaming methods are called from the editor, with completion from its `.proto`.
+
+**Out of scope.** gRPC-Web; load testing.
+
+**Risks.** JSON mapping of well-known types and `Any` needs every descriptor at hand.
+
+---
+
 ## Phase 6: Diagnostics
 
 ### M18 — Profiling and diagnostics tools
@@ -2121,6 +2324,33 @@ Windows and macOS get the tests that need no engine.
 **Out of scope.** Requests of apps the IDE didn't start (attach is a later step); gRPC and SignalR messages; outgoing `HttpClient` calls as rows of their own (they show as spans).
 
 **Risks.** Events whose shapes change between ASP.NET Core and EF Core versions (each supported version gets a fixture); the overhead of DiagnosticSource payloads on a busy app.
+
+---
+
+### M80 — The OpenTelemetry window
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. An app's traces, structured logs and metrics are only seen through Aspire's dashboard, and only for an Aspire app host. M73's Requests window shows a web app's requests and database commands, but not its logs, its outgoing calls across services or its own `ActivitySource`s and `Meter`s as an OpenTelemetry exporter sends them.
+
+**Depends on.** M18 (`codalus-diaghost`), M73 (the Requests window's lists and details), M63 (compose services and Aspire resources); better with M60 (tools for agents).
+
+**Decisions.** [D73](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **An OTLP receiver of our own** (gRPC and HTTP/protobuf, on a local port), started when an app runs or is debugged with the window open, and handed to the app through the `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` environment variables, so an app that already exports OpenTelemetry needs no change.
+2. **Debug → Windows → OpenTelemetry** (also View → Other Windows): **Traces** (each trace's spans as a waterfall across services, with attributes and events), **Logs** (structured, filtered by level, service, category and text, each linked to its trace), **Metrics** (each instrument's latest value and a chart).
+3. **From a span or a log:** Go to Source where it names its code (`code.filepath`, `code.function`), open the request in M73's window, Copy as `.http` request for an incoming HTTP span.
+4. **A tool for agents:** `app_telemetry` on `codalus mcp` (Read): the latest traces, errors and logs.
+5. **Docs:** the profiling and web pages, the Features page.
+
+**Architecture.** The receiver runs in `codalus-diaghost`, keeping the latest traces, logs and metric points within a memory limit; the shell's window pages through them. Nothing leaves the machine; telemetry reaches a model only through `AiService` or an agent's tool call.
+
+**Tests.** A fixture app with the OpenTelemetry SDK and two services: spans, logs and metrics received over both protocols, the window's models, the environment variables of a run; a smoke step.
+
+**Exit criteria.** On Windows, Linux and macOS, an app with an OTLP exporter run or debugged from the IDE shows its traces across two services, its logs and its metrics live, with nothing changed in the app.
+
+**Out of scope.** A collector for apps the IDE didn't start (a later step); exporting to a backend; Aspire's dashboard itself (Aspire apps keep it).
+
+**Risks.** OTLP's protobuf shapes move between versions; a chatty app's telemetry needs the memory limit to be honest.
 
 ---
 
@@ -4151,7 +4381,7 @@ Restated from the original project brief, plus what follows from it for the area
 
 ## Decision register
 
-These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. New questions get the next free number.
+These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. So are D73–D80 (2026-12-21). New questions get the next free number.
 
 | ID | Question | Needed by | Recommendation | Status |
 |---|---|---|---|---|
@@ -4228,6 +4458,14 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D70 | [M78](#m78--code-maps-layer-validation-and-class-diagrams)'s questions: (1) the scope; (2) code maps; (3) layer validation; (4) the layer diagram's format; (5) the Class Designer's edits; (6) the layout; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all three; (2) `.dgml` documents; (3) a diagram drawn in the IDE and an analyzer of our own; (4) the classic IDE's `.layerdiagram`; (5) they change the code, in C# and Visual Basic; (6) MSAGL; (7) three | settled by the maintainer 2026-12-20 ([ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)) |
 | D71 | [M78](#m78--code-maps-layer-validation-and-class-diagrams)c's questions: (1) where members are edited; (2) how an edit that changes several files undoes; (3) how types reach a diagram; (4) where a new type's code goes | the maintainer's pick of 2026-12-21 | (1) a Class Details tool window, as the classic IDE's, and renaming in the shape; (2) one undo reverses the whole edit in every file, open or closed; (3) dragging from Solution Explorer and Class View, *View Class Diagram*, *Add to Class Diagram*, and a Toolbox that creates types and draws inheritance and associations; (4) a dialog asks the name, access, project and file (a new file by default), as the classic IDE's | settled by the maintainer 2026-12-21 ([ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)) |
 | D72 | [M79](#m79--kubernetes-tooling)'s questions: (1) the scope; (2) how a pod is debugged; (3) whether the IDE deploys; (4) where manifest schemas come from; (5) Helm and Kustomize; (6) which changes to a cluster, and their guards; (7) what agents may do | the maintainer's pick of 2026-12-21 | (1) all three, in pull requests; (2) attach in the pod: the debugger copied in, or in an ephemeral container; (3) attach only, deploying stays the user's; (4) bundled schemas and the connected cluster's own; (5) rendered and checked, values against `values.schema.json`; (6) apply after a dry-run diff, delete, scale, restart, cordon, destructive ones as D38, production contexts asking for their name; (7) agents read with secrets redacted, their changes approved, production always asked | settled by the maintainer 2026-12-21 ([ADR 0143](adr/0143-kubernetes.md)) |
+| D73 | [M80](#m80--the-opentelemetry-window)'s questions: (1) which signals: traces, logs, metrics; (2) when the receiver runs; (3) how much is kept | M80's plan | (1) all three; (2) while the window is open, for apps the IDE runs and debugs; (3) the latest 10,000 spans and logs within 200 MB | open |
+| D74 | [M81](#m81--mutation-testing)'s questions: (1) Stryker.NET or our own engine; (2) where the results show; (3) whole runs or changed code | M81's plan | (1) Stryker.NET, the user's tool; (2) a window and the editor's gutter; (3) both, changed code by default | open |
+| D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | open |
+| D76 | [M83](#m83--grpc-requests)'s questions: (1) requests in `.http` files or a format of their own; (2) streaming calls in the editor; (3) descriptors from `.proto` files, reflection or both | M83's plan | (1) `.http` files, as the classic IDE's REST requests; (2) yes; (3) both | open |
+| D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | open |
+| D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | open |
+| D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
+| D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | open |
 
 ## Change log
 
@@ -4555,3 +4793,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M79 added (the Unscheduled candidates' review, D72 settled by the maintainer, [ADR 0143](adr/0143-kubernetes.md)): Kubernetes tooling, the cluster explorer, manifests and debugging in a pod, in three pull requests.
 - 2026-12-21: M79a built ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards and production contexts, port forwards, shells, and the agents' `kubernetes_*` tools.
 - 2026-12-21: M79b built ([m79b](checkpoints/m79b.md)): Kubernetes manifests checked and completed against the bundled and the cluster's own schemas, and Render for Helm charts and kustomizations, with the maintainer's three answers (completion with snippets; the window's context, cached; the chart's values and a read-only document).
+- 2026-12-21: M80–M87 added, the maintainer's pick of new features that weren't on the roadmap, each with its open questions (D73–D80) for its plan: the OpenTelemetry window (M80), mutation testing (M81), a dependency audit with an SBOM (M82), gRPC requests (M83), public API compatibility (M84), scratch files (M85), duplicate code (M86) and the project dependency graph (M87).
