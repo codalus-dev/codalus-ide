@@ -15,9 +15,30 @@ internal sealed record SchemaProblem(int Start, int End, string Message, bool Is
 /// local <c>$ref</c>s and <c>description</c>/<c>markdownDescription</c>. Other keywords are ignored, which errs on the
 /// side of fewer diagnostics.
 /// </summary>
-internal sealed class JsonSchema(JsonElement root)
+internal sealed class JsonSchema
 {
-    public JsonElement Root { get; } = root;
+    public JsonSchema(JsonElement root)
+    {
+        Root = root;
+        Start = root;
+        _references = new(StringComparer.Ordinal);
+    }
+
+    private JsonSchema(JsonSchema shared, JsonElement start)
+    {
+        Root = shared.Root;
+        Start = start;
+        _references = shared._references;
+    }
+
+    /// <summary>The document its <c>$ref</c>s point into.</summary>
+    public JsonElement Root { get; }
+
+    /// <summary>The schema a document is checked against: <see cref="Root"/>, or one of its definitions (a Kubernetes kind's).</summary>
+    public JsonElement Start { get; }
+
+    /// <summary>A view whose document schema is <paramref name="start"/> (in <see cref="Root"/>), sharing its references.</summary>
+    public JsonSchema StartingAt(JsonElement start) => new(this, start);
 
     public static JsonSchema Parse(string json)
     {
@@ -43,7 +64,7 @@ internal sealed class JsonSchema(JsonElement root)
         return schema;
     }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, JsonElement> _references = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, JsonElement> _references;
 
     /// <summary>One <c>$ref</c>'s target in <see cref="Root"/>, or none.</summary>
     private JsonElement Hop(string target)
@@ -97,7 +118,7 @@ internal sealed class JsonSchema(JsonElement root)
     /// <summary>The schemas for a value at <paramref name="path"/> (property names and array indexes).</summary>
     public List<JsonElement> At(IReadOnlyList<string> path)
     {
-        List<JsonElement> current = [.. Expand(Root)];
+        List<JsonElement> current = [.. Expand(Start)];
         foreach (var segment in path)
         {
             var next = new List<JsonElement>();
@@ -168,7 +189,7 @@ internal sealed class JsonSchema(JsonElement root)
     public List<SchemaProblem> Validate(JsonNodeInfo value)
     {
         var problems = new List<SchemaProblem>();
-        Validate(Root, value, problems, 0);
+        Validate(Start, value, problems, 0);
         return problems;
     }
 
