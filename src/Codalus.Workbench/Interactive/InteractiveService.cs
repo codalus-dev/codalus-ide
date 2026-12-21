@@ -10,7 +10,8 @@ public static class InteractiveHostLaunch
 {
     public const string EnvironmentVariable = "CODALUS_REPLHOST";
 
-    /// <summary>Resolution order: <c>CODALUS_REPLHOST</c> (an apphost or a .dll), then <c>replhost/</c> next to the shell.</summary>
+    /// <summary>Resolution order: <c>CODALUS_REPLHOST</c> (an apphost or a .dll), then <c>lshost/</c> next to the shell, where
+    /// it shares the C# language service's copy of the compiler (ADR 0140).</summary>
     public static ProcessLaunchInfo? Resolve()
     {
         var candidates = new List<string>();
@@ -20,8 +21,8 @@ public static class InteractiveHostLaunch
         }
 
         var exe = OperatingSystem.IsWindows() ? "codalus-replhost.exe" : "codalus-replhost";
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "replhost", exe));
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "replhost", "codalus-replhost.dll"));
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "lshost", exe));
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "lshost", "codalus-replhost.dll"));
         return candidates.FirstOrDefault(File.Exists) is { } path ? ProcessLaunchInfo.Host(path) : null;
     }
 }

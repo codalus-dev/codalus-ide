@@ -899,7 +899,6 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         ("maui", ["mauipreviewer"]),
         ("profiling", ["diaghost"]),
         ("godot", ["gdscripthost"]),
-        ("t4", ["t4host"]),
     ];
 
     /// <summary>
