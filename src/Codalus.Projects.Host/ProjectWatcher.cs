@@ -24,6 +24,9 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
     private readonly Dictionary<string, bool> _configsThere = new(s_pathComparer);
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(s_pathComparer);
     private readonly Dictionary<string, DateTime> _suppressed = new(s_pathComparer);
+
+    /// <summary>When each watched folder's watcher started.</summary>
+    private readonly Dictionary<string, DateTime> _watchedSince = new(s_pathComparer);
     private HashSet<string> _imports = new(s_pathComparer);
     private string _solution = string.Empty;
     private Pending _pending = new();
@@ -56,6 +59,9 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         /// <summary>Analyzer config files reported added or gone: <see cref="Flush"/> says which really were.</summary>
         public HashSet<string> Configs { get; } = new(s_pathComparer);
 
+        /// <summary>Analyzer config files something was renamed onto: there now, whether they replaced one or not.</summary>
+        public HashSet<string> RenamedOnto { get; } = new(s_pathComparer);
+
         public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0;
     }
 
@@ -81,6 +87,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             {
                 _watchers[stale].Dispose();
                 _watchers.Remove(stale);
+                _watchedSince.Remove(stale);
             }
 
             foreach (var root in roots.Where(r => !_watchers.ContainsKey(r) && Directory.Exists(r)))
@@ -101,6 +108,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                     OnEvent(e.FullPath, structural: true);
                 };
                 watcher.Error += (_, _) => OnOverflow();
+                _watchedSince[root] = DateTime.UtcNow;
                 watcher.EnableRaisingEvents = true;
                 _watchers[root] = watcher;
             }
@@ -208,9 +216,9 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             else if (structural && !IsBuildOutput(path))
             {
                 _pending.Directories.Add(Path.GetDirectoryName(path)!);
-                if (added && IsAnalyzerConfig(path))
+                if (IsAnalyzerConfig(path))
                 {
-                    _pending.Configs.Add(path);
+                    (added ? _pending.Configs : _pending.RenamedOnto).Add(path);
                 }
             }
             else
@@ -256,10 +264,16 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             var configFolders = new List<string>();
             lock (_configsThere)
             {
+                foreach (var config in pending.RenamedOnto)
+                {
+                    // Seen for the first time as a rename's new name (macOS adds Created for it too): there as it was.
+                    _configsThere.TryAdd(config, File.Exists(config));
+                }
+
                 foreach (var config in pending.Configs)
                 {
                     var there = File.Exists(config);
-                    if (!_configsThere.TryGetValue(config, out var was) || was != there)
+                    if (_configsThere.TryGetValue(config, out var was) ? was != there : !there || CreatedSinceWatched(config))
                     {
                         configFolders.Add(Path.GetDirectoryName(config)!);
                     }
@@ -271,6 +285,27 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             configFolders = [.. configFolders.Distinct(s_pathComparer)];
             _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = configFolders });
         }
+    }
+
+    /// <summary>
+    /// Whether an analyzer config file seen for the first time, and there, is new rather than one that was there before
+    /// the watch. On Windows and Linux the event says so; on macOS FSEvents keeps a file's "created" flag in the events of
+    /// later writes, also for one made before the watch started, so .NET's watcher raises Created for it written over.
+    /// </summary>
+    private bool CreatedSinceWatched(string config)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return true;
+        }
+
+        DateTime since;
+        lock (_gate)
+        {
+            since = _watchedSince.Where(w => IsSameOrUnder(config, w.Key)).Select(w => w.Value).DefaultIfEmpty(DateTime.MinValue).Min();
+        }
+
+        return File.GetCreationTimeUtc(config) >= since;
     }
 
     private static bool IsMSBuildFile(string path) =>
