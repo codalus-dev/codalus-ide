@@ -124,5 +124,10 @@ public sealed partial class ShellHost
             Workbench.Notifications.Error(Localizer.Format("msg.customEditor.couldNotSave", "{0} couldn't be saved: {1}", document.Title, ex.Message));
             return false;
         }
+        catch (OperationCanceledException)
+        {
+            // Save As cancelled (a new code map): nothing was written.
+            return false;
+        }
     }
 }

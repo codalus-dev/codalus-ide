@@ -357,14 +357,20 @@ public sealed class SymbolBrowserViewModel : ObservableObject, IDisposable
     /// <summary>Goes to the selected item's declaration.</summary>
     public async Task OpenSelectedAsync()
     {
-        if (_selected?.Id is not { } id || _client() is not { } client)
-        {
-            return;
-        }
-
-        if (await client.DescribeAsync(_selected.Project, id, CancellationToken.None).ConfigureAwait(true) is { Location: { } location })
+        if (await SelectedLocationAsync().ConfigureAwait(true) is { } location)
         {
             await _open(location).ConfigureAwait(true);
         }
+    }
+
+    /// <summary>Where the selected item is declared in source (null: nothing selected, or only in metadata).</summary>
+    public async Task<Location?> SelectedLocationAsync()
+    {
+        if (_selected?.Id is not { } id || _client() is not { } client)
+        {
+            return null;
+        }
+
+        return (await client.DescribeAsync(_selected.Project, id, CancellationToken.None).ConfigureAwait(true))?.Location;
     }
 }

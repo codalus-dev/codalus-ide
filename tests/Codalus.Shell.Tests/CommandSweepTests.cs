@@ -361,7 +361,7 @@ public sealed partial class CommandSweepTests
         public static Clause Of(string text) => new Clause().Add(text);
 
         /// <summary>Names to try against <c>=~</c> patterns (the Solution Explorer's item names).</summary>
-        private static readonly string[] s_sampleNames = ["App.csproj", "Strings.resx", "Template.tt", "docker-compose.yml", "App.dcproj", "index.html", "package.json", ".editorconfig"];
+        private static readonly string[] s_sampleNames = ["App.csproj", "Program.cs", "Strings.resx", "Template.tt", "docker-compose.yml", "App.dcproj", "index.html", "package.json", ".editorconfig"];
 
         private Clause Add(string text)
         {

@@ -46,6 +46,9 @@ public interface IShellWindow
     /// <summary>Asks where to save a file (null: cancelled).</summary>
     Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns);
 
+    /// <summary>Asks where to save a file, starting in <paramref name="folder"/> where it exists (null: cancelled).</summary>
+    Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns, string? folder) => SaveFileAsync(title, suggestedName, filterName, patterns);
+
     /// <summary>Asks for one or more existing files of any type (empty: cancelled).</summary>
     Task<IReadOnlyList<string>> PickFilesAsync(string title);
 
@@ -414,6 +417,12 @@ public sealed partial class ShellHost : IAsyncDisposable
 
     /// <summary>The element that last had the keyboard focus outside the menus (Edit → Cut, Copy, Paste act on it).</summary>
     public Avalonia.Visual? LastFocus { get; set; }
+
+    /// <summary>
+    /// The tool window or document kind that last had the focus (<c>focusedView</c> before a menu or the palette took
+    /// it): what the main menu's commands act on, such as Show on Code Map for Class View's item (QA of M78a).
+    /// </summary>
+    public string? LastFocusedView { get; set; }
 
     /// <summary>The window size and position saved with the layout, if any.</summary>
     public WindowPlacement? InitialPlacement { get; private set; }

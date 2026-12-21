@@ -553,6 +553,10 @@ public sealed class SolutionService : IAsyncDisposable
     public Task AddSolutionFolderAsync(string name, string? parent, CancellationToken cancellationToken) =>
         InvokeAsync(ProjectMethods.AddSolutionFolder, new SolutionFolderParams(name, parent), ProjectJsonContext.Default.SolutionFolderParams, cancellationToken);
 
+    /// <summary>Lists <paramref name="path"/> in the solution folder <paramref name="solutionFolder"/> (created if missing), unless a folder lists it.</summary>
+    public Task AddSolutionFileAsync(string path, string solutionFolder, CancellationToken cancellationToken) =>
+        InvokeAsync(ProjectMethods.AddSolutionFile, new AddSolutionFileParams(path, solutionFolder), ProjectJsonContext.Default.AddSolutionFileParams, cancellationToken);
+
     public Task RenameSolutionFolderAsync(string id, string newName, CancellationToken cancellationToken) =>
         InvokeAsync(ProjectMethods.RenameSolutionFolder, new RenameSolutionFolderParams(id, newName), ProjectJsonContext.Default.RenameSolutionFolderParams, cancellationToken);
 

@@ -46,6 +46,8 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.VisualBasic.Features" Version="$(RoslynVersion)" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="$(RoslynVersion)" />
     <PackageVersion Include="ICSharpCode.Decompiler" Version="11.3.0.10298" />
+    <!-- The layout of code maps, layer diagrams and class diagrams (M78a): MSAGL, in the language host (it is not trim-safe, so not in the shell). -->
+    <PackageVersion Include="AutomaticGraphLayout" Version="1.1.12" />
     <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
     <PackageVersion Include="Microsoft.Build" Version="17.11.48" />
     <PackageVersion Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />

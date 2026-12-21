@@ -916,6 +916,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M74a (ADR 0138): continuous testing in the shipped app, with the language host's impact analysis and the real build.
         await StepAsync("testing.continuous", "M74a", "With continuous testing on, saving an edit in one test's body runs that test alone; turned off, the status bar item goes", ContinuousTestingStepAsync, "testing.run").ConfigureAwait(true);
 
+        // M78a (ADR 0142): a code map in the shipped app, with MSAGL's layout in the language host (not trim-clean, so
+        // never in the Native AOT shell) and the .dgml saved and read back.
+        await StepAsync("architecture.codeMap", "M78a", "Architecture → Generate Code Map for Solution maps the Testing solution's assemblies, laid out by the language host; expanding one adds its namespaces, and the map saves as .dgml and opens again", CodeMapStepAsync, "testing.discover").ConfigureAwait(true);
+
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);
 
@@ -5598,6 +5602,34 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await WaitAsync(() => !shell.ContinuousTests.IsEnabled && shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).All(i => i.Id != "codalus.continuousTests"), "turned off, the status bar item goes").ConfigureAwait(true);
         editor.Model.Text.Replace(0, editor.Model.Text.TextLength, original);
         await shell.SaveActiveDocumentAsync().ConfigureAwait(true);
+    }
+
+    private async Task CodeMapStepAsync()
+    {
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
+        await shell.Workbench.Commands.ExecuteAsync("architecture.generateCodeMap", [], CancellationToken.None).ConfigureAwait(true);
+        var map = shell.Layout.ActiveDocument as Views.CodeMapDocument ?? throw new SmokeFailure("Generate Code Map for Solution opened no code map.");
+        await WaitAsync(
+            () => !map.IsBusy && map.Map.Find("Calculator") is not null && map.NodeVisuals.Count > 0,
+            () => $"the map has the solution's assemblies, laid out (busy {map.IsBusy}, error {map.Error}, nodes {string.Join(", ", map.Map.Nodes.Select(n => n.Id))})",
+            120).ConfigureAwait(true);
+        Check(map.Error is null, $"the layout came from the language host, not the fallback ({map.Error})");
+        Check(map.LinkVisuals.Any(l => l.Source == "XunitV2Tests" && l.Target == "Calculator"), $"a test project references Calculator ({string.Join(", ", map.LinkVisuals.Select(l => l.Source + "→" + l.Target))})");
+
+        await map.ToggleAsync("Calculator").ConfigureAwait(true);
+        await WaitAsync(
+            () => !map.IsBusy && map.Map.Nodes.Any(n => n.Parent == "Calculator") && map.NodeVisuals.Any(v => v.Id != "Calculator" && map.Map.Find(v.Id)?.Parent == "Calculator"),
+            () => $"expanding Calculator shows its namespaces (error {map.Error})",
+            120).ConfigureAwait(true);
+        await WebsiteScreenshotAsync("smoke-test-code-map.png").ConfigureAwait(true);
+
+        var path = Path.Combine(_testing, "Architecture.dgml");
+        File.WriteAllText(path, map.Map.ToDgml(map.Direction).Save()); // File → Save's text, without its file picker
+        Check(File.Exists(path) && File.ReadAllText(path).Contains("<DirectedGraph", StringComparison.Ordinal), "the map saved as DGML");
+        shell.Layout.CloseDocument(map);
+        var reopened = shell.OpenCodeMap(path);
+        await WaitAsync(() => !reopened.IsBusy && reopened.Map.Find("Calculator") is { Expanded: true } && reopened.NodeVisuals.Count > 0, () => $"the saved map opens with Calculator expanded (error {reopened.Error})", 60).ConfigureAwait(true);
+        shell.Layout.CloseDocument(reopened);
     }
 
     private string PrepareTestingFixture()

@@ -36,6 +36,7 @@ The build host (`codalus-buildhost`, [ADR 0004](adr/0004-project-system.md)) own
 | `solution/addProject` | `{projectPath, solutionFolder?}` | `{}` | `solutionFolder` is a folder id such as `/src/`; created if missing. |
 | `solution/removeProject` | `{path}` | `{}` | |
 | `solution/addFolder` | `{name, parent?}` | `{}` | |
+| `solution/addFile` | `{path, solutionFolder}` | `{}` | Lists a file in a solution folder (an id such as `/Solution Items/`, created if missing), unless a folder already lists it; a saved new code map goes there (M78a). |
 | `solution/renameFolder` | `{id, newName}` | `{}` | |
 | `solution/removeFolder` | `{id}` | `{}` | |
 | `solution/move` | `{item, targetFolder?}` | `{}` | `item` is a project path or a folder id; null target = solution root. |

@@ -66,7 +66,7 @@ public class NarrowWindowTests
                 var menus = MenuItems(window);
                 if (window.MenuBar.IsVisible)
                 {
-                    Assert.Equal(12, menus.Count);
+                    Assert.Equal(13, menus.Count); // File … Help, with Architecture (M78a)
                     Assert.All(menus, m => Assert.True(m.IsEffectivelyVisible && Rect(m, window) is { Width: > 0 } r && r.X >= 0 && r.Right <= width - caption + 0.5, $"{at}: {m.Header} at {Rect(m, window)}"));
 
                     // Drawn, not clipped: the pointer at each one's center finds it.

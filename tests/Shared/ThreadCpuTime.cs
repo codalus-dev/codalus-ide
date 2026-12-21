@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
 
-namespace Codalus.GDScript.Tests.Shaders;
+namespace Codalus.Tests;
 
 /// <summary>
 /// The CPU time the calling thread has used: what a speed check measures, so that a busy machine (a CI runner with a
-/// load average of 39 on four cores, run 50670535834) doesn't count the time other processes took from it.
+/// load average of 39 on four cores, run 50670535834; the code map layout's 2,000 nodes, run 50695384795) doesn't count
+/// the time other processes took from it. Linked into the test projects that measure speed.
 /// </summary>
 internal static partial class ThreadCpuTime
 {
