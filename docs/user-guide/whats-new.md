@@ -35,6 +35,9 @@ Codalus IDE 1.0 is the first stable release. Since the first preview, 0.1.0, it 
 **Remote development**
 - Open a folder on another machine over SSH, in WSL, in a container or in a Dev Container: the build, the language services, terminals and the debugger run there ([remote.md](remote.md)).
 
+**Cloud-native**
+- **Kubernetes** (from 1.5): the **Kubernetes** window shows your clusters with your own `kubectl` and kubeconfig: resources by kind (custom resources too) with their health, Describe, YAML and followed pod logs, shells and port forwards; **Edit YAML** and **Apply to Cluster** show the cluster's own dry run as a diff before anything changes; delete, scale, restart and cordon ask first, and a context you mark as production shows a red banner and asks for its name before every change; agents read clusters and ask you before each change ([kubernetes.md](kubernetes.md)).
+
 **AI, off until you turn it on**
 - **AI Chat** with the provider you choose, inline and next edit suggestions, and AI actions ([ai.md](ai.md#ai-chat)).
 - **Coding agents**: Claude, Codex, Gemini CLI, GitHub Copilot and others in AI Chat over ACP, connected from one dialog, or in **AI Console** with their own CLI ([external agents](ai.md#external-agents-acp), [AI Console](ai.md#ai-console)).

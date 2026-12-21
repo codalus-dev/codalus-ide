@@ -1,0 +1,60 @@
+using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Commands;
+using Codalus.Workbench.Context;
+using Codalus.Workbench.Kubernetes;
+using Codalus.Workbench.Menus;
+using Codalus.Workbench.Settings;
+using Codalus.Workbench.ToolWindows;
+
+namespace Codalus.Shell;
+
+/// <summary>Kubernetes (M79a, ADR 0143): the Kubernetes window, Apply to Cluster, and their settings.</summary>
+internal static partial class BuiltIns
+{
+    public static IReadOnlyList<SettingDescriptor> KubernetesSettings() =>
+    [
+        SettingDescriptor.Create(Kubectl.ToolSetting, "\"\"", SettingType.String, ContributionSource.Shell) with
+        {
+            Title = "kubectl",
+            Category = "Kubernetes",
+            Description = "The kubectl the Kubernetes window runs, with its arguments if it needs any (such as 'wsl -d Ubuntu --exec kubectl'). Empty: kubectl on the search path. It reads your kubeconfig and signs in as kubectl does.",
+        },
+        SettingDescriptor.Create(Kubectl.ProductionContextsSetting, "[]", SettingType.StringArray, ContributionSource.Shell) with
+        {
+            Title = "Production Contexts",
+            Category = "Kubernetes",
+            Description = "Contexts marked as production: the Kubernetes window shows a red banner for them, and every change to them (from the IDE or an AI agent) asks you to type the context's name first.",
+        },
+    ];
+
+    public static ToolWindowDescriptor KubernetesToolWindow() =>
+        new(KubernetesViewModel.ToolWindowId, "Kubernetes", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "cube" };
+
+    public static void RegisterKubernetesCommands(ShellHost shell)
+    {
+        var commands = shell.Workbench.Commands;
+        commands.Register(new CommandDescriptor("kubernetes.show", "Kubernetes", ContributionSource.Shell) { Category = "Kubernetes" }, async (_, _) =>
+        {
+            await Infrastructure.Ui.RunAsync(shell.ShowKubernetesAsync).ConfigureAwait(false);
+            return null;
+        });
+        commands.Register(
+            new CommandDescriptor("kubernetes.apply", "Apply to Cluster", ContributionSource.Shell) { Category = "Kubernetes", Enablement = WhenClause.Parse("editorLanguageId == yaml") },
+            async (_, _) =>
+            {
+                await Infrastructure.Ui.RunAsync(shell.ApplyActiveEditorAsync).ConfigureAwait(false);
+                return null;
+            });
+    }
+
+    public static void RegisterKubernetesMenus(MenuRegistry menus)
+    {
+        var shell = ContributionSource.Shell;
+        menus.Add(
+        [
+            // On the View menu itself, where the classic IDE keeps its server and cloud explorers: Other Windows is full.
+            new MenuItemRule(MenuLocations.MenuBar("view"), "kubernetes.show", shell) { Group = "view", Order = 87 },
+            new MenuItemRule(MenuLocations.EditorContext, "kubernetes.apply", shell) { Group = "6-kubernetes", Order = 0, When = WhenClause.Parse("editorLanguageId == yaml") },
+        ]);
+    }
+}

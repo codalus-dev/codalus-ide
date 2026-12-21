@@ -159,6 +159,7 @@ public sealed class ViewLocator : IDataTemplate
         EndpointsExplorerViewModel vm => new EndpointsExplorerView { DataContext = vm },
         TaskRunnerViewModel vm => new TaskRunnerView { DataContext = vm },
         ContainersViewModel vm => new ContainersView { DataContext = vm },
+        KubernetesViewModel vm => new KubernetesView { DataContext = vm },
         AiChatViewModel vm => new AiChatView { DataContext = vm },
         AiConsoleViewModel vm => new AiConsoleView { DataContext = vm },
         AspireViewModel vm => new AspireView { DataContext = vm },

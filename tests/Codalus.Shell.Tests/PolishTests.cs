@@ -329,7 +329,11 @@ public partial class PolishTests
         return drawn.ToString();
     }
 
-    /// <summary>Whether the text is on a toolbar item that moved into the toolbar's overflow menu.</summary>
+    /// <summary>
+    /// Whether the text is on a toolbar item that moved into the toolbar's overflow menu, or is a trailing status the
+    /// toolbar left out for want of room (M34h: "Working…" behind the Kubernetes window's two boxes at 280 px, PR 866's
+    /// run 50808751773).
+    /// </summary>
     private static bool InOverflow(Visual text)
     {
         Visual? child = text;
@@ -337,7 +341,7 @@ public partial class PolishTests
         {
             if (v is ToolbarPanel panel)
             {
-                return child is Control item && panel.Overflowed.Contains(item);
+                return child is Control item && (panel.Overflowed.Contains(item) || panel.Dropped.Contains(item));
             }
         }
 
@@ -376,6 +380,30 @@ public partial class PolishTests
     }
 
     // ------------------------------------------------------------------ toolbars
+
+    [AvaloniaFact]
+    public void A_trailing_status_that_doesnt_fit_is_left_out_not_cut()
+    {
+        // The Kubernetes window's "Working…" behind its context and namespace boxes at 280 px (PR 866's run 50808751773):
+        // the toolbar leaves it out, which the clipping check must tell from text cut without an ellipsis.
+        var panel = new ToolbarPanel();
+        panel.Children.Add(new ComboBox { ItemsSource = new List<string> { "kind-dev" }, SelectedIndex = 0, MinWidth = 160 });
+        panel.Children.Add(new ComboBox { ItemsSource = new List<string> { "default" }, SelectedIndex = 0, MinWidth = 130 });
+        var status = new TextBlock { Text = "Working…", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Margin = new Thickness(8, 0, 4, 0) };
+        panel.Children.Add(status);
+
+        var window = new Window { Width = 280, Height = 100, Content = panel };
+        window.Show();
+        ShellFixture.Pump();
+        Assert.Contains(status, panel.Dropped);
+        Assert.DoesNotContain(status, panel.Overflowed);
+        Assert.Empty(Clipped(window));
+
+        window.Width = 800;
+        ShellFixture.Pump();
+        Assert.Empty(panel.Dropped);
+        window.Close();
+    }
 
     [AvaloniaFact]
     public void A_label_moves_into_the_overflow_menu_with_the_box_it_names()

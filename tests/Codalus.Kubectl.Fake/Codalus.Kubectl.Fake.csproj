@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A stand-in for kubectl (M79a) for the Kubernetes window's tests and smoke step: a cluster kept in a JSON file
+    (CODALUS_FAKE_KUBECTL_CLUSTER) that the commands the IDE runs read and change, with kubectl's own messages.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <AssemblyName>codalus-fake-kubectl</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3.mtp-v2" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.HangDump" />
+    <Using Remove="Xunit" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="cluster.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

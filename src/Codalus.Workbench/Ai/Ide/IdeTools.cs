@@ -17,6 +17,12 @@ public enum IdeToolKind
 
     /// <summary>A plugin's tool: asks every time.</summary>
     Plugin,
+
+    /// <summary>
+    /// Changes a Kubernetes cluster (M79a, ADR 0143): asks every time, whatever <c>ai.agent.ideActions</c> says, with the
+    /// cluster's own dry run of the change; "Allow for This Chat" only for a context that isn't marked as production.
+    /// </summary>
+    ClusterChange,
 }
 
 /// <summary>An IDE tool as an agent sees it: its name, what it does, its JSON schema, and how it is approved.</summary>
@@ -74,7 +80,7 @@ public static class IdeTools
         "apply_code_action, format_document and replace_in_files (each change one undo step in the IDE); apply_code_changes " +
         "for Hot Reload; profile_start, profile_stop, memory_snapshot and memory_compare for performance and leaks; app_requests for the requests a web app served, with their database commands (N+1, slow queries); git_* for status, diffs, history, " +
         "commits and conflicts (never a push); list_packages, add_package and the *_migrations tools for NuGet and EF Core; " +
-        "list_services and service_* for compose services and Aspire resources. Check your own changes before you say they are done: get_diagnostics and build after an " +
+        "list_services and service_* for compose services and Aspire resources; kubernetes_* for the user's Kubernetes clusters (reads, and changes the user approves). Check your own changes before you say they are done: get_diagnostics and build after an " +
         "edit, run_tests for the tests that cover it, and when the change shows in a running app (a page, a window, its " +
         "output), start it with debug_start or run_project and check it, with browser_* for a web app; skip this only " +
         "when the user says so. The tools wait for what they need: debug_start returns once the program runs and a web " +
@@ -214,6 +220,9 @@ public static class IdeTools
 
     internal static IdeToolDefinition Action(string name, string description, string properties, params string[] required) =>
         new(name, description, Schema(properties, required), IdeToolKind.Action);
+
+    internal static IdeToolDefinition ClusterChange(string name, string description, string properties, params string[] required) =>
+        new(name, description, Schema(properties, required), IdeToolKind.ClusterChange);
 
     private static string Schema(string properties, string[] required)
     {

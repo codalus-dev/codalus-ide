@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\Codalus.Interactive.Host\Codalus.Interactive.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Codalus.LspConformance.Server\Codalus.LspConformance.Server.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Codalus.AcpAgent.Fake\Codalus.AcpAgent.Fake.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Codalus.Kubectl.Fake\Codalus.Kubectl.Fake.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Codalus.PreviewerHost.Fake\Codalus.PreviewerHost.Fake.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.Markup.Host\Codalus.Markup.Host.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" ReferenceOutputAssembly="false" />
@@ -30,6 +31,8 @@
     <!-- Recorded template packages' files (New Project, ADR 0082): data, not code of the tests. -->
     <Compile Remove="TestData\**" />
     <Compile Include="..\Shared\MockHttpServer.cs" Link="Shared\MockHttpServer.cs" />
+    <!-- The stand-in kubectl and its cluster (M79a). -->
+    <Compile Include="..\Shared\FakeKubectl.cs" Link="Shared\FakeKubectl.cs" />
     <!-- External agents' Connect (ADR 0083): stand-in node and npx, and a credential store that says it persists. -->
     <Compile Include="..\Shared\StandInNode.cs" Link="Shared\StandInNode.cs" />
     <Compile Include="..\Shared\ContainerDatabase.cs" Link="Shared\ContainerDatabase.cs" />
