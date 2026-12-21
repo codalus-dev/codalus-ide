@@ -179,43 +179,50 @@ internal static class FormattingFeature
     }
 
     /// <summary>
-    /// <paramref name="changed"/> with what a code action wrote formatted again where <see cref="OptionsAsync"/>'s
-    /// indentation isn't Roslyn's own: a fix formats the code it writes with the <c>.editorconfig</c>'s indentation, else
-    /// four spaces, whatever <paramref name="editor"/> says, and Roslyn's way to give it the editor's (the solution's
-    /// fallback options) isn't public (#830). Only the changed spans of the C# and Visual Basic documents it changed,
-    /// and the whole of those it added, are formatted. Without editor options: <paramref name="changed"/> as it is.
+    /// <paramref name="changed"/> with what a code action wrote in each C# and Visual Basic document it changed given the
+    /// document's own line ending (Roslyn writes the OS's, CRLF on Windows, where the <c>.editorconfig</c> sets no
+    /// <c>end_of_line</c>: a file with LF lines got CRLF ones mixed in, Windows nightly 50696418829), and formatted again
+    /// where <see cref="OptionsAsync"/>'s indentation isn't Roslyn's own: a fix formats the code it writes with the
+    /// <c>.editorconfig</c>'s indentation, else four spaces, whatever <paramref name="editor"/> says, and Roslyn's way to
+    /// give it the editor's (the solution's fallback options) isn't public (#830). Only the changed spans of the
+    /// documents it changed, and the whole of those it added, are formatted; without editor options, none.
     /// </summary>
     internal static async Task<Solution> FormatChangesAsync(Solution original, Solution changed, Protocol.FormattingOptions? editor, CancellationToken cancellationToken)
     {
-        if (editor is null)
-        {
-            return changed;
-        }
-
         var result = changed;
         foreach (var project in changed.GetChanges(original).GetProjectChanges())
         {
             foreach (var id in project.GetChangedDocuments(onlyGetDocumentsWithTextChanges: true).Concat(project.GetAddedDocuments()))
             {
-                if (changed.GetDocument(id) is not { SupportsSyntaxTree: true } document
-                    || await OptionsAsync(document, editor, cancellationToken).ConfigureAwait(false) is not { } options
-                    || await IsRoslynsAsync(document, options, cancellationToken).ConfigureAwait(false))
+                if (result.GetDocument(id) is not { SupportsSyntaxTree: true } document)
                 {
                     continue;
                 }
 
-                var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-                var spans = original.GetDocument(id) is { } before
-                    ? Changed(await document.GetTextChangesAsync(before, cancellationToken).ConfigureAwait(false))
-                    : [new TextSpan(0, text.Length)];
-                if (spans.Count == 0)
+                var before = original.GetDocument(id);
+                if (editor is not null
+                    && await OptionsAsync(document, editor, cancellationToken).ConfigureAwait(false) is { } options
+                    && !await IsRoslynsAsync(document, options, cancellationToken).ConfigureAwait(false))
                 {
-                    continue;
+                    var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                    var spans = before is not null
+                        ? Changed(await document.GetTextChangesAsync(before, cancellationToken).ConfigureAwait(false))
+                        : [new TextSpan(0, text.Length)];
+                    if (spans.Count > 0)
+                    {
+                        var formatted = await Formatter.FormatAsync(document, spans, options, cancellationToken: cancellationToken).ConfigureAwait(false);
+                        result = result.WithDocumentText(id, await formatted.GetTextAsync(cancellationToken).ConfigureAwait(false));
+                        document = result.GetDocument(id)!;
+                    }
                 }
 
-                var formatted = await Formatter.FormatAsync(document, spans, options, cancellationToken: cancellationToken).ConfigureAwait(false);
-                var changes = await formatted.GetTextChangesAsync(document, cancellationToken).ConfigureAwait(false);
-                result = result.WithDocumentText(id, text.WithChanges(changes.Select(c => new TextChange(c.Span, InDocumentsLineEndings(c.NewText, text)))));
+                // Last, so that the lines it widens the changes to aren't formatted.
+                if (before is not null)
+                {
+                    var beforeText = await before.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                    var written = await document.GetTextChangesAsync(before, cancellationToken).ConfigureAwait(false);
+                    result = result.WithDocumentText(id, InDocumentsLineEndings(beforeText, await document.GetTextAsync(cancellationToken).ConfigureAwait(false), written));
+                }
             }
         }
 
@@ -242,11 +249,6 @@ internal static class FormattingFeature
     }
 
     /// <summary>
-    /// <paramref name="newText"/> with the document's own line ending: without <c>end_of_line</c> in the
-    /// <c>.editorconfig</c>, Roslyn's formatter inserts the OS's (CRLF on Windows), so a file with LF lines got CRLF
-    /// ones mixed in (Windows CI, runs 43452171892 and 43458220239).
-    /// </summary>
-    /// <summary>
     /// Roslyn's "Fix formatting" (IDE0055) with the editor's indentation: Roslyn's own formats with its defaults, so on
     /// a line indented with spaces in a file in tabs it changes nothing (#830).
     /// </summary>
@@ -258,6 +260,43 @@ internal static class FormattingFeature
         return document.WithText(text.WithChanges(changes.Select(c => new TextChange(c.Span, InDocumentsLineEndings(c.NewText, text))))).Project.Solution;
     }
 
+    /// <summary>
+    /// <paramref name="after"/> (<paramref name="before"/> with <paramref name="changes"/>) with the lines the changes
+    /// touch ending as <paramref name="before"/>'s do (<see cref="InDocumentsLineEndings(string?, SourceText)"/>). Each
+    /// change is widened to whole lines first, those sharing a line made one: a diff can split a CRLF, replacing
+    /// <c>" => 2;\r"</c> and keeping its <c>\n</c>, and the text of that change alone can't be given the right ending.
+    /// </summary>
+    internal static SourceText InDocumentsLineEndings(SourceText before, SourceText after, IEnumerable<TextChange> changes)
+    {
+        var lines = new List<(int Start, int End, int NewStart, int NewEnd)>();
+        var delta = 0;
+        foreach (var change in changes.OrderBy(c => c.Span.Start))
+        {
+            var start = before.Lines.GetLineFromPosition(change.Span.Start).Start;
+            var end = before.Lines.GetLineFromPosition(change.Span.End).EndIncludingLineBreak;
+            var deltaAfter = delta + (change.NewText?.Length ?? 0) - change.Span.Length;
+            if (lines.Count > 0 && start <= lines[^1].End)
+            {
+                var last = lines[^1];
+                end = Math.Max(end, last.End);
+                lines[^1] = (last.Start, end, last.NewStart, end + deltaAfter);
+            }
+            else
+            {
+                lines.Add((start, end, start + delta, end + deltaAfter));
+            }
+
+            delta = deltaAfter;
+        }
+
+        return before.WithChanges(lines.Select(l => new TextChange(TextSpan.FromBounds(l.Start, l.End), InDocumentsLineEndings(after.ToString(TextSpan.FromBounds(l.NewStart, l.NewEnd)), before))));
+    }
+
+    /// <summary>
+    /// <paramref name="newText"/> with the document's own line ending: without <c>end_of_line</c> in the
+    /// <c>.editorconfig</c>, Roslyn's formatter inserts the OS's (CRLF on Windows), so a file with LF lines got CRLF
+    /// ones mixed in (Windows CI, runs 43452171892 and 43458220239).
+    /// </summary>
     internal static string InDocumentsLineEndings(string? newText, SourceText text)
     {
         if (string.IsNullOrEmpty(newText) || !newText.Contains('\n', StringComparison.Ordinal))

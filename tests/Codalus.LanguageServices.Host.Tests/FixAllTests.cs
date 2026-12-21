@@ -111,15 +111,19 @@ public sealed class FixAllTests(CodeStyleLanguageFixture fixture) : IClassFixtur
 
     /// <summary>
     /// Fix All writes with the editor's indentation where no <c>.editorconfig</c> says, as one fix does (#830): Roslyn
-    /// formats what a fix changes with its own four spaces.
+    /// formats what a fix changes with its own four spaces. Its lines end as the file's do: Roslyn writes the OS's
+    /// (CRLF on Windows) where no <c>.editorconfig</c> sets <c>end_of_line</c> (Windows nightly 50696418829), so a file in
+    /// CRLF is the case Linux and macOS have.
     /// </summary>
-    [Fact]
-    public async Task Fix_all_indents_as_the_editor_without_an_editorconfig()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task Fix_all_indents_as_the_editor_without_an_editorconfig(string nl)
     {
-        var folder = Path.Combine(Path.GetDirectoryName(fixture.Fixture)!, "FixAllNoEditorConfig");
+        var folder = Path.Combine(Path.GetDirectoryName(fixture.Fixture)!, "FixAllNoEditorConfig" + (nl == "\n" ? "Lf" : "Crlf"));
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, "Tabbed.cs");
-        await File.WriteAllTextAsync(path, "internal static class Tabbed\n{\n\tpublic static int One() => 1;\n\n\tpublic static int Two() => 2;\n}\n", Ct);
+        await File.WriteAllTextAsync(path, $"internal static class Tabbed{nl}{{{nl}\tpublic static int One() => 1;{nl}{nl}\tpublic static int Two() => 2;{nl}}}{nl}", Ct);
         await fixture.OpenAsync(path);
         try
         {
@@ -144,8 +148,10 @@ public sealed class FixAllTests(CodeStyleLanguageFixture fixture) : IClassFixtur
             var edit = await fixture.Client.FixAllAsync(blockBody, FixAllScopes.Document, null, Ct);
             Assert.NotNull(edit);
             var fixedText = Apply(fixture.Text(path).Text, Assert.Single(edit.DocumentChanges).Edits);
-            Assert.Contains("\tpublic static int One()\n\t{\n\t\treturn 1;\n\t}\n", fixedText, StringComparison.Ordinal);
-            Assert.Contains("\tpublic static int Two()\n\t{\n\t\treturn 2;\n\t}\n", fixedText, StringComparison.Ordinal);
+            Assert.Contains($"\tpublic static int One(){nl}\t{{{nl}\t\treturn 1;{nl}\t}}{nl}", fixedText, StringComparison.Ordinal);
+            Assert.Contains($"\tpublic static int Two(){nl}\t{{{nl}\t\treturn 2;{nl}\t}}{nl}", fixedText, StringComparison.Ordinal);
+            Assert.Equal(fixedText.Split('\n').Length, fixedText.Split(nl).Length); // every line break is the file's
+            Assert.Equal(fixedText.Split('\r').Length, nl == "\n" ? 1 : fixedText.Split(nl).Length);
         }
         finally
         {

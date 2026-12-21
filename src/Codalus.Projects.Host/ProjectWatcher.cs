@@ -13,6 +13,15 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly Lock _gate = new();
+
+    /// <summary>
+    /// Whether each analyzer config file the watcher reported was there when it was reported (read and written by
+    /// <see cref="Flush"/> only): one is reported in <see cref="Changes.ConfigFolders"/> when that changes, or the first
+    /// time it's seen. The events alone don't say it: Windows reports a file renamed onto one (an editor's atomic save)
+    /// as that one deleted first (nightly 50696418829), and macOS reports one written over soon after it was made as
+    /// created again (FSEvents merges the flags, PR #860's run 50723818590).
+    /// </summary>
+    private readonly Dictionary<string, bool> _configsThere = new(s_pathComparer);
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(s_pathComparer);
     private readonly Dictionary<string, DateTime> _suppressed = new(s_pathComparer);
     private HashSet<string> _imports = new(s_pathComparer);
@@ -44,7 +53,8 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         public HashSet<string> Directories { get; } = new(s_pathComparer);
 
-        public HashSet<string> ConfigFolders { get; } = new(s_pathComparer);
+        /// <summary>Analyzer config files reported added or gone: <see cref="Flush"/> says which really were.</summary>
+        public HashSet<string> Configs { get; } = new(s_pathComparer);
 
         public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0;
     }
@@ -162,7 +172,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
     }
 
     /// <param name="added">The file is new there, or gone (created, deleted or renamed away), not written over.</param>
-    private void OnEvent(string path, bool structural, bool added = false)
+    internal void OnEvent(string path, bool structural, bool added = false)
     {
         lock (_gate)
         {
@@ -200,7 +210,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                 _pending.Directories.Add(Path.GetDirectoryName(path)!);
                 if (added && IsAnalyzerConfig(path))
                 {
-                    _pending.ConfigFolders.Add(Path.GetDirectoryName(path)!);
+                    _pending.Configs.Add(path);
                 }
             }
             else
@@ -241,7 +251,25 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         if (!pending.IsEmpty)
         {
-            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = [.. pending.ConfigFolders] });
+            // One there as it was before was written over or replaced: a change to its text, which the language service reads
+            // itself, not one added or deleted.
+            var configFolders = new List<string>();
+            lock (_configsThere)
+            {
+                foreach (var config in pending.Configs)
+                {
+                    var there = File.Exists(config);
+                    if (!_configsThere.TryGetValue(config, out var was) || was != there)
+                    {
+                        configFolders.Add(Path.GetDirectoryName(config)!);
+                    }
+
+                    _configsThere[config] = there;
+                }
+            }
+
+            configFolders = [.. configFolders.Distinct(s_pathComparer)];
+            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = configFolders });
         }
     }
 
