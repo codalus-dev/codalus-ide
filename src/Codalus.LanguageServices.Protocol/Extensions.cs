@@ -561,6 +561,30 @@ public sealed record CodeMapLink(string Source, string Target, string Category, 
 
 public sealed record CodeMapResult(CodeMapNode[] Nodes, CodeMapLink[] Links);
 
+/// <summary>
+/// <c>codalus/layerValidation</c> (M78b): a layer diagram (<see cref="Diagram"/>, the <c>.layerdiagram</c>'s text, at
+/// <see cref="Path"/>) checked against every C# and Visual Basic project of the solution, with the same rules as the
+/// Codalus.DependencyValidation analyzer (<see cref="Validate"/>), or the dependencies the code has between the layers
+/// (<see cref="Dependencies"/>), for Generate Dependencies.
+/// </summary>
+public sealed record LayerValidationParams(string Diagram, string Path, string Mode)
+{
+    public const string Validate = "validate";
+    public const string Dependencies = "dependencies";
+}
+
+/// <summary>
+/// What validation found: its rule (<c>DV0001</c> …), message and place (null for one on the diagram itself), and for a
+/// dependency the ids of the layers of the code that uses (<see cref="FromLayers"/>) and of the code used (<see cref="ToLayers"/>).
+/// </summary>
+public sealed record LayerViolation(string Rule, string Message, string? Uri, Range? Range, string[] FromLayers, string[] ToLayers);
+
+/// <summary>How many uses the code in one layer makes of the code in another.</summary>
+public sealed record LayerDependencyCount(string From, string To, int Count);
+
+/// <summary><see cref="Error"/>: why the diagram couldn't be checked (it can't be read).</summary>
+public sealed record LayerValidationResult(LayerViolation[] Violations, LayerDependencyCount[] Dependencies, string? Error);
+
 /// <summary><c>codalus/aspnet/endpoints</c>: every project's endpoints, or one project's (by the path of its project file).</summary>
 public sealed record AspNetEndpointsParams(string? Project = null);
 

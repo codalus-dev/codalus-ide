@@ -111,6 +111,8 @@ namespace Codalus.LanguageServices.Protocol;
 [JsonSerializable(typeof(CodeMetricsResult))]
 [JsonSerializable(typeof(CodeMapParams))]
 [JsonSerializable(typeof(CodeMapResult))]
+[JsonSerializable(typeof(LayerValidationParams))]
+[JsonSerializable(typeof(LayerValidationResult))]
 [JsonSerializable(typeof(GraphLayoutParams))]
 [JsonSerializable(typeof(GraphLayoutResult))]
 [JsonSerializable(typeof(AspNetEndpointsParams))]

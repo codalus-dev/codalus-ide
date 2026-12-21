@@ -920,6 +920,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // never in the Native AOT shell) and the .dgml saved and read back.
         await StepAsync("architecture.codeMap", "M78a", "Architecture → Generate Code Map for Solution maps the Testing solution's assemblies, laid out by the language host; expanding one adds its namespaces, and the map saves as .dgml and opens again", CodeMapStepAsync, "testing.discover").ConfigureAwait(true);
 
+        // M78b (ADR 0142): a classic .layerdiagram checked against the Testing solution's code by the language host's
+        // Codalus.DependencyValidation, then given the dependency the code has, and saved with its layout.
+        await StepAsync("architecture.layerDiagram", "M78b", "A classic .layerdiagram with Calculator and the tests in two layers and no arrow: Validate lists the tests' uses of Calculator as DV0001 and draws them red; Generate Dependencies adds the arrow, the next Validate finds nothing, and the diagram saves with its .layout and opens again", LayerDiagramStepAsync, "testing.discover").ConfigureAwait(true);
+
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);
 
@@ -5629,6 +5633,53 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Layout.CloseDocument(map);
         var reopened = shell.OpenCodeMap(path);
         await WaitAsync(() => !reopened.IsBusy && reopened.Map.Find("Calculator") is { Expanded: true } && reopened.NodeVisuals.Count > 0, () => $"the saved map opens with Calculator expanded (error {reopened.Error})", 60).ConfigureAwait(true);
+        shell.Layout.CloseDocument(reopened);
+    }
+
+    private async Task LayerDiagramStepAsync()
+    {
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
+        var path = Path.Combine(_testing, "Architecture.layerdiagram");
+        File.WriteAllText(path, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <layerModel xmlns:dm0="http://schemas.microsoft.com/VisualStudio/2008/DslTools/Core" dslVersion="1.0.0.0" Id="5d1a0c5e-3b0e-4f43-9d4c-2a8f0c6f7e11" xmlns="http://schemas.microsoft.com/VisualStudio/TeamArchitect/LayerDesigner">
+              <layers>
+                <layer Id="tests" name="Tests">
+                  <references>
+                    <reference Id="r1" name="XunitV2Tests">
+                      <ArtifactNode Label="XunitV2Tests" Category="CodeSchema_Project" Id="(Assembly=XunitV2Tests)" />
+                    </reference>
+                  </references>
+                </layer>
+                <layer Id="calculator" name="Calculator">
+                  <references>
+                    <reference Id="r2" name="Calculator">
+                      <ArtifactNode Label="Calculator" Category="CodeSchema_Project" Id="(Assembly=Calculator)" />
+                    </reference>
+                  </references>
+                </layer>
+              </layers>
+            </layerModel>
+            """);
+        var diagram = shell.OpenLayerDiagram(path);
+        await WaitAsync(() => !diagram.IsBusy && diagram.NodeVisuals.Count == 2, () => $"the diagram opens with its two layers (error {diagram.Error})", 60).ConfigureAwait(true);
+
+        await shell.ValidateLayerDiagramAsync().ConfigureAwait(true);
+        Check(diagram.Error is null, $"Validate ran ({diagram.Error})");
+        Check(diagram.Violations.Count > 0 && diagram.Violations.All(v => v.Rule == "DV0001"), $"the tests' uses of Calculator break the diagram ({diagram.Results}: {string.Join(" | ", diagram.Violations.Select(v => v.Rule + " " + v.Message))})");
+        Check(diagram.LinkVisuals.Any(l => l is { Category: "Violation", Source: "tests", Target: "calculator" }), "the uses are drawn as a red arrow from Tests to Calculator");
+
+        await diagram.GenerateDependenciesAsync().ConfigureAwait(true);
+        Check(diagram.Diagram.Find("tests")?.Dependencies.Any(d => d.Target == "calculator") == true, $"Generate Dependencies added Tests → Calculator ({diagram.Status})");
+        await diagram.ValidateAsync().ConfigureAwait(true);
+        Check(diagram.Error is null && diagram.Violations.Count == 0, $"with the arrow, nothing breaks the diagram ({diagram.Results}, error {diagram.Error})");
+        await WebsiteScreenshotAsync("smoke-test-layer-diagram.png").ConfigureAwait(true);
+
+        await diagram.SaveAsync().ConfigureAwait(true);
+        Check(File.Exists(path + ".layout") && File.ReadAllText(path).Contains("dependencyFromLayerToLayer", StringComparison.Ordinal), "the diagram saved with its arrow and its .layout");
+        shell.Layout.CloseDocument(diagram);
+        var reopened = shell.OpenLayerDiagram(path);
+        await WaitAsync(() => !reopened.IsBusy && reopened.NodeVisuals.Count == 2 && reopened.LinkVisuals.Any(l => l is { Category: "Dependency", Source: "tests" }), () => $"the saved diagram opens with its arrow (error {reopened.Error})", 60).ConfigureAwait(true);
         shell.Layout.CloseDocument(reopened);
     }
 

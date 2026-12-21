@@ -808,6 +808,10 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<CodeMapResult?> CodeMapAsync(CodeMapParams p, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.CodeMap, p, ProtocolJsonContext.Default.CodeMapParams, ProtocolJsonContext.Default.CodeMapResult, cancellationToken);
 
+    /// <summary>A layer diagram checked against the solution's code, or the dependencies between its layers (M78b).</summary>
+    public Task<LayerValidationResult?> LayerValidationAsync(LayerValidationParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.LayerValidation, p, ProtocolJsonContext.Default.LayerValidationParams, ProtocolJsonContext.Default.LayerValidationResult, cancellationToken);
+
     /// <summary>The layered layout of a graph with nested groups and its routed links (M78a, MSAGL in the language host).</summary>
     public Task<GraphLayoutResult?> GraphLayoutAsync(GraphLayoutParams p, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.GraphLayout, p, ProtocolJsonContext.Default.GraphLayoutParams, ProtocolJsonContext.Default.GraphLayoutResult, cancellationToken);

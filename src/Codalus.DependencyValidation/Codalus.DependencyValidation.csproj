@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dependency validation for layer diagrams (M78b, ADR 0142): the classic IDE's .layerdiagram files, read by an analyzer
+       that reports the code the diagram doesn't allow, in the editor, dotnet build and CI. Published to nuget.org with the
+       plugin SDK (pipeline.yml's nuget job); the C# language host uses the same code for Validate and Generate
+       Dependencies, and the Workbench compiles LayerDiagram.cs and ArtifactId.cs for the diagram's document. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- As Codalus.Analyzers: a publish's properties reach this project in restore, and netstandard2.0 can't be trimmed. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- The package's own version, not the IDE's: its rule ids and the file it reads don't change within a major version. -->
+    <Version>1.0.0</Version>
+    <IsPackable>true</IsPackable>
+    <PackageId>Codalus.DependencyValidation</PackageId>
+    <Description>Checks code against layer diagrams (.layerdiagram): each dependency between layers that the diagram doesn't allow, and the layers' namespace rules, reported as you type, in dotnet build and in CI. C# and Visual Basic.</Description>
+    <PackageTags>architecture;layer;dependency;validation;analyzer;roslyn</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet" Visible="false" />
+    <InternalsVisibleTo Include="Codalus.DependencyValidation.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The oldest compiler the package supports: the .NET 8 SDK's (Roslyn 4.8). Newer compilers load it too. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" VersionOverride="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

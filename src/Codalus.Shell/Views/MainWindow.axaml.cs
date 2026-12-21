@@ -976,6 +976,12 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
+        // A code map or layer diagram takes its zoom keys before key bindings.
+        if (e.Source is GraphCanvas canvas && canvas.TakesKey(e))
+        {
+            return;
+        }
+
         // The Ctrl+Tab switcher: the arrows move, Enter switches, Esc leaves (Tab comes through its key binding).
         if (_shell.Switcher.IsOpen && e.Key is Key.Up or Key.Down or Key.Enter or Key.Escape)
         {

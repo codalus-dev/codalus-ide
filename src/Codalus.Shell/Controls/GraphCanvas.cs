@@ -32,6 +32,12 @@ public sealed class GraphNodeVisual(string id, string label, string icon, string
     public bool External { get; init; }
 
     public string? Parent { get; init; }
+
+    /// <summary>Something's wrong with it (a layer whose code breaks the diagram, M78b): drawn with the error color.</summary>
+    public bool Problem { get; init; }
+
+    /// <summary>What its tooltip says, or null for none.</summary>
+    public string? Tip { get; init; }
 }
 
 /// <summary>A link as the graph draws it: its route, its category's color, a width for how many dependencies it stands for.</summary>
@@ -52,6 +58,12 @@ public sealed class GraphLinkVisual(string source, string target, string categor
 
     /// <summary>Every category of the dependencies it stands for, with their counts, the drawn one first.</summary>
     public IReadOnlyList<(string Category, int Count)> Categories { get; init; } = [(category, count)];
+
+    /// <summary>An arrowhead at both ends (a layer diagram's bidirectional dependency, M78b).</summary>
+    public bool BothWays { get; init; }
+
+    /// <summary>What its tooltip says instead of its categories, or null.</summary>
+    public string? Tip { get; init; }
 }
 
 /// <summary>
@@ -73,12 +85,17 @@ public sealed class GraphCanvas : Control
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
     private double _zoom = 1;
     private Vector _offset = new(16, 16);
+
+    // The view is fitted to the graph and the user hasn't zoomed or panned since: a new size fits it again, so a
+    // narrower window or the layer diagram's results don't leave the graph out of view (QA M78b).
+    private bool _fitted;
     private Point? _pressed;
     private Point _last;
     private bool _panning;
     private bool _dragging;
     private string? _pressedNode;
     private GraphLinkVisual? _hoverLink;
+    private GraphNodeVisual? _hoverNode;
 
     static GraphCanvas()
     {
@@ -148,6 +165,7 @@ public sealed class GraphCanvas : Control
         _links.AddRange(links.Where(l => _byId.ContainsKey(l.Source) && _byId.ContainsKey(l.Target)));
         _selected.RemoveWhere(id => !_byId.ContainsKey(id));
         _hoverLink = null;
+        _hoverNode = null;
         if (fit)
         {
             ZoomToFit();
@@ -187,6 +205,7 @@ public sealed class GraphCanvas : Control
 
     public void ZoomToFit()
     {
+        _fitted = true;
         if (_nodes.Count == 0 || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             _zoom = 1;
@@ -205,6 +224,7 @@ public sealed class GraphCanvas : Control
     {
         var at = around ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
         var world = ToWorld(at);
+        _fitted = false;
         _zoom = Math.Clamp(_zoom * factor, 0.1, 4);
         _offset = new Vector(at.X - (world.X * _zoom), at.Y - (world.Y * _zoom));
         InvalidateVisual();
@@ -218,7 +238,7 @@ public sealed class GraphCanvas : Control
 
     private Point ToWorld(Point screen) => new((screen.X - _offset.X) / _zoom, (screen.Y - _offset.Y) / _zoom);
 
-    private Rect ToScreen(Rect world) => new(world.X * _zoom + _offset.X, world.Y * _zoom + _offset.Y, world.Width * _zoom, world.Height * _zoom);
+    internal Rect ToScreen(Rect world) => new(world.X * _zoom + _offset.X, world.Y * _zoom + _offset.Y, world.Width * _zoom, world.Height * _zoom);
 
     private void BringIntoView(Rect world)
     {
@@ -352,6 +372,7 @@ public sealed class GraphCanvas : Control
             if (_panning)
             {
                 _offset += delta;
+                _fitted = false;
                 InvalidateVisual();
                 return;
             }
@@ -371,10 +392,12 @@ public sealed class GraphCanvas : Control
         }
 
         var hover = LinkAt(position);
-        if (!ReferenceEquals(hover, _hoverLink))
+        var node = hover is null ? NodeAt(position) : null;
+        if (!ReferenceEquals(hover, _hoverLink) || !ReferenceEquals(node, _hoverNode))
         {
             _hoverLink = hover;
-            ToolTip.SetTip(this, hover is null ? null : LinkTip(hover));
+            _hoverNode = node;
+            ToolTip.SetTip(this, hover is not null ? LinkTip(hover) : node?.Tip);
             InvalidateVisual();
         }
     }
@@ -406,11 +429,29 @@ public sealed class GraphCanvas : Control
             // A plain wheel scrolls, as a document does; Shift scrolls sideways.
             var step = 48 * (e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X);
             _offset += e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.Y == 0 ? new Vector(step, 0) : new Vector(0, step);
+            _fitted = false;
             InvalidateVisual();
         }
 
         e.Handled = true;
     }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (_fitted && e.PreviousSize.Width > 0 && _nodes.Count > 0)
+        {
+            ZoomToFit();
+        }
+    }
+
+    /// <summary>
+    /// The zoom keys, which the canvas takes before the window's key bindings: Ctrl+0 starts chords there and Ctrl+Minus
+    /// is Navigate Backward (QA M78b).
+    /// </summary>
+    public bool TakesKey(KeyEventArgs e) =>
+        (e.KeyModifiers == KeyModifiers.Control || e.KeyModifiers == KeyModifiers.Meta)
+        && e.Key is Key.Add or Key.OemPlus or Key.Subtract or Key.OemMinus or Key.D0 or Key.NumPad0;
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -591,7 +632,7 @@ public sealed class GraphCanvas : Control
         return Math.Sqrt((d.X * d.X) + (d.Y * d.Y));
     }
 
-    private string LinkTip(GraphLinkVisual link) =>
+    private string LinkTip(GraphLinkVisual link) => link.Tip ??
         Localizer.Format("codeMap.linkTip", "{0} → {1}: {2} ({3})", _byId[link.Source].Label, _byId[link.Target].Label,
             string.Join(", ", link.Categories.Select(c => link.Categories.Count > 1 ? $"{CategoryLabel(c.Category)} {c.Count}" : CategoryLabel(c.Category))), link.Count);
 
@@ -602,6 +643,9 @@ public sealed class GraphCanvas : Control
         "InheritsFrom" => Localizer.Get("codeMap.category.inheritsFrom", "Inherits From"),
         "Implements" => Localizer.Get("codeMap.category.implements", "Implements"),
         "References" => Localizer.Get("codeMap.category.references", "References"),
+        "Dependency" => Localizer.Get("layerDiagram.category.dependency", "Dependency"),
+        "Bidirectional" => Localizer.Get("layerDiagram.category.bidirectional", "Bidirectional Dependency"),
+        "Violation" => Localizer.Get("layerDiagram.category.violation", "Not Allowed"),
         "" => Localizer.Get("codeMap.category.link", "Link"),
         _ => category,
     };
@@ -612,7 +656,8 @@ public sealed class GraphCanvas : Control
         "Calls" => "Green",
         "InheritsFrom" => "Purple",
         "Implements" => "Blue",
-        "References" => "Outline",
+        "References" or "Dependency" or "Bidirectional" => "Outline",
+        "Violation" => "Red",
         _ => "Orange",
     };
 
@@ -628,6 +673,8 @@ public sealed class GraphCanvas : Control
         "References" => null,
         "Calls" => [1, 2],
         "InheritsFrom" => [8, 3],
+        "Dependency" or "Bidirectional" => null,
+        "Violation" => [2, 2],
         _ => [6, 2, 1, 2],
     };
 
@@ -643,6 +690,7 @@ public sealed class GraphCanvas : Control
         var panel = Brush("Shell.Panel", Brushes.WhiteSmoke);
         var accent = Brush("Shell.Accent", Brushes.SteelBlue);
         var selection = Brush("Shell.Selection.Inactive", Brushes.LightSteelBlue);
+        var error = Brush("Shell.Error", Brushes.Red);
         var highContrast = Theming.ThemeService.IsHighContrast(ActualThemeVariant);
 
         if (_nodes.Count == 0)
@@ -656,7 +704,7 @@ public sealed class GraphCanvas : Control
             foreach (var group in _nodes.Where(n => n.IsOpenGroup))
             {
                 var selected = _selected.Contains(group.Id);
-                context.DrawRectangle(panel, new Pen(selected ? accent : border, selected ? 2 : 1), group.Box, 4, 4);
+                context.DrawRectangle(panel, new Pen(group.Problem ? error : selected ? accent : border, selected || group.Problem ? 2 : 1), group.Box, 4, 4);
                 DrawHeader(context, group, foreground, muted, selected ? selection : null);
             }
 
@@ -686,12 +734,16 @@ public sealed class GraphCanvas : Control
 
                 context.DrawGeometry(null, pen, geometry);
                 Arrow(context, color, route[^2], route[^1], 7 + width);
+                if (link.BothWays)
+                {
+                    Arrow(context, color, route[1], route[0], 7 + width);
+                }
             }
 
             foreach (var node in _nodes.Where(n => !n.IsOpenGroup))
             {
                 var selected = _selected.Contains(node.Id);
-                context.DrawRectangle(selected ? selection : panel, new Pen(selected ? accent : border, selected ? 2 : 1, node.External ? new DashStyle([3, 2], 0) : null), node.Box, 4, 4);
+                context.DrawRectangle(selected ? selection : panel, new Pen(node.Problem ? error : selected ? accent : border, selected || node.Problem ? 2 : 1, node.External ? new DashStyle([3, 2], 0) : null), node.Box, 4, 4);
                 DrawHeader(context, node, foreground, muted, null);
             }
         }

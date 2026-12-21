@@ -29,6 +29,8 @@
     <ProjectReference Include="..\Codalus.LanguageServices.Protocol\Codalus.LanguageServices.Protocol.csproj" />
     <!-- Godot games' scenes and settings, for the GODOT checks of their C# (ADR 0121). -->
     <ProjectReference Include="..\Codalus.Godot\Codalus.Godot.csproj" />
+    <!-- Validate and Generate Dependencies on a layer diagram run the analyzer users add to their projects (M78b). -->
+    <ProjectReference Include="..\Codalus.DependencyValidation\Codalus.DependencyValidation.csproj" />
   </ItemGroup>
 
   <ItemGroup>
