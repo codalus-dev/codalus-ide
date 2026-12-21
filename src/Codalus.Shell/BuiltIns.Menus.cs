@@ -429,6 +429,12 @@ internal static partial class BuiltIns
             Item(Architecture, "architecture.addToLayerDiagram", "2-layers"), // Solution Explorer's project or Class View's item
             Item(Architecture, "architecture.validateLayerDiagram", "2-layers"),
 
+            // Architecture (M78c): class diagrams.
+            Item(Architecture, "architecture.newClassDiagram", "3-classes"),
+            Item(Architecture, "architecture.viewClassDiagram", "3-classes"), // Solution Explorer's project or file, or the editor's file
+            Item(Architecture, "architecture.addToClassDiagram", "3-classes"), // the editor's caret, Class View's type, or Solution Explorer's file or project
+            Item(Architecture, ViewCommandPrefix + ViewModels.ClassDetailsViewModel.ToolWindowId, "3-classes", "Class Details"),
+
             // Analyze.
             Sub(Analyze, AnalyzeMetricsMenu, "Calculate Code Metrics", "1-metrics"),
             Item(AnalyzeMetricsMenu, "analysis.codeMetrics.solution", "1-metrics", "For Solution"),
@@ -543,6 +549,7 @@ internal static partial class BuiltIns
             Item(Context, "editor.action.referenceSearch", "2-navigation"),
             Item(Context, "editor.action.showCallHierarchy", "2-navigation", when: "editorLanguageId == csharp"),
             Item(Context, "architecture.showOnCodeMap", "2-navigation", when: "editorLanguageId == csharp || editorLanguageId == vb"),
+            Item(Context, "architecture.addToClassDiagram", "2-navigation", when: "editorLanguageId == csharp || editorLanguageId == vb"),
             Item(Context, "testing.runAtCursor", "3-tests", "Run Tests"),
             Item(Context, "testing.debugAtCursor", "3-tests", "Debug Tests"),
             Item(Context, "testing.coverAtCursor", "3-tests", "Run Tests with Coverage"),

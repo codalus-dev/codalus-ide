@@ -1,0 +1,70 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             x:Class="Codalus.Shell.Views.ClassDetailsView"
+             x:DataType="vm:ClassDetailsViewModel">
+  <!--
+    Class Details (M78c, D71): the selected type's members, grouped as the classic IDE's window lists them, each with
+    its name, type, access, summary and Hide; the last row of a group adds a member of its kind. A box's change is made
+    to the code when it's left or on Enter (Esc puts it back), as one step of the diagram's undo.
+  -->
+  <UserControl.Styles>
+    <Style Selector="Border.classDetailsRow.selected">
+      <Setter Property="Background" Value="{DynamicResource Shell.Selection.Inactive}" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="subheading" Text="{Binding Title}" IsVisible="{Binding Title, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="8,6,8,2" TextTrimming="CharacterEllipsis" />
+    <Grid>
+      <TextBlock Classes="emptyState" Text="{Binding Message}" IsVisible="{Binding !HasType}" TextWrapping="Wrap" />
+      <DockPanel IsVisible="{Binding HasType}">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="22,200,160,150,*,56" Margin="8,2,8,2">
+          <TextBlock Grid.Column="1" Classes="columnTitle muted" Text="{l:T classDetails.name}" />
+          <TextBlock Grid.Column="2" Classes="columnTitle muted" Text="{l:T classDetails.type}" />
+          <TextBlock Grid.Column="3" Classes="columnTitle muted" Text="{l:T classDetails.modifier}" />
+          <TextBlock Grid.Column="4" Classes="columnTitle muted" Text="{l:T classDetails.summary}" />
+          <TextBlock Grid.Column="5" Classes="columnTitle muted" Text="{l:T classDetails.hide}" />
+        </Grid>
+        <ScrollViewer x:Name="List" Background="Transparent">
+          <ItemsControl ItemsSource="{Binding Groups}" AutomationProperties.Name="{l:T classDetails.members}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ClassDetailsGroupViewModel">
+                <Expander Header="{Binding Title}" IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" Padding="0" Margin="0,0,0,1">
+                  <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ClassDetailsRowViewModel">
+                          <Border Classes="classDetailsRow" Classes.selected="{Binding IsSelected}" Padding="8,1" Background="Transparent" Tag="{Binding}" GotFocus="OnRowGotFocus">
+                            <Grid ColumnDefinitions="22,200,160,150,*,56">
+                              <controls:Icon Kind="{Binding Icon}" VerticalAlignment="Center" DoubleTapped="OnIconDoubleTapped" ToolTip.Tip="{l:T classDetails.viewCode}" />
+                              <TextBox Grid.Column="1" Margin="0,0,4,0" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" IsReadOnly="{Binding !CanRename}" Tag="Name"
+                                       AutomationProperties.Name="{l:T classDetails.name}" />
+                              <TextBox Grid.Column="2" Margin="0,0,4,0" Text="{Binding Type, UpdateSourceTrigger=LostFocus}" IsReadOnly="{Binding !CanEditType}" Tag="Type"
+                                       AutomationProperties.Name="{l:T classDetails.type}" />
+                              <ComboBox Grid.Column="3" Margin="0,0,4,0" HorizontalAlignment="Stretch" ItemsSource="{Binding AccessOptions}" SelectedItem="{Binding Access}"
+                                        IsEnabled="{Binding CanChangeAccess}" AutomationProperties.Name="{l:T classDetails.modifier}" />
+                              <TextBox Grid.Column="4" Margin="0,0,4,0" Text="{Binding Summary, UpdateSourceTrigger=LostFocus}" IsReadOnly="{Binding IsReadOnly}" Tag="Summary"
+                                       AutomationProperties.Name="{l:T classDetails.summary}" />
+                              <CheckBox Grid.Column="5" IsChecked="{Binding Hidden}" HorizontalAlignment="Center" AutomationProperties.Name="{l:T classDetails.hide}" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="22,200,*" Margin="8,1" IsVisible="{Binding CanAdd}">
+                      <controls:Icon Kind="add" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" Margin="0,0,4,0" Text="{Binding NewName, UpdateSourceTrigger=LostFocus}" PlaceholderText="{Binding AddText}" Tag="NewName"
+                               AutomationProperties.Name="{Binding AddText}" />
+                    </Grid>
+                  </StackPanel>
+                </Expander>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

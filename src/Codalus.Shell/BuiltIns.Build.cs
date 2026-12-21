@@ -234,6 +234,8 @@ internal static partial class BuiltIns
             Item(Context, "architecture.showOnCodeMap", "1-open", 10, "explorerItemKind == file && explorerItemName =~ /(?i)\\.(cs|vb)$/"),
             // Add to Layer Diagram (M78b): a C# or Visual Basic project.
             Item(Context, "architecture.addToLayerDiagram", "4-solution", 3, "explorerItemKind == project && explorerProjectRoslyn"),
+            // View Class Diagram (M78c): a C# or Visual Basic project's types, or a code file's.
+            Item(Context, "architecture.viewClassDiagram", "1-open", 11, "(explorerItemKind == project && explorerProjectRoslyn) || (explorerItemKind == file && explorerItemName =~ /(?i)\\.(cs|vb)$/)"),
         ]);
     }
 }
