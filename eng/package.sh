@@ -148,7 +148,7 @@ if [ "$kind" = stable ] || [ "$kind" = nightly ]; then
   if [ -n "${CODALUS_COMPONENTS:-}" ]; then
     rm -rf "$stage/workloads"
     # Workloads.All (src/Codalus.Workbench/Components/Workloads.cs): id, then its folders.
-    for workload in data:datahost maui:mauipreviewer profiling:diaghost godot:gdscripthost t4:t4host desktop:wpfpreviewer,winformsdesigner; do
+    for workload in data:datahost maui:mauipreviewer profiling:diaghost godot:gdscripthost t4:t4host; do
       id="${workload%%:*}"
       top="codalus-workload-$id"
       moved=0

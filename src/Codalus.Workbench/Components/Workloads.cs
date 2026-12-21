@@ -7,10 +7,10 @@ namespace Codalus.Workbench.Components;
 /// a component of ADR 0119's kind, one per platform (<see cref="Workloads.ComponentId"/>): a release asset whose one top
 /// folder holds the workload's host folders, as they are next to the shell in a build that carries them.
 /// </summary>
-/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>, <c>t4</c>, <c>desktop</c>.</param>
+/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>, <c>t4</c>. (<c>desktop</c>, the
+/// Windows desktop designers, was one until they went back into the Windows packages.)</param>
 /// <param name="Folders">The folders it takes out of the package: the hosts' folders next to the shell.</param>
-/// <param name="WindowsOnly">Whether only Windows packages have it (the WPF previewer and the Windows Forms designer).</param>
-public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool WindowsOnly = false)
+public sealed record Workload(string Id, IReadOnlyList<string> Folders)
 {
     /// <summary>Its name, as the setup, the Components window and the download question show it.</summary>
     public string Name => Id switch
@@ -20,7 +20,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool Win
         Workloads.Profiling => Localizer.Get("msg.workloads.profiling", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godot", "Godot"),
         Workloads.TextTemplating => Localizer.Get("msg.workloads.t4", "T4 text templates"),
-        Workloads.Desktop => Localizer.Get("msg.workloads.desktop", "Windows desktop designers"),
         _ => Id,
     };
 
@@ -32,7 +31,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool Win
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingDescription", "The Performance Profiler, Diagnostic Tools, counters, memory snapshots, dumps and the Requests window"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotDescription", "GDScript editing: completion, checks and navigation in .gd and scene files"),
         Workloads.TextTemplating => Localizer.Get("msg.workloads.t4Description", "Running T4 text templates (.tt files)"),
-        Workloads.Desktop => Localizer.Get("msg.workloads.desktopDescription", "The WPF XAML Previewer, the Windows Forms designer, and live trees in WPF, Windows Forms and WinUI 3 apps"),
         _ => string.Empty,
     };
 
@@ -44,7 +42,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool Win
         Workloads.Profiling => "gauge",
         Workloads.Godot => "games",
         Workloads.TextTemplating => "file-code",
-        Workloads.Desktop => "template-desktop",
         _ => "package",
     };
 
@@ -52,7 +49,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool Win
     /// The group its card is listed under: <see cref="Workloads.AppsGroup"/> for the kinds of apps and games it builds,
     /// <see cref="Workloads.ToolsGroup"/> for the tools it adds.
     /// </summary>
-    public string Group => Id is Workloads.Maui or Workloads.Desktop or Workloads.Godot ? Workloads.AppsGroup : Workloads.ToolsGroup;
+    public string Group => Id is Workloads.Maui or Workloads.Godot ? Workloads.AppsGroup : Workloads.ToolsGroup;
 
     /// <summary>What uses it, as the download question starts: "… needs the Data workload (36 MB)".</summary>
     public string Purpose => Id switch
@@ -62,7 +59,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders, bool Win
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingPurpose", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotPurpose", "GDScript editing"),
         Workloads.TextTemplating => Localizer.Get("msg.workloads.t4Purpose", "Running T4 text templates"),
-        Workloads.Desktop => Localizer.Get("msg.workloads.desktopPurpose", "The WPF previewer and the Windows Forms designer"),
         _ => Id,
     };
 }
@@ -80,9 +76,8 @@ public static class Workloads
     public const string Profiling = "profiling";
     public const string Godot = "godot";
     public const string TextTemplating = "t4";
-    public const string Desktop = "desktop";
 
-    /// <summary>The group of the workloads for kinds of apps and games (.NET MAUI, the Windows desktop designers, Godot).</summary>
+    /// <summary>The group of the workloads for kinds of apps and games (.NET MAUI, Godot).</summary>
     public const string AppsGroup = "apps";
 
     /// <summary>The group of the workloads that add tools (Data, Profiling and diagnostics, T4 text templates).</summary>
@@ -96,11 +91,7 @@ public static class Workloads
         new(Profiling, ["diaghost"]),
         new(Godot, ["gdscripthost"]),
         new(TextTemplating, ["t4host"]),
-        new(Desktop, ["wpfpreviewer", "winformsdesigner"], WindowsOnly: true),
     ];
-
-    /// <summary>The workloads this OS has: <see cref="Desktop"/> on Windows only.</summary>
-    public static IEnumerable<Workload> ForThisOs => All.Where(w => !w.WindowsOnly || OperatingSystem.IsWindows());
 
     /// <summary>The workload with <paramref name="id"/>, or null.</summary>
     public static Workload? Find(string id) => All.FirstOrDefault(w => w.Id == id);
@@ -157,7 +148,7 @@ public static class Workloads
     /// The workloads this installation downloads (the setup's and the Workloads and Components window's): this OS's, that
     /// its <c>components.json</c> names and the package doesn't carry. None for a build that carries them all.
     /// </summary>
-    public static IReadOnlyList<Workload> Offered => [.. ForThisOs.Where(w => IsOffered(w.Id) && !IsCarried(w))];
+    public static IReadOnlyList<Workload> Offered => [.. All.Where(w => IsOffered(w.Id) && !IsCarried(w))];
 
     /// <summary>A workload's download size in bytes, from <c>components.json</c> (0 when it isn't named).</summary>
     public static long DownloadSize(string workload) => Downloads?.Find(ComponentId(workload))?.Size ?? 0;
@@ -203,7 +194,7 @@ public static class WorkloadChoices
     /// workload added after them is new to it.
     /// </summary>
     public static IReadOnlyList<string> FirstWorkloads { get; } =
-        [Workloads.Data, Workloads.Maui, Workloads.Profiling, Workloads.Godot, Workloads.TextTemplating, Workloads.Desktop];
+        [Workloads.Data, Workloads.Maui, Workloads.Profiling, Workloads.Godot, Workloads.TextTemplating, "desktop"]; // desktop: the Windows desktop designers, back in the Windows packages
 
     /// <summary>The ids agreed to, or null when the file isn't there (or can't be read: the choice is made again).</summary>
     public static IReadOnlyList<string>? Read(string stateFolder) => Load(stateFolder)?.Agreed;
