@@ -70,6 +70,31 @@ public sealed class DefaultToolWindowPlacementTests
     }
 
     [AvaloniaFact]
+    public async Task The_http_response_last_closed_among_the_documents_opens_beside_them_not_behind_a_file()
+    {
+        // Opened while no document was open, it took the empty documents group; closed there, it would come back to
+        // that group behind the file a request was sent from, so the response never showed (smoke web.http, run 50837055184).
+        await using var f = ShellFixture.Create();
+        var layout = f.Shell.Layout;
+        layout.ShowToolWindow(HttpResponseViewModel.ToolWindowId, focus: false);
+        ShellFixture.Pump();
+        layout.CloseToolWindow(HttpResponseViewModel.ToolWindowId);
+        ShellFixture.Pump();
+        f.Shell.OpenSettings();
+        ShellFixture.Pump();
+        var settings = layout.Documents.Single();
+        var documents = Owner(settings);
+
+        var response = layout.ShowToolWindow(HttpResponseViewModel.ToolWindowId, focus: false)!;
+        ShellFixture.Pump();
+        var beside = Assert.IsAssignableFrom<IDocumentDock>(response.Owner);
+        Assert.NotSame(documents, beside);
+        Assert.Same(response, beside.ActiveDockable);
+        Assert.Same(settings, documents.ActiveDockable);
+        Assert.Same(settings, layout.ActiveDocument);
+    }
+
+    [AvaloniaFact]
     public async Task The_http_response_opens_beside_the_documents_and_files_keep_opening_in_the_users_group()
     {
         await using var f = ShellFixture.Create();

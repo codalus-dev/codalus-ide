@@ -245,14 +245,17 @@ public sealed class LayoutManager : ObservableObject
     /// <summary>
     /// Adds a tool window that isn't in the layout as a tab of <see cref="GroupFor"/>'s group; one whose location is
     /// <see cref="ToolWindowLocation.DocumentBeside"/>, with no group of its own left, splits the active document group
-    /// and takes the new right half (only when that group has documents to keep: an empty one just takes it).
+    /// and takes the new right half (only when that group has documents to keep: an empty one just takes it). It does so
+    /// too when the group it was last in is the active document group and a document is in front there: it would come
+    /// back behind that document, unseen (a response sent from its .http file, smoke web.http, run 50837055184).
     /// </summary>
     private void Place(ToolWindowDockable tool)
     {
         var reopened = LastGroupOf(tool) is not null;
         var group = GroupFor(tool);
+        var hidden = reopened && group is IDocumentDock { ActiveDockable: ShellDocument } && ReferenceEquals(group, ActiveDocumentDock());
         Factory.AddDockable(group, tool);
-        if (!reopened && tool.Descriptor.Location == ToolWindowLocation.DocumentBeside && group is IDocumentDock
+        if ((!reopened || hidden) && tool.Descriptor.Location == ToolWindowLocation.DocumentBeside && group is IDocumentDock
             && ReferenceEquals(group, ActiveDocumentDock()) && group.VisibleDockables is { Count: > 1 })
         {
             Factory.NewHorizontalDocumentDock(tool);
