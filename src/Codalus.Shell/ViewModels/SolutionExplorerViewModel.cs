@@ -1142,10 +1142,21 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>Whether a filter's matches are still being found, or the folder view's listing for it is on its way (tests).</summary>
     internal bool IsFiltering => _filterDebounce?.IsPending == true || _filtering || _folderSearchLoading;
 
-    /// <summary>The search box's listing of the folder (none, on its way, or the folders it has) and its search's rows, for a test's failure message.</summary>
+    /// <summary>
+    /// The search box's listing of the folder (none, on its way, or the folders it has, each with its number of entries and
+    /// a * where the folder view's own listing of it replaced the whole folder's) and its search's rows, for a test's failure
+    /// message. A search that matched nothing with its listing come (local run for #829, and again for the CLI trust fix,
+    /// 2026-12-20) shows whether a folder's entries were missing from it, and where they came from.
+    /// </summary>
     internal string FolderSearchState =>
-        $"filtering {IsFiltering}, folder search listing {(_folderSearchLoading ? "on its way" : _folderSearch is { } whole ? $"of {whole.Count} folders" : "none")}, generation {_folderSearchGeneration}; "
+        $"filtering {IsFiltering}, folder search listing {(_folderSearchLoading ? "on its way" : _folderSearch is { } whole ? $"of {whole.Count} folders ({SearchListingFolders(whole)})" : "none")}, generation {_folderSearchGeneration}; "
         + $"filter '{_filter}', rows of the search '{_searchRowsFor}' ({_searchRows?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}), filter generation {Volatile.Read(ref _filterGeneration)}";
+
+    private string SearchListingFolders(Dictionary<string, FolderListing> whole) => string.Join(", ", whole
+        .OrderBy(f => f.Key, StringComparer.Ordinal)
+        .Select(f => (_folderRoot is { } root ? System.IO.Path.GetRelativePath(root, f.Key) : f.Key)
+                     + "=" + f.Value.Entries.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                     + (_folders.TryGetValue(f.Key, out var own) && ReferenceEquals(own, f.Value) ? "*" : string.Empty)));
 
     /// <summary>The filter is cleared (or there's no tree to filter): its matches being found are stale, and the folder view's listing for it goes.</summary>
     private void CancelFilter()

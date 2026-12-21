@@ -91,7 +91,7 @@ Updates replace the file where it is, so put it where it will stay (`~/Applicati
 
 | Command | What it does |
 |---|---|
-| `codalus App.slnx`, `codalus src/App.csproj`, `codalus folder` | Opens the solution, project or folder: in the running window when it has nothing open (it comes to the front), otherwise in a new window. [System integration](settings.md#system-integration)'s Open with Codalus IDE starts the same command. |
+| `codalus App.slnx`, `codalus src/App.csproj`, `codalus folder` | Opens the solution, project or folder: in the running window when it has nothing open (it comes to the front), otherwise in a new window. A window that has it open already, or is opening it (asking whether to trust its folder, say), just comes to the front. [System integration](settings.md#system-integration)'s Open with Codalus IDE starts the same command. |
 | `codalus Program.cs:12:5` | Opens the file in the running window, at line 12, column 5 (`:column` and `:line` are optional), and brings the window to the front. Without a running window it opens a new one. |
 | `codalus --new-window Program.cs` | Opens the file (or solution, or folder) in a new window, even when one is running. |
 | `codalus --skip-setup` | Starts without the [first-run setup](#the-first-run-setup), for scripts and automation (`CODALUS_SKIP_SETUP=1` does the same). The setup still shows at a later start. |
