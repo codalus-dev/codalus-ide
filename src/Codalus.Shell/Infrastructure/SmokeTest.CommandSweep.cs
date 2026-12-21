@@ -1488,6 +1488,36 @@ internal sealed partial class SmokeTest
 
     // ------------------------------------------------------------------ what a command opens
 
+    /// <summary>
+    /// Closes a document a command opened, its unsaved changes dropped first, so the save-changes dialog (which the sweep
+    /// cancels) doesn't keep it open: a code file's edits undone, and any other document (a generated code map, a new layer
+    /// diagram: unsaved and right to ask) closed without asking (PR 856, run 50699129567: Generate Code Map's map stayed).
+    /// False when it is still open.
+    /// </summary>
+    internal async Task<bool> CloseSweptDocumentAsync(ShellDocument document, List<string> saw)
+    {
+        if (document is CodeEditorDocument { Controller: { } controller } && controller.Model.IsModified)
+        {
+            while (controller.Editor.CanUndo)
+            {
+                controller.Editor.Undo();
+            }
+        }
+        else if (document is not CodeEditorDocument)
+        {
+            document.SkipSavePrompt();
+        }
+
+        shell.Layout.CloseDocument(document);
+        for (var i = 0; i < 10 && shell.Layout.Documents.Contains(document); i++)
+        {
+            CloseSweepOverlays(saw);
+            await Task.Delay(30).ConfigureAwait(true);
+        }
+
+        return !shell.Layout.Documents.Contains(document);
+    }
+
     /// <summary>Cancels the dialogs, pickers and other windows a command opened, noting each.</summary>
     private void CloseSweepOverlays(List<string> saw)
     {
@@ -1587,22 +1617,7 @@ internal sealed partial class SmokeTest
                 saw.Add($"document: {document.Title}");
             }
 
-            if (document is CodeEditorDocument { Controller: { } controller } && controller.Model.IsModified)
-            {
-                while (controller.Editor.CanUndo)
-                {
-                    controller.Editor.Undo();
-                }
-            }
-
-            shell.Layout.CloseDocument(document);
-            for (var i = 0; i < 10 && shell.Layout.Documents.Contains(document); i++)
-            {
-                CloseSweepOverlays(saw);
-                await Task.Delay(30).ConfigureAwait(true);
-            }
-
-            if (shell.Layout.Documents.Contains(document))
+            if (!await CloseSweptDocumentAsync(document, saw).ConfigureAwait(true))
             {
                 problem ??= $"the document {document.Title} it opened didn't close";
             }
