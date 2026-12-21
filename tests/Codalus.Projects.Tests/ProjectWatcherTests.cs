@@ -154,12 +154,13 @@ public sealed class ProjectWatcherTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Windows reports a file renamed onto an <c>.editorconfig</c> (an editor's atomic save, <c>File.Move</c> with
-    /// overwrite) as the <c>.editorconfig</c> deleted, then the rename: it was taken for one deleted (Windows nightly
-    /// 50696418829). Those events, as Windows raises them, on any OS: one there again when they're reported was replaced.
+    /// The events an <c>.editorconfig</c> written over or replaced raises elsewhere, raised on any OS: Windows reports a
+    /// file renamed onto one (an editor's atomic save, <c>File.Move</c> with overwrite) as that one deleted, then the rename
+    /// (nightly 50696418829); macOS reports one written over soon after it was made as created again (FSEvents merges the
+    /// flags, PR #860's run 50723818590). Each was taken for one added or deleted, evaluating every project below again.
     /// </summary>
     [Fact]
-    public async Task An_editorconfig_deleted_and_renamed_onto_is_not_reported_as_deleted()
+    public async Task An_editorconfig_replaced_or_written_over_is_not_reported_as_added_or_deleted()
     {
         var editorConfig = Path.Combine(_root, ".editorconfig");
         var temporary = Path.Combine(_root, ".editorconfig.tmp");
@@ -170,15 +171,16 @@ public sealed class ProjectWatcherTests : IAsyncLifetime
             _reported.Clear();
         }
 
-        _watcher.OnEvent(editorConfig, structural: true, added: true, gone: true); // Deleted
-        _watcher.OnEvent(temporary, structural: true, added: true, gone: true); // Renamed: the old name, gone
+        _watcher.OnEvent(editorConfig, structural: true, added: true); // Windows: Deleted
+        _watcher.OnEvent(temporary, structural: true, added: true); // and Renamed: the old name, gone
         _watcher.OnEvent(editorConfig, structural: true); // and the new
+        _watcher.OnEvent(editorConfig, structural: true, added: true); // macOS: Created, for one written over
         await WaitUntilAsync(() => Reported().Any(c => c.Directories.Contains(_root)));
         Assert.All(Reported(), c => Assert.Empty(c.ConfigFolders));
 
         // Deleted for good: reported.
         File.Delete(editorConfig);
-        _watcher.OnEvent(editorConfig, structural: true, added: true, gone: true);
+        _watcher.OnEvent(editorConfig, structural: true, added: true);
         await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
     }
 
