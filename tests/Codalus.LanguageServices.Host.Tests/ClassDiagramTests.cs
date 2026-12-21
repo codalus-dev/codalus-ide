@@ -363,6 +363,12 @@ public sealed class ClassDiagramTests
         Assert.Equal("App.Core.Shapes.Tile", result.Result);
         Assert.Null(files[s_square]);
         Assert.Contains("public sealed record Tile(double Side);", files[Path.Combine(Path.GetDirectoryName(s_square)!, "Tile.cs")], StringComparison.Ordinal);
+
+        // A file of several types, not named after the one renamed, keeps its name (QA M78c: Roslyn renamed Shapes.cs to Ring.cs).
+        var (ring, ringFiles) = await EditAsync(new ClassDiagramEditParams(ClassDiagramEditParams.Rename, "App.Core.Shapes.Circle", Name: "Ring"));
+        Assert.Equal("App.Core.Shapes.Ring", ring.Result);
+        Assert.Contains("public class Ring : Shape, IDisposable", ringFiles[s_shapes], StringComparison.Ordinal);
+        Assert.DoesNotContain(ringFiles.Keys, k => k.EndsWith("Ring.cs", StringComparison.Ordinal));
     }
 
     [Fact]

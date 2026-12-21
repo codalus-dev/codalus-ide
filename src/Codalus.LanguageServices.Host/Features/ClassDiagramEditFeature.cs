@@ -227,7 +227,9 @@ internal static class ClassDiagramEditFeature
             throw new EditException($"{container.Name} already has a member named {p.Name}.");
         }
 
-        var changed = await Renamer.RenameSymbolAsync(solution, symbol, new SymbolRenameOptions(RenameFile: symbol is INamedTypeSymbol), p.Name!, cancellationToken).ConfigureAwait(false);
+        // A type's file follows it only when it's named after it (Circle.cs, not Shapes.cs), as in the classic IDE.
+        var renameFile = symbol is INamedTypeSymbol named && named.DeclaringSyntaxReferences.Any(r => string.Equals(Path.GetFileNameWithoutExtension(r.SyntaxTree.FilePath), named.Name, StringComparison.OrdinalIgnoreCase));
+        var changed = await Renamer.RenameSymbolAsync(solution, symbol, new SymbolRenameOptions(RenameFile: renameFile), p.Name!, cancellationToken).ConfigureAwait(false);
         if (symbol is INamedTypeSymbol type)
         {
             var renamed = ClassDiagramFeature.FullName(type);

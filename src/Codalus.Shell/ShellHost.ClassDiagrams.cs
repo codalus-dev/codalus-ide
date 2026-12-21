@@ -21,6 +21,7 @@ public sealed partial class ShellHost
     private ClassDiagramHost? _classDiagramHost;
     private CancellationTokenSource? _classDiagramRefresh;
     private ClassDetailsViewModel? _classDetails;
+    private ClassDiagramDocument? _toolboxDiagram;
 
     internal ClassDiagramHost ClassDiagrams => _classDiagramHost ??= new ClassDiagramHost(this);
 
@@ -201,7 +202,6 @@ public sealed partial class ShellHost
         var document = new ClassDiagramDocument(path, ClassDiagrams, PickClassDiagramPathAsync);
         document.CloseRequested += (_, _) => _ = ConfirmCloseAsync(document);
         document.SavedAs += (_, saved) => _ = AddCodeMapToSolutionAsync(saved);
-        document.ToolUsed += (_, _) => Toolbox.Disarm();
         return document;
     }
 
@@ -219,6 +219,18 @@ public sealed partial class ShellHost
         Layout.ActiveDocumentChanged += (_, document) =>
         {
             var diagram = document as ClassDiagramDocument;
+            if (_toolboxDiagram is not null)
+            {
+                _toolboxDiagram.ToolUsed -= OnClassDiagramToolUsed;
+            }
+
+            // The armed item used (or cancelled) on the diagram: the Toolbox goes back to the Pointer.
+            _toolboxDiagram = diagram;
+            if (diagram is not null)
+            {
+                diagram.ToolUsed += OnClassDiagramToolUsed;
+            }
+
             Toolbox.ClassDesigner = diagram is not null;
             ClassDetails.Follow(diagram);
         };
@@ -248,6 +260,8 @@ public sealed partial class ShellHost
             }
         };
     }
+
+    private void OnClassDiagramToolUsed(object? sender, EventArgs e) => Toolbox.Disarm();
 
     private void ScheduleClassDiagramRefresh()
     {

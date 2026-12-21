@@ -65,6 +65,7 @@ public sealed partial class ClassDiagramView : UserControl, IPaneView
         Canvas.AddHandler(DragDrop.DragOverEvent, OnDragOver);
         Canvas.AddHandler(DragDrop.DropEvent, OnDrop);
         RenameBox.AddHandler(KeyDownEvent, OnRenameKeyDown, RoutingStrategies.Tunnel);
+        Canvas.AddHandler(KeyDownEvent, OnCanvasKeyDown, RoutingStrategies.Tunnel);
         RenameBox.LostFocus += (_, _) => EndRename(commit: true);
         FormatBox.SelectedIndex = 1;
     }
@@ -243,6 +244,30 @@ public sealed partial class ClassDiagramView : UserControl, IPaneView
         RenameBox.IsVisible = true;
         RenameBox.Focus();
         RenameBox.SelectAll();
+    }
+
+    /// <summary>The diagram's undo keys (Edit ▸ Undo's keys stay with the focused control): the diagram's steps and their code.</summary>
+    private void OnCanvasKeyDown(object? sender, KeyEventArgs e)
+    {
+        var primary = e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (_document is null || !primary)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Z when !shift:
+                _ = _document.UndoAsync();
+                e.Handled = true;
+                break;
+            case Key.Y:
+            case Key.Z when shift:
+                _ = _document.RedoAsync();
+                e.Handled = true;
+                break;
+        }
     }
 
     private void OnRenameKeyDown(object? sender, KeyEventArgs e)
