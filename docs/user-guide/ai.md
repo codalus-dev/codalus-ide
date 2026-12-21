@@ -342,7 +342,27 @@ AI Console runs a connected agent's own command-line interface (Claude's, Codex'
 
 **Your own CLI.** An entry of `ai.agents` you wrote by hand names its CLI with `console`: `"console": "mycli"`, or `"console": { "command": "mycli", "args": ["chat"] }`. It runs as written, without the IDE's tools.
 
+**What it changed.** Each prompt's changes are listed in [Agent Changes](#agent-changes), to keep or undo change by change, or rewind.
+
 Not supported yet: find in a console, the IDE's tools and resuming for pi and OpenCode, and AI Console in remote windows.
+
+## Agent Changes
+
+Agent Changes records what each agent turn changed, so you can review it change by change, keep or undo each one, and go back to before any turn. A turn is one prompt and the work the agent does to answer it: in [AI Console](#ai-console), and in AI Chat with an external agent or in [agent mode](#agent-mode). **View > Agent Changes** (also **Tools > AI**) lists the turns, newest first, each with its agent, prompt, time and the files it changed; a turn still running says *working…*.
+
+**Reviewing a turn.** Double-click a file (or select it and press `Enter`) to open its changes: a diff of the file before the turn and as the agent left it. Each change has **Keep** and **Undo** in its margin, on its context menu and for the selected lines, and **Keep File** and **Undo File** are on the diff's toolbar. A kept change stays in the file and leaves the review; an undone change leaves the file. **Keep** and **Undo** on the window's toolbar act on the selected file, or on every file of the selected turn. A reviewed file is greyed.
+
+**Undo keeps your own edits.** Undo merges three ways: what the agent left, the file as it is now (your unsaved edits included), and what it was before. Your later edits to the same file stay. When they overlap the agent's change, the merge editor opens with yours on the left and the version before the turn on the right; closing it gives up and changes nothing. A file that can't be merged line by line (one that isn't UTF-8 text, or that one side created or deleted) asks whether to put it back whole. A file open in an editor changes in the editor, as one step **Edit > Undo** takes back, and is saved if it had no unsaved changes.
+
+**Rewind.** **Rewind** puts every file the agents changed since the selected turn back to how it was before it, merging your own edits in the same way, after asking. The rewind is listed as a turn of its own, so it can be undone or rewound too. It waits while a turn is running.
+
+**How turns are seen.** Claude's CLI says when a turn begins and ends (its hooks, given for that run only), and Codex's when one ends; for the other CLIs a turn begins when you press `Enter` on a prompt in the console and ends at the next prompt or when the CLI exits, so your own edits in between count in it. In AI Chat a turn is one answer. A turn that changed nothing isn't listed.
+
+**Where it's kept.** Each turn's checkpoints, before and after it, are kept in a Git folder of Codalus's own in your state folder, never in your repository: nothing shows in your history, branches or stashes. Files your `.gitignore` ignores, files that hold secrets by their name and `ai.exclude`'s files aren't in them ([What is never sent](#what-is-never-sent)). Turns are kept 30 days (`ai.turns.keepDays`), and the oldest go first when a workspace's checkpoints pass 1,024 MB (`ai.turns.maxSizeMB`). **Clear** (the window's toolbar) forgets every turn and deletes its checkpoints, after asking. Turn it off with **Agent Changes** (`ai.turns.enabled`) in **Tools > Options > AI**.
+
+**Where it works.** Where agents can run: AI assistance on, a trusted folder, not a remote window. The window says why when it doesn't.
+
+Not supported yet: Keep and Undo in the editor itself, Agent Changes in remote windows, and rewinding the conversation (only the files go back).
 
 ## What is never sent
 
@@ -385,6 +405,9 @@ AI assistance has one gate that every request goes through:
 | `ai.agents` | `{}` | External ACP agents AI Chat can run: `{ "name": { "command", "args", "env", "secretEnv", "unsetEnv", "choices", "suggestions", "console" } }` (user settings only; **AI: Connect to an Agent…** writes it, AI Chat's pickers write `choices` and `suggestions.model`, and `console` names the agent's own CLI for AI Console) |
 | `ai.chat.agent` | `""` | Who answers in AI Chat, and in the AI features: empty for the built-in assistant (your provider), or an agent of `ai.agents` (the picker writes it) |
 | `ai.console.agent` | `""` | The agent whose CLI a new AI Console starts (AI Console writes it) |
+| `ai.turns.enabled` | `true` | [Agent Changes](#agent-changes): a checkpoint before and after each agent turn |
+| `ai.turns.keepDays` | `30` | How many days a turn and its checkpoints are kept (user settings only) |
+| `ai.turns.maxSizeMB` | `1024` | The most disk space a workspace's checkpoints take; past it the oldest turns go first (user settings only) |
 | `ai.openai.endpoint` | `https://api.openai.com/v1` | The OpenAI-compatible server |
 | `ai.ollama.endpoint` | `http://localhost:11434/v1` | Ollama's address |
 | `ai.anthropic.endpoint` | `https://api.anthropic.com` | Anthropic's API, or a gateway |

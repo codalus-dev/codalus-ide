@@ -66,6 +66,12 @@ public interface IAcpHost
     /// to this IDE open until the returned lifetime is disposed; null when the IDE can't offer it.
     /// </summary>
     (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent);
+
+    /// <summary>
+    /// The same, with the pipe also answering an AI Console CLI's turn hooks (M88): <paramref name="turns"/> gets the
+    /// event (<c>begin</c>, <c>end</c>) and the prompt, and the hook waits until it is done.
+    /// </summary>
+    (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent, Func<string, string?, Task>? turns) => StartMcpServer(agent);
 }
 
 /// <summary>

@@ -1,0 +1,52 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.AgentChangesView"
+             x:DataType="vm:AgentChangesViewModel">
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button Classes="toolbar" Command="{Binding KeepCommand}" ToolTip.Tip="{l:T agentChanges.keepTip}" AutomationProperties.Name="{l:T agentChanges.keep}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="check" />
+          <TextBlock Text="{l:T agentChanges.keep}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="toolbar" Command="{Binding UndoCommand}" ToolTip.Tip="{l:T agentChanges.undoTip}" AutomationProperties.Name="{l:T agentChanges.undo}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="undo" />
+          <TextBlock Text="{l:T agentChanges.undo}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="toolbar" Command="{Binding RewindCommand}" ToolTip.Tip="{l:T agentChanges.rewindTip}" AutomationProperties.Name="{l:T agentChanges.rewindButton}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="history" />
+          <TextBlock Text="{l:T agentChanges.rewindButton}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="file-code" Command="{Binding OpenCommand}" ToolTip.Tip="{l:T agentChanges.openTip}" AutomationProperties.Name="{l:T agentChanges.open}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="clear-all" Command="{Binding ClearCommand}" ToolTip.Tip="{l:T agentChanges.clearTip}" AutomationProperties.Name="{l:T agentChanges.clear}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="refresh" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T agentChanges.refresh}" AutomationProperties.Name="{l:T agentChanges.refresh}" />
+    </controls:ToolbarPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="emptyState" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+    <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="{l:T agentChanges.title}">
+      <TreeView.Styles>
+        <Style Selector="TreeViewItem" x:DataType="vm:AgentChangeNodeViewModel">
+          <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+          <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+          <Setter Property="MinHeight" Value="{DynamicResource Shell.Size.TreeRow}" />
+        </Style>
+      </TreeView.Styles>
+      <TreeView.ItemTemplate>
+        <TreeDataTemplate x:DataType="vm:AgentChangeNodeViewModel" ItemsSource="{Binding Children}">
+          <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+            <controls:Icon Kind="{Binding Icon}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Classes.muted="{Binding IsReviewed}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+            <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Description}" IsVisible="{Binding HasDescription}" VerticalAlignment="Center" />
+          </StackPanel>
+        </TreeDataTemplate>
+      </TreeView.ItemTemplate>
+    </TreeView>
+  </DockPanel>
+</UserControl>

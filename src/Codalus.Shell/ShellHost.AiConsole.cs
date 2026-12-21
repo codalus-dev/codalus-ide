@@ -124,6 +124,7 @@ public sealed partial class ShellHost : IAiConsoleHost
 
     private void EndAiConsole(AiConsoleTabViewModel tab)
     {
+        _ = EndAgentTurnAsync(tab.TurnSource);
         tab.Resources?.Dispose();
         tab.Resources = null;
         if (tab.Session is { } session)
@@ -287,9 +288,14 @@ public sealed partial class ShellHost : IAiConsoleHost
             }
 
             var caller = Localizer.Format("msg.aiConsole.caller", "{0} (AI Console)", name);
-            var mcp = cli.Mcp == AgentCliMcp.None ? null : AcpHost.StartMcpServer(caller);
+            // Its turns (M88): the CLI's hooks call this console's pipe, which the IDE's tools use too.
+            var turnSource = into?.TurnSource;
+            var turnTitle = name;
+            Func<string, string?, Task>? turns = (turnEvent, prompt) => turnSource is null ? Task.CompletedTask : ConsoleTurnAsync(turnSource, turnTitle, name, turnEvent, prompt);
+            var mcp = cli.Mcp == AgentCliMcp.None && cli.Turns == AgentCliTurns.Prompts ? null : AcpHost.StartMcpServer(caller, turns);
             var configFile = Path.Combine(Paths.State, "ai-console", Guid.NewGuid().ToString("N")[..12] + ".json");
-            var launch = AgentConsoleLauncher.Build(cli, program, config, mcp?.Server, start, sessionId, configFile, inherited);
+            var turnHook = mcp?.Server is { } server && AgentTurnsWhyNot is null ? AgentTurnHookCommand(server) : null;
+            var launch = AgentConsoleLauncher.Build(cli, program, config, cli.Mcp == AgentCliMcp.None ? null : mcp?.Server, start, sessionId, configFile, inherited, turnHook);
             var files = new ConsoleResources(mcp?.Lifetime, [.. launch.Files.Select(f => f.Path)]);
             resources = files;
             var (file, arguments) = (launch.Program, launch.Arguments);
@@ -308,7 +314,7 @@ public sealed partial class ShellHost : IAiConsoleHost
                 }
             }
 
-            if (!launch.IdeTools)
+            if (!launch.IdeTools && launch.Turns == AgentCliTurns.Prompts)
             {
                 files.Dispose();
                 resources = null;
@@ -341,6 +347,11 @@ public sealed partial class ShellHost : IAiConsoleHost
             tab.Resources = resources;
             tab.IdeTools = launch.IdeTools;
             tab.Session = session;
+            tab.Turns = launch.Turns;
+            tab.Prompts = launch.Turns == AgentCliTurns.ClaudeHooks ? null : new Codalus.Workbench.Ai.Turns.ConsolePrompts();
+            turnSource = tab.TurnSource;
+            turnTitle = tab.Title;
+            session.Input += input => Ui.Post(() => OnAiConsoleInput(tab, input));
             resources = null;
             _consoleRoot = root;
             if (into is null)
@@ -388,6 +399,10 @@ public sealed partial class ShellHost : IAiConsoleHost
         }
     }
 
+    /// <summary>The hook command of a console's turns: <c>codalus agent-turn</c> on its pipe, in place of <c>codalus mcp</c>.</summary>
+    private static AcpMcpServerStdio AgentTurnHookCommand(AcpMcpServerStdio server) =>
+        server with { Args = [.. server.Args.Select(a => a == "mcp" ? "agent-turn" : a)] };
+
     private static (string File, IReadOnlyList<string> Arguments) WindowsStart(AgentConsoleLaunch launch, string? searchPath)
     {
         var start = WindowsCommand.Launch(launch.Program, launch.Arguments, searchPath);
@@ -405,6 +420,7 @@ public sealed partial class ShellHost : IAiConsoleHost
             return; // started again meanwhile, or the IDE is closing (its consoles stay kept)
         }
 
+        _ = EndAgentTurnAsync(tab.TurnSource);
         tab.Resources?.Dispose();
         tab.Resources = null;
         if (!AiConsole.Tabs.Contains(tab))

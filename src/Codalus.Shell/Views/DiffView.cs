@@ -472,7 +472,14 @@ public sealed class DiffView : UserControl, IPaneView
         spacer.Classes.Add("toolbarSpacer");
         _toolbar = new ToolbarPanel();
         _toolbar.Children.AddRange([_next, _previous, _count, _removedChip, _addedChip]);
-        if (peek && viewModel.CanStage)
+        if (viewModel.IsTurnReview)
+        {
+            // An agent turn's review (M88): the whole file kept or undone; each change has its own buttons.
+            _toolbar.Children.Add(Separator());
+            _toolbar.Children.Add(LabeledButton("check", Localizer.Get("diff.keepFile", "Keep File"), Localizer.Get("diff.keepFileTip", "Keep File: every change the turn made to this file"), "ai.turns.keepFile", () => _ = WholeTurnFileAsync(DiffAction.Keep)));
+            _toolbar.Children.Add(LabeledButton("undo", Localizer.Get("diff.undoFile", "Undo File"), Localizer.Get("diff.undoFileTip", "Undo File: every change the turn made to this file, merged with your edits since"), "ai.turns.undoFile", () => _ = WholeTurnFileAsync(DiffAction.UndoTurn)));
+        }
+        else if (peek && viewModel.CanStage)
         {
             _toolbar.Children.Add(Separator());
             _stageLines = LabeledButton("add", Localizer.Get("diff.stageLines", "Stage Lines"), Localizer.Get("diff.stageLinesTip", "Stage Lines: the change at the caret, or the selected lines"), "git.diff.stageChange", () => _ = ApplyAsync(DiffAction.Stage, PeekRows(), selected: false));
@@ -1505,7 +1512,8 @@ public sealed class DiffView : UserControl, IPaneView
     /// <summary>The staging column of a pane, between its numbers and its signs.</summary>
     private DiffStagingMargin StagingMargin(DiffPaneView pane, Func<DiffPaneMap> lines)
     {
-        IReadOnlyList<(DiffAction, string)> actions = _viewModel.CanStage ? [(DiffAction.Stage, "add"), (DiffAction.Discard, "discard")] : [(DiffAction.Unstage, "subtract")];
+        IReadOnlyList<(DiffAction, string)> actions = _viewModel.IsTurnReview ? [(DiffAction.Keep, "check"), (DiffAction.UndoTurn, "undo")]
+            : _viewModel.CanStage ? [(DiffAction.Stage, "add"), (DiffAction.Discard, "discard")] : [(DiffAction.Unstage, "subtract")];
         var margin = new DiffStagingMargin(lines, () => _viewModel.Changes, actions, StagingTooltip, (change, action) => _ = ApplyAsync(action, RowsFor(change), selected: SelectionInChange(change)),
             (change, _) =>
             {
@@ -1537,12 +1545,16 @@ public sealed class DiffView : UserControl, IPaneView
             (DiffAction.Stage, false) => Localizer.Get("diff.stageChange", "Stage Change"),
             (DiffAction.Stage, true) => Localizer.Get("diff.stageSelectedLines", "Stage Selected Lines"),
             (DiffAction.Discard, _) => DiscardTitle(selected, _viewModel.UndoesInBuffer),
+            (DiffAction.Keep, false) => Localizer.Get("diff.keepChange", "Keep Change"),
+            (DiffAction.Keep, true) => Localizer.Get("diff.keepSelectedLines", "Keep Selected Lines"),
+            (DiffAction.UndoTurn, false) => Localizer.Get("diff.undoChange", "Undo Change"),
+            (DiffAction.UndoTurn, true) => Localizer.Get("diff.undoSelectedLines", "Undo Selected Lines"),
             (DiffAction.Unstage, false) => Localizer.Get("diff.unstageChange", "Unstage Change"),
             _ => Localizer.Get("diff.unstageSelectedLines", "Unstage Selected Lines"),
         };
         var tip = $"{title}: {LinesPhrase(RowsFor(change))}";
         var undo = action == DiffAction.Discard && _viewModel.UndoesInBuffer; // an edit of the editor's text: nothing is saved
-        return action != DiffAction.Unstage && !undo && _viewModel.HasUnsavedEdits
+        return action is not (DiffAction.Unstage or DiffAction.Keep or DiffAction.UndoTurn) && !undo && _viewModel.HasUnsavedEdits
             ? Localizer.Format("diff.savesFirst", "{0} (saves {1} first)", tip, System.IO.Path.GetFileName(_viewModel.Path))
             : tip;
     }
@@ -1628,7 +1640,16 @@ public sealed class DiffView : UserControl, IPaneView
             return item;
         }
 
-        if (_viewModel.CanStage)
+        if (_viewModel.IsTurnReview)
+        {
+            menu.Items.Add(Entry("diff.keepSelectedLines", "Keep Selected Lines", "check", "ai.turns.keepChange", () => ApplyToSelectedLinesAsync(DiffAction.Keep), selectedChanged));
+            menu.Items.Add(Entry("diff.keepChange", "Keep Change", "check", "ai.turns.keepChange", () => ApplyToChangeAsync(DiffAction.Keep), changeRows.Count > 0));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Entry("diff.undoSelectedLines", "Undo Selected Lines", "undo", "ai.turns.undoChange", () => ApplyToSelectedLinesAsync(DiffAction.UndoTurn), selectedChanged));
+            menu.Items.Add(Entry("diff.undoChange", "Undo Change", "undo", "ai.turns.undoChange", () => ApplyToChangeAsync(DiffAction.UndoTurn), changeRows.Count > 0));
+            menu.Items.Add(new Separator());
+        }
+        else if (_viewModel.CanStage)
         {
             menu.Items.Add(Entry("diff.stageSelectedLines", "Stage Selected Lines", "add", "git.diff.stageSelectedLines", () => ApplyToSelectedLinesAsync(DiffAction.Stage), selectedChanged));
             menu.Items.Add(Entry("diff.stageChange", "Stage Change", "add", "git.diff.stageChange", () => ApplyToChangeAsync(DiffAction.Stage), changeRows.Count > 0));
@@ -2217,6 +2238,12 @@ public sealed class DiffView : UserControl, IPaneView
 
         _ = _viewModel.OpenFile?.Invoke(_viewModel.Path, line);
     }
+
+    /// <summary>Keep File or Undo File in an agent turn's review: every change of the file.</summary>
+    public Task<bool> WholeTurnFileAsync(DiffAction action) =>
+        _viewModel.Changes.Count > 0
+            ? ApplyAsync(action, [.. _viewModel.Changes.SelectMany(c => Enumerable.Range(c.FirstRow, c.LastRow - c.FirstRow + 1))], selected: false)
+            : Task.FromResult(false);
 
     /// <summary>
     /// Stage Change, Discard Change… or Unstage Change: the change at the caret (the context menu's, the command's).

@@ -12,6 +12,9 @@ namespace Codalus.Workbench.Ai.Cli;
 /// <param name="IdeTools">Whether the arguments give it the IDE's tools.</param>
 public sealed record AgentConsoleLaunch(string Program, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string?> Environment, IReadOnlyList<(string Path, string Text)> Files, bool IdeTools)
 {
+    /// <summary>How its turns are seen (M88): its hooks' (when the arguments give it them), else at the prompt.</summary>
+    public AgentCliTurns Turns { get; init; }
+
     /// <summary>The command line as the log shows it: the program's name and arguments, never the environment.</summary>
     public string CommandLine => string.Join(' ', new[] { Path.GetFileName(Program) }.Concat(Arguments.Select(a => a.Any(char.IsWhiteSpace) ? "\"" + a + "\"" : a)));
 }
@@ -29,7 +32,7 @@ public static class AgentConsoleLauncher
     /// <c>codalus mcp</c> (null: no tools); <paramref name="configFile"/> is where a CLI that reads its MCP servers from a
     /// file gets this run's. A CLI that can't take the server as given (goose and a path with a space) starts without it.
     /// </summary>
-    public static AgentConsoleLaunch Build(AgentCli cli, string program, AcpAgentConfig config, AcpMcpServerStdio? mcp, AgentConsoleStart start, string? sessionId, string configFile, string? inheritedPath)
+    public static AgentConsoleLaunch Build(AgentCli cli, string program, AcpAgentConfig config, AcpMcpServerStdio? mcp, AgentConsoleStart start, string? sessionId, string configFile, string? inheritedPath, AcpMcpServerStdio? turnHook = null)
     {
         var arguments = new List<string>(cli.Args);
         switch (start)
@@ -81,6 +84,27 @@ public static class AgentConsoleLauncher
             }
         }
 
+        // Its turns (M88): the hook command is codalus agent-turn on this console's pipe, given for this run only.
+        var turns = AgentCliTurns.Prompts;
+        if (turnHook is not null)
+        {
+            switch (cli.Turns)
+            {
+                case AgentCliTurns.ClaudeHooks when ShellCommand(turnHook) is { } hook:
+                    var settings = Path.ChangeExtension(configFile, null) + ".settings.json";
+                    files.Add((settings, ClaudeHooksJson(hook)));
+                    arguments.Add("--settings");
+                    arguments.Add(settings);
+                    turns = AgentCliTurns.ClaudeHooks;
+                    break;
+                case AgentCliTurns.CodexNotify when new[] { turnHook.Command }.Concat(turnHook.Args).Append("end").Select(TomlString).ToList() is var notify && notify.All(a => a is not null):
+                    arguments.Add("-c");
+                    arguments.Add($"notify=[{string.Join(',', notify)}]");
+                    turns = AgentCliTurns.CodexNotify;
+                    break;
+            }
+        }
+
         var environment = new Dictionary<string, string?>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var (key, value) in config.Env)
         {
@@ -102,7 +126,49 @@ public static class AgentConsoleLauncher
             environment["PATH"] = node + Path.PathSeparator + inheritedPath;
         }
 
-        return new AgentConsoleLaunch(program, arguments, environment, files, tools);
+        return new AgentConsoleLaunch(program, arguments, environment, files, tools) { Turns = turns };
+    }
+
+    /// <summary>
+    /// A hook's command line as Claude's shell reads it: each part in double quotes; null when a part has a character
+    /// a shell reads inside them (<c>"</c>, <c>$</c>, <c>`</c>, <c>\</c> before one of them, <c>!</c>, a line break).
+    /// </summary>
+    internal static string? ShellCommand(AcpMcpServerStdio command)
+    {
+        var parts = new[] { command.Command }.Concat(command.Args).ToList();
+        return parts.Any(p => p.Length == 0 || p.IndexOfAny(['"', '$', '`', '!', '\n', '\r']) >= 0 || p.EndsWith('\\'))
+            ? null
+            : string.Join(' ', parts.Select(p => "\"" + p + "\""));
+    }
+
+    /// <summary>Claude's settings for one run: <c>UserPromptSubmit</c> runs <c>… begin</c>, <c>Stop</c> runs <c>… end</c>.</summary>
+    internal static string ClaudeHooksJson(string hook)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            writer.WriteStartObject("hooks");
+            foreach (var (name, turnEvent) in new[] { ("UserPromptSubmit", "begin"), ("Stop", "end") })
+            {
+                writer.WriteStartArray(name);
+                writer.WriteStartObject();
+                writer.WriteStartArray("hooks");
+                writer.WriteStartObject();
+                writer.WriteString("type", "command");
+                writer.WriteString("command", hook + " " + turnEvent);
+                writer.WriteNumber("timeout", 60);
+                writer.WriteEndObject();
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+                writer.WriteEndArray();
+            }
+
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     /// <summary>The same launch without the IDE's tools (a Windows script that <c>cmd.exe</c> can't be given the arguments of).</summary>
