@@ -896,6 +896,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     private static readonly (string Id, string[] Folders)[] s_workloads =
     [
         ("data", ["datahost"]),
+        ("data-cloud", ["datahost-cloud"]),
         ("maui", ["mauipreviewer"]),
         ("profiling", ["diaghost"]),
         ("godot", ["gdscripthost"]),

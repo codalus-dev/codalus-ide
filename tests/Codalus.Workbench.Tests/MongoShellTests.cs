@@ -109,7 +109,7 @@ public sealed class MongoShellTests
     [Fact]
     public void Plan_of_a_find_as_it_ran()
     {
-        var plan = Plans.Mongo(BsonDocument.Parse("""
+        var plan = MongoPlans.Mongo(BsonDocument.Parse("""
             { queryPlanner: { winningPlan: { stage: "FETCH" } },
               executionStats: { nReturned: 2, executionStages: {
                 stage: "FETCH", nReturned: 2, docsExamined: 2, filter: { status: { $eq: "open" } },
@@ -130,12 +130,12 @@ public sealed class MongoShellTests
     public void Plan_of_an_estimate_and_of_an_aggregate()
     {
         // The slot-based engine nests the plan in queryPlan.
-        var estimated = Plans.Mongo(BsonDocument.Parse("""{ queryPlanner: { winningPlan: { queryPlan: { stage: "COLLSCAN", filter: {} } } } }"""));
+        var estimated = MongoPlans.Mongo(BsonDocument.Parse("""{ queryPlanner: { winningPlan: { queryPlan: { stage: "COLLSCAN", filter: {} } } } }"""));
         Assert.Equal("COLLSCAN", Assert.Single(estimated).Operation);
         Assert.Null(estimated[0].Detail);
 
         // An aggregate's stages are a chain, the first one's $cursor holding the query's plan.
-        var aggregate = Plans.Mongo(BsonDocument.Parse("""
+        var aggregate = MongoPlans.Mongo(BsonDocument.Parse("""
             { stages: [
                 { $cursor: { queryPlanner: { winningPlan: { stage: "COLLSCAN" } } } },
                 { $group: { _id: "$status", n: { $sum: { $const: 1 } } }, nReturned: 2 },

@@ -268,7 +268,7 @@ internal sealed class MongoEngine : DbEngine
         try
         {
             var explained = await MongoRunner.ExplainAsync((MongoConnection)connection, statement, actual ? "executionStats" : "queryPlanner", cancellationToken).ConfigureAwait(false);
-            return (new PlanInfo("json", MongoShell.Pretty(explained), Plans.Mongo(explained), actual), null);
+            return (new PlanInfo("json", MongoShell.Pretty(explained), MongoPlans.Mongo(explained), actual), null);
         }
         catch (MongoException ex)
         {

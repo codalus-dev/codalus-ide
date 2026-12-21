@@ -19,6 +19,7 @@
     <ProjectReference Include="..\Codalus.MauiApp.Fake\Codalus.MauiApp.Fake.csproj" ReferenceOutputAssembly="false" />
     <!-- Launched by the tests, and referenced for its plan parsers (internals visible to these tests). -->
     <ProjectReference Include="..\..\src\Codalus.Data.Host\Codalus.Data.Host.csproj" />
+    <ProjectReference Include="..\..\src\Codalus.Data.Cloud\Codalus.Data.Cloud.csproj" />
     <!-- Launched by the tests, and referenced for its profile views (internals visible to these tests). -->
     <ProjectReference Include="..\..\src\Codalus.Diagnostics.Host\Codalus.Diagnostics.Host.csproj" />
   </ItemGroup>

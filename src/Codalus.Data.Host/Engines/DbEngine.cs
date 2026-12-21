@@ -20,14 +20,20 @@ internal abstract class DbEngine
         DataEngines.MySql => new MySqlEngine(),
         DataEngines.DuckDb => new DuckDbEngine(),
         DataEngines.ClickHouse => new ClickHouseEngine(),
-        DataEngines.Redshift => new RedshiftEngine(),
-        DataEngines.Snowflake => new SnowflakeEngine(),
-        DataEngines.Cassandra => new CassandraEngine(),
-        DataEngines.MongoDb => new MongoEngine(),
-        DataEngines.Redis => new RedisEngine(),
-        DataEngines.CosmosDb => new CosmosEngine(),
-        DataEngines.DynamoDb => new DynamoEngine(),
+        _ when DataEngines.IsCloud(engine) => Cloud.CloudPart.Require(EngineName(engine)).Engine(engine) ?? throw new ArgumentException($"Unknown database engine '{engine}'."),
         _ => throw new ArgumentException($"Unknown database engine '{engine}'."),
+    };
+
+    private static string EngineName(string engine) => engine switch
+    {
+        DataEngines.Redshift => "Amazon Redshift",
+        DataEngines.Snowflake => "Snowflake",
+        DataEngines.Cassandra => "Apache Cassandra",
+        DataEngines.MongoDb => "MongoDB",
+        DataEngines.Redis => "Redis",
+        DataEngines.CosmosDb => "Azure Cosmos DB",
+        DataEngines.DynamoDb => "Amazon DynamoDB",
+        _ => engine,
     };
 
     /// <summary>A connection (not open) to <paramref name="database"/>, or to the connection string's own database.</summary>
@@ -69,17 +75,16 @@ internal abstract class DbEngine
     {
         if (SignInMethods.IsAzure(signIn.Method) && AzureScope is { } scope)
         {
-            return Create(WithPassword(connectionString, await Cloud.CloudSignIn.AzureTokenAsync(signIn, scope, cancellationToken).ConfigureAwait(false)), database);
+            return Create(WithPassword(connectionString, await Cloud.CloudPart.Require(SignInMethods.Describe(signIn)).AzureTokenAsync(signIn, scope, cancellationToken).ConfigureAwait(false)), database);
         }
 
         if (SignInMethods.IsAws(signIn.Method) && RdsIam && Endpoint(connectionString) is { } endpoint)
         {
-            var token = await Amazon.RDS.Util.RDSAuthTokenGenerator.GenerateAuthTokenAsync(
-                Cloud.CloudSignIn.AwsCredentials(signIn), Cloud.CloudSignIn.RequireAwsRegion(signIn), endpoint.Host, endpoint.Port, endpoint.User).ConfigureAwait(false);
+            var token = await Cloud.CloudPart.Require(SignInMethods.Describe(signIn)).RdsTokenAsync(signIn, endpoint.Host, endpoint.Port, endpoint.User, cancellationToken).ConfigureAwait(false);
             return Create(WithPassword(connectionString, token), database);
         }
 
-        throw new Cloud.CloudSignInException($"{Cloud.CloudSignIn.Describe(signIn)} can't sign in to this engine's servers{(RdsIam ? " without a host and a user" : string.Empty)}.");
+        throw new Cloud.CloudSignInException($"{Cloud.CloudPart.Describe(signIn)} can't sign in to this engine's servers{(RdsIam ? " without a host and a user" : string.Empty)}.");
     }
 
     /// <summary>The server's host, port and user, for an RDS token.</summary>

@@ -7,7 +7,7 @@ namespace Codalus.Workbench.Components;
 /// a component of ADR 0119's kind, one per platform (<see cref="Workloads.ComponentId"/>): a release asset whose one top
 /// folder holds the workload's host folders, as they are next to the shell in a build that carries them.
 /// </summary>
-/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>. (<c>desktop</c>, the Windows
+/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>data-cloud</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>. (<c>desktop</c>, the Windows
 /// desktop designers, and <c>t4</c>, T4 text templates, were ones until they went back into the packages.)</param>
 /// <param name="Folders">The folders it takes out of the package: the hosts' folders next to the shell.</param>
 public sealed record Workload(string Id, IReadOnlyList<string> Folders)
@@ -16,6 +16,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
     public string Name => Id switch
     {
         Workloads.Data => Localizer.Get("msg.workloads.data", "Data"),
+        Workloads.DataCloud => Localizer.Get("msg.workloads.dataCloud", "Cloud and NoSQL databases"),
         Workloads.Maui => Localizer.Get("msg.workloads.maui", ".NET MAUI"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profiling", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godot", "Godot"),
@@ -25,7 +26,8 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
     /// <summary>What it brings, in one line.</summary>
     public string Description => Id switch
     {
-        Workloads.Data => Localizer.Get("msg.workloads.dataDescription", "The Database Explorer, query editors, table data and schema compare, for every database engine"),
+        Workloads.Data => Localizer.Get("msg.workloads.dataSqlDescription", "The Database Explorer, query editors, table data and schema compare, for SQL Server, PostgreSQL, MySQL, SQLite, DuckDB and ClickHouse"),
+        Workloads.DataCloud => Localizer.Get("msg.workloads.dataCloudDescription", "MongoDB, Redis, Cassandra, Cosmos DB, DynamoDB, Snowflake and Redshift in the Database Explorer, and Azure's and AWS's databases and sign-ins"),
         Workloads.Maui => Localizer.Get("msg.workloads.mauiDescription", "The .NET MAUI XAML Previewer, and the Live Visual Tree in MAUI apps"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingDescription", "The Performance Profiler, Diagnostic Tools, counters, memory snapshots, dumps and the Requests window"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotDescription", "GDScript editing: completion, checks and navigation in .gd and scene files"),
@@ -36,6 +38,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
     public string IconKind => Id switch
     {
         Workloads.Data => "database",
+        Workloads.DataCloud => "cloud",
         Workloads.Maui => "template-mobile",
         Workloads.Profiling => "gauge",
         Workloads.Godot => "games",
@@ -52,6 +55,7 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
     public string Purpose => Id switch
     {
         Workloads.Data => Localizer.Get("msg.workloads.dataPurpose", "The Database Explorer"),
+        Workloads.DataCloud => Localizer.Get("msg.workloads.dataCloudPurpose", "Connecting to cloud and NoSQL databases"),
         Workloads.Maui => Localizer.Get("msg.workloads.mauiPurpose", "The .NET MAUI XAML Previewer"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingPurpose", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotPurpose", "GDScript editing"),
@@ -68,6 +72,9 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
 public static class Workloads
 {
     public const string Data = "data";
+
+    /// <summary>The NoSQL engines, the cloud warehouses and Azure's and AWS's sign-ins: the data host's part in <c>datahost-cloud/</c>, which needs Data's host.</summary>
+    public const string DataCloud = "data-cloud";
     public const string Maui = "maui";
     public const string Profiling = "profiling";
     public const string Godot = "godot";
@@ -75,13 +82,14 @@ public static class Workloads
     /// <summary>The group of the workloads for kinds of apps and games (.NET MAUI, Godot).</summary>
     public const string AppsGroup = "apps";
 
-    /// <summary>The group of the workloads that add tools (Data, Profiling and diagnostics).</summary>
+    /// <summary>The group of the workloads that add tools (Data, Cloud and NoSQL databases, Profiling and diagnostics).</summary>
     public const string ToolsGroup = "tools";
 
     /// <summary>Every workload, in the order the setup and the Components window list them.</summary>
     public static IReadOnlyList<Workload> All { get; } =
     [
         new(Data, ["datahost"]),
+        new(DataCloud, ["datahost-cloud"]),
         new(Maui, ["mauipreviewer"]),
         new(Profiling, ["diaghost"]),
         new(Godot, ["gdscripthost"]),

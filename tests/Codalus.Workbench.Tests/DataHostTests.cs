@@ -23,6 +23,12 @@ public sealed class DataHostTests : IAsyncLifetime
 
     internal static string HostPath => Path.Combine(Metadata("CodalusRepoRoot"), "src", "Codalus.Data.Host", "bin", Metadata("CodalusConfiguration"), Codalus.Tests.RepoBuild.TargetFramework, "codalus-datahost.dll");
 
+    /// <summary>The data host's Cloud and NoSQL part (ADR 0140), as its build left it: the host loads it from there.</summary>
+    internal static string CloudFolder => Path.Combine(Metadata("CodalusRepoRoot"), "src", "Codalus.Data.Cloud", "bin", Metadata("CodalusConfiguration"), Codalus.Tests.RepoBuild.TargetFramework);
+
+    /// <summary>Points the data host at <see cref="CloudFolder"/> (the shell's tests and a source build find it as a package would).</summary>
+    static DataHostTests() => Environment.SetEnvironmentVariable(Codalus.Workbench.Data.DataHostLaunch.CloudEnvironmentVariable, CloudFolder);
+
     private string Inventory => Path.Combine(_root, "inventory.db");
 
     private DataConnection Connection => new("inventory", "Inventory", DataEngines.Sqlite, "Data Source=" + Inventory);
@@ -49,6 +55,33 @@ public sealed class DataHostTests : IAsyncLifetime
         catch (IOException)
         {
         }
+    }
+
+    [Fact]
+    public async Task A_NoSQL_engine_runs_in_the_hosts_Cloud_and_NoSQL_part_loaded_from_its_folder()
+    {
+        // The host's own folder has none of the NoSQL drivers (ADR 0140): Redis's comes from the part's folder, so an
+        // unreachable server fails as Redis says, not for a missing assembly.
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(HostPath)!, "StackExchange.Redis.dll")));
+        var result = await _data.TestAsync(DataEngines.Redis, "127.0.0.1:1,connectTimeout=500,abortConnect=true", Timeout());
+        Assert.False(result.Succeeded);
+        Assert.StartsWith("Redis didn't answer", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("workload", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_the_Cloud_and_NoSQL_part_a_NoSQL_engine_says_which_workload_it_needs()
+    {
+        await using var data = new DataService(() => ProcessLaunchInfo.FromPath(HostPath), _root, new SecretStorage(_credentials, "Codalus IDE (tests)"))
+        {
+            CloudFolder = () => Path.Combine(_root, "no-cloud-part"),
+        };
+        var result = await data.TestAsync(DataEngines.MongoDb, "mongodb://127.0.0.1:1", Timeout());
+        Assert.False(result.Succeeded);
+        Assert.Equal("MongoDB needs the Cloud and NoSQL workload, which isn't downloaded. Download it in Tools → Workloads and Components.", result.Error);
+
+        // The SQL engines don't need it.
+        Assert.True((await data.TestAsync(DataEngines.Sqlite, "Data Source=" + Inventory, Timeout())).Succeeded);
     }
 
     [Fact]

@@ -26,6 +26,7 @@ public sealed class WorkloadsTests : IDisposable
         Assert.Null(Workloads.OfComponent("remote-hosts"));
         Assert.Null(Workloads.OfComponent("workload-nothing"));
         Assert.Equal(Workloads.Data, Workloads.OfFolder("datahost")?.Id);
+        Assert.Equal(Workloads.DataCloud, Workloads.OfFolder("datahost-cloud")?.Id); // the NoSQL engines and cloud warehouses, apart from the SQL ones
         Assert.Null(Workloads.OfFolder("lshost"));
 
         // The Windows desktop designers are in every Windows package again: no workload of their own (0.3 MB wasn't worth a question).
