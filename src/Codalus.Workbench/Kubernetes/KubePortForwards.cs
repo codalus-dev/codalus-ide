@@ -74,11 +74,11 @@ public sealed partial class KubePortForwards : IDisposable
         Process process;
         try
         {
-            process = Process.Start(start) ?? throw new KubectlException("kubectl did not start.");
+            process = Process.Start(start) ?? throw new KubectlException(Kubectl.DidNotStart("kubectl"));
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new KubectlException($"kubectl wasn't found ({ex.Message}). Install kubectl and make sure it is on the search path, or set '{Kubectl.ToolSetting}'.", ex);
+            throw new KubectlException(Kubectl.NotFound("kubectl", Kubectl.ToolSetting, ex.Message), ex);
         }
 
         process.StandardInput.Close();

@@ -452,6 +452,11 @@ public sealed class MarkupHostTests : IAsyncLifetime
         var service = Assert.Single(snippets.Items, i => i.Label == "Service");
         Assert.Equal(InsertTextFormat.Snippet, service.InsertTextFormat);
         Assert.StartsWith("apiVersion: v1\nkind: Service\n", service.TextEdit!.NewText, StringComparison.Ordinal);
+
+        // With nothing typed the list offers the most common one, softly, not the shortest name (Job, found by hand).
+        var preselected = Assert.Single(snippets.Items, i => i.Preselect == true);
+        Assert.Equal("Deployment", preselected.Label);
+        Assert.True(preselected.SoftSelection);
         _ = manifest;
     }
 
@@ -510,6 +515,20 @@ public sealed class MarkupHostTests : IAsyncLifetime
         Assert.Contains("colour", problem.Message, StringComparison.Ordinal);
         await Task.Delay(500, ct);
         Assert.Empty(_service.Diagnostics.For(elsewhere));
+    }
+
+    [Fact]
+    public async Task A_value_kubernetes_names_only_in_prose_is_a_warning_unless_the_set_is_open()
+    {
+        // imagePullPolicy's choices are in its description, not an enum: "Sometimes" went unflagged (QA, M79b). A
+        // secret's type is open (custom types are fine).
+        var ct = Timeout();
+        var text = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: p\nspec:\n  containers:\n    - name: web\n      image: contoso/web\n      imagePullPolicy: Sometimes\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: s\ntype: contoso.example/token\n";
+        var (path, _, _) = await OpenAsync(Path.Combine("k8s", "pod.yaml"), text);
+        var problem = Assert.Single(await DiagnosticsAsync(path, d => d.Count > 0, ct));
+        Assert.Equal(DiagnosticSeverity.Warning, problem.Severity);
+        Assert.Equal("Kubernetes doesn't take 'Sometimes' here: use one of Always, IfNotPresent, Never.", problem.Message);
+        Assert.Equal(8, problem.Range.Start.Line);
     }
 
     [Fact]

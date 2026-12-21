@@ -154,6 +154,7 @@ internal sealed partial class SmokeTest
         ["kubernetes.show"] = "lists the user's Kubernetes clusters through their kubectl (the kubernetes.window step covers it with the stand-in)",
         ["workbench.view.kubernetes"] = "lists the user's Kubernetes clusters through their kubectl (the kubernetes.window step covers it with the stand-in)",
         ["kubernetes.apply"] = "applies the editor's manifest to the user's Kubernetes cluster (KubernetesShellTests covers it with the stand-in)",
+        ["kubernetes.render"] = "runs the user's helm or kubectl kustomize on a chart (KubernetesManifestShellTests covers it with the stand-ins)",
         ["remote.reopenInContainer"] = "builds or pulls a dev container's image from any registry",
         ["remote.open"] = "installs codalus-server on another machine (the remote.session step covers --remote local)",
         ["mobile.pairMachine"] = "installs codalus-server on another machine to run apps on its devices (PairedMachinesTests covers it with the local server)",

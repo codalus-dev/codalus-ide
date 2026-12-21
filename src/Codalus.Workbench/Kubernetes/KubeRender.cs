@@ -27,7 +27,8 @@ public static partial class KubeRender
     public static Kubectl Helm(string? setting) =>
         new(Debugging.CommandLine.Split(setting is { Length: > 0 } ? setting : "helm"))
         {
-            MissingMessage = $"Helm wasn't found. Install Helm and make sure it is on the search path, or set '{HelmSetting}'.",
+            Name = "Helm",
+            Setting = HelmSetting,
         };
 
     /// <summary>

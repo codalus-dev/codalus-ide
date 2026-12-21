@@ -34,6 +34,10 @@ public sealed partial class ShellHost
 
     internal bool IsKubernetesRender(string path) => _kubernetesRenders.ContainsKey(path);
 
+    /// <summary>A rendered document's tab label: "rendered by Helm".</summary>
+    private string KubernetesRenderLabel(string path) =>
+        Localizer.Format("msg.kubernetes.renderedLabel", "rendered by {0}", _kubernetesRenders.TryGetValue(path, out var render) && !render.Target.IsHelm ? "Kustomize" : "Helm");
+
     private void InitializeKubernetesManifests()
     {
         ErrorList.ShownElsewhere = path => _kubernetesRenders.TryGetValue(path, out var render) && render.Sources.Count > 0;
@@ -236,7 +240,10 @@ public sealed partial class ShellHost
 
         _kubernetesRenders[file] = (target, target.IsHelm ? KubeRender.Sources(rendered) : []);
         await OpenFileAsync(file).ConfigureAwait(true);
-        StatusBar.ShowMessage(Localizer.Format("msg.kubernetes.rendered", "{0} rendered {1}: its problems are in the Error List, and Apply to Cluster sends it to {2}.", tool, target.Name, KubernetesWindow.Context ?? _kubeconfigContext ?? "kubectl's current context"), TimeSpan.FromSeconds(8));
+        var context = KubernetesWindow.Context ?? await KubeconfigContextAsync().ConfigureAwait(true);
+        StatusBar.ShowMessage(context is null
+            ? Localizer.Format("msg.kubernetes.renderedNoContext", "{0} rendered {1}: any problems are listed in the Error List.", tool, target.Name)
+            : Localizer.Format("msg.kubernetes.rendered", "{0} rendered {1}: any problems are listed in the Error List, and Apply to Cluster sends it to {2}.", tool, target.Name, context), TimeSpan.FromSeconds(8));
         ShowRenderProblems();
     }
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Kubernetes;
 
@@ -56,7 +57,7 @@ public static class KubeOpenApi
         }
         catch (JsonException ex)
         {
-            throw new KubectlException($"{context}'s /openapi/v3 isn't JSON: {ex.Message}", ex);
+            throw new KubectlException(Localizer.Format("msg.kubernetes.openApiNotJson", "{0}'s /openapi/v3 couldn't be read: {1}", context, ex.Message), ex);
         }
 
         if (documents.Count == 0)
@@ -101,7 +102,8 @@ public static class KubeOpenApi
         }
     }
 
-    private static string NoSchemas(string context) => $"{context} lists no API schemas at /openapi/v3 (Kubernetes 1.27 or later serves them).";
+    private static string NoSchemas(string context) =>
+        Localizer.Format("msg.kubernetes.noSchemas", "{0} lists no API schemas at /openapi/v3 (Kubernetes 1.27 or later serves them).", context);
 
     private static async Task<string> RawAsync(Kubectl kubectl, string context, string url, CancellationToken cancellationToken)
     {

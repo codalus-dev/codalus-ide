@@ -259,6 +259,15 @@ internal sealed class JsonSchema
             problems.Add(new SchemaProblem(value.Start, value.End, Localizer.Format("json.schema.valueNotAllowed", "Value not allowed. Allowed: {0}{1}.", allowed, values.GetArrayLength() > 12 ? ", …" : string.Empty), false));
         }
 
+        // A Kubernetes field whose values its schema names only in prose (KubernetesSchemas): a value the API server
+        // refuses is a warning, as the cluster's own version decides.
+        if (value.Kind == JsonKind.String && schema.TryGetProperty("x-codalus-closed", out var closed) && closed.ValueKind == JsonValueKind.True
+            && schema.TryGetProperty("x-codalus-values", out var known) && known.ValueKind == JsonValueKind.Array
+            && !known.EnumerateArray().Any(k => k.ValueKind == JsonValueKind.String && k.GetString() == value.Text))
+        {
+            problems.Add(new SchemaProblem(value.Start, value.End, Localizer.Format("yaml.kubernetes.unknownValue", "Kubernetes doesn't take '{0}' here: use one of {1}.", value.Text, string.Join(", ", known.EnumerateArray().Select(k => k.GetString()))), true));
+        }
+
         if (schema.TryGetProperty("const", out var constant) && !Equal(constant, value))
         {
             problems.Add(new SchemaProblem(value.Start, value.End, Localizer.Format("json.schema.expectedConst", "Expected {0}.", constant.GetRawText()), false));

@@ -192,5 +192,9 @@
   "xml.serviceModel.diagnostic.schemaNotBundled": "Le schéma system.serviceModel n'est pas inclus.",
   "xml.serviceModel.hover.attribute": "**{0}** (attribut)",
   "xml.serviceModel.hover.element": "**{0}** (élément)",
-  "xml.serviceModel.hover.values": "Valeurs : {0}"
+  "xml.serviceModel.hover.values": "Valeurs : {0}",
+  "yaml.kubernetes.otherVersion": "{0} n'a pas {1} dans {2} : utilisez {3}.",
+  "yaml.kubernetes.snippet": "Manifeste Kubernetes",
+  "yaml.kubernetes.unknownKind": "{0} n'a pas le type {1} dans {2}.",
+  "yaml.kubernetes.unknownValue": "Kubernetes n'accepte pas '{0}' ici : utilisez l'une de ces valeurs : {1}."
 }

@@ -192,5 +192,9 @@
   "xml.serviceModel.diagnostic.schemaNotBundled": "The system.serviceModel schema isn't bundled.",
   "xml.serviceModel.hover.attribute": "**{0}** (attribute)",
   "xml.serviceModel.hover.element": "**{0}** (element)",
-  "xml.serviceModel.hover.values": "Values: {0}"
+  "xml.serviceModel.hover.values": "Values: {0}",
+  "yaml.kubernetes.otherVersion": "{0} doesn't have {1} in {2}: use {3}.",
+  "yaml.kubernetes.snippet": "Kubernetes manifest",
+  "yaml.kubernetes.unknownKind": "{0} doesn't have the kind {1} in {2}.",
+  "yaml.kubernetes.unknownValue": "Kubernetes doesn't take '{0}' here: use one of {1}."
 }

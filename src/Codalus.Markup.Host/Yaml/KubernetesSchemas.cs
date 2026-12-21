@@ -271,6 +271,10 @@ internal sealed class KubernetesSchemas
             }
 
             writer.WriteEndArray();
+            if (values != s_secretTypes && values != s_verbs)
+            {
+                writer.WriteBoolean("x-codalus-closed", true); // the API server refuses any other: a warning (QA, M79b)
+            }
         }
 
         writer.WriteEndObject();
@@ -291,6 +295,11 @@ internal sealed class KubernetesSchemas
     /// The values a field takes, for completion only (the API's schemas name them in prose, and a cluster's version may
     /// take others, so they aren't checked): by the type that has the field, and its name.
     /// </summary>
+    /// <summary>The two open sets: a secret's type and a rule's verbs can be anything (custom types, custom verbs).</summary>
+    private static readonly string[] s_secretTypes = ["Opaque", "kubernetes.io/tls", "kubernetes.io/dockerconfigjson", "kubernetes.io/basic-auth", "kubernetes.io/ssh-auth", "kubernetes.io/service-account-token"];
+
+    private static readonly string[] s_verbs = ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection", "*"];
+
     private static readonly Dictionary<(string Type, string Property), string[]> s_values = new()
     {
         [("Container", "imagePullPolicy")] = ["Always", "IfNotPresent", "Never"],
@@ -333,8 +342,8 @@ internal sealed class KubernetesSchemas
         [("HPAScalingRules", "selectPolicy")] = ["Max", "Min", "Disabled"],
         [("MetricSpec", "type")] = ["Resource", "ContainerResource", "Pods", "Object", "External"],
         [("MetricTarget", "type")] = ["Utilization", "Value", "AverageValue"],
-        [("Secret", "type")] = ["Opaque", "kubernetes.io/tls", "kubernetes.io/dockerconfigjson", "kubernetes.io/basic-auth", "kubernetes.io/ssh-auth", "kubernetes.io/service-account-token"],
-        [("PolicyRule", "verbs")] = ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection", "*"],
+        [("Secret", "type")] = s_secretTypes,
+        [("PolicyRule", "verbs")] = s_verbs,
         [("NetworkPolicySpec", "policyTypes")] = ["Ingress", "Egress"],
     };
 }

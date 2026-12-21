@@ -220,6 +220,9 @@ internal sealed class YamlLanguage(SchemaStore schemas)
                 InsertTextFormat = InsertTextFormat.Snippet,
                 TextEdit = new TextEdit(range, s.Body),
                 FilterText = s.Label,
+                // With nothing typed the list would pick the shortest name (Job); a Deployment is the usual new manifest.
+                Preselect = s.Label == "Deployment" ? true : null,
+                SoftSelection = s.Label == "Deployment" ? true : null,
             }));
             items.Add(Key("apiVersion", "apiVersion: ", null, null, range));
             items.Add(Key("kind", "kind: ", null, null, range));

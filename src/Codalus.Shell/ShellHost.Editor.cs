@@ -732,7 +732,7 @@ public sealed partial class ShellHost : IEditorServices
             var model = IsLibrarySource(path)
                 ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, LibrarySourceLabel(path))
                 : IsKubernetesRender(path)
-                    ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, Localizer.Get("msg.kubernetes.renderedLabel", "rendered"))
+                    ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, KubernetesRenderLabel(path))
                     : await CodeDocument.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
             Track(model);
             return model;
