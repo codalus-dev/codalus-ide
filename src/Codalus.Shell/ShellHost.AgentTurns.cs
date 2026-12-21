@@ -79,6 +79,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         }
 
         AgentChanges.Refresh();
+        CloseStaleAgentTurnDiffs();
     }
 
     private void ApplyAgentTurnLimits(AgentTurns turns)
@@ -92,8 +93,31 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         if (sender == _agentTurns)
         {
             AgentChanges.Refresh();
+            CloseStaleAgentTurnDiffs();
         }
     });
+
+    /// <summary>
+    /// The reviews of turns no longer listed (cleared, pruned, another workspace) close: their checkpoints are gone, so
+    /// their Keep and Undo have nothing to act on (found in QA, after Clear).
+    /// </summary>
+    private void CloseStaleAgentTurnDiffs()
+    {
+        const string Prefix = "diff:revisions:agentTurn:";
+        if (Layout is null)
+        {
+            return; // the shell is starting: nothing is open yet
+        }
+
+        var listed = CurrentAgentTurns?.Turns.Select(t => t.Id).ToHashSet(StringComparer.Ordinal) ?? [];
+        var stale = Layout.Documents.OfType<DiffDocument>()
+            .Where(d => d.Id.StartsWith(Prefix, StringComparison.Ordinal) && !listed.Contains(d.Id[Prefix.Length..].Split(':')[0]))
+            .ToList();
+        if (stale.Count > 0)
+        {
+            Layout.CloseDocuments(stale);
+        }
+    }
 
     private async Task PruneAgentTurnsAsync(AgentTurns turns) =>
         await AgentTurnStepAsync(() => turns.PruneAsync(_lifetime.Token)).ConfigureAwait(false);

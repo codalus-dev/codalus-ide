@@ -49,6 +49,11 @@ public sealed class AgentCheckpoints : IDisposable
         // The user's global settings stay out of the store's work (hooks, filters, an fsmonitor, signing).
         ["GIT_CONFIG_NOSYSTEM"] = "1",
         ["GIT_CONFIG_GLOBAL"] = Path.Combine(Folder, "empty.gitconfig"),
+
+        // Nor settings in the IDE's own environment (a GIT_CONFIG_COUNT whose keys aren't all there stops every git
+        // command: found in QA, under a sandbox that passed the count and dropped the keys).
+        ["GIT_CONFIG_COUNT"] = "0",
+        ["GIT_CONFIG_PARAMETERS"] = "",
         ["GIT_AUTHOR_NAME"] = "Codalus",
         ["GIT_AUTHOR_EMAIL"] = "checkpoints@codalus.invalid",
         ["GIT_COMMITTER_NAME"] = "Codalus",

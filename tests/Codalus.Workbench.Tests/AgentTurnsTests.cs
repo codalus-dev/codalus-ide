@@ -40,6 +40,32 @@ public sealed class AgentTurnsTests : IDisposable
     private static string Lines(params string[] lines) => string.Join('\n', lines) + "\n";
 
     [Fact]
+    public async Task Build_output_isnt_a_turns_change_in_a_folder_without_an_ignore_file()
+    {
+        Write("App/Program.cs", "class P {}\n");
+        using var turns = NewTurns();
+        await turns.BeginAsync("chat", "AI Chat", null, "Change it", Ct);
+        Write("App/Program.cs", "class Program {}\n");
+        Write("App/obj/Debug/App.AssemblyInfo.cs", "// generated\n");
+        Write("App/bin/Debug/App.dll", "binary\n");
+        var turn = await turns.EndAsync("chat", Ct);
+        Assert.Equal("App/Program.cs", Assert.Single(turn!.Files).Path);
+    }
+
+    [Fact]
+    public async Task Git_settings_in_the_ides_environment_dont_reach_the_store()
+    {
+        // A count of command-line settings without their keys stops every git command that reads it.
+        _git.AskpassEnvironment = new Dictionary<string, string> { ["GIT_CONFIG_COUNT"] = "99" };
+        Write("a.txt", "a\n");
+        using var turns = NewTurns();
+        await turns.BeginAsync("chat", "AI Chat", null, "Change a", Ct);
+        Write("a.txt", "A\n");
+        var turn = await turns.EndAsync("chat", Ct);
+        Assert.Equal("a.txt", Assert.Single(turn!.Files).Path);
+    }
+
+    [Fact]
     public async Task A_turn_lists_the_files_it_added_changed_and_deleted_and_leaves_ignored_and_secret_files_out()
     {
         Write(".gitignore", "bin/\n");

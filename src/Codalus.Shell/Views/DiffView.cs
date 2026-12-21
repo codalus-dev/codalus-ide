@@ -433,7 +433,7 @@ public sealed class DiffView : UserControl, IPaneView
         _right = Pane(DiffPaneSide.New, Localizer.Get("diff.newText", "New text"), _rightColors, () => _rightPane, null);
         _inline = Pane(DiffPaneSide.Inline, Localizer.Get("diff.inlineText", "Diff"), _inlineColors, () => _inlinePane, _inlineZoom);
         _active = _right;
-        if (viewModel.CanStage || viewModel.CanUnstage)
+        if (viewModel.CanStage || viewModel.CanUnstage || viewModel.IsTurnReview)
         {
             _rightStaging = StagingMargin(_right, () => _rightPane);
             _inlineStaging = StagingMargin(_inline, () => _inlinePane);

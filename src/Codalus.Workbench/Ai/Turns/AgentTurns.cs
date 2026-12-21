@@ -107,6 +107,12 @@ public sealed class AgentTurns : IDisposable
     /// <summary>The most a workspace's checkpoints take on the disk, in megabytes (1,024 by default).</summary>
     public const string MaxSizeSetting = "ai.turns.maxSizeMB";
 
+    /// <summary>
+    /// Folders a build or a restore writes, never checkpointed, whatever the <c>.gitignore</c> says: a folder with no
+    /// ignore file listed the IDE's own design-time build output as a turn's changes (found in QA).
+    /// </summary>
+    public static readonly IReadOnlyList<string> BuildOutput = ["bin/", "obj/", ".vs/", "node_modules/", "TestResults/"];
+
     /// <summary>The source of the turns Rewind records, so a rewind can be undone too.</summary>
     public const string RewindSource = "rewind";
 
@@ -120,7 +126,7 @@ public sealed class AgentTurns : IDisposable
         WorkspaceRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspaceRoot));
         Folder = Path.Combine(stateFolder, "agent-turns", FolderName(WorkspaceRoot));
         _file = Path.Combine(Folder, "turns.json");
-        Checkpoints = new AgentCheckpoints(git, Path.Combine(Folder, "store"), WorkspaceRoot, exclude);
+        Checkpoints = new AgentCheckpoints(git, Path.Combine(Folder, "store"), WorkspaceRoot, [.. BuildOutput, .. exclude]);
         _turns = Read(_file);
     }
 

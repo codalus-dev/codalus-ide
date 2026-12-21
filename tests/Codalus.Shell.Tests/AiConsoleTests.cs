@@ -564,5 +564,12 @@ public sealed class AiConsoleTests
         changes.UndoCommand.Execute(null);
         await ShellFixture.PumpUntil(() => File.ReadAllText(file) == before && turn.IsReviewed);
         Assert.False(tab.Exited);
+
+        // Clear forgets the turns, and their open reviews close with them (found in QA: one stayed, with buttons that
+        // had nothing to act on).
+        await f.Shell.OpenAgentTurnFileAsync(turn, turn.Files[0]);
+        Assert.Contains(f.Shell.Layout.Documents, d => d.Id.StartsWith("diff:revisions:agentTurn:", StringComparison.Ordinal));
+        await turns.ClearAsync(TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => changes.Roots.Count == 0 && !f.Shell.Layout.Documents.Any(d => d.Id.StartsWith("diff:revisions:agentTurn:", StringComparison.Ordinal)));
     }
 }

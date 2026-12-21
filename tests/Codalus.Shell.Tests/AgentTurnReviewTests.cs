@@ -1,4 +1,6 @@
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using Codalus.Shell.Views;
 using Codalus.Shell.ViewModels;
 
 namespace Codalus.Shell.Tests;
@@ -49,5 +51,21 @@ public sealed class AgentTurnReviewTests
         Assert.True(await vm.ApplyAsync(DiffAction.Keep, [.. Enumerable.Range(second.FirstRow, second.LastRow - second.FirstRow + 1)]));
         Assert.Equal((DiffAction.Keep, "a\nb\nc\nD\n"), asked[^1]);
         Assert.Empty(vm.Changes);
+    }
+
+    [AvaloniaFact]
+    public async Task A_reviews_changes_each_have_keep_and_undo_buttons_in_the_margin()
+    {
+        // Found in QA: the margin was made only for a Git diff, so a review had its buttons on the toolbar alone.
+        await using var f = ShellFixture.Create();
+        var vm = new DiffViewModel(Path.Combine(f.UserData, "Turn.cs"), "agentTurn:margin", "Before", () => Task.FromResult("a\n"), "Claude", () => Task.FromResult("A\n"))
+        {
+            TurnReview = (_, _) => Task.FromResult(true),
+        };
+        var document = new DiffDocument(vm, f.Shell.EditorFont, f.Shell.DiffServices);
+        await vm.LoadAsync();
+        f.Shell.Layout.OpenDocument(document, focus: true);
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<DiffView>().Any());
+        Assert.Contains(f.Window.GetVisualDescendants().OfType<DiffStagingMargin>(), m => m.IsEffectivelyVisible);
     }
 }
