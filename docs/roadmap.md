@@ -4521,3 +4521,5 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-20: M77d built ([m77d](checkpoints/m77d.md)): Godot's shader front end ported for `.gdshader` checks, completion and navigation; M77 done.
 - 2026-12-20: M78 added (the Unscheduled candidates' review, D70 settled by the maintainer, [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)): code maps, layer validation and the Class Designer; three pull requests.
 - 2026-12-20: M78a built ([m78a](checkpoints/m78a.md)): code maps, `.dgml` documents generated from the solution or a symbol, expanded group by group and laid out by MSAGL in the C# language host.
+- 2026-12-21: M78b built ([m78b](checkpoints/m78b.md)): layer diagrams and the `Codalus.DependencyValidation` analyzer.
+- 2026-12-21: M78c built ([m78c](checkpoints/m78c.md)): the Class Designer, `.cd` documents whose edits change the code in C# and Visual Basic with one undo across files, the Class Details window, the Toolbox's items and the new type dialog (D71); M78 done. The roadmap has no milestone planned after it: the Unscheduled candidates wait for the maintainer's pick (D30).
