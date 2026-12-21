@@ -42,7 +42,7 @@
         <TreeDataTemplate x:DataType="vm:AgentChangeNodeViewModel" ItemsSource="{Binding Children}">
           <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
             <controls:Icon Kind="{Binding Icon}" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Classes.muted="{Binding IsReviewed}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Classes.muted="{Binding IsReviewed}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
             <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Description}" IsVisible="{Binding HasDescription}" VerticalAlignment="Center" />
           </StackPanel>
         </TreeDataTemplate>
