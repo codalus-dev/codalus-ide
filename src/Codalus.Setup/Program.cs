@@ -189,6 +189,11 @@ internal static partial class Program
     private static string CreateStaging(string folder, long payload, long installed)
     {
         var temp = Path.GetTempPath();
+        foreach (var old in Directory.EnumerateDirectories(temp, "codalus-setup-*").Where(f => Directory.GetCreationTimeUtc(f) < DateTime.UtcNow.AddDays(-1)))
+        {
+            Delete(old); // a Setup that was ended couldn't
+        }
+
         var sameDrive = string.Equals(Path.GetPathRoot(temp), Path.GetPathRoot(folder), StringComparison.OrdinalIgnoreCase);
         if (sameDrive || Drive(temp).Free > payload + (64L << 20) || Drive(folder).Free < payload + installed)
         {

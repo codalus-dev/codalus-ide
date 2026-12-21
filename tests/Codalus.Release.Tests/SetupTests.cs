@@ -128,6 +128,19 @@ public sealed partial class SetupTests : IDisposable
         Assert.Contains("--packTitle \"Codalus IDE\"", File.ReadAllText(Path.Combine(Root(), "eng", "package.sh")), StringComparison.Ordinal);
 
     [Fact]
+    public void An_app_whose_setup_was_ended_half_way_is_still_installed()
+    {
+        var root = Folder("Codalus", "Update.exe", Path.Combine("current", "codalus.exe"), Path.Combine("State", "layout.json"));
+        KeptFiles.SetAside(root);
+        Directory.Delete(Path.Combine(root, "current"), recursive: true); // Velopack had only begun to put the new one there
+
+        Assert.True(InstallFolder.HasApp(root));
+        Assert.Equal(root, InstallFolder.For(root, Size, Roomy).Path);
+        KeptFiles.Restore(root);
+        Assert.False(InstallFolder.HasApp(root));
+    }
+
+    [Fact]
     public void Files_kept_by_a_setup_that_was_ended_come_back_at_the_next_one()
     {
         var root = Folder("Codalus", "Update.exe", Path.Combine("State", "layout.json"));

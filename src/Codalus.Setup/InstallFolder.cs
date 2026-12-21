@@ -37,9 +37,12 @@ internal sealed record InstallFolder(string Path, bool Nested, long Free, Folder
         return new InstallFolder(path, Nested: false, free, free < size ? FolderProblem.NotEnoughSpace : FolderProblem.None);
     }
 
-    /// <summary>Whether Velopack installed the app in <paramref name="folder"/>.</summary>
+    /// <summary>
+    /// Whether Velopack installed the app in <paramref name="folder"/>, or a Setup that was installing over it was ended
+    /// half-way: the app may be gone then, but the user's files wait next to the folder (<see cref="KeptFiles"/>).
+    /// </summary>
     public static bool HasApp(string folder) =>
-        File.Exists(System.IO.Path.Combine(folder, "Update.exe")) && Directory.Exists(System.IO.Path.Combine(folder, "current"));
+        Directory.Exists(KeptFiles.FolderOf(folder)) || File.Exists(System.IO.Path.Combine(folder, "Update.exe")) && Directory.Exists(System.IO.Path.Combine(folder, "current"));
 
     public static InstallFolder For(string picked, long size, Func<string, DriveState> drive)
     {
