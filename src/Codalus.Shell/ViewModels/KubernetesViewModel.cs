@@ -116,6 +116,7 @@ public sealed class KubernetesViewModel : ObservableObject
     private bool _previous;
     private int _tab;
     private bool _loaded;
+    private int _refreshes;
     private int _lists;
     private int _details;
     private CancellationTokenSource? _logFollow;
@@ -381,10 +382,16 @@ public sealed class KubernetesViewModel : ObservableObject
     public async Task RefreshAsync()
     {
         _loaded = true;
+        var refresh = ++_refreshes;
         IsBusy = true;
         try
         {
             var config = await _actions.Kubectl.ConfigAsync(CancellationToken.None).ConfigureAwait(true);
+            if (refresh != _refreshes)
+            {
+                return; // a newer refresh (another kubectl, M79a's smoke run 50815230798) answers instead
+            }
+
             var keep = _context;
             Contexts.Clear();
             foreach (var each in config.Contexts)
@@ -408,16 +415,23 @@ public sealed class KubernetesViewModel : ObservableObject
             var defaultNamespace = config.Contexts.First(c => c.Name == context).Namespace;
             await LoadContextAsync(context, keepNamespace: keep == context, defaultNamespace).ConfigureAwait(true);
         }
-        catch (KubectlException ex)
+        catch (KubectlException ex) when (refresh == _refreshes)
         {
             Contexts.Clear();
             OnPropertyChanged(nameof(IsEmpty));
             Resources.Clear();
             Status = ex.Message;
         }
+        catch (KubectlException)
+        {
+            // A newer refresh answers.
+        }
         finally
         {
-            IsBusy = false;
+            if (refresh == _refreshes)
+            {
+                IsBusy = false;
+            }
         }
     }
 
@@ -983,8 +997,16 @@ public sealed class KubernetesViewModel : ObservableObject
     }
 
     /// <summary>The settings changed (the production contexts): the banner follows.</summary>
-    public void SettingsChanged()
+    public void SettingsChanged(bool kubectlChanged = false)
     {
+        if (kubectlChanged && _loaded)
+        {
+            // Another kubectl reads another kubeconfig: what the window shows came from the old one (or said it
+            // wasn't found), so it reads again without waiting for a Refresh.
+            _ = RefreshAsync();
+            return;
+        }
+
         if (_context is { } context)
         {
             IsProduction = _actions.IsProduction(context);

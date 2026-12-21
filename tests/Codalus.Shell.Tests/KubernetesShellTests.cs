@@ -57,6 +57,34 @@ public sealed class KubernetesShellTests
         Assert.Single(dialogs.Buttons, b => b.Label == label).Command.Execute(null);
 
     /// <summary>
+    /// A window loaded with no usable kubectl ("kubectl wasn't found", or another kubectl's empty kubeconfig) loads again
+    /// when <c>kubernetes.kubectl</c> changes, without a Refresh: the smoke test's gallery opened it with the runner's
+    /// own kubectl first, and its Kubernetes step then waited on a window that never read the stand-in (Linux CI, run
+    /// 50815230798). A user who sets the path after the window said kubectl wasn't found sees the same.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Changing_the_kubectl_setting_loads_the_window_again()
+    {
+        var f = ShellFixture.Create();
+        await using var _ = f;
+        var fake = new FakeKubectl();
+        foreach (var (name, value) in fake.Environment)
+        {
+            f.Shell.KubectlEnvironment[name] = value;
+        }
+
+        await f.Shell.Workbench.Settings.SetAsync(Kubectl.ToolSetting, "codalus-no-such-kubectl", SettingScope.User, CancellationToken.None);
+        await f.Shell.ShowKubernetesAsync();
+        var vm = f.Shell.KubernetesWindow;
+        await ShellFixture.PumpUntil(() => !vm.IsBusy && vm.Status?.Contains(Kubectl.ToolSetting, StringComparison.Ordinal) == true, describe: () => $"status {vm.Status}");
+        Assert.Empty(vm.Resources);
+
+        await f.Shell.Workbench.Settings.SetAsync(Kubectl.ToolSetting, fake.Setting, SettingScope.User, CancellationToken.None);
+        await ShellFixture.PumpUntil(() => !vm.IsBusy && vm.Resources.Count > 0, describe: () => $"status {vm.Status}");
+        Assert.Equal("kind-dev", vm.Context);
+    }
+
+    /// <summary>
     /// The kinds' tree trims a long kind (PersistentVolumeClaim) to its column, with the resource in the tooltip: it
     /// scrolled sideways, so the name was cut at the column's edge with no ellipsis (QA, M79a).
     /// </summary>

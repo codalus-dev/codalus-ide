@@ -55,7 +55,8 @@ public sealed partial class ShellHost : IKubernetesActions
     {
         if (e.Affects(Kubectl.ProductionContextsSetting) || e.Affects(Kubectl.ToolSetting))
         {
-            Ui.Post(KubernetesWindow.SettingsChanged);
+            var kubectlChanged = e.Affects(Kubectl.ToolSetting);
+            Ui.Post(() => KubernetesWindow.SettingsChanged(kubectlChanged));
         }
     }
 
