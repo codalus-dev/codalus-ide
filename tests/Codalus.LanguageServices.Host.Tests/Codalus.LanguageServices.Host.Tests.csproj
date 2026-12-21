@@ -3,10 +3,14 @@
     <!-- The metadata navigation tests read this assembly's own sources from its embedded PDB. -->
     <DebugType>embedded</DebugType>
     <EmbedAllSources>true</EmbedAllSources>
+    <!-- LibraryImport's generated marshalling: ThreadCpuTime reads the thread's CPU time for the layout's speed check. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <!-- The Windows Forms designer's frames, pixel by pixel, and which controls its host draws again (#78). -->
     <Compile Include="..\Shared\PngPixels.cs" Link="Shared\PngPixels.cs" />
+    <!-- The graph layout's speed check counts its own thread's CPU time, not a busy runner's (run 50695384795). -->
+    <Compile Include="..\Shared\ThreadCpuTime.cs" Link="Shared\ThreadCpuTime.cs" />
     <Compile Include="..\..\src\Codalus.WinForms.Designer\Restacking.cs" Link="WinForms\Restacking.cs" />
   </ItemGroup>
   <ItemGroup>

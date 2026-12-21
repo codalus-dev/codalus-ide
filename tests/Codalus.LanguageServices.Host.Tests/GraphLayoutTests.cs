@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Codalus.LanguageServices.Host.Features;
 using Codalus.LanguageServices.Protocol;
+using Codalus.Tests;
 
 namespace Codalus.LanguageServices.Host.Tests;
 
@@ -216,23 +217,29 @@ public sealed class GraphLayoutTests
     public void A_large_graph_is_laid_out_in_a_few_seconds()
     {
         var p = Large(2000, 5000);
-        var stopwatch = Stopwatch.StartNew();
-        var result = Layout(p);
-        stopwatch.Stop();
-        TestContext.Current.SendDiagnosticMessage($"2000 nodes, 5000 links: {stopwatch.ElapsedMilliseconds} ms, {result.Width:F0} x {result.Height:F0}");
+        var (result, cpu, wall) = Timed(() => Layout(p));
+        TestContext.Current.SendDiagnosticMessage($"2000 nodes, 5000 links: {cpu.TotalMilliseconds:F0} ms CPU, {wall.TotalMilliseconds:F0} ms wall, {result.Width:F0} x {result.Height:F0}");
         AssertPlaced(p, result);
         Assert.Equal(p.Links.Count(l => l.Source is not null), result.Links.Length);
 
-        // A few seconds on a developer's machine; CI's runners are slower and share their cores.
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), $"{stopwatch.ElapsedMilliseconds} ms");
+        // A few seconds on a developer's machine. The layout runs on this thread, so its CPU time is what it costs: a busy
+        // CI runner took 57 s of wall time for the flat graph below, seven on a quiet machine (run 50695384795).
+        Assert.True(cpu < TimeSpan.FromSeconds(30), $"{cpu.TotalMilliseconds:F0} ms CPU, {wall.TotalMilliseconds:F0} ms wall");
 
         // Without groups (one level of 2000 nodes, past Sugiyama's limit) too.
         var flat = p with { Nodes = [.. p.Nodes.Select(n => n with { Parent = null })] };
-        stopwatch.Restart();
-        var flatResult = Layout(flat);
-        TestContext.Current.SendDiagnosticMessage($"flat: {stopwatch.ElapsedMilliseconds} ms");
+        (var flatResult, cpu, wall) = Timed(() => Layout(flat));
+        TestContext.Current.SendDiagnosticMessage($"flat: {cpu.TotalMilliseconds:F0} ms CPU, {wall.TotalMilliseconds:F0} ms wall");
         AssertPlaced(flat, flatResult);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), $"{stopwatch.ElapsedMilliseconds} ms");
+        Assert.True(cpu < TimeSpan.FromSeconds(30), $"flat: {cpu.TotalMilliseconds:F0} ms CPU, {wall.TotalMilliseconds:F0} ms wall");
+    }
+
+    private static (T Result, TimeSpan Cpu, TimeSpan Wall) Timed<T>(Func<T> run)
+    {
+        var wall = Stopwatch.StartNew();
+        var start = ThreadCpuTime.Now();
+        var result = run();
+        return (result, ThreadCpuTime.Now() - start, wall.Elapsed);
     }
 
     private static GraphLayoutParams Large(int count, int links)
