@@ -234,7 +234,9 @@ public sealed class DiffPaneLayoutTests
         var changed = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('x', i is 5 or 35 ? 200 : 0)}\n"));
         var (f, _, file) = await DiffDocumentTests.RepositoryAsync(original);
         await using var fixture = f;
-        f.Window.Width = 1500;
+        // The old side's long line outgrows its pane at 1400 and fits it at 1800 ("wider window"), in Windows's Cascadia Mono
+        // as in Linux's wider fonts: at 1500 it fit on Windows, 513 in 522 (run 50719788125).
+        f.Window.Width = 1400;
         await File.WriteAllTextAsync(file, changed, TestContext.Current.CancellationToken);
         await f.Shell.Git.RefreshAsync(TestContext.Current.CancellationToken);
         var document = await f.Shell.OpenDiffAsync(file, staged: false);
