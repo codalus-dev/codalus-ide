@@ -16,7 +16,8 @@ namespace Codalus.Shell.Tests;
 /// <summary>
 /// The workloads (issue #821, ADR 0140) in the shell: the setup's Workloads step, with none checked, downloads what was
 /// picked when it ends; the Workloads and Components window downloads a checked workload and removes a cleared one. A
-/// mock release serves the workloads; a build that carries them all has no Workloads step and no cards.
+/// mock release serves the workloads; a build that carries them all has no Workloads step and no cards. After an update
+/// from 1.4, every workload is offered checked, and only the ones kept download.
 /// </summary>
 public sealed class WorkloadsShellTests : IDisposable
 {
@@ -189,6 +190,78 @@ public sealed class WorkloadsShellTests : IDisposable
         Assert.False(view.Apply.IsEnabled);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task After_an_update_from_1_4_every_workload_is_offered_checked_and_only_the_ones_kept_download()
+    {
+        await using var f = ShellFixture.Create();
+        await using var release = Release(out var assets);
+        using var http = new HttpClient();
+        f.Shell.UseDownloads(Downloads(http, release, assets));
+        var godot = Workloads.Find(Workloads.Godot)!;
+        var data = Workloads.Find(Workloads.Data)!;
+
+        // 1.4 had them all: each card is checked, and the total is what they download.
+        f.Shell.ShowWorkloadsChoice();
+        ShellFixture.Pump();
+        var model = f.Shell.WorkloadsChoiceModel!;
+        Assert.Equal([Workloads.Godot, Workloads.Data], model.Picker.Cards.Select(c => c.Id));
+        Assert.All(model.Picker.Cards, c => Assert.True(c.IsChecked));
+        Assert.Equal(2, model.Picker.ToDownload.Count);
+        Assert.Equal("Downloads 1 MB in the background.", model.TotalText);
+        Assert.Null(WorkloadChoices.Read(f.Shell.Paths.State));
+
+        // Data cleared, then Download: only Godot is agreed to and downloads; the window closes.
+        model.Picker.Cards.Single(c => c.Id == Workloads.Data).IsChecked = false;
+        Assert.Equal([Workloads.Godot], model.Picker.ToDownload.Select(c => c.Id));
+        model.DownloadCommand.Execute(null);
+        model.DownloadCommand.Execute(null); // a double click
+        ShellFixture.Pump();
+        Assert.Null(f.Shell.WorkloadsChoiceModel);
+        Assert.Equal([Workloads.Godot], WorkloadChoices.Read(f.Shell.Paths.State));
+        await ShellFixture.PumpUntil(() => Workloads.IsInstalled(godot), 30);
+        Assert.False(Workloads.IsInstalled(data));
+        Assert.All(release.Requests, r => Assert.Contains("godot", r.Path, StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task Skipping_or_closing_the_choice_after_an_update_agrees_to_none()
+    {
+        await using var f = ShellFixture.Create();
+        await using var release = Release(out var assets);
+        using var http = new HttpClient();
+        f.Shell.UseDownloads(Downloads(http, release, assets));
+
+        f.Shell.ShowWorkloadsChoice();
+        ShellFixture.Pump();
+        f.Shell.WorkloadsChoiceModel!.SkipCommand.Execute(null);
+        ShellFixture.Pump();
+        Assert.Null(f.Shell.WorkloadsChoiceModel);
+        Assert.Empty(WorkloadChoices.Read(f.Shell.Paths.State)!);
+
+        // The window's close button is Skip too.
+        File.Delete(Path.Combine(f.Shell.Paths.State, WorkloadChoices.FileName));
+        f.Shell.ShowWorkloadsChoice();
+        ShellFixture.Pump();
+        var model = f.Shell.WorkloadsChoiceModel!;
+        f.Shell.WorkloadsChoiceWindowView!.Close();
+        ShellFixture.Pump();
+        Assert.True(model.IsFinished);
+        Assert.Empty(model.Chosen);
+        Assert.Empty(WorkloadChoices.Read(f.Shell.Paths.State)!);
+        Assert.Empty(release.Requests);
+    }
+
+    [Theory]
+    [InlineData(SetupDecision.UsedBefore, false, true)]
+    [InlineData(SetupDecision.Completed, false, true)]
+    [InlineData(SetupDecision.SyncedProfile, false, true)]
+    [InlineData(SetupDecision.UsedBefore, true, false)]
+    [InlineData(SetupDecision.OpensSomething, false, false)]
+    [InlineData(SetupDecision.SkippedBySwitch, false, false)]
+    [InlineData(SetupDecision.Automation, false, false)]
+    public void The_choice_after_an_update_waits_for_a_start_that_opens_nothing(SetupDecision setup, bool openedSomething, bool asks) =>
+        Assert.Equal(asks, ShellHost.AsksWorkloadsAfterUpdate(setup, openedSomething));
 
     [AvaloniaFact]
     public void A_card_that_cannot_change_keeps_its_state()

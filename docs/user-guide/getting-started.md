@@ -149,7 +149,7 @@ It doesn't show:
 - when the command line opens something: a solution, folder or file, `--remote`, `codalus diff`, `codalus merge` or `--wait`;
 - with `--skip-setup` or `CODALUS_SKIP_SETUP=1`, and in the smoke test, benchmarks and `--screenshot` runs;
 - when Settings Sync is already on (its target is in your settings): your profile comes from it;
-- for a user data folder used before the setup existed (one with settings or a saved window), so an upgrade doesn't ask. That holds for the AI step too: if you set Codalus IDE up before it had one, nothing asks you now; Help → Set Up Codalus IDE shows it. The Workloads step too: an IDE updated from 1.4 downloads every workload in the background instead, as 1.4 had them all.
+- for a user data folder used before the setup existed (one with settings or a saved window), so an upgrade doesn't ask. That holds for the AI step too: if you set Codalus IDE up before it had one, nothing asks you now; Help → Set Up Codalus IDE shows it. The Workloads step is the exception: an IDE updated from 1.4 opens **Choose Workloads** at its first start, before the start window, with every workload checked, as 1.4 had them all. Clear the ones you don't use and press **Download**; **Skip** downloads none, and a feature that needs one asks for it the first time.
 
 ### The start window
 

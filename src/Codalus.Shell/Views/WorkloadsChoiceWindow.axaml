@@ -1,0 +1,52 @@
+<Window xmlns:l="using:Codalus.Shell.Infrastructure"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Codalus.Shell.ViewModels"
+        xmlns:views="using:Codalus.Shell.Views"
+        x:Class="Codalus.Shell.Views.WorkloadsChoiceWindow"
+        x:DataType="vm:WorkloadsChoiceViewModel"
+        Title="{Binding Title}"
+        Width="960" Height="640" MinWidth="640" MinHeight="460"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Shell.Panel}">
+  <!--
+    The workloads' choice at the first start after an update from 1.4 (ADR 0140): the setup's Workloads step on its own,
+    every workload checked, as 1.4 had them all. Download agrees to the checked ones; Skip (Escape, or closing) to
+    none.
+  -->
+  <Window.Styles>
+    <Style Selector="TextBlock.pageTitle">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="TextBlock.lead">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.MutedForeground}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="MaxWidth" Value="720" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="0,0,0,22" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="36,28,36,20">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Classes="pageTitle" Text="{Binding Heading}" />
+      <TextBlock Classes="lead" Text="{Binding Lead}" />
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Margin="0,16,0,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+          <Button x:Name="SkipButton" Content="{Binding SkipTitle}" Command="{Binding SkipCommand}" MinWidth="72" />
+          <Button x:Name="DownloadButton" Classes="accent" Content="{Binding DownloadTitle}" Command="{Binding DownloadCommand}"
+                  IsDefault="True" FontWeight="SemiBold" MinWidth="96" />
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="Total" Text="{Binding TotalText}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{l:T setupWindow.workloadsLater}" TextWrapping="Wrap" Margin="0,2,0,0" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <views:WorkloadPickerView x:Name="Picker" DataContext="{Binding Picker}" />
+  </DockPanel>
+</Window>

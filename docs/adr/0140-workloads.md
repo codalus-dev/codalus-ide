@@ -1,6 +1,6 @@
 # 0140. Workloads: parts of the IDE picked at setup and downloaded on demand
 
-- **Status:** accepted (2026-12-20; issue #821 and the maintainer's answers, D68: ADR 0119's components as the mechanism; a feature of a workload that isn't here stays visible and asks at its first use; none picked by default at setup; six workloads; the offline routes ADR 0119 already has; an upgrade from 1.4 downloads every workload; Tools → Components becomes Workloads and Components)
+- **Status:** accepted (2026-12-20; issue #821 and the maintainer's answers, D68: ADR 0119's components as the mechanism; a feature of a workload that isn't here stays visible and asks at its first use; none picked by default at setup; six workloads; the offline routes ADR 0119 already has; an upgrade from 1.4 offers every workload, checked (2026-12-21, after the first nightly downloaded them all without asking); Tools → Components becomes Workloads and Components)
 - **Date:** 2026-12-20
 - **Deciders:** maintainer
 - **Builds on:** ADR 0119 (components downloaded on first use), ADR 0061 (components and offline layouts), ADR 0029 (self-update), ADR 0028 (the pipeline)
@@ -45,7 +45,7 @@ C# Interactive (`replhost/`, 32 MB) stays: the maintainer's choice, as it's part
 
 **The setup** (M46) gets a Workloads page: each workload a card with its icon, name, size and description, none checked, under two headings with their counts (apps and games: MAUI, Godot, the desktop designers; data and tools: Data, Profiling, T4), with a details pane at the right that lists what's checked and the total download (the maintainer's design, after an installer's workloads screen), so a new user downloads what they pick at the end of the setup, or nothing. A package that carries every workload (a build from source) has no such page.
 
-**An upgrade from 1.4** downloads every workload. 1.4's update can't prefetch them (it doesn't know they exist), so 1.5's first start, for a user data folder used before and with no `workloads.json`, agrees to every workload the package offers and downloads them in the background, without asking: the user had them all. A new folder agrees to none.
+**An upgrade from 1.4** offers every workload, checked. 1.4's update can't prefetch them (it doesn't know they exist), so 1.5's first start, for a user data folder used before and with no `workloads.json`, opens **Choose Workloads** before the start window: the setup's cards (`WorkloadPickerView`) with every workload the package offers checked, since the user had them all, the total download, **Download** and **Skip**. Download agrees to the checked ones and downloads them in the background; Skip, or closing the window, agrees to none, so each feature asks at its first use. Either records the choice, so it isn't asked again. A start that opens something (a solution, git's merge tool, `--wait`), automation and `--skip-setup` don't show it: the next start that opens nothing does. A new folder agrees to none, and its setup has the Workloads step. *(Amended 2026-12-21: the first version downloaded every workload in the background without asking, which left a user who wanted few with nothing to choose until Tools → Workloads and Components.)*
 
 **Offline**, a workload goes the ways ADR 0119's parts go: the offline layout (Export), Import Downloaded Component, and `CODALUS_COMPONENTS_SOURCE`. Nothing new.
 
