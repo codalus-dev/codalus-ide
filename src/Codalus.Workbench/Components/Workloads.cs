@@ -191,13 +191,30 @@ public static class Workloads
 /// downloaded from Tools → Workloads and Components or at a feature's question, and those kept at the choice a folder used
 /// before 1.5 is shown (Choose Workloads, every workload checked, as its IDE carried them all). One of them that isn't
 /// here is downloaded without asking again. No file: the choice wasn't made yet (the first start of 1.5).
+/// The file also lists the workloads the user has been offered (<c>seen</c>): one a later version adds isn't in it, so
+/// that version shows Choose Workloads again with it marked New.
 /// </summary>
 public static class WorkloadChoices
 {
     public const string FileName = "workloads.json";
 
+    /// <summary>
+    /// The workloads 1.5 shipped with: a file written before <c>seen</c> was recorded had been offered these, so only a
+    /// workload added after them is new to it.
+    /// </summary>
+    public static IReadOnlyList<string> FirstWorkloads { get; } =
+        [Workloads.Data, Workloads.Maui, Workloads.Profiling, Workloads.Godot, Workloads.TextTemplating, Workloads.Desktop];
+
     /// <summary>The ids agreed to, or null when the file isn't there (or can't be read: the choice is made again).</summary>
-    public static IReadOnlyList<string>? Read(string stateFolder)
+    public static IReadOnlyList<string>? Read(string stateFolder) => Load(stateFolder)?.Agreed;
+
+    /// <summary>
+    /// The ids the user has been offered, or null when the file isn't there; <see cref="FirstWorkloads"/> for a file
+    /// written before they were recorded.
+    /// </summary>
+    public static IReadOnlyList<string>? ReadSeen(string stateFolder) => Load(stateFolder)?.Seen;
+
+    private static (IReadOnlyList<string> Agreed, IReadOnlyList<string> Seen)? Load(string stateFolder)
     {
         var path = Path.Combine(stateFolder, FileName);
         try
@@ -208,34 +225,47 @@ public static class WorkloadChoices
             }
 
             using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));
-            return document.RootElement.TryGetProperty("agreed", out var agreed) && agreed.ValueKind == System.Text.Json.JsonValueKind.Array
-                ? [.. agreed.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.String).Select(e => e.GetString()!)]
-                : [];
+            var root = document.RootElement;
+            return (Ids(root, "agreed") ?? [], Ids(root, "seen") ?? FirstWorkloads);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             return null;
         }
+
+        static IReadOnlyList<string>? Ids(System.Text.Json.JsonElement root, string name) =>
+            root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty(name, out var array) && array.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? [.. array.EnumerateArray().Where(e => e.ValueKind == System.Text.Json.JsonValueKind.String).Select(e => e.GetString()!)]
+                : null;
     }
 
-    /// <summary>Writes the ids agreed to (in <see cref="Workloads.All"/>'s order, each once).</summary>
-    public static void Write(string stateFolder, IEnumerable<string> agreed)
+    /// <summary>
+    /// Writes the ids agreed to, and those offered (<paramref name="seen"/>, added to the ones recorded; with none recorded,
+    /// every workload of this version), each in <see cref="Workloads.All"/>'s order, once.
+    /// </summary>
+    public static void Write(string stateFolder, IEnumerable<string> agreed, IEnumerable<string>? seen = null)
     {
         Directory.CreateDirectory(stateFolder);
-        var ids = agreed.Distinct(StringComparer.Ordinal).OrderBy(id => Workloads.All.ToList().FindIndex(w => w.Id == id) is var i and >= 0 ? i : int.MaxValue).ToList();
+        var seenBefore = ReadSeen(stateFolder) ?? [.. Workloads.All.Select(w => w.Id)];
         var path = Path.Combine(stateFolder, FileName);
         using (var stream = File.Create(path + ".tmp"))
         using (var writer = new System.Text.Json.Utf8JsonWriter(stream, new System.Text.Json.JsonWriterOptions { Indented = true }))
         {
             writer.WriteStartObject();
-            writer.WriteStartArray("agreed");
-            foreach (var id in ids)
-            {
-                writer.WriteStringValue(id);
-            }
-
-            writer.WriteEndArray();
+            WriteIds("agreed", agreed);
+            WriteIds("seen", seenBefore.Concat(seen ?? []));
             writer.WriteEndObject();
+
+            void WriteIds(string name, IEnumerable<string> ids)
+            {
+                writer.WriteStartArray(name);
+                foreach (var id in ids.Distinct(StringComparer.Ordinal).OrderBy(id => Workloads.All.ToList().FindIndex(w => w.Id == id) is var i and >= 0 ? i : int.MaxValue))
+                {
+                    writer.WriteStringValue(id);
+                }
+
+                writer.WriteEndArray();
+            }
         }
 
         File.Move(path + ".tmp", path, overwrite: true);

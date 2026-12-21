@@ -608,7 +608,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             {
                 if (!IsClosing && !OpenedSomething)
                 {
-                    ShowWorkloadsChoice();
+                    ShowWorkloadsChoice(_newWorkloads);
                 }
                 else
                 {

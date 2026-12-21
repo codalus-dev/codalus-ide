@@ -106,6 +106,34 @@ public sealed class WorkloadsTests : IDisposable
         Assert.Null(WorkloadChoices.Read(state));
     }
 
+    [Fact]
+    public void Choices_remember_the_workloads_offered_so_a_later_one_is_new()
+    {
+        var state = Path.Combine(_root, "state");
+        Assert.Null(WorkloadChoices.ReadSeen(state));
+
+        // A file written before the offered ones were recorded was offered 1.5's workloads.
+        Directory.CreateDirectory(state);
+        File.WriteAllText(Path.Combine(state, WorkloadChoices.FileName), """{ "agreed": ["godot"] }""");
+        Assert.Equal(WorkloadChoices.FirstWorkloads, WorkloadChoices.ReadSeen(state));
+        Assert.Equal([Workloads.Godot], WorkloadChoices.Read(state));
+
+        // What is offered adds to what was; agreeing or removing keeps it.
+        File.WriteAllText(Path.Combine(state, WorkloadChoices.FileName), """{ "agreed": [], "seen": ["data"] }""");
+        WorkloadChoices.Add(state, Workloads.Godot);
+        Assert.Equal([Workloads.Data], WorkloadChoices.ReadSeen(state));
+        WorkloadChoices.Write(state, [Workloads.Godot], [Workloads.Godot, Workloads.Data]);
+        Assert.Equal([Workloads.Data, Workloads.Godot], WorkloadChoices.ReadSeen(state));
+        WorkloadChoices.Remove(state, Workloads.Godot);
+        Assert.Equal([Workloads.Data, Workloads.Godot], WorkloadChoices.ReadSeen(state));
+        Assert.Empty(WorkloadChoices.Read(state)!);
+
+        // A file made without a choice (a feature's question before any) was offered every workload of this version.
+        File.Delete(Path.Combine(state, WorkloadChoices.FileName));
+        WorkloadChoices.Add(state, Workloads.Data);
+        Assert.Equal(Workloads.All.Select(w => w.Id), WorkloadChoices.ReadSeen(state));
+    }
+
     /// <summary>An installation whose <c>components.json</c> offers the T4 workload; <paramref name="folder"/> is where it unpacks.</summary>
     private ComponentDownloads Downloads(out string folder)
     {
