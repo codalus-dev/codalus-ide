@@ -31,7 +31,8 @@
           <ItemsControl ItemsSource="{Binding Groups}" AutomationProperties.Name="{l:T classDetails.members}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ClassDetailsGroupViewModel">
-                <Expander Header="{Binding Title}" IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" Padding="0" Margin="0,0,0,1">
+                <!-- The Toolbox's group header (a chevron and the title, no bar), as the classic IDE's window has (QA). -->
+                <Expander Classes="section" Header="{Binding Title}" IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" Padding="0,0,0,4" Margin="0">
                   <StackPanel>
                     <ItemsControl ItemsSource="{Binding Rows}">
                       <ItemsControl.ItemTemplate>

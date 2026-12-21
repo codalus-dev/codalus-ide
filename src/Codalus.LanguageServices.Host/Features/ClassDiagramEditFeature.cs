@@ -161,7 +161,16 @@ internal static class ClassDiagramEditFeature
         var accessibility = ClassDiagramFeature.ParseAccessibility(p.Accessibility)
             ?? (kind == "Field" ? Accessibility.Private : Accessibility.Public);
         SyntaxNode NotImplemented() => generator.ThrowStatement(generator.ObjectCreationExpression(generator.DottedName("System.NotImplementedException")).WithAdditionalAnnotations(Simplifier.Annotation));
-        SyntaxNode TypeOr(string fallback) => Type(language, p.Type is { Length: > 0 } t ? t : fallback);
+        var typeText = p.Type is { Length: > 0 } ? p.Type : kind == "Event" ? "System.EventHandler" : null;
+        if (!vb && kind is "Property" or "Field" or "Event" && typeText is { Length: > 0 } && !typeText.EndsWith('?')
+            && await IsNullableReferenceAsync(document, declaration, typeText, cancellationToken).ConfigureAwait(false))
+        {
+            // A new property, field or event the designer adds must add no warning: with nullable reference types on, one of a
+            // reference type can hold null (CS8618 otherwise; QA: an Association added `IShape IShape { get; set; }`).
+            typeText += "?";
+        }
+
+        SyntaxNode TypeOr(string fallback) => Type(language, typeText is { Length: > 0 } t ? t : fallback);
         var member = kind switch
         {
             "Method" => generator.MethodDeclaration(name!, returnType: p.Type is { Length: > 0 } and not ("void" or "Void") ? Type(language, p.Type) : null, accessibility: accessibility, statements: [NotImplemented()]),
@@ -173,12 +182,41 @@ internal static class ClassDiagramEditFeature
             _ => throw new EditException($"A {kind} can't be added to {type.Name}."),
         };
 
+        if (generator.GetMembers(declaration).Count > 0 && kind != "Value")
+        {
+            // A blank line from the member before it, as code is written (the formatter keeps members as they come).
+            var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+            var newLine = text.ToString().Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            member = member.WithLeadingTrivia(member.GetLeadingTrivia().Insert(0, vb ? VB.SyntaxFactory.EndOfLine(newLine) : CS.SyntaxFactory.EndOfLine(newLine)));
+        }
+
         var changed = await ReplaceAsync(document, declaration, generator.AddMembers(declaration, member.WithAdditionalAnnotations(Formatter.Annotation)), cancellationToken).ConfigureAwait(false);
         changed = await SimplifyAsync(changed, document.Id, cancellationToken).ConfigureAwait(false);
 
         var after = await ClassDiagramFeature.ResolveAsync(changed, ClassDiagramFeature.FullName(type), cancellationToken).ConfigureAwait(false);
         var added = after?.GetMembers(kind == "Constructor" ? ".ctor" : name!).Where(m => !m.IsImplicitlyDeclared).LastOrDefault();
         return (changed, added?.GetDocumentationCommentId());
+    }
+
+    /// <summary>Whether <paramref name="typeText"/> names a reference type where nullable annotations are on (C#).</summary>
+    private static async Task<bool> IsNullableReferenceAsync(Document document, SyntaxNode declaration, string typeText, CancellationToken cancellationToken)
+    {
+        if (ClassDiagramFeature.ParseType(LanguageNames.CSharp, typeText) is not CSSyntax.TypeSyntax syntax
+            || await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is not { } model)
+        {
+            return false;
+        }
+
+        var position = declaration is CSSyntax.TypeDeclarationSyntax { OpenBraceToken.IsMissing: false } typeDeclaration
+            ? typeDeclaration.OpenBraceToken.Span.End
+            : declaration.SpanStart;
+        if (!model.GetNullableContext(position).AnnotationsEnabled())
+        {
+            return false;
+        }
+
+        var bound = model.GetSpeculativeTypeInfo(position, syntax, SpeculativeBindingOption.BindAsTypeOrNamespace).Type;
+        return bound is { IsReferenceType: true } and not ITypeParameterSymbol;
     }
 
     /// <summary>An auto-implemented property (<c>{ get; set; }</c>; Visual Basic's <c>Property X As T</c>).</summary>

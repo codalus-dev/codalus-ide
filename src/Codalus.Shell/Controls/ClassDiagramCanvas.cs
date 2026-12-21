@@ -257,7 +257,7 @@ public sealed class ClassDiagramCanvas : Control
         _hoverShape = null;
         if (fit)
         {
-            ZoomToFit();
+            FitReadable();
         }
 
         if (before != _selected.Count)
@@ -288,9 +288,25 @@ public sealed class ClassDiagramCanvas : Control
         InvalidateVisual();
     }
 
-    public void ZoomToFit()
+    /// <summary>
+    /// The smallest zoom an automatic fit goes to (opening a diagram, resizing it): below it a shape's text can't be read,
+    /// so a big diagram opens at this zoom from its top left and scrolls, as the classic IDE's opens at 100 % (QA at 200 %
+    /// scale: a fit to the view drew every name a few pixels high). Zoom to Fit still shows all of it.
+    /// </summary>
+    public const double ReadableZoom = 0.75;
+
+    private double _fitMinimum = 0.1;
+
+    /// <summary>Zooms the whole diagram into the view (Zoom to Fit, Ctrl+0).</summary>
+    public void ZoomToFit() => Fit(0.1);
+
+    /// <summary>Fits the diagram to the view, but no smaller than <see cref="ReadableZoom"/>: the fit made on its own.</summary>
+    public void FitReadable() => Fit(ReadableZoom);
+
+    private void Fit(double minimum)
     {
         _fitted = true;
+        _fitMinimum = minimum;
         if (_shapes.Count == 0 || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             _zoom = 1;
@@ -300,8 +316,11 @@ public sealed class ClassDiagramCanvas : Control
         }
 
         var extent = Extent();
-        _zoom = Math.Clamp(Math.Min((Bounds.Width - 48) / Math.Max(1, extent.Width), (Bounds.Height - 48) / Math.Max(1, extent.Height)), 0.1, 1);
-        _offset = new Vector(((Bounds.Width - (extent.Width * _zoom)) / 2) - (extent.X * _zoom), ((Bounds.Height - (extent.Height * _zoom)) / 2) - (extent.Y * _zoom));
+        _zoom = Math.Clamp(Math.Min((Bounds.Width - 48) / Math.Max(1, extent.Width), (Bounds.Height - 48) / Math.Max(1, extent.Height)), minimum, 1);
+        // Centered where it fits; from its top left where it doesn't, so the start of the diagram shows.
+        var x = extent.Width * _zoom <= Bounds.Width - 48 ? (Bounds.Width - (extent.Width * _zoom)) / 2 : 24;
+        var y = extent.Height * _zoom <= Bounds.Height - 48 ? (Bounds.Height - (extent.Height * _zoom)) / 2 : 24;
+        _offset = new Vector(x - (extent.X * _zoom), y - (extent.Y * _zoom));
         InvalidateVisual();
     }
 
@@ -691,7 +710,7 @@ public sealed class ClassDiagramCanvas : Control
         base.OnSizeChanged(e);
         if (_fitted && e.PreviousSize.Width > 0 && _shapes.Count > 0)
         {
-            ZoomToFit();
+            Fit(_fitMinimum);
         }
     }
 

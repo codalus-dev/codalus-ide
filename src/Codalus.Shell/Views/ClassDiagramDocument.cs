@@ -646,7 +646,9 @@ public sealed class ClassDiagramDocument : ShellDocument, ISavableDocument
                 shape.X = x;
                 shape.Y = y;
                 x += shape.Width + 0.5;
-                tallest = Math.Max(tallest, (_shapeVisuals.FirstOrDefault(v => v.Id == shape.Name)?.Box.Height ?? 120) / ClassDiagramFile.PixelsPerInch);
+                // The shape's height from what it draws, not its box: the canvas sizes the boxes only when it next
+                // measures, and a layout before that stacked the shapes on each other (QA).
+                tallest = Math.Max(tallest, (_shapeVisuals.FirstOrDefault(v => v.Id == shape.Name) is { } visual ? ClassDiagramCanvas.HeightOf(visual) : 120) / ClassDiagramFile.PixelsPerInch);
             }
 
             y += tallest + 0.75;

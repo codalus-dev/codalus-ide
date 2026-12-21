@@ -101,7 +101,7 @@ Types are drawn where you drop them; **Lay Out Diagram** places base types above
 A shape's context menu, its members' and the keyboard change the code:
 
 - **Rename** (`F2`, or the context menu) renames a type or member in the shape, and every use of it in the solution. A type's file is renamed with it when the file is named after the type.
-- **Add** adds a method, property, field, event or constructor (an enum's member, a delegate has none) to the type, and puts you in its name.
+- **Add** adds a method, property, field, event or constructor (an enum's member, a delegate has none) to the type, and puts you in its name. In a C# project with nullable reference types, a new property, field or event of a reference type is nullable (`string?`), so it adds no warning.
 - **Delete Code** deletes a member or a type from the code; **Remove from Diagram** only takes it off the diagram.
 - **Show as Association** and **Show as Collection Association** draw a member as a line to its type's shape; **Show as Member** puts it back. **Show Base Class** adds the base type; **Hide** and **Show All Members** choose which members a shape lists.
 - **View Code** (`Enter`, `F12`, or a double-click) opens the type or member in the editor.
@@ -128,7 +128,7 @@ File → Save writes the `.cd` file, with what the classic IDE writes and this I
 - A project link names its assembly by the project file's name; a project whose `AssemblyName` differs is linked by namespace or type instead.
 - The `Codalus.DependencyValidation` package is published to nuget.org with Codalus IDE's next stable release; until then, Add Dependency Validation can't restore it from nuget.org.
 - Class diagrams are for C# and Visual Basic types; F# types can't be drawn, and types in referenced assemblies are drawn but can't be changed.
-- Adding an interface to a class (with **Inheritance**) doesn't add the interface's members to it: use the editor's *Implement interface* fix.
+- Adding an interface or an abstract base class to a class (with **Inheritance**) doesn't add the members it must implement: use the editor's *Implement interface* or *Implement abstract class* fix.
 - A member's parameters are edited in the code: Class Details doesn't have the classic IDE's parameter rows.
 - Comments in a `.cd` file are kept when it saves but aren't drawn, and there's no **Show Derived Classes** yet.
 - In a project that lists its files (an old-style .NET Framework project), a new type's new file isn't added to the project file.

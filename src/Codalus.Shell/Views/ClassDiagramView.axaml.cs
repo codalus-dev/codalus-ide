@@ -114,7 +114,7 @@ public sealed partial class ClassDiagramView : UserControl, IPaneView
         base.OnSizeChanged(e);
         if (e.PreviousSize.Width <= 0 && Canvas.Shapes.Count > 0)
         {
-            Canvas.ZoomToFit();
+            Canvas.FitReadable();
         }
     }
 

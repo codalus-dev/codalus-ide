@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -276,6 +278,54 @@ public sealed class ClassDiagramDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task A_projects_diagram_is_laid_out_without_shapes_on_each_other_before_the_canvas_measures_them()
+    {
+        // No view: the canvas hasn't sized the boxes, as when View Class Diagram lays out before the first render (QA).
+        var document = new ClassDiagramDocument(null, Shapes(), _ => Task.FromResult<string?>(null));
+        await document.AddProjectAsync("/src/App/App.csproj");
+        var boxes = document.ShapeVisuals.Select(v => (v.Id, Box: new Avalonia.Rect(v.Box.X, v.Box.Y, v.Box.Width, ClassDiagramCanvas.HeightOf(v)))).ToList();
+        Assert.True(boxes.Count >= 3);
+        foreach (var (a, b) in boxes.SelectMany((a, i) => boxes.Skip(i + 1).Select(b => (a, b))))
+        {
+            Assert.False(a.Box.Intersects(b.Box), $"{a.Id} {a.Box} and {b.Id} {b.Box} overlap");
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_in_a_Class_Details_box_changes_the_code()
+    {
+        await using var f = ShellFixture.Create();
+        var host = Shapes();
+        var document = new ClassDiagramDocument(null, host, _ => Task.FromResult<string?>(null));
+        f.Shell.Layout.OpenDocument(document, focus: true);
+        await document.AddTypesAsync(["App.Shape", "App.Circle"]);
+        document.Select("App.Circle", null);
+        f.Shell.ShowClassDetails();
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<ClassDetailsView>().Any(v => v.GetVisualDescendants().OfType<TextBox>().Any(b => Equals(b.Tag, "NewName"))));
+        var view = f.Window.GetVisualDescendants().OfType<ClassDetailsView>().Single();
+        Assert.All(view.GetVisualDescendants().OfType<Expander>(), e => Assert.Contains("section", e.Classes)); // QA: the default header's dark bar
+
+        // The add row: a name and Enter add the member, as the box says (QA: Enter moved the focus to a list that can't
+        // take it, so the box kept it and nothing was committed).
+        var add = view.GetVisualDescendants().OfType<TextBox>().First(b => Equals(b.Tag, "NewName"));
+        Assert.True(add.Focus());
+        f.Window.KeyTextInput("Perimeter");
+        f.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await ShellFixture.PumpUntil(() => host.Edits.Count == 1);
+        Assert.Equal((ClassDiagramEditParams.AddMember, "Method", "Perimeter"), (host.Edits[0].Edit, host.Edits[0].Kind, host.Edits[0].Name));
+
+        // A row's name: Enter renames.
+        await ShellFixture.PumpUntil(() => !document.IsBusy);
+        var name = view.GetVisualDescendants().OfType<TextBox>().First(b => Equals(b.Tag, "Name") && b.DataContext is ClassDetailsRowViewModel { Name: "Radius" });
+        Assert.True(name.Focus());
+        name.SelectAll();
+        f.Window.KeyTextInput("Size");
+        f.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await ShellFixture.PumpUntil(() => host.Edits.Count >= 2, describe: () => $"edits: {string.Join(", ", host.Edits.Select(e => e.Edit + " " + e.Name))}; box '{name.Text}', focused {name.IsFocused}");
+        Assert.Equal((ClassDiagramEditParams.Rename, "Size"), (host.Edits[1].Edit, host.Edits[1].Name));
+    }
+
+    [AvaloniaFact]
     public async Task The_Toolbox_has_the_Class_Designers_items_while_a_class_diagram_is_active()
     {
         await using var f = ShellFixture.Create();
@@ -340,6 +390,52 @@ public sealed class ClassDiagramDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task A_new_diagram_is_named_after_no_open_document()
+    {
+        // QA: New Class Diagram opened a second tab called ClassDiagram1.cd, next to the one View Class Diagram had saved.
+        await using var f = ShellFixture.Create();
+        f.Shell.Layout.OpenDocument(new ClassDiagramDocument(Path.Combine(f.UserData, "ClassDiagram1.cd"), Shapes(), _ => Task.FromResult<string?>(null)), focus: true);
+        Assert.Equal("ClassDiagram2.cd", f.Shell.NewEmptyClassDiagram().Title);
+        Assert.Equal("ClassDiagram3.cd", f.Shell.NewEmptyClassDiagram().Title);
+    }
+
+    [AvaloniaFact]
+    public async Task Ctrl_S_saves_the_diagram()
+    {
+        // File → Save was grayed and Ctrl+S did nothing in a class diagram (M78c QA).
+        await using var f = ShellFixture.Create();
+        var path = Path.Combine(f.UserData, "Shapes.cd");
+        var document = new ClassDiagramDocument(path, Shapes(), _ => Task.FromResult<string?>(null));
+        f.Shell.Layout.OpenDocument(document, focus: true);
+        await document.AddTypesAsync(["App.Shape", "App.Circle"]);
+        Assert.True(document.IsModified);
+        Assert.True(f.Shell.Workbench.Commands.IsEnabled("file.save"));
+        f.Press(Key.S, ShellFixture.Primary);
+        await ShellFixture.PumpUntil(() => !document.IsModified);
+        Assert.Contains("App.Circle", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public void A_big_diagram_opens_at_a_readable_zoom_and_Zoom_to_Fit_shows_all_of_it()
+    {
+        // QA at 200 % scale: the fit made on opening drew every name a few pixels high.
+        var canvas = new ClassDiagramCanvas();
+        var window = new Window { Width = 400, Height = 300, Content = canvas };
+        window.Show();
+        ShellFixture.Pump();
+        var shapes = Enumerable.Range(0, 12).Select(i => new ClassShapeVisual("App.T" + i, "T" + i, "Class", "symbol-class")
+        {
+            Box = new Rect((i % 4) * 400, (i / 4) * 300, 220, 0),
+        });
+        canvas.SetDiagram(shapes, [], fit: true);
+        ShellFixture.Pump();
+        Assert.True(canvas.Zoom >= ClassDiagramCanvas.ReadableZoom, $"opened at {canvas.Zoom:P0}");
+        canvas.ZoomToFit();
+        Assert.True(canvas.Zoom < ClassDiagramCanvas.ReadableZoom, $"Zoom to Fit at {canvas.Zoom:P0}");
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task With_the_CSharp_host_a_diagram_changes_the_code_and_one_undo_puts_every_file_back()
     {
         await using var f = ShellFixture.Create();
@@ -400,6 +496,13 @@ public sealed class ClassDiagramDocumentTests
     [InlineData("A B", false)]
     [InlineData("", false)]
     public void A_new_types_name_is_an_identifier(string name, bool valid) => Assert.Equal(valid, ShellHost.IsTypeName(name));
+
+    [Theory]
+    [InlineData("architecture.newClassDiagram", "symbol-class")]
+    [InlineData("architecture.viewClassDiagram", "symbol-class")]
+    [InlineData("architecture.addToClassDiagram", "link-add")]
+    public void The_class_diagram_commands_have_icons_in_the_Architecture_menu(string command, string icon) =>
+        Assert.Equal(icon, CommandIcons.For(command)?.Kind); // QA: the menu showed them without
 
     [Fact]
     public void View_Class_Diagram_takes_the_next_free_name()

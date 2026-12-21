@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Codalus.Shell.Controls;
@@ -29,8 +30,16 @@ public sealed partial class ClassDetailsView : UserControl, IPaneView
 
         if (e.Key == Key.Enter)
         {
-            // Leaving the box commits it (its binding updates on losing the focus): the list takes the focus.
-            List.Focus();
+            // Enter commits the box as leaving it does (its binding updates on losing the focus); the focus stays, so
+            // the next change can follow. (QA: the list can't take the focus, so moving it there committed nothing.)
+            BindingOperations.GetBindingExpressionBase(box, TextBox.TextProperty)?.UpdateSource();
+            if (column == "NewName")
+            {
+                // The add row goes back to its prompt: its binding doesn't take the view model's cleared name while it
+                // updates it, and leaving the box would add the member a second time.
+                box.Text = string.Empty;
+            }
+
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
@@ -42,7 +51,6 @@ public sealed partial class ClassDetailsView : UserControl, IPaneView
                 ("Summary", ClassDetailsRowViewModel row) => row.Summary,
                 _ => string.Empty,
             };
-            List.Focus();
             e.Handled = true;
         }
     }

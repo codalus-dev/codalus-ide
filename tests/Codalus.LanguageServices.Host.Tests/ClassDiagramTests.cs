@@ -305,11 +305,15 @@ public sealed class ClassDiagramTests
                     }
             """, method.Files[s_shapes]!.ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
-        Assert.Contains("        public string Label { get; set; }\n",
-            await EditedAsync(new ClassDiagramEditParams(ClassDiagramEditParams.AddMember, "App.Core.Shapes.Circle", Kind: "Property", Name: "Label", Type: "string"), s_shapes), StringComparison.Ordinal);
-        Assert.Contains("        private int _count;\n",
+        // With nullable reference types on, a member of a reference type can hold null: it adds no warning (QA: an
+        // Association added `IShape IShape { get; set; }`, CS8618). Each comes after a blank line, as code is written.
+        var label = await EditedAsync(new ClassDiagramEditParams(ClassDiagramEditParams.AddMember, "App.Core.Shapes.Circle", Kind: "Property", Name: "Label", Type: "string"), s_shapes);
+        Assert.Contains("\n\n        public string? Label { get; set; }\n", label, StringComparison.Ordinal);
+        Assert.Contains("        public IShape? Other { get; set; }\n",
+            await EditedAsync(new ClassDiagramEditParams(ClassDiagramEditParams.AddMember, "App.Core.Shapes.Circle", Kind: "Property", Name: "Other", Type: "App.Core.Shapes.IShape"), s_shapes), StringComparison.Ordinal);
+        Assert.Contains("\n\n        private int _count;\n",
             await EditedAsync(new ClassDiagramEditParams(ClassDiagramEditParams.AddMember, "App.Core.Shapes.Circle", Kind: "Field", Name: "_count"), s_shapes), StringComparison.Ordinal);
-        Assert.Contains("        public event EventHandler Resized;\n",
+        Assert.Contains("        public event EventHandler? Resized;\n",
             await EditedAsync(new ClassDiagramEditParams(ClassDiagramEditParams.AddMember, "App.Core.Shapes.Circle", Kind: "Event", Name: "Resized"), s_shapes), StringComparison.Ordinal);
         Assert.Contains("        Blue\n",
             await EditedAsync(new ClassDiagramEditParams(ClassDiagramEditParams.AddMember, "App.Core.Shapes.Color", Kind: "Value", Name: "Blue"), s_shapes), StringComparison.Ordinal);

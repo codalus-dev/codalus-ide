@@ -200,6 +200,18 @@ public sealed partial class ShellHost
     private ClassDiagramDocument NewClassDiagram(string? path)
     {
         var document = new ClassDiagramDocument(path, ClassDiagrams, PickClassDiagramPathAsync);
+        if (path is null)
+        {
+            // The first ClassDiagramN.cd no open document is called (QA: a second tab named ClassDiagram1.cd, next to the
+            // one View Class Diagram had saved under that name).
+            var i = 1;
+            do
+            {
+                document.Title = Localizer.Format("classDiagram.untitled", "ClassDiagram{0}.cd", i++);
+            }
+            while (Layout.Documents.Any(d => string.Equals(d.Title, document.Title, StringComparison.OrdinalIgnoreCase)));
+        }
+
         document.CloseRequested += (_, _) => _ = ConfirmCloseAsync(document);
         document.SavedAs += (_, saved) => _ = AddCodeMapToSolutionAsync(saved);
         return document;
