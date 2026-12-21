@@ -70,6 +70,70 @@ internal sealed partial class SmokeTest
     }
 
     /// <summary>
+    /// M79c's smoke step: Attach Debugger on a pod whose image has no shell (the stand-in cluster's chiseled api pod):
+    /// the debug container's confirmation, <c>kubectl debug --target --profile=general</c>, and the processes it shares
+    /// in the picker, named after the app's container. The stand-in's exec runs the scripts here with <c>sh</c>.
+    /// </summary>
+    private async Task KubernetesDebugStepAsync()
+    {
+        var kubectl = await BuildStandInKubectlAsync().ConfigureAwait(true);
+        var cluster = Path.Combine(Work, "kubectl-debug-cluster.json");
+        File.Copy(Path.Combine(Path.GetDirectoryName(kubectl)!, "cluster.json"), cluster, overwrite: true);
+        var log = Path.Combine(Work, "kubectl-debug-commands.log");
+        var settings = shell.Workbench.Settings;
+        var vm = shell.KubernetesWindow;
+        shell.KubectlEnvironment["CODALUS_FAKE_KUBECTL_CLUSTER"] = cluster;
+        shell.KubectlEnvironment["CODALUS_FAKE_KUBECTL_LOG"] = log;
+        Task? attach = null;
+        try
+        {
+            await settings.SetAsync(Kubectl.ToolSetting, "dotnet \"" + kubectl + "\"", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await shell.ShowKubernetesAsync().ConfigureAwait(true);
+            vm.Context = "kind-dev";
+            await WaitAsync(() => !vm.IsBusy && vm.Resources.Count > 0, () => $"the current context's resources are listed ({vm.Status})", 60).ConfigureAwait(true);
+            vm.Kind = vm.Groups.SelectMany(g => g.Kinds).Single(k => k.Kind.Resource == "pods");
+            await WaitAsync(() => !vm.IsBusy && vm.Resources.Any(r => r.Name == "api-58f6c9d7b-k4w2n"), () => $"the pods are listed ({vm.Status})").ConfigureAwait(true);
+            vm.Selected = vm.Resources.Single(r => r.Name == "api-58f6c9d7b-k4w2n");
+            Check(vm.IsPod, "Attach Debugger is offered for a pod");
+
+            attach = vm.AttachDebuggerAsync();
+            await WaitAsync(() => shell.Dialogs.IsOpen, () => "the debug container is asked for (" + string.Join(" | ", shell.Workbench.Notifications.Items.Select(n => n.Message)) + ")", 60).ConfigureAwait(true);
+            Check(shell.Dialogs.Message.Contains(KubeDebug.DefaultImage, StringComparison.Ordinal), "the confirmation names the debug image: " + shell.Dialogs.Message);
+            await SettleAsync().ConfigureAwait(true);
+            Screenshot("smoke-test-kubernetes-debug-container.png");
+            shell.Dialogs.Accept();
+
+            await WaitAsync(() => shell.Palette.IsOpen && shell.Palette.Rows.Count > 0, () => "the debug container's processes are listed (" + string.Join(" | ", shell.Workbench.Notifications.Items.Select(n => n.Message)) + ")", 60).ConfigureAwait(true);
+            Check(shell.Palette.Placeholder.Contains("pod api-58f6c9d7b-k4w2n/api (kind-dev)", StringComparison.Ordinal), "the picker names the pod and the app's container: " + shell.Palette.Placeholder);
+            var debug = File.ReadAllLines(log).SingleOrDefault(l => l.Contains(" debug ", StringComparison.Ordinal)) ?? string.Empty;
+            Check(debug.Contains("--target=api", StringComparison.Ordinal) && debug.Contains("--profile=general", StringComparison.Ordinal), "kubectl debug shares the app's processes with ptrace: " + debug);
+            await SettleAsync().ConfigureAwait(true);
+            Screenshot("smoke-test-kubernetes-attach.png");
+        }
+        finally
+        {
+            if (shell.Palette.IsOpen)
+            {
+                shell.Palette.Cancel();
+            }
+
+            if (shell.Dialogs.IsOpen)
+            {
+                shell.Dialogs.Cancel();
+            }
+
+            if (attach is not null)
+            {
+                await attach.ConfigureAwait(true);
+            }
+
+            shell.KubectlEnvironment.Clear();
+            await settings.SetAsync(Kubectl.ToolSetting, (JsonElement?)null, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            shell.Layout.CloseToolWindow(Codalus.Shell.ViewModels.KubernetesViewModel.ToolWindowId);
+        }
+    }
+
+    /// <summary>
     /// M79b's smoke step: a custom resource checked against the cluster's own schemas, read through the stand-in kubectl's
     /// <c>get --raw</c>; and Render, the stand-in's <c>helm template</c> opened read-only with its problem at its template
     /// in the Error List. The markup host's bundled Kubernetes schemas and its YAML documents run as shipped.

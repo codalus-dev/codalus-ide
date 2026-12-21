@@ -8,7 +8,7 @@ using Codalus.Workbench.ToolWindows;
 
 namespace Codalus.Shell;
 
-/// <summary>Kubernetes (M79a, ADR 0143): the Kubernetes window, Apply to Cluster, and their settings.</summary>
+/// <summary>Kubernetes (M79a, ADR 0143): the Kubernetes window, Apply to Cluster, Attach Debugger to a Pod (M79c), and their settings.</summary>
 internal static partial class BuiltIns
 {
     public static IReadOnlyList<SettingDescriptor> KubernetesSettings() =>
@@ -24,6 +24,12 @@ internal static partial class BuiltIns
             Title = "Production Contexts",
             Category = "Kubernetes",
             Description = "Contexts marked as production: the Kubernetes window shows a red banner for them, and every change to them (from the IDE or an AI agent) asks you to type the context's name first.",
+        },
+        SettingDescriptor.Create(KubeDebug.ImageSetting, "\"\"", SettingType.String, ContributionSource.Shell) with
+        {
+            Title = "Debug Image",
+            Category = "Kubernetes",
+            Description = "The image of the debug container Attach Debugger adds beside a container whose image has no shell or tar (distroless). It needs sh, tar, gzip and chroot (the debugger runs in the app's own files). Empty: " + KubeDebug.DefaultImage + ".",
         },
         SettingDescriptor.Create(KubeRender.HelmSetting, "\"\"", SettingType.String, ContributionSource.Shell) with
         {
@@ -49,6 +55,15 @@ internal static partial class BuiltIns
             async (_, _) =>
             {
                 await Infrastructure.Ui.RunAsync(shell.ApplyActiveEditorAsync).ConfigureAwait(false);
+                return null;
+            });
+
+        // Attach Debugger (M79c): to a .NET process in a pod, picked from the Kubernetes window's context.
+        commands.Register(
+            new CommandDescriptor("kubernetes.attachDebugger", "Attach Debugger to a Pod…", ContributionSource.Shell) { Category = "Kubernetes", Enablement = WhenClause.Parse("!debugActive || debugCanAddProgram") },
+            async (_, _) =>
+            {
+                await Infrastructure.Ui.RunAsync(() => shell.AttachToPodAsync(context: null, pod: null, container: null)).ConfigureAwait(false);
                 return null;
             });
 
