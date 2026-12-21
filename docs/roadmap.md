@@ -1864,7 +1864,7 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 
 **Depends on.** M31 (the Velopack installers), M32 (updates in place), M76 (the workloads, the largest downloads).
 
-**Decisions** (D94, the maintainer's answers of 2026-12-21):
+**Decisions** (D94, the maintainer's answers of 2026-12-21; [ADR 0145](adr/0145-windows-setup-folder.md)):
 1. A plain Windows dialog of the system's look, not a window in the IDE's themes.
 2. The chosen folder takes the app and what it downloads: components and workloads, caches and logs. Settings, plugins and state stay in the user's profile.
 3. It ships in 1.6, after a time in the nightlies.
@@ -1873,7 +1873,7 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 1. **The window:** opened by Setup.exe, it shows the folder and the free space on its drive, with Browse and Install. The default folder doesn't change, so accepting it is one click. It then runs Velopack's own installer with the folder chosen.
 2. **A folder of its own:** Velopack's installer replaces a folder that exists, so a folder picked that has other files gets a `Codalus` folder inside it, shown before anything is installed.
 3. **Refusals in words:** a folder the user can't write, too little room, a network or removable drive.
-4. **An install that's there already:** its folder is the one offered.
+4. **An install that's there already:** Setup doesn't ask; Velopack's installer offers to update or repair it where it is.
 5. **Without a window:** `--silent` and `--installto` work as before, for winget and scripts.
 6. **Downloads, caches and logs next to the app** for a new install outside the default folder. Installs from before keep theirs where they are, so nothing is downloaded twice.
 7. **Docs:** Installing, Troubleshooting, the environment variables, the Download page.

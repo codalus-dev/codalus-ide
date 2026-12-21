@@ -1,0 +1,18 @@
+{
+  "title": "Codalus IDE Setup",
+  "heading": "Install Codalus IDE {0} in this folder?",
+  "space": "It needs {0}. {1} is free on this drive.",
+  "nested": "The folder you chose has other files, so Codalus IDE gets a folder of its own inside it.",
+  "scope": "Workloads you download, caches and logs go there too. Your settings stay in your Windows profile.",
+  "install": "&Install",
+  "change": "C&hange Folder…",
+  "cancel": "Cancel",
+  "pick": "Choose where to install Codalus IDE",
+  "notFixed": "Codalus IDE can only be installed on a drive inside this PC, not on a network folder or a removable drive. Choose another folder.",
+  "occupied": "This folder already has other files. Choose another folder.",
+  "notWritable": "You can't create files in this folder. Choose one that belongs to you.",
+  "noSpace": "There isn't enough room: Codalus IDE needs {0}, and {1} is free. Choose a folder on another drive.",
+  "preparing": "Preparing to install Codalus IDE…",
+  "damaged": "This Setup file is incomplete. Download it again from codalus.dev.",
+  "failed": "Setup couldn't start the installation: {0}"
+}

@@ -31,9 +31,26 @@ internal static partial class Installation
     /// <summary>Velopack's install, update and uninstall callbacks only exist on Windows.</summary>
     [SupportedOSPlatform("windows")]
     private static VelopackApp WithWindowsHooks(VelopackApp app) =>
-        app.OnAfterInstallFastCallback(_ => AddCommand())
+        app.OnAfterInstallFastCallback(_ =>
+            {
+                AddCommand();
+                KeepFilesHere();
+            })
             .OnAfterUpdateFastCallback(_ => AddCommand())
             .OnBeforeUninstallFastCallback(_ => RemoveCommand());
+
+    /// <summary>
+    /// A new install outside the default folder keeps its cache (the downloaded workloads) and logs there (M101): the
+    /// user chose the drive. In the default folder they're next to the app already. Before the IDE's first start.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static void KeepFilesHere()
+    {
+        if (InstallRoot() is { } root)
+        {
+            Codalus.Platform.AppPaths.CreateInstallFolders(root);
+        }
+    }
 
     // ------------------------------------------------------------------ the working folder
 

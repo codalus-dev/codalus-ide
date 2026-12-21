@@ -1,0 +1,18 @@
+{
+  "title": "Installazione di Codalus IDE",
+  "heading": "Installare Codalus IDE {0} in questa cartella?",
+  "space": "Servono {0}. Su questa unità sono liberi {1}.",
+  "nested": "La cartella scelta contiene altri file, quindi Codalus IDE avrà una cartella propria al suo interno.",
+  "scope": "Anche i carichi di lavoro scaricati, le cache e i log vengono salvati lì. Le impostazioni restano nel profilo di Windows.",
+  "install": "&Installa",
+  "change": "&Cambia cartella…",
+  "cancel": "Annulla",
+  "pick": "Scegli dove installare Codalus IDE",
+  "notFixed": "Codalus IDE può essere installato solo su un'unità di questo PC, non in una cartella di rete o su un'unità rimovibile. Scegli un'altra cartella.",
+  "occupied": "Questa cartella contiene già altri file. Scegli un'altra cartella.",
+  "notWritable": "Non puoi creare file in questa cartella. Scegline una tua.",
+  "noSpace": "Spazio insufficiente: Codalus IDE richiede {0} e sono liberi {1}. Scegli una cartella su un'altra unità.",
+  "preparing": "Preparazione dell'installazione di Codalus IDE…",
+  "damaged": "Questo file di installazione è incompleto. Scaricalo di nuovo da codalus.dev.",
+  "failed": "Impossibile avviare l'installazione: {0}"
+}

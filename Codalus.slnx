@@ -56,6 +56,7 @@
     <Project Path="src/Codalus.Remote.Protocol/Codalus.Remote.Protocol.csproj" />
     <Project Path="src/Codalus.Remote.Server/Codalus.Remote.Server.csproj" />
     <Project Path="src/Codalus.Rpc/Codalus.Rpc.csproj" />
+    <Project Path="src/Codalus.Setup/Codalus.Setup.csproj" />
     <Project Path="src/Codalus.Shell/Codalus.Shell.csproj" />
     <Project Path="src/Codalus.Templates/Codalus.Templates.csproj" />
     <Project Path="src/Codalus.Testing.Avalonia/Codalus.Testing.Avalonia.csproj" />

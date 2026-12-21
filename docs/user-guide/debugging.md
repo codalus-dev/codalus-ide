@@ -363,7 +363,7 @@ Library code isn't built from your solution, so the errors and warnings the C# s
 
 With **Just My Code** on, library frames stay [External Code] and steps go over them; double-click one in the Call Stack to open it. With it off, **Step Into** and **Step Into Specific** go into library code, and the editor shows it the same way.
 
-Kept sources and decompiled modules are in the cache folder (`library-sources` in Codalus's cache: `~/.cache/codalus` on Linux, `~/Library/Caches/Codalus` on macOS, `%LOCALAPPDATA%\Codalus\Cache` on Windows), by each module's build identity, so a later session reads them at once, and breakpoints set in them bind as the module loads. Delete the folder to start over.
+Kept sources and decompiled modules are in the cache folder (`library-sources` in Codalus's cache: `~/.cache/codalus` on Linux, `~/Library/Caches/Codalus` on macOS, `%LOCALAPPDATA%\Codalus\Cache` on Windows, or `Cache` in the [folder you installed it to](getting-started.md#another-folder-or-drive-on-windows)), by each module's build identity, so a later session reads them at once, and breakpoints set in them bind as the module loads. Delete the folder to start over.
 
 ### Hot Reload while debugging
 

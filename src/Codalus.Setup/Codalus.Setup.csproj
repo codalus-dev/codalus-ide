@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows' Setup.exe (M101, ADR 0145): asks for the folder, then runs Velopack's own installer, which eng/package.sh
+       appends to this program. The rules, the texts and the payload build and are tested on every OS; the window runs
+       on Windows only. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>codalus-setup</AssemblyName>
+    <RootNamespace>Codalus.Setup</RootNamespace>
+    <AssemblyTitle>Codalus IDE Setup</AssemblyTitle>
+    <Description>Codalus IDE Setup</Description>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\logo\codalus.ico</ApplicationIcon>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Strings\*.json" LogicalName="%(Filename)%(Extension)" WithCulture="false" />
+    <InternalsVisibleTo Include="Codalus.Release.Tests" />
+  </ItemGroup>
+</Project>
