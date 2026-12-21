@@ -331,6 +331,12 @@ public sealed class ClassDiagramDocumentTests
         await ShellFixture.PumpUntil(() => document.Diagram.Shapes.Count == 0);
         f.Window.KeyPressQwerty(PhysicalKey.Y, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control);
         await ShellFixture.PumpUntil(() => document.Diagram.Shapes.Count == 2);
+
+        // F12, as the shape's menu says, opens the selected type's code (QA: only Enter did).
+        view.DiagramCanvas.Select("App.Circle", null);
+        Assert.True(view.DiagramCanvas.Focus());
+        f.Window.KeyPressQwerty(PhysicalKey.F12, RawInputModifiers.None);
+        await ShellFixture.PumpUntil(() => host.Opened is not null);
     }
 
     [AvaloniaFact]

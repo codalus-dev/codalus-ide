@@ -714,7 +714,7 @@ public sealed class ClassDiagramCanvas : Control
             case Key.Enter when _connectKind is not null && selected is not null:
                 Connect(selected.Id);
                 break;
-            case Key.Enter when selected is not null:
+            case Key.Enter or Key.F12 when selected is not null:
                 ActivateRequested?.Invoke(this, new ClassDiagramHit(selected.Id, _selectedMember, null, _selectedMember is null ? ClassDiagramHitPart.Header : ClassDiagramHitPart.Member));
                 break;
             case Key.F2 when selected is not null:

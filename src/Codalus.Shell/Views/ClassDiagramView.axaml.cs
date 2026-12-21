@@ -318,18 +318,8 @@ public sealed partial class ClassDiagramView : UserControl, IPaneView
         var items = new List<Control>();
         MenuItem Item(string header, string? icon, Action action, bool enabled = true, string? gesture = null)
         {
-            var item = new MenuItem { Header = header, IsEnabled = enabled };
-            if (icon is not null)
-            {
-                MenuEntry.SetIcon(item, icon);
-            }
-
-            if (gesture is not null)
-            {
-                item.InputGesture = KeyGesture.Parse(gesture);
-            }
-
-            item.Click += (_, _) => action();
+            var item = MenuEntry.Create(header, icon, keys: gesture, click: action);
+            item.IsEnabled = enabled;
             return item;
         }
 
@@ -349,10 +339,7 @@ public sealed partial class ClassDiagramView : UserControl, IPaneView
 
         if (hit.Shape is not { } shape)
         {
-            var add = new MenuItem { Header = Localizer.Get("classDiagram.menu.add", "Add") };
-            MenuEntry.SetIcon(add, "add");
-            add.ItemsSource = TypeKinds().Select(k => Item(k.Text, k.Icon, () => _ = document.NewTypeAsync(k.Kind, at))).ToList();
-            items.Add(add);
+            items.Add(MenuEntry.Submenu(Localizer.Get("classDiagram.menu.add", "Add"), "add", TypeKinds().Select(k => Item(k.Text, k.Icon, () => _ = document.NewTypeAsync(k.Kind, at)))));
             items.Add(new Separator());
             items.Add(Item(Localizer.Get("classDiagram.menu.layOut", "Lay Out Diagram"), "layout", document.LayOut, document.Diagram.Shapes.Count > 0));
             items.Add(Item(Localizer.Get("codeMap.zoomToFit", "Zoom to Fit"), "fit", Canvas.ZoomToFit));
@@ -385,10 +372,7 @@ public sealed partial class ClassDiagramView : UserControl, IPaneView
 
         if (editable)
         {
-            var add = new MenuItem { Header = Localizer.Get("classDiagram.menu.add", "Add") };
-            MenuEntry.SetIcon(add, "add");
-            add.ItemsSource = MemberKinds(type!).Select(k => Item(k.Text, k.Icon, () => _ = AddMemberAndRenameAsync(document, shape, k.Kind))).ToList();
-            items.Add(add);
+            items.Add(MenuEntry.Submenu(Localizer.Get("classDiagram.menu.add", "Add"), "add", MemberKinds(type!).Select(k => Item(k.Text, k.Icon, () => _ = AddMemberAndRenameAsync(document, shape, k.Kind)))));
             items.Add(new Separator());
         }
 
