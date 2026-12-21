@@ -73,17 +73,26 @@ public sealed class AnalyzerTests
                     public App.Core.Order Order = new App.Core.Order();
                     public App.Core.Data.Repository Repository;
                     public System.Collections.Generic.List<App.Core.Settings> Recent;
+
+                    public object Load()
+                    {
+                        var repository = new App.Core.Data.Repository();
+                        return repository.Load();
+                    }
                 }
             }
             """, Run.Reference(core));
 
         var reports = await Run.AnalyzeAsync(ui, ("Layers.layerdiagram", Diagrams.Layered));
 
-        // UI may use Business, not Data: a field's type, and a generic's type argument.
+        // UI may use Business, not Data: a field's type, a generic's type argument, and a local's: once for its line,
+        // where `var` and `new` are both uses (QA, M78b), and once for the call on the next.
         Assert.Equal(
         [
             "DV0001 6: 'App.UI.OrderPage' (UI) uses 'App.Core.Data.Repository' (Data), and the layer diagram 'Layers.layerdiagram' has no dependency from UI to Data",
             "DV0001 7: 'App.UI.OrderPage' (UI) uses 'App.Core.Settings' (Data), and the layer diagram 'Layers.layerdiagram' has no dependency from UI to Data",
+            "DV0001 11: 'App.UI.OrderPage' (UI) uses 'App.Core.Data.Repository' (Data), and the layer diagram 'Layers.layerdiagram' has no dependency from UI to Data",
+            "DV0001 12: 'App.UI.OrderPage' (UI) uses 'App.Core.Data.Repository' (Data), and the layer diagram 'Layers.layerdiagram' has no dependency from UI to Data",
         ], reports);
     }
 

@@ -393,15 +393,19 @@ public sealed class LayerDiagramDocument : ShellDocument, ISavableDocument
     /// </summary>
     public void AddLink(LayerReference reference)
     {
-        var layer = Selected ?? AddLayer(reference.Name);
-        if (layer.References.Any(r => r.Artifact?.ToDgmlId() is { } id && id == reference.Artifact?.ToDgmlId()))
+        var id = reference.Artifact?.ToDgmlId();
+        if (id is not null && Diagram.AllLayers.FirstOrDefault(l => l.References.Any(r => r.Artifact?.ToDgmlId() == id)) is { } linked)
         {
-            Status = Localizer.Format("layerDiagram.alreadyLinked", "{0} is already linked to {1}.", layer.Name, reference.Name);
+            Status = Localizer.Format("layerDiagram.alreadyLinked", "{0} is already in the layer {1}.", reference.Name, linked.Name);
+            SelectedId = linked.Id;
             return;
         }
 
+        // A selected layer with no code yet (one Add Layer just made) takes the link; otherwise the code gets a layer of its own, so
+        // adding one project after another doesn't pile them into the first one's layer (QA, M78b).
+        var layer = Selected is { References.Count: 0 } empty ? empty : AddLayer(reference.Name);
         layer.References.Add(reference);
-        Status = Localizer.Format("layerDiagram.linked", "{0} is linked to {1}.", layer.Name, reference.Name);
+        Status = Localizer.Format("layerDiagram.linked", "{0} was added to the layer {1}.", reference.Name, layer.Name);
         Changed(relayout: false);
         RefreshSelection();
     }
@@ -544,8 +548,11 @@ public sealed class LayerDiagramDocument : ShellDocument, ISavableDocument
         };
         if (added > 0)
         {
+            // Laid out again, top-down by the new arrows: new layers sit in a row, where an arrow between the first and
+            // the third ran under the second and couldn't be seen (QA, M78b).
             Changed(relayout: false);
             RefreshSelection();
+            await RelayoutAsync(all: true, fit: true);
         }
         else
         {

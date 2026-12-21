@@ -85,6 +85,10 @@ public sealed class GraphCanvas : Control
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
     private double _zoom = 1;
     private Vector _offset = new(16, 16);
+
+    // The view is fitted to the graph and the user hasn't zoomed or panned since: a new size fits it again, so a
+    // narrower window or the layer diagram's results don't leave the graph out of view (QA M78b).
+    private bool _fitted;
     private Point? _pressed;
     private Point _last;
     private bool _panning;
@@ -201,6 +205,7 @@ public sealed class GraphCanvas : Control
 
     public void ZoomToFit()
     {
+        _fitted = true;
         if (_nodes.Count == 0 || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             _zoom = 1;
@@ -219,6 +224,7 @@ public sealed class GraphCanvas : Control
     {
         var at = around ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
         var world = ToWorld(at);
+        _fitted = false;
         _zoom = Math.Clamp(_zoom * factor, 0.1, 4);
         _offset = new Vector(at.X - (world.X * _zoom), at.Y - (world.Y * _zoom));
         InvalidateVisual();
@@ -232,7 +238,7 @@ public sealed class GraphCanvas : Control
 
     private Point ToWorld(Point screen) => new((screen.X - _offset.X) / _zoom, (screen.Y - _offset.Y) / _zoom);
 
-    private Rect ToScreen(Rect world) => new(world.X * _zoom + _offset.X, world.Y * _zoom + _offset.Y, world.Width * _zoom, world.Height * _zoom);
+    internal Rect ToScreen(Rect world) => new(world.X * _zoom + _offset.X, world.Y * _zoom + _offset.Y, world.Width * _zoom, world.Height * _zoom);
 
     private void BringIntoView(Rect world)
     {
@@ -366,6 +372,7 @@ public sealed class GraphCanvas : Control
             if (_panning)
             {
                 _offset += delta;
+                _fitted = false;
                 InvalidateVisual();
                 return;
             }
@@ -422,11 +429,29 @@ public sealed class GraphCanvas : Control
             // A plain wheel scrolls, as a document does; Shift scrolls sideways.
             var step = 48 * (e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X);
             _offset += e.KeyModifiers.HasFlag(KeyModifiers.Shift) || e.Delta.Y == 0 ? new Vector(step, 0) : new Vector(0, step);
+            _fitted = false;
             InvalidateVisual();
         }
 
         e.Handled = true;
     }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (_fitted && e.PreviousSize.Width > 0 && _nodes.Count > 0)
+        {
+            ZoomToFit();
+        }
+    }
+
+    /// <summary>
+    /// The zoom keys, which the canvas takes before the window's key bindings: Ctrl+0 starts chords there and Ctrl+Minus
+    /// is Navigate Backward (QA M78b).
+    /// </summary>
+    public bool TakesKey(KeyEventArgs e) =>
+        (e.KeyModifiers == KeyModifiers.Control || e.KeyModifiers == KeyModifiers.Meta)
+        && e.Key is Key.Add or Key.OemPlus or Key.Subtract or Key.OemMinus or Key.D0 or Key.NumPad0;
 
     protected override void OnKeyDown(KeyEventArgs e)
     {

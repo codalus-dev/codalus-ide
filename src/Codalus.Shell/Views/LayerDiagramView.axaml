@@ -43,97 +43,102 @@
       <TextBlock Classes="muted" Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" Margin="8,0" />
     </controls:ToolbarPanel>
     <TextBlock Classes="error" DockPanel.Dock="Top" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" Margin="8,4" />
-    <!-- What the last Validate found: double-click (or Enter) goes to the code. -->
-    <DockPanel DockPanel.Dock="Bottom" IsVisible="{Binding HasResults}" Height="170">
-      <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding Results}" Margin="8,4" />
-      <ListBox x:Name="ResultList" ItemsSource="{Binding Violations}" DoubleTapped="OnResultDoubleTapped" KeyDown="OnResultKeyDown" AutomationProperties.Name="{l:T layerDiagram.validationResults}">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="views:LayerViolationRow">
-            <Grid ColumnDefinitions="Auto,*,Auto" AutomationProperties.Name="{Binding AccessibleName}">
-              <TextBlock Grid.Column="0" Text="{Binding Rule}" Classes="muted" Margin="0,0,8,0" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Message}" />
-              <TextBlock Grid.Column="2" Text="{Binding Where}" Classes="muted" Margin="8,0,0,0" VerticalAlignment="Center" />
-            </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-    </DockPanel>
-    <Grid ColumnDefinitions="*,4,300">
-      <Panel Grid.Column="0">
-        <controls:GraphCanvas x:Name="Canvas">
-          <controls:GraphCanvas.ContextMenu>
-            <ContextMenu>
-              <MenuItem controls:MenuEntry.Icon="add" Header="{l:T layerDiagram.addLayerMenu}" Command="{Binding AddLayerCommand}" />
-              <Separator />
-              <MenuItem controls:MenuEntry.Icon="trash" Header="{l:T layerDiagram.removeLayer}" Command="{Binding RemoveCommand}" InputGesture="Delete" />
-            </ContextMenu>
-          </controls:GraphCanvas.ContextMenu>
-        </controls:GraphCanvas>
-        <TextBlock Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsDiagramEmpty}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
-      </Panel>
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
-      <!-- The selected layer: its name, where it is, its dependencies, its links and its namespace rules. -->
-      <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
-        <Panel Margin="10">
-          <TextBlock Classes="muted" Text="{l:T layerDiagram.selectALayerToChangeIts}" TextWrapping="Wrap" IsVisible="{Binding HasNoSelection}" />
-          <StackPanel Spacing="6" IsVisible="{Binding HasSelection}">
-            <TextBlock Text="{l:T layerDiagram.name}" />
-            <TextBox Text="{Binding SelectedName}" AutomationProperties.Name="{l:T layerDiagram.name}" />
-            <TextBlock Text="{l:T layerDiagram.inside}" Margin="0,6,0,0" />
-            <ComboBox ItemsSource="{Binding ParentChoices}" SelectedItem="{Binding SelectedParent}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T layerDiagram.inside}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="views:LayerChoice">
-                  <TextBlock Text="{Binding Name}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBlock Classes="heading" Text="{l:T layerDiagram.mayUse}" Margin="0,10,0,0" />
-            <ItemsControl ItemsSource="{Binding Dependencies}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="views:LayerDependencyRow">
-                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
-                    <TextBlock Grid.Column="0" Text="{Binding Target}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <CheckBox Grid.Column="1" Content="{l:T layerDiagram.bothWays}" IsChecked="{Binding BothWays}" Margin="6,0" />
-                    <Button Grid.Column="2" Classes="toolbar icon" controls:ButtonIcon.Kind="close" Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveLabel}" AutomationProperties.Name="{Binding RemoveLabel}" />
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Grid ColumnDefinitions="*,Auto">
-              <ComboBox Grid.Column="0" ItemsSource="{Binding TargetChoices}" SelectedItem="{Binding SelectedTarget}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T layerDiagram.layerToAddADependencyTo}">
+    <!-- The results come after the diagram and its pane, in the tab order too, and take a third of the document, which
+         the splitter changes (QA M78b: a fixed height took all of it at 200 %). The view sets the rows' heights. -->
+    <Grid x:Name="Body" RowDefinitions="*,0,0">
+      <Grid ColumnDefinitions="*,4,300">
+        <Panel Grid.Column="0">
+          <controls:GraphCanvas x:Name="Canvas">
+            <controls:GraphCanvas.ContextMenu>
+              <ContextMenu>
+                <MenuItem controls:MenuEntry.Icon="add" Header="{l:T layerDiagram.addLayerMenu}" Command="{Binding AddLayerCommand}" />
+                <Separator />
+                <MenuItem controls:MenuEntry.Icon="trash" Header="{l:T layerDiagram.removeLayer}" Command="{Binding RemoveCommand}" InputGesture="Delete" />
+              </ContextMenu>
+            </controls:GraphCanvas.ContextMenu>
+          </controls:GraphCanvas>
+          <TextBlock Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsDiagramEmpty}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+        </Panel>
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+        <!-- The selected layer: its name, where it is, its dependencies, its links and its namespace rules. -->
+        <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+          <Panel Margin="10">
+            <TextBlock Classes="muted" Text="{l:T layerDiagram.selectALayerToChangeIts}" TextWrapping="Wrap" IsVisible="{Binding HasNoSelection}" />
+            <StackPanel Spacing="6" IsVisible="{Binding HasSelection}">
+              <TextBlock Text="{l:T layerDiagram.name}" />
+              <TextBox Text="{Binding SelectedName}" AutomationProperties.Name="{l:T layerDiagram.name}" />
+              <TextBlock Text="{l:T layerDiagram.inside}" Margin="0,6,0,0" />
+              <ComboBox ItemsSource="{Binding ParentChoices}" SelectedItem="{Binding SelectedParent}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T layerDiagram.inside}">
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="views:LayerChoice">
                     <TextBlock Text="{Binding Name}" />
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <Button Grid.Column="1" Content="{l:T layerDiagram.addDependency}" Command="{Binding AddDependencyCommand}" Margin="6,0,0,0" />
-            </Grid>
-            <TextBlock Classes="heading" Text="{l:T layerDiagram.linkedCode}" Margin="0,10,0,0" />
-            <TextBlock Classes="muted" Text="{l:T layerDiagram.useAddToLayerDiagramOn}" TextWrapping="Wrap" />
-            <ItemsControl ItemsSource="{Binding Links}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="views:LayerLinkRow">
-                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
-                    <controls:Icon Grid.Column="0" Kind="{Binding Icon}" Margin="0,0,6,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                    <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Kind}" VerticalAlignment="Center" Margin="6,0" />
-                    <Button Grid.Column="3" Classes="toolbar icon" controls:ButtonIcon.Kind="close" Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveLabel}" AutomationProperties.Name="{Binding RemoveLabel}" />
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Classes="heading" Text="{l:T layerDiagram.namespaceRules}" Margin="0,10,0,0" />
-            <TextBlock Classes="muted" Text="{l:T layerDiagram.namespacesSeparatedBySemicolons}" TextWrapping="Wrap" />
-            <TextBlock Text="{l:T layerDiagram.forbiddenNamespaceDependencies}" />
-            <TextBox Text="{Binding ForbiddenDependencies}" AutomationProperties.Name="{l:T layerDiagram.forbiddenNamespaceDependencies}" />
-            <TextBlock Text="{l:T layerDiagram.forbiddenNamespaces}" />
-            <TextBox Text="{Binding ForbiddenNamespaces}" AutomationProperties.Name="{l:T layerDiagram.forbiddenNamespaces}" />
-            <TextBlock Text="{l:T layerDiagram.requiredNamespaces}" />
-            <TextBox Text="{Binding RequiredNamespaces}" AutomationProperties.Name="{l:T layerDiagram.requiredNamespaces}" />
-          </StackPanel>
-        </Panel>
-      </ScrollViewer>
+              <TextBlock Classes="heading" Text="{l:T layerDiagram.mayUse}" Margin="0,10,0,0" />
+              <ItemsControl ItemsSource="{Binding Dependencies}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="views:LayerDependencyRow">
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
+                      <TextBlock Grid.Column="0" Text="{Binding Target}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <CheckBox Grid.Column="1" Content="{l:T layerDiagram.bothWays}" IsChecked="{Binding BothWays}" Margin="6,0" />
+                      <Button Grid.Column="2" Classes="toolbar icon" controls:ButtonIcon.Kind="close" Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveLabel}" AutomationProperties.Name="{Binding RemoveLabel}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Grid ColumnDefinitions="*,Auto">
+                <ComboBox Grid.Column="0" ItemsSource="{Binding TargetChoices}" SelectedItem="{Binding SelectedTarget}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T layerDiagram.layerToAddADependencyTo}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="views:LayerChoice">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="1" Content="{l:T layerDiagram.addDependency}" Command="{Binding AddDependencyCommand}" Margin="6,0,0,0" />
+              </Grid>
+              <TextBlock Classes="heading" Text="{l:T layerDiagram.linkedCode}" Margin="0,10,0,0" />
+              <TextBlock Classes="muted" Text="{l:T layerDiagram.useAddToLayerDiagramOn}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Links}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="views:LayerLinkRow">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
+                      <controls:Icon Grid.Column="0" Kind="{Binding Icon}" Margin="0,0,6,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Kind}" VerticalAlignment="Center" Margin="6,0" />
+                      <Button Grid.Column="3" Classes="toolbar icon" controls:ButtonIcon.Kind="close" Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveLabel}" AutomationProperties.Name="{Binding RemoveLabel}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="heading" Text="{l:T layerDiagram.namespaceRules}" Margin="0,10,0,0" />
+              <TextBlock Classes="muted" Text="{l:T layerDiagram.namespacesSeparatedBySemicolons}" TextWrapping="Wrap" />
+              <TextBlock Text="{l:T layerDiagram.forbiddenNamespaceDependencies}" />
+              <TextBox Text="{Binding ForbiddenDependencies}" AutomationProperties.Name="{l:T layerDiagram.forbiddenNamespaceDependencies}" />
+              <TextBlock Text="{l:T layerDiagram.forbiddenNamespaces}" />
+              <TextBox Text="{Binding ForbiddenNamespaces}" AutomationProperties.Name="{l:T layerDiagram.forbiddenNamespaces}" />
+              <TextBlock Text="{l:T layerDiagram.requiredNamespaces}" />
+              <TextBox Text="{Binding RequiredNamespaces}" AutomationProperties.Name="{l:T layerDiagram.requiredNamespaces}" />
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </Grid>
+      <GridSplitter Grid.Row="1" ResizeDirection="Rows" IsVisible="{Binding HasResults}" />
+      <!-- What the last Validate found: double-click (or Enter) goes to the code. -->
+      <DockPanel Grid.Row="2" IsVisible="{Binding HasResults}">
+        <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding Results}" Margin="8,4" />
+        <ListBox x:Name="ResultList" ItemsSource="{Binding Violations}" DoubleTapped="OnResultDoubleTapped" AutomationProperties.Name="{l:T layerDiagram.validationResults}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="views:LayerViolationRow">
+              <Grid ColumnDefinitions="Auto,*,Auto" AutomationProperties.Name="{Binding AccessibleName}">
+                <TextBlock Grid.Column="0" Text="{Binding Rule}" Classes="muted" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Message}" />
+                <TextBlock Grid.Column="2" Text="{Binding Where}" Classes="muted" Margin="8,0,0,0" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
     </Grid>
   </DockPanel>
 </UserControl>

@@ -75,8 +75,15 @@ public sealed class DependencyValidationAnalyzer : DiagnosticAnalyzer
         IReadOnlyList<Layer> LayersOf(int index, INamedTypeSymbol type) =>
             layers.GetOrAdd((index, type), key => maps[key.Item1].Map.LayersOf(key.Item2.ContainingAssembly?.Name ?? string.Empty, CodeNames.Namespace(key.Item2.ContainingNamespace), CodeNames.Type(key.Item2)));
 
-        // One report per place, target and diagram: a call and the member access in it are one use.
-        var reported = new ConcurrentDictionary<(Location, ISymbol, int), byte>(new ReportComparer());
+        // One report per line, target and diagram: a call and the member access in it are one use, and so are
+        // `var db = new Database()`'s variable and its creation (QA, M78b: the line was listed twice).
+        var reported = new ConcurrentDictionary<((string, int), ISymbol, int), byte>(new ReportComparer());
+        static (string, int) Line(Location location)
+        {
+            var span = location.GetLineSpan();
+            return (span.Path ?? string.Empty, span.StartLinePosition.Line);
+        }
+
         DependencyWalker.Register(context, dependency =>
         {
             for (var i = 0; i < maps.Count; i++)
@@ -89,7 +96,7 @@ public sealed class DependencyValidationAnalyzer : DiagnosticAnalyzer
                 }
 
                 var to = LayersOf(i, dependency.Target);
-                if (!map.Allows(from, to) && reported.TryAdd((dependency.Location, dependency.Target, i), 0))
+                if (!map.Allows(from, to) && reported.TryAdd((Line(dependency.Location), dependency.Target, i), 0))
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
                     ReportDependency(dependency, Rules.InvalidDependency, Layers(from, to), CodeNames.Display(dependency.Source), Names(from), CodeNames.Display(dependency.Target), Names(to), name);
@@ -97,7 +104,7 @@ public sealed class DependencyValidationAnalyzer : DiagnosticAnalyzer
 
                 var targetNamespace = CodeNames.Namespace(dependency.Target.ContainingNamespace);
                 if (from.SelectMany(l => map.Rules(l, r => r.ForbiddenNamespaceDependencies)).Any(n => LayerMap.Holds(n, targetNamespace))
-                    && reported.TryAdd((dependency.Location, dependency.Target.ContainingNamespace, i), 0))
+                    && reported.TryAdd((Line(dependency.Location), dependency.Target.ContainingNamespace, i), 0))
                 {
                     ReportDependency(dependency, Rules.UnreferenceableNamespace, Layers(from, to), CodeNames.Display(dependency.Source), Names(from), CodeNames.Display(dependency.Target), targetNamespace);
                 }
@@ -213,11 +220,11 @@ public sealed class DependencyValidationAnalyzer : DiagnosticAnalyzer
         public int GetHashCode((int, INamedTypeSymbol) obj) => (obj.Item1 * 397) ^ SymbolEqualityComparer.Default.GetHashCode(obj.Item2);
     }
 
-    private sealed class ReportComparer : IEqualityComparer<(Location, ISymbol, int)>
+    private sealed class ReportComparer : IEqualityComparer<((string, int), ISymbol, int)>
     {
-        public bool Equals((Location, ISymbol, int) x, (Location, ISymbol, int) y) =>
+        public bool Equals(((string, int), ISymbol, int) x, ((string, int), ISymbol, int) y) =>
             x.Item1.Equals(y.Item1) && x.Item3 == y.Item3 && SymbolEqualityComparer.Default.Equals(x.Item2, y.Item2);
 
-        public int GetHashCode((Location, ISymbol, int) obj) => (obj.Item1.GetHashCode() * 397) ^ SymbolEqualityComparer.Default.GetHashCode(obj.Item2) ^ obj.Item3;
+        public int GetHashCode(((string, int), ISymbol, int) obj) => (obj.Item1.GetHashCode() * 397) ^ SymbolEqualityComparer.Default.GetHashCode(obj.Item2) ^ obj.Item3;
     }
 }

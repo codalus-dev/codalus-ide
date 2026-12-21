@@ -1,6 +1,13 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Codalus.DependencyValidation;
 using Codalus.Projects.Protocol;
+using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Workbench.CodeMaps;
@@ -82,17 +89,19 @@ public sealed class LayerDiagramDocumentTests
         Assert.Contains(document.LinkVisuals, l => l is { Category: "Dependency" } && l.Source == ui.Id && l.Target == business.Id);
         Assert.Contains(document.LinkVisuals, l => l is { Category: "Bidirectional", BothWays: true } && l.Source == business.Id && l.Target == data.Id);
 
-        // Links to code, from Add to Layer Diagram: to the selected layer, or to a new one named after it.
+        // Links to code, from Add to Layer Diagram: to the selected layer while it has no code, else to a new one named after it.
+        document.SelectedId = business.Id;
         document.AddLink(LayerReference.Create("App.Core.Data", "CodeSchema_Namespace", ArtifactId.ForNamespace("App.Core", "App.Core.Data")));
         Assert.Equal(["App.Core.Data"], business.References.Select(r => r.Name));
         Assert.Equal(["Namespace"], document.Links.Select(l => l.Kind));
         document.AddLink(LayerReference.Create("App.Core.Data", "CodeSchema_Namespace", ArtifactId.ForNamespace("App.Core", "App.Core.Data")));
         Assert.Single(business.References);
-        Assert.Contains("already linked", document.Status, StringComparison.Ordinal);
-        document.SelectedId = null;
+        Assert.Equal("App.Core.Data is already in the layer Business.", document.Status);
+        Assert.Equal(business.Id, document.SelectedId);
         document.AddLink(LayerReference.Create("App.Web", "CodeSchema_Project", ArtifactId.ForAssembly("App.Web"), "App.Web/App.Web.csproj"));
         var web = Assert.Single(document.Diagram.Layers, l => l.Name == "App.Web");
         Assert.Equal(web.Id, document.SelectedId);
+        Assert.Single(business.References); // the selected layer had code already: the next project got its own layer
 
         // Namespace rules, semicolon-separated.
         document.SelectedId = data.Id;
@@ -169,9 +178,12 @@ public sealed class LayerDiagramDocumentTests
         document.OpenViolationCommand.Execute(document.Violations[1]);
         Assert.Equal(("file:///src/App.UI/Form2.cs", 3), host.Opened);
 
-        // Generate Dependencies draws the one the code has; again, it adds nothing.
+        // Generate Dependencies draws the one the code has, laid out again top-down (the new layers sat in a row);
+        // again, it adds nothing.
+        Assert.Equal(document.Layout.Boxes[ui.Id].Y, document.Layout.Boxes[data.Id].Y);
         await document.GenerateDependenciesAsync();
         Assert.Equal(data.Id, Assert.Single(ui.Dependencies).Target);
+        Assert.True(document.Layout.Boxes[data.Id].Y > document.Layout.Boxes[ui.Id].Y);
         Assert.Equal("1 dependency was added.", document.Status);
         var dependency = Assert.Single(document.LinkVisuals, l => l.Category == "Dependency");
         Assert.Equal(2, dependency.Count);
@@ -194,6 +206,128 @@ public sealed class LayerDiagramDocumentTests
         await document.ValidateAsync();
         Assert.Contains("needs a solution with C# or Visual Basic projects", document.Error, StringComparison.Ordinal);
         Assert.False(document.IsBusy);
+    }
+
+    [AvaloniaFact]
+    public async Task Tab_goes_from_the_diagram_through_the_layer_pane_to_the_validation_results()
+    {
+        // QA M78b: the results list came first in the view's tab order, so Tab from the diagram left the document
+        // without reaching it, and a keyboard user couldn't open a problem's code.
+        await using var f = ShellFixture.Create();
+        var host = new StandInHost();
+        var document = new LayerDiagramDocument(null, host, _ => Task.FromResult<string?>(null));
+        f.Shell.Layout.OpenDocument(document, focus: true);
+        var ui = document.AddLayer("UI");
+        var data = document.AddLayer("Data");
+        host.Answer = _ => new LayerValidationAnswer(
+            [
+                new LayerViolationItem("DV0001", "'Form1' (UI) uses 'Db' (Data)", "file:///src/App.UI/Form1.cs", 11, 8, [ui.Id], [data.Id]),
+                new LayerViolationItem("DV0001", "'Form2' (UI) uses 'Db' (Data)", "file:///src/App.UI/Form2.cs", 3, 4, [ui.Id], [data.Id]),
+            ],
+            [],
+            null);
+        await document.ValidateAsync();
+        Dispatcher.UIThread.RunJobs();
+        var view = f.Window.GetVisualDescendants().OfType<LayerDiagramView>().Single();
+        var list = view.FindControl<ListBox>("ResultList")!;
+        Assert.True(list.IsEffectivelyVisible);
+        Assert.True(view.FindControl<GraphCanvas>("Canvas")!.Focus());
+
+        var stops = new List<string>();
+        for (var i = 0; i < 40 && !list.IsKeyboardFocusWithin; i++)
+        {
+            f.Window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            var focused = f.Window.FocusManager?.GetFocusedElement() as Visual;
+            stops.Add(focused?.GetType().Name ?? "(nothing)");
+            Assert.True(focused is not null && (focused == view || focused.GetVisualAncestors().Contains(view)), "Tab left the layer diagram after " + string.Join(", ", stops));
+        }
+
+        Assert.True(list.IsKeyboardFocusWithin, string.Join(", ", stops));
+
+        // There, Enter opens the code of the problem Tab landed on (QA M78b: it did nothing, as nothing was selected
+        // yet), and Down and Enter the next one's, as a double-click does.
+        f.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("file:///src/App.UI/Form1.cs", 11), host.Opened);
+        f.Window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        f.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("file:///src/App.UI/Form2.cs", 3), host.Opened);
+    }
+
+    [AvaloniaFact]
+    public async Task The_results_leave_the_diagram_most_of_a_short_window()
+    {
+        // QA M78b: at 200 % the results had a fixed height that took the whole document, and the diagram was gone.
+        await using var f = ShellFixture.Create();
+        var host = new StandInHost();
+        var document = new LayerDiagramDocument(null, host, _ => Task.FromResult<string?>(null));
+        f.Shell.Layout.OpenDocument(document, focus: true);
+        var ui = document.AddLayer("UI");
+        var data = document.AddLayer("Data");
+        host.Answer = _ => new LayerValidationAnswer(
+            [new LayerViolationItem("DV0001", "'Form1' (UI) uses 'Db' (Data)", "file:///src/App.UI/Form1.cs", 11, 8, [ui.Id], [data.Id])],
+            [new LayerDependencyItem(ui.Id, data.Id, 1)],
+            null);
+        f.Window.Height = 480;
+        await document.GenerateDependenciesAsync(); // UI above Data: the diagram is as high as it can be
+        Dispatcher.UIThread.RunJobs();
+        f.Window.UpdateLayout();
+        await document.ValidateAsync();
+        Dispatcher.UIThread.RunJobs();
+        f.Window.UpdateLayout();
+        var view = f.Window.GetVisualDescendants().OfType<LayerDiagramView>().Single();
+        var canvas = view.FindControl<GraphCanvas>("Canvas")!;
+        var list = view.FindControl<ListBox>("ResultList")!;
+        Assert.True(list.IsEffectivelyVisible);
+        Assert.True(canvas.Bounds.Height > 0 && canvas.Bounds.Height >= list.Bounds.Height, $"the diagram is {canvas.Bounds.Height} high, the results {list.Bounds.Height}");
+
+        // The diagram is fitted to what's left of the document, so every layer is still in view.
+        Dispatcher.UIThread.RunJobs();
+        var view2 = new Rect(canvas.Bounds.Size);
+        Assert.All(canvas.Nodes, n => Assert.True(view2.Contains(canvas.ToScreen(n.Box)), $"{n.Label} at {canvas.ToScreen(n.Box)} isn't in {view2}"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_diagram_takes_its_zoom_keys_and_stays_in_view_when_the_window_narrows()
+    {
+        // QA M78b: Ctrl+0 started a chord and Ctrl+Minus went back to the last document, as the window's key bindings
+        // came first; and a narrower window left the diagram out of view.
+        await using var f = ShellFixture.Create();
+        var document = new LayerDiagramDocument(null, new StandInHost(), _ => Task.FromResult<string?>(null));
+        f.Shell.Layout.OpenDocument(document, focus: true);
+        for (var i = 0; i < 4; i++)
+        {
+            document.AddLayer("Layer " + i);
+        }
+
+        await document.RelayoutAsync(all: true, fit: true);
+        Dispatcher.UIThread.RunJobs();
+        f.Window.UpdateLayout();
+        var view = f.Window.GetVisualDescendants().OfType<LayerDiagramView>().Single();
+        var canvas = view.FindControl<GraphCanvas>("Canvas")!;
+        Assert.True(canvas.Focus());
+        var fitted = canvas.Zoom;
+
+        f.Window.KeyPressQwerty(PhysicalKey.Minus, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(canvas.Zoom < fitted, $"Ctrl+Minus left the zoom at {canvas.Zoom}");
+        Assert.Same(document, f.Shell.Layout.ActiveDocument);
+        f.Window.KeyPressQwerty(PhysicalKey.Digit0, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(fitted, canvas.Zoom, 3);
+        f.Window.KeyPressQwerty(PhysicalKey.Equal, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(canvas.Zoom > fitted, $"Ctrl+Plus left the zoom at {canvas.Zoom}");
+        f.Window.KeyPressQwerty(PhysicalKey.Digit0, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+
+        f.Window.Width = 700;
+        Dispatcher.UIThread.RunJobs();
+        f.Window.UpdateLayout();
+        var bounds = new Rect(canvas.Bounds.Size);
+        Assert.All(canvas.Nodes, n => Assert.True(bounds.Contains(canvas.ToScreen(n.Box)), $"{n.Label} at {canvas.ToScreen(n.Box)} isn't in {bounds}"));
     }
 
     [AvaloniaFact]
@@ -270,4 +404,11 @@ public sealed class LayerDiagramDocumentTests
         Assert.Equal(ShellHost.DependencyValidationVersion, project.Descendants("Version").Single().Value);
         Assert.Equal(ShellHost.DependencyValidationPackage, project.Descendants("PackageId").Single().Value);
     }
+
+    [Theory]
+    [InlineData("architecture.newLayerDiagram", "layers")]
+    [InlineData("architecture.addToLayerDiagram", "link-add")]
+    [InlineData("architecture.validateLayerDiagram", "check")]
+    public void The_layer_diagram_commands_have_icons_in_the_Architecture_menu(string command, string icon) =>
+        Assert.Equal(icon, CommandIcons.For(command)?.Kind); // QA, M78b: the menu showed them without
 }

@@ -15,6 +15,8 @@ public sealed partial class LayerDiagramView : UserControl, IPaneView
         InitializeComponent();
         Canvas.RemoveRequested += (_, ids) => _document?.Remove(ids);
         Canvas.NodesMoved += (_, ids) => _document?.Moved(ids);
+        // Tunneling: the list's items take Enter on its way up (QA M78b: Enter on a result did nothing).
+        ResultList.AddHandler(KeyDownEvent, OnResultKeyDown, RoutingStrategies.Tunnel);
         Canvas.SelectionChanged += (_, _) =>
         {
             if (_document is not null)
@@ -33,6 +35,7 @@ public sealed partial class LayerDiagramView : UserControl, IPaneView
         {
             _document.LaidOut -= OnLaidOut;
             _document.SelectionRequested -= OnSelectionRequested;
+            _document.PropertyChanged -= OnDocumentPropertyChanged;
         }
 
         _document = DataContext as LayerDiagramDocument;
@@ -40,8 +43,34 @@ public sealed partial class LayerDiagramView : UserControl, IPaneView
         {
             _document.LaidOut += OnLaidOut;
             _document.SelectionRequested += OnSelectionRequested;
+            _document.PropertyChanged += OnDocumentPropertyChanged;
             Canvas.SetGraph(_document.NodeVisuals, _document.LinkVisuals, fit: true);
         }
+
+        ShowResults(_document?.HasResults == true);
+    }
+
+    private void OnDocumentPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LayerDiagramDocument.HasResults))
+        {
+            Infrastructure.Ui.Post(() => ShowResults(_document?.HasResults == true));
+        }
+    }
+
+    /// <summary>The results take a third of the document under a splitter while there are any, and nothing otherwise.</summary>
+    private void ShowResults(bool show)
+    {
+        var rows = Body.RowDefinitions;
+        if (show == rows[2].Height.IsStar)
+        {
+            return;
+        }
+
+        rows[0].Height = show ? new GridLength(2, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
+        rows[1].Height = new GridLength(show ? 4 : 0);
+        rows[2].Height = show ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        rows[2].MinHeight = show ? 60 : 0;
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -84,7 +113,8 @@ public sealed partial class LayerDiagramView : UserControl, IPaneView
     {
         if (e.Key == Key.Enter)
         {
-            _document?.Open(ResultList.SelectedItem as LayerViolationRow);
+            // The row with the keyboard focus: Tab lands on the first row without selecting it.
+            _document?.Open((e.Source as Control)?.DataContext as LayerViolationRow ?? ResultList.SelectedItem as LayerViolationRow);
             e.Handled = true;
         }
     }

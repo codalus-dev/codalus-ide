@@ -69,8 +69,8 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// Add to Layer Diagram: the project selected in Solution Explorer, or the namespace or type selected in Class View,
-    /// linked to the selected layer of the current diagram (a new layer named after it when none is selected; a new
-    /// diagram when none is open).
+    /// linked to the selected layer of the current diagram while that layer has no code yet, else to a new layer named
+    /// after it (a new diagram when none is open).
     /// </summary>
     public void AddToLayerDiagram()
     {
@@ -194,7 +194,7 @@ public sealed partial class ShellHost
 
         try
         {
-            await Packages.InstallAsync([.. targets.Select(t => new PackageEditTarget(t.Path))], DependencyValidationPackage, DependencyValidationVersion, versionOverride: false, CancellationToken.None).ConfigureAwait(true);
+            await Packages.InstallAsync([.. targets.Select(t => new PackageEditTarget(t.Path))], DependencyValidationPackage, DependencyValidationVersion, versionOverride: false, developmentDependency: true, CancellationToken.None).ConfigureAwait(true);
             foreach (var project in targets)
             {
                 await ProjectItems.SetAsync(project.Path, diagram, "AdditionalFiles", null, CancellationToken.None).ConfigureAwait(true);
