@@ -231,6 +231,84 @@ public sealed class GodotDebuggerTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// A game that connects before the IDE has set its breakpoints still stops at <c>--breakpoints</c>' line in
+    /// <c>_ready</c>: the adapter took that line away on the connection, as the IDE hadn't set it yet, and the game ran
+    /// past it (a CI failure of <c>GodotDebuggingTests</c>, docs/ci-flakes.md).
+    /// </summary>
+    [Fact]
+    public async Task A_game_connected_before_the_breakpoints_are_set_still_stops_in_ready()
+    {
+        var godot = GodotSample.Executable;
+        Assert.SkipWhen(godot is null, GodotSample.SkipReason);
+        var game = Path.Combine(_root, "game");
+        Copy(Path.Combine(AppContext.BaseDirectory, "DebugGame"), game);
+        var script = Path.Combine(game, "main.gd");
+        var ready = Line(script, "bp-ready");
+
+        var port = TestPorts.Free();
+        await using var adapter = await DebugAdapter.StartAsync(new DebugAdapterStartInfo("dotnet", [HostSession.HostPath, "--dap", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)]), Ct);
+        var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var output = new System.Text.StringBuilder();
+        adapter.EventReceived += e =>
+        {
+            if (e.Name == DapEvents.Output)
+            {
+                var text = e.Body.GetProperty("output").GetString();
+                lock (output)
+                {
+                    output.Append(text);
+                }
+
+            }
+            else if (e.Name == DapEvents.Stopped)
+            {
+                stopped.TrySetResult(e.Body);
+            }
+
+            return Task.CompletedTask;
+        };
+        adapter.Log += (_, line) => // the adapter's own log, its stderr
+        {
+            if (line.Contains("The game connected.", StringComparison.Ordinal))
+            {
+                connected.TrySetResult();
+            }
+        };
+
+        await adapter.LaunchAsync(
+            new GodotDebugArguments(game, godot, ["--path", game, "--headless", "--remote-debug", $"tcp://127.0.0.1:{port}", "--breakpoints", $"res://main.gd:{ready}"], Breakpoints: [$"res://main.gd:{ready}"], Request: "launch"),
+            DapJsonContext.Default.GodotDebugArguments,
+            Ct);
+        await adapter.Initialized.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        await connected.Task.WaitAsync(TimeSpan.FromMinutes(1), Ct);
+        await Task.Delay(TimeSpan.FromSeconds(2), Ct); // the game reaches _ready meanwhile
+
+        var set = await adapter.SetBreakpointsAsync(script, [new SourceBreakpoint(ready)], Ct);
+        await adapter.ConfigurationDoneAsync(Ct);
+        JsonElement stop;
+        try
+        {
+            stop = await stopped.Task.WaitAsync(TimeSpan.FromMinutes(1), Ct);
+        }
+        catch (TimeoutException)
+        {
+            lock (output)
+            {
+                Assert.Fail($"The game didn't stop. It wrote:\n{output}");
+            }
+
+            return;
+        }
+
+        Assert.Equal("breakpoint", stop.GetProperty("reason").GetString());
+        Assert.Equal(set.Single().Id, stop.GetProperty("hitBreakpointIds")[0].GetInt32());
+        var frames = (await adapter.StackTraceAsync(stop.GetProperty("threadId").GetInt32(), 20, Ct)).StackFrames;
+        Assert.Equal(ready, frames[0].Line);
+        await adapter.ContinueAsync(stop.GetProperty("threadId").GetInt32(), Ct);
+    }
+
+    /// <summary>
     /// Break All (M77a's QA pass): Godot's <c>break</c> stops the game in its own loop, outside GDScript, where there's
     /// nothing to show; the game goes on to its next line of GDScript, which is where the pause is reported.
     /// </summary>

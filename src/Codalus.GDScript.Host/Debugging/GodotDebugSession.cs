@@ -455,7 +455,11 @@ internal sealed class GodotDebugSession : IDisposable, IGodotGame
         return id;
     }
 
-    /// <summary>Sends the game the breakpoints it doesn't have, and takes away the ones the IDE took away.</summary>
+    /// <summary>
+    /// Sends the game the breakpoints it doesn't have, and takes away the ones the IDE took away. Not before the IDE has
+    /// set them all (<c>configurationDone</c>): a game that connected earlier has only <c>--breakpoints</c>' lines, which
+    /// the IDE hasn't set yet, and taking them away let the game run past a breakpoint in <c>_ready</c>.
+    /// </summary>
     private async Task SyncBreakpointsAsync()
     {
         if (!_peer.Connected.IsCompletedSuccessfully)
@@ -466,6 +470,11 @@ internal sealed class GodotDebugSession : IDisposable, IGodotGame
         List<(string Path, int Line, bool Set)> changes = [];
         lock (_gate)
         {
+            if (!_configured)
+            {
+                return;
+            }
+
             foreach (var path in _wanted.Keys.Union(_sent.Keys).ToList())
             {
                 var wanted = _wanted.GetValueOrDefault(path) ?? [];
@@ -497,6 +506,7 @@ internal sealed class GodotDebugSession : IDisposable, IGodotGame
             _pendingStop = null;
         }
 
+        await SyncBreakpointsAsync().ConfigureAwait(false);
         if (pending is not null)
         {
             await ReportStopAsync(pending).ConfigureAwait(false);
