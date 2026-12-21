@@ -114,6 +114,8 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M93 | Agent rules and project memory | planned 2026-12-21, the maintainer's agentic improvements; [D86](#decision-register) open, settled at its plan |
 | M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
 | M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
+| M96 | F#, round 2 | planned 2026-12-21, the maintainer's request; [D89](#decision-register) open, settled at its plan |
+| M97 | F# expressions in the debugger | planned 2026-12-21, the maintainer's request; [D90](#decision-register) open, settled at its plan |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -130,6 +132,8 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
+
+F#'s two milestones came after this plan and have no release yet. Suggested, for the maintainer to confirm: [M96](#m96--f-round-2) in 1.6 (it's small, depends on nothing open, and its pinned tools are already behind) and [M97](#m97--f-expressions-in-the-debugger) in 1.9 (quality).
 
 The TFVC plugin (`codalus-dev/codalus-tfvc`, its `docs/roadmap.md`) ships alongside: 0.3 (resolving conflicts) with 1.6, 0.4 (branching and merging) with 1.7, 0.5 (check-in policies, work items and My Work) with 1.8. An API the plugin needs from the IDE (such as opening the merge editor) goes into the IDE release before the plugin's.
 
@@ -209,7 +213,7 @@ All seven are settled:
 | Windows desktop | M42, M40, M41, M44, M43 | WinForms, WPF, WCF, .NET Framework and MAUI's Windows target, on Windows (D31, 2026-10-16); the other OSes are decided later. |
 | Game engines | M71, M77 | Godot 4 .NET games and GDScript (added 2026-12-10); GDScript debugging, the live scene tree, Hot Reload, Godot's test frameworks and shaders (M77, added 2026-12-20). |
 | 11. Polish | M34, M39, M37, M38, M45, M46, M47, M50, M51, M65, M75 | Every panel, window and feature brought to one finished standard; a setup that installs what's missing (M37); a start window (M38); four theme families (M45) and a first-run setup that offers them (M46); the hardening before 1.0 (M65); the repository's rules as analyzers (M75). |
-| 12. Visual Basic and F# | M35, M36 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
+| 12. Visual Basic and F# | M35, M36, M96, M97 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
 
 Phase 4 was added on 2026-10-10, after M15, M16a and M16b (phase 5) were built. After M30a, the maintainer moved M16c ahead of the rest of phase 4 (M31–M33).
 
@@ -316,6 +320,9 @@ graph LR
   M28 & M13 --> M94
   M84 & M93 -.-> M94
   M89 & M90 --> M95
+  M36 & M8 --> M96
+  M36 & M58 --> M97
+  M96 -.-> M97
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -3940,7 +3947,7 @@ Then `release/1.0.0` is cut from `develop` and released through the usual pipeli
 
 ## Phase 12: Visual Basic and F#
 
-These two milestones are always last (see [Status](#status)).
+M35 and M36 were always last (see [Status](#status)); M96 and M97 build on M36, and take their place in a release as any other milestone does.
 
 ### M35 — Visual Basic
 
@@ -4014,6 +4021,68 @@ These two milestones are always last (see [Status](#status)).
 - FsAutoComplete and FCS version alignment with the installed SDK.
 - FsAutoComplete memory on large solutions.
 - Type providers that load native or incompatible assemblies.
+
+---
+
+### M96 — F#, round 2
+
+**Why.** The maintainer's request of 2026-12-21, after a look at how F# stands. Editing is on par with Ionide for everyday work (M36), but the pinned tools have fallen behind, and two gaps meet everyone with a mixed solution or a test project: C# types are reported as not defined until the C# project is built, and F# tests show only after a build.
+
+**Depends on.** M36 (F#), M8 (the Test Explorer).
+
+**Decisions.** [D89](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **The tools, up to date:** FsAutoComplete from 0.85.3 to the 0.88 line and Fantomas from 7.0.3 to the 8.1 line (0.88.3 and 8.1.3 on 2026-12-21), with an update for those who have the old ones (D89) and the versions looked at again before each minor release, a step in `docs/release/releasing.md`.
+2. **References to C# projects:** when an F# project references a C# project whose assembly isn't there, the C# project is built (D89) and FsAutoComplete picks it up, in place of errors on its types until the user builds.
+3. **Tests from the source:** xUnit, NUnit, MSTest and Expecto tests in F# files show in the Test Explorer before a build, as C#'s and Visual Basic's do, and with them the run icons in the editor.
+4. **Docs:** the F# and testing pages, whats-new's lists, the Features page.
+
+**Architecture.** The pins are in `FSharpTools`; its folders are per version, so the old tools keep working beside the new. The missing assembly is known from the build host's project model, not from the server's errors. Tests come in where `codalus/testCandidates` does for the other languages (`WorkbenchProposedApi.FindTestCandidatesAsync`), which skips F# today.
+
+**Tests.** `samples/FSharp` unbuilt: `CsLibrary`'s types resolve in `FsConsole` without a build by hand, and the Expecto tests are listed before one; an install with the old versions is offered the new; `FSharpShellTests` on the new tools.
+
+**Exit criteria.** On Windows, Linux and macOS, a freshly cloned mixed C# and F# solution opens, once restored, without false errors on C# types and with its F# tests listed, on the current FsAutoComplete and Fantomas.
+
+**Out of scope.** Hot Reload of F# edits (there are no Roslyn deltas for F#); F# in code maps and class diagrams; DbContext discovery in F# projects; navigation from C# to F# source.
+
+**Risks.**
+- FsAutoComplete 0.86 and later run on .NET 10 only, and 0.87 and later support F# 8 and later only: a machine or a project older than that must keep a version that works, or be told what to install.
+- FsAutoComplete loads only analyzers built for its own FSharp.Analyzers.SDK version (0.43 since 0.87): a project's older F# analyzers stop loading, which has to be said.
+- Fantomas 8 lays some code out differently, so Format Document changes files that Fantomas 7 had formatted. A project's own Fantomas still wins.
+
+---
+
+### M97 — F# expressions in the debugger
+
+**Why.** The maintainer's request of 2026-12-21. Breakpoints, stepping and locals work in F#, but Watch, Immediate and breakpoint conditions read C#: `=` has to be written `==`, a list's `Length` isn't found, and F# functions such as `List.map` can't be called. It is the largest gap left between F# and C#, a documented limit since M36b and again in D49.
+
+**Depends on.** M36 (F#), M58 (the Codalus debugger, and expressions compiled for it); better after M96 (the same F# compiler version as the editor's).
+
+**Decisions.** [D90](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **F# syntax in an F# frame:** `=`, `<>`, `not`, `&&`, `||`, indexing (`xs[0]`, `xs.[0]`), `None` and `Some x`, tuples, and lists' and options' own members, in Watch, Immediate, data tips, breakpoint conditions and logpoints. A C# or Visual Basic frame keeps its own language.
+2. **The rest of the language:** pipelines, lambdas, `match`, and calls to the program's modules and to FSharp.Core (`shapes |> List.sumBy area`), with the `open`s of the stopped file.
+3. **F# names:** a module's functions and values, and a captured or renamed local, under the name the source gives them.
+4. **Values shown as F# shows them** where Locals doesn't yet: options, lists, records and unions.
+5. **Errors in F#'s words**, for an expression that doesn't compile.
+6. **Docs:** the F# and debugging pages and every list that names the limit.
+
+**Architecture.** The debugger's evaluator stays the first reader, so data tips and conditions don't wait for a compiler. What it doesn't read goes out as `codalus/compileExpression`, the reverse request the C# language host answers for C# and Visual Basic; for an F# frame a process with FSharp.Compiler.Service (MIT) answers it, with the same contract: a small assembly the adapter loads into the program and calls. FSharp.Compiler.Service is large and not AOT-clean, so it never runs in the shell.
+
+**Split.** To settle at its plan; likely M97a, F# syntax in the evaluator (scope 1, 3 and 4), and M97b, compiled expressions (scope 2 and 5).
+
+**Tests.** `samples/FSharp` stopped in `Geometry.fs`: each form of the scope evaluated in Watch and as a condition, an expression that doesn't compile, a C# frame under an F# one read as C#.
+
+**Exit criteria.** On Windows, Linux and macOS, `shapes |> List.filter (fun s -> area s > 10.0)` answers in Watch while stopped in F# code, and a breakpoint condition written with `=` works.
+
+**Out of scope.** Debugging computation expressions and `task { }` step by step; Hot Reload of F# edits; F# expressions under netcoredbg (D90).
+
+**Risks.**
+- FSharp.Compiler.Service has no expression evaluator to build on, unlike Roslyn's workspace: a stopped frame's locals have to be handed to a compiled function as its parameters, with their F# types read from the program's assemblies.
+- Private and internal members, which the C# path reaches by ignoring accessibility, may not be reachable from compiled F#. An early spike answers this before the plan is final.
+- The first compiled expression waits for the compiler to start and read the references.
 
 ---
 
@@ -4655,6 +4724,8 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | open |
 | D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | open |
 | D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | open |
+| D89 | [M96](#m96--f-round-2)'s questions: (1) who gets the new tools: everyone at once, or an update offered; (2) a C# project F# needs that isn't built: built by itself or offered; (3) where F# tests are read from source: FsAutoComplete's `fsharp/testDetected` or a scanner of our own | M96's plan | (1) offered, as the first install was, with the installed version kept working until then; (2) built by itself in a trusted folder, with a setting; (3) FsAutoComplete's, once it's shown to cover files that aren't open | open |
+| D90 | [M97](#m97--f-expressions-in-the-debugger)'s questions: (1) how F# is evaluated: translated to what the debugger's interpreter reads, compiled by FSharp.Compiler.Service, or both; (2) where the compiler runs; (3) whether netcoredbg gets it | M97's plan | (1) both: the interpreter first, the compiler for the rest, as for C# (ADR 0094); (2) a process of its own, a component downloaded on first use; (3) no | open |
 
 ## Change log
 
@@ -4985,3 +5056,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M80–M87 added, the maintainer's pick of new features that weren't on the roadmap, each with its open questions (D73–D80) for its plan: the OpenTelemetry window (M80), mutation testing (M81), a dependency audit with an SBOM (M82), gRPC requests (M83), public API compatibility (M84), scratch files (M85), duplicate code (M86) and the project dependency graph (M87).
 - 2026-12-21: M88–M95 added, the maintainer's agentic improvements, each with its open questions (D81–D88) for its plan: review and rewind agent turns (M88, being planned), parallel agents in worktrees (M89), Send to Agent from every window (M90), seeing what the agent is doing (M91), agent sessions as history (M92), agent rules and project memory (M93), AI review before commit (M94) and the task inbox (M95).
 - 2026-12-21: the [release plan](#release-plan) added, the maintainer's: 1.5 cut after M79c; 1.6 review what agents do (M88, M91, M93, M85); 1.7 know your dependencies (M82, M84, M87, M94); 1.8 agents in parallel (M89, M90, M92, M95); 1.9 quality and services (M81, M86, M80, M83); the TFVC plugin's 0.3 to 0.5 alongside 1.6 to 1.8.
+- 2026-12-21: M96 (F#, round 2: current tools, C# references built when missing, tests from the source) and M97 (F# expressions in the debugger) added, the maintainer's request, each with its open questions (D89, D90) for its plan. Their releases are suggested in the [release plan](#release-plan), not decided.
