@@ -15,7 +15,7 @@ namespace Codalus.Projects.Host;
 /// </summary>
 internal sealed class DesignTimeBuilder(ProjectCollection collection, SemaphoreSlim gate) : IDisposable
 {
-    private const ProjectLoadSettings IgnoringImports = ProjectLoadSettings.IgnoreMissingImports | ProjectLoadSettings.IgnoreInvalidImports | ProjectLoadSettings.IgnoreEmptyImports;
+    private const ProjectLoadSettings IgnoringImports = ProjectLoading.IgnoringImports;
 
     /// <summary>
     /// Whether the loaded MSBuild has <c>ProjectInstance.FromFile(string, ProjectOptions)</c> (MSBuild 16 on). The 2.1

@@ -124,7 +124,7 @@ Tools → Options → Environment → **System Integration** has two choices, bo
 
 On Linux, either choice also puts the Codalus IDE logo in your icon theme (`~/.local/share/icons/hicolor`), so the menus, the file managers and a taskbar entry pinned from the window show it when you run the AppImage or the tarball, which install no icon of their own. It goes when both choices are off.
 
-What it starts is this copy of Codalus IDE (the installed app, the AppImage file, or a development build), with your `--user-data-dir` if you started it with one. The folder or solution opens in a running window that has nothing open; otherwise in a new window. When a check box is neither on nor off, the entries are partly there (one was removed by hand, or a file manager was installed since) or start another copy of Codalus IDE: clicking it removes them, and clicking again registers them all for this copy.
+What it starts is this copy of Codalus IDE (the installed app, the AppImage file, or a development build), with your `--user-data-dir` if you started it with one. The folder or solution opens in a running window that has nothing open; otherwise in a new window. A window that has it open already, or is opening it, comes to the front instead. When a check box is neither on nor off, the entries are partly there (one was removed by hand, or a file manager was installed since) or start another copy of Codalus IDE: clicking it removes them, and clicking again registers them all for this copy.
 
 ## Window layouts
 

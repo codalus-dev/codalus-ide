@@ -181,4 +181,28 @@ public sealed class CpuViewsTests
         Assert.Equal(new (double, double)[] { (0.5, 1.5), (0.95, 3), (0.99, 10) }, Codalus.Diagnostics.Host.Sessions.CounterSession.Quantiles("0.5=1.5;0.95=3;0.99=10;bad"));
         Assert.Empty(Codalus.Diagnostics.Host.Sessions.CounterSession.Quantiles(null));
     }
+
+    [Fact]
+    public void A_counters_sessions_end_line_says_what_each_provider_sent()
+    {
+        // A profile's session (System.Runtime and the runtime's GC and exception events), as in CI run 50584180591, which
+        // had 7117 events and no value: the line names the provider that sent nothing.
+        var session = new Codalus.Diagnostics.Host.Sessions.CounterSession(
+            new Codalus.Diagnostics.Protocol.CountersStartParams("s", 1, [new("System.Runtime", Codalus.Diagnostics.Protocol.CounterProviderKinds.EventCounters)], 1, RuntimeEvents: true),
+            _ => Task.CompletedTask, _ => Task.CompletedTask, _ => Task.CompletedTask);
+        _ = session.Providers();
+        for (var i = 0; i < 3; i++)
+        {
+            session.Tally("Microsoft-Windows-DotNETRuntime", "GCSuspendEEBegin");
+            session.Tally("Microsoft-Windows-DotNETRuntime", "GCRestartEEEnd");
+        }
+
+        session.Tally("Microsoft-Windows-DotNETRuntime", "GCStart");
+        Assert.Equal("by provider: System.Runtime none; Microsoft-Windows-DotNETRuntime 7 (GCRestartEEEnd 3, GCSuspendEEBegin 3, GCStart 1)", session.Seen());
+
+        // Its counters, and a provider it didn't ask for (an unparsed event has neither name).
+        session.Tally("System.Runtime", "EventCounters");
+        session.Tally(null, null);
+        Assert.Equal("by provider: System.Runtime 1 (EventCounters 1); Microsoft-Windows-DotNETRuntime 7 (GCRestartEEEnd 3, GCSuspendEEBegin 3, GCStart 1); (no provider) 1 ((no name) 1)", session.Seen());
+    }
 }

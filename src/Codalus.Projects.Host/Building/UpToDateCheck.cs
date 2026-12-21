@@ -265,7 +265,7 @@ internal sealed class UpToDateCheck(Func<string, IReadOnlyDictionary<string, str
             try
             {
                 using var gate = StringCacheGate.Enter();
-                loaded = new Project(project, new Dictionary<string, string>(globalProperties(project), StringComparer.OrdinalIgnoreCase), null, _collection);
+                loaded = ProjectLoading.Load(_collection, project, new Dictionary<string, string>(globalProperties(project), StringComparer.OrdinalIgnoreCase));
             }
             catch (Exception ex) when (ex is Microsoft.Build.Exceptions.InvalidProjectFileException or IOException or UnauthorizedAccessException)
             {
@@ -304,7 +304,7 @@ internal sealed class UpToDateCheck(Func<string, IReadOnlyDictionary<string, str
                 Project inner;
                 using (StringCacheGate.Enter())
                 {
-                    inner = new Project(project, new Dictionary<string, string>(globalProperties(project), StringComparer.OrdinalIgnoreCase) { ["TargetFramework"] = framework }, null, _collection);
+                    inner = ProjectLoading.Load(_collection, project, new Dictionary<string, string>(globalProperties(project), StringComparer.OrdinalIgnoreCase) { ["TargetFramework"] = framework });
                 }
 
                 snapshots.Add(Capture(inner));
