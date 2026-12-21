@@ -96,7 +96,7 @@ public sealed partial class ShellHost
             }
             else if (Workbench.Settings.GetBoolean(SaveAllBeforeBuildSetting, true))
             {
-                await SaveAllAsync().ConfigureAwait(true); // the GDScript Godot reads from the disk
+                await SaveAllAsync(includeUntitled: false).ConfigureAwait(true); // the GDScript Godot reads from the disk
             }
 
             return project;

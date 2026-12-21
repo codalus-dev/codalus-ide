@@ -1412,7 +1412,13 @@ public sealed partial class ShellHost : IEditorServices
         }
     }
 
-    public async Task SaveAllAsync()
+    public Task SaveAllAsync() => SaveAllAsync(includeUntitled: true);
+
+    /// <summary>
+    /// Saves every changed file and document; <paramref name="includeUntitled"/> false leaves a new document no file holds
+    /// yet (a build's save: the build reads only files on disk, and Save As would wait for an answer).
+    /// </summary>
+    internal async Task SaveAllAsync(bool includeUntitled)
     {
         // Read-only files first, so their source control is asked about them all at once (one check-out).
         foreach (var model in await PrepareReadOnlySavesAsync([.. _models.Values.Where(m => m.IsModified)]).ConfigureAwait(true))
@@ -1420,7 +1426,7 @@ public sealed partial class ShellHost : IEditorServices
             await SaveAsync(model, readOnlyChecked: true).ConfigureAwait(true);
         }
 
-        foreach (var document in Layout.Documents.Where(d => d.IsModified && d is Views.ISavableDocument).ToList())
+        foreach (var document in Layout.Documents.Where(d => d.IsModified && d is Views.ISavableDocument savable && (includeUntitled || !savable.IsUntitled)).ToList())
         {
             await SaveDocumentAsync(document, (Views.ISavableDocument)document).ConfigureAwait(true);
         }

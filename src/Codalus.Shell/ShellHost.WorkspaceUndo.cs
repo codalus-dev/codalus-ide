@@ -135,7 +135,7 @@ public sealed partial class ShellHost
     }
 
     /// <summary>A file's text: the editor's when it's open, else the disk's; null when it doesn't exist.</summary>
-    private async Task<(string? Text, TextFileFormat Format)> CurrentTextAsync(string path)
+    internal async Task<(string? Text, TextFileFormat Format)> CurrentTextAsync(string path)
     {
         if (_models.TryGetValue(path, out var model))
         {

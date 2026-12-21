@@ -416,6 +416,31 @@ public sealed class ClassDiagramDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task The_save_before_a_build_leaves_a_new_diagram_and_Save_All_asks_where_to_save_it()
+    {
+        // Smoke (Linux CI, run 50756707360): a build saved everything, and an untitled class diagram's Save As waited for
+        // an answer, so the build never started. The build reads only files on disk; File → Save All still asks.
+        await using var f = ShellFixture.Create();
+        var asked = 0;
+        var untitled = new ClassDiagramDocument(null, Shapes(), _ => { asked++; return Task.FromResult<string?>(null); });
+        var path = Path.Combine(f.UserData, "Shapes.cd");
+        var saved = new ClassDiagramDocument(path, Shapes(), _ => Task.FromResult<string?>(null));
+        f.Shell.Layout.OpenDocument(untitled, focus: true);
+        f.Shell.Layout.OpenDocument(saved, focus: true);
+        await untitled.AddTypesAsync(["App.Shape"]);
+        await saved.AddTypesAsync(["App.Shape"]);
+        Assert.True(untitled.IsUntitled && untitled.IsModified && saved.IsModified && !saved.IsUntitled);
+
+        await f.Shell.SaveAllAsync(includeUntitled: false);
+        Assert.Equal(0, asked);
+        Assert.False(saved.IsModified);
+        Assert.True(File.Exists(path));
+
+        await f.Shell.SaveAllAsync();
+        Assert.Equal(1, asked);
+    }
+
+    [AvaloniaFact]
     public void A_big_diagram_opens_at_a_readable_zoom_and_Zoom_to_Fit_shows_all_of_it()
     {
         // QA at 200 % scale: the fit made on opening drew every name a few pixels high.
@@ -486,6 +511,36 @@ public sealed class ClassDiagramDocumentTests
         await document.UndoAsync();
         Assert.False(File.Exists(created));
         Assert.Null(document.Diagram.Find("Lib.Interface1"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_member_added_to_a_type_whose_file_is_open_goes_into_its_editor_and_one_undo_takes_it_out()
+    {
+        // Smoke (Linux CI, run 50756707360): Calculator.cs was open from an earlier step, so the new method went into its
+        // editor, unsaved, while the step read the disk. The editor's text is the file's, and the diagram adds no tab.
+        await using var f = ShellFixture.Create();
+        var folder = await f.OpenLanguageFeaturesAsync();
+        var shapes = Path.Combine(folder, "src", "Lib", "Shapes.cs");
+        var onDisk = File.ReadAllText(shapes);
+        await f.Shell.OpenFileAsync(shapes);
+        var (before, _) = await f.Shell.CurrentTextAsync(shapes);
+
+        var document = f.Shell.NewEmptyClassDiagram();
+        await document.AddSymbolsAsync([new CodeMapSymbol(new TextDocumentIdentifier(DocumentUris.FromPath(shapes)), new Position(0, 0))]);
+        var open = f.Shell.Layout.Documents.ToList();
+        document.Select("Lib.Circle", null);
+        f.Shell.ShowClassDetails();
+        await ShellFixture.PumpUntil(() => f.Shell.ClassDetails.HasType);
+        f.Shell.ClassDetails.Groups.Single(g => g.Id == "Methods").NewName = "Grow";
+        await ShellFixture.PumpUntil(() => !document.IsBusy && document.Types["Lib.Circle"].Members.Any(m => m.Name == "Grow"));
+
+        var (after, _) = await f.Shell.CurrentTextAsync(shapes);
+        Assert.Contains("Grow", after, StringComparison.Ordinal);
+        Assert.Equal(onDisk, File.ReadAllText(shapes)); // the open file's editor has it, unsaved, as a rename does
+        Assert.Equal(open, f.Shell.Layout.Documents.ToList()); // no other tab
+
+        await document.UndoAsync();
+        Assert.Equal(before, (await f.Shell.CurrentTextAsync(shapes)).Text);
     }
 
     [Theory]

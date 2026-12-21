@@ -5691,8 +5691,27 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     {
         await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
         var calculator = Path.Combine(_testing, "src", "Calculator", "Calculator.cs");
-        var before = File.ReadAllText(calculator);
+        // Calculator.cs is open from the coverage step, so the edit goes into its editor, unsaved: read it as the IDE holds it
+        // (Linux CI, run 50756707360: the step read the disk and failed).
+        var (before, _) = await shell.CurrentTextAsync(calculator).ConfigureAwait(true);
         var diagram = shell.NewEmptyClassDiagram();
+        try
+        {
+            await ClassDiagramChecksAsync(diagram, calculator, before).ConfigureAwait(true);
+        }
+        finally
+        {
+            // Nothing left unsaved for the steps after this one, whether it passed or not (run 50756707360: the gallery's
+            // Save All waited on this diagram's Save As).
+            if (shell.Layout.Documents.Contains(diagram))
+            {
+                shell.Layout.CloseDocument(diagram);
+            }
+        }
+    }
+
+    private async Task ClassDiagramChecksAsync(Views.ClassDiagramDocument diagram, string calculator, string? before)
+    {
         await diagram.AddSymbolsAsync([new LanguageServices.Protocol.CodeMapSymbol(new LanguageServices.Protocol.TextDocumentIdentifier(LanguageServices.Protocol.DocumentUris.FromPath(calculator)), new LanguageServices.Protocol.Position(0, 0))]).ConfigureAwait(true);
         Check(diagram.Error is null && diagram.Diagram.Find("Calculator.Arithmetic") is not null, $"Arithmetic is on the diagram ({diagram.Error}; {string.Join(", ", diagram.Diagram.Shapes.Select(s => s.Name))})");
         Check(diagram.Types["Calculator.Arithmetic"].Members.Any(m => m.Name == "Divide"), "its methods were read from the code");
@@ -5702,11 +5721,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await WaitAsync(() => shell.ClassDetails.HasType, "Class Details shows Arithmetic").ConfigureAwait(true);
         shell.ClassDetails.Groups.Single(g => g.Id == "Methods").NewName = "Multiply";
         await WaitAsync(() => !diagram.IsBusy && diagram.Types["Calculator.Arithmetic"].Members.Any(m => m.Name == "Multiply"), () => $"the new method is on the diagram (error {diagram.Error})", 60).ConfigureAwait(true);
-        Check(File.ReadAllText(calculator).Contains("Multiply", StringComparison.Ordinal), "Calculator.cs has the new method");
+        Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text?.Contains("Multiply", StringComparison.Ordinal) == true, "Calculator.cs has the new method");
         await WebsiteScreenshotAsync("smoke-test-class-diagram.png").ConfigureAwait(true);
 
         await diagram.UndoAsync().ConfigureAwait(true);
-        Check(File.ReadAllText(calculator) == before, "one undo put Calculator.cs back as it was");
+        Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text == before, "one undo put Calculator.cs back as it was");
 
         var path = Path.Combine(_testing, "src", "Calculator", "ClassDiagram1.cd");
         await diagram.SaveAsAsync(path).ConfigureAwait(true);

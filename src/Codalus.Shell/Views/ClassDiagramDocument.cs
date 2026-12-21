@@ -116,6 +116,9 @@ public sealed class ClassDiagramDocument : ShellDocument, ISavableDocument
     /// <summary>The file, or null until an untitled diagram is saved.</summary>
     public string? Path { get; private set; }
 
+    /// <inheritdoc/>
+    public bool IsUntitled => Path is null;
+
     public static string IdFor(string path) => "classdiagram:" + path;
 
     public static bool IsClassDiagram(string path) => path.EndsWith(".cd", StringComparison.OrdinalIgnoreCase);

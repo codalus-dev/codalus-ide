@@ -107,7 +107,7 @@ public sealed partial class ShellHost
             }
         }
 
-        await SaveAllAsync().ConfigureAwait(true);
+        await SaveAllAsync(includeUntitled: false).ConfigureAwait(true);
         StatusBar.ShowMessage(Localizer.Get("msg.hotReload.applyingTheCodeChanges", "Applying the code changes…"), TimeSpan.FromSeconds(3));
     }
 

@@ -10,7 +10,7 @@
 | Build, Rebuild or Clean a project | Solution Explorer context menu, or the Build menu (acts on the selected project or the active document's project) |
 | Cancel the build | `Ctrl+Break`, or click the build item in the status bar |
 
-- Builds use the active configuration, restore packages first, and save modified documents before they start (setting **Build and Run → Save All Before Build**).
+- Builds use the active configuration, restore packages first, and save modified documents before they start (setting **Build and Run → Save All Before Build**). A new code map or diagram that isn't saved to a file yet is left as it is: the build reads only files on disk, and **File → Save All** asks where to save it.
 - The output is in View → Output → Build. Errors (`error CS1002:`, *Build failed*, an exception and its stack trace) show in red, warnings (`warning CS0168:`, `warning NU1603:`) in amber, and a build that succeeded in green, in each theme's colors.
 - Errors and warnings go to the **Error List**, which opens when a build fails. A problem that both the build and the language service report is listed once. While a build runs, the list updates at most four times a second, a selected row staying selected, and at once when the build ends.
 - Only one build runs at a time.
