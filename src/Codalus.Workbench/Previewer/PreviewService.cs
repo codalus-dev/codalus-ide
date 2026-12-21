@@ -347,14 +347,8 @@ public sealed class PreviewService : IAsyncDisposable
             throw new PreviewerException(problem);
         }
 
-        if (WpfPreviewer() is null)
-        {
-            // The Windows desktop designers' workload isn't here (ADR 0140): asked for and downloaded first.
-            await Components.Workloads.EnsureAsync(Components.Workloads.Desktop, cancellationToken).ConfigureAwait(false);
-        }
-
         var designer = WpfPreviewer()
-            ?? throw new PreviewerException(Components.Workloads.MissingMessage(Components.Workloads.Desktop, $"The WPF previewer (wpfpreviewer/{WpfPreviewerFileName}) isn't installed with this build of Codalus IDE."));
+            ?? throw new PreviewerException($"The WPF previewer (wpfpreviewer/{WpfPreviewerFileName}) isn't installed with this build of Codalus IDE.");
         var ownerProperties = await _properties(owner.Path, s_wpfProperties, cancellationToken).ConfigureAwait(false);
         var hostProperties = host == owner ? ownerProperties : await _properties(host.Path, s_wpfProperties, cancellationToken).ConfigureAwait(false);
         var assembly = ownerProperties.GetValueOrDefault("TargetPath") is { Length: > 0 } target ? target : throw new PreviewerException($"{owner.Name} has no TargetPath.");

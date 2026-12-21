@@ -25,9 +25,13 @@ public sealed class WorkloadsTests : IDisposable
         Assert.Equal(Workloads.Godot, Workloads.OfComponent("workload-godot")?.Id);
         Assert.Null(Workloads.OfComponent("remote-hosts"));
         Assert.Null(Workloads.OfComponent("workload-nothing"));
-        Assert.Equal(Workloads.Desktop, Workloads.OfFolder("winformsdesigner")?.Id);
+        Assert.Equal(Workloads.Data, Workloads.OfFolder("datahost")?.Id);
         Assert.Null(Workloads.OfFolder("lshost"));
-        Assert.Equal(OperatingSystem.IsWindows(), Workloads.ForThisOs.Any(w => w.Id == Workloads.Desktop));
+
+        // The Windows desktop designers are in every Windows package again: no workload of their own (0.3 MB wasn't worth a question).
+        Assert.Null(Workloads.OfFolder("wpfpreviewer"));
+        Assert.Null(Workloads.OfFolder("winformsdesigner"));
+        Assert.Null(Workloads.Find("desktop"));
         Assert.All(Workloads.All, w => Assert.NotEqual(w.Id, w.Name));
     }
 

@@ -31,7 +31,7 @@ ADR 0119 moved what only remote and device work needs out of the packages. What'
 | `profiling` | Profiling and diagnostics | `diaghost/` | all |
 | `godot` | Godot | `gdscripthost/` | all |
 | `t4` | T4 text templates | `t4host/` | all |
-| `desktop` | Windows desktop designers | `wpfpreviewer/`, `winformsdesigner/` | Windows |
+| ~~`desktop`~~ | ~~Windows desktop designers~~ | ~~`wpfpreviewer/`, `winformsdesigner/`~~ | ~~Windows~~ (back in the Windows packages, 2026-12-21: see below) |
 
 C# Interactive (`replhost/`, 32 MB) stays: the maintainer's choice, as it's part of the C# experience.
 
@@ -48,6 +48,8 @@ C# Interactive (`replhost/`, 32 MB) stays: the maintainer's choice, as it's part
 **An upgrade from 1.4** offers every workload, checked. 1.4's update can't prefetch them (it doesn't know they exist), so 1.5's first start, for a user data folder used before and with no `workloads.json`, opens **Choose Workloads** before the start window: the setup's cards (`WorkloadPickerView`) with every workload the package offers checked, since the user had them all, the total download, **Download** and **Skip**. Download agrees to the checked ones and downloads them in the background; Skip, or closing the window, agrees to none, so each feature asks at its first use. Either records the choice, so it isn't asked again. A start that opens something (a solution, git's merge tool, `--wait`), automation and `--skip-setup` don't show it: the next start that opens nothing does. A new folder agrees to none, and its setup has the Workloads step. *(Amended 2026-12-21: the first version downloaded every workload in the background without asking, which left a user who wanted few with nothing to choose until Tools → Workloads and Components.)*
 
 **A version that adds workloads** offers them the same way. `workloads.json` also lists the workloads the user has been offered (`seen`): the setup, Choose Workloads and its own creation record every workload the package offers. A file without the list (written by a 1.5 nightly before it existed) was offered 1.5's six (`WorkloadChoices.FirstWorkloads`). At a start, a workload offered that isn't in `seen` and isn't here opens Choose Workloads before the start window, with the workloads agreed to checked and the new ones clear and marked **New** (a badge on the card, and in its name for a screen reader), headed "New workloads". Download agrees to what's checked; Skip, or closing, leaves what was agreed to. Either records them all as seen, so each is offered once. The window's **Don't show this again** turns off `workloads.offerNew` (Options → Environment → Components, on by default): new workloads are then left to their features' questions. The same starts as above wait for one that opens nothing. *(Added 2026-12-21, the maintainer's ask.)*
+
+**The Windows desktop designers are back in the Windows packages** (2026-12-21, the maintainer's choice). Their asset was 0.3 MB compressed: the WPF previewer and the Windows Forms designer are framework-dependent hosts on the Windows Desktop runtime the user already has, so a download question cost more than it saved. `desktop` is no longer a workload (`Workloads.All`, `eng/package.sh`, the size gate's list); a `workloads.json` that agreed to it keeps the id, which nothing reads, and `WorkloadChoices.FirstWorkloads` still lists it as offered.
 
 **Offline**, a workload goes the ways ADR 0119's parts go: the offline layout (Export), Import Downloaded Component, and `CODALUS_COMPONENTS_SOURCE`. Nothing new.
 

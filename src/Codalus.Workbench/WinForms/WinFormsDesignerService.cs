@@ -226,14 +226,8 @@ public sealed class WinFormsDesignerService
             throw new PreviewerException("The designer runs the project's code: trust this folder to design its forms.");
         }
 
-        if (DesignerHost() is null)
-        {
-            // The Windows desktop designers' workload isn't here (ADR 0140): asked for and downloaded first.
-            await Components.Workloads.EnsureAsync(Components.Workloads.Desktop, cancellationToken).ConfigureAwait(false);
-        }
-
         var designer = DesignerHost()
-            ?? throw new PreviewerException(Components.Workloads.MissingMessage(Components.Workloads.Desktop, $"The Windows Forms designer (winformsdesigner/{DesignerFileName}) isn't installed with this build of Codalus IDE."));
+            ?? throw new PreviewerException($"The Windows Forms designer (winformsdesigner/{DesignerFileName}) isn't installed with this build of Codalus IDE.");
         var projects = _solutions.Projects.Values.ToList();
         var host = IsExecutable(owner) ? owner : FindHost(owner, projects);
         var ownerProperties = await _properties(owner.Path, s_properties, cancellationToken).ConfigureAwait(false);

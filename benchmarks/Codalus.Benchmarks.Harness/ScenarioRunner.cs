@@ -900,7 +900,6 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         ("profiling", ["diaghost"]),
         ("godot", ["gdscripthost"]),
         ("t4", ["t4host"]),
-        ("desktop", ["wpfpreviewer", "winformsdesigner"]),
     ];
 
     /// <summary>
