@@ -32,6 +32,8 @@ public interface IWorkspace
 
     /// <summary>
     /// Evaluated MSBuild properties of a project (with the active configuration); unset properties are empty. Read only.
+    /// Values are MSBuild's evaluated text, not normalized: on Linux and macOS a relative path (<c>OutDir</c>,
+    /// <c>IntermediateOutputPath</c>) can keep backslashes, so replace them with slashes before combining it with a folder.
     /// Since API 0.2.2.
     /// </summary>
     Task<IReadOnlyDictionary<string, string>> GetProjectPropertiesAsync(string projectPath, IReadOnlyList<string> names, CancellationToken cancellationToken);
