@@ -465,6 +465,12 @@ internal static partial class BuiltIns
             Enum = ["ask", "always", "never"],
             EnumDescriptions = ["Ask before downloading", "Download without asking", "Never download"],
         },
+        SettingDescriptor.Create(ShellHost.OfferNewWorkloadsSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
+        {
+            Title = "Offer New Workloads",
+            Category = "Components",
+            Description = "When a new version adds workloads, show Choose Workloads at its first start, with the new ones marked New. Off: a new workload is asked for only the first time a feature needs it.",
+        },
     ];
 
     /// <summary>The default key bindings, with the keyboard scheme's own (ReSharper, Emacs) last, so they win.</summary>

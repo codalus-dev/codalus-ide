@@ -85,6 +85,9 @@ public interface IKubernetesActions
     /// <summary>A shell in a pod's container, in the integrated terminal.</summary>
     void OpenShell(string context, KubeResource pod, string? container);
 
+    /// <summary>Attaches the debugger to a .NET process in a pod's container (null: the user picks it), M79c.</summary>
+    Task<bool> AttachToPodAsync(string? context, KubeResource? pod, string? container);
+
     void OpenUrl(Uri uri);
 
     /// <summary>A short message in the status bar (a change that went through).</summary>
@@ -901,6 +904,15 @@ public sealed class KubernetesViewModel : ObservableObject
     }
 
     public Task ApplyAsync() => _actions.ApplyActiveEditorAsync();
+
+    /// <summary>
+    /// Attach Debugger: to a .NET process in the selected pod (M79c). A pod with several containers asks which,
+    /// rather than take the one the Logs tab shows.
+    /// </summary>
+    public Task AttachDebuggerAsync() =>
+        _selected is { } row && row.Resource.Kind.IsPod && _context is { } context
+            ? _actions.AttachToPodAsync(context, row.Resource, row.Resource.Containers.Count == 1 ? row.Resource.Containers[0] : null)
+            : Task.CompletedTask;
 
     public void OpenShell()
     {

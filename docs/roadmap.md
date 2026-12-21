@@ -9,7 +9,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 ## How future sessions use this document
 
 1. Read `CLAUDE.md`, then the latest checkpoint summary, then this document's [status table](#status).
-2. Pick the next milestone allowed by the [dependency graph](#dependency-graph) and the maintainer's instructions. The numbers are identifiers, not a strict order. The maintainer may reorder phases.
+2. Pick the next milestone of the current release in the [release plan](#release-plan), allowed by the [dependency graph](#dependency-graph) and the maintainer's instructions. The numbers are identifiers, not a strict order. The maintainer may reorder phases.
 3. Check the milestone's **Decisions** entries against the [decision register](#decision-register). Every decision there is closed as of 2026-10-10, except D31 (2026-10-13). If a new question comes up, don't start work that depends on it. Add it to the register and raise it with the maintainer.
 4. Follow the milestone workflow:
    - plan mode
@@ -97,7 +97,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M76 | Workloads picked at setup and downloaded on demand | built 2026-12-20 ([m76](checkpoints/m76.md)), validated on Linux; planned 2026-12-20 ([D68](#decision-register), settled by the maintainer 2026-12-20; issue #821; [ADR 0140](adr/0140-workloads.md)); M76a done (PR 841): the mechanism (workloads as ADR 0119 components, each host looked for in the download, the question at a feature's first use, the choices kept, 1.4's folders downloading every workload), the packaging split and the size gate's workload sizes; M76b done (PR 842): the setup's Workloads step and Tools → Workloads and Components's Workloads tab as cards in groups with a details pane and the total (one view for both), Apply Changes, the `shell.workloads` smoke step |
 | M77 | Godot, round 2 | done 2026-12-20 (M77a–M77d), validated on Linux; planned 2026-12-20 ([D69](#decision-register), settled by the maintainer 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)); M77a built 2026-12-20: GDScript's debugger over Godot's remote debugger protocol, in one session with the game's C#; M77b built 2026-12-20: the running game's scene tree in the Live Visual Tree and Live Property Explorer, and Hot Reload of its scripts, scenes and resources on save; M77c built 2026-12-20: GdUnit4 and GUT tests in the Test Explorer, found in the source, run with their runners in headless Godot and debugged under GDScript's debugger; M77d built 2026-12-20 ([m77d](checkpoints/m77d.md)): Godot's shader front end ported, for a `.gdshader`'s errors and warnings as you type, completion, Parameter Info, Quick Info, Go to Definition, the outline and folding |
 | M78 | Code maps, layer validation and class diagrams | planned 2026-12-20 ([D70](#decision-register), settled by the maintainer 2026-12-20; [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)); M78a built 2026-12-20 ([m78a](checkpoints/m78a.md)): code maps as `.dgml` documents, laid out by MSAGL in the C# language host; M78b built 2026-12-21 ([m78b](checkpoints/m78b.md)): layer diagrams and the `Codalus.DependencyValidation` analyzer; M78c built 2026-12-21 ([m78c](checkpoints/m78c.md)): the Class Designer, whose edits change the code in C# and Visual Basic with one undo across files (D71) |
-| M79 | Kubernetes tooling | planned 2026-12-21 ([D72](#decision-register), settled by the maintainer 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)); M79a built 2026-12-21 ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards (production contexts ask for their name), port forwards and shells, and the agents' `kubernetes_*` tools; M79b built 2026-12-21 ([m79b](checkpoints/m79b.md)): manifests checked and completed against Kubernetes 1.38's schemas and the cluster's own, snippets, and Render for Helm charts and kustomizations; M79c debugging in a pod planned |
+| M79 | Kubernetes tooling | done (M79a–M79c); planned 2026-12-21 ([D72](#decision-register), settled by the maintainer 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)); M79a built 2026-12-21 ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards (production contexts ask for their name), port forwards and shells, and the agents' `kubernetes_*` tools; M79b built 2026-12-21 ([m79b](checkpoints/m79b.md)): manifests checked and completed against Kubernetes 1.38's schemas and the cluster's own, snippets, and Render for Helm charts and kustomizations; M79c built 2026-12-21 ([m79c](checkpoints/m79c.md)): Attach Debugger in a pod over `kubectl exec`, and a debug container (`kubectl debug --target`) for an image without a shell |
 | M80 | The OpenTelemetry window | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D73](#decision-register) open, settled at its plan |
 | M81 | Mutation testing | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D74](#decision-register) open, settled at its plan |
 | M82 | Dependency audit | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D75](#decision-register) open, settled at its plan |
@@ -114,10 +114,33 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M93 | Agent rules and project memory | planned 2026-12-21, the maintainer's agentic improvements; [D86](#decision-register) open, settled at its plan |
 | M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
 | M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
+| M96 | F#, round 2 | planned 2026-12-21, the maintainer's request; [D89](#decision-register) open, settled at its plan |
+| M97 | F# expressions in the debugger | planned 2026-12-21, the maintainer's request; [D90](#decision-register) open, settled at its plan |
+| M98 | Unity: projects and the Editor | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D91](#decision-register) open, settled at its plan |
+| M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
+| M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
 **Visual Basic and F# are always the last two milestones** (the maintainer's rule, 2026-10-10). They keep the two highest numbers: a new milestone takes Visual Basic's current number, and Visual Basic and F# each move up by one. The change log records every such renumbering. M24 and M25 are retired: they were Visual Basic and F# until 2026-10-10 and aren't reused.
+
+## Release plan
+
+The maintainer's plan of 2026-12-21 for the next minor releases. Each release takes the milestones listed and is cut (`release/X.Y.0` from `develop`, `docs/release/releasing.md`) once they're all merged; the maintainer gives the go-ahead for each cut. Within a release, a milestone's open decisions are settled with the maintainer at its plan, and the order follows the [dependency graph](#dependency-graph). A milestone that isn't ready moves to the next release, and this table says so.
+
+| Release | Theme | Milestones |
+|---|---|---|
+| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21); ready to cut on the maintainer's go-ahead |
+| 1.6 | Review what agents do | M88 review and rewind agent turns, M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files |
+| 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
+| 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
+| 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
+
+F#'s two milestones came after this plan and have no release yet. Suggested, for the maintainer to confirm: [M96](#m96--f-round-2) in 1.6 (it's small, depends on nothing open, and its pinned tools are already behind) and [M97](#m97--f-expressions-in-the-debugger) in 1.9 (quality).
+
+Unity's three milestones ([M98–M100](#unity-on-coreclr)) are outside this plan on purpose: they wait for Unity 7.0, the first Unity on CoreCLR, and get a release once it has shipped.
+
+The TFVC plugin (`codalus-dev/codalus-tfvc`, its `docs/roadmap.md`) ships alongside: 0.3 (resolving conflicts) with 1.6, 0.4 (branching and merging) with 1.7, 0.5 (check-in policies, work items and My Work) with 1.8. An API the plugin needs from the IDE (such as opening the merge editor) goes into the IDE release before the plugin's.
 
 ## Baseline: what the MVP is assumed to deliver
 
@@ -193,9 +216,9 @@ All seven are settled:
 | 9. Ecosystem | M22, M23, M28, M60, M88, M89, M90, M91, M92, M93, M94, M95 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
 | 10. Mobile | M20 | .NET MAUI for Android, iOS and Mac Catalyst. |
 | Windows desktop | M42, M40, M41, M44, M43 | WinForms, WPF, WCF, .NET Framework and MAUI's Windows target, on Windows (D31, 2026-10-16); the other OSes are decided later. |
-| Game engines | M71, M77 | Godot 4 .NET games and GDScript (added 2026-12-10); GDScript debugging, the live scene tree, Hot Reload, Godot's test frameworks and shaders (M77, added 2026-12-20). |
+| Game engines | M71, M77, M98, M99, M100 | Godot 4 .NET games and GDScript (added 2026-12-10); GDScript debugging, the live scene tree, Hot Reload, Godot's test frameworks and shaders (M77, added 2026-12-20). Unity, once Unity 7 ships on CoreCLR (M98–M100, added 2026-12-21). |
 | 11. Polish | M34, M39, M37, M38, M45, M46, M47, M50, M51, M65, M75 | Every panel, window and feature brought to one finished standard; a setup that installs what's missing (M37); a start window (M38); four theme families (M45) and a first-run setup that offers them (M46); the hardening before 1.0 (M65); the repository's rules as analyzers (M75). |
-| 12. Visual Basic and F# | M35, M36 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
+| 12. Visual Basic and F# | M35, M36, M96, M97 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
 
 Phase 4 was added on 2026-10-10, after M15, M16a and M16b (phase 5) were built. After M30a, the maintainer moved M16c ahead of the rest of phase 4 (M31–M33).
 
@@ -302,6 +325,15 @@ graph LR
   M28 & M13 --> M94
   M84 & M93 -.-> M94
   M89 & M90 --> M95
+  M36 & M8 --> M96
+  M36 & M58 --> M97
+  M96 -.-> M97
+  U7[Unity 7.0 released] --> M98 & M99
+  M26 & M71 --> M98
+  M58 & M98 --> M99
+  M55 -.-> M99
+  M8 & M98 & M99 --> M100
+  M18 & M77 -.-> M100
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -3144,7 +3176,7 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 
 ## Phase: Game engines
 
-**Added 2026-12-10** with M71, the maintainer's choice. Game-engine C# was one [unscheduled candidate](#unscheduled-candidates) for Unity, Godot and the rest; Godot comes first, and the others stay candidates. Godot is MIT-licensed, its 4.x .NET builds run C# on CoreCLR, so the Codalus debugger debugs a game as it debugs any program, and its GDScript compiler's front end can be ported.
+**Added 2026-12-10** with M71, the maintainer's choice. Game-engine C# was one [unscheduled candidate](#unscheduled-candidates) for Unity, Godot and the rest; Godot comes first; Unity followed on 2026-12-21 ([M98–M100](#unity-on-coreclr)), and the others stay candidates. Godot is MIT-licensed, its 4.x .NET builds run C# on CoreCLR, so the Codalus debugger debugs a game as it debugs any program, and its GDScript compiler's front end can be ported.
 
 ### M71 — Godot
 
@@ -3227,6 +3259,110 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 
 ---
 
+### Unity on CoreCLR
+
+**Added 2026-12-21**, the maintainer's request: a Unity roadmap for when Unity ships on CoreCLR. Many C# developers work in Unity, and Codalus has nothing for them. Until now its Editor ran on Mono, which the Codalus debugger can't debug; Unity 7 moves it to CoreCLR, the runtime that debugger is made for.
+
+**Where Unity stands** (checked 2026-12-21; check again at M98's plan):
+- **Unity 6.7 LTS** is the last release on Mono: its Editor still embeds Mono, and [a CoreCLR desktop player is experimental](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr).
+- **Unity 7.0** is the CoreCLR release: [its Editor embeds CoreCLR](https://docs.unity.com/en-us/engine/7000.0/manual/programming-environment/scripting-backends/coreclr), changed scripts reload in an `AssemblyLoadContext` in place of a domain reload, and [Mono is gone](https://discussions.unity.com/t/coreclr-scripting-and-serialization-update-june-2026/1723299). Players are CoreCLR or IL2CPP. The public alpha came in October 2026, a beta is reported in December, and the release is announced for [the first quarter of 2027](https://mobilegamer.biz/unity-7-is-coming-q1-2027/).
+- **Not certain:** whether 7.0 brings .NET 10 and C# 14 to all scripts. Unity's [upgrade guide](https://discussions.unity.com/t/path-to-coreclr-2026-upgrade-guide/1714279) says C# 14 since an alpha build, while [a report on the first alpha](https://tamamini.com/blog/unity-7-alpha-coreclr-editor/) has C# 9 and no date. The language version is read from the project, never assumed.
+- **A good sign:** [another project reports](https://github.com/Zaneris/passenger/issues/2120) an ICorDebug and dbgshim debugger, the kind ours is, attaching to a Unity 7 alpha Editor and a CoreCLR player with breakpoints, stepping and evaluation working. We haven't tried it ourselves.
+
+**The gate.** M98 starts when **Unity 7.0 is released** (not an alpha or a beta) with CoreCLR as its Editor's runtime. If Unity moves the date, these milestones move with it; if Unity 7.0 ships with Mono still in the Editor, they wait for the release that drops it. One thing may come earlier, if the maintainer asks: M99's spike, on a beta.
+
+**Order.** M98, then M99, then M100. M98 and M99 ship in the same release, as a Unity page without a debugger isn't worth announcing. M100 can follow in the next.
+
+**An option before the gate**, not planned: a light milestone for Unity 6 as well, with M98's project setup, analyzers, Console and Play controls, and no debugger. Most of it would carry over to Unity 7.
+
+### M98 — Unity: projects and the Editor
+
+**Why.** Unity generates a solution for its scripts, so Codalus may open the C# already, but as any C#: it reports Unity's message methods (`Awake`, `Update`) as unused, moves a script without its `.meta` file (which breaks every scene that uses it), and neither the Editor nor the IDE knows about the other.
+
+**Depends on.** The [gate](#unity-on-coreclr); M26 (the project system and folder mode); M71 (the pattern for an engine's projects, companion files and Check Environment); M76 (workloads).
+
+**Decisions.** [D91](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Unity projects:**
+   - A folder with `Assets/` and `ProjectSettings/ProjectVersion.txt` is known as a Unity project, and its generated solution is opened. When there's none yet, the IDE says how to get it and offers to ask the Editor.
+   - `Library/`, `Temp/`, `Logs/` and `obj/` are dimmed and left out of search and file watching. Solution Explorer can show the project as Unity does: `Assets` and `Packages`, with assembly definitions (`.asmdef`) as its projects.
+   - The Editor of the project's version is found from Unity Hub's install places and a setting; Check Environment shows it.
+2. **The Editor's external script editor:** Codalus in Unity's *Preferences → External Tools*. A script, a Console line or a compiler error opened in Unity opens in Codalus at its line, and Unity regenerates the projects when files or packages change.
+3. **Unity's C#:** `Microsoft.Unity.Analyzers` (MIT), which finds Unity mistakes and silences the general warnings that are wrong for Unity; completion and Quick Info for Unity's message methods; New Item templates for a `MonoBehaviour`, a `ScriptableObject` and an Editor script.
+4. **Companion files:** creating, renaming, moving or deleting a file or folder under `Assets/` or an embedded package keeps its `.meta` file with it, so its GUID, and every reference to it, survives. Renaming a `MonoBehaviour` class offers to rename its file, and the reverse.
+5. **The Editor from the IDE:** Play, Pause, Step and Refresh in the toolbar while the Editor is open; Unity's Console in the Output window, with links to the lines; compiler errors from Unity in the Error List without duplicates of the IDE's own.
+6. **Docs:** a Unity page in the user guide, the Features page, `THIRD-PARTY-NOTICES.md`.
+
+**Architecture.** The Editor's side is a C# package loaded by Unity, talking to the IDE on this machine only, with a token per project so that no other local program can drive it. The project's C# goes through the C# language host as any other. Unity itself is the user's, never downloaded or started without being asked.
+
+**Tests.** `samples/Unity`: a small project's text files with a generated solution, no Unity needed; `.meta` files through every file operation; a stand-in for the Editor that speaks the package's protocol; the analyzers and suppressors on sample scripts. A real Unity runs only on the maintainer's machines, as it needs a licence.
+
+**Exit criteria.** On Windows, Linux and macOS, with Unity 7.0: a script double-clicked in Unity opens in Codalus at its line; `Update` isn't reported as unused; a script moved in Solution Explorer keeps its scene references; Play and Pause work from the toolbar and the Console's output shows in the IDE.
+
+**Out of scope.** Making a Unity project from New Project (Unity Hub does it); building players; Unity 6 and older.
+
+**Risks.** Unity's project generation is changing with Unity 7 (SDK-style projects, an MSBuild mode), so the format is checked against the released version. Unity's terms for what a third-party package may use are checked before the package ships.
+
+### M99 — Unity: debugging on CoreCLR
+
+**Why.** Debugging is what a Unity developer opens an IDE for. On CoreCLR it's the Codalus debugger's own work: attach to a running .NET process, set breakpoints, step, evaluate. What is new is a host that isn't ours to start, code that is reloaded while the debugger is attached, and a runtime that Unity builds.
+
+**Depends on.** The [gate](#unity-on-coreclr); M58 (the Codalus debugger); M98 (finding the Editor and telling it to play); better with M55 (Apply Code Changes).
+
+**Decisions.** [D92](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Spike first**, on Windows, Linux and macOS, with an ADR for its answers:
+- dbgshim finds Unity's embedded runtime and its debugging libraries, and attach and detach leave the Editor running;
+- breakpoints bind again after a code reload, in Play mode and out of it, and the old load context isn't kept alive by the debugger;
+- symbols are found for assemblies that Unity loads from memory;
+- attach works on macOS, where a signed Editor with the hardened runtime may refuse a debugger.
+
+**Scope.**
+1. **Attach to the Editor:** `F5` in a Unity project attaches to its open Editor (D92), with the right one picked when several are open. Attach to Process names Unity's Editors and players with their projects.
+2. **Code reload:** breakpoints, watches and the session last through script changes and entering Play mode, however often.
+3. **Code optimization:** an Editor in Release mode is recognized, and the IDE says what it means and offers Debug mode, in place of breakpoints that never hit.
+4. **Just My Code for Unity:** the project's assemblies and embedded packages are the user's code; Unity's own and the package cache aren't.
+5. **Unity's values:** a `GameObject`, a `Transform`, vectors and quaternions shown readably; a destroyed object shown as destroyed; expressions that call Unity's API evaluated on its main thread, or refused with the reason.
+6. **Players:** a CoreCLR desktop player built with Development Build and Script Debugging, attached to on this machine, with Wait For Managed Debugger for breakpoints in the first `Awake`.
+7. **Docs:** the Unity and debugging pages, and every list that says Unity isn't supported.
+
+**Tests.** A stand-in host that embeds CoreCLR as Unity does (`hostfxr` or `coreclr_initialize`), loads scripts into an `AssemblyLoadContext` from memory, and reloads them on demand: attach, breakpoints before and after a reload, stepping, detach. A real Unity on the maintainer's machines at the checkpoint, on each OS.
+
+**Exit criteria.** On Windows, Linux and macOS, with Unity 7.0: `F5` stops at a breakpoint in `Update`; the script is changed, Unity reloads it, and the breakpoint stops again in the same session; Stop Debugging leaves the Editor running; a development player stops at a breakpoint in `Awake`.
+
+**Out of scope.** IL2CPP players, and so phones, consoles and the web (D92); players on another machine; debugging Burst-compiled and native code; Unity 6 and older. Apply Code Changes stays off where the Editor's runtime refuses it: Unity's own reload does that work.
+
+**Risks.**
+- Unity builds its own CoreCLR, so an update can change how the debugger finds it. The spike runs again on each Unity release until it has held for a few.
+- An Editor stopped at a breakpoint is frozen, window and all. The IDE must never leave it so: a crash of the debugger or the IDE has to let it go.
+
+### M100 — Unity: tests, assets and profiling
+
+**Why.** What a Unity developer still switches windows for after M98 and M99, and what M77 did for Godot.
+
+**Depends on.** M8 (the Test Explorer), M98, M99; better with M18 (the profiler) and M77 (the live scene tree and its patterns).
+
+**Decisions.** [D93](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Tests:** the Unity Test Framework's Edit Mode and Play Mode tests in the Test Explorer, found from the source, run in Unity, debugged through M99.
+2. **C# checked against the project's assets:** an index of scenes, prefabs and assets (Unity's YAML, with `.meta` GUIDs). Find All References and CodeLens show where a `MonoBehaviour`, a serialized field or an event handler is used; a renamed serialized field offers `[FormerlySerializedAs]`; tags, layers, scene names and input actions in strings are completed and checked, each with a fix.
+3. **The running game:** its Hierarchy and components in the Live Visual Tree and Live Property Explorer, changed live, as Godot's.
+4. **Profiling:** CPU Usage and .NET Counters attached to the Editor and to CoreCLR players over EventPipe, where Unity leaves the diagnostics port on.
+5. **Shaders:** highlighting for ShaderLab and HLSL (`.shader`, `.hlsl`, `.compute`).
+6. **Docs:** the Unity, testing and profiling pages.
+
+**Split.** Three pull requests: tests (1), assets (2 and 5), the running game and profiling (3 and 4). To confirm at its plan (D93).
+
+**Tests.** The asset index on `samples/Unity` and on files in every form Unity writes; tests and the Hierarchy against M98's stand-in for the Editor; a large generated project against a time and memory budget.
+
+**Exit criteria.** On Windows, Linux and macOS, with Unity 7.x: an Edit Mode and a Play Mode test run and debug from the Test Explorer; Find All References on a `MonoBehaviour` lists the scenes and prefabs that use it; a running object's position changes from the Live Property Explorer.
+
+**Out of scope.** Shader compilation errors and completion; editing scenes; Unity's own Profiler's data (rendering, physics); Visual Scripting.
+
+**Risks.** Large projects have tens of thousands of assets, so the index is incremental, persisted and off the UI thread. Assets saved as binary can't be read, and the IDE says so once.
+
 ### M78 — Code maps, layer validation and class diagrams
 
 **Why.** The Unscheduled candidates' review of 2026-12-20, the maintainer's pick: the classic IDE's Code Map, dependency validation and Class Designer are the largest of its features Codalus doesn't have. Class View, the Object Browser and the hierarchies (M12) show a solution's structure as lists; nothing shows it as a graph, and M75's architecture rules are only the repository's own.
@@ -3271,7 +3407,7 @@ M79b's three questions, the maintainer's answers of 2026-12-21: (1) completion o
 **Pull requests.**
 - **M79a** (built 2026-12-21, [m79a](checkpoints/m79a.md)): the Kubernetes window (contexts, namespaces, resources by kind with custom resources, Describe, YAML, followed logs), Edit YAML and Apply to Cluster with the dry run's diff, delete, scale, restart and cordon with guards, production contexts, port forwards and shells, the agents' `kubernetes_*` tools.
 - **M79b** (built 2026-12-21, [m79b](checkpoints/m79b.md)): manifests checked per document and completed (keys, values, kinds, snippets for new manifests) against Kubernetes 1.38's bundled schemas and the cluster's own (`/openapi/v3`, read for the window's context when the first manifest opens, cached per context, read again on Refresh); `Chart.yaml`, `kustomization.yaml` and `values.schema.json`; **Render** (Helm, Kustomize) into a read-only document whose problems the Error List shows at their templates.
-- **M79c** (planned): debugging .NET in a pod: Attach to Process lists a pod's processes; the debugger copied in or in an ephemeral container, over `kubectl exec`.
+- **M79c** (built 2026-12-21, [m79c](checkpoints/m79c.md)): debugging .NET in a pod: **Attach Debugger** (the Kubernetes window, Debug's remote attach, the palette) lists a pod's processes over `kubectl exec`; the debugger is copied into the container, or for an image without a shell or `tar` runs from an ephemeral debug container (`kubectl debug --target --profile=general`, image `kubernetes.debugImage`) in the app's own root (`chroot /proc/<pid>/root`).
 
 **Tests.** Against a stand-in kubectl (`tests/Codalus.Kubectl.Fake`) over a cluster in a JSON file: contexts, lists and statuses, the YAML the IDE writes, the dry run and apply, every change and its guard, port forwards that start, collide and end, followed logs, the agents' reads and approvals; a smoke step that opens the window on the stand-in's cluster.
 
@@ -3926,7 +4062,7 @@ Then `release/1.0.0` is cut from `develop` and released through the usual pipeli
 
 ## Phase 12: Visual Basic and F#
 
-These two milestones are always last (see [Status](#status)).
+M35 and M36 were always last (see [Status](#status)); M96 and M97 build on M36, and take their place in a release as any other milestone does.
 
 ### M35 — Visual Basic
 
@@ -4000,6 +4136,68 @@ These two milestones are always last (see [Status](#status)).
 - FsAutoComplete and FCS version alignment with the installed SDK.
 - FsAutoComplete memory on large solutions.
 - Type providers that load native or incompatible assemblies.
+
+---
+
+### M96 — F#, round 2
+
+**Why.** The maintainer's request of 2026-12-21, after a look at how F# stands. Editing is on par with Ionide for everyday work (M36), but the pinned tools have fallen behind, and two gaps meet everyone with a mixed solution or a test project: C# types are reported as not defined until the C# project is built, and F# tests show only after a build.
+
+**Depends on.** M36 (F#), M8 (the Test Explorer).
+
+**Decisions.** [D89](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **The tools, up to date:** FsAutoComplete from 0.85.3 to the 0.88 line and Fantomas from 7.0.3 to the 8.1 line (0.88.3 and 8.1.3 on 2026-12-21), with an update for those who have the old ones (D89) and the versions looked at again before each minor release, a step in `docs/release/releasing.md`.
+2. **References to C# projects:** when an F# project references a C# project whose assembly isn't there, the C# project is built (D89) and FsAutoComplete picks it up, in place of errors on its types until the user builds.
+3. **Tests from the source:** xUnit, NUnit, MSTest and Expecto tests in F# files show in the Test Explorer before a build, as C#'s and Visual Basic's do, and with them the run icons in the editor.
+4. **Docs:** the F# and testing pages, whats-new's lists, the Features page.
+
+**Architecture.** The pins are in `FSharpTools`; its folders are per version, so the old tools keep working beside the new. The missing assembly is known from the build host's project model, not from the server's errors. Tests come in where `codalus/testCandidates` does for the other languages (`WorkbenchProposedApi.FindTestCandidatesAsync`), which skips F# today.
+
+**Tests.** `samples/FSharp` unbuilt: `CsLibrary`'s types resolve in `FsConsole` without a build by hand, and the Expecto tests are listed before one; an install with the old versions is offered the new; `FSharpShellTests` on the new tools.
+
+**Exit criteria.** On Windows, Linux and macOS, a freshly cloned mixed C# and F# solution opens, once restored, without false errors on C# types and with its F# tests listed, on the current FsAutoComplete and Fantomas.
+
+**Out of scope.** Hot Reload of F# edits (there are no Roslyn deltas for F#); F# in code maps and class diagrams; DbContext discovery in F# projects; navigation from C# to F# source.
+
+**Risks.**
+- FsAutoComplete 0.86 and later run on .NET 10 only, and 0.87 and later support F# 8 and later only: a machine or a project older than that must keep a version that works, or be told what to install.
+- FsAutoComplete loads only analyzers built for its own FSharp.Analyzers.SDK version (0.43 since 0.87): a project's older F# analyzers stop loading, which has to be said.
+- Fantomas 8 lays some code out differently, so Format Document changes files that Fantomas 7 had formatted. A project's own Fantomas still wins.
+
+---
+
+### M97 — F# expressions in the debugger
+
+**Why.** The maintainer's request of 2026-12-21. Breakpoints, stepping and locals work in F#, but Watch, Immediate and breakpoint conditions read C#: `=` has to be written `==`, a list's `Length` isn't found, and F# functions such as `List.map` can't be called. It is the largest gap left between F# and C#, a documented limit since M36b and again in D49.
+
+**Depends on.** M36 (F#), M58 (the Codalus debugger, and expressions compiled for it); better after M96 (the same F# compiler version as the editor's).
+
+**Decisions.** [D90](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **F# syntax in an F# frame:** `=`, `<>`, `not`, `&&`, `||`, indexing (`xs[0]`, `xs.[0]`), `None` and `Some x`, tuples, and lists' and options' own members, in Watch, Immediate, data tips, breakpoint conditions and logpoints. A C# or Visual Basic frame keeps its own language.
+2. **The rest of the language:** pipelines, lambdas, `match`, and calls to the program's modules and to FSharp.Core (`shapes |> List.sumBy area`), with the `open`s of the stopped file.
+3. **F# names:** a module's functions and values, and a captured or renamed local, under the name the source gives them.
+4. **Values shown as F# shows them** where Locals doesn't yet: options, lists, records and unions.
+5. **Errors in F#'s words**, for an expression that doesn't compile.
+6. **Docs:** the F# and debugging pages and every list that names the limit.
+
+**Architecture.** The debugger's evaluator stays the first reader, so data tips and conditions don't wait for a compiler. What it doesn't read goes out as `codalus/compileExpression`, the reverse request the C# language host answers for C# and Visual Basic; for an F# frame a process with FSharp.Compiler.Service (MIT) answers it, with the same contract: a small assembly the adapter loads into the program and calls. FSharp.Compiler.Service is large and not AOT-clean, so it never runs in the shell.
+
+**Split.** To settle at its plan; likely M97a, F# syntax in the evaluator (scope 1, 3 and 4), and M97b, compiled expressions (scope 2 and 5).
+
+**Tests.** `samples/FSharp` stopped in `Geometry.fs`: each form of the scope evaluated in Watch and as a condition, an expression that doesn't compile, a C# frame under an F# one read as C#.
+
+**Exit criteria.** On Windows, Linux and macOS, `shapes |> List.filter (fun s -> area s > 10.0)` answers in Watch while stopped in F# code, and a breakpoint condition written with `=` works.
+
+**Out of scope.** Debugging computation expressions and `task { }` step by step; Hot Reload of F# edits; F# expressions under netcoredbg (D90).
+
+**Risks.**
+- FSharp.Compiler.Service has no expression evaluator to build on, unlike Roslyn's workspace: a stopped frame's locals have to be handed to a compiled function as its parameters, with their F# types read from the program's assemblies.
+- Private and internal members, which the C# path reaches by ignoring accessibility, may not be reachable from compiled F#. An early spike answers this before the plan is final.
+- The first compiled expression waits for the compiler to start and read the references.
 
 ---
 
@@ -4380,7 +4578,7 @@ The "Codalus" column uses these terms:
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
 | Dev Tunnels | Trap |
-| Kubernetes | M79 (ADR 0143): the Kubernetes window, Apply to Cluster and changes with guards, port forwards and the agents' tools (M79a, done); manifests checked against the bundled and the cluster's schemas, Helm and Kustomize rendered (M79b, done); debugging in a pod (M79c) planned; databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121 |
+| Kubernetes | M79 (ADR 0143): the Kubernetes window, Apply to Cluster and changes with guards, port forwards and the agents' tools (M79a, done); manifests checked against the bundled and the cluster's schemas, Helm and Kustomize rendered (M79b, done); debugging in a pod, with a debug container for distroless images (M79c, done); databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121 |
 
 ### Data
 
@@ -4530,7 +4728,8 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Accessibility checker | Automated accessibility checks for running Avalonia apps, built on M19's diagnostics agent. |
 | Native AOT tooling | A trim and AOT warnings view, and a binary size analyzer (sizoscope, MIT). |
 | Notebooks | `.ipynb` and Polyglot Notebooks through .NET Interactive (MIT). |
-| Unity and other game-engine C# | Mono soft-debugger reuse from M20. Community plugins. Godot is M71. |
+| Other game engines' C# | Stride, FNA, MonoGame and the like. Community plugins. Godot is M71 and M77, Unity 7 is M98–M100. |
+| Unity 6 and older | Their Editor and players run on Mono, so debugging them needs the soft debugger (reuse from M20) and Unity's own ways of finding a process. Left out of M98–M100, which wait for CoreCLR. |
 | Uno Platform tooling | Community plugin. Uno is Apache-2.0. |
 | Kernel-level profiling | ETW and `perf_events` with native stacks. After M18. |
 | WebAssembly-sandboxed plugins | Enforced capabilities. After M22. |
@@ -4548,7 +4747,7 @@ Restated from the original project brief, plus what follows from it for the area
 
 ## Decision register
 
-These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. So are D73–D88 (2026-12-21). New questions get the next free number.
+These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. So are D73–D93 (2026-12-21). New questions get the next free number.
 
 | ID | Question | Needed by | Recommendation | Status |
 |---|---|---|---|---|
@@ -4641,6 +4840,11 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | open |
 | D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | open |
 | D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | open |
+| D89 | [M96](#m96--f-round-2)'s questions: (1) who gets the new tools: everyone at once, or an update offered; (2) a C# project F# needs that isn't built: built by itself or offered; (3) where F# tests are read from source: FsAutoComplete's `fsharp/testDetected` or a scanner of our own | M96's plan | (1) offered, as the first install was, with the installed version kept working until then; (2) built by itself in a trusted folder, with a setting; (3) FsAutoComplete's, once it's shown to cover files that aren't open | open |
+| D90 | [M97](#m97--f-expressions-in-the-debugger)'s questions: (1) how F# is evaluated: translated to what the debugger's interpreter reads, compiled by FSharp.Compiler.Service, or both; (2) where the compiler runs; (3) whether netcoredbg gets it | M97's plan | (1) both: the interpreter first, the compiler for the rest, as for C# (ADR 0094); (2) a process of its own, a component downloaded on first use; (3) no | open |
+| D91 | [M98](#m98--unity-projects-and-the-editor)'s questions: (1) how the Editor and the IDE talk: Unity's own IDE package and its protocol, or a small package of ours; (2) who adds a package to the project; (3) which Unity versions open; (4) core or a workload | M98's plan | (1) a package of ours (MIT), as Unity's knows only the IDEs it was written for; (2) the IDE offers, the user agrees, and the change to `Packages/manifest.json` is shown first; (3) Unity 7.0 and later in full, older ones as plain C# projects with a line that says so; (4) a Unity workload, as Godot's | open |
+| D92 | [M99](#m99--unity-debugging-on-coreclr)'s questions: (1) what `F5` does: attach to the open Editor, and enter Play mode or not; (2) an Editor in Release code optimization; (3) which players; (4) IL2CPP players | M99's plan | (1) attach and enter Play mode, with Attach to Unity Editor beside it; (2) offer to switch it to Debug through the Editor's package; (3) CoreCLR desktop players on this machine; (4) left out, a candidate of its own | open |
+| D93 | [M100](#m100--unity-tests-assets-and-profiling)'s questions: (1) where tests run: the open Editor, a batch-mode Editor or both; (2) which C# checks against assets; (3) the running game's Hierarchy in the Live Visual Tree; (4) shaders; (5) the pull requests | M100's plan | (1) the open Editor, batch mode when none is open; (2) uses in scenes and prefabs, tags, layers, scene names and input actions; (3) yes; (4) highlighting only; (5) three | open |
 
 ## Change log
 
@@ -4970,4 +5174,8 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M79b built ([m79b](checkpoints/m79b.md)): Kubernetes manifests checked and completed against the bundled and the cluster's own schemas, and Render for Helm charts and kustomizations, with the maintainer's three answers (completion with snippets; the window's context, cached; the chart's values and a read-only document).
 - 2026-12-21: M80–M87 added, the maintainer's pick of new features that weren't on the roadmap, each with its open questions (D73–D80) for its plan: the OpenTelemetry window (M80), mutation testing (M81), a dependency audit with an SBOM (M82), gRPC requests (M83), public API compatibility (M84), scratch files (M85), duplicate code (M86) and the project dependency graph (M87).
 - 2026-12-21: M88–M95 added, the maintainer's agentic improvements, each with its open questions (D81–D88) for its plan: review and rewind agent turns (M88, being planned), parallel agents in worktrees (M89), Send to Agent from every window (M90), seeing what the agent is doing (M91), agent sessions as history (M92), agent rules and project memory (M93), AI review before commit (M94) and the task inbox (M95).
+- 2026-12-21: the [release plan](#release-plan) added, the maintainer's: 1.5 cut after M79c; 1.6 review what agents do (M88, M91, M93, M85); 1.7 know your dependencies (M82, M84, M87, M94); 1.8 agents in parallel (M89, M90, M92, M95); 1.9 quality and services (M81, M86, M80, M83); the TFVC plugin's 0.3 to 0.5 alongside 1.6 to 1.8.
+- 2026-12-21: M96 (F#, round 2: current tools, C# references built when missing, tests from the source) and M97 (F# expressions in the debugger) added, the maintainer's request, each with its open questions (D89, D90) for its plan. Their releases are suggested in the [release plan](#release-plan), not decided.
+- 2026-12-21: M98–M100 added, the maintainer's request: [Unity on CoreCLR](#unity-on-coreclr), waiting for Unity 7.0's release: projects and the Editor (M98), debugging (M99), then tests, assets and profiling (M100), each with its open questions (D91–D93) for its plan. They're outside the release plan. Unity left the Unscheduled candidates, except Unity 6 and older, which run on Mono.
+- 2026-12-21: M79c built ([m79c](checkpoints/m79c.md)): debugging .NET in a pod, with the maintainer's answer on the debug container's image (`mcr.microsoft.com/dotnet/runtime-deps`, changeable in `kubernetes.debugImage`). M79 is done.
 - 2026-12-21: D81 settled by the maintainer (ADR 0144); M88a built: agent turns checkpointed in a Git folder of Codalus's own, the Agent Changes window, Keep and Undo per change in the diff, and Rewind ([m88a](checkpoints/m88a.md)).
