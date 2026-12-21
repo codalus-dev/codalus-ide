@@ -31,6 +31,9 @@ public sealed class ToolbarPanel : Panel
     private readonly Button _overflow;
     private readonly HashSet<Control> _hidden = [];
 
+    /// <summary>The trailing statuses that didn't fit this time: not drawn, and not in the overflow menu.</summary>
+    private readonly HashSet<Control> _dropped = [];
+
     /// <summary>Hidden items this panel took out of the keyboard's tab order (and gives back when they show).</summary>
     private readonly HashSet<Control> _untabbed = [];
 
@@ -74,6 +77,9 @@ public sealed class ToolbarPanel : Panel
     /// <summary>The items in the overflow menu (tests).</summary>
     public IReadOnlyCollection<Control> Overflowed => _hidden;
 
+    /// <summary>The trailing statuses left out because the row is too narrow for them (tests).</summary>
+    public IReadOnlyCollection<Control> Dropped => _dropped;
+
     private IEnumerable<Control> Items => Children.Where(c => c != _overflow && c.IsVisible);
 
     private static bool Stretches(Control child) => child is TextBox || child is AutoCompleteBox || IsSpacer(child);
@@ -111,7 +117,8 @@ public sealed class ToolbarPanel : Panel
 
         // A trailing status (right-aligned text at the row's end, M34h) is the first to go when the row is too narrow; it
         // never moves into the overflow menu.
-        var dropped = new HashSet<Control>();
+        var dropped = _dropped;
+        dropped.Clear();
         for (var i = items.Count - 1; i >= 0 && total > finalSize.Width + 0.5
              && items[i].HorizontalAlignment == HorizontalAlignment.Right && !CanOverflow(items[i]) && !Stretches(items[i]); i--)
         {

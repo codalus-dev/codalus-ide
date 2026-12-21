@@ -17,8 +17,9 @@ internal sealed record ReleaseHighlight(string Title, string Summary, string? Li
 }
 
 /// <summary>
-/// The newest stable release's notes, read from its <c>## X.Y.Z</c> section of <c>CHANGELOG.md</c> when the site is built,
-/// for the What's new page and the home page. A section's bold paragraphs (<c>**New since 1.2.0:**</c>) become its
+/// The released versions' notes, read from their <c>## X.Y.Z</c> sections of <c>CHANGELOG.md</c> when the site is built:
+/// the newest stable release's for the What's new page and the home page, and each older one's for a page of its own
+/// (<c>whats-new/1.3.0/</c>). A section newer than the stable release (the next version's) isn't released, so it has no page. A section's bold paragraphs (<c>**New since 1.2.0:**</c>) become its
 /// headings, and its links lead where a guide page's do: the guide on the site, other files on GitHub.
 /// </summary>
 internal sealed partial class ReleaseNotes(SiteOptions options, Releases releases, UserGuide guide)
@@ -34,15 +35,24 @@ internal sealed partial class ReleaseNotes(SiteOptions options, Releases release
     internal const int SummaryLength = 240;
 
     private readonly Lock _lock = new();
-    private (DateTime Stamp, ReleaseNote? Note, IReadOnlyList<string> Errors)? _cache;
+    private (DateTime Stamp, IReadOnlyList<ReleaseNote> Notes, IReadOnlyList<string> Errors)? _cache;
 
     /// <summary>The newest stable release's notes, or <see langword="null"/> without one or without its section.</summary>
-    public ReleaseNote? Latest => Load().Note;
+    public ReleaseNote? Latest => Load().Notes is [var first, ..] && first.Version == releases.Stable ? first : null;
 
-    /// <summary>Links in the release's section that lead nowhere: the export fails with them.</summary>
+    /// <summary>Every released version's notes, newest first: the stable release's and each older section's.</summary>
+    public IReadOnlyList<ReleaseNote> All => Load().Notes;
+
+    /// <summary>Links in the releases' sections that lead nowhere: the export fails with them.</summary>
     public IReadOnlyList<string> Errors => Load().Errors;
 
-    private (ReleaseNote? Note, IReadOnlyList<string> Errors) Load()
+    /// <summary>A released version's notes, or <see langword="null"/> for a version without a released section.</summary>
+    public ReleaseNote? For(string version) => All.FirstOrDefault(n => n.Version == version);
+
+    /// <summary>The page of a version's notes: the What's new page for the newest, <c>whats-new/1.3.0/</c> for the others.</summary>
+    public string PageOf(string version) => version == Latest?.Version ? Url : $"{Url}{version}/";
+
+    private (IReadOnlyList<ReleaseNote> Notes, IReadOnlyList<string> Errors) Load()
     {
         var path = Path.Combine(options.RepoRoot, Source);
         var stamp = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
@@ -51,13 +61,31 @@ internal sealed partial class ReleaseNotes(SiteOptions options, Releases release
             if (_cache is not { } cache || cache.Stamp != stamp)
             {
                 var errors = new List<string>();
-                var note = releases.Stable is { } version && stamp != default ? Read(File.ReadAllText(path), version, errors) : null;
-                cache = (stamp, note, errors);
+                var notes = releases.Stable is { } stable && stamp != default ? ReadAll(File.ReadAllText(path), stable, errors) : [];
+                cache = (stamp, notes, errors);
                 _cache = cache;
             }
 
-            return (cache.Note, cache.Errors);
+            return (cache.Notes, cache.Errors);
         }
+    }
+
+    /// <summary>The notes of the stable release and of every older <c>## X.Y.Z</c> section, newest first.</summary>
+    internal List<ReleaseNote> ReadAll(string changelog, string stable, List<string> errors)
+    {
+        if (!Version.TryParse(stable, out var newest))
+        {
+            return [];
+        }
+
+        return VersionHeading().Matches(changelog)
+            .Select(m => m.Groups["version"].Value)
+            .Where(v => Version.TryParse(v, out var parsed) && parsed <= newest)
+            .Distinct()
+            .OrderByDescending(Version.Parse)
+            .Select(v => Read(changelog, v, errors))
+            .OfType<ReleaseNote>()
+            .ToList();
     }
 
     internal ReleaseNote? Read(string changelog, string version, List<string> errors)
@@ -67,10 +95,11 @@ internal sealed partial class ReleaseNotes(SiteOptions options, Releases release
             return null;
         }
 
+        var page = version == releases.Stable ? Url : $"{Url}{version}/";
         var document = Markdown.Parse(BoldParagraphHeading().Replace(section, "## $1"), UserGuide.Pipeline);
         foreach (var link in document.Descendants<LinkInline>())
         {
-            link.Url = guide.SiteLink(Source, Url, link.Url ?? "", link.IsImage, errors);
+            link.Url = guide.SiteLink(Source, page, link.Url ?? "", link.IsImage, errors);
         }
 
         return new ReleaseNote(version, document.ToHtml(UserGuide.Pipeline), Highlights(document));
@@ -188,6 +217,10 @@ internal sealed partial class ReleaseNotes(SiteOptions options, Releases release
         ContainerInline container => UserGuide.InlineText(container),
         _ => "",
     };
+
+    /// <summary>A release's heading: <c>## 1.3.0</c>.</summary>
+    [GeneratedRegex(@"^## (?<version>\d+\.\d+\.\d+)[ \t]*$", RegexOptions.Multiline)]
+    private static partial Regex VersionHeading();
 
     /// <summary>A paragraph that is only bold text ending with a colon: <c>**New since 1.2.0:**</c>.</summary>
     [GeneratedRegex(@"^\*\*([^*\n]+?):\*\*[ \t]*$", RegexOptions.Multiline)]

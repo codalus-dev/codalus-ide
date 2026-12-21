@@ -531,10 +531,12 @@ public sealed partial class ShellHost : IAsyncDisposable
         }
 
         Workbench.Log.AppendLine($"[setup] First-run setup: {setup}.");
+        var choosesWorkloads = false;
         if (Options.SmokeTest is null && Options.Bench is null)
         {
-            // The workloads of a folder an earlier version used, downloaded in the background (ADR 0140).
-            StartWorkloads();
+            // The workloads agreed to, downloaded in the background; a folder an earlier version used is asked which to
+            // download, before the start window (ADR 0140).
+            choosesWorkloads = StartWorkloads(setup);
 
             // The required tools at every start; the first-run setup's Tools step shows them all.
             _ = CheckEnvironmentAsync(offer: setup != SetupDecision.Show, requiredOnly: setup != SetupDecision.Show);
@@ -597,6 +599,20 @@ public sealed partial class ShellHost : IAsyncDisposable
                 if (!IsClosing && !OpenedSomething)
                 {
                     ShowSetup(firstStart: true);
+                }
+            });
+        }
+        else if (choosesWorkloads)
+        {
+            Ui.Post(() =>
+            {
+                if (!IsClosing && !OpenedSomething)
+                {
+                    ShowWorkloadsChoice();
+                }
+                else
+                {
+                    OnStartupWithoutSolution();
                 }
             });
         }

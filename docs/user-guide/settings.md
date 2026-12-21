@@ -223,7 +223,7 @@ From 1.5, the parts of Codalus IDE that only some developers use are **workloads
 | **Data** | The [Database Explorer](data.md), query editors, table data and schema compare, for every database engine |
 | **.NET MAUI** | The [MAUI XAML Previewer](maui.md), and the Live Visual Tree in MAUI apps |
 | **Profiling and diagnostics** | The [Performance Profiler](profiling.md), Diagnostic Tools, counters, memory snapshots, dumps and the Requests window |
-| **Godot** | [GDScript](gdscript.md) editing, and [debugging GDScript](godot.md#debugging-gdscript) |
+| **Godot** | [GDScript](gdscript.md) editing and [shaders](godot.md#shaders) checked as you type, [debugging GDScript](godot.md#debugging-gdscript) and its tests, and the running game's [scene tree and Hot Reload](godot.md#the-running-games-scene-tree) |
 | **T4 text templates** | Running T4 text templates (`.tt` files) |
 | **Windows desktop designers** (Windows) | The WPF XAML Previewer, the [Windows Forms designer](windows-desktop.md), and live trees in WPF, Windows Forms and WinUI 3 apps |
 
@@ -231,7 +231,7 @@ From 1.5, the parts of Codalus IDE that only some developers use are **workloads
 
 **Later**: **Tools → Workloads and Components…** shows the same cards on its **Workloads** tab, each saying whether it's downloaded. Check one to download it, clear one to remove it (it frees its space and isn't downloaded again without asking): **Details** lists each change (*To download*, *To remove*) with the total download and the space it frees, and **Apply Changes** makes them; removing asks first. The other components are on the **Individual components** tab.
 
-Every feature stays in the menus. The first time you use one whose workload isn't downloaded, it asks, as for the parts above (**Download**, **Always Download**, **Cancel**): the workload comes from your version's release, checked against the checksum your package lists, and stays for the next versions, which update it before their restart. **Cancel** isn't asked again until the IDE restarts. An IDE updated from 1.4, which had every workload, downloads them all at its first start, without asking. Workloads go to an air-gapped machine as the other parts do: an offline layout, **Import Downloaded Component…** with the release's `codalus-workload-…` file, or `CODALUS_COMPONENTS_SOURCE`. A build from source carries every workload, and its setup has no Workloads step.
+Every feature stays in the menus. The first time you use one whose workload isn't downloaded, it asks, as for the parts above (**Download**, **Always Download**, **Cancel**): the workload comes from your version's release, checked against the checksum your package lists, and stays for the next versions, which update it before their restart. **Cancel** isn't asked again until the IDE restarts. An IDE updated from 1.4, which had every workload, asks at its first start which to keep: **Choose Workloads** shows them all checked, **Download** downloads the checked ones in the background, and **Skip** downloads none. Workloads go to an air-gapped machine as the other parts do: an offline layout, **Import Downloaded Component…** with the release's `codalus-workload-…` file, or `CODALUS_COMPONENTS_SOURCE`. A build from source carries every workload, and its setup has no Workloads step.
 
 ## Keyboard shortcuts
 

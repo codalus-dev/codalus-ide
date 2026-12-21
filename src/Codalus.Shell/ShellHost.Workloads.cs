@@ -1,5 +1,6 @@
 using Codalus.Workbench.Components;
 using Codalus.Shell.Infrastructure;
+using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
@@ -40,36 +41,35 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
-    /// At every start (ADR 0140). With no workload choices yet: a folder used by an earlier version, whose IDE carried
-    /// every workload, agrees to them all and downloads them in the background without asking (1.4 can't fetch them
-    /// before its update's restart); a new folder agrees to none, and the setup records its picks. With choices: a
-    /// workload agreed to that isn't here (an update couldn't fetch the new version's, or the IDE closed during its
-    /// download) is downloaded in the background. Nothing for a build that carries every workload, or offers none.
+    /// At every start (ADR 0140). With no workload choices yet: a new folder agrees to none, and the setup records its
+    /// picks; a folder used by an earlier version, whose IDE carried every workload, is asked with every workload checked
+    /// (<see cref="ShowWorkloadsChoice"/>), when the start opens nothing; a start that opens something leaves the question
+    /// for the next one. With choices: a workload agreed to that isn't here (an update couldn't fetch the new version's,
+    /// or the IDE closed during its download) is downloaded in the background. Nothing for a build that carries every
+    /// workload, or offers none. Returns whether the choice is to be shown, before the start window.
     /// </summary>
-    private void StartWorkloads()
+    private bool StartWorkloads(SetupDecision setup)
     {
         var offered = Workloads.Offered;
         if (offered.Count == 0)
         {
-            return;
+            return false;
         }
 
         bool chosenBefore;
-        List<string> agreed = [];
         lock (_workloadsLock)
         {
             chosenBefore = WorkloadChoices.Read(Paths.State) is not null;
-            if (!chosenBefore)
+            if (!chosenBefore && !_usedBefore)
             {
-                agreed = _usedBefore ? [.. offered.Where(w => !Workloads.IsInstalled(w)).Select(w => w.Id)] : [];
                 try
                 {
-                    WorkloadChoices.Write(Paths.State, agreed);
+                    WorkloadChoices.Write(Paths.State, []);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     Workbench.Log.AppendLine($"[workloads] couldn't record the workloads' choice: {ex.Message}");
-                    return;
+                    return false;
                 }
             }
         }
@@ -77,16 +77,91 @@ public sealed partial class ShellHost
         if (chosenBefore)
         {
             DownloadAgreedWorkloads();
+            return false;
+        }
+
+        if (!_usedBefore)
+        {
+            Workbench.Log.AppendLine("[workloads] First start: no workload downloaded yet (each is asked for at its first use).");
+            return false;
+        }
+
+        if (!AsksWorkloadsAfterUpdate(setup, OpenedSomething))
+        {
+            Workbench.Log.AppendLine("[workloads] A folder of an earlier version: the workloads are offered at the next start that opens nothing.");
+            return false;
+        }
+
+        Workbench.Log.AppendLine("[workloads] A folder of an earlier version: offering every workload it had.");
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a start of a folder an earlier version used, with no workload choices yet, shows the choice (unit-tested):
+    /// not for automation, a switch that skips the setup, or a start that opens something (a solution, git's merge tool,
+    /// <c>--wait</c>), which would put a window before the user's work.
+    /// </summary>
+    internal static bool AsksWorkloadsAfterUpdate(SetupDecision setup, bool openedSomething) =>
+        !openedSomething && setup is SetupDecision.UsedBefore or SetupDecision.Completed or SetupDecision.SyncedProfile;
+
+    private Views.WorkloadsChoiceWindow? _workloadsChoiceWindow;
+
+    /// <summary>The open choice's model (tests).</summary>
+    internal WorkloadsChoiceViewModel? WorkloadsChoiceModel => _workloadsChoiceWindow?.DataContext as WorkloadsChoiceViewModel;
+
+    /// <summary>The open choice's window (tests).</summary>
+    internal Views.WorkloadsChoiceWindow? WorkloadsChoiceWindowView => _workloadsChoiceWindow;
+
+    /// <summary>
+    /// The workloads' choice after an update from 1.4 (ADR 0140), before the start window: every workload checked. Download
+    /// agrees to the checked ones and downloads them in the background; Skip or closing agrees to none. Either records the
+    /// choice, so it isn't asked again. Then the startup goes on as it does without a solution.
+    /// </summary>
+    internal void ShowWorkloadsChoice()
+    {
+        if (_workloadsChoiceWindow is not null)
+        {
+            _workloadsChoiceWindow.Activate();
             return;
         }
 
-        Workbench.Log.AppendLine(agreed.Count == 0
-            ? "[workloads] First start: no workload downloaded yet (each is asked for at its first use)."
-            : $"[workloads] A folder of an earlier version: downloading every workload it had ({string.Join(", ", agreed)}).");
-        foreach (var id in agreed)
+        var model = new WorkloadsChoiceViewModel(WorkloadStates().Select(s => new WorkloadCardState(s.Workload, s.Size, s.Installed, s.Downloading)));
+        var window = _workloadsChoiceWindow = new Views.WorkloadsChoiceWindow { DataContext = model };
+        model.Finished += (_, _) => window.Close();
+        window.Closed += (_, _) =>
         {
-            _ = DownloadWorkloadAsync(id);
+            _workloadsChoiceWindow = null;
+            if (IsClosing && !model.IsFinished)
+            {
+                return; // the IDE closed under it: asked again at the next start
+            }
+
+            model.Finish(download: false); // the close button or Alt+F4: as Skip
+            ApplyWorkloadsChoice(model.Chosen);
+            if (!IsClosing)
+            {
+                OnStartupWithoutSolution();
+            }
+        };
+        if (Window is Avalonia.Controls.Window owner && owner.IsVisible)
+        {
+            window.WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.CenterOwner;
+            window.Show(owner);
         }
+        else
+        {
+            window.Show();
+        }
+    }
+
+    /// <summary>Records the choice after an update (none for Skip), and downloads what was checked in the background.</summary>
+    internal void ApplyWorkloadsChoice(IReadOnlyList<string> chosen)
+    {
+        ChooseWorkloads(chosen);
+        Workbench.Log.AppendLine(chosen.Count == 0
+            ? "[workloads] The workloads' choice: none (each is asked for at its first use)."
+            : $"[workloads] The workloads' choice: {string.Join(", ", chosen)}.");
+        DownloadAgreedWorkloads();
     }
 
     /// <summary>
