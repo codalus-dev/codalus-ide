@@ -106,6 +106,14 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M85 | Scratch files | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D78](#decision-register) open, settled at its plan |
 | M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
 | M87 | The project dependency graph | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D80](#decision-register) open, settled at its plan |
+| M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements; [D81](#decision-register) open, settled at its plan |
+| M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
+| M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
+| M91 | See what the agent is doing | planned 2026-12-21, the maintainer's agentic improvements; [D84](#decision-register) open, settled at its plan |
+| M92 | Agent sessions as history | planned 2026-12-21, the maintainer's agentic improvements; [D85](#decision-register) open, settled at its plan |
+| M93 | Agent rules and project memory | planned 2026-12-21, the maintainer's agentic improvements; [D86](#decision-register) open, settled at its plan |
+| M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
+| M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -182,7 +190,7 @@ All seven are settled:
 | 6. Diagnostics | M18, M69, M73, M80 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
 | 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
 | 8. Remote | M21 | SSH, WSL, Dev Containers. |
-| 9. Ecosystem | M22, M23, M28, M60 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
+| 9. Ecosystem | M22, M23, M28, M60, M88, M89, M90, M91, M92, M93, M94, M95 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
 | 10. Mobile | M20 | .NET MAUI for Android, iOS and Mac Catalyst. |
 | Windows desktop | M42, M40, M41, M44, M43 | WinForms, WPF, WCF, .NET Framework and MAUI's Windows target, on Windows (D31, 2026-10-16); the other OSes are decided later. |
 | Game engines | M71, M77 | Godot 4 .NET games and GDScript (added 2026-12-10); GDScript debugging, the live scene tree, Hot Reload, Godot's test frameworks and shaders (M77, added 2026-12-20). |
@@ -284,6 +292,16 @@ graph LR
   M12 --> M86
   M60 -.-> M86
   M9 & M78 --> M87
+  M28 & M48 & M13 --> M88
+  M88 & M13 --> M89
+  M48 & M60 --> M90
+  M73 -.-> M90
+  M60 & M88 --> M91
+  M88 & M13 --> M92
+  M48 & M60 --> M93
+  M28 & M13 --> M94
+  M84 & M93 -.-> M94
+  M89 & M90 --> M95
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -2725,6 +2743,155 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 ---
 
+### M88 — Review and rewind agent turns
+
+**Why.** The maintainer's pick of 2026-12-21, first of the agentic improvements. AI Console is the recommended way to work with an agent (ADR 0095), but its CLI changes files by itself: nothing passes the refactoring preview, and a turn that went wrong is undone by hand or through Git. AI Chat previews each edit, but can't take back a whole turn later.
+
+**Depends on.** M28c (agent mode), M48 and ADR 0095 (external agents, AI Console), M13 (the diff view, Git); Local History (M12b).
+
+**Decisions.** [D81](#decision-register), being settled with the maintainer (skill `grill-me`): which agents, what a turn is, how a checkpoint is kept, where a turn is reviewed, an undo after your own edits, retention.
+
+**Scope.** A checkpoint of the workspace before each agent turn; the turn's changes as a diff with Keep or Undo per hunk and per file; Rewind to the state before any turn; the turns listed per console and chat; docs on the AI page.
+
+**Exit criteria.** On Windows, Linux and macOS, an AI Console turn's edits are reviewed hunk by hunk, one is undone, and the workspace is rewound two turns back, with nothing in the repository's Git history.
+
+---
+
+### M89 — Parallel agents in worktrees
+
+**Why.** The maintainer's pick of 2026-12-21. Agents work best on several tasks at once, but two agents in one folder edit over each other, and the IDE shows one solution at a time.
+
+**Depends on.** M88 (turn review), ADR 0095 (AI Console), M13 (Git, worktrees in the Git Repository window).
+
+**Decisions.** [D82](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **An Agents window:** New Task (a prompt, an agent, a base branch) creates a git worktree of its own beside the repository and starts the agent's console in it.
+2. **Each task's state:** working, waiting for you (a permission prompt), done, failed; its changed files and turns (M88); a notification when it needs you.
+3. **Review:** the task's diff against its base in the IDE's diff view; open its worktree in a window of its own to build, run or debug it.
+4. **Finish:** merge into the current branch, open a pull request (M13b), or discard the worktree and its branch.
+5. **Docs:** the AI and Git pages.
+
+**Exit criteria.** Three agents work on three tasks at once on Windows, Linux and macOS, and one task's result is merged while the others go on.
+
+**Risks.** Each worktree needs its own restore and build (disk and time); the language host serves one workspace per window.
+
+---
+
+### M90 — Send to agent from every window
+
+**Why.** The maintainer's pick of 2026-12-21. AI Console takes references to files and selections only; the IDE knows much more about a problem than its file (a stack, locals, a test's output, a request's SQL), and the user copies it by hand.
+
+**Depends on.** ADR 0095 (AI Console's references), M48 (AI Chat's agents), M60 (the IDE's tools), M73 (Requests).
+
+**Decisions.** [D83](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Send to Agent** on rows of the Error List, the Test Explorer (a failed test), the exception helper and the Call Stack, the profiler's hot paths, the Requests window, Git's conflicts, Find Results and the Output's error lines: to the active console or chat, or a new one.
+2. **What it sends:** a reference the agent resolves through a tool of the IDE (`get_context <id>`: the stack with locals, the test's output, the SQL and timings), so the CLI reads it through the same exclusions and redaction, never pasted content.
+3. **A prompt per kind:** "Fix this failing test", "Why is this request slow?", editable before it's sent.
+4. **Docs:** the AI page and each window's page.
+
+**Exit criteria.** A failed test, a stopped exception and a slow request each reach the agent with their context in one action, on every OS.
+
+---
+
+### M91 — See what the agent is doing
+
+**Why.** The maintainer's pick of 2026-12-21. While an agent works, its terminal scrolls by; the IDE shows nothing of which files it reads or changes, or of its plan.
+
+**Depends on.** M60 (the IDE's tools and their log), M88 (turns), ADR 0095.
+
+**Decisions.** [D84](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Live marks:** the files an agent reads and changes marked in Solution Explorer and on their tabs, the lines it changes flashed in open editors.
+2. **Follow Agent:** a toggle that opens the file the agent is on.
+3. **Its plan:** an ACP agent's plan, or a CLI's to-do list where it reports one, as a checklist beside its console or chat.
+4. **The status bar:** each running agent, what it's doing, and when it waits for you.
+5. **Docs:** the AI page.
+
+**Exit criteria.** On every OS, a running agent's files are marked live and Follow Agent opens each as it changes.
+
+**Risks.** A CLI reports what it reads only through the IDE's tools; files it reads itself are seen only when it writes them.
+
+---
+
+### M92 — Agent sessions as history
+
+**Why.** The maintainer's pick of 2026-12-21. Once a session ends, why a line changed is lost: the conversation stays in the CLI's own files, if anywhere, and nothing links a commit to it.
+
+**Depends on.** M88 (turns), M13 (Git history, blame), M48 and ADR 0095.
+
+**Decisions.** [D85](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Sessions kept** in the user's state: the prompts, the IDE's tool calls, the commands where they're known, the turns and their files, the agent and its model.
+2. **An Agent History window:** search, filter by agent, file and date; open a turn's diff; resume a session where its CLI can.
+3. **Linked to Git:** a commit made from a session's changes records the session (a trailer the user turns on, or the IDE's own note), and blame's tooltip and a commit's details open it.
+4. **Docs:** the AI and Git pages.
+
+**Exit criteria.** On every OS, a line's blame opens the agent session that wrote it.
+
+**Risks.** Prompts may hold secrets: they're kept like the AI Output's log (redacted), and deleted with the workspace's state.
+
+---
+
+### M93 — Agent rules and project memory
+
+**Why.** The maintainer's pick of 2026-12-21. Agents read their rules from `AGENTS.md`, `CLAUDE.md` and other files the IDE treats as plain Markdown; each agent reads its own, and a new repository has none.
+
+**Depends on.** M48 and ADR 0095 (the agents), M60 (the IDE's tools), M26 (the project system).
+
+**Decisions.** [D86](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **The rules files** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, nested ones) recognized, listed in an Agent Rules node, and checked (broken links and paths, commands that don't exist).
+2. **Generate Agent Rules:** a first `AGENTS.md` from the solution: its build, test and format commands, test projects, analyzers, `.editorconfig` and conventions, for the user to edit.
+3. **One source:** the other agents' files pointed at `AGENTS.md`, so every agent follows the same rules.
+4. **A tool for agents:** `get_project_rules`.
+5. **Docs:** the AI page.
+
+**Exit criteria.** On every OS, a solution without rules gets an `AGENTS.md` that Claude's, Codex's and Copilot's CLIs all read.
+
+---
+
+### M94 — AI review before commit
+
+**Why.** The maintainer's pick of 2026-12-21. A change, the user's or an agent's, is reviewed after it's pushed, in the pull request; Git Changes has no review before the commit.
+
+**Depends on.** M28 (AI actions), M13 (Git Changes, pull request review comments), M84 (API compatibility), M12b (analyzers).
+
+**Decisions.** [D87](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Review Changes** in Git Changes (the staged or all changes) and on a branch's comparison: the chosen model or agent comments on the diff, inline in the diff view, each with a severity, and Fix through the agent.
+2. **Evidence first:** the analyzers' diagnostics, failing tests and API compatibility's breaking changes go into the review, so its comments cite them.
+3. **The repository's rules** (M93) guide it.
+4. **Docs:** the AI and Git pages.
+
+**Exit criteria.** On every OS, a staged change with a bug and a breaking API change gets inline comments on both before the commit.
+
+---
+
+### M95 — The task inbox
+
+**Why.** The maintainer's pick of 2026-12-21. Work for an agent is found in many places (a TODO, a failing test, an issue) and handed over by hand, one at a time, while the user waits.
+
+**Depends on.** M89 (parallel agents in worktrees), M90 (context from every window), M13b (GitHub, Azure DevOps and GitLab issues).
+
+**Decisions.** [D88](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Hand to Agent** from the Task List's TODOs, failed tests, the hosting plugins' issues, and a prompt typed into the inbox: each a task in M89's Agents window, run in the background in a worktree.
+2. **The inbox:** tasks queued, running, waiting and ready for review, with a limit on how many run at once (a setting).
+3. **A notification** when a task's diff is ready, and Review opens it (M88, M89).
+4. **Docs:** the AI page.
+
+**Exit criteria.** On every OS, three TODOs handed to an agent run in the background and come back as three diffs to review.
+
+---
+
 ## Phase 10: Mobile
 
 ### M20 — .NET MAUI
@@ -4381,7 +4548,7 @@ Restated from the original project brief, plus what follows from it for the area
 
 ## Decision register
 
-These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. So are D73–D80 (2026-12-21). New questions get the next free number.
+These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. So are D73–D88 (2026-12-21). New questions get the next free number.
 
 | ID | Question | Needed by | Recommendation | Status |
 |---|---|---|---|---|
@@ -4466,6 +4633,14 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | open |
 | D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
 | D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | open |
+| D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | being settled with the maintainer, 2026-12-21: (1) AI Console's CLIs and AI Chat's agents, agent mode included | open |
+| D82 | [M89](#m89--parallel-agents-in-worktrees)'s questions: (1) where worktrees go; (2) how many at once; (3) a window per worktree or one window; (4) how a task ends | M89's plan | (1) beside the repository, outside its folder; (2) a setting, 3 by default; (3) the Agents window, a window per worktree on request; (4) merge, pull request or discard | open |
+| D83 | [M90](#m90--send-to-agent-from-every-window)'s questions: (1) a reference the agent resolves or the content pasted; (2) which windows first; (3) the prompts | M90's plan | (1) a reference, through `get_context`; (2) the Error List, Test Explorer, the exception helper, Requests; (3) one per kind, editable | open |
+| D84 | [M91](#m91--see-what-the-agent-is-doing)'s questions: (1) what's marked; (2) Follow Agent on by default; (3) where the plan shows | M91's plan | (1) files read and changed; (2) off; (3) beside the console or chat | open |
+| D85 | [M92](#m92--agent-sessions-as-history)'s questions: (1) what's kept; (2) for how long; (3) how a commit links to its session | M92's plan | (1) prompts, tool calls, turns, redacted; (2) 90 days, a setting; (3) the IDE's own note, a trailer only when turned on | open |
+| D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | open |
+| D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | open |
+| D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | open |
 
 ## Change log
 
@@ -4794,3 +4969,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M79a built ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards and production contexts, port forwards, shells, and the agents' `kubernetes_*` tools.
 - 2026-12-21: M79b built ([m79b](checkpoints/m79b.md)): Kubernetes manifests checked and completed against the bundled and the cluster's own schemas, and Render for Helm charts and kustomizations, with the maintainer's three answers (completion with snippets; the window's context, cached; the chart's values and a read-only document).
 - 2026-12-21: M80–M87 added, the maintainer's pick of new features that weren't on the roadmap, each with its open questions (D73–D80) for its plan: the OpenTelemetry window (M80), mutation testing (M81), a dependency audit with an SBOM (M82), gRPC requests (M83), public API compatibility (M84), scratch files (M85), duplicate code (M86) and the project dependency graph (M87).
+- 2026-12-21: M88–M95 added, the maintainer's agentic improvements, each with its open questions (D81–D88) for its plan: review and rewind agent turns (M88, being planned), parallel agents in worktrees (M89), Send to Agent from every window (M90), seeing what the agent is doing (M91), agent sessions as history (M92), agent rules and project memory (M93), AI review before commit (M94) and the task inbox (M95).
