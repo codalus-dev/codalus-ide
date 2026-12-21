@@ -37,6 +37,32 @@ public sealed class DisplayLanguageTests
     }
 
     /// <summary>
+    /// A missing Helm or kubectl was reported in English whatever the display language (the M79b QA pass, in German):
+    /// the Kubernetes services' messages come from the catalog too.
+    /// </summary>
+    [Fact]
+    public async Task A_missing_kubernetes_tool_is_reported_in_the_display_language()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        try
+        {
+            Localizer.Load(Localizer.PseudoLocale, ShellHost.Catalog);
+            var kubectl = await Assert.ThrowsAsync<Codalus.Workbench.Kubernetes.KubectlException>(
+                () => new Codalus.Workbench.Kubernetes.Kubectl(["codalus-no-such-kubectl"]).ConfigAsync(ct));
+            var helm = Codalus.Workbench.Kubernetes.KubeRender.Helm("codalus-no-such-helm");
+            var expected = Localizer.Format("msg.kubernetes.toolNotFound", "{0} wasn't found ({1}). Install {0} and make sure it is on the search path, or set '{2}'.", "kubectl", "\u0001", "kubernetes.kubectl");
+            Assert.StartsWith(expected[..expected.IndexOf('\u0001', StringComparison.Ordinal)], kubectl.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("Install", kubectl.Message, StringComparison.Ordinal);
+            Assert.Equal("Helm", helm.Name);
+            Assert.Equal("kubernetes.helm", helm.Setting);
+        }
+        finally
+        {
+            Localizer.Load("en", ShellHost.Catalog);
+        }
+    }
+
+    /// <summary>
     /// Add New Item's subtitle ("Adds to App") was an English format in its view, and its title, longer in another
     /// language, ran under the search box beside it in a narrow window (the QA pass, in German at 200 %).
     /// </summary>

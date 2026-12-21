@@ -1622,6 +1622,8 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         _shell.Workbench.Context.Set("explorerProjectRoslyn", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } code } && (code.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || code.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase)));
         _shell.Workbench.Context.Set("explorerProjectShared", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } shared } && _shell.Solutions.Projects.TryGetValue(shared, out var sharedInfo) && sharedInfo.IsSharedProject);
         _shell.Workbench.Context.Set("explorerItemName", value?.Node is { Kind: ExplorerNodeKind.File, Path: { } file } ? System.IO.Path.GetFileName(file) : null);
+        // A Helm chart (its folder, Chart.yaml or a values file) or a kustomization: Render (M79b).
+        _shell.Workbench.Context.Set("explorerItemKubernetesRender", value?.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } rendered } && Codalus.Workbench.Kubernetes.KubeRender.TargetFor(rendered) is not null);
         _shell.Workbench.Context.Set("explorerItemExcluded", value?.Node.IsExcluded == true);
         _shell.Workbench.Context.Set("explorerItemLinked", value?.Node.IsLinked == true);
         _shell.Workbench.Context.Set("explorerItemInProject", value?.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, ProjectPath: not null, IsExcluded: false } n2 && !SolutionTree.IsProjectFile(n2.Path ?? string.Empty) && !IsFolderView);

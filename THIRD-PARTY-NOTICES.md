@@ -356,6 +356,8 @@ The website (`website/`, an ASP.NET Core Blazor app on the shared framework, exp
 | Component | Version | License | Used for |
 |---|---|---|---|
 | The Compose Specification's JSON schema (`compose-spec.json`, compose-spec/compose-spec) | `main` of 2026-10-11 | Apache-2.0 | **Redistributed** as an embedded resource of the markup host (M17a, ADR 0042): validation and hover in `compose.yaml` and `docker-compose*.yml`. Copyright The Compose Specification Authors; the Apache License 2.0 applies to that file, unchanged. |
+| Kubernetes' OpenAPI v3 specification (`api/openapi-spec/v3`, kubernetes/kubernetes), cut down by `eng/kubernetes-schema.py` to each kind's JSON schema (`kubernetes.json.gz`) | v1.38.0 | Apache-2.0 | **Redistributed**, derived (descriptions and fields kept, the rest dropped), as an embedded resource of the markup host (M79b, ADR 0143): checking, completion and hover in Kubernetes manifests with no cluster. Copyright The Kubernetes Authors; the Apache License 2.0 applies. |
+| SchemaStore's `chart.json` (Helm's `Chart.yaml`) and `kustomization.json` (SchemaStore/schemastore) | `master` of 2026-12-21 | Apache-2.0 | **Redistributed** as embedded resources of the markup host (M79b): checking and completion in `Chart.yaml` and `kustomization.yaml`. Copyright the SchemaStore contributors; the Apache License 2.0 applies to those files, unchanged. |
 
 ## Container engines (M17, ADR 0042)
 

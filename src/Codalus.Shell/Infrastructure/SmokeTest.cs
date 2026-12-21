@@ -931,6 +931,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M79a (ADR 0143): the Kubernetes window on the stand-in kubectl: a context's pods with their health, a followed
         // log, a deployment's YAML and a production context's banner. Before the gallery, which photographs it with data.
         await StepAsync("kubernetes.window", "M79a", "The Kubernetes window on the stand-in kubectl: the current context's pods with a crashing one in red, a pod's log followed, a deployment's YAML without managedFields, and a production context's red banner", KubernetesStepAsync).ConfigureAwait(true);
+        await StepAsync("kubernetes.manifests", "M79b", "Kubernetes manifests: a custom resource checked against the stand-in cluster's own schemas, and a Helm chart rendered read-only with its problem at its template in the Error List", KubernetesManifestsStepAsync).ConfigureAwait(true);
 
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);

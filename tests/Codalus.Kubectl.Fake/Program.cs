@@ -5,7 +5,13 @@
 //   { "current": "dev",
 //     "contexts": [ { "name": "dev", "cluster": "dev", "user": "dev", "namespace": "shop" } ],
 //     "clusters": { "dev": { "objects": [ <Kubernetes objects> ], "logs": { "<ns>/<pod>/<container>": [ "line" ] },
+//                            "openapi": { "<get --raw path>": <document> },
 //                            "unreachable": false, "forbidNamespaces": false } } }
+//
+// `kubectl kustomize <dir>` joins the kustomization's resources (M79b). With `helm` as its first argument it stands in for
+// Helm's `helm template <release> <chart> [--values file] [--namespace ns]`: each template of the chart with
+// {{ .Values.a.b }}, {{ .Release.Name }}, {{ .Release.Namespace }} and {{ .Chart.Name }} filled in, under Helm's
+// `# Source:` comments; a value the values don't have fails as Helm does.
 
 using System.Globalization;
 using System.Net;
@@ -25,7 +31,7 @@ if (Environment.GetEnvironmentVariable("CODALUS_FAKE_KUBECTL_LOG") is { Length: 
 Console.OutputEncoding = new UTF8Encoding(false);
 try
 {
-    return await new FakeKubectl(clusterFile).RunAsync(args);
+    return args is ["helm", .. var helm] ? FakeHelm.Run(helm) : await new FakeKubectl(clusterFile).RunAsync(args);
 }
 catch (KubectlError error)
 {
@@ -135,10 +141,16 @@ internal sealed class FakeKubectl(string clusterFile)
             return ConfigView();
         }
 
+        if (rest.Count >= 2 && rest[0] == "kustomize")
+        {
+            return Kustomize(rest[1]);
+        }
+
         SelectContext();
         var verb = rest.Count > 0 ? rest[0] : throw new KubectlError("error: You must specify the type of resource to get.");
         return verb switch
         {
+            "get" when flags.ContainsKey("--raw") => Raw(rest[1]),
             "get" => Get(rest.Skip(1).ToList(), output, flags.ContainsKey("--ignore-not-found")),
             "describe" => Describe(rest[1], rest[2]),
             "logs" => await LogsAsync(rest[1], flags),
@@ -151,6 +163,47 @@ internal sealed class FakeKubectl(string clusterFile)
             "exec" => Exec(rest[1], dashDash >= 0 ? rest.Skip(dashDash) : []),
             _ => throw new KubectlError($"error: unknown command \"{verb}\" for \"kubectl\""),
         };
+    }
+
+    // ------------------------------------------------------------------ M79b: schemas and Kustomize
+
+    private int Raw(string path)
+    {
+        var key = path.Split('?')[0];
+        var document = _cluster["openapi"]?[key] ?? throw new KubectlError($"Error from server (NotFound): the server could not find the requested resource");
+        Console.Out.Write(document.ToJsonString());
+        Console.Out.Write('\n');
+        return 0;
+    }
+
+    private static readonly string[] s_kustomizations = ["kustomization.yaml", "kustomization.yml", "Kustomization"];
+
+    private static int Kustomize(string folder)
+    {
+        var file = s_kustomizations.Select(n => Path.Combine(folder, n)).FirstOrDefault(File.Exists)
+            ?? throw new KubectlError($"error: unable to find one of 'kustomization.yaml', 'kustomization.yml' or 'Kustomization' in directory '{Path.GetFullPath(folder)}'");
+        var stream = new YamlStream();
+        stream.Load(new StringReader(File.ReadAllText(file)));
+        var root = (YamlMappingNode)stream.Documents[0].RootNode;
+        var prefix = root.Children.TryGetValue(new YamlScalarNode("namePrefix"), out var p) ? ((YamlScalarNode)p).Value : null;
+        var parts = new List<string>();
+        if (root.Children.TryGetValue(new YamlScalarNode("resources"), out var resources))
+        {
+            foreach (var resource in ((YamlSequenceNode)resources).Children.OfType<YamlScalarNode>())
+            {
+                var path = Path.Combine(folder, resource.Value!);
+                if (!File.Exists(path))
+                {
+                    throw new KubectlError($"error: accumulating resources: accumulation err='accumulating resources from '{resource.Value}': open {Path.GetFullPath(path)}: no such file or directory'");
+                }
+
+                var text = File.ReadAllText(path).Trim();
+                parts.Add(prefix is null ? text : System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^(  name: )(\S+)", "${1}" + prefix + "$2", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)));
+            }
+        }
+
+        Console.Out.Write(string.Join("\n---\n", parts) + "\n");
+        return 0;
     }
 
     // ------------------------------------------------------------------ contexts
@@ -695,4 +748,108 @@ internal sealed class FakeKubectl(string clusterFile)
         YamlScalarNode scalar => JsonValue.Create(scalar.Value ?? ""),
         _ => null,
     };
+}
+
+internal static class FakeHelm
+{
+    public static int Run(string[] args)
+    {
+        if (args is not ["template", var release, var chart, .. var rest])
+        {
+            throw new KubectlError("Error: the fake helm runs only 'helm template <release> <chart>'");
+        }
+
+        string? valuesFile = null;
+        var ns = "default";
+        for (var i = 0; i < rest.Length; i++)
+        {
+            if (rest[i] is "--values" or "-f")
+            {
+                valuesFile = rest[++i];
+            }
+            else if (rest[i] is "--namespace" or "-n")
+            {
+                ns = rest[++i];
+            }
+        }
+
+        var chartFile = Path.Combine(chart, "Chart.yaml");
+        if (!File.Exists(chartFile))
+        {
+            throw new KubectlError($"Error: Chart.yaml file is missing");
+        }
+
+        var chartName = Scalars(File.ReadAllText(chartFile)).GetValueOrDefault("name") ?? Path.GetFileName(chart);
+        var values = File.Exists(Path.Combine(chart, "values.yaml")) ? Scalars(File.ReadAllText(Path.Combine(chart, "values.yaml"))) : [];
+        if (valuesFile is not null)
+        {
+            if (!File.Exists(valuesFile))
+            {
+                throw new KubectlError($"Error: open {valuesFile}: no such file or directory");
+            }
+
+            foreach (var (key, value) in Scalars(File.ReadAllText(valuesFile)))
+            {
+                values[key] = value;
+            }
+        }
+
+        var output = new StringBuilder();
+        foreach (var template in Directory.EnumerateFiles(Path.Combine(chart, "templates"), "*.yaml").Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(template);
+            var lines = File.ReadAllLines(template);
+            var rendered = new List<string>();
+            for (var l = 0; l < lines.Length; l++)
+            {
+                var line = lines[l];
+                rendered.Add(System.Text.RegularExpressions.Regex.Replace(line, @"\{\{-?\s*(\.[A-Za-z0-9_.]+)\s*-?\}\}", m =>
+                {
+                    var reference = m.Groups[1].Value;
+                    return reference switch
+                    {
+                        ".Release.Name" => release,
+                        ".Release.Namespace" => ns,
+                        ".Chart.Name" => chartName,
+                        _ when reference.StartsWith(".Values.", StringComparison.Ordinal) && values.TryGetValue(reference[".Values.".Length..], out var value) => value,
+                        _ => throw new KubectlError($"Error: template: {chartName}/templates/{name}:{l + 1}:{m.Index + 3}: executing \"{chartName}/templates/{name}\" at <{reference}>: nil pointer evaluating interface {{}}"),
+                    };
+                }, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)));
+            }
+
+            output.Append("---\n# Source: ").Append(chartName).Append("/templates/").Append(name).Append('\n').Append(string.Join('\n', rendered).TrimEnd()).Append('\n');
+        }
+
+        Console.Out.Write(output.ToString());
+        return 0;
+    }
+
+    /// <summary>A values file's scalars by dotted path (a.b.c).</summary>
+    private static Dictionary<string, string> Scalars(string yaml)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var stream = new YamlStream();
+        stream.Load(new StringReader(yaml));
+        if (stream.Documents.Count > 0)
+        {
+            Walk(stream.Documents[0].RootNode, string.Empty, result);
+        }
+
+        return result;
+
+        static void Walk(YamlNode node, string prefix, Dictionary<string, string> into)
+        {
+            if (node is YamlMappingNode mapping)
+            {
+                foreach (var (key, value) in mapping.Children)
+                {
+                    Walk(value, prefix.Length == 0 ? ((YamlScalarNode)key).Value! : prefix + "." + ((YamlScalarNode)key).Value, into);
+                }
+            }
+            else if (node is YamlScalarNode scalar)
+            {
+                into[prefix] = scalar.Value ?? string.Empty;
+            }
+        }
+    }
 }

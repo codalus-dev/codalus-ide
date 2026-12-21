@@ -597,6 +597,7 @@ public static class CommandIcons
         ["containers.attach"] = new("container"),
         ["kubernetes.show"] = new("cube"),
         ["kubernetes.apply"] = new("upload"),
+        ["kubernetes.render"] = new("file-code"),
         ["containers.composeDebug"] = new("container"),
         ["debug.webPage"] = new("globe"),
         ["debug.stepInto"] = new("step-into", Navigate),

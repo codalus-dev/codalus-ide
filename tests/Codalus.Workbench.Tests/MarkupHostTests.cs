@@ -327,6 +327,238 @@ public sealed class MarkupHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Kubernetes_manifests_are_checked_against_their_kinds_schema_document_by_document()
+    {
+        var ct = Timeout();
+        var text = """
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: web
+            spec:
+              replicas: two
+              selector:
+                matchLabels:
+                  app: web
+              template:
+                metadata:
+                  labels:
+                    app: web
+                spec:
+                  containers:
+                    - name: web
+                      image: contoso/web:1.0
+                      ports:
+                        - containerPort: 8080
+                      resources:
+                        limits:
+                          cpu: 1
+                          memory: 256Mi
+                      imagePullPolice: Always
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: web
+            spec:
+              ports:
+                - port: 80
+                  targetPort: http
+            ---
+            apiVersion: apps/v1
+            kind: Deploymant
+            metadata:
+              name: typo
+            ---
+            apiVersion: contoso.example/v1
+            kind: Widget
+            spec:
+              anything: goes
+            """;
+        var (manifest, uri, client) = await OpenAsync(Path.Combine("deploy", "web.yaml"), text);
+        var problems = await DiagnosticsAsync(manifest, d => d.Count >= 3, ct);
+        var lines = text.Split('\n');
+
+        // A number for replicas, the unknown field kubectl's strict validation refuses, and the kind apps/v1 doesn't
+        // have; the Service's int-or-string port and the quantities pass, and the custom resource isn't checked.
+        Assert.Collection(
+            problems.OrderBy(p => p.Range.Start.Line),
+            p =>
+            {
+                Assert.Equal("yaml.schema", p.Code);
+                Assert.Equal(5, p.Range.Start.Line);
+                Assert.Contains("integer", p.Message, StringComparison.Ordinal);
+            },
+            p =>
+            {
+                Assert.Equal(DiagnosticSeverity.Warning, p.Severity);
+                Assert.Contains("imagePullPolice", p.Message, StringComparison.Ordinal);
+                Assert.Equal(Array.FindIndex(lines, l => l.Contains("imagePullPolice", StringComparison.Ordinal)), p.Range.Start.Line);
+            },
+            p =>
+            {
+                Assert.Equal("yaml.kubernetes", p.Code);
+                Assert.Contains("Deploymant", p.Message, StringComparison.Ordinal);
+                Assert.Contains("Kubernetes 1.38", p.Message, StringComparison.Ordinal);
+                Assert.Equal(Array.FindIndex(lines, l => l.Contains("Deploymant", StringComparison.Ordinal)), p.Range.Start.Line);
+            });
+
+        var hover = await client.HoverAsync(uri, At(text, "    targetP"), ct);
+        Assert.Contains("integer | string", hover!.Contents.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Kubernetes_manifests_complete_keys_values_kinds_and_new_manifests()
+    {
+        var ct = Timeout();
+        var text = """
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: web
+            spec:
+              template:
+                spec:
+                  containers:
+                    - name: web
+                      image: contoso/web:1.0
+                      imagePullPolicy: 
+                      
+            """;
+        var (manifest, uri, client) = await OpenAsync("web.yaml", text);
+
+        // Keys of the item the caret is in, without the ones it has, with their descriptions.
+        var keys = await client.CompletionAsync(uri, new Position(11, 10), null, ct);
+        Assert.Contains(keys.Items, i => i.Label == "ports" && i.TextEdit!.NewText == "ports:\n            - " && i.Documentation is not null);
+        Assert.Contains(keys.Items, i => i.Label == "env");
+        Assert.DoesNotContain(keys.Items, i => i.Label is "name" or "image" or "imagePullPolicy");
+
+        // A field's values.
+        var values = await client.CompletionAsync(uri, new Position(10, 27), null, ct);
+        Assert.Equal(["Always", "IfNotPresent", "Never"], values.Items.Select(i => i.Label).Order(StringComparer.Ordinal));
+
+        // spec's keys, at its indentation.
+        var spec = await client.CompletionAsync(uri, At(text, "spec:\n  template:\n    spec:\n      containers:\n        - name: web\n          image: contoso/web:1.0\n          imagePullPolicy: \n"), null, ct);
+        Assert.NotNull(spec);
+
+        // The kinds of apps/v1.
+        var kinds = await client.CompletionAsync(uri, At(text, "kind: "), null, ct);
+        Assert.Contains(kinds.Items, i => i.Label == "StatefulSet");
+        Assert.DoesNotContain(kinds.Items, i => i.Label is "Service" or "DeploymentList");
+
+        // An empty file: new manifests.
+        var (_, emptyUri, _) = await OpenAsync("service.yaml", string.Empty);
+        var snippets = await client.CompletionAsync(emptyUri, new Position(0, 0), null, ct);
+        var service = Assert.Single(snippets.Items, i => i.Label == "Service");
+        Assert.Equal(InsertTextFormat.Snippet, service.InsertTextFormat);
+        Assert.StartsWith("apiVersion: v1\nkind: Service\n", service.TextEdit!.NewText, StringComparison.Ordinal);
+
+        // With nothing typed the list offers the most common one, softly, not the shortest name (Job, found by hand).
+        var preselected = Assert.Single(snippets.Items, i => i.Preselect == true);
+        Assert.Equal("Deployment", preselected.Label);
+        Assert.True(preselected.SoftSelection);
+        _ = manifest;
+    }
+
+    [Fact]
+    public async Task Helm_charts_check_Chart_yaml_and_values_and_leave_templates_alone()
+    {
+        var ct = Timeout();
+        await File.WriteAllTextAsync(Path.Combine(_root, "values.schema.json"), "{}", ct); // not a chart: no effect
+        var (chart, _, _) = await OpenAsync(Path.Combine("charts", "web", "Chart.yaml"), "apiVersion: v2\nname: web\nversion: 0.1.0\nicon: 3\nhome2: x\n");
+        Assert.Contains(await DiagnosticsAsync(chart, d => d.Count >= 2, ct), d => d.Message.Contains("home2", StringComparison.Ordinal));
+        await File.WriteAllTextAsync(Path.Combine(_root, "charts", "web", "values.schema.json"), """{ "type": "object", "properties": { "replicaCount": { "type": "integer" } } }""", ct);
+        var (values, _, _) = await OpenAsync(Path.Combine("charts", "web", "values.yaml"), "replicaCount: many\n");
+        Assert.Contains(await DiagnosticsAsync(values, d => d.Count > 0, ct), d => d.Range.Start.Line == 0 && d.Message.Contains("integer", StringComparison.Ordinal));
+
+        // A template is Go text until Helm renders it: neither its syntax nor its schema is checked.
+        var (template, _, _) = await OpenAsync(Path.Combine("charts", "web", "templates", "deployment.yaml"), "apiVersion: apps/v1\nkind: Deployment\nspec:\n  replicas: {{ .Values.replicaCount }}\n  {{- with .Values.x }}\n");
+        var (plain, _, _) = await OpenAsync(Path.Combine("other", "templates", "broken.yaml"), "a: [1\n");
+        Assert.NotEmpty(await DiagnosticsAsync(plain, d => d.Count > 0, ct));
+        Assert.Empty(_service.Diagnostics.For(template));
+
+        var (kustomization, _, _) = await OpenAsync(Path.Combine("deploy", "kustomization.yaml"), "resources:\n  - web.yaml\nnamePrefx: dev-\n");
+        Assert.Contains(await DiagnosticsAsync(kustomization, d => d.Count > 0, ct), d => d.Message.Contains("namePrefx", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_clusters_own_schemas_replace_the_bundled_ones_for_its_files()
+    {
+        var ct = Timeout();
+        var schemas = Path.Combine(_root, "cluster-schemas");
+        Directory.CreateDirectory(schemas);
+        await File.WriteAllTextAsync(Path.Combine(schemas, "apis__contoso.example__v1.json"), """
+            { "components": { "schemas": {
+              "com.example.contoso.v1.Widget": {
+                "type": "object",
+                "x-kubernetes-group-version-kind": [{ "group": "contoso.example", "version": "v1", "kind": "Widget" }],
+                "properties": {
+                  "apiVersion": { "type": "string" }, "kind": { "type": "string" },
+                  "metadata": { "allOf": [{ "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta" }] },
+                  "spec": { "type": "object", "properties": { "size": { "type": "integer", "x-kubernetes-int-or-string": true }, "color": { "type": "string" } } }
+                } },
+              "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta": { "type": "object", "properties": { "name": { "type": "string" } } }
+            } } }
+            """, ct);
+        var text = "apiVersion: contoso.example/v1\nkind: Widget\nmetadata:\n  name: w\nspec:\n  size: large\n  colour: red\n";
+        var (widget, _, _) = await OpenAsync(Path.Combine("cluster", "widget.yaml"), text);
+        var (elsewhere, _, _) = await OpenAsync(Path.Combine("other", "widget.yaml"), text);
+        await _service.ConfigureAsync(System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object>
+        {
+            ["schemaDownload"] = false,
+            ["kubernetesSchemas"] = new[] { new Dictionary<string, string> { ["under"] = Path.Combine(_root, "cluster"), ["folder"] = schemas } },
+        }));
+
+        // int-or-string takes "large"; the unknown field is flagged. Files elsewhere keep the bundled schemas, which
+        // don't know the custom resource.
+        var problem = Assert.Single(await DiagnosticsAsync(widget, d => d.Count > 0, ct));
+        Assert.Contains("colour", problem.Message, StringComparison.Ordinal);
+        await Task.Delay(500, ct);
+        Assert.Empty(_service.Diagnostics.For(elsewhere));
+    }
+
+    [Fact]
+    public async Task A_value_kubernetes_names_only_in_prose_is_a_warning_unless_the_set_is_open()
+    {
+        // imagePullPolicy's choices are in its description, not an enum: "Sometimes" went unflagged (QA, M79b). A
+        // secret's type is open (custom types are fine).
+        var ct = Timeout();
+        var text = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: p\nspec:\n  containers:\n    - name: web\n      image: contoso/web\n      imagePullPolicy: Sometimes\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: s\ntype: contoso.example/token\n";
+        var (path, _, _) = await OpenAsync(Path.Combine("k8s", "pod.yaml"), text);
+        var problem = Assert.Single(await DiagnosticsAsync(path, d => d.Count > 0, ct));
+        Assert.Equal(DiagnosticSeverity.Warning, problem.Severity);
+        Assert.Equal("Kubernetes doesn't take 'Sometimes' here: use one of Always, IfNotPresent, Never.", problem.Message);
+        Assert.Equal(8, problem.Range.Start.Line);
+    }
+
+    [Fact]
+    public async Task What_kubectl_reads_from_a_cluster_is_what_the_host_checks_its_custom_resources_against()
+    {
+        var ct = Timeout();
+        using var fake = new Codalus.Tests.FakeKubectl();
+        var kubectl = new Codalus.Workbench.Kubernetes.Kubectl(fake.Tool);
+        foreach (var (name, value) in fake.Environment)
+        {
+            kubectl.Environment[name] = value;
+        }
+
+        var cache = Path.Combine(_root, "cache");
+        await Codalus.Workbench.Kubernetes.KubeOpenApi.FetchAsync(kubectl, cache, "kind-dev", ct);
+        var (widget, uri, client) = await OpenAsync("widget.yaml", "apiVersion: contoso.example/v1\nkind: Widget\nmetadata:\n  name: w\nspec:\n  size: 3\n  colour: red\n");
+        await _service.ConfigureAsync(System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object>
+        {
+            ["schemaDownload"] = false,
+            ["kubernetesSchemas"] = new[] { new Dictionary<string, string> { ["folder"] = Codalus.Workbench.Kubernetes.KubeOpenApi.FolderFor(cache, "kind-dev"), ["name"] = "kind-dev" } },
+        }));
+
+        var problem = Assert.Single(await DiagnosticsAsync(widget, d => d.Count > 0, ct));
+        Assert.Contains("colour", problem.Message, StringComparison.Ordinal);
+        var hover = await client.HoverAsync(uri, new Position(5, 3), ct); // size: int-or-string, as the cluster says
+        Assert.NotNull(hover);
+        Assert.Contains("integer | string", hover.Contents.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Config_files_know_the_system_serviceModel_section()
     {
         var ct = Timeout();

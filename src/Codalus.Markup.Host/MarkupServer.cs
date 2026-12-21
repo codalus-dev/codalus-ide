@@ -33,7 +33,7 @@ internal sealed class MarkupServer
     {
         _connection = connection;
         _json = new JsonLanguage(_schemas);
-        _yaml = new YamlLanguage(_schemas);
+        _yaml = new YamlLanguage(_schemas) { Log = Log };
         _xml = new XmlLanguage(EvaluateAsync);
     }
 
@@ -84,6 +84,7 @@ internal sealed class MarkupServer
             {
                 _ when JsonLanguage.Handles(document.LanguageId) => await _json.CompletionAsync(document, offset, ct).ConfigureAwait(false),
                 _ when XmlLanguage.Handles(document.LanguageId) => _xml.Completion(document, offset),
+                _ when YamlLanguage.Handles(document.LanguageId) => await _yaml.CompletionAsync(document, offset, ct).ConfigureAwait(false),
                 "editorconfig" => EditorConfigLanguage.Completion(document, offset),
                 _ => new CompletionList(false, []),
             };
@@ -92,8 +93,9 @@ internal sealed class MarkupServer
     }
 
     /// <summary>
-    /// Options: <c>{ "schemaDownload": bool, "schemaCache": path, "xmlSchemas": [{ "pattern": glob, "schema": path }] }</c>
-    /// (initialization options or settings). New XML schema associations validate the open XML documents again.
+    /// Options: <c>{ "schemaDownload": bool, "schemaCache": path, "xmlSchemas": [{ "pattern": glob, "schema": path }],
+    /// "kubernetesSchemas": [{ "under": folder?, "folder": path, "name": context }] }</c> (initialization options or settings). New XML schema
+    /// associations validate the open XML documents again, new Kubernetes schemas the YAML ones.
     /// </summary>
     private void Configure(JsonElement? options)
     {
@@ -132,11 +134,29 @@ internal sealed class MarkupServer
         {
             _schemas = new SchemaStore(cache, download, Log);
             _json = new JsonLanguage(_schemas);
-            _yaml = new YamlLanguage(_schemas);
+            _yaml = new YamlLanguage(_schemas) { Log = Log, ClusterSchemas = _yaml.ClusterSchemas };
         }
         else
         {
             _schemas.AllowDownloads = download;
+        }
+
+        // The clusters' own schemas (M79b): the YAML documents are checked against them again.
+        if (o.TryGetProperty("kubernetesSchemas", out var kubernetes) && kubernetes.ValueKind == JsonValueKind.Array)
+        {
+            _yaml.ClusterSchemas =
+            [
+                .. kubernetes.EnumerateArray()
+                    .Where(k => k.ValueKind == JsonValueKind.Object && k.TryGetProperty("folder", out var f) && f.ValueKind == JsonValueKind.String)
+                    .Select(k => (
+                        k.TryGetProperty("under", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null,
+                        k.GetProperty("folder").GetString()!,
+                        k.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null)),
+            ];
+            foreach (var document in _documents.All.Where(d => YamlLanguage.Handles(d.LanguageId)))
+            {
+                Schedule(document, TimeSpan.Zero);
+            }
         }
     }
 

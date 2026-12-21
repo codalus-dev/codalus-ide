@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Kubernetes;
 
@@ -42,6 +43,21 @@ public sealed class Kubectl(IReadOnlyList<string> tool)
     public const string ProductionContextsSetting = "kubernetes.productionContexts";
 
     public IReadOnlyList<string> Tool { get; } = tool.Count > 0 ? tool : ["kubectl"];
+
+    /// <summary>The tool's name in messages (Helm runs through this class too, M79b).</summary>
+    public string Name { get; init; } = "kubectl";
+
+    /// <summary>The setting that names the tool's command line, which a message about a missing tool points to.</summary>
+    public string Setting { get; init; } = ToolSetting;
+
+    /// <summary>What to say when a tool isn't found: what to install, and the setting that names it.</summary>
+    public static string NotFound(string name, string setting, string detail) =>
+        Localizer.Format("msg.kubernetes.toolNotFound", "{0} wasn't found ({1}). Install {0} and make sure it is on the search path, or set '{2}'.", name, detail, setting);
+
+    /// <summary>What to say when a tool's process didn't start.</summary>
+    public static string DidNotStart(string name) => Localizer.Format("msg.kubernetes.toolDidNotStart", "{0} didn't start.", name);
+
+    private static string NotJson(string detail) => Localizer.Format("msg.kubernetes.answerNotJson", "kubectl's answer couldn't be read: {0}", detail);
 
     /// <summary>Variables for every command (tests point <c>KUBECONFIG</c> and the stand-in's cluster elsewhere).</summary>
     public Dictionary<string, string> Environment { get; } = new(StringComparer.Ordinal);
@@ -270,11 +286,11 @@ public sealed class Kubectl(IReadOnlyList<string> tool)
         Process process;
         try
         {
-            process = Process.Start(start) ?? throw new KubectlException($"{Tool[0]} did not start.");
+            process = Process.Start(start) ?? throw new KubectlException(DidNotStart(Name));
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new KubectlException($"kubectl wasn't found ({ex.Message}). Install kubectl and make sure it is on the search path, or set '{ToolSetting}'.", ex);
+            throw new KubectlException(NotFound(Name, Setting, ex.Message), ex);
         }
 
         using (process)
@@ -353,11 +369,11 @@ public sealed class Kubectl(IReadOnlyList<string> tool)
     {
         try
         {
-            return JsonNode.Parse(json) as JsonObject ?? throw new KubectlException("kubectl's answer isn't a JSON object.");
+            return JsonNode.Parse(json) as JsonObject ?? throw new KubectlException(NotJson(Localizer.Get("msg.kubernetes.notJsonObject", "it isn't a JSON object")));
         }
         catch (JsonException ex)
         {
-            throw new KubectlException("kubectl's answer isn't JSON: " + ex.Message, ex);
+            throw new KubectlException(NotJson(ex.Message), ex);
         }
     }
 

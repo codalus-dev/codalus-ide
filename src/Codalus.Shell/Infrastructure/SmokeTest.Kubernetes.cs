@@ -69,6 +69,62 @@ internal sealed partial class SmokeTest
         }
     }
 
+    /// <summary>
+    /// M79b's smoke step: a custom resource checked against the cluster's own schemas, read through the stand-in kubectl's
+    /// <c>get --raw</c>; and Render, the stand-in's <c>helm template</c> opened read-only with its problem at its template
+    /// in the Error List. The markup host's bundled Kubernetes schemas and its YAML documents run as shipped.
+    /// </summary>
+    private async Task KubernetesManifestsStepAsync()
+    {
+        var kubectl = await BuildStandInKubectlAsync().ConfigureAwait(true);
+        var cluster = Path.Combine(Work, "kubectl-manifests-cluster.json");
+        File.Copy(Path.Combine(Path.GetDirectoryName(kubectl)!, "cluster.json"), cluster, overwrite: true);
+        var settings = shell.Workbench.Settings;
+        var vm = shell.KubernetesWindow;
+        shell.KubectlEnvironment["CODALUS_FAKE_KUBECTL_CLUSTER"] = cluster;
+        var tool = "dotnet \"" + kubectl + "\"";
+        var folder = Path.Combine(Work, "kubernetes-manifests");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            await settings.SetAsync(Kubectl.ToolSetting, tool, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await settings.SetAsync(KubeRender.HelmSetting, tool + " helm", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            vm.Context = "kind-dev"; // the cluster that has the custom resource
+            await WaitAsync(() => !vm.IsBusy, () => $"the Kubernetes window has read kind-dev ({vm.Status})", 60).ConfigureAwait(true);
+
+            // A custom resource only the cluster knows: its schemas are read when the manifest opens, then it's checked.
+            var widget = Path.Combine(folder, "widget.yaml");
+            await File.WriteAllTextAsync(widget, "apiVersion: contoso.example/v1\nkind: Widget\nmetadata:\n  name: front-door\nspec:\n  size: large\n  colour: red\n").ConfigureAwait(true);
+            await shell.OpenFileAsync(widget).ConfigureAwait(true);
+            await WaitAsync(() => shell.Languages.Diagnostics.For(widget).Any(d => d.Message.Contains("colour", StringComparison.Ordinal)),
+                () => "the cluster's Widget schema flags the unknown field (" + string.Join(" | ", shell.Languages.Diagnostics.For(widget).Select(d => d.Message)) + ")", 90).ConfigureAwait(true);
+            Check(!shell.Languages.Diagnostics.For(widget).Any(d => d.Message.Contains("size", StringComparison.Ordinal)), "the cluster's int-or-string field takes a string");
+
+            // Render: a chart with the production values, whose replicas aren't a number.
+            var chart = Path.Combine(folder, "shop");
+            Directory.CreateDirectory(Path.Combine(chart, "templates"));
+            await File.WriteAllTextAsync(Path.Combine(chart, "Chart.yaml"), "apiVersion: v2\nname: shop\nversion: 0.1.0\n").ConfigureAwait(true);
+            await File.WriteAllTextAsync(Path.Combine(chart, "values.yaml"), "replicas: 2\n").ConfigureAwait(true);
+            await File.WriteAllTextAsync(Path.Combine(chart, "values-prod.yaml"), "replicas: many\n").ConfigureAwait(true);
+            var template = Path.Combine(chart, "templates", "deployment.yaml");
+            await File.WriteAllTextAsync(template, "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}-web\nspec:\n  replicas: {{ .Values.replicas }}\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers:\n        - name: web\n          image: contoso/web:1.0\n").ConfigureAwait(true);
+            await shell.RenderKubernetesAsync(Path.Combine(chart, "values-prod.yaml")).ConfigureAwait(true);
+            Check(shell.ActiveEditor is { Model.IsReadOnly: true } rendered && shell.IsKubernetesRender(rendered.Model.Path!), "what Helm rendered opens read-only");
+            await WaitAsync(() => shell.ErrorList.LiveRows(ShellHost.HelmErrorSource).Any(r => r.Path == template && r.Line == 6),
+                () => "the Error List shows the rendered problem at its template (" + string.Join(" | ", shell.ErrorList.LiveRows(ShellHost.HelmErrorSource).Select(r => $"{r.File}:{r.Line} {r.Description}")) + ")", 90).ConfigureAwait(true);
+            shell.Layout.ShowToolWindow(ViewModels.ErrorListViewModel.ToolWindowId, focus: false);
+            await SettleAsync().ConfigureAwait(true);
+            Screenshot("smoke-test-kubernetes-render.png");
+        }
+        finally
+        {
+            shell.KubectlEnvironment.Clear();
+            await settings.SetAsync(Kubectl.ToolSetting, (JsonElement?)null, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await settings.SetAsync(KubeRender.HelmSetting, (JsonElement?)null, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            shell.Layout.CloseDocuments([.. shell.Layout.Documents]);
+        }
+    }
+
     /// <summary>Builds the stand-in kubectl from the repository into the work folder and returns its assembly.</summary>
     private async Task<string> BuildStandInKubectlAsync()
     {
