@@ -184,6 +184,50 @@ public sealed class ProjectWatcherTests : IAsyncLifetime
         await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
     }
 
+    /// <summary>
+    /// An <c>.editorconfig</c> that was there before the watch started, written over in place and by an editor's atomic
+    /// save, isn't reported as added (macOS raised Created for both); deleted, it is.
+    /// </summary>
+    [Fact]
+    public async Task An_editorconfig_from_before_the_watch_is_reported_only_when_deleted()
+    {
+        var folder = Path.Combine(_root, "Other");
+        Directory.CreateDirectory(folder);
+        var editorConfig = Path.Combine(folder, ".editorconfig");
+        await File.WriteAllTextAsync(editorConfig, "root = true\n", TestContext.Current.CancellationToken);
+        var reported = new List<ProjectWatcher.Changes>();
+        List<ProjectWatcher.Changes> Reported()
+        {
+            lock (reported)
+            {
+                return [.. reported];
+            }
+        }
+
+        using var watcher = new ProjectWatcher(changes =>
+        {
+            lock (reported)
+            {
+                reported.Add(changes);
+            }
+
+            return Task.CompletedTask;
+        });
+        watcher.Watch(folder, null, []);
+
+        // Written over, in place and by a rename onto it; then a fence, so everything before it has been reported.
+        await File.WriteAllTextAsync(editorConfig, "root = true\n[*.cs]\n", TestContext.Current.CancellationToken);
+        var temporary = Path.Combine(folder, ".editorconfig.tmp");
+        await File.WriteAllTextAsync(temporary, "root = true\n[*]\n", TestContext.Current.CancellationToken);
+        File.Move(temporary, editorConfig, overwrite: true);
+        Directory.CreateDirectory(Path.Combine(folder, "Fence"));
+        await WaitUntilAsync(() => Reported().Any(c => c.Directories.Contains(folder)));
+        Assert.All(Reported(), c => Assert.Empty(c.ConfigFolders));
+
+        File.Delete(editorConfig);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(folder)));
+    }
+
     [Fact]
     public async Task Other_changes_are_reported_during_a_restore()
     {
