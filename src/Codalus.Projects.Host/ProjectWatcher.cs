@@ -15,6 +15,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
     private readonly Lock _gate = new();
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(s_pathComparer);
     private readonly Dictionary<string, DateTime> _suppressed = new(s_pathComparer);
+
+    /// <summary>When each watched folder's watcher started.</summary>
+    private readonly Dictionary<string, DateTime> _watchedSince = new(s_pathComparer);
+
+    /// <summary>The analyzer config files an event has named, and whether each existed then.</summary>
+    private readonly Dictionary<string, bool> _configFiles = new(s_pathComparer);
     private HashSet<string> _imports = new(s_pathComparer);
     private string _solution = string.Empty;
     private Pending _pending = new();
@@ -71,6 +77,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             {
                 _watchers[stale].Dispose();
                 _watchers.Remove(stale);
+                _watchedSince.Remove(stale);
             }
 
             foreach (var root in roots.Where(r => !_watchers.ContainsKey(r) && Directory.Exists(r)))
@@ -82,15 +89,16 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                     InternalBufferSize = 64 * 1024,
                 };
                 watcher.Created += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
-                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
+                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true, gone: true);
                 watcher.Changed += (_, e) => OnEvent(e.FullPath, structural: false);
                 // A file renamed onto a name may have replaced one there (an editor's atomic save): not a file added.
                 watcher.Renamed += (_, e) =>
                 {
-                    OnEvent(e.OldFullPath, structural: true, added: true);
+                    OnEvent(e.OldFullPath, structural: true, added: true, gone: true);
                     OnEvent(e.FullPath, structural: true);
                 };
                 watcher.Error += (_, _) => OnOverflow();
+                _watchedSince[root] = DateTime.UtcNow;
                 watcher.EnableRaisingEvents = true;
                 _watchers[root] = watcher;
             }
@@ -161,8 +169,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         }
     }
 
-    /// <param name="added">The file is new there, or gone (created, deleted or renamed away), not written over.</param>
-    private void OnEvent(string path, bool structural, bool added = false)
+    /// <param name="added">
+    /// The event says the file is new there, or gone (created, deleted or renamed away), not written over. For an analyzer
+    /// config file, <see cref="ConfigFileCameOrWent"/> checks that it is.
+    /// </param>
+    /// <param name="gone">The event says the file is gone (deleted or renamed away), not created.</param>
+    private void OnEvent(string path, bool structural, bool added = false, bool gone = false)
     {
         lock (_gate)
         {
@@ -198,9 +210,17 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             else if (structural && !IsBuildOutput(path))
             {
                 _pending.Directories.Add(Path.GetDirectoryName(path)!);
-                if (added && IsAnalyzerConfig(path))
+                if (IsAnalyzerConfig(path))
                 {
-                    _pending.ConfigFolders.Add(Path.GetDirectoryName(path)!);
+                    if (!added)
+                    {
+                        // Renamed onto: it's there now, whether it replaced one or not.
+                        _configFiles[path] = File.Exists(path);
+                    }
+                    else if (ConfigFileCameOrWent(path, gone))
+                    {
+                        _pending.ConfigFolders.Add(Path.GetDirectoryName(path)!);
+                    }
                 }
             }
             else
@@ -211,6 +231,42 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             _timer ??= new Timer(_ => Flush());
             _timer.Change(s_debounce, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    /// <summary>
+    /// Whether the analyzer config file at <paramref name="path"/> was added or removed, rather than written over, for a
+    /// Created or Deleted (<paramref name="gone"/>) event. The event isn't enough, and each one taken at its word made
+    /// every project below the folder evaluate again: on macOS FSEvents keeps a recently created file's "created" flag in
+    /// the events of later writes, so .NET's watcher raised Created for an in-place overwrite and for a file renamed onto
+    /// one (an editor's atomic save); on Windows a file renamed onto one raises Deleted for it first, while it's there.
+    /// So the file's existence is compared with what the last event that named it found, or, for one no event has named
+    /// yet, with what the event says.
+    /// </summary>
+    private bool ConfigFileCameOrWent(string path, bool gone)
+    {
+        var exists = File.Exists(path);
+        var known = _configFiles.TryGetValue(path, out var existed);
+        _configFiles[path] = exists;
+        if (known)
+        {
+            return exists != existed;
+        }
+
+        if (gone || !exists)
+        {
+            // Deleted and gone: it was there. Deleted but there (replaced), or created but not there (gone again, which
+            // its own Deleted reports): not a change of its own.
+            return gone && !exists;
+        }
+
+        if (!OperatingSystem.IsMacOS())
+        {
+            return true;
+        }
+
+        // Not named by an event since the watch started: new if it was created since, not one that was there before.
+        var since = _watchedSince.Where(w => IsSameOrUnder(path, w.Key)).Select(w => w.Value).DefaultIfEmpty(DateTime.MinValue).Min();
+        return File.GetCreationTimeUtc(path) >= since;
     }
 
     /// <summary>
@@ -225,6 +281,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             _pending.Solution = true;
             _pending.Overflowed = true;
             _pending.Directories.UnionWith(_watchers.Keys);
+            _configFiles.Clear(); // what the dropped events did to them isn't known
             _timer ??= new Timer(_ => Flush());
             _timer.Change(s_debounce, Timeout.InfiniteTimeSpan);
         }
