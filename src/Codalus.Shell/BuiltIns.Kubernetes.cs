@@ -25,6 +25,12 @@ internal static partial class BuiltIns
             Category = "Kubernetes",
             Description = "Contexts marked as production: the Kubernetes window shows a red banner for them, and every change to them (from the IDE or an AI agent) asks you to type the context's name first.",
         },
+        SettingDescriptor.Create(KubeRender.HelmSetting, "\"\"", SettingType.String, ContributionSource.Shell) with
+        {
+            Title = "Helm",
+            Category = "Kubernetes",
+            Description = "The helm that Render runs for a chart, with its arguments if it needs any. Empty: helm on the search path.",
+        },
     ];
 
     public static ToolWindowDescriptor KubernetesToolWindow() =>
@@ -45,6 +51,16 @@ internal static partial class BuiltIns
                 await Infrastructure.Ui.RunAsync(shell.ApplyActiveEditorAsync).ConfigureAwait(false);
                 return null;
             });
+
+        // Render (M79b): a chart or a kustomization into a read-only YAML document; the optional argument is its path.
+        commands.Register(
+            new CommandDescriptor("kubernetes.render", "Render", ContributionSource.Shell) { Category = "Kubernetes" },
+            async (args, _) =>
+            {
+                var path = args.Count > 0 && args[0].ValueKind == System.Text.Json.JsonValueKind.String ? args[0].GetString() : null;
+                await Infrastructure.Ui.RunAsync(() => shell.RenderKubernetesAsync(path)).ConfigureAwait(false);
+                return null;
+            });
     }
 
     public static void RegisterKubernetesMenus(MenuRegistry menus)
@@ -55,6 +71,7 @@ internal static partial class BuiltIns
             // On the View menu itself, where the classic IDE keeps its server and cloud explorers: Other Windows is full.
             new MenuItemRule(MenuLocations.MenuBar("view"), "kubernetes.show", shell) { Group = "view", Order = 87 },
             new MenuItemRule(MenuLocations.EditorContext, "kubernetes.apply", shell) { Group = "6-kubernetes", Order = 0, When = WhenClause.Parse("editorLanguageId == yaml") },
+            new MenuItemRule(Views.SolutionExplorerView.ContextMenuLocation, "kubernetes.render", shell) { Group = "3-containers", Order = 6, When = WhenClause.Parse("explorerItemKubernetesRender") },
         ]);
     }
 }

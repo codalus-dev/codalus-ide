@@ -26,7 +26,7 @@ internal sealed class YamlLanguage(SchemaStore schemas)
     /// The clusters' schemas, from the shell (<c>kubernetesSchemas</c>): a folder of <c>/openapi/v3</c> documents for the
     /// files under a folder (a resource opened with Edit YAML, under its context's), or for every other file (no folder).
     /// </summary>
-    public IReadOnlyList<(string? Under, string Folder)> ClusterSchemas
+    public IReadOnlyList<(string? Under, string Folder, string? Name)> ClusterSchemas
     {
         get;
         set
@@ -41,16 +41,15 @@ internal sealed class YamlLanguage(SchemaStore schemas)
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<KubernetesSchemas?>> _clusters = new(StringComparer.Ordinal);
 
-    /// <summary>The Kubernetes schemas for a file: its cluster's, else the bundled ones.</summary>
-    internal KubernetesSchemas? KubernetesFor(string? path)
+    /// <summary>The Kubernetes schemas for a file, in the order they're asked: its cluster's, then the bundled ones (for the groups the cluster's don't have).</summary>
+    internal IReadOnlyList<KubernetesSchemas> KubernetesFor(string? path)
     {
         var entry = ClusterSchemas
             .Where(c => c.Under is null || path is not null && IsUnder(path, c.Under))
             .OrderByDescending(c => c.Under?.Length ?? -1)
-            .Select(c => c.Folder)
             .FirstOrDefault();
-        return (entry is null ? null : _clusters.GetOrAdd(entry, folder => new Lazy<KubernetesSchemas?>(() => KubernetesSchemas.LoadFolder(folder, Log))).Value)
-               ?? KubernetesSchemas.Bundled;
+        var cluster = entry.Folder is null ? null : _clusters.GetOrAdd(entry.Folder, folder => new Lazy<KubernetesSchemas?>(() => KubernetesSchemas.LoadFolder(folder, entry.Name, Log))).Value;
+        return [.. new[] { cluster, KubernetesSchemas.Bundled }.OfType<KubernetesSchemas>()];
     }
 
     private static bool IsUnder(string path, string folder)
@@ -125,19 +124,19 @@ internal sealed class YamlLanguage(SchemaStore schemas)
         kind ??= root?.Member("apiVersion") is { Kind: JsonKind.String, Text: { Length: > 0 } apiVersion } && root.Member("kind") is { Kind: JsonKind.String, Text: { Length: > 0 } kindName }
             ? (apiVersion, kindName)
             : null;
-        if (kind is { } k && KubernetesFor(path) is { } kubernetes)
+        if (kind is { } k && KubernetesFor(path) is { Count: > 0 } all)
         {
-            if (kubernetes.For(k.ApiVersion, k.Kind) is { } schema)
+            if (all.Select(s => s.For(k.ApiVersion, k.Kind)).FirstOrDefault(s => s is not null) is { } schema)
             {
                 return (schema, null);
             }
 
-            if (kubernetes.KnowsGroup(k.ApiVersion) && root?.Member("kind") is { } kindNode)
+            if (all.FirstOrDefault(s => s.KnowsGroup(k.ApiVersion)) is { } knows && root?.Member("kind") is { } kindNode)
             {
-                var versions = kubernetes.Kinds.Where(x => x.Kind == k.Kind).Select(x => x.ApiVersion).ToList();
+                var versions = all.SelectMany(s => s.Kinds).Where(x => x.Kind == k.Kind).Select(x => x.ApiVersion).Distinct().OrderBy(PreferredOrder).ToList();
                 return (null, new SchemaProblem(kindNode.Start, kindNode.End, versions.Count > 0
-                    ? Localizer.Format("yaml.kubernetes.otherVersion", "{0} doesn't have {1} in {2}: use {3}.", kubernetes.Source, k.Kind, k.ApiVersion, string.Join(", ", versions))
-                    : Localizer.Format("yaml.kubernetes.unknownKind", "{0} doesn't have the kind {1} in {2}.", kubernetes.Source, k.Kind, k.ApiVersion), true));
+                    ? Localizer.Format("yaml.kubernetes.otherVersion", "{0} doesn't have {1} in {2}: use {3}.", knows.Source, k.Kind, k.ApiVersion, string.Join(", ", versions))
+                    : Localizer.Format("yaml.kubernetes.unknownKind", "{0} doesn't have the kind {1} in {2}.", knows.Source, k.Kind, k.ApiVersion), true));
             }
 
             return (null, null); // a custom resource the schemas don't have: not checked
@@ -182,14 +181,15 @@ internal sealed class YamlLanguage(SchemaStore schemas)
         var documentText = document.Text[cursor.DocumentStart..cursor.DocumentEnd];
         var (root, kind) = ParseForCompletion(documentText);
         var kubernetes = KubernetesFor(document.Path);
+        var kinds = kubernetes.SelectMany(k => k.Kinds).DistinctBy(k => (k.ApiVersion, k.Kind)).OrderBy(k => k.Kind, StringComparer.Ordinal).ToList();
         var range = document.RangeOf(cursor.ReplaceStart, cursor.ReplaceEnd);
         var items = new List<CompletionItem>();
 
         // A Kubernetes manifest's apiVersion and kind.
-        if (cursor.Path is ["kind"] && kubernetes is not null && !HasNamedSchema(document.Path))
+        if (cursor.Path is ["kind"] && kinds.Count > 0 && !HasNamedSchema(document.Path))
         {
             var apiVersion = Scalar(documentText, "apiVersion");
-            foreach (var k in kubernetes.Kinds.Where(k => apiVersion is null || k.ApiVersion == apiVersion).DistinctBy(k => k.Kind))
+            foreach (var k in kinds.Where(k => apiVersion is null || k.ApiVersion == apiVersion).DistinctBy(k => k.Kind))
             {
                 items.Add(new CompletionItem(k.Kind) { Kind = CompletionItemKind.Class, Detail = apiVersion ?? k.ApiVersion, Documentation = Doc(k.Description), TextEdit = new TextEdit(range, k.Kind) });
             }
@@ -197,10 +197,10 @@ internal sealed class YamlLanguage(SchemaStore schemas)
             return new CompletionList(false, [.. items]);
         }
 
-        if (cursor.Path is ["apiVersion"] && kubernetes is not null && !HasNamedSchema(document.Path))
+        if (cursor.Path is ["apiVersion"] && kinds.Count > 0 && !HasNamedSchema(document.Path))
         {
             var kindName = Scalar(documentText, "kind");
-            foreach (var version in kubernetes.Kinds.Where(k => kindName is null || k.Kind == kindName).Select(k => k.ApiVersion).Distinct().OrderBy(PreferredOrder))
+            foreach (var version in kinds.Where(k => kindName is null || k.Kind == kindName).Select(k => k.ApiVersion).Distinct().OrderBy(PreferredOrder))
             {
                 items.Add(new CompletionItem(version) { Kind = CompletionItemKind.Module, TextEdit = new TextEdit(range, version), SortText = PreferredOrder(version) });
             }
@@ -208,9 +208,9 @@ internal sealed class YamlLanguage(SchemaStore schemas)
             return new CompletionList(false, [.. items]);
         }
 
-        var (schema, _) = await SchemaForAsync(document.Path, root, kind ?? PreferredKind(kubernetes, documentText), cancellationToken).ConfigureAwait(false);
+        var (schema, _) = await SchemaForAsync(document.Path, root, kind ?? PreferredKind(kinds, documentText), cancellationToken).ConfigureAwait(false);
         if (cursor.Kind == YamlCursorKind.Key && cursor.Path.Count == 0 && cursor.ExistingKeys.Count == 0 && schema is null
-            && kubernetes is not null && !HasNamedSchema(document.Path) && (document.Path is null || await schemas.ForAsync(document.Path, null, cancellationToken).ConfigureAwait(false) is null))
+            && kinds.Count > 0 && !HasNamedSchema(document.Path) && (document.Path is null || await schemas.ForAsync(document.Path, null, cancellationToken).ConfigureAwait(false) is null))
         {
             // An empty document that no schema claims: a new manifest.
             items.AddRange(KubernetesSnippets.All.Select(s => new CompletionItem(s.Label)
@@ -314,9 +314,9 @@ internal sealed class YamlLanguage(SchemaStore schemas)
         (apiVersion.Contains("alpha", StringComparison.Ordinal) ? "2" : apiVersion.Contains("beta", StringComparison.Ordinal) ? "1" : "0") + apiVersion;
 
     /// <summary>A document whose kind is typed but not its apiVersion yet: the kind's preferred version.</summary>
-    private static (string, string)? PreferredKind(KubernetesSchemas? kubernetes, string documentText) =>
-        kubernetes is not null && Scalar(documentText, "kind") is { } kind
-            ? (Scalar(documentText, "apiVersion") ?? kubernetes.Kinds.Where(k => k.Kind == kind).Select(k => k.ApiVersion).OrderBy(PreferredOrder).FirstOrDefault() ?? string.Empty, kind)
+    private static (string, string)? PreferredKind(List<KubernetesKind> kinds, string documentText) =>
+        Scalar(documentText, "kind") is { } kind
+            ? (Scalar(documentText, "apiVersion") ?? kinds.Where(k => k.Kind == kind).Select(k => k.ApiVersion).OrderBy(PreferredOrder).FirstOrDefault() ?? string.Empty, kind)
             : null;
 
     /// <summary>A top-level key's plain value, read from the lines (a document that doesn't parse while it's typed).</summary>

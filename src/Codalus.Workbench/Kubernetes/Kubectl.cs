@@ -43,6 +43,9 @@ public sealed class Kubectl(IReadOnlyList<string> tool)
 
     public IReadOnlyList<string> Tool { get; } = tool.Count > 0 ? tool : ["kubectl"];
 
+    /// <summary>What to say when the tool isn't found (Helm runs through this class too, M79b).</summary>
+    public string? MissingMessage { get; init; }
+
     /// <summary>Variables for every command (tests point <c>KUBECONFIG</c> and the stand-in's cluster elsewhere).</summary>
     public Dictionary<string, string> Environment { get; } = new(StringComparer.Ordinal);
 
@@ -274,7 +277,9 @@ public sealed class Kubectl(IReadOnlyList<string> tool)
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new KubectlException($"kubectl wasn't found ({ex.Message}). Install kubectl and make sure it is on the search path, or set '{ToolSetting}'.", ex);
+            throw new KubectlException(MissingMessage is { } missing
+                ? $"{missing} ({ex.Message})"
+                : $"kubectl wasn't found ({ex.Message}). Install kubectl and make sure it is on the search path, or set '{ToolSetting}'.", ex);
         }
 
         using (process)

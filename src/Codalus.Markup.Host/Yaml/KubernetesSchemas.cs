@@ -58,7 +58,7 @@ internal sealed class KubernetesSchemas
     /// <summary>The converted schemas: <c>{ "definitions": { name: schema } }</c>.</summary>
     public JsonSchema Schema { get; }
 
-    /// <summary>Where they come from: "Kubernetes 1.38" for the bundled ones, else the cluster's folder.</summary>
+    /// <summary>Where they come from: "Kubernetes 1.38" for the bundled ones, else the cluster's context.</summary>
     public string Source { get; }
 
     /// <summary>The kinds a manifest can be written for, by kind then version.</summary>
@@ -96,7 +96,7 @@ internal sealed class KubernetesSchemas
     /// A cluster's schemas: every <c>*.json</c> in <paramref name="folder"/> (its <c>/openapi/v3</c> group version
     /// documents, as the shell caches them), or null when there are none.
     /// </summary>
-    public static KubernetesSchemas? LoadFolder(string folder, Action<string>? log = null)
+    public static KubernetesSchemas? LoadFolder(string folder, string? name, Action<string>? log = null)
     {
         var documents = new List<JsonDocument>();
         try
@@ -118,7 +118,7 @@ internal sealed class KubernetesSchemas
                 }
             }
 
-            return documents.Count == 0 ? null : Load([.. documents.Select(d => d.RootElement)], folder);
+            return documents.Count == 0 ? null : Load([.. documents.Select(d => d.RootElement)], name ?? folder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

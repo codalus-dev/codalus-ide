@@ -150,6 +150,12 @@ public sealed class ErrorListViewModel : ObservableObject
     /// <summary>Whether AI assistance is on, so the AI items show in a row's menu.</summary>
     public Func<bool> CanUseAi { get; set; } = () => false;
 
+    /// <summary>
+    /// Files whose language service rows another source shows instead (M79b: a Helm chart rendered, whose problems point
+    /// at its templates). Called on any thread.
+    /// </summary>
+    public Func<string, bool>? ShownElsewhere { get; set; }
+
     public ErrorListViewModel(DiagnosticsStore store, BuildService builds, SolutionService solutions, Func<string?> activePath, Func<string, Position, Task> open, SettingsService? settings = null)
     {
         _store = store;
@@ -523,7 +529,8 @@ public sealed class ErrorListViewModel : ObservableObject
         string? SortKey,
         bool SortDescending,
         string GroupBy,
-        IReadOnlySet<string> Collapsed);
+        IReadOnlySet<string> Collapsed,
+        Func<string, bool>? ShownElsewhere);
 
     private sealed record ListView(List<ErrorListRow> Rows, List<object> Items, int Errors, int Warnings, int Messages);
 
@@ -539,7 +546,8 @@ public sealed class ErrorListViewModel : ObservableObject
         _sortKey,
         _sortDescending,
         GroupByValues[GroupBy],
-        new HashSet<string>(_collapsed, StringComparer.Ordinal));
+        new HashSet<string>(_collapsed, StringComparer.Ordinal),
+        ShownElsewhere);
 
     private static ListView Compute(ListQuery query, DiagnosticsStore store, BuildService builds, IReadOnlyList<ErrorListRow> hotReload)
     {
@@ -548,7 +556,7 @@ public sealed class ErrorListViewModel : ObservableObject
         var all = new List<ErrorListRow>();
         if (query.SourceFilter != 1)
         {
-            foreach (var file in store.All.Where(f => InScope(f.Path)))
+            foreach (var file in store.All.Where(f => InScope(f.Path) && query.ShownElsewhere?.Invoke(f.Path) != true))
             {
                 // Once per file, not per diagnostic: a file can have thousands.
                 var project = projectName(file.Path);

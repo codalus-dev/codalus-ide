@@ -191,6 +191,7 @@ public sealed partial class ShellHost : IEditorServices
             ["schemaDownload"] = Workbench.Settings.GetBoolean(SchemaDownloadSetting, true),
             ["schemaCache"] = Path.Combine(Paths.Cache, "schemas"),
             ["xmlSchemas"] = associations,
+            ["kubernetesSchemas"] = KubernetesSchemaOptions(),
             [MessagesLanguageKey] = MessagesLocale,
         };
         using var document = System.Text.Json.JsonDocument.Parse(options.ToJsonString());
@@ -324,6 +325,7 @@ public sealed partial class ShellHost : IEditorServices
         TextMate.Changed += (_, _) => Ui.Post(() => Editor.CodeColors.LanguagesChanged(Languages.LanguageIdOf)); // a plugin's grammars
         Layout.DocumentClosed += (_, document) => OnDocumentClosed(document);
         Layout.DocumentClosed += (_, document) => OnDiffClosed(document);
+        InitializeKubernetesManifests();
         Layout.ActiveDocumentChanged += (_, _) => OnActiveEditorChanged();
         Layout.ActiveDocumentChanged += (_, _) => RememberActiveDocument();
         Layout.ActiveDocumentChanged += (_, _) => TrackTitleDocument();
@@ -729,7 +731,9 @@ public sealed partial class ShellHost : IEditorServices
             // A library's source the debugger kept (M68a): read-only, labeled with where it came from.
             var model = IsLibrarySource(path)
                 ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, LibrarySourceLabel(path))
-                : await CodeDocument.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
+                : IsKubernetesRender(path)
+                    ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, Localizer.Get("msg.kubernetes.renderedLabel", "rendered"))
+                    : await CodeDocument.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
             Track(model);
             return model;
         }
@@ -911,6 +915,11 @@ public sealed partial class ShellHost : IEditorServices
         // UI thread for 19 MB of XML just under the large-file limits, each '<' six bytes of JSON).
         if (await Languages.OpenAsync(new LanguageDocument(model.Path, languageId, Text, Snapshot)).ConfigureAwait(true))
         {
+            if (languageId == "yaml")
+            {
+                OnYamlOpened(model.Path, model.Text.Text);
+            }
+
             foreach (var editor in LanguageViews.Where(e => e.Model == model))
             {
                 editor.Controller?.RefreshAll();

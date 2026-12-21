@@ -513,6 +513,33 @@ public sealed class MarkupHostTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_kubectl_reads_from_a_cluster_is_what_the_host_checks_its_custom_resources_against()
+    {
+        var ct = Timeout();
+        using var fake = new Codalus.Tests.FakeKubectl();
+        var kubectl = new Codalus.Workbench.Kubernetes.Kubectl(fake.Tool);
+        foreach (var (name, value) in fake.Environment)
+        {
+            kubectl.Environment[name] = value;
+        }
+
+        var cache = Path.Combine(_root, "cache");
+        await Codalus.Workbench.Kubernetes.KubeOpenApi.FetchAsync(kubectl, cache, "kind-dev", ct);
+        var (widget, uri, client) = await OpenAsync("widget.yaml", "apiVersion: contoso.example/v1\nkind: Widget\nmetadata:\n  name: w\nspec:\n  size: 3\n  colour: red\n");
+        await _service.ConfigureAsync(System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object>
+        {
+            ["schemaDownload"] = false,
+            ["kubernetesSchemas"] = new[] { new Dictionary<string, string> { ["folder"] = Codalus.Workbench.Kubernetes.KubeOpenApi.FolderFor(cache, "kind-dev"), ["name"] = "kind-dev" } },
+        }));
+
+        var problem = Assert.Single(await DiagnosticsAsync(widget, d => d.Count > 0, ct));
+        Assert.Contains("colour", problem.Message, StringComparison.Ordinal);
+        var hover = await client.HoverAsync(uri, new Position(5, 3), ct); // size: int-or-string, as the cluster says
+        Assert.NotNull(hover);
+        Assert.Contains("integer | string", hover.Contents.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Config_files_know_the_system_serviceModel_section()
     {
         var ct = Timeout();

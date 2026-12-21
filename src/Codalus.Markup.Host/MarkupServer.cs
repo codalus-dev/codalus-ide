@@ -94,7 +94,7 @@ internal sealed class MarkupServer
 
     /// <summary>
     /// Options: <c>{ "schemaDownload": bool, "schemaCache": path, "xmlSchemas": [{ "pattern": glob, "schema": path }],
-    /// "kubernetesSchemas": [{ "under": folder?, "folder": path }] }</c> (initialization options or settings). New XML schema
+    /// "kubernetesSchemas": [{ "under": folder?, "folder": path, "name": context }] }</c> (initialization options or settings). New XML schema
     /// associations validate the open XML documents again, new Kubernetes schemas the YAML ones.
     /// </summary>
     private void Configure(JsonElement? options)
@@ -148,7 +148,10 @@ internal sealed class MarkupServer
             [
                 .. kubernetes.EnumerateArray()
                     .Where(k => k.ValueKind == JsonValueKind.Object && k.TryGetProperty("folder", out var f) && f.ValueKind == JsonValueKind.String)
-                    .Select(k => (k.TryGetProperty("under", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null, k.GetProperty("folder").GetString()!)),
+                    .Select(k => (
+                        k.TryGetProperty("under", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null,
+                        k.GetProperty("folder").GetString()!,
+                        k.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null)),
             ];
             foreach (var document in _documents.All.Where(d => YamlLanguage.Handles(d.LanguageId)))
             {

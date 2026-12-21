@@ -67,6 +67,12 @@ public interface IKubernetesActions
     /// </summary>
     Task<bool> ConfirmChangeAsync(string context, string title, string message, string action, bool danger);
 
+    /// <summary>
+    /// The window's context is <paramref name="context"/> now, or its Refresh read it again (<paramref name="refresh"/>):
+    /// the cluster's schemas follow (M79b).
+    /// </summary>
+    void ContextShown(string context, bool refresh);
+
     /// <summary>Asks for a number (replicas, a port); null when cancelled.</summary>
     Task<int?> AskNumberAsync(string title, string message, int initial, int minimum, int maximum);
 
@@ -166,6 +172,7 @@ public sealed class KubernetesViewModel : ObservableObject
             }
 
             IsProduction = _actions.IsProduction(value);
+            _actions.ContextShown(value, refresh: false);
             _ = LoadContextAsync(value, keepNamespace: false);
         }
     }
@@ -406,6 +413,7 @@ public sealed class KubernetesViewModel : ObservableObject
             IsProduction = _actions.IsProduction(context);
             OnPropertyChanged(nameof(ProductionBanner));
             var defaultNamespace = config.Contexts.First(c => c.Name == context).Namespace;
+            _actions.ContextShown(context, refresh: keep is not null);
             await LoadContextAsync(context, keepNamespace: keep == context, defaultNamespace).ConfigureAwait(true);
         }
         catch (KubectlException ex)

@@ -16,6 +16,21 @@
       ]
     },
     "kind-dev": {
+      "openapi": {
+        "/openapi/v3": { "paths": {
+          ".well-known/openid-configuration": { "serverRelativeURL": "/openapi/v3/.well-known/openid-configuration?hash=00" },
+          "apis/contoso.example/v1": { "serverRelativeURL": "/openapi/v3/apis/contoso.example/v1?hash=5F2A" } } },
+        "/openapi/v3/apis/contoso.example/v1": { "components": { "schemas": {
+          "example.contoso.v1.Widget": { "type": "object", "description": "A Contoso widget.",
+            "x-kubernetes-group-version-kind": [ { "group": "contoso.example", "version": "v1", "kind": "Widget" } ],
+            "properties": { "apiVersion": { "type": "string" }, "kind": { "type": "string" },
+              "metadata": { "allOf": [ { "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta" } ] },
+              "spec": { "type": "object", "properties": {
+                "size": { "x-kubernetes-int-or-string": true, "anyOf": [ { "type": "integer" }, { "type": "string" } ] },
+                "color": { "type": "string", "description": "The widget's color." } } } } },
+          "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta": { "type": "object", "properties": { "name": { "type": "string" }, "namespace": { "type": "string" },
+            "labels": { "type": "object", "additionalProperties": { "type": "string" } } } } } } }
+      },
       "logs": {
         "shop/web-7d9c8b6f4-x2k8p/web": [ "info: Microsoft.Hosting.Lifetime[14]", "      Now listening on: http://[::]:8080", "info: Microsoft.Hosting.Lifetime[0]", "      Application started. Press Ctrl+C to shut down.", "info: Contoso.Web.Orders[0]", "      GET /orders answered 200 in 12 ms" ],
         "shop/web-7d9c8b6f4-x2k8p/metrics": [ "metrics sidecar ready" ],
