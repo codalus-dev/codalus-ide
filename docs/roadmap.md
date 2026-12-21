@@ -1873,7 +1873,7 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 1. **The window:** opened by Setup.exe, it shows the folder and the free space on its drive, with Browse and Install. The default folder doesn't change, so accepting it is one click. It then runs Velopack's own installer with the folder chosen.
 2. **A folder of its own:** Velopack's installer replaces a folder that exists, so a folder picked that has other files gets a `Codalus` folder inside it, shown before anything is installed.
 3. **Refusals in words:** a folder the user can't write, too little room, a network or removable drive.
-4. **An install that's there already:** Setup doesn't ask; Velopack's installer offers to update or repair it where it is.
+4. **An install that's there already:** Setup offers to install over it where it is, and keeps the user's files in it (Velopack's installer would delete them).
 5. **Without a window:** `--silent` and `--installto` work as before, for winget and scripts.
 6. **Downloads, caches and logs next to the app** for a new install outside the default folder. Installs from before keep theirs where they are, so nothing is downloaded twice.
 7. **Docs:** Installing, Troubleshooting, the environment variables, the Download page.

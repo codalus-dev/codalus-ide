@@ -13,6 +13,25 @@ internal static class SetupArguments
         !arguments.TakeWhile(a => a != "--").Any(a =>
             s_withoutWindow.Contains(a, StringComparer.Ordinal) || a.StartsWith("--installto=", StringComparison.Ordinal));
 
+    /// <summary>The folder given with <c>--installto</c>.</summary>
+    public static string? FolderIn(IReadOnlyList<string> arguments)
+    {
+        for (var i = 0; i < arguments.Count && arguments[i] != "--"; i++)
+        {
+            if (arguments[i] is "--installto" or "-t")
+            {
+                return i + 1 < arguments.Count ? arguments[i + 1] : null;
+            }
+
+            if (arguments[i].StartsWith("--installto=", StringComparison.Ordinal))
+            {
+                return arguments[i]["--installto=".Length..];
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Velopack's arguments with the folder chosen.</summary>
     public static IReadOnlyList<string> WithFolder(IEnumerable<string> arguments, string folder) => ["--installto", folder, .. arguments];
 }

@@ -27,6 +27,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Setup moves the user's files out of the installer's way; the install hook moves them back (M101, ADR 0145). -->
+    <Compile Include="..\Codalus.Setup\KeptFiles.cs" Link="Infrastructure\KeptFiles.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Codalus.Workbench\Codalus.Workbench.csproj" />
     <ProjectReference Include="..\Codalus.Diagnostics.BenchEvents\Codalus.Diagnostics.BenchEvents.csproj" />
   </ItemGroup>

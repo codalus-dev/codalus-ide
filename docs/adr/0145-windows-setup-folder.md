@@ -17,16 +17,16 @@ Velopack's installer replaces a folder that exists. With a folder picker in fron
 
 - **The window** is Windows' own task dialog and folder picker, so the keyboard, screen readers, scaling and high contrast are Windows'. It shows the folder, the room needed and free, **Install**, **Change Folder…** and **Cancel**, in Windows' display language when the IDE has it (`Strings/*.json`).
 - **The folder** (`InstallFolder`): one that's new or empty is used as it is; one with other files, or a drive's root, gets a `Codalus` folder inside it; when that has other files too, it's refused. So are network and removable drives, a folder the user can't write, and a drive without the room. The default folder is exempt: earlier installs keep their data in it.
-- **An app that's installed already**: no question. Velopack's installer runs for that folder and offers to update or repair it, as it did. Before, a new Setup.exe run by hand ignored an app installed elsewhere and installed a second one.
-- **No window** with `--silent`, `--installto` or `--help`: the arguments go to Velopack's installer as they are, and so does its exit code back.
+- **An app that's installed already**: Setup asks whether to install over it, in its folder, and a silent install without a folder goes there too. It doesn't start while the IDE runs. Velopack's installer deletes everything in the folder it replaces (seen on Windows: *Repair* removed the downloaded workloads), and the default folder also has the user's plugins and state. So Setup moves all but the app's own files next to the folder first (`KeptFiles`, renames on one drive), runs Velopack's installer silently, and the new app's install hook moves them back before the IDE starts; Setup does it when the installer stops before that. Before, a new Setup.exe run by hand ignored an app installed elsewhere and installed a second one.
+- **No window** with `--silent`, `--installto` or `--help`: the arguments go to Velopack's installer, and its exit code comes back.
 - **The installer is extracted** to the temp folder, or next to the chosen folder when the temp folder's drive has no room for it.
 
 **Cache and logs next to the app.** Velopack's install hook creates `Cache` and `Logs` in the install folder, and `AppPaths` uses them when the app runs from an install that has a `Cache` folder. In the default folder that's where they were. An install from before 1.6 in another folder has no such folder and keeps its cache in the profile, so its workloads aren't downloaded again. Settings, plugins and state stay in the profile; `CODALUS_USER_DATA_DIR` still moves everything.
 
 ## Consequences
 
-- Uninstalling removes the cache and the logs with the folder, and keeps the settings.
+- Uninstalling removes the cache and the logs with the folder, and keeps the settings (`%AppData%`).
 - An installed app isn't moved: uninstall it, then install it elsewhere.
-- Setup.exe grows by the program's size (about 2 to 3 MB expected; to measure on Windows).
+- Setup.exe grows by the program's size (2.1 MB on x64).
 - `TODO(issue)`: code signing (D19). The program must be signed after the installer is appended, and an Authenticode signature goes at the end of the file, so `SetupPayload.Read` must then look for its footer before the certificate table.
 - Per-machine installs stay out (Velopack's MSI).

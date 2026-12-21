@@ -37,7 +37,7 @@ internal static unsafe partial class SetupWindow
                     return true;
                 }
 
-                if (PickFolder(window, text["pick"]) is { } picked)
+                if (PickFolder(window, text["pick"], folder.Path) is { } picked)
                 {
                     folder = InstallFolder.For(picked, size, drive);
                     SetContent(window, text.Describe(folder, size));
@@ -48,6 +48,53 @@ internal static unsafe partial class SetupWindow
             },
         });
         return button == InstallButton ? folder.Path : null;
+    }
+
+    /// <summary>Whether to install over the app in <paramref name="folder"/>.</summary>
+    public static bool AskToInstallOver(SetupText text, SetupPayload payload, string folder, Func<bool> isRunning) =>
+        Show(new Dialog
+        {
+            Title = text["title"],
+            Heading = text.Format("over", payload.Version),
+            Content = folder,
+            Footer = text["overScope"],
+            Buttons = [(InstallButton, text["install"]), (CancelButton, text["cancel"])],
+            Default = InstallButton,
+            Clicked = (window, id) =>
+            {
+                if (id != InstallButton || !isRunning())
+                {
+                    return true;
+                }
+
+                SetContent(window, folder + "\n\n" + text["running"]);
+                return false;
+            },
+        }) == InstallButton;
+
+    /// <summary>Runs <paramref name="work"/> behind a progress bar that can't be cancelled.</summary>
+    public static int Wait(SetupText text, Func<int> work)
+    {
+        var task = Task.Run(work);
+        Show(new Dialog
+        {
+            Title = text["title"],
+            Heading = text["installing"],
+            Buttons = [(CancelButton, text["cancel"])],
+            Default = CancelButton,
+            Busy = true,
+            Created = window => Enable(window, CancelButton, false),
+            Clicked = (_, _) => task.IsCompleted,
+            Tick = window =>
+            {
+                if (task.IsCompleted)
+                {
+                    Enable(window, CancelButton, true);
+                    SendMessage(window, TdmClickButton, CancelButton, 0);
+                }
+            },
+        });
+        return task.GetAwaiter().GetResult();
     }
 
     /// <summary>Runs <paramref name="work"/> behind a progress bar. Null when the user cancels.</summary>
@@ -228,7 +275,7 @@ internal static unsafe partial class SetupWindow
 
     // ------------------------------------------------------------------ the folder picker
 
-    private static string? PickFolder(nint owner, string title)
+    private static string? PickFolder(nint owner, string title, string current)
     {
         var classId = new Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7"); // FileOpenDialog
         var interfaceId = typeof(IFileDialog).GUID;
@@ -236,6 +283,17 @@ internal static unsafe partial class SetupWindow
         dialog.GetOptions(out var options);
         dialog.SetOptions(options | FosPickFolders | FosForceFileSystem | FosNoChangeDir);
         dialog.SetTitle(title);
+
+        // Opens in the nearest folder that exists around the one shown.
+        for (var start = Path.GetDirectoryName(current); start is not null; start = Path.GetDirectoryName(start))
+        {
+            if (Directory.Exists(start) && SHCreateItemFromParsingName(start, 0, typeof(IShellItem).GUID, out var startItem) >= 0)
+            {
+                dialog.SetFolder(startItem);
+                break;
+            }
+        }
+
         var result = dialog.Show(owner);
         if (result == ErrorCancelled)
         {
@@ -367,6 +425,9 @@ internal static unsafe partial class SetupWindow
 
     [LibraryImport("ole32.dll")]
     private static partial int CoCreateInstance(in Guid classId, nint outer, uint context, in Guid interfaceId, out IFileDialog dialog);
+
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHCreateItemFromParsingName(string path, nint context, in Guid interfaceId, out IShellItem item);
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     private static partial nint SendMessage(nint window, uint message, nuint wParam, nint lParam);

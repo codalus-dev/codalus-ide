@@ -14,5 +14,10 @@
   "noSpace": "There isn't enough room: Codalus IDE needs {0}, and {1} is free. Choose a folder on another drive.",
   "preparing": "Preparing to install Codalus IDE…",
   "damaged": "This Setup file is incomplete. Download it again from codalus.dev.",
-  "failed": "Setup couldn't start the installation: {0}"
+  "failed": "Setup couldn't start the installation: {0}",
+  "over": "Codalus IDE is already installed. Install version {0} over it?",
+  "overScope": "Your settings, plugins, downloaded workloads and logs are kept. To move Codalus IDE to another folder, uninstall it first in Settings > Apps.",
+  "installing": "Installing Codalus IDE…",
+  "running": "Codalus IDE is running. Close it, then choose Install again.",
+  "exitCode": "the installer ended with code {0}"
 }

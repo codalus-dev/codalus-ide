@@ -63,7 +63,7 @@ public sealed partial class SetupTests : IDisposable
     {
         var root = Path.GetPathRoot(_root)!;
         var folder = InstallFolder.For(root, Size, Roomy);
-        Assert.Equal((Path.Combine(root, "Codalus"), true), (folder.Path, folder.Nested));
+        Assert.Equal((Path.Combine(root, "Codalus"), false), (folder.Path, folder.Nested));
     }
 
     [Fact]
@@ -98,6 +98,49 @@ public sealed partial class SetupTests : IDisposable
         var data = Folder("Codalus", Path.Combine("State", "layout.json"));
         Assert.Equal(new InstallFolder(data, false, 100L << 30, FolderProblem.None), InstallFolder.Default(Path.Combine(_root, "Codalus"), Size, Roomy));
     }
+
+    [Fact]
+    public void Installing_over_the_app_keeps_the_users_files()
+    {
+        var root = Folder("Codalus", "Update.exe", "codalus.exe", Path.Combine("current", "codalus.exe"), Path.Combine("bin", "codalus.cmd"),
+            Path.Combine("Cache", "workload", "host.dll"), Path.Combine("Logs", "shell.log"), Path.Combine("State", "layout.json"), Path.Combine("plugins", "a", "a.dll"));
+
+        KeptFiles.SetAside(root);
+        Assert.Equal(["Update.exe", "bin", "codalus.exe", "current"], Directory.GetFileSystemEntries(root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+        // Velopack replaces the folder, and the app may have made its own already.
+        Directory.Delete(root, recursive: true);
+        Folder("Codalus", Path.Combine("current", "codalus.exe"), Path.Combine("Logs", "new.log"));
+        Directory.CreateDirectory(Path.Combine(root, "Cache"));
+        KeptFiles.Restore(root);
+
+        foreach (var file in new[] { "Cache/workload/host.dll", "Logs/shell.log", "Logs/new.log", "State/layout.json", "plugins/a/a.dll" })
+        {
+            Assert.True(File.Exists(Path.Combine(root, file)), file);
+        }
+
+        Assert.False(Directory.Exists(KeptFiles.FolderOf(root)));
+        KeptFiles.Restore(root); // nothing to do
+    }
+
+    [Fact]
+    public void Files_kept_by_a_setup_that_was_ended_come_back_at_the_next_one()
+    {
+        var root = Folder("Codalus", "Update.exe", Path.Combine("State", "layout.json"));
+        KeptFiles.SetAside(root);
+        KeptFiles.SetAside(root);
+        Assert.True(File.Exists(Path.Combine(KeptFiles.FolderOf(root), "State", "layout.json")));
+        KeptFiles.Restore(root);
+        Assert.True(File.Exists(Path.Combine(root, "State", "layout.json")));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(null, "--", "--installto", "x")]
+    [InlineData(@"D:\Codalus", "--silent", "--installto", @"D:\Codalus")]
+    [InlineData(@"D:\Codalus", "-t", @"D:\Codalus")]
+    [InlineData(@"D:\Codalus", @"--installto=D:\Codalus")]
+    public void The_folder_given_is_read(string? folder, params string[] arguments) => Assert.Equal(folder, SetupArguments.FolderIn(arguments));
 
     [Theory]
     [InlineData(true)]

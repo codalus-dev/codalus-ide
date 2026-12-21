@@ -14,5 +14,10 @@
   "noSpace": "Não há espaço suficiente: o Codalus IDE precisa de {0} e há {1} livres. Escolha uma pasta em outra unidade.",
   "preparing": "Preparando a instalação do Codalus IDE…",
   "damaged": "Este arquivo de instalação está incompleto. Baixe-o novamente em codalus.dev.",
-  "failed": "Não foi possível iniciar a instalação: {0}"
+  "failed": "Não foi possível iniciar a instalação: {0}",
+  "over": "O Codalus IDE já está instalado. Instalar a versão {0} sobre ele?",
+  "overScope": "Suas configurações, plug-ins, cargas de trabalho baixadas e logs são mantidos. Para mover o Codalus IDE para outra pasta, desinstale-o primeiro em Configurações > Aplicativos.",
+  "installing": "Instalando o Codalus IDE…",
+  "running": "O Codalus IDE está em execução. Feche-o e escolha Instalar novamente.",
+  "exitCode": "o instalador terminou com o código {0}"
 }

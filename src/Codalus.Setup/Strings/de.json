@@ -14,5 +14,10 @@
   "noSpace": "Der Speicherplatz reicht nicht aus: Codalus IDE benötigt {0}, frei sind {1}. Wählen Sie einen Ordner auf einem anderen Laufwerk.",
   "preparing": "Installation von Codalus IDE wird vorbereitet…",
   "damaged": "Diese Setup-Datei ist unvollständig. Laden Sie sie erneut von codalus.dev herunter.",
-  "failed": "Setup konnte die Installation nicht starten: {0}"
+  "failed": "Setup konnte die Installation nicht starten: {0}",
+  "over": "Codalus IDE ist bereits installiert. Version {0} darüber installieren?",
+  "overScope": "Ihre Einstellungen, Plug-ins, heruntergeladenen Workloads und Protokolle bleiben erhalten. Um Codalus IDE in einen anderen Ordner zu verschieben, deinstallieren Sie es zuerst unter Einstellungen > Apps.",
+  "installing": "Codalus IDE wird installiert…",
+  "running": "Codalus IDE wird ausgeführt. Schließen Sie es, und wählen Sie dann erneut „Installieren“.",
+  "exitCode": "Das Installationsprogramm wurde mit Code {0} beendet"
 }

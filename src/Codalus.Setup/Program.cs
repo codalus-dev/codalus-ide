@@ -28,7 +28,6 @@ internal static partial class Program
     }
 
     [SupportedOSPlatform("windows")]
-    [SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Velopack's installer has no telemetry, and it starts the IDE, which must get the user's own environment.")]
     private static int Run(string[] args)
     {
         var text = new SetupText(SetupText.LanguageOf(GetUserDefaultUILanguage()));
@@ -39,50 +38,77 @@ internal static partial class Program
             return Fail(text["damaged"]);
         }
 
-        IReadOnlyList<string> arguments = args;
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), payload.Id);
-        if (asks)
+        if (args.TakeWhile(a => a != "--").Any(a => a is "--help" or "-h"))
         {
-            if (InstalledFolder(payload.Id, folder) is { } installed)
-            {
-                // Velopack's installer says where the app is and offers to update or repair it there.
-                folder = installed;
-            }
-            else if (SetupWindow.AskForFolder(text, payload, folder, Drive) is { } chosen)
-            {
-                folder = chosen;
-            }
-            else
+            return Passed(args, Path.GetTempPath());
+        }
+
+        // Without a folder given, an app that's installed is installed over, wherever it is.
+        var defaultFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), payload.Id);
+        var installed = InstalledFolder(payload.Id, defaultFolder);
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(SetupArguments.FolderIn(args) ?? installed ?? defaultFolder));
+        if (asks && installed is not null && !SetupWindow.AskToInstallOver(text, payload, folder, () => IsRunning(folder)))
+        {
+            return 0;
+        }
+
+        if (asks && installed is null)
+        {
+            if (SetupWindow.AskForFolder(text, payload, defaultFolder, Drive) is not { } chosen)
             {
                 return 0;
             }
 
-            arguments = SetupArguments.WithFolder(args, folder);
+            folder = chosen;
         }
 
-        string? staging = null;
-        try
+        var arguments = SetupArguments.FolderIn(args) is null ? SetupArguments.WithFolder(args, folder) : args;
+
+        // The user's files are in an install folder and in the default one; another folder given by hand is replaced.
+        var keeps = InstallFolder.HasApp(folder) || (Directory.Exists(folder) && string.Equals(folder, defaultFolder, StringComparison.OrdinalIgnoreCase));
+        if (!keeps)
         {
-            staging = CreateStaging(folder, payload.Length, payload.InstalledSize);
-            var installer = quiet || !asks
-                ? payload.Extract(staging, CancellationToken.None)
-                : SetupWindow.Prepare(text, cancellation => payload.Extract(staging, cancellation));
-            if (installer is null)
+            return Passed(arguments, folder);
+        }
+
+        if (IsRunning(folder))
+        {
+            return Fail(text["running"]);
+        }
+
+        // Asked here already: Velopack's own question would come with the files moved away.
+        return Passed(quiet ? arguments : ["--silent", .. arguments], folder, keeps: true);
+
+        int Passed(IReadOnlyList<string> passed, string target, bool keeps = false)
+        {
+            string? staging = null;
+            try
             {
-                return 0;
-            }
+                staging = CreateStaging(target, payload.Length, payload.InstalledSize);
+                var installer = quiet || !asks
+                    ? payload.Extract(staging, CancellationToken.None)
+                    : SetupWindow.Prepare(text, cancellation => payload.Extract(staging, cancellation));
+                if (installer is null)
+                {
+                    return 0;
+                }
 
-            using var process = Process.Start(new ProcessStartInfo(installer, arguments) { UseShellExecute = false })!;
-            process.WaitForExit();
-            return process.ExitCode;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
-        {
-            return Fail(text.Format("failed", ex.Message));
-        }
-        finally
-        {
-            Delete(staging);
+                if (!keeps)
+                {
+                    return RunInstaller(installer, passed);
+                }
+
+                var code = quiet ? RunOver(installer, passed, target) : SetupWindow.Wait(text, () => RunOver(installer, passed, target));
+                return code == 0 || quiet ? code : Fail(text.Format("failed", text.Format("exitCode", code)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+            {
+                return Fail(text.Format("failed", ex.Message));
+            }
+            finally
+            {
+                Delete(staging);
+            }
         }
 
         int Fail(string message)
@@ -97,6 +123,46 @@ internal static partial class Program
             }
 
             return 1;
+        }
+    }
+
+    [SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "Velopack's installer has no telemetry, and it starts the IDE, which must get the user's own environment.")]
+    private static int RunInstaller(string installer, IReadOnlyList<string> arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(installer, arguments) { UseShellExecute = false })!;
+        process.WaitForExit();
+        return process.ExitCode;
+    }
+
+    /// <summary>Installs over the app in <paramref name="folder"/> and keeps the user's files there.</summary>
+    private static int RunOver(string installer, IReadOnlyList<string> arguments, string folder)
+    {
+        KeptFiles.SetAside(folder);
+        try
+        {
+            return RunInstaller(installer, arguments);
+        }
+        finally
+        {
+            KeptFiles.Restore(folder); // the new app's install hook did, unless the installer stopped before it
+        }
+    }
+
+    /// <summary>Whether the IDE in <paramref name="folder"/> runs: Windows lets nobody write a program that does.</summary>
+    private static bool IsRunning(string folder)
+    {
+        try
+        {
+            using var program = File.Open(Path.Combine(folder, "current", "codalus.exe"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 

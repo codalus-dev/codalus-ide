@@ -48,6 +48,7 @@ internal static partial class Installation
     {
         if (InstallRoot() is { } root)
         {
+            Codalus.Setup.KeptFiles.Restore(root); // installed over itself: Setup moved the user's files out of the way
             Codalus.Platform.AppPaths.CreateInstallFolders(root);
         }
     }

@@ -56,7 +56,7 @@ internal sealed record InstallFolder(string Path, bool Nested, long Free, Folder
             if (!IsUsable(path))
             {
                 path = System.IO.Path.Combine(path, Name);
-                nested = true;
+                nested = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(path)) is not null; // a drive's root may be empty
                 if (!IsUsable(path))
                 {
                     return new InstallFolder(path, nested, state.Free, FolderProblem.Occupied);

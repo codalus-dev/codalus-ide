@@ -14,5 +14,10 @@
   "noSpace": "空间不足:Codalus IDE 需要 {0},可用空间为 {1}。请选择其他驱动器上的文件夹。",
   "preparing": "正在准备安装 Codalus IDE…",
   "damaged": "此安装文件不完整。请从 codalus.dev 重新下载。",
-  "failed": "无法启动安装:{0}"
+  "failed": "无法启动安装:{0}",
+  "over": "Codalus IDE 已安装。是否覆盖安装版本 {0}?",
+  "overScope": "你的设置、插件、下载的工作负载和日志都会保留。若要将 Codalus IDE 移动到其他文件夹,请先在“设置”>“应用”中将其卸载。",
+  "installing": "正在安装 Codalus IDE…",
+  "running": "Codalus IDE 正在运行。请将其关闭,然后再次选择“安装”。",
+  "exitCode": "安装程序已退出,代码为 {0}"
 }
