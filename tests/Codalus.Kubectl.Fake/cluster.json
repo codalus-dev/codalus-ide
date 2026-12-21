@@ -16,6 +16,7 @@
       ]
     },
     "kind-dev": {
+      "noShell": [ "shop/api-58f6c9d7b-k4w2n/api" ],
       "openapi": {
         "/openapi/v3": { "paths": {
           ".well-known/openid-configuration": { "serverRelativeURL": "/openapi/v3/.well-known/openid-configuration?hash=00" },
@@ -74,6 +75,10 @@
           "metadata": { "name": "worker-5f7b9c-h7r2q", "namespace": "shop", "uid": "p-3", "creationTimestamp": "2026-12-01T08:13:00Z", "labels": { "app": "worker" } },
           "spec": { "nodeName": "kind-worker", "containers": [ { "name": "worker", "image": "contoso/worker:2.4.1" } ] },
           "status": { "phase": "Running", "containerStatuses": [ { "name": "worker", "ready": false, "restartCount": 7, "state": { "waiting": { "reason": "CrashLoopBackOff" } } } ] } },
+        { "apiVersion": "v1", "kind": "Pod",
+          "metadata": { "name": "api-58f6c9d7b-k4w2n", "namespace": "shop", "uid": "p-5", "creationTimestamp": "2026-12-01T08:14:00Z", "labels": { "app": "api" } },
+          "spec": { "nodeName": "kind-worker", "containers": [ { "name": "api", "image": "contoso/api:2.4.1-chiseled", "ports": [ { "containerPort": 8080 } ] } ] },
+          "status": { "phase": "Running", "containerStatuses": [ { "name": "api", "ready": true, "restartCount": 0, "state": { "running": {} } } ] } },
         { "apiVersion": "v1", "kind": "Pod",
           "metadata": { "name": "postgres-0", "namespace": "shop", "uid": "p-4", "creationTimestamp": "2026-12-01T08:06:00Z", "labels": { "app": "postgres" } },
           "spec": { "containers": [ { "name": "postgres", "image": "postgres:17", "ports": [ { "containerPort": 5432 } ] } ] },

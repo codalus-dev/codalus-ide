@@ -22,6 +22,7 @@ public sealed partial class KubernetesView : UserControl, IPaneView
         Edit.Click += (_, _) => _ = Vm()?.EditAsync();
         Apply.Click += (_, _) => _ = Vm()?.ApplyAsync();
         Shell.Click += (_, _) => Vm()?.OpenShell();
+        Attach.Click += (_, _) => _ = Vm()?.AttachDebuggerAsync();
         Forward.Click += (_, _) => _ = Vm()?.PortForwardAsync();
         Scale.Click += (_, _) => _ = Vm()?.ScaleAsync();
         Restart.Click += (_, _) => _ = Vm()?.RestartAsync();
@@ -35,6 +36,7 @@ public sealed partial class KubernetesView : UserControl, IPaneView
         };
         MenuEdit.Click += (_, _) => _ = Vm()?.EditAsync();
         MenuShell.Click += (_, _) => Vm()?.OpenShell();
+        MenuAttach.Click += (_, _) => _ = Vm()?.AttachDebuggerAsync();
         MenuForward.Click += (_, _) => _ = Vm()?.PortForwardAsync();
         MenuScale.Click += (_, _) => _ = Vm()?.ScaleAsync();
         MenuRestart.Click += (_, _) => _ = Vm()?.RestartAsync();
