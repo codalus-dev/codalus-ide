@@ -812,6 +812,14 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<LayerValidationResult?> LayerValidationAsync(LayerValidationParams p, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.LayerValidation, p, ProtocolJsonContext.Default.LayerValidationParams, ProtocolJsonContext.Default.LayerValidationResult, cancellationToken);
 
+    /// <summary>The types a class diagram draws (M78c), or the names of a file's or a project's types.</summary>
+    public Task<ClassDiagramResult?> ClassDiagramAsync(ClassDiagramParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.ClassDiagram, p, ProtocolJsonContext.Default.ClassDiagramParams, ProtocolJsonContext.Default.ClassDiagramResult, cancellationToken);
+
+    /// <summary>A change to the code made from a class diagram (M78c), as a workspace edit, or why it can't be made.</summary>
+    public Task<ClassDiagramEditResult?> ClassDiagramEditAsync(ClassDiagramEditParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.ClassDiagramEdit, p, ProtocolJsonContext.Default.ClassDiagramEditParams, ProtocolJsonContext.Default.ClassDiagramEditResult, cancellationToken);
+
     /// <summary>The layered layout of a graph with nested groups and its routed links (M78a, MSAGL in the language host).</summary>
     public Task<GraphLayoutResult?> GraphLayoutAsync(GraphLayoutParams p, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.GraphLayout, p, ProtocolJsonContext.Default.GraphLayoutParams, ProtocolJsonContext.Default.GraphLayoutResult, cancellationToken);

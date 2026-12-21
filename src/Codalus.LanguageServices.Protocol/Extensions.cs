@@ -585,6 +585,133 @@ public sealed record LayerDependencyCount(string From, string To, int Count);
 /// <summary><see cref="Error"/>: why the diagram couldn't be checked (it can't be read).</summary>
 public sealed record LayerValidationResult(LayerViolation[] Violations, LayerDependencyCount[] Dependencies, string? Error);
 
+/// <summary>
+/// <c>codalus/classDiagram</c> (M78c): the types a class diagram draws, as the code has them. <see cref="Request"/>:
+/// <list type="bullet">
+/// <item><see cref="Types"/> (<see cref="Names"/>): the types of these full names (<c>Contoso.Shapes.Circle</c>, a nested
+/// type's containing types before it, generic parameters in angle brackets), as a <c>.cd</c> file names them;</item>
+/// <item><see cref="SymbolsRequest"/> (<see cref="Symbols"/>): the type at each position, or a file's types (0,0, or
+/// outside any type);</item>
+/// <item><see cref="ProjectRequest"/> (<see cref="Project"/>, a project file's path): the project's types.</item>
+/// </list>
+/// The last two answer only the names (<see cref="ClassDiagramResult.Names"/>), the first the types.
+/// </summary>
+public sealed record ClassDiagramParams(string Request, string[]? Names = null, CodeMapSymbol[]? Symbols = null, string? Project = null)
+{
+    public const string Types = "types";
+    public const string SymbolsRequest = "symbols";
+    public const string ProjectRequest = "project";
+}
+
+/// <summary>
+/// A type as a class diagram draws it. <see cref="Name"/> is its full name, as a <c>.cd</c> file writes it;
+/// <see cref="Label"/> its name in its language (<c>Repository&lt;T&gt;</c>, <c>Repository(Of T)</c>). <see cref="Kind"/>
+/// is the <c>.cd</c> element: <c>Class</c> (records and modules too), <c>Interface</c>, <c>Struct</c>, <c>Enum</c> or
+/// <c>Delegate</c>; <see cref="Keyword"/> what the shape's header says under the name (<c>Class</c>, <c>Abstract
+/// Class</c>, <c>Static Class</c>, <c>Record</c>, <c>Module</c>…). <see cref="BaseType"/> and <see cref="Interfaces"/>
+/// are full names (no base for <c>object</c>, <c>ValueType</c>, <c>Enum</c>); <see cref="Project"/> is the project
+/// file's path and <see cref="FileName"/> the file relative to its folder. <see cref="IsSource"/> is false for a type
+/// only in metadata (drawn read-only); <see cref="Language"/> is <c>C#</c> or <c>Visual Basic</c>.
+/// </summary>
+public sealed record ClassDiagramType(
+    string Name,
+    string Label,
+    string Kind,
+    string Keyword,
+    string Accessibility,
+    string? BaseType,
+    string[] Interfaces,
+    ClassDiagramMember[] Members,
+    string? Uri,
+    Range? Range,
+    string? Project,
+    string? FileName,
+    string Language,
+    bool IsSource,
+    string? Summary,
+    string? Signature);
+
+/// <summary>
+/// A member of a <see cref="ClassDiagramType"/>. <see cref="Id"/> is its documentation comment id; <see cref="Kind"/> is
+/// <c>Field</c>, <c>Property</c>, <c>Method</c>, <c>Event</c>, <c>Constructor</c>, <c>Destructor</c>, <c>Operator</c>,
+/// <c>Value</c> (an enum's) or <c>NestedType</c>; <see cref="Type"/> its type, or a method's return type, in its
+/// language (empty for none); <see cref="Parameters"/> a method's parameters as written (<c>double scale</c>), else empty.
+/// <see cref="Association"/> is the full name of the solution's type a field or property holds, for an association line;
+/// <see cref="CollectionItem"/> the one its collection holds.
+/// </summary>
+public sealed record ClassDiagramMember(
+    string Id,
+    string Name,
+    string Kind,
+    string Type,
+    string Parameters,
+    string Accessibility,
+    bool IsStatic,
+    bool IsAbstract,
+    string? Summary,
+    string? Association,
+    string? CollectionItem,
+    string? Uri,
+    Range? Range);
+
+/// <summary>The types found (<see cref="Missing"/>: the names asked for that the solution doesn't have), or the names a request found.</summary>
+public sealed record ClassDiagramResult(ClassDiagramType[] Types, string[] Missing, string[] Names);
+
+/// <summary>
+/// <c>codalus/classDiagramEdit</c> (M78c): one change to the code made from a class diagram, in C# or Visual Basic
+/// alike (Roslyn's <c>SyntaxGenerator</c>), answered as a <see cref="WorkspaceEdit"/> the shell applies as one undo.
+/// <see cref="Edit"/>, and what each reads:
+/// <list type="bullet">
+/// <item><see cref="AddMember"/>: <see cref="TypeName"/>, <see cref="Kind"/> (<c>Method</c>, <c>Property</c>,
+/// <c>Field</c>, <c>Event</c>, <c>Constructor</c>, <c>Value</c>), <see cref="Name"/>, <see cref="Type"/> (in the type's
+/// language; empty: the language's default), <see cref="Accessibility"/>;</item>
+/// <item><see cref="Rename"/>: <see cref="TypeName"/> or <see cref="MemberId"/>, <see cref="Name"/> (every reference too);</item>
+/// <item><see cref="SetType"/>: <see cref="MemberId"/>, <see cref="Type"/>;</item>
+/// <item><see cref="SetAccessibility"/>: <see cref="TypeName"/> or <see cref="MemberId"/>, <see cref="Accessibility"/>
+/// (<c>public</c>, <c>internal</c>, <c>protected</c>, <c>protected internal</c>, <c>private protected</c>, <c>private</c>);</item>
+/// <item><see cref="SetSummary"/>: <see cref="TypeName"/> or <see cref="MemberId"/>, <see cref="Text"/> (its <c>summary</c> doc comment; empty removes it);</item>
+/// <item><see cref="Delete"/>: <see cref="TypeName"/> (the type's declarations) or <see cref="MemberId"/>;</item>
+/// <item><see cref="SetBase"/>: <see cref="TypeName"/>, <see cref="Type"/> (the base's full name; null removes it);</item>
+/// <item><see cref="AddInterface"/>, <see cref="RemoveInterface"/>: <see cref="TypeName"/>, <see cref="Type"/> (the interface's full name);</item>
+/// <item><see cref="NewType"/>: <see cref="Kind"/> (<c>Class</c>, <c>AbstractClass</c>, <c>Interface</c>, <c>Struct</c>,
+/// <c>Record</c>, <c>Enum</c>, <c>Delegate</c>, <c>Module</c>), <see cref="Name"/>, <see cref="Accessibility"/>,
+/// <see cref="Project"/> (its file's path), <see cref="File"/> (a new file's path, or an existing one's to add it to),
+/// <see cref="Namespace"/> (null: the project's root namespace and the file's folders).</item>
+/// </list>
+/// <see cref="Options"/> are the editor's, for the code written (as a code action's).
+/// </summary>
+public sealed record ClassDiagramEditParams(
+    string Edit,
+    string? TypeName = null,
+    string? MemberId = null,
+    string? Name = null,
+    string? Type = null,
+    string? Accessibility = null,
+    string? Text = null,
+    string? Kind = null,
+    string? Project = null,
+    string? File = null,
+    string? Namespace = null,
+    FormattingOptions? Options = null)
+{
+    public const string AddMember = "addMember";
+    public const string Rename = "rename";
+    public const string SetType = "setType";
+    public const string SetAccessibility = "setAccessibility";
+    public const string SetSummary = "setSummary";
+    public const string Delete = "delete";
+    public const string SetBase = "setBase";
+    public const string AddInterface = "addInterface";
+    public const string RemoveInterface = "removeInterface";
+    public const string NewType = "newType";
+}
+
+/// <summary>
+/// The change (null when there's none to make), or why it can't be made (<see cref="Error"/>, for the user); <see cref="Result"/>
+/// is the new or renamed member's id, or the new or renamed type's full name.
+/// </summary>
+public sealed record ClassDiagramEditResult(WorkspaceEdit? Edit, string? Error, string? Result);
+
 /// <summary><c>codalus/aspnet/endpoints</c>: every project's endpoints, or one project's (by the path of its project file).</summary>
 public sealed record AspNetEndpointsParams(string? Project = null);
 

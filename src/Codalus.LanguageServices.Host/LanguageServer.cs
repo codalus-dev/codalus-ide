@@ -364,6 +364,8 @@ internal sealed class LanguageServer : IAsyncDisposable
         _connection.OnRequest(Methods.CodeMap, json.CodeMapParams, json.CodeMapResult, (p, ct) => CodeMapFeature.MapAsync(_workspace.CurrentSolution, p, ct));
         _connection.OnRequest(Methods.GraphLayout, json.GraphLayoutParams, json.GraphLayoutResult, GraphLayoutFeature.LayoutAsync);
         _connection.OnRequest(Methods.LayerValidation, json.LayerValidationParams, json.LayerValidationResult, (p, ct) => LayerValidationFeature.RunAsync(_workspace.CurrentSolution, p, ct));
+        _connection.OnRequest(Methods.ClassDiagram, json.ClassDiagramParams, json.ClassDiagramResult, (p, ct) => ClassDiagramFeature.RunAsync(_workspace.CurrentSolution, p, ct));
+        _connection.OnRequest(Methods.ClassDiagramEdit, json.ClassDiagramEditParams, json.ClassDiagramEditResult, (p, ct) => ClassDiagramEditFeature.RunAsync(_workspace.CurrentSolution, p, _workspace.Version, ct));
         _connection.OnRequest(Methods.HotReloadStart, json.HotReloadStartParams, json.Boolean, _hotReload.StartAsync);
         _connection.OnRequest(Methods.HotReloadUpdate, json.HotReloadSessionParams, json.HotReloadUpdateResult, _hotReload.UpdateAsync);
         _connection.OnRequest(Methods.HotReloadCommit, json.HotReloadSessionParams, json.Boolean, (p, _) => Task.FromResult(_hotReload.Commit(p)));

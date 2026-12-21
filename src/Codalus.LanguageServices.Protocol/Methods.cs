@@ -102,6 +102,12 @@ public static class Methods
     /// <summary>M78b: a layer diagram checked against the solution's code, or the dependencies between its layers.</summary>
     public const string LayerValidation = "codalus/layerValidation";
 
+    /// <summary>M78c: the types a class diagram draws, with their members, bases and interfaces.</summary>
+    public const string ClassDiagram = "codalus/classDiagram";
+
+    /// <summary>M78c: a change to the code made from a class diagram, as a workspace edit.</summary>
+    public const string ClassDiagramEdit = "codalus/classDiagramEdit";
+
     /// <summary>ASP.NET Core endpoints in the solution: minimal API routes and controller actions (M15a).</summary>
     public const string AspNetEndpoints = "codalus/aspnet/endpoints";
 
