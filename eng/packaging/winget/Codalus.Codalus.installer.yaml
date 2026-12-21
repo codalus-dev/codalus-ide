@@ -10,6 +10,8 @@ InstallModes:
 InstallerSwitches:
   Silent: --silent
   SilentWithProgress: --silent
+  # winget install --location <folder>
+  InstallLocation: --installto "<INSTALLPATH>"
 UpgradeBehavior: install
 # Windows 11 only (roadmap D26).
 MinimumOSVersion: 10.0.22000.0
