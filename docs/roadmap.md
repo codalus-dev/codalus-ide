@@ -119,6 +119,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M98 | Unity: projects and the Editor | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D91](#decision-register) open, settled at its plan |
 | M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
 | M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
+| M101 | Choose the install folder in Windows setup | planned 2026-12-21 from issue #876, the maintainer's request; [D94](#decision-register) decided |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -131,7 +132,7 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 | Release | Theme | Milestones |
 |---|---|---|
 | 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21); ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M88 review and rewind agent turns, M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files |
+| 1.6 | Review what agents do | M88 review and rewind agent turns, M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files, M101 choose the install folder in Windows setup |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
@@ -208,7 +209,7 @@ All seven are settled:
 | 1. Daily driver | M8, M9, M10 | What a C# developer misses most on day one after the MVP: tests, packages, a terminal. |
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
 | 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74, M78, M81, M82, M84, M85, M86, M87 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
-| 4. Platform and release | M30, M31, M32, M33, M59, M76 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
+| 4. Platform and release | M30, M31, M32, M33, M59, M76, M101 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
 | 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70, M83 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
 | 6. Diagnostics | M18, M69, M73, M80 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
 | 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
@@ -334,6 +335,7 @@ graph LR
   M55 -.-> M99
   M8 & M98 & M99 --> M100
   M18 & M77 -.-> M100
+  M31 & M32 & M76 --> M101
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -1853,6 +1855,36 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 **Tests.** Where a host is found (next to the shell, downloaded, neither); what a feature says when its workload is offered but not downloaded, or not offered; a feature asks only when the workload isn't here; the choices kept and read back; in the packages' smoke test, every feature of a workload works after its download.
 
 **Exit criteria.** A release's packages carry no workload; a new install downloads only what it picks or first uses, with one question each; a 1.4 install updated to 1.5 has every workload without a question; the offline routes install a workload on a machine without internet access.
+
+---
+
+### M101 — Choose the install folder in Windows setup
+
+**Why.** Issue #876, taken up by the maintainer: Setup.exe installs into `%LocalAppData%\Codalus` without asking, and `C:` is often the drive with the least room. `--installto` already picks another folder, but only from a command line, and the downloaded workloads and caches stay on `C:` whatever it says.
+
+**Depends on.** M31 (the Velopack installers), M32 (updates in place), M76 (the workloads, the largest downloads).
+
+**Decisions** (D94, the maintainer's answers of 2026-12-21):
+1. A plain Windows dialog of the system's look, not a window in the IDE's themes.
+2. The chosen folder takes the app and what it downloads: components and workloads, caches and logs. Settings, plugins and state stay in the user's profile.
+3. It ships in 1.6, after a time in the nightlies.
+
+**Scope.**
+1. **The window:** opened by Setup.exe, it shows the folder and the free space on its drive, with Browse and Install. The default folder doesn't change, so accepting it is one click. It then runs Velopack's own installer with the folder chosen.
+2. **A folder of its own:** Velopack's installer replaces a folder that exists, so a folder picked that has other files gets a `Codalus` folder inside it, shown before anything is installed.
+3. **Refusals in words:** a folder the user can't write, too little room, a network or removable drive.
+4. **An install that's there already:** its folder is the one offered.
+5. **Without a window:** `--silent` and `--installto` work as before, for winget and scripts.
+6. **Downloads, caches and logs next to the app** for a new install outside the default folder. Installs from before keep theirs where they are, so nothing is downloaded twice.
+7. **Docs:** Installing, Troubleshooting, the environment variables, the Download page.
+
+**Tests.** The folder rules (existing, not empty, not writable, a drive's root, long and non-English paths); the paths of the IDE's files for each kind of install; Setup's command line; the packages' smoke test and the update test install through the new Setup.exe into a folder of their own.
+
+**Exit criteria.** On Windows x64 and arm64: a user installs to another drive without a command line, the app updates there, a workload downloads there, and uninstalling leaves neither. A silent install behaves as in 1.5.
+
+**Out of scope.** Installs for all users (Velopack's MSI); moving an install that's there; macOS and Linux, whose packages already let the user choose or follow the system.
+
+**Risks.** Every new Windows user runs it. The installer isn't code-signed yet, and a new program around it starts without a reputation with SmartScreen and antivirus.
 
 ---
 
@@ -4845,6 +4877,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D91 | [M98](#m98--unity-projects-and-the-editor)'s questions: (1) how the Editor and the IDE talk: Unity's own IDE package and its protocol, or a small package of ours; (2) who adds a package to the project; (3) which Unity versions open; (4) core or a workload | M98's plan | (1) a package of ours (MIT), as Unity's knows only the IDEs it was written for; (2) the IDE offers, the user agrees, and the change to `Packages/manifest.json` is shown first; (3) Unity 7.0 and later in full, older ones as plain C# projects with a line that says so; (4) a Unity workload, as Godot's | open |
 | D92 | [M99](#m99--unity-debugging-on-coreclr)'s questions: (1) what `F5` does: attach to the open Editor, and enter Play mode or not; (2) an Editor in Release code optimization; (3) which players; (4) IL2CPP players | M99's plan | (1) attach and enter Play mode, with Attach to Unity Editor beside it; (2) offer to switch it to Debug through the Editor's package; (3) CoreCLR desktop players on this machine; (4) left out, a candidate of its own | open |
 | D93 | [M100](#m100--unity-tests-assets-and-profiling)'s questions: (1) where tests run: the open Editor, a batch-mode Editor or both; (2) which C# checks against assets; (3) the running game's Hierarchy in the Live Visual Tree; (4) shaders; (5) the pull requests | M100's plan | (1) the open Editor, batch mode when none is open; (2) uses in scenes and prefabs, tags, layers, scene names and input actions; (3) yes; (4) highlighting only; (5) three | open |
+| D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6 |
 
 ## Change log
 
@@ -5178,3 +5211,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M96 (F#, round 2: current tools, C# references built when missing, tests from the source) and M97 (F# expressions in the debugger) added, the maintainer's request, each with its open questions (D89, D90) for its plan. Their releases are suggested in the [release plan](#release-plan), not decided.
 - 2026-12-21: M98–M100 added, the maintainer's request: [Unity on CoreCLR](#unity-on-coreclr), waiting for Unity 7.0's release: projects and the Editor (M98), debugging (M99), then tests, assets and profiling (M100), each with its open questions (D91–D93) for its plan. They're outside the release plan. Unity left the Unscheduled candidates, except Unity 6 and older, which run on Mono.
 - 2026-12-21: M79c built ([m79c](checkpoints/m79c.md)): debugging .NET in a pod, with the maintainer's answer on the debug container's image (`mcr.microsoft.com/dotnet/runtime-deps`, changeable in `kubernetes.debugImage`). M79 is done.
+- 2026-12-21: M101 added from issue #876, the maintainer's request: a folder choice in Windows' Setup.exe, in 1.6 (D94 decided). For 1.5, the command-line choice (`--installto`, winget's `--location`) is documented.
