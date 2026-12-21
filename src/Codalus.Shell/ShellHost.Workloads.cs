@@ -41,12 +41,22 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
+    /// <c>workloads.offerNew</c>: whether a version that adds workloads shows Choose Workloads with them marked New (the
+    /// window's "Don't show this again" turns it off).
+    /// </summary>
+    public const string OfferNewWorkloadsSetting = "workloads.offerNew";
+
+    /// <summary>The workloads this start offers as new (none: the choice after an update from 1.4 offers them all).</summary>
+    private IReadOnlyList<string> _newWorkloads = [];
+
+    /// <summary>
     /// At every start (ADR 0140). With no workload choices yet: a new folder agrees to none, and the setup records its
     /// picks; a folder used by an earlier version, whose IDE carried every workload, is asked with every workload checked
-    /// (<see cref="ShowWorkloadsChoice"/>), when the start opens nothing; a start that opens something leaves the question
-    /// for the next one. With choices: a workload agreed to that isn't here (an update couldn't fetch the new version's,
-    /// or the IDE closed during its download) is downloaded in the background. Nothing for a build that carries every
-    /// workload, or offers none. Returns whether the choice is to be shown, before the start window.
+    /// (<see cref="ShowWorkloadsChoice"/>). With choices: a workload agreed to that isn't here (an update couldn't fetch
+    /// the new version's, or the IDE closed during its download) is downloaded in the background, and workloads the user
+    /// hasn't been offered yet (a version added them) are offered, marked New, unless <see cref="OfferNewWorkloadsSetting"/>
+    /// is off. Either question waits for a start that opens nothing. Nothing for a build that carries every workload, or
+    /// offers none. Returns whether the choice is to be shown, before the start window.
     /// </summary>
     private bool StartWorkloads(SetupDecision setup)
     {
@@ -57,14 +67,16 @@ public sealed partial class ShellHost
         }
 
         bool chosenBefore;
+        IReadOnlyList<string> seen;
         lock (_workloadsLock)
         {
             chosenBefore = WorkloadChoices.Read(Paths.State) is not null;
+            seen = WorkloadChoices.ReadSeen(Paths.State) ?? [];
             if (!chosenBefore && !_usedBefore)
             {
                 try
                 {
-                    WorkloadChoices.Write(Paths.State, []);
+                    WorkloadChoices.Write(Paths.State, [], offered.Select(w => w.Id));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -77,7 +89,27 @@ public sealed partial class ShellHost
         if (chosenBefore)
         {
             DownloadAgreedWorkloads();
-            return false;
+            var fresh = NewToUser(offered, seen);
+            if (fresh.Count == 0)
+            {
+                return false;
+            }
+
+            if (!Workbench.Settings.GetBoolean(OfferNewWorkloadsSetting, fallback: true))
+            {
+                Workbench.Log.AppendLine($"[workloads] New workloads ({string.Join(", ", fresh)}) aren't offered ({OfferNewWorkloadsSetting} is off): each is asked for at its first use.");
+                return false;
+            }
+
+            if (!AsksWorkloadsAfterUpdate(setup, OpenedSomething))
+            {
+                Workbench.Log.AppendLine($"[workloads] New workloads ({string.Join(", ", fresh)}) are offered at the next start that opens nothing.");
+                return false;
+            }
+
+            _newWorkloads = fresh;
+            Workbench.Log.AppendLine($"[workloads] Offering the new workloads: {string.Join(", ", fresh)}.");
+            return true;
         }
 
         if (!_usedBefore)
@@ -92,14 +124,19 @@ public sealed partial class ShellHost
             return false;
         }
 
+        _newWorkloads = [];
         Workbench.Log.AppendLine("[workloads] A folder of an earlier version: offering every workload it had.");
         return true;
     }
 
+    /// <summary>The workloads offered that the user hasn't been offered before (<c>seen</c>) and that aren't here (unit-tested).</summary>
+    internal static IReadOnlyList<string> NewToUser(IEnumerable<Workload> offered, IReadOnlyList<string> seen) =>
+        [.. offered.Where(w => !seen.Contains(w.Id, StringComparer.Ordinal) && !Workloads.IsInstalled(w)).Select(w => w.Id)];
+
     /// <summary>
-    /// Whether a start of a folder an earlier version used, with no workload choices yet, shows the choice (unit-tested):
-    /// not for automation, a switch that skips the setup, or a start that opens something (a solution, git's merge tool,
-    /// <c>--wait</c>), which would put a window before the user's work.
+    /// Whether a start that has workloads to offer shows the choice (unit-tested): not for automation, a switch that skips
+    /// the setup, or a start that opens something (a solution, git's merge tool, <c>--wait</c>), which would put a window
+    /// before the user's work.
     /// </summary>
     internal static bool AsksWorkloadsAfterUpdate(SetupDecision setup, bool openedSomething) =>
         !openedSomething && setup is SetupDecision.UsedBefore or SetupDecision.Completed or SetupDecision.SyncedProfile;
@@ -113,11 +150,13 @@ public sealed partial class ShellHost
     internal Views.WorkloadsChoiceWindow? WorkloadsChoiceWindowView => _workloadsChoiceWindow;
 
     /// <summary>
-    /// The workloads' choice after an update from 1.4 (ADR 0140), before the start window: every workload checked. Download
-    /// agrees to the checked ones and downloads them in the background; Skip or closing agrees to none. Either records the
-    /// choice, so it isn't asked again. Then the startup goes on as it does without a solution.
+    /// Choose Workloads (ADR 0140), before the start window. After an update from 1.4 (<paramref name="newWorkloads"/>
+    /// empty): every workload checked. When a version adds workloads: those agreed to checked, and the new ones marked New,
+    /// clear. Download agrees to the checked ones and downloads them in the background; Skip or closing changes nothing
+    /// agreed to. Either records that every workload was offered, so it isn't asked again, and "Don't show this again" turns
+    /// <see cref="OfferNewWorkloadsSetting"/> off. Then the startup goes on as it does without a solution.
     /// </summary>
-    internal void ShowWorkloadsChoice()
+    internal void ShowWorkloadsChoice(IReadOnlyList<string>? newWorkloads = null)
     {
         if (_workloadsChoiceWindow is not null)
         {
@@ -125,7 +164,12 @@ public sealed partial class ShellHost
             return;
         }
 
-        var model = new WorkloadsChoiceViewModel(WorkloadStates().Select(s => new WorkloadCardState(s.Workload, s.Size, s.Installed, s.Downloading)));
+        var fresh = newWorkloads ?? [];
+        var states = WorkloadStates();
+        var model = new WorkloadsChoiceViewModel(
+            states.Select(s => new WorkloadCardState(s.Workload, s.Size, s.Installed, s.Downloading, fresh.Contains(s.Workload.Id, StringComparer.Ordinal))),
+            fresh,
+            [.. states.Where(s => s.Agreed).Select(s => s.Workload.Id)]);
         var window = _workloadsChoiceWindow = new Views.WorkloadsChoiceWindow { DataContext = model };
         model.Finished += (_, _) => window.Close();
         window.Closed += (_, _) =>
@@ -137,7 +181,7 @@ public sealed partial class ShellHost
             }
 
             model.Finish(download: false); // the close button or Alt+F4: as Skip
-            ApplyWorkloadsChoice(model.Chosen);
+            ApplyWorkloadsChoice(model);
             if (!IsClosing)
             {
                 OnStartupWithoutSolution();
@@ -154,13 +198,38 @@ public sealed partial class ShellHost
         }
     }
 
-    /// <summary>Records the choice after an update (none for Skip), and downloads what was checked in the background.</summary>
-    internal void ApplyWorkloadsChoice(IReadOnlyList<string> chosen)
+    /// <summary>
+    /// Records Choose Workloads' outcome: after Download, the workloads checked (downloaded in the background); after Skip,
+    /// what was agreed to before (none after an update from 1.4). Every workload offered is recorded as seen either way,
+    /// and "Don't show this again" turns <see cref="OfferNewWorkloadsSetting"/> off.
+    /// </summary>
+    internal void ApplyWorkloadsChoice(WorkloadsChoiceViewModel model)
     {
-        ChooseWorkloads(chosen);
-        Workbench.Log.AppendLine(chosen.Count == 0
-            ? "[workloads] The workloads' choice: none (each is asked for at its first use)."
-            : $"[workloads] The workloads' choice: {string.Join(", ", chosen)}.");
+        if (model.Downloaded)
+        {
+            ChooseWorkloads(model.Chosen);
+        }
+
+        lock (_workloadsLock)
+        {
+            try
+            {
+                WorkloadChoices.Write(Paths.State, WorkloadChoices.Read(Paths.State) ?? [], Workloads.Offered.Select(w => w.Id));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Workbench.Log.AppendLine($"[workloads] couldn't record the workloads' choice: {ex.Message}");
+            }
+        }
+
+        Workbench.Log.AppendLine(!model.Downloaded
+            ? "[workloads] Choose Workloads: skipped (a workload not downloaded is asked for at its first use)."
+            : $"[workloads] Choose Workloads: {string.Join(", ", model.Chosen)}.");
+        if (model.DontShowAgain)
+        {
+            _ = Workbench.Settings.SetAsync(OfferNewWorkloadsSetting, false, Codalus.Workbench.Settings.SettingScope.User, CancellationToken.None);
+        }
+
         DownloadAgreedWorkloads();
     }
 
@@ -234,7 +303,7 @@ public sealed partial class ShellHost
 
             try
             {
-                WorkloadChoices.Write(Paths.State, agreed);
+                WorkloadChoices.Write(Paths.State, agreed, Workloads.Offered.Select(w => w.Id)); // the setup shows them all
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

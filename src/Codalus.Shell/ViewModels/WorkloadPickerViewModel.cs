@@ -98,7 +98,7 @@ public sealed class WorkloadPickerViewModel : ObservableObject
             Groups.Clear();
             foreach (var group in list.GroupBy(s => s.Workload.Group).OrderBy(g => g.Key == Workloads.AppsGroup ? 0 : 1))
             {
-                var cards = group.Select(s => new WorkloadCard(s.Workload, s.Size, s.IsHere, s.IsDownloading, Removable)).ToList();
+                var cards = group.Select(s => new WorkloadCard(s.Workload, s.Size, s.IsHere, s.IsDownloading, Removable) { IsNew = s.IsNew }).ToList();
                 foreach (var card in cards)
                 {
                     card.PropertyChanged += OnCardChanged;
@@ -156,8 +156,8 @@ public sealed class WorkloadPickerViewModel : ObservableObject
     }
 }
 
-/// <summary>A workload as the picker shows it: whether it's here, and whether its download is under way.</summary>
-public sealed record WorkloadCardState(Workload Workload, long Size, bool IsHere, bool IsDownloading);
+/// <summary>A workload as the picker shows it: whether it's here, whether its download is under way, and whether it's new to the user.</summary>
+public sealed record WorkloadCardState(Workload Workload, long Size, bool IsHere, bool IsDownloading, bool IsNew = false);
 
 /// <summary>A group of cards under its heading, "Apps and games (3)".</summary>
 public sealed class WorkloadGroup(string id, IReadOnlyList<WorkloadCard> cards)
@@ -205,6 +205,12 @@ public sealed class WorkloadCard : ObservableObject
 
     public long Size { get; }
 
+    /// <summary>A workload a newer version added, which the user hasn't been offered (Choose Workloads marks it New).</summary>
+    public bool IsNew { get; init; }
+
+    /// <summary>"New", on its badge.</summary>
+    public string NewText => Localizer.Get("msg.workloads.new", "New");
+
     /// <summary>"75 MB".</summary>
     public string SizeText => Workloads.SizeText(Size);
 
@@ -226,7 +232,7 @@ public sealed class WorkloadCard : ObservableObject
     public bool HasNote => Note is not null;
 
     /// <summary>The name, size and state, as the card reads to a screen reader.</summary>
-    public string AccessibleName => Note is { } note ? $"{Title}, {SizeText}, {note}" : $"{Title}, {SizeText}";
+    public string AccessibleName => string.Join(", ", new[] { Title, SizeText, IsNew ? NewText : null, Note }.Where(p => p is not null));
 
     public bool IsChecked
     {
