@@ -360,7 +360,8 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// Attach to a Process on a remote target: over SSH, in a Docker or Podman container, or in a WSL distribution
-    /// (Windows). <paramref name="argument"/> may name the kind (<c>ssh</c>, <c>container</c>, <c>wsl</c>).
+    /// (Windows), or in a Kubernetes pod (M79c). <paramref name="argument"/> may name the kind (<c>ssh</c>, <c>container</c>,
+    /// <c>wsl</c>, <c>kubernetes</c>).
     /// </summary>
     public async Task AttachToRemoteProcessAsync(string? argument = null)
     {
@@ -377,6 +378,7 @@ public sealed partial class ShellHost
             [
                 new(Localizer.Get("msg.debugSessions.ssh", "SSH…")) { Tag = "ssh", Detail = Localizer.Get("msg.debugSessions.sshDetail", "A Linux or macOS machine, through your ssh and its keys") },
                 new(Localizer.Get("msg.debugSessions.dockerOrPodmanContainer", "Docker or Podman container…")) { Tag = "container", Detail = Localizer.Format("msg.debugSessions.containerDetail", "A running container, through {0} exec", string.Join(' ', AttachContainerTool)) },
+                new(Localizer.Get("msg.debugSessions.kubernetesPod", "Kubernetes pod…")) { Tag = "kubernetes", Detail = Localizer.Get("msg.debugSessions.kubernetesPodDetail", "A pod's container, through kubectl exec (or a debug container beside it)") },
             ];
             if (OperatingSystem.IsWindows())
             {
@@ -389,6 +391,12 @@ public sealed partial class ShellHost
             }
 
             kind = picked;
+        }
+
+        if (kind == "kubernetes")
+        {
+            await AttachToPodAsync(context: null, pod: null, container: null).ConfigureAwait(true);
+            return;
         }
 
         RemoteTarget? target;
@@ -510,15 +518,24 @@ public sealed partial class ShellHost
     {
         UseAskpassForSsh();
         IReadOnlyList<RemoteProcess> processes;
+        var listing = Localizer.Format("msg.debugSessions.listingTheProcessesOf", "Listing the processes of {0}…", target.Display);
         try
         {
-            StatusBar.ShowMessage(Localizer.Format("msg.debugSessions.listingTheProcessesOf", "Listing the processes of {0}…", target.Display), TimeSpan.FromSeconds(10));
+            StatusBar.ShowMessage(listing, TimeSpan.FromSeconds(10));
             processes = await RemoteShell.ProcessesAsync(target, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
         {
             Workbench.Notifications.Error(ex.Message);
             return false;
+        }
+        finally
+        {
+            // Listed (or failed): the message would otherwise stay under the picker for its whole timeout.
+            if (StatusBar.Message == listing)
+            {
+                StatusBar.ClearMessage();
+            }
         }
 
         var process = processId is { } id ? processes.FirstOrDefault(p => p.Id == id)
@@ -540,6 +557,19 @@ public sealed partial class ShellHost
             process = picked;
         }
 
+        // The target made ready for the process (a pod's debug container runs the debugger in the process's root);
+        // reattach starts again from the target as picked.
+        var asPicked = target;
+        try
+        {
+            target = await target.ForProcessAsync(process, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            Workbench.Notifications.Error(Localizer.Format("msg.debugSessions.couldNotAttachToOn", "Could not attach to {0} on {1}: {2}", process.Name, target.Display, ex.Message));
+            return false;
+        }
+
         var debugger = await EnsureRemoteDebuggerAsync(target).ConfigureAwait(true);
         if (debugger is null)
         {
@@ -556,7 +586,7 @@ public sealed partial class ShellHost
             var map = new SourceMap(SourceFileMap(), SolutionFiles());
             UseRemoteCompanion(RemoteShell.Companion(target, debugger));
             await Debugger.AttachAsync(process.Id, CancellationToken.None, new RemoteAttach(RemoteShell.Adapter(target, debugger), map, target.Display), process.Name).ConfigureAwait(true);
-            _lastRemote = (target, process);
+            _lastRemote = (asPicked, process);
             _lastAttached = null;
             return true;
         }

@@ -46,7 +46,8 @@ public static class RemoteFixture
         }
         else if (OperatingSystem.IsLinux())
         {
-            tool = ["podman"];
+            // Podman, else Docker (a machine that has only Docker).
+            tool = HasProgram("podman") || !HasProgram("docker") ? ["podman"] : ["docker"];
             shell = ["sh", "-lc"];
         }
         else
@@ -56,7 +57,7 @@ public static class RemoteFixture
 
         try
         {
-            if (Run(tool[0], [.. tool.Skip(1), "image", "exists", Image]).Code != 0)
+            if (Run(tool[0], [.. tool.Skip(1), "image", "inspect", Image]).Code != 0)
             {
                 return null;
             }
@@ -70,6 +71,37 @@ public static class RemoteFixture
         {
             return null;
         }
+    }
+
+    private static bool HasProgram(string name) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator).Any(d => d.Length > 0 && File.Exists(Path.Combine(d, name)));
+
+    /// <summary>
+    /// A stand-in kubectl over the container engine (M79c): <c>exec -i POD --container=C -- sh -c …</c> runs in the
+    /// engine's container named C, so a pod's container, or its debug container, is a local container. Linux only.
+    /// </summary>
+    public static string? KubectlOverContainers(string folder, IReadOnlyList<string> tool)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return null;
+        }
+
+        Directory.CreateDirectory(folder);
+        var script = Path.Combine(folder, "kubectl");
+        Codalus.Tests.StandInScript.Write(script, """
+            #!/bin/sh
+            # A stand-in for kubectl exec: the container named by --container is the engine's container of that name.
+            while [ $# -gt 0 ]; do
+              case "$1" in
+                --container=*) c="${1#--container=}"; shift ;;
+                --) shift; break ;;
+                *) shift ;;
+              esac
+            done
+            exec ENGINE exec -i "$c" "$@"
+            """.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("ENGINE", string.Join(' ', tool), StringComparison.Ordinal));
+        return script;
     }
 
     /// <summary>The distribution's <c>dotnet</c> (resolved by its login shell).</summary>

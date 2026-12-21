@@ -27,6 +27,21 @@ public abstract record RemoteTarget
     public string? Home { get; init; }
 
     protected virtual string DefaultHome => "${HOME:-/tmp}/.codalus/netcoredbg";
+
+    /// <summary>Variables for the commands that reach the target (the stand-in kubectl's cluster in tests), beside <see cref="RemoteShell.Environment"/>.</summary>
+    public virtual IReadOnlyDictionary<string, string>? Variables => null;
+
+    /// <summary>What runs before the debugger and its companion on the target, ending with <c>; </c> (empty: nothing).</summary>
+    public virtual string AdapterPrelude => string.Empty;
+
+    /// <summary>The shell command that runs the debugger at <paramref name="path"/> (its arguments follow).</summary>
+    public virtual string DebuggerCommand(string path) => "exec " + WslLaunch.ShellQuote(path);
+
+    /// <summary>
+    /// The target to debug <paramref name="process"/> through, made ready for it: itself, or for a pod's debug
+    /// container (M79c) one that runs the debugger in the process's own root.
+    /// </summary>
+    public virtual Task<RemoteTarget> ForProcessAsync(RemoteProcess process, CancellationToken cancellationToken) => Task.FromResult(this);
 }
 
 /// <summary>
@@ -143,6 +158,14 @@ public sealed record ContainerTarget(string Container, IReadOnlyList<string> Too
 
     /// <summary>In a container, <c>HOME</c> may be unset or read-only: netcoredbg goes to <c>/tmp</c>.</summary>
     protected override string DefaultHome => "/tmp/.codalus/netcoredbg";
+
+    /// <summary>
+    /// In a container, the debugger and its companion start without the container's <c>DOTNET_DiagnosticPorts</c>
+    /// (M63b): the Codalus debugger is a .NET program, and with it its runtime would connect to the socket a fast-mode
+    /// compose service names for the profiler, which takes the first runtime that connects. A program the debugger
+    /// launches gets it back in its launch's environment.
+    /// </summary>
+    public override string AdapterPrelude => "unset " + Containers.ComposeFastMode.DiagnosticPortsVariable + "; ";
 }
 
 /// <summary>A WSL distribution, from Windows (empty <see cref="Distribution"/>: the default one).</summary>

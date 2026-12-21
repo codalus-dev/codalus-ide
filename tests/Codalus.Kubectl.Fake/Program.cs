@@ -8,6 +8,10 @@
 //                            "openapi": { "<get --raw path>": <document> },
 //                            "unreachable": false, "forbidNamespaces": false } } }
 //
+// M79c: `exec -i POD -c C -- sh -c script` runs the script here (as the SSH stand-in does), or fails as an image without
+// a shell does for a container in the cluster's "noShell" list ("<namespace>/<pod>/<container>"); `debug POD --target`
+// adds a running ephemeral container (one of an image named …/missing… waits in ErrImagePull).
+//
 // `kubectl kustomize <dir>` joins the kustomization's resources (M79b). With `helm` as its first argument it stands in for
 // Helm's `helm template <release> <chart> [--values file] [--namespace ns]`: each template of the chart with
 // {{ .Values.a.b }}, {{ .Release.Name }}, {{ .Release.Namespace }} and {{ .Chart.Name }} filled in, under Helm's
@@ -160,7 +164,8 @@ internal sealed class FakeKubectl(string clusterFile)
             "rollout" when rest[1] == "restart" => Restart(rest[2]),
             "cordon" or "uncordon" => Cordon(rest[1], verb == "cordon"),
             "port-forward" => await PortForwardAsync(rest[1], rest[2]),
-            "exec" => Exec(rest[1], dashDash >= 0 ? rest.Skip(dashDash) : []),
+            "exec" => Exec(rest[1], flags, dashDash >= 0 ? [.. rest.Skip(dashDash)] : []),
+            "debug" => Debug(rest[1], flags, dashDash >= 0 ? [.. rest.Skip(dashDash)] : []),
             _ => throw new KubectlError($"error: unknown command \"{verb}\" for \"kubectl\""),
         };
     }
@@ -678,9 +683,29 @@ internal sealed class FakeKubectl(string clusterFile)
         }
     }
 
-    private int Exec(string pod, IEnumerable<string> command)
+    private int Exec(string pod, Dictionary<string, string> flags, IReadOnlyList<string> command)
     {
-        One("pods", pod);
+        var item = One("pods", pod);
+        var container = flags.TryGetValue("--container", out var c) ? c : Names(item, "containers").FirstOrDefault() ?? "";
+        if (!Names(item, "containers").Concat(Names(item, "ephemeralContainers")).Contains(container))
+        {
+            throw new KubectlError($"error: unable to upgrade connection: container not found (\"{container}\")");
+        }
+
+        if (!flags.ContainsKey("-it") && !flags.ContainsKey("-t"))
+        {
+            // M79c: a script through sh -c, as the debugger's transport runs it: here, as the SSH stand-in does, unless
+            // the container's image has no shell (the cluster's "noShell": "<namespace>/<pod>/<container>").
+            if ((_cluster["noShell"] as JsonArray)?.Any(n => Str(n) == $"{_namespace}/{pod}/{container}") == true && command.Count > 0)
+            {
+                throw new KubectlError($"error: Internal error occurred: error executing command in container: failed to exec in container: failed to start exec \"5b1f0c2e\": OCI runtime exec failed: exec failed: unable to start container process: exec: \"{command[0]}\": executable file not found in $PATH: unknown");
+            }
+
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(command[0], command.Skip(1)) { UseShellExecute = false })!;
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+
         Console.WriteLine($"fake shell in {pod}: {string.Join(' ', command)}");
         while (Console.ReadLine() is { } line)
         {
@@ -694,6 +719,54 @@ internal sealed class FakeKubectl(string clusterFile)
 
         return 0;
     }
+
+    /// <summary>
+    /// M79c: <c>kubectl debug POD --target=C --image=I --container=N -- command</c> adds an ephemeral container to the
+    /// pod, running at once; an image named <c>…/missing…</c> never pulls (ErrImagePull).
+    /// </summary>
+    private int Debug(string pod, Dictionary<string, string> flags, IReadOnlyList<string> command)
+    {
+        var item = One("pods", pod);
+        var target = flags.GetValueOrDefault("--target");
+        if (target is not null && !Names(item, "containers").Contains(target))
+        {
+            throw new KubectlError($"error: target container \"{target}\" not found in pod \"{pod}\"");
+        }
+
+        var image = flags.GetValueOrDefault("--image") ?? throw new KubectlError("error: --image is required");
+        var name = flags.GetValueOrDefault("--container") ?? "debugger-" + Guid.NewGuid().ToString("N")[..5];
+        if (Names(item, "ephemeralContainers").Contains(name))
+        {
+            throw new KubectlError($"error: ephemeral container \"{name}\" already exists");
+        }
+
+        var spec = item["spec"]!.AsObject();
+        var ephemeral = spec["ephemeralContainers"] as JsonArray ?? (JsonArray)(spec["ephemeralContainers"] = new JsonArray());
+        ephemeral.Add(new JsonObject
+        {
+            ["name"] = name,
+            ["image"] = image,
+            ["targetContainerName"] = target,
+            ["command"] = new JsonArray([.. command.Select(a => (JsonNode?)JsonValue.Create(a))]),
+            ["securityContext"] = flags.GetValueOrDefault("--profile") == "general" ? new JsonObject { ["capabilities"] = new JsonObject { ["add"] = new JsonArray("SYS_PTRACE") } } : null,
+        });
+        var status = item["status"] as JsonObject ?? (JsonObject)(item["status"] = new JsonObject());
+        var statuses = status["ephemeralContainerStatuses"] as JsonArray ?? (JsonArray)(status["ephemeralContainerStatuses"] = new JsonArray());
+        statuses.Add(new JsonObject
+        {
+            ["name"] = name,
+            ["image"] = image,
+            ["ready"] = false,
+            ["state"] = image.Contains("/missing", StringComparison.Ordinal)
+                ? new JsonObject { ["waiting"] = new JsonObject { ["reason"] = "ErrImagePull", ["message"] = "failed to pull image" } }
+                : new JsonObject { ["running"] = new JsonObject { ["startedAt"] = "2026-12-21T09:00:00Z" } },
+        });
+        Save();
+        return 0;
+    }
+
+    private static IEnumerable<string> Names(JsonObject pod, string field) =>
+        (pod["spec"]?[field] as JsonArray)?.OfType<JsonObject>().Select(c => Str(c["name"]) ?? "") ?? [];
 
     // ------------------------------------------------------------------ the file and YAML
 

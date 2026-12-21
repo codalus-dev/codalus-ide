@@ -339,6 +339,7 @@ internal static partial class BuiltIns
             Sub(Debug, DebugTargetsMenu, "Other Debug Targets", "3-attach"),
             Item(DebugTargetsMenu, "debug.attachRemote", "1-attach"),
             Item(DebugTargetsMenu, "containers.attach", "1-attach"),
+            Item(DebugTargetsMenu, "kubernetes.attachDebugger", "1-attach", title: "Attach to a Process in a Pod…"),
             Item(DebugTargetsMenu, "containers.composeDebug", "2-launch"),
             Item(DebugTargetsMenu, "containers.composeDebugService", "3-compose"),
             Item(DebugTargetsMenu, "containers.composeRestartService", "3-compose"),

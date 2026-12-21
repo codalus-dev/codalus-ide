@@ -39,7 +39,7 @@ public static class RemoteShell
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var (name, value) in Environment)
+        foreach (var (name, value) in EnvironmentFor(target))
         {
             start.Environment[name] = value;
         }
@@ -150,8 +150,8 @@ public static class RemoteShell
     /// </summary>
     public static DebugAdapterStartInfo Adapter(RemoteTarget target, string debuggerPath, bool codalus = false)
     {
-        var (program, arguments) = target.Shell(Unset(target) + "exec " + Build.WslLaunch.ShellQuote(debuggerPath) + (codalus ? " " + CoreClrAdapter.AdapterArgument : " --interpreter=vscode"));
-        return new DebugAdapterStartInfo(program, arguments, null, new Dictionary<string, string>(Environment), target.Display) { IsCodalus = codalus };
+        var (program, arguments) = target.Shell(target.AdapterPrelude + target.DebuggerCommand(debuggerPath) + (codalus ? " " + CoreClrAdapter.AdapterArgument : " --interpreter=vscode"));
+        return new DebugAdapterStartInfo(program, arguments, null, EnvironmentFor(target), target.Display) { IsCodalus = codalus };
     }
 
     /// <summary>As <see cref="Adapter(RemoteTarget, string, bool)"/>, for what <see cref="RemoteDebuggers.EnsureAsync(RemoteTarget, bool, Func{string, Task{bool}}, IProgress{string}?, CancellationToken)"/> found.</summary>
@@ -170,18 +170,21 @@ public static class RemoteShell
             return null;
         }
 
-        var (program, arguments) = target.Shell(Unset(target) + "exec " + Build.WslLaunch.ShellQuote(debugger.Path));
-        return new Codalus.Rpc.ProcessLaunchInfo(program, arguments) { Environment = new Dictionary<string, string>(Environment) };
+        var (program, arguments) = target.Shell(target.AdapterPrelude + target.DebuggerCommand(debugger.Path));
+        return new Codalus.Rpc.ProcessLaunchInfo(program, arguments) { Environment = EnvironmentFor(target) };
     }
 
-    /// <summary>
-    /// In a container, the debugger and its companion start without the container's <c>DOTNET_DiagnosticPorts</c>
-    /// (M63b): the Codalus debugger is a .NET program, and with it its runtime would connect to the socket a fast-mode
-    /// compose service names for the profiler, which takes the first runtime that connects. A program the debugger
-    /// launches gets it back in its launch's environment.
-    /// </summary>
-    private static string Unset(RemoteTarget target) =>
-        target is ContainerTarget ? "unset " + Containers.ComposeFastMode.DiagnosticPortsVariable + "; " : string.Empty;
+    /// <summary><see cref="Environment"/> with <paramref name="target"/>'s own variables.</summary>
+    internal static Dictionary<string, string> EnvironmentFor(RemoteTarget target)
+    {
+        var environment = new Dictionary<string, string>(Environment, StringComparer.Ordinal);
+        foreach (var (name, value) in target.Variables ?? new Dictionary<string, string>())
+        {
+            environment[name] = value;
+        }
+
+        return environment;
+    }
 
     internal static string Trim(string text)
     {

@@ -5,6 +5,7 @@ using Codalus.Platform;
 using Codalus.Workbench.Build;
 using Codalus.Workbench.Debugging;
 using Codalus.Workbench.Debugging.Remote;
+using Codalus.Workbench.Kubernetes;
 
 namespace Codalus.Debugging.Tests;
 
@@ -85,7 +86,6 @@ public sealed class RemoteTests(DebuggeeFixture debuggee) : IClassFixture<Debugg
     /// <summary>Attaches to the Debuggee waiting for <paramref name="signal"/> on <paramref name="target"/>, stops at [done], and detaches.</summary>
     private async Task AttachStopAndDetachAsync(RemoteTarget target, Func<Task> release, Func<int, bool> isDebuggee, SourceMap map)
     {
-        var debugger = await EnsureDebuggerAsync(target);
         RemoteProcess? process = null;
         for (var i = 0; i < 100 && process is null; i++)
         {
@@ -98,6 +98,8 @@ public sealed class RemoteTests(DebuggeeFixture debuggee) : IClassFixture<Debugg
 
         Assert.NotNull(process);
         _debug.Breakpoints.Set(new BreakpointSpec(debuggee.Program, DebuggeeFixture.Line(debuggee.Program, "done")));
+        target = await target.ForProcessAsync(process, TestContext.Current.CancellationToken);
+        var debugger = await EnsureDebuggerAsync(target);
         await _debug.AttachAsync(process.Id, TestContext.Current.CancellationToken, new RemoteAttach(RemoteShell.Adapter(target, debugger), map, target.Display), "Debuggee");
         Assert.Equal(target.Display, _debug.Processes.Single().Target);
         Assert.True(_debug.CanDetach);
@@ -224,6 +226,53 @@ public sealed class RemoteTests(DebuggeeFixture debuggee) : IClassFixture<Debugg
         finally
         {
             RemoteFixture.Run(tool[0], [.. tool.Skip(1), "rm", "-f", "-v", name], 60);
+        }
+    }
+
+    /// <summary>
+    /// M79c: a pod whose app container has no shell is debugged from a debug container that shares its processes and
+    /// nothing else, as <c>kubectl debug --target</c> adds one: the debugger is copied through it into the app's
+    /// <c>/tmp</c> (<c>/proc/&lt;pid&gt;/root/tmp</c>) and runs in the app's root (<c>chroot</c>), where the runtime's
+    /// paths and pipes are what it says. Two local containers stand in for the pod's (the debug container with <c>--pid=container:</c>
+    /// and ptrace, as <c>--profile=general</c> gives), reached through a stand-in kubectl exec.
+    /// </summary>
+    [Fact]
+    public async Task Attach_in_a_pod_from_its_debug_container()
+    {
+        Assert.SkipWhen(RemoteFixture.Containers is null, $"No Podman or Docker with {RemoteFixture.Image} (on Linux).");
+        var (tool, dotnetRoot) = RemoteFixture.Containers!.Value;
+        var folder = Path.Combine(Path.GetTempPath(), "codalus-pod-" + Guid.NewGuid().ToString("N")[..8]);
+        var kubectl = RemoteFixture.KubectlOverContainers(folder, tool);
+        Assert.SkipWhen(kubectl is null, "The stand-in kubectl over containers runs on Linux.");
+        var app = "codalus-test-app-" + Guid.NewGuid().ToString("N")[..8];
+        var debug = KubeDebug.ContainerPrefix + Guid.NewGuid().ToString("N")[..5];
+        try
+        {
+            var run = RemoteFixture.Run(tool[0],
+            [
+                .. tool.Skip(1), "run", "-d", "--rm", "--name", app,
+                "-v", dotnetRoot + ":/dotnet:ro", "-v", debuggee.Folder + ":/app:ro", "-e", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",
+                RemoteFixture.Image, "/dotnet/dotnet", "/app/bin/Debug/net11.0/Debuggee.dll", "--wait-for", "/tmp/go",
+            ], 120);
+            Assert.True(run.Code == 0, run.Output);
+            run = RemoteFixture.Run(tool[0], [.. tool.Skip(1), "run", "-d", "--rm", "--name", debug, "--pid=container:" + app, "--cap-add=SYS_PTRACE", RemoteFixture.Image, "sleep", "infinity"], 120);
+            Assert.True(run.Code == 0, run.Output);
+            var pod = new KubernetesPodTarget([kubectl!], "kind-dev", "shop", "web-7d9c8b6f4-x2k8p", debug) { DebugContainerFor = "web", Home = TestHome };
+            Assert.Equal("pod web-7d9c8b6f4-x2k8p/web (kind-dev)", pod.Display);
+            var app2 = new KubernetesPodTarget([kubectl!], "kind-dev", "shop", "web-7d9c8b6f4-x2k8p", app);
+            await AttachStopAndDetachAsync(pod, async () =>
+            {
+                // Attached: the debugger is in the app's own /tmp, from where it runs.
+                var copied = await RemoteShell.RunAsync(app2, "ls " + TestHome, TestContext.Current.CancellationToken);
+                Assert.Contains(RemoteDebuggers.Version, copied.Output, StringComparison.Ordinal);
+                await RemoteShell.RunAsync(app2, "touch /tmp/go", TestContext.Current.CancellationToken);
+            }, _ => true, new SourceMap());
+        }
+        finally
+        {
+            RemoteFixture.Run(tool[0], [.. tool.Skip(1), "rm", "-f", "-v", debug], 60);
+            RemoteFixture.Run(tool[0], [.. tool.Skip(1), "rm", "-f", "-v", app], 60);
+            Directory.Delete(folder, recursive: true);
         }
     }
 

@@ -34,6 +34,7 @@
       <Button x:Name="Apply" Classes="toolbar icon" controls:ButtonIcon.Kind="upload" ToolTip.Tip="{l:T kubernetes.applyToCluster}" AutomationProperties.Name="{l:T kubernetes.applyTheActiveEditorsManifest}" />
       <Border Classes="toolbarSeparator" />
       <Button x:Name="Shell" Classes="toolbar icon" controls:ButtonIcon.Kind="terminal" IsEnabled="{Binding IsPod}" ToolTip.Tip="{l:T kubernetes.openShell}" AutomationProperties.Name="{l:T kubernetes.openAShellInTheSelectedPod}" />
+      <Button x:Name="Attach" Classes="toolbar icon" controls:ButtonIcon.Kind="debug" IsEnabled="{Binding IsPod}" ToolTip.Tip="{l:T kubernetes.attachDebugger}" AutomationProperties.Name="{l:T kubernetes.attachTheDebuggerInTheSelectedPod}" />
       <Button x:Name="Forward" Classes="toolbar icon" controls:ButtonIcon.Kind="plug" IsEnabled="{Binding CanForward}" ToolTip.Tip="{l:T kubernetes.forwardAPort}" AutomationProperties.Name="{l:T kubernetes.forwardAPortOfTheSelected}" />
       <Border Classes="toolbarSeparator" />
       <Button x:Name="Scale" Classes="toolbar icon" controls:ButtonIcon.Kind="arrow-up-down" IsEnabled="{Binding CanScale}" ToolTip.Tip="{l:T kubernetes.scale}" AutomationProperties.Name="{l:T kubernetes.scaleTheSelectedWorkload}" />
@@ -121,6 +122,7 @@
             <ContextMenu x:Name="RowMenu">
               <MenuItem x:Name="MenuEdit" controls:MenuEntry.Icon="edit" Header="{l:T kubernetes.editYamlMenu}" IsEnabled="{Binding HasSelection}" />
               <MenuItem x:Name="MenuShell" controls:MenuEntry.Icon="terminal" Header="{l:T kubernetes.openShellMenu}" IsEnabled="{Binding IsPod}" />
+              <MenuItem x:Name="MenuAttach" controls:MenuEntry.Icon="debug" Header="{l:T kubernetes.attachDebuggerMenu}" IsEnabled="{Binding IsPod}" />
               <MenuItem x:Name="MenuForward" controls:MenuEntry.Icon="plug" Header="{l:T kubernetes.forwardAPortMenu}" IsEnabled="{Binding CanForward}" />
               <Separator />
               <MenuItem x:Name="MenuScale" controls:MenuEntry.Icon="arrow-up-down" Header="{l:T kubernetes.scaleMenu}" IsEnabled="{Binding CanScale}" />

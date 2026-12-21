@@ -1,6 +1,6 @@
 # Kubernetes
 
-Codalus IDE shows your Kubernetes clusters, reads a pod's log, opens a shell in it, forwards its ports, checks and completes your manifests against your cluster's own schemas, renders Helm charts and Kustomize overlays, and applies your manifests, with **your own `kubectl`** and kubeconfig. The IDE never signs in to a cluster or stores a credential: `kubectl` signs in as it always does (including exec plugins such as `kubelogin`, `aws eks get-token` and `gke-gcloud-auth-plugin`).
+Codalus IDE shows your Kubernetes clusters, reads a pod's log, opens a shell in it, debugs the .NET app in it, forwards its ports, checks and completes your manifests against your cluster's own schemas, renders Helm charts and Kustomize overlays, and applies your manifests, with **your own `kubectl`** and kubeconfig. The IDE never signs in to a cluster or stores a credential: `kubectl` signs in as it always does (including exec plugins such as `kubelogin`, `aws eks get-token` and `gke-gcloud-auth-plugin`).
 
 ## Setting up
 
@@ -31,6 +31,7 @@ Every change asks first. The toolbar and the resource's context menu have:
 | **Cordon or Uncordon** | Stops (or starts again) scheduling pods on a node. |
 | **Delete** (`Delete`) | Deletes the resource. The dialog's default button is **Cancel**. |
 | **Open Shell** | Opens a terminal in the selected pod's container (`kubectl exec -it`), with `bash` when the image has it, else `sh`. |
+| **Attach Debugger…** | Attaches the debugger to a .NET process in the selected pod: see [Debugging in a pod](#debugging-in-a-pod). |
 | **Forward a Port…** | Forwards a port of a pod, a service, a deployment or a stateful set (the port its pods listen on) to this machine. |
 | **Copy Name** | Copies the resource's name. |
 
@@ -72,6 +73,17 @@ Right-click a Helm chart's folder, its `Chart.yaml` or a values file, or a folde
 - **Apply to Cluster** works on the rendered document, with the cluster's dry run and diff first, as for any manifest.
 - When Helm or Kustomize can't render (a missing value, a template error), the notification shows their own message, and nothing opens. Without Helm, the message says how to set it up (`kubernetes.helm`).
 
+## Debugging in a pod
+
+**Attach Debugger…** on a pod (the window's toolbar or the pod's context menu), **Debug → Other Debug Targets → Attach to a Process in a Pod…** (or **Attach to Process on a Remote Machine… → Kubernetes pod…** there), or *Attach Debugger to a Pod…* in the Command Palette attaches the debugger to a .NET process running in a pod. The IDE never builds or deploys the app: it attaches to what runs.
+
+1. Pick the pod (the window's context and namespace; only running pods are listed) and, when it has several, the container.
+2. The IDE checks the container through `kubectl exec`. When its image has a shell and `tar` (Debian, Ubuntu or Alpine-based images such as `mcr.microsoft.com/dotnet/aspnet`), the debugger is copied into the container's `/tmp/.codalus` after you agree, once per debugger version, and runs there.
+3. When the image has neither (a *distroless* or *chiseled* image such as `mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled`), the IDE offers a **debug container**: `kubectl debug --target=<container> --profile=general` adds an ephemeral container of **Kubernetes → Debug Image** (`kubernetes.debugImage`, `mcr.microsoft.com/dotnet/runtime-deps:10.0` by default) that shares the app's processes. The debugger is copied through it into the app's own `/tmp` and runs in the app's files (`chroot`), so it finds the app's assemblies and the runtime as the app sees them. An ephemeral container can't be removed: it stays in the pod until the pod is recreated (a rollout or a restart), and the next attach uses it again without asking. In a [production context](#production-contexts) the confirmation asks for the context's name.
+4. Pick the process: the .NET ones are listed first. The session then works as any [remote attach](debugging.md#debugging-on-other-machines): breakpoints, stepping, Detach, Reattach (`Shift+Alt+P`). Source paths that differ between the image's build and your folder are mapped as for any remote target (`debug.sourceFileMap`).
+
+What a cluster must allow: `pods/exec` for your user, and for a debug container `pods/ephemeralcontainers` (Kubernetes 1.25 or later) and a pod security level that admits a container with `SYS_PTRACE` (*baseline* doesn't; *privileged* does). The app's `/tmp` must be writable (mount an `emptyDir` there when the root file system is read-only), and the image's C library must be glibc on x64 or Arm64, like the debugger's.
+
 ## Port forwards
 
 **Forward a Port…** asks for the port to reach (the resource's first port, or its pods'). The forward uses the same port on this machine when it is above 1024 and free, else a free one, and is listed at the top of the window (`localhost:8080 → services/web:80 (shop)`) with **Open in Browser** and **Stop Forwarding**. A forward that ends by itself (the pod was replaced, the connection was lost) says why in a notification. Every forward ends with the IDE.
@@ -93,11 +105,13 @@ A database in a cluster connects from the [Database Explorer](data.md#through-an
 | `kubernetes.kubectl` | empty (`kubectl` on the `PATH`) | The `kubectl` the IDE runs, with its arguments if it needs any |
 | `kubernetes.productionContexts` | `[]` | Contexts marked as production: a red banner, and every change asks for the context's name |
 | `kubernetes.helm` | empty (`helm` on the `PATH`) | The `helm` that **Render** runs for a chart, with its arguments if it needs any |
+| `kubernetes.debugImage` | empty (`mcr.microsoft.com/dotnet/runtime-deps:10.0`) | The image of the debug container added beside a container without a shell or `tar`; it needs `sh`, `tar`, `gzip` and `chroot` |
 
 ## Not available yet
 
 - A chart's templates are checked once rendered (**Render**), not as you type; and a kustomization's rendered problems are listed on the rendered document, not on the file each resource came from.
 - A cluster older than Kubernetes 1.27 serves no schemas at `/openapi/v3`: its manifests are checked against Kubernetes 1.38's.
-- Debugging a .NET process in a pod is [M79c](https://github.com/codalus-dev/codalus-ide/blob/develop/docs/roadmap.md#m79--kubernetes-tooling); until then, debug the app in a container on this machine ([Containers](containers.md)).
+- Debugging in a pod attaches to a running process: a pod's app can't be started under the debugger (F5), and its start-up runs before you attach.
+- A debug container stays in its pod until the pod is recreated: Kubernetes can't remove an ephemeral container.
 - The window lists on demand and on **Refresh**; it doesn't watch the cluster for changes.
 - Deploying (building images and rolling them out on F5) stays with your own tools: Helm, Skaffold, your CI, or **Apply to Cluster**.
