@@ -252,6 +252,7 @@ public sealed class ComposeShellTests
         };
         start.Environment[ComposeFastMode.DiagnosticPortsVariable] = ComposeFastMode.DiagnosticPorts("back", null).Replace(ComposeFastMode.DiagnosticsMount, mount, StringComparison.Ordinal);
         using var back = System.Diagnostics.Process.Start(start)!;
+        var output = BackOutput.Read(back);
         try
         {
             var run = await f.Shell.ComposeProfileServiceAsync("back");
@@ -273,10 +274,17 @@ public sealed class ComposeShellTests
             // 50237776651, docs/ci-flakes.md), with the session running at least 2.5 s: how long it ran, how soon after the
             // program's start, what the file held, what the IDE said and the host's lines for the session (its events by
             // provider, how its stream ended) tell why.
-            Assert.True(counters.Counters.Any(c => c.Name == "cpu-usage" && c.Values.Count > 0),
-                $"No cpu-usage values after {profiled.TotalSeconds:0.0} s of profiling, started {(run.StartedAt.LocalDateTime - back.StartTime).TotalSeconds:0.00} s after the service's program. Counters file ({countersJson.Length} characters): {countersJson[..Math.Min(countersJson.Length, 2000)]}. "
-                + $"Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => $"{n.Severity}: {n.Message}"))}. "
-                + $"The host's lines: {string.Join(" | ", f.Shell.Workbench.Log.GetText().Split('\n').Where(l => l.Contains("[diagnostics]", StringComparison.Ordinal)).TakeLast(20))}");
+            // The service's threads (whether the runtime's counter poller runs, and where its main thread is) and its
+            // output (whether it had reached Main and listened) tell a runtime still starting from one that ran but
+            // sent no counter.
+            if (!counters.Counters.Any(c => c.Name == "cpu-usage" && c.Values.Count > 0))
+            {
+                Assert.Fail(
+                    $"No cpu-usage values after {profiled.TotalSeconds:0.0} s of profiling, started {(run.StartedAt.LocalDateTime - back.StartTime).TotalSeconds:0.00} s after the service's program. Counters file ({countersJson.Length} characters): {countersJson[..Math.Min(countersJson.Length, 2000)]}. "
+                    + $"Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => $"{n.Severity}: {n.Message}"))}. "
+                    + $"The host's lines: {string.Join(" | ", f.Shell.Workbench.Log.GetText().Split('\n').Where(l => l.Contains("[diagnostics]", StringComparison.Ordinal)).TakeLast(20))}. "
+                    + $"The service's threads now: {BackOutput.Threads(back)}. Its output: {output}");
+            }
 
             // An agent's profile_start and memory_snapshot (M60) take the service by its name.
             async Task<Codalus.Workbench.Ai.Ide.IdeToolResult> CallAsync(string tool, string json) =>
@@ -380,4 +388,74 @@ public sealed class ComposeShellTests
     }
 
     private static string Tail(string text) => text.Length <= 4000 ? text : text[^4000..];
+
+    /// <summary>
+    /// A program's output with when each line came (from its start), and its threads as the kernel sees them, for a
+    /// failure's message (Linux CI, runs 47237078289, 50237776651 and 50584180591: a profile of the compose service's
+    /// program with no counter).
+    /// </summary>
+    private sealed class BackOutput
+    {
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+        private readonly Lock _gate = new();
+        private readonly List<string> _lines = [];
+
+        public static BackOutput Read(System.Diagnostics.Process process)
+        {
+            var output = new BackOutput();
+            process.OutputDataReceived += (_, e) => output.Add(e.Data);
+            process.ErrorDataReceived += (_, e) => output.Add(e.Data);
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            return output;
+        }
+
+        private void Add(string? line)
+        {
+            if (line is null)
+            {
+                return;
+            }
+
+            lock (_gate)
+            {
+                _lines.Add($"{_clock.Elapsed.TotalSeconds:0.00} s {line}");
+            }
+        }
+
+        public override string ToString()
+        {
+            lock (_gate)
+            {
+                return _lines.Count == 0 ? "none" : string.Join(" | ", _lines.TakeLast(30));
+            }
+        }
+
+        /// <summary>Each thread's name, state (R running, S sleeping, D in I/O, t stopped) and kernel wait: "back R; .NET Counter Po S (futex_wait_queue)".</summary>
+        public static string Threads(System.Diagnostics.Process process)
+        {
+            try
+            {
+                return string.Join("; ", Directory.EnumerateDirectories($"/proc/{process.Id}/task").Select(task =>
+                {
+                    try
+                    {
+                        var stat = File.ReadAllText(Path.Combine(task, "stat"));
+                        var name = File.ReadAllText(Path.Combine(task, "comm")).Trim();
+                        var state = stat[(stat.LastIndexOf(')') + 2)..].Split(' ')[0];
+                        var wait = File.Exists(Path.Combine(task, "wchan")) ? File.ReadAllText(Path.Combine(task, "wchan")).Trim() : "";
+                        return wait is "" or "0" ? $"{name} {state}" : $"{name} {state} ({wait})";
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        return "(ended)";
+                    }
+                }));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return $"unreadable: {ex.Message}";
+            }
+        }
+    }
 }
