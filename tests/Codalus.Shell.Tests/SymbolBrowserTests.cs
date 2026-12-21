@@ -37,9 +37,15 @@ public sealed class SymbolBrowserTests
         f.Window.GetVisualDescendants().OfType<SymbolBrowserView>().First(v => v.IsEffectivelyVisible).GetVisualDescendants().OfType<TreeView>().First().Focus();
         ShellFixture.Pump();
         Assert.Equal(SymbolBrowserViewModel.ClassViewId, f.Shell.Workbench.Context.GetValue("focusedView"));
-        f.Window.GetVisualDescendants().OfType<Menu>().First(m => m.Name == "MenuBar").Items.OfType<MenuItem>().First().Focus();
-        ShellFixture.Pump();
-        Assert.Null(f.Shell.Workbench.Context.GetValue("focusedView"));
+        // On macOS the menus are the global menu bar's, which takes no focus from the window, and the window's has no
+        // items (PR #860's run 50708255462: "Sequence contains no elements").
+        if (!OperatingSystem.IsMacOS())
+        {
+            f.Window.GetVisualDescendants().OfType<Menu>().First(m => m.Name == "MenuBar").Items.OfType<MenuItem>().First().Focus();
+            ShellFixture.Pump();
+            Assert.Null(f.Shell.Workbench.Context.GetValue("focusedView"));
+        }
+
         await f.Shell.ShowOnCodeMapAsync();
         var map = Assert.IsType<CodeMapDocument>(f.Shell.Layout.ActiveDocument);
         await ShellFixture.PumpUntil(() => !map.IsBusy && map.Map.Find("Lib|T:Lib.Circle") is not null, seconds: 60,
