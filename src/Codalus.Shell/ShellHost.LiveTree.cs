@@ -79,12 +79,12 @@ public sealed partial class ShellHost
 
         if (project.UsesWpf)
         {
-            return PreviewService.WpfFrameworkProblem(project) is null ? PreviewService.ResolveWpfPreviewer() ?? WorkloadForNextTime(Codalus.Workbench.Components.Workloads.Desktop) : null;
+            return PreviewService.WpfFrameworkProblem(project) is null ? PreviewService.ResolveWpfPreviewer() : null;
         }
 
         // Windows Forms and WinUI 3 (M72c, ADR 0136): one agent for both, on the app's .NET 8 or later; a packaged WinUI
         // app is started by Windows, which doesn't pass the IDE's environment.
-        return IsWindowsLiveApp(project) ? PreviewService.ResolveWindowsLiveAgent() ?? WorkloadForNextTime(Codalus.Workbench.Components.Workloads.Desktop) : null;
+        return IsWindowsLiveApp(project) ? PreviewService.ResolveWindowsLiveAgent() : null;
     }
 
     /// <summary>Whether a project is a Windows Forms app or an unpackaged WinUI 3 app on .NET (not .NET Framework).</summary>
