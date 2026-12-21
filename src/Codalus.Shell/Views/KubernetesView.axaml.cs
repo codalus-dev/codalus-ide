@@ -124,6 +124,15 @@ public sealed partial class KubernetesView : UserControl, IPaneView
         }
     }
 
+    /// <summary>
+    /// Loads the window the first time it is shown, however it was (its command, its View menu entry, a restored layout).
+    /// </summary>
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _ = (DataContext as KubernetesViewModel)?.EnsureLoadedAsync();
+    }
+
     public void FocusPrimary()
     {
         if (ResourceList.ItemCount > 0)

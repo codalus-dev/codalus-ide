@@ -224,6 +224,7 @@ public sealed class KubernetesViewModel : ObservableObject
             OnPropertyChanged(nameof(CanRestart));
             OnPropertyChanged(nameof(IsNode));
             OnPropertyChanged(nameof(CanForward));
+            OnPropertyChanged(nameof(DetailsPlaceholder));
             _ = LoadDetailsAsync();
         }
     }
@@ -253,6 +254,9 @@ public sealed class KubernetesViewModel : ObservableObject
         }
     }
 
+    private string? _listMessage;
+    private string? _none;
+
     public string? Status
     {
         get => _status;
@@ -266,6 +270,24 @@ public sealed class KubernetesViewModel : ObservableObject
     }
 
     public bool HasStatus => _status is not null;
+
+    /// <summary>Why the list is empty (nothing of the kind, or nothing matches the filter), shown in the list itself.</summary>
+    public string? ListMessage
+    {
+        get => _listMessage;
+        private set
+        {
+            if (SetField(ref _listMessage, value))
+            {
+                OnPropertyChanged(nameof(HasListMessage));
+            }
+        }
+    }
+
+    public bool HasListMessage => _listMessage is not null;
+
+    /// <summary>The details' hint while nothing is selected.</summary>
+    public string? DetailsPlaceholder => _selected is null ? Localizer.Get("msg.kubernetes.selectAResource", "Select a resource.") : null;
 
     /// <summary>No context to show (no kubectl, no kubeconfig, or it has no contexts): the empty state, with what to do.</summary>
     public bool IsEmpty => Contexts.Count == 0;
@@ -474,9 +496,12 @@ public sealed class KubernetesViewModel : ObservableObject
             if (list == _lists)
             {
                 Namespaces.Clear();
-                Resources.Clear();
+                _namespace = null;
+                OnPropertyChanged(nameof(Namespace));
+                OnPropertyChanged(nameof(KindTitle));
                 _all = [];
-                Selected = null;
+                _none = null;
+                ApplyFilter();
                 Status = Localizer.Format("msg.kubernetes.contextDoesntAnswer", "{0} doesn't answer: {1}", context, ex.Message);
             }
         }
@@ -511,9 +536,10 @@ public sealed class KubernetesViewModel : ObservableObject
             var now = DateTimeOffset.UtcNow;
             var all = NamespaceScope is null && kind.Kind.Namespaced;
             _all = [.. resources.Select(r => new KubeResourceRow(r, KubeKinds.Age(r.Created, now)) { Detail = all && r.Namespace is { } ns ? ns + " · " + r.Status : r.Status })];
-            Status = resources.Count == 0
+            _none = resources.Count == 0
                 ? Localizer.Format("msg.kubernetes.noResources", "No {0} in {1}.", kind.Kind.Kind, kind.Kind.Namespaced ? NamespaceScope ?? AllNamespaces.ToLowerInvariant() : context)
                 : null;
+            Status = null;
             ApplyFilter();
         }
         catch (KubectlException ex)
@@ -521,6 +547,7 @@ public sealed class KubernetesViewModel : ObservableObject
             if (list == _lists)
             {
                 _all = [];
+                _none = null;
                 ApplyFilter();
                 Status = ex.Message;
             }
@@ -543,6 +570,9 @@ public sealed class KubernetesViewModel : ObservableObject
             Resources.Add(row);
         }
 
+        ListMessage = _none ?? (_all.Count > 0 && Resources.Count == 0
+            ? Localizer.Format("msg.kubernetes.noMatch", "Nothing here matches \"{0}\".", _filter)
+            : null);
         var again = keep is null ? null : Resources.FirstOrDefault(r => r.Resource.Name == keep.Name && r.Resource.Namespace == keep.Namespace && r.Resource.Kind == keep.Kind);
         if (again is not null)
         {

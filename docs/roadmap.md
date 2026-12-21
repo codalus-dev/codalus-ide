@@ -97,6 +97,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M76 | Workloads picked at setup and downloaded on demand | built 2026-12-20 ([m76](checkpoints/m76.md)), validated on Linux; planned 2026-12-20 ([D68](#decision-register), settled by the maintainer 2026-12-20; issue #821; [ADR 0140](adr/0140-workloads.md)); M76a done (PR 841): the mechanism (workloads as ADR 0119 components, each host looked for in the download, the question at a feature's first use, the choices kept, 1.4's folders downloading every workload), the packaging split and the size gate's workload sizes; M76b done (PR 842): the setup's Workloads step and Tools → Workloads and Components's Workloads tab as cards in groups with a details pane and the total (one view for both), Apply Changes, the `shell.workloads` smoke step |
 | M77 | Godot, round 2 | done 2026-12-20 (M77a–M77d), validated on Linux; planned 2026-12-20 ([D69](#decision-register), settled by the maintainer 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)); M77a built 2026-12-20: GDScript's debugger over Godot's remote debugger protocol, in one session with the game's C#; M77b built 2026-12-20: the running game's scene tree in the Live Visual Tree and Live Property Explorer, and Hot Reload of its scripts, scenes and resources on save; M77c built 2026-12-20: GdUnit4 and GUT tests in the Test Explorer, found in the source, run with their runners in headless Godot and debugged under GDScript's debugger; M77d built 2026-12-20 ([m77d](checkpoints/m77d.md)): Godot's shader front end ported, for a `.gdshader`'s errors and warnings as you type, completion, Parameter Info, Quick Info, Go to Definition, the outline and folding |
 | M78 | Code maps, layer validation and class diagrams | planned 2026-12-20 ([D70](#decision-register), settled by the maintainer 2026-12-20; [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)); M78a built 2026-12-20 ([m78a](checkpoints/m78a.md)): code maps as `.dgml` documents, laid out by MSAGL in the C# language host; M78b built 2026-12-21 ([m78b](checkpoints/m78b.md)): layer diagrams and the `Codalus.DependencyValidation` analyzer; M78c built 2026-12-21 ([m78c](checkpoints/m78c.md)): the Class Designer, whose edits change the code in C# and Visual Basic with one undo across files (D71) |
+| M79 | Kubernetes tooling | planned 2026-12-21 ([D72](#decision-register), settled by the maintainer 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)); M79a built 2026-12-21 ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards (production contexts ask for their name), port forwards and shells, and the agents' `kubernetes_*` tools; M79b manifests and M79c debugging in a pod planned |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -2853,6 +2854,32 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 
 **Risks.** MSAGL's layout of a large solution's graph may be slow: the host lays out what's visible, not the whole solution. The classic IDE's `.layerdiagram` and `.cd` formats aren't documented; they're read as the classic IDE writes them, from samples.
 
+### M79 — Kubernetes tooling
+
+**Why.** The Unscheduled candidates' review of 2026-12-21, the maintainer's pick: a .NET app that runs in Kubernetes is run, read and changed from a terminal, a dashboard or another tool; Codalus shows nothing of a cluster but the databases in it (ADR 0121).
+
+**Decisions** (D72, the maintainer's answers of 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)):
+1. All three, in pull requests: the cluster explorer, manifest editing and debugging in a pod.
+2. Debugging attaches in the pod: the Codalus debugger is copied into the container (`kubectl cp`), or runs in an ephemeral debug container for an image without a shell, driven over `kubectl exec`.
+3. Deploying stays the user's (Helm, Skaffold, CI, or an Apply from the window): Attach to Process lists pods' .NET processes; F5 doesn't build images or roll out.
+4. Manifest schemas: one recent Kubernetes version's bundled (Apache-2.0), and a connected context's own OpenAPI (`kubectl get --raw /openapi/v3`) and CRDs.
+5. Helm and Kustomize: templates aren't schema-checked; *Render* (`helm template`, `kubectl kustomize`) opens the rendered manifests, checked, with errors linked back to the template; `values.yaml` is checked against `values.schema.json`; `Chart.yaml` and `kustomization.yaml` have schemas.
+6. Changes to a cluster: apply (after a server-side dry run and its diff), delete, scale, rollout restart and cordon; destructive ones with D38's danger dialog; contexts the user marks as production ask for their name to be typed and show a red banner.
+7. Agents read (list, describe, logs; secrets redacted); their applies, deletes, scales and restarts are approved every time, a production context's always with its name.
+
+`kubectl` is the user's: one process per operation, `-o json`, every command naming its context and namespace.
+
+**Pull requests.**
+- **M79a** (built 2026-12-21, [m79a](checkpoints/m79a.md)): the Kubernetes window (contexts, namespaces, resources by kind with custom resources, Describe, YAML, followed logs), Edit YAML and Apply to Cluster with the dry run's diff, delete, scale, restart and cordon with guards, production contexts, port forwards and shells, the agents' `kubernetes_*` tools.
+- **M79b** (planned): manifests: the bundled and the cluster's schemas in the YAML language service, Helm and Kustomize rendered and checked, `values.schema.json`.
+- **M79c** (planned): debugging .NET in a pod: Attach to Process lists a pod's processes; the debugger copied in or in an ephemeral container, over `kubectl exec`.
+
+**Tests.** Against a stand-in kubectl (`tests/Codalus.Kubectl.Fake`) over a cluster in a JSON file: contexts, lists and statuses, the YAML the IDE writes, the dry run and apply, every change and its guard, port forwards that start, collide and end, followed logs, the agents' reads and approvals; a smoke step that opens the window on the stand-in's cluster.
+
+**Exit criteria.** On Windows, Linux and macOS, with a kind or minikube cluster: a deployment's pods listed, a pod's log followed, a manifest applied after its diff, a production context's change refused until its name is typed; a manifest checked against the cluster's CRDs; a .NET process in a pod debugged.
+
+**Risks.** Every list is a kubectl process (a second on a remote cluster), so the window lists on demand rather than watching. Debugging in a distroless pod needs ephemeral containers (Kubernetes 1.25+) and the right to create them.
+
 ---
 
 ## Phase 11: Polish
@@ -3954,7 +3981,7 @@ The "Codalus" column uses these terms:
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
 | Dev Tunnels | Trap |
-| Kubernetes | Candidate (databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121) |
+| Kubernetes | M79 (ADR 0143): the Kubernetes window, Apply to Cluster and changes with guards, port forwards and the agents' tools (M79a, done); manifests (M79b) and debugging in a pod (M79c) planned; databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121 |
 
 ### Data
 
@@ -4103,7 +4130,6 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Image editor | Pixel editing of icons and bitmaps, as the classic IDE has. |
 | Accessibility checker | Automated accessibility checks for running Avalonia apps, built on M19's diagnostics agent. |
 | Native AOT tooling | A trim and AOT warnings view, and a binary size analyzer (sizoscope, MIT). |
-| Kubernetes tooling | Manifests, cluster explorer, debugging in a pod. Builds on M17 and M21. |
 | Notebooks | `.ipynb` and Polyglot Notebooks through .NET Interactive (MIT). |
 | Unity and other game-engine C# | Mono soft-debugger reuse from M20. Community plugins. Godot is M71. |
 | Uno Platform tooling | Community plugin. Uno is Apache-2.0. |
@@ -4199,6 +4225,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D69 | [M77](#m77--godot-round-2)'s questions: (1) the scope; (2) a game with C# and GDScript; (3) the scene tree; (4) Hot Reload; (5) Godot's test frameworks; (6) the shaders; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all five; (2) both, always, in one session; (3) the Live Visual Tree and Live Property Explorer, editable, with picking; (4) on save, GDScript and scenes; (5) headless Godot, GdUnit4 and GUT; (6) a port of Godot's shader front end; (7) four | settled by the maintainer 2026-12-20 ([ADR 0141](adr/0141-gdscript-debugging.md)) |
 | D70 | [M78](#m78--code-maps-layer-validation-and-class-diagrams)'s questions: (1) the scope; (2) code maps; (3) layer validation; (4) the layer diagram's format; (5) the Class Designer's edits; (6) the layout; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all three; (2) `.dgml` documents; (3) a diagram drawn in the IDE and an analyzer of our own; (4) the classic IDE's `.layerdiagram`; (5) they change the code, in C# and Visual Basic; (6) MSAGL; (7) three | settled by the maintainer 2026-12-20 ([ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)) |
 | D71 | [M78](#m78--code-maps-layer-validation-and-class-diagrams)c's questions: (1) where members are edited; (2) how an edit that changes several files undoes; (3) how types reach a diagram; (4) where a new type's code goes | the maintainer's pick of 2026-12-21 | (1) a Class Details tool window, as the classic IDE's, and renaming in the shape; (2) one undo reverses the whole edit in every file, open or closed; (3) dragging from Solution Explorer and Class View, *View Class Diagram*, *Add to Class Diagram*, and a Toolbox that creates types and draws inheritance and associations; (4) a dialog asks the name, access, project and file (a new file by default), as the classic IDE's | settled by the maintainer 2026-12-21 ([ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)) |
+| D72 | [M79](#m79--kubernetes-tooling)'s questions: (1) the scope; (2) how a pod is debugged; (3) whether the IDE deploys; (4) where manifest schemas come from; (5) Helm and Kustomize; (6) which changes to a cluster, and their guards; (7) what agents may do | the maintainer's pick of 2026-12-21 | (1) all three, in pull requests; (2) attach in the pod: the debugger copied in, or in an ephemeral container; (3) attach only, deploying stays the user's; (4) bundled schemas and the connected cluster's own; (5) rendered and checked, values against `values.schema.json`; (6) apply after a dry-run diff, delete, scale, restart, cordon, destructive ones as D38, production contexts asking for their name; (7) agents read with secrets redacted, their changes approved, production always asked | settled by the maintainer 2026-12-21 ([ADR 0143](adr/0143-kubernetes.md)) |
 
 ## Change log
 
@@ -4523,3 +4550,5 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-20: M78a built ([m78a](checkpoints/m78a.md)): code maps, `.dgml` documents generated from the solution or a symbol, expanded group by group and laid out by MSAGL in the C# language host.
 - 2026-12-21: M78b built ([m78b](checkpoints/m78b.md)): layer diagrams and the `Codalus.DependencyValidation` analyzer.
 - 2026-12-21: M78c built ([m78c](checkpoints/m78c.md)): the Class Designer, `.cd` documents whose edits change the code in C# and Visual Basic with one undo across files, the Class Details window, the Toolbox's items and the new type dialog (D71); M78 done. The roadmap has no milestone planned after it: the Unscheduled candidates wait for the maintainer's pick (D30).
+- 2026-12-21: M79 added (the Unscheduled candidates' review, D72 settled by the maintainer, [ADR 0143](adr/0143-kubernetes.md)): Kubernetes tooling, the cluster explorer, manifests and debugging in a pod, in three pull requests.
+- 2026-12-21: M79a built ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards and production contexts, port forwards, shells, and the agents' `kubernetes_*` tools.

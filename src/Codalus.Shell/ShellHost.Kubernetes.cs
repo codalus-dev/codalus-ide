@@ -231,9 +231,11 @@ public sealed partial class ShellHost : IKubernetesActions
             KubeYaml.WriteAll(changing.Select(c => c.Before is { } before ? KubeYaml.ForDiff(before) : null).Where(n => n is not null)),
             Localizer.Get("msg.kubernetes.diffAfter", "After the apply (the cluster's dry run)"),
             KubeYaml.WriteAll(changing.Select(c => KubeYaml.ForDiff(c.After)))).ConfigureAwait(true);
-        var details = changing.Select(c => new DetailLine(
+        // The objects as notes, a short list sized to them: the diff behind the dialog shows the changes themselves, and
+        // a box of changes would fill the dialog and hide it (QA, M79a). One object is in the message already.
+        List<DetailLine> details = changing.Count == 1 ? [] : [.. changing.Select(c => new DetailLine(
             (c.Before is null ? Localizer.Get("msg.kubernetes.created", "created") : Localizer.Get("msg.kubernetes.changed", "changed")) + "  " + c.Display,
-            c.Before is null ? "added" : "modified")).ToList();
+            "note"))];
         var apply = Localizer.Get("msg.kubernetes.apply", "Apply");
         if (!await ConfirmKubernetesChangeAsync(
             context,

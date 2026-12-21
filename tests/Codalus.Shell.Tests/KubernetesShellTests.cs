@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 using Codalus.Tests;
 using Codalus.Workbench.Ai.Ide;
@@ -55,6 +56,35 @@ public sealed class KubernetesShellTests
     private static void Click(DialogViewModel dialogs, string label) =>
         Assert.Single(dialogs.Buttons, b => b.Label == label).Command.Execute(null);
 
+    /// <summary>
+    /// The kinds' tree trims a long kind (PersistentVolumeClaim) to its column, with the resource in the tooltip: it
+    /// scrolled sideways, so the name was cut at the column's edge with no ellipsis (QA, M79a).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_kinds_tree_trims_its_rows_instead_of_scrolling_sideways()
+    {
+        var (f, fake) = await OpenAsync();
+        await using var _ = f;
+        using var __ = fake;
+        var tool = f.Shell.Layout.ShowToolWindow(KubernetesViewModel.ToolWindowId, focus: false) ?? throw new InvalidOperationException("no Kubernetes window");
+        var window = new Avalonia.Controls.Window { Width = 900, Height = 900, Content = new Avalonia.Controls.ContentControl { Content = tool } };
+        window.Show();
+        try
+        {
+            await ShellFixture.PumpUntil(() => window.GetVisualDescendants().OfType<Avalonia.Controls.TreeViewItem>().Count() > 10);
+            ShellFixture.Pump();
+            ShellFixture.Pump();
+            var tree = window.GetVisualDescendants().OfType<Avalonia.Controls.TreeView>().Single(t => t.Name == "KindTree");
+            Assert.DoesNotContain(tree.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ScrollContentPresenter>(), p => p.CanHorizontallyScroll);
+            var problems = PolishTests.Clipped(tree).ToList();
+            Assert.True(problems.Count == 0, "Text cut off in the kinds' tree:\n" + string.Join('\n', problems));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task The_window_lists_the_current_contexts_resources_and_their_health()
     {
@@ -77,6 +107,24 @@ public sealed class KubernetesShellTests
         await ListAsync(vm, "deployments");
         Assert.Equal(["web", "worker"], vm.Resources.Select(r => r.Name).Order(StringComparer.Ordinal));
 
+        // Nothing selected: the details say what to do. Nothing matches the filter, or nothing of the kind: the list
+        // says so itself, not the window's status line above everything (QA, M79a).
+        Assert.NotNull(vm.DetailsPlaceholder);
+        vm.Filter = "zzz";
+        Assert.Empty(vm.Resources);
+        Assert.Contains("zzz", vm.ListMessage, StringComparison.Ordinal);
+        Assert.Null(vm.Status);
+        vm.Filter = string.Empty;
+        Assert.Null(vm.ListMessage);
+        vm.Selected = vm.Resources[0];
+        Assert.Null(vm.DetailsPlaceholder);
+        vm.Kind = vm.Groups.SelectMany(g => g.Kinds).Single(k => k.Kind.Resource == "daemonsets");
+        await ShellFixture.PumpUntil(() => !vm.IsBusy && vm.ListMessage is not null, describe: () => $"status {vm.Status}");
+        Assert.Equal("No DaemonSet in shop.", vm.ListMessage);
+        Assert.Null(vm.Status);
+        await ListAsync(vm, "deployments");
+        Assert.Null(vm.ListMessage);
+
         // A custom resource's kind comes from the cluster's CRDs.
         Assert.Contains(vm.Groups.Single(g => g.Category == KubeKinds.CustomResources).Kinds, k => k.Kind.Kind == "Certificate");
 
@@ -85,6 +133,11 @@ public sealed class KubernetesShellTests
         await ShellFixture.PumpUntil(() => !vm.IsBusy && vm.Status is not null);
         Assert.Contains("Unable to connect to the server", vm.Status, StringComparison.Ordinal);
         Assert.Empty(vm.Resources);
+
+        // Nothing of the last context stays behind: its namespace in the title, its "none" in the list (QA, M79a).
+        Assert.Null(vm.Namespace);
+        Assert.Equal("Deployment", vm.KindTitle);
+        Assert.Null(vm.ListMessage);
     }
 
     [AvaloniaFact]
@@ -187,7 +240,10 @@ public sealed class KubernetesShellTests
         // Rejected: the dry run ran, nothing was applied.
         var applying = f.Shell.ApplyManifestAsync(editor.Model.Path, changed);
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen, describe: () => string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => n.Message)) + " | " + f.Shell.StatusBar.DisplayMessage + " | " + string.Join(" | ", fake.Commands));
-        Assert.Contains(f.Shell.Dialogs.Details, d => d.Text.Contains("Deployment web (shop)", StringComparison.Ordinal));
+        Assert.Contains("Deployment web (shop)", f.Shell.Dialogs.Message, StringComparison.Ordinal);
+
+        // No box of changes over the diff it opened (QA, M79a: the box filled the dialog and hid the diff).
+        Assert.Empty(f.Shell.Dialogs.Changes);
         Assert.Contains(fake.Commands, c => c.Contains("--dry-run=server", StringComparison.Ordinal));
         f.Shell.Dialogs.Cancel();
         Assert.False(await applying);

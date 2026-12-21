@@ -2,7 +2,7 @@
 @inject SiteOptions Site
 @inject Releases Releases
 
-<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, Godot games, profiling and more." />
+<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, Kubernetes, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, Godot games, profiling and more." />
 
 <div class="container">
     <section class="page-intro rise">
@@ -242,6 +242,8 @@
                     <li>Profile a compose service in its container on Linux: CPU, counters, allocations and memory snapshots, through its diagnostic port</li>
                     <li>Aspire AppHosts and their resources, on a page among the documents, with every project under the debugger, or one alone</li>
                     <li>Publish profiles, including container images</li>
+                    <li>New in 1.5: a Kubernetes window over your own kubectl and kubeconfig: resources by kind, custom resources too, with their health, Describe, YAML and followed pod logs, shells and port forwards</li>
+                    <li>New in 1.5: Apply to Cluster shows the cluster's own dry run as a diff before anything changes; delete, scale, restart and cordon ask first, and a context marked as production shows a red banner and asks for its name before every change</li>
                 </ul>
             </div>
             <div class="card lift reveal" id="remote-development">
