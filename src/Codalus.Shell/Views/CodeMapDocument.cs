@@ -84,6 +84,9 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     /// <summary>The file, or null until an untitled map is saved.</summary>
     public string? Path { get; private set; }
 
+    /// <inheritdoc/>
+    public bool IsUntitled => Path is null;
+
     public static string IdFor(string path) => "dgml:" + path;
 
     public static bool IsDgml(string path) => path.EndsWith(".dgml", StringComparison.OrdinalIgnoreCase);

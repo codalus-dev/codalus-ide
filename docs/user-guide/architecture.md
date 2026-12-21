@@ -1,4 +1,4 @@
-# Architecture: code maps and layer diagrams
+# Architecture: code maps, layer diagrams and class diagrams
 
 A **code map** is a picture of your solution's code: its assemblies, namespaces, types and members, and the dependencies between them (calls, references, inheritance, interfaces). It is a `.dgml` document, the classic IDE's format, so a map you save opens in the classic IDE and one made there opens here ([ADR 0142](../adr/0142-code-maps-layers-class-diagrams.md)).
 
@@ -82,6 +82,42 @@ The rule ids are the classic IDE's, so existing suppressions and `.editorconfig`
 
 How code is placed: a type belongs to the layers of its most specific link (the type, then the namespace that holds it most closely, then its project), and a layer holds the code of the layers inside it. Code may use code in its own layer, in a layer that holds it or that it holds, and in the layers its layer, or a layer holding it, may use. Code in no layer isn't checked, and using it is allowed.
 
+## Class diagrams
+
+The **Class Designer** draws a project's types as the classic IDE does: a shape per class, interface, struct, enum, record, delegate or module, with its members in compartments, the inheritance and interface lines between them, and associations for members whose type is on the diagram. The diagram is a `.cd` file, the classic IDE's format, so a diagram made there opens here and one saved here opens there. What you change on a diagram changes the code: C# and Visual Basic, through the language service's refactorings.
+
+### Making a diagram
+
+- **View Class Diagram** (Architecture menu, or Solution Explorer's context menu on a C# or Visual Basic project or code file) draws the project's, or the file's, types in a new `ClassDiagram1.cd` (the next free number) in the project's folder.
+- **New Class Diagram** (Architecture menu) starts an empty one; the first save asks where.
+- **Add to Class Diagram** (Architecture menu, and the editor's context menu) adds the type at the caret, Class View's selected type, or Solution Explorer's file or project to the open diagram.
+- Drag code files and projects from Solution Explorer, or types from Class View, onto the diagram.
+- Any `.cd` file opens from Solution Explorer or File → Open.
+
+Types are drawn where you drop them; **Lay Out Diagram** places base types above what derives from them. Drag shapes to move them (`Ctrl+Arrow` moves the selection), `Delete` removes them from the diagram (the code stays), and `+`/`-` expand and collapse a shape. The toolbar's member format shows members by name, name and type, or full signature. **Refresh** reads the types from the code again; the diagram also follows the code as you edit it, and a type that's gone is drawn as missing until you remove it or undo what removed it.
+
+### Changing the code
+
+A shape's context menu, its members' and the keyboard change the code:
+
+- **Rename** (`F2`, or the context menu) renames a type or member in the shape, and every use of it in the solution. A type's file is renamed with it when the file is named after the type.
+- **Add** adds a method, property, field, event or constructor (an enum's member, a delegate has none) to the type, and puts you in its name. In a C# project with nullable reference types, a new property, field or event of a reference type is nullable (`string?`), so it adds no warning.
+- **Delete Code** deletes a member or a type from the code; **Remove from Diagram** only takes it off the diagram.
+- **Show as Association** and **Show as Collection Association** draw a member as a line to its type's shape; **Show as Member** puts it back. **Show Base Class** adds the base type; **Hide** and **Show All Members** choose which members a shape lists.
+- **View Code** (`Enter`, `F12`, or a double-click) opens the type or member in the editor.
+
+The **Class Details** window (Architecture → Class Details, or a shape's context menu) lists the selected type's members by kind, as the classic IDE's does: edit a member's name, type, access and summary in its row, tick **Hide** to leave it off the shape, and type a name in a group's `<add method>` row to add one. A double-click on a row's icon opens the code.
+
+The **Toolbox** has the Class Designer's items while a class diagram is the active document: **Class**, **Enum**, **Interface**, **Abstract Class**, **Struct**, **Record**, **Delegate** and **Module** (Visual Basic) make a new type where you click, drop or press `Enter`; a dialog, like the classic IDE's, asks its name, access, project and file (a new file named after the type, or one of the project's files). **Inheritance** and **Association** draw a line from the shape you click first to the one you click next: the first type then derives from, or implements, the second, or gets a property of its type, drawn as an association. A line's context menu has **Delete Inheritance**, which takes the base class or interface out of the code.
+
+### Undo
+
+Each change is one step on the diagram's **Undo** (`Ctrl+Z`) and **Redo** (`Ctrl+Y`), on its toolbar and Edit → Undo while the diagram has the focus. Undoing a change to the code puts back every file it changed, open or not, in one step: a rename across a solution, a new type's file (deleted again). When a file has changed since, the undo says which and leaves the code as it is.
+
+### Saving
+
+File → Save writes the `.cd` file, with what the classic IDE writes and this IDE doesn't draw (comments, its own settings) kept. Positions are in the classic IDE's units, so a diagram looks the same in both.
+
 ## Limits
 
 - Code maps are for C# and Visual Basic code; F# and other languages' code isn't on the map.
@@ -91,4 +127,8 @@ How code is placed: a type belongs to the layers of its most specific link (the 
 - Links to files, members and other artifacts the classic IDE can make are kept, and shown as *Not validated*: only projects, namespaces and types are checked.
 - A project link names its assembly by the project file's name; a project whose `AssemblyName` differs is linked by namespace or type instead.
 - The `Codalus.DependencyValidation` package is published to nuget.org with Codalus IDE's next stable release; until then, Add Dependency Validation can't restore it from nuget.org.
-- The Class Designer isn't here yet ([the roadmap](../roadmap.md#m78--code-maps-layer-validation-and-class-diagrams)).
+- Class diagrams are for C# and Visual Basic types; F# types can't be drawn, and types in referenced assemblies are drawn but can't be changed.
+- Adding an interface or an abstract base class to a class (with **Inheritance**) doesn't add the members it must implement: use the editor's *Implement interface* or *Implement abstract class* fix.
+- A member's parameters are edited in the code: Class Details doesn't have the classic IDE's parameter rows.
+- Comments in a `.cd` file are kept when it saves but aren't drawn, and there's no **Show Derived Classes** yet.
+- In a project that lists its files (an old-style .NET Framework project), a new type's new file isn't added to the project file.

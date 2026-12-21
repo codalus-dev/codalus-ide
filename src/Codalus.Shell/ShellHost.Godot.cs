@@ -256,7 +256,7 @@ public sealed partial class ShellHost
         }
         else if (Workbench.Settings.GetBoolean(SaveAllBeforeBuildSetting, true))
         {
-            await SaveAllAsync().ConfigureAwait(true); // the GDScript and scenes Godot reads from the disk
+            await SaveAllAsync(includeUntitled: false).ConfigureAwait(true); // the GDScript and scenes Godot reads from the disk
         }
 
         var name = project is not null ? Path.GetFileNameWithoutExtension(project) : _godotGame?.Name ?? Path.GetFileName(root);

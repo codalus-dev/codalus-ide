@@ -924,6 +924,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // Codalus.DependencyValidation, then given the dependency the code has, and saved with its layout.
         await StepAsync("architecture.layerDiagram", "M78b", "A classic .layerdiagram with Calculator and the tests in two layers and no arrow: Validate lists the tests' uses of Calculator as DV0001 and draws them red; Generate Dependencies adds the arrow, the next Validate finds nothing, and the diagram saves with its .layout and opens again", LayerDiagramStepAsync, "testing.discover").ConfigureAwait(true);
 
+        // M78c (ADR 0142, D71): the Class Designer in the shipped app: a code file's types drawn by the language host, a
+        // member added from Class Details changes the code, one undo puts it back, and the diagram saves as a classic .cd.
+        await StepAsync("architecture.classDiagram", "M78c", "A class diagram of Calculator.cs: Arithmetic and its methods drawn from the code; a method added from Class Details is written into Calculator.cs, one undo puts the file back, and the diagram saves as a .cd and opens again", ClassDiagramStepAsync, "testing.discover").ConfigureAwait(true);
+
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);
 
@@ -5680,6 +5684,55 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Layout.CloseDocument(diagram);
         var reopened = shell.OpenLayerDiagram(path);
         await WaitAsync(() => !reopened.IsBusy && reopened.NodeVisuals.Count == 2 && reopened.LinkVisuals.Any(l => l is { Category: "Dependency", Source: "tests" }), () => $"the saved diagram opens with its arrow (error {reopened.Error})", 60).ConfigureAwait(true);
+        shell.Layout.CloseDocument(reopened);
+    }
+
+    private async Task ClassDiagramStepAsync()
+    {
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
+        var calculator = Path.Combine(_testing, "src", "Calculator", "Calculator.cs");
+        // Calculator.cs is open from the coverage step, so the edit goes into its editor, unsaved: read it as the IDE holds it
+        // (Linux CI, run 50756707360: the step read the disk and failed).
+        var (before, _) = await shell.CurrentTextAsync(calculator).ConfigureAwait(true);
+        var diagram = shell.NewEmptyClassDiagram();
+        try
+        {
+            await ClassDiagramChecksAsync(diagram, calculator, before).ConfigureAwait(true);
+        }
+        finally
+        {
+            // Nothing left unsaved for the steps after this one, whether it passed or not (run 50756707360: the gallery's
+            // Save All waited on this diagram's Save As).
+            if (shell.Layout.Documents.Contains(diagram))
+            {
+                shell.Layout.CloseDocument(diagram);
+            }
+        }
+    }
+
+    private async Task ClassDiagramChecksAsync(Views.ClassDiagramDocument diagram, string calculator, string? before)
+    {
+        await diagram.AddSymbolsAsync([new LanguageServices.Protocol.CodeMapSymbol(new LanguageServices.Protocol.TextDocumentIdentifier(LanguageServices.Protocol.DocumentUris.FromPath(calculator)), new LanguageServices.Protocol.Position(0, 0))]).ConfigureAwait(true);
+        Check(diagram.Error is null && diagram.Diagram.Find("Calculator.Arithmetic") is not null, $"Arithmetic is on the diagram ({diagram.Error}; {string.Join(", ", diagram.Diagram.Shapes.Select(s => s.Name))})");
+        Check(diagram.Types["Calculator.Arithmetic"].Members.Any(m => m.Name == "Divide"), "its methods were read from the code");
+
+        diagram.Select("Calculator.Arithmetic", null);
+        shell.ShowClassDetails();
+        await WaitAsync(() => shell.ClassDetails.HasType, "Class Details shows Arithmetic").ConfigureAwait(true);
+        shell.ClassDetails.Groups.Single(g => g.Id == "Methods").NewName = "Multiply";
+        await WaitAsync(() => !diagram.IsBusy && diagram.Types["Calculator.Arithmetic"].Members.Any(m => m.Name == "Multiply"), () => $"the new method is on the diagram (error {diagram.Error})", 60).ConfigureAwait(true);
+        Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text?.Contains("Multiply", StringComparison.Ordinal) == true, "Calculator.cs has the new method");
+        await WebsiteScreenshotAsync("smoke-test-class-diagram.png").ConfigureAwait(true);
+
+        await diagram.UndoAsync().ConfigureAwait(true);
+        Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text == before, "one undo put Calculator.cs back as it was");
+
+        var path = Path.Combine(_testing, "src", "Calculator", "ClassDiagram1.cd");
+        await diagram.SaveAsAsync(path).ConfigureAwait(true);
+        Check(File.ReadAllText(path).Contains("Calculator.Arithmetic", StringComparison.Ordinal), "the diagram saved as a .cd");
+        shell.Layout.CloseDocument(diagram);
+        var reopened = shell.OpenClassDiagram(path);
+        await WaitAsync(() => !reopened.IsBusy && reopened.Types.ContainsKey("Calculator.Arithmetic"), () => $"the saved diagram opens with Arithmetic (error {reopened.Error})", 60).ConfigureAwait(true);
         shell.Layout.CloseDocument(reopened);
     }
 

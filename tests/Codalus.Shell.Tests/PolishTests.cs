@@ -378,6 +378,37 @@ public partial class PolishTests
     // ------------------------------------------------------------------ toolbars
 
     [AvaloniaFact]
+    public void A_label_moves_into_the_overflow_menu_with_the_box_it_names()
+    {
+        // The Class Designer's "Members:" stayed on the toolbar when its box went into » (M78c QA, German at 200 %).
+        var panel = new ToolbarPanel();
+        var button = new Button { Content = "Refresh" };
+        button.Classes.Add("toolbar");
+        panel.Children.Add(button);
+        var label = new TextBlock { Text = "Members:" };
+        panel.Children.Add(label);
+        var combo = new ComboBox { ItemsSource = new[] { "Name", "Name and Type" }, SelectedIndex = 0, Width = 140 };
+        Avalonia.Automation.AutomationProperties.SetName(combo, "Members:");
+        panel.Children.Add(combo);
+        var status = new TextBlock { Text = "6 types were added to the diagram." };
+        panel.Children.Add(status);
+
+        var window = new Window { Width = 800, Height = 100, Content = panel };
+        window.Show();
+        ShellFixture.Pump();
+        Assert.Empty(panel.Overflowed);
+
+        window.Width = 380;
+        ShellFixture.Pump();
+        Assert.Contains(combo, panel.Overflowed);
+        Assert.Contains(label, panel.Overflowed);
+        Assert.DoesNotContain(status, panel.Overflowed);
+        Assert.Null(ToolbarPanel.Entry(label, panel)); // the menu has the box's own entry, named after it, without the colon
+        Assert.Equal("Members", ((MenuItem)ToolbarPanel.Entry(combo, panel)!).Header);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_narrow_toolbar_moves_what_does_not_fit_into_its_overflow_menu()
     {
         var clicked = 0;

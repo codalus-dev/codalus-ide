@@ -13,6 +13,12 @@ public interface ISavableDocument
 {
     /// <summary>Saves the document; throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when it can't.</summary>
     Task SaveAsync();
+
+    /// <summary>
+    /// True for a new document no file holds yet, whose save asks where to save it (a new code map or diagram). The save
+    /// before a build skips it: the build reads only files on disk (smoke, Linux CI, run 50756707360: Save As waited).
+    /// </summary>
+    bool IsUntitled => false;
 }
 
 /// <summary>One resource row of the <c>.resx</c> editor: strings are editable, other resources show their type.</summary>

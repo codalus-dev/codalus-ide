@@ -136,7 +136,7 @@ public sealed partial class ShellHost
 
         if (Workbench.Settings.GetBoolean(SaveAllBeforeBuildSetting, true))
         {
-            await SaveAllAsync().ConfigureAwait(true);
+            await SaveAllAsync(includeUntitled: false).ConfigureAwait(true);
         }
 
         Workbench.Output.Show(Builds.Channel);

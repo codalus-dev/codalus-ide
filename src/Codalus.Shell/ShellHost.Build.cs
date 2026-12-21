@@ -113,7 +113,7 @@ public sealed partial class ShellHost
 
         if (Workbench.Settings.GetBoolean(SaveAllBeforeBuildSetting, true))
         {
-            await SaveAllAsync().ConfigureAwait(true);
+            await SaveAllAsync(includeUntitled: false).ConfigureAwait(true);
         }
 
         // Folder mode: the default build task, when tasks.json has one (ADR 0033).

@@ -527,6 +527,20 @@ public class UxPassTests
             Assert.True(icon.Bounds.Right <= 16 && icon.Bounds.Bottom <= 16 && icon.Bounds.X >= 0 && icon.Bounds.Y >= 0, $"{name}: {icon.Bounds}");
         }
 
+        // The diagrams' files have an icon in both sets: .cd and .layerdiagram named Material icons that aren't shipped (M78c QA).
+        string[] diagrams = ["a.cd", "a.layerdiagram", "a.dgml"];
+        FileIcons.Material = true;
+        try
+        {
+            Assert.All(diagrams, file => Assert.Contains(FileIcons.ForFile(file)[IconSet.MaterialPrefix.Length..], names));
+        }
+        finally
+        {
+            FileIcons.Material = false;
+        }
+
+        Assert.All(diagrams, file => Assert.Equal(IconSet.ClassicPrefix + "xml", FileIcons.ForFile(file)));
+
         var files = new[] { "a.cs", "a.fs", "a.razor", "a.axaml", "a.xml", "a.html", "a.props", "a.json", "a.yml", "a.md", "a.css", "a.scss", "a.js",
             "a.ts", "a.ps1", "a.sh", "a.sql", "a.png", "a.svg", "a.http", "a.proto", "a.log", "a.pfx", "LICENSE", "a.snk", "packages.lock.json",
             "a.dll", "a.exe", "a.zip", "a.pdf", "a.csv", "a.docx", "a.tt", "web.config", ".editorconfig", ".gitignore", "Dockerfile", "CHANGELOG", "a.txt" };

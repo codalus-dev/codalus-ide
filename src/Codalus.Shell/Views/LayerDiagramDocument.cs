@@ -148,6 +148,9 @@ public sealed class LayerDiagramDocument : ShellDocument, ISavableDocument
     /// <summary>The file, or null until an untitled diagram is saved.</summary>
     public string? Path { get; private set; }
 
+    /// <inheritdoc/>
+    public bool IsUntitled => Path is null;
+
     public static string IdFor(string path) => "layerdiagram:" + path;
 
     public static bool IsLayerDiagram(string path) => path.EndsWith(".layerdiagram", StringComparison.OrdinalIgnoreCase);

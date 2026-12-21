@@ -1,0 +1,48 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Codalus.Shell.Views"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.ClassDiagramView"
+             x:DataType="views:ClassDiagramDocument">
+  <!--
+    The Class Designer (M78c, D71): the diagram's shapes on a canvas; the context menus, the Toolbox and Class Details
+    change the code. An inline rename's box sits over the name being renamed.
+  -->
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="undo" Command="{Binding UndoCommand}" ToolTip.Tip="{l:T classDiagram.undoTip}" AutomationProperties.Name="{l:T classDiagram.undo}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="redo" Command="{Binding RedoCommand}" ToolTip.Tip="{l:T classDiagram.redoTip}" AutomationProperties.Name="{l:T classDiagram.redo}" />
+      <Button Classes="toolbar" Command="{Binding LayoutCommand}" ToolTip.Tip="{l:T classDiagram.layOutTip}" AutomationProperties.Name="{l:T codeMap.layout}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="layout" />
+          <TextBlock Text="{l:T codeMap.layout}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T classDiagram.refreshTip}" AutomationProperties.Name="{l:T classDiagram.refresh}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="refresh" />
+          <TextBlock Text="{l:T classDiagram.refresh}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <TextBlock Text="{l:T classDiagram.members}" VerticalAlignment="Center" Margin="8,0,4,0" />
+      <ComboBox x:Name="FormatBox" SelectionChanged="OnFormatChanged" MinWidth="140" VerticalAlignment="Center" AutomationProperties.Name="{l:T classDiagram.members}">
+        <ComboBoxItem Content="{l:T classDiagram.format.name}" />
+        <ComboBoxItem Content="{l:T classDiagram.format.nameAndType}" />
+        <ComboBoxItem Content="{l:T classDiagram.format.signature}" />
+      </ComboBox>
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="fit" Click="OnZoomToFit" ToolTip.Tip="{l:T codeMap.zoomToFitCtrl0}" AutomationProperties.Name="{l:T codeMap.zoomToFit}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="add" Click="OnZoomIn" ToolTip.Tip="{l:T codeMap.zoomInCtrlPlus}" AutomationProperties.Name="{l:T codeMap.zoomIn}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="subtract" Click="OnZoomOut" ToolTip.Tip="{l:T codeMap.zoomOutCtrlMinus}" AutomationProperties.Name="{l:T codeMap.zoomOut}" />
+      <TextBlock Classes="muted" Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+    </controls:ToolbarPanel>
+    <TextBlock Classes="error" DockPanel.Dock="Top" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" Margin="8,4" />
+    <Panel>
+      <controls:ClassDiagramCanvas x:Name="Canvas" DragDrop.AllowDrop="True" />
+      <TextBlock Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsDiagramEmpty}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" IsHitTestVisible="False" />
+      <Canvas x:Name="Overlay" IsHitTestVisible="True" Background="{x:Null}">
+        <TextBox x:Name="RenameBox" IsVisible="False" MinHeight="0" Padding="2,0" AutomationProperties.Name="{l:T classDiagram.rename}" />
+      </Canvas>
+    </Panel>
+  </DockPanel>
+</UserControl>

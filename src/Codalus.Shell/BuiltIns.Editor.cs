@@ -6,6 +6,7 @@ using Codalus.Workbench.Commands;
 using Codalus.Workbench.Context;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.Settings;
+using Codalus.Workbench.ToolWindows;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
@@ -249,6 +250,10 @@ internal static partial class BuiltIns
         ];
     }
 
+    /// <summary>The Class Designer's Class Details window (M78c), docked under the diagram as in the classic IDE.</summary>
+    public static ToolWindowDescriptor ClassDetailsToolWindow() =>
+        new(ViewModels.ClassDetailsViewModel.ToolWindowId, "Class Details", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "properties" };
+
     public static void RegisterEditorCommands(ShellHost shell)
     {
         var commands = shell.Workbench.Commands;
@@ -428,6 +433,9 @@ internal static partial class BuiltIns
         Add("architecture.newLayerDiagram", "New Layer Diagram", "Architecture", Ui(() => shell.NewEmptyLayerDiagram()));
         Add("architecture.addToLayerDiagram", "Add to Layer Diagram", "Architecture", Ui(shell.AddToLayerDiagram));
         Add("architecture.validateLayerDiagram", "Validate Layer Diagram", "Architecture", Ui(shell.ValidateLayerDiagramAsync));
+        Add("architecture.newClassDiagram", "New Class Diagram", "Architecture", Ui(() => shell.NewEmptyClassDiagram()));
+        Add("architecture.viewClassDiagram", "View Class Diagram", "Architecture", Ui(shell.ViewClassDiagramAsync));
+        Add("architecture.addToClassDiagram", "Add to Class Diagram", "Architecture", Ui(shell.AddToClassDiagramAsync));
         Add("workbench.splitEditorRight", "Split Editor Right", "Window", Ui(() => shell.SplitActiveEditor(below: false)), Editor);
         Add("workbench.splitEditorDown", "Split Editor Down", "Window", Ui(() => shell.SplitActiveEditor(below: true)), Editor);
         Add("workbench.toggleEditorSplit", "Split", "Window", Ui(shell.ToggleEditorSplit), Editor);
