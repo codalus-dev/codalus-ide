@@ -8,8 +8,8 @@ namespace Codalus.Shell.Editor;
 /// AvaloniaEdit sets <see cref="HotkeyConfiguration.BoxSelectionModifiers"/> to <see cref="KeyModifiers.Control"/> on
 /// macOS (with a non-public setter), which conflicts with Codalus's <c>Ctrl</c>/<c>Cmd</c>+Click Go to Definition and
 /// leaves Option (<c>Alt</c>)+Drag doing a normal selection. Set it to <see cref="KeyModifiers.Alt"/> on all platforms
-/// so <c>Alt</c>+Drag (Option+Drag on macOS) performs rectangular selection, matching Visual Studio and
-/// <see cref="MultiCaretController"/>'s expectations.
+/// so <c>Alt</c>+Drag (Option+Drag on macOS) performs rectangular selection, as in the classic IDE and as
+/// <see cref="MultiCaretController"/> expects. The modifiers are a static of AvaloniaEdit's: once, at startup, is enough.
 /// </summary>
 internal static class AvaloniaEditBoxSelection
 {
