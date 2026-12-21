@@ -9,7 +9,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 ## How future sessions use this document
 
 1. Read `CLAUDE.md`, then the latest checkpoint summary, then this document's [status table](#status).
-2. Pick the next milestone allowed by the [dependency graph](#dependency-graph) and the maintainer's instructions. The numbers are identifiers, not a strict order. The maintainer may reorder phases.
+2. Pick the next milestone of the current release in the [release plan](#release-plan), allowed by the [dependency graph](#dependency-graph) and the maintainer's instructions. The numbers are identifiers, not a strict order. The maintainer may reorder phases.
 3. Check the milestone's **Decisions** entries against the [decision register](#decision-register). Every decision there is closed as of 2026-10-10, except D31 (2026-10-13). If a new question comes up, don't start work that depends on it. Add it to the register and raise it with the maintainer.
 4. Follow the milestone workflow:
    - plan mode
@@ -118,6 +118,20 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
 **Visual Basic and F# are always the last two milestones** (the maintainer's rule, 2026-10-10). They keep the two highest numbers: a new milestone takes Visual Basic's current number, and Visual Basic and F# each move up by one. The change log records every such renumbering. M24 and M25 are retired: they were Visual Basic and F# until 2026-10-10 and aren't reused.
+
+## Release plan
+
+The maintainer's plan of 2026-12-21 for the next minor releases. Each release takes the milestones listed and is cut (`release/X.Y.0` from `develop`, `docs/release/releasing.md`) once they're all merged; the maintainer gives the go-ahead for each cut. Within a release, a milestone's open decisions are settled with the maintainer at its plan, and the order follows the [dependency graph](#dependency-graph). A milestone that isn't ready moves to the next release, and this table says so.
+
+| Release | Theme | Milestones |
+|---|---|---|
+| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79a–b; cut once M79c (debugging in a pod) merges |
+| 1.6 | Review what agents do | M88 review and rewind agent turns, M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files |
+| 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
+| 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
+| 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
+
+The TFVC plugin (`codalus-dev/codalus-tfvc`, its `docs/roadmap.md`) ships alongside: 0.3 (resolving conflicts) with 1.6, 0.4 (branching and merging) with 1.7, 0.5 (check-in policies, work items and My Work) with 1.8. An API the plugin needs from the IDE (such as opening the merge editor) goes into the IDE release before the plugin's.
 
 ## Baseline: what the MVP is assumed to deliver
 
@@ -4970,3 +4984,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M79b built ([m79b](checkpoints/m79b.md)): Kubernetes manifests checked and completed against the bundled and the cluster's own schemas, and Render for Helm charts and kustomizations, with the maintainer's three answers (completion with snippets; the window's context, cached; the chart's values and a read-only document).
 - 2026-12-21: M80–M87 added, the maintainer's pick of new features that weren't on the roadmap, each with its open questions (D73–D80) for its plan: the OpenTelemetry window (M80), mutation testing (M81), a dependency audit with an SBOM (M82), gRPC requests (M83), public API compatibility (M84), scratch files (M85), duplicate code (M86) and the project dependency graph (M87).
 - 2026-12-21: M88–M95 added, the maintainer's agentic improvements, each with its open questions (D81–D88) for its plan: review and rewind agent turns (M88, being planned), parallel agents in worktrees (M89), Send to Agent from every window (M90), seeing what the agent is doing (M91), agent sessions as history (M92), agent rules and project memory (M93), AI review before commit (M94) and the task inbox (M95).
+- 2026-12-21: the [release plan](#release-plan) added, the maintainer's: 1.5 cut after M79c; 1.6 review what agents do (M88, M91, M93, M85); 1.7 know your dependencies (M82, M84, M87, M94); 1.8 agents in parallel (M89, M90, M92, M95); 1.9 quality and services (M81, M86, M80, M83); the TFVC plugin's 0.3 to 0.5 alongside 1.6 to 1.8.
