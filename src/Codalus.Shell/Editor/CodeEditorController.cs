@@ -221,6 +221,7 @@ public sealed partial class CodeEditorController : IDisposable
         _hoverTimer.Tick += OnHoverTimer;
         _hoverPopup.Closed += OnQuickInfoClosed;
 
+        AvaloniaEditBoxSelection.Configure();
         ApplyOptions();
         ApplyTheme();
         _services.Options.PropertyChanged += OnOptionsChanged;

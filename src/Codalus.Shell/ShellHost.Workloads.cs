@@ -6,7 +6,7 @@ using Codalus.Workbench.Localization;
 namespace Codalus.Shell;
 
 // The workloads (issue #821, ADR 0140): parts of the IDE only some users need (Data, .NET MAUI, Profiling, Godot, T4
-// text templates, the Windows desktop designers), which packages don't carry. Each is a component of ADR 0119's kind,
+// text templates), which packages don't carry. Each is a component of ADR 0119's kind,
 // downloaded once from this version's release: picked at setup, from Tools → Workloads and Components, or at the first use of a
 // feature that needs it, after one question.
 public sealed partial class ShellHost
