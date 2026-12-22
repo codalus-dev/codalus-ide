@@ -118,6 +118,7 @@ public sealed partial class CodeEditorController : IDisposable
     private bool _disposed;
     private (int Version, HashSet<int> Requested) _pinnedTokens = (0, []);
     private TokensRequest? _tokensInFlight;
+    private TimeSpan _tokensDelay;
     private bool _tokensAgain;
 
     /// <summary>The semantic tokens request the language service is answering: its client, document version and window of lines.</summary>
@@ -809,26 +810,45 @@ public sealed partial class CodeEditorController : IDisposable
         }
 
         LightbulbChanged?.Invoke(this, EventArgs.Empty);
-        var visible = VisibleLines();
-        if (!_colorizer.Covers(visible) && !TokensInFlightCover(visible))
+        CheckScrollTokens();
+    }
+
+    private bool HasVisibleLines => Editor.TextArea.TextView is { VisualLinesValid: true, VisualLines.Count: > 0 };
+
+    private void CheckScrollTokens()
+    {
+        // Let classification finish even if the viewport outruns it. Its continuation checks the latest view.
+        if (_tokensInFlight is not null || _tokensDelay == s_editDelay || !HasVisibleLines
+            || Client?.Capabilities?.SemanticTokensProvider is null)
         {
-            ScheduleTokens(s_scrollDelay);
+            return;
+        }
+
+        var visible = VisibleLines();
+        if (!_colorizer.Covers(visible))
+        {
+            ScheduleTokens(TimeSpan.Zero); // Visible gaps take precedence over a pending prefetch.
+        }
+        else if (_tokensDelay == TimeSpan.Zero && NeedsPrefetch(visible))
+        {
+            ScheduleTokens(s_scrollDelay); // Further scroll events must not restart this timer.
         }
     }
 
-    /// <summary>
-    /// True if the request in flight asks for every line of the range for the current text. Every redraw rebuilds the
-    /// visual lines (CodeLens, inlay hints, Git lenses arriving), and a redraw used to restart the request while the
-    /// service was still classifying, so a large file's first colors waited for the last redraw of the open.
-    /// </summary>
-    private bool TokensInFlightCover((int First, int Last) range) =>
-        _tokensInFlight is { } request && request.Version == Model.Version && range.First >= request.Start && range.Last <= request.End;
+    private bool NeedsPrefetch((int First, int Last) visible)
+    {
+        // Refill at 30 lines remaining, unless the window already reaches the document boundary.
+        const int margin = TokenMarginLines / 2 + 1;
+        return !_colorizer.Covers((Math.Max(0, visible.First - margin), Math.Min(Model.Text.LineCount, visible.Last + margin)));
+    }
 
     /// <summary>Semantic tokens requests sent to the language service (tests: redraws while one is answered add none).</summary>
     internal int TokenRequests { get; private set; }
 
     private void ScheduleTokens(TimeSpan delay)
     {
+        _tokensInFlight = null;
+        _tokensDelay = delay;
         _tokensAgain = false;
         _ = TokensAsync(delay, Restart(ref _tokensCts).Token);
     }
@@ -841,6 +861,12 @@ public sealed partial class CodeEditorController : IDisposable
             if (delay > TimeSpan.Zero)
             {
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+                _tokensDelay = TimeSpan.Zero;
+                if (delay == s_scrollDelay && (!HasVisibleLines || !NeedsPrefetch(VisibleLines())))
+                {
+                    return; // Scrolled back into the buffered window.
+                }
             }
 
             if (Client is not { } client)
@@ -871,6 +897,16 @@ public sealed partial class CodeEditorController : IDisposable
             if (cancellationToken.IsCancellationRequested || version != Model.Version || _disposed)
             {
                 return; // stale: a newer edit is on its way
+            }
+
+            if (HasVisibleLines)
+            {
+                var visible = VisibleLines();
+                if (visible.Last <= start || visible.First >= end)
+                {
+                    _tokensAgain |= _refreshPending;
+                    return; // A jump left this whole answer off screen. Keep the previous colors.
+                }
             }
 
             if (tokens.ResultId == SyntacticResult)
@@ -918,6 +954,14 @@ public sealed partial class CodeEditorController : IDisposable
                 if (_tokensAgain && !_disposed)
                 {
                     ScheduleTokens(TimeSpan.Zero); // RefreshAll came while this one was answered
+                }
+                else if (!_disposed && HasVisibleLines)
+                {
+                    var visible = VisibleLines();
+                    if (visible.First < request.Start || visible.Last > request.End)
+                    {
+                        CheckScrollTokens();
+                    }
                 }
             }
         }
