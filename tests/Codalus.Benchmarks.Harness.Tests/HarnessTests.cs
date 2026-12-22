@@ -185,9 +185,9 @@ public class EverydayScenarioTests
             Assert.Equal("no flow measured", ScenarioRunner.AddEverydayFlows(result, [], run: 2));
 
             // A run that stopped early, or whose flows didn't do their work, is a warning on CI, not only a note.
-            Assert.Equal("6 of 8 flows not measured (open_tracked, next_document, ctrl_tab, sync_collapsed, explorer_search, close_reopen); 1 note(s) from the driver, in the report",
+            Assert.Equal("7 of 9 flows not measured (open, open_tracked, next_document, ctrl_tab, sync_collapsed, explorer_search, close_reopen); 1 note(s) from the driver, in the report",
                 ScenarioRunner.EverydayProblem(BenchEventLog.Read(path), timedOut: false));
-            Assert.Equal("it didn't finish within 12 minutes; 8 of 8 flows not measured (" + string.Join(", ", BenchEventNames.EverydayFlows) + ")", ScenarioRunner.EverydayProblem([], timedOut: true));
+            Assert.Equal("it didn't finish in time; 9 of 9 flows not measured (" + string.Join(", ", BenchEventNames.EverydayFlows) + ")", ScenarioRunner.EverydayProblem([], timedOut: true));
             BenchEvent Flow(string name) => new(BenchEventNames.EverydayFlow, 0, 0, new Dictionary<string, long>()) { Text = new Dictionary<string, string> { ["flow"] = name } };
             Assert.Null(ScenarioRunner.EverydayProblem([.. BenchEventNames.EverydayFlows.Select(Flow)], timedOut: false));
         }
@@ -238,5 +238,22 @@ public class FixtureTests
 
         Assert.Equal(a, b);
         Assert.Equal(5_000, a.Count(c => c == '\n'));
+    }
+
+    /// <summary>The solution scenarios on a generated solution of any size: run when named, with the 50-project ones' rules.</summary>
+    [Fact]
+    public void A_solution_scenario_with_a_size_runs_on_the_solution_of_that_many_projects()
+    {
+        Assert.Equal(("open-solution", 300), ScenarioRunner.Sized("open-solution-300"));
+        Assert.Equal(("everyday", 1000), ScenarioRunner.Sized("everyday-1000"));
+
+        // The scenarios CI runs keep their own fixtures and names; anything else isn't a scenario.
+        Assert.Null(ScenarioRunner.Sized("open-solution-50"));
+        Assert.Null(ScenarioRunner.Sized("open-solution-ef"));
+        Assert.Null(ScenarioRunner.Sized("everyday"));
+        Assert.Null(ScenarioRunner.Sized("everyday-0"));
+        Assert.Null(ScenarioRunner.Sized("everyday--3"));
+        Assert.Null(ScenarioRunner.Sized("cold-start-300"));
+        Assert.DoesNotContain(ScenarioRunner.Scenarios, s => ScenarioRunner.Sized(s) is not null);
     }
 }
