@@ -193,6 +193,9 @@ public sealed class CodeEditorView : UserControl, IPaneView
 
     public CodeEditorController Controller => _primary?.Controller ?? throw new InvalidOperationException("The view is not attached.");
 
+    /// <summary>The controller while the view is attached (a document being closed has none).</summary>
+    internal CodeEditorController? AttachedController => _primary?.Controller;
+
     public Minimap Minimap => _primary?.Minimap ?? throw new InvalidOperationException("The view is not attached.");
 
     public bool IsSplit => _split is not null;

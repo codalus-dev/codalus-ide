@@ -153,4 +153,33 @@ public sealed class AgentEditsShellTests
         await turns.EndAsync("chat", Ct);
         await ShellFixture.PumpUntil(() => controller.AgentEdits.Count == 2);
     }
+
+    /// <summary>
+    /// The shutdown releases the editors (<c>CloseEditors</c>) before closing the solution closes its property pages, which
+    /// makes a released editor the active one: whether it has agent changes is then no, not an exception.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_released_editor_becoming_active_has_no_agent_changes()
+    {
+        await using var f = ShellFixture.Create();
+        var (_, file) = await SetUpAsync(f);
+        var editor = await f.Shell.OpenFileAsync(file);
+        await ShellFixture.PumpUntil(() => editor!.View is not null);
+        var view = editor!.View!;
+        // The solution's projects load after it opens.
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Keys.Any(p => p.EndsWith("Greetings.csproj", StringComparison.Ordinal)), seconds: 60);
+        var project = f.Shell.Solutions.Projects.Keys.First(p => p.EndsWith("Greetings.csproj", StringComparison.Ordinal));
+        Assert.NotNull(f.Shell.OpenProjectProperties(project));
+        var properties = f.Shell.Layout.Documents.OfType<ProjectPropertiesDocument>().Single();
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor is null);
+
+        view.Close();
+        f.Shell.Layout.CloseDocument(properties);
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor == editor);
+        Assert.Same(view, editor.View);
+        ((IEditorAgentChanges)f.Shell).EditsUpdated();
+        Assert.NotEqual(true, f.Shell.Workbench.Context.GetValue("editorAgentChanges"));
+        f.Shell.PeekActiveEditorAgentChange();
+        f.Shell.GoToActiveEditorAgentChange(1);
+    }
 }

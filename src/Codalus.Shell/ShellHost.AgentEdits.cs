@@ -59,7 +59,7 @@ public sealed partial class ShellHost : IEditorAgentChanges
     Task IEditorAgentChanges.ReviewAsync(EditorAgentFile file) => OpenAgentTurnFileAsync(file.Turn, file.File);
 
     /// <summary>The active editor's agent changes, for the palette's Keep and Undo (null when it has none).</summary>
-    private EditorAgentFile? ActiveEditorAgentFile => ActiveEditor?.View is { } view ? view.Controller.AgentFile : null;
+    private EditorAgentFile? ActiveEditorAgentFile => ActiveEditor?.View?.AttachedController?.AgentFile;
 
     /// <summary>Keep or Undo of every agent change in the active editor's file (the palette and the editor's bar).</summary>
     public Task ActiveEditorAgentFileAsync(bool keep) =>
@@ -70,7 +70,7 @@ public sealed partial class ShellHost : IEditorAgentChanges
     /// <summary>The caret goes to the active editor's next or previous agent change.</summary>
     public void GoToActiveEditorAgentChange(int direction)
     {
-        if (ActiveEditor?.View is not { } view || !view.GoToAgentChange(direction))
+        if (ActiveEditor?.View is not { AttachedController: not null } view || !view.GoToAgentChange(direction))
         {
             ShowMessage(Localizer.Get("msg.agentEdits.none", "This file has no agent changes to review."));
         }
@@ -79,7 +79,7 @@ public sealed partial class ShellHost : IEditorAgentChanges
     /// <summary>Opens the agent change at the caret in the change peek (or closes it), as a click on its mark does.</summary>
     public void PeekActiveEditorAgentChange()
     {
-        if (ActiveEditor?.View is not { } view || !view.ChangePeek.ToggleAgentAtCaret())
+        if (ActiveEditor?.View is not { AttachedController: not null } view || !view.ChangePeek.ToggleAgentAtCaret())
         {
             StatusBar.ShowMessage(Localizer.Get("msg.agentEdits.noChangeOnThisLine", "This line has no agent change to peek at."), TimeSpan.FromSeconds(4));
         }
@@ -87,7 +87,7 @@ public sealed partial class ShellHost : IEditorAgentChanges
 
     /// <summary>Whether the active editor has agent changes to review: the palette offers their commands then.</summary>
     private void UpdateEditorAgentContext() =>
-        Workbench.Context.Set("editorAgentChanges", ActiveEditor?.View is { } view && view.Controller.AgentEdits.Count > 0);
+        Workbench.Context.Set("editorAgentChanges", ActiveEditor?.View?.AttachedController?.AgentEdits.Count > 0);
 
     void IEditorAgentChanges.EditsUpdated() => UpdateEditorAgentContext();
 }

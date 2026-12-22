@@ -131,8 +131,8 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 
 | Release | Theme | Milestones |
 |---|---|---|
-| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), and M88a (Agent Changes, moved up from 1.6 by the maintainer, 2026-12-21); ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M88b inline Keep and Undo in editors (M88a ships in 1.5), M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files, M101 choose the install folder in Windows setup |
+| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), and M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22); ready to cut on the maintainer's go-ahead |
+| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files, M101 choose the install folder in Windows setup |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
