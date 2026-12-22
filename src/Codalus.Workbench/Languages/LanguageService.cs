@@ -666,6 +666,12 @@ public sealed class LanguageService : IAsyncDisposable
         _solutions.Solution is { Trusted: true }
         && (_solutions.Progress is not { Completed: true } || _solutions.DesignTimeProgress is not { Completed: true } || !_pendingInputs.IsEmpty);
 
+    /// <summary>
+    /// Whether the language hosts have less than the solution service does, or soon will: the solution is loading, or a
+    /// batch of projects is on its way. What asks a host about the whole solution's code waits for it to end.
+    /// </summary>
+    public bool HasProjectsToSend => IsLoading || Volatile.Read(ref _flushScheduled) == 1 || _flushGate.CurrentCount == 0;
+
     private readonly ConcurrentQueue<string> _projectHistory = new();
     private readonly long _created = System.Diagnostics.Stopwatch.GetTimestamp();
 

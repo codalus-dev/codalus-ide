@@ -156,6 +156,8 @@ public sealed partial class MainWindow : Window, IShellWindow
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnMouseNavigation, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, NoteAltPointer, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, NoteAltPointer, RoutingStrategies.Tunnel, handledEventsToo: true);
         SwitcherLayer.PointerPressed += (_, e) =>
         {
             if (e.Source == SwitcherLayer)
@@ -958,9 +960,32 @@ public sealed partial class MainWindow : Window, IShellWindow
         _altChord = true;
         if (e.Handled)
         {
-            RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift, KeyModifiers = KeyModifiers.Alt, Source = this });
+            TellAccessKeysOfChord();
         }
     }
+
+    /// <summary>
+    /// A click or a drag goes with Alt as a key does (Alt+drag selects a box in the editor), and Avalonia's access key
+    /// handler hears of no pointer: on Alt's release it opened the menu bar, which took the keys typed next for its own.
+    /// A move counts while a button is down: Alt may be pressed in the middle of a drag.
+    /// </summary>
+    private void NoteAltPointer(object? sender, PointerEventArgs e)
+    {
+        if (_altChord || (e.KeyModifiers & KeyModifiers.Alt) == 0)
+        {
+            return;
+        }
+
+        var buttons = e.GetCurrentPoint(this).Properties;
+        if (buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed)
+        {
+            _altChord = true;
+            TellAccessKeysOfChord();
+        }
+    }
+
+    private void TellAccessKeysOfChord() =>
+        RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift, KeyModifiers = KeyModifiers.Alt, Source = this });
 
     private void DispatchKey(KeyEventArgs e)
     {
@@ -1055,7 +1080,7 @@ public sealed partial class MainWindow : Window, IShellWindow
         }
     }
 
-    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key that went with it hides the menu's access keys.</summary>
+    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key, click or drag that went with it hides the menu's access keys.</summary>
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
         HideAltFromAccessKeys(e);

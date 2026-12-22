@@ -86,6 +86,48 @@ public sealed class AltChordMenuTests
     }
 
     /// <summary>
+    /// Alt+drag selects a box in the editor, and on Alt's release the menu bar opened as if Alt had been pressed alone: the
+    /// next letter typed ran a menu instead of replacing the box. The same for Alt pressed in the middle of a drag.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_drag_with_Alt_leaves_the_menu_closed_and_Alt_alone_still_opens_it(bool altFirst)
+    {
+        await using var f = ShellFixture.Create();
+        var window = f.Window;
+        ShellFixture.Pump();
+        var menu = window.FindControl<Menu>("MenuBar")!;
+        var from = new Avalonia.Point(window.Bounds.Width / 2, window.Bounds.Height / 2);
+        var to = from + new Avalonia.Point(40, 30);
+
+        if (altFirst)
+        {
+            window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+            window.MouseDown(from, MouseButton.Left, RawInputModifiers.Alt);
+        }
+        else
+        {
+            window.MouseDown(from, MouseButton.Left);
+            window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+        }
+
+        window.MouseMove(to, RawInputModifiers.Alt | RawInputModifiers.LeftMouseButton);
+        window.MouseUp(to, MouseButton.Left, RawInputModifiers.Alt);
+        window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
+        ShellFixture.Pump();
+        Assert.False(menu.IsOpen, "Alt+drag opened the menu bar on Alt's release");
+        Assert.False(window.GetValue(Avalonia.Controls.Primitives.AccessText.ShowAccessKeyProperty), "the access keys stayed underlined after Alt+drag");
+
+        // Moving the pointer with no button down isn't a drag: Alt alone still opens the menu bar (never on macOS).
+        window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+        window.MouseMove(from, RawInputModifiers.Alt);
+        window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
+        ShellFixture.Pump();
+        Assert.Equal(!OperatingSystem.IsMacOS(), menu.IsOpen);
+    }
+
+    /// <summary>
     /// A menu opened and closed item by item (as the smoke test's menu steps do) leaves the menu bar marked open: the
     /// key bindings still run, where the check that lets an open menu bar keep Esc took every key from them (PR #807's
     /// smoke, run 50246397167: Ctrl+Space and every chord timed out).

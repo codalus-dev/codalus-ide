@@ -107,6 +107,34 @@ public sealed class ContinuousTestingTests : IDisposable
     }
 
     [Fact]
+    public async Task Projects_that_load_during_the_analysis_are_waited_for_and_the_edit_is_analyzed_again()
+    {
+        // A restore ended: without the packages no method is a test, so the first answer has none.
+        string? blocked = null;
+        var asked = 0;
+        using var continuous = new ContinuousTesting(_tests, (_, _) =>
+        {
+            if (Interlocked.Increment(ref asked) > 1)
+            {
+                return Task.FromResult<ImpactedTestsResult?>(Found(5));
+            }
+
+            Volatile.Write(ref blocked, "loading");
+            return Task.FromResult<ImpactedTestsResult?>(Found());
+        }, _ => [])
+        { IsEnabled = true, Blocked = () => Volatile.Read(ref blocked) };
+        continuous.Opened(s_library, "class A\n{\n  int X => 1;\n}\n");
+        continuous.Saved(s_library, "class A\n{\n  int X => 2;\n}\n");
+        await Until(() => continuous.WaitingFor == "loading", "the save waits");
+        Assert.Equal(ContinuousSkip.None, continuous.Skipped);
+
+        Volatile.Write(ref blocked, null);
+        await Until(() => continuous.LastRun is not null, "a run finished");
+        Assert.Equal(["P|m:Area"], Assert.Single(_runs)!);
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
     public async Task Saves_close_together_run_once_and_a_later_save_cancels_a_run_without_losing_its_edits()
     {
         var first = new TaskCompletionSource<ImpactedTestsResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -188,6 +216,48 @@ public sealed class ContinuousTestingTests : IDisposable
         await Until(() => continuous.Skipped == ContinuousSkip.NoTestReached, "skipped");
         Assert.Equal(0, RunCount);
         Assert.Equal(ContinuousTestingState.Idle, continuous.State);
+    }
+
+    [Fact]
+    public async Task Tests_the_explorer_does_not_list_yet_are_waited_for_and_their_edit_is_kept()
+    {
+        using var tests = new TestService(); // no provider has started
+        var projects = new[] { s_testProject };
+        using var continuous = new ContinuousTesting(tests, (p, _) =>
+        {
+            lock (_asked)
+            {
+                _asked.Add(p);
+            }
+
+            return Task.FromResult<ImpactedTestsResult?>(Found(5));
+        }, _ => projects)
+        { IsEnabled = true, ListingTime = TimeSpan.Zero };
+        continuous.Opened(s_library, "a\nb\nc\n");
+        continuous.Saved(s_library, "a\nB\nc\n");
+        await Until(() => continuous.Skipped == ContinuousSkip.NoController, "no provider listed them");
+        Assert.Null(continuous.LastRun);
+
+        // The next save asks about the first one's edit too: it wasn't tested.
+        continuous.Saved(s_library, "a\nB\nC\n");
+        await Until(() => _asked.Count == 2, "asked again");
+        var range = Assert.Single(Assert.Single(_asked[1].Changes).Ranges);
+        Assert.Equal((1, 2), (range.Start.Line, range.End.Line));
+
+        // A provider that lists them while the save waits: they run.
+        using var waiting = new ContinuousTesting(tests, (_, _) => Task.FromResult<ImpactedTestsResult?>(Found(5)), _ => projects) { IsEnabled = true };
+        waiting.Opened(s_library, "a\n");
+        waiting.Saved(s_library, "b\n");
+        await Until(() => waiting.State == ContinuousTestingState.Analyzing, "the save looks for its tests");
+        tests.ControllerCreated(new TestControllerParams("codalus.dotnettest", Controller, ".NET"), new Connection(_runs));
+        tests.ProfilesUpdated(new TestProfilesParams(Controller, [new TestProfileDto("p1", "Run", "run", true)], CanRefresh: true));
+        tests.ItemsUpdated(new TestItemsUpdateParams(Controller,
+        [
+            new TestItemDto("P", null, "App.Tests", null, DocumentUris.FromPath(s_testProject), null, null, null, null),
+            new TestItemDto("P|m:Area", "P", "Area", null, DocumentUris.FromPath(s_testFile), new RangeDto(5, 4, 8, 5), null, null, null),
+        ], []));
+        await Until(() => waiting.LastRun is not null, "a run finished");
+        Assert.Equal(["P|m:Area"], Assert.Single(_runs)!);
     }
 
     [Fact]
