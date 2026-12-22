@@ -7,8 +7,8 @@ namespace Codalus.Workbench.Components;
 /// a component of ADR 0119's kind, one per platform (<see cref="Workloads.ComponentId"/>): a release asset whose one top
 /// folder holds the workload's host folders, as they are next to the shell in a build that carries them.
 /// </summary>
-/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>, <c>t4</c>. (<c>desktop</c>, the
-/// Windows desktop designers, was one until they went back into the Windows packages.)</param>
+/// <param name="Id">Its id, stable across versions: <c>data</c>, <c>maui</c>, <c>profiling</c>, <c>godot</c>. (<c>desktop</c>, the Windows
+/// desktop designers, and <c>t4</c>, T4 text templates, were ones until they went back into the packages.)</param>
 /// <param name="Folders">The folders it takes out of the package: the hosts' folders next to the shell.</param>
 public sealed record Workload(string Id, IReadOnlyList<string> Folders)
 {
@@ -19,7 +19,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => Localizer.Get("msg.workloads.maui", ".NET MAUI"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profiling", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godot", "Godot"),
-        Workloads.TextTemplating => Localizer.Get("msg.workloads.t4", "T4 text templates"),
         _ => Id,
     };
 
@@ -30,7 +29,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => Localizer.Get("msg.workloads.mauiDescription", "The .NET MAUI XAML Previewer, and the Live Visual Tree in MAUI apps"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingDescription", "The Performance Profiler, Diagnostic Tools, counters, memory snapshots, dumps and the Requests window"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotDescription", "GDScript editing: completion, checks and navigation in .gd and scene files"),
-        Workloads.TextTemplating => Localizer.Get("msg.workloads.t4Description", "Running T4 text templates (.tt files)"),
         _ => string.Empty,
     };
 
@@ -41,7 +39,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => "template-mobile",
         Workloads.Profiling => "gauge",
         Workloads.Godot => "games",
-        Workloads.TextTemplating => "file-code",
         _ => "package",
     };
 
@@ -58,7 +55,6 @@ public sealed record Workload(string Id, IReadOnlyList<string> Folders)
         Workloads.Maui => Localizer.Get("msg.workloads.mauiPurpose", "The .NET MAUI XAML Previewer"),
         Workloads.Profiling => Localizer.Get("msg.workloads.profilingPurpose", "Profiling and diagnostics"),
         Workloads.Godot => Localizer.Get("msg.workloads.godotPurpose", "GDScript editing"),
-        Workloads.TextTemplating => Localizer.Get("msg.workloads.t4Purpose", "Running T4 text templates"),
         _ => Id,
     };
 }
@@ -75,12 +71,11 @@ public static class Workloads
     public const string Maui = "maui";
     public const string Profiling = "profiling";
     public const string Godot = "godot";
-    public const string TextTemplating = "t4";
 
     /// <summary>The group of the workloads for kinds of apps and games (.NET MAUI, Godot).</summary>
     public const string AppsGroup = "apps";
 
-    /// <summary>The group of the workloads that add tools (Data, Profiling and diagnostics, T4 text templates).</summary>
+    /// <summary>The group of the workloads that add tools (Data, Profiling and diagnostics).</summary>
     public const string ToolsGroup = "tools";
 
     /// <summary>Every workload, in the order the setup and the Components window list them.</summary>
@@ -90,7 +85,6 @@ public static class Workloads
         new(Maui, ["mauipreviewer"]),
         new(Profiling, ["diaghost"]),
         new(Godot, ["gdscripthost"]),
-        new(TextTemplating, ["t4host"]),
     ];
 
     /// <summary>The workload with <paramref name="id"/>, or null.</summary>
@@ -194,7 +188,7 @@ public static class WorkloadChoices
     /// workload added after them is new to it.
     /// </summary>
     public static IReadOnlyList<string> FirstWorkloads { get; } =
-        [Workloads.Data, Workloads.Maui, Workloads.Profiling, Workloads.Godot, Workloads.TextTemplating, "desktop"]; // desktop: the Windows desktop designers, back in the Windows packages
+        [Workloads.Data, Workloads.Maui, Workloads.Profiling, Workloads.Godot, "t4", "desktop"]; // t4 and desktop: back in the packages
 
     /// <summary>The ids agreed to, or null when the file isn't there (or can't be read: the choice is made again).</summary>
     public static IReadOnlyList<string>? Read(string stateFolder) => Load(stateFolder)?.Agreed;

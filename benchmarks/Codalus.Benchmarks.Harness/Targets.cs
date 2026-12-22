@@ -96,7 +96,7 @@ internal static class TargetCatalog
         },
         dir,
         "Fresh user data per launch: the shell shows its own Start page; no plugin host starts at launch (M66).",
-        HelperDirectories: ["pluginhost", "buildhost", "lshost", "replhost", "markuphost", "plugins"]);
+        HelperDirectories: ["pluginhost", "buildhost", "lshost", "markuphost", "plugins"]);
 
     /// <summary>
     /// VS Code with a throwaway profile: no extensions (C# tooling is not used; the editor runs on TextMate
