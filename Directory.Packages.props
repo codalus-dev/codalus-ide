@@ -80,7 +80,7 @@
     <!-- Cloud sign-in, Cosmos DB and DynamoDB (M70c, D62). Cosmos DB's closed native parts are excluded in the host. -->
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
-    <PackageVersion Include="AWSSDK.Core" Version="4.1.100.2" />
+    <PackageVersion Include="AWSSDK.Core" Version="4.1.100.3" />
     <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.100.1" />
     <PackageVersion Include="AWSSDK.EC2" Version="4.1.101.1" />
     <PackageVersion Include="AWSSDK.RDS" Version="4.1.100.1" />
