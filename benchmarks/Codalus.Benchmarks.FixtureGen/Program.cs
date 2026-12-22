@@ -3,7 +3,7 @@ using Codalus.Benchmarks.FixtureGen;
 // Usage:
 //   codalus-fixturegen large-file <out-dir> [lines=100000]
 //   codalus-fixturegen markup     <out-dir> [lines=100000]  (Large.json and Large.xml, M11)
-//   codalus-fixturegen solution   <out-dir> [projects=50]
+//   codalus-fixturegen solution   <out-dir> [projects=50]   (named after its folder: samples/Solution300 for the harness's open-solution-300)
 //   codalus-fixturegen ef-solution <out-dir> [projects=50] [files=20]  (Solution50 with EF Core and its DbSet suppressor, #659)
 //   codalus-fixturegen tests      <out-dir> [projects=20]   (250 xUnit tests per project)
 //   codalus-fixturegen packages   <feed-dir> [package-id] (samples/Packages/feed: committed, M9; one package with its id)
@@ -25,7 +25,8 @@ switch (args[0])
         MarkupGenerator.Write(outDir, count > 0 ? count : LargeFileGenerator.DefaultLines);
         break;
     case "solution":
-        SolutionGenerator.Write(outDir, count > 0 ? count : SolutionGenerator.DefaultProjects);
+        // Named after its folder (samples/Solution300: Solution300.sln), as the harness's open-solution-<N> and everyday-<N> look for it.
+        SolutionGenerator.Write(outDir, count > 0 ? count : SolutionGenerator.DefaultProjects, solutionName: Path.GetFileName(outDir));
         break;
     case "ef-solution":
         SolutionGenerator.WriteEntityFramework(outDir, count > 0 ? count : SolutionGenerator.DefaultProjects,

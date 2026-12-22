@@ -178,7 +178,7 @@ public static class BenchEventNames
     public const string EverydayFlow = "everyday_flow";
 
     /// <summary>The flows of <c>--bench everyday</c>, in the order they run: a run that measured fewer didn't finish.</summary>
-    public static readonly IReadOnlyList<string> EverydayFlows = ["open_tracked", "next_document", "ctrl_tab", "sync_collapsed", "explorer_search", "close_reopen", "typing", "build"];
+    public static readonly IReadOnlyList<string> EverydayFlows = ["open", "open_tracked", "next_document", "ctrl_tab", "sync_collapsed", "explorer_search", "close_reopen", "typing", "build"];
 
     /// <summary>
     /// Something <c>--bench everyday</c> couldn't do as planned, or a flow that didn't do its work (a filter that didn't
