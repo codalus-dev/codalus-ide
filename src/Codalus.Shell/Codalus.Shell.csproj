@@ -42,6 +42,8 @@
     <HelperProcess Include="..\Codalus.Markup.Host\Codalus.Markup.Host.csproj" Folder="markuphost" />
     <HelperProcess Include="..\Codalus.GDScript.Host\Codalus.GDScript.Host.csproj" Folder="gdscripthost" />
     <HelperProcess Include="..\Codalus.Data.Host\Codalus.Data.Host.csproj" Folder="datahost" />
+    <!-- Not a process: the data host's Cloud and NoSQL part, which it loads (ADR 0140); only its own files stay (CodalusDataCloudOwnFiles). -->
+    <HelperProcess Include="..\Codalus.Data.Cloud\Codalus.Data.Cloud.csproj" Folder="datahost-cloud" />
     <HelperProcess Include="..\Codalus.Debugging.Host\Codalus.Debugging.Host.csproj" Folder="debughost" />
     <HelperProcess Include="..\Codalus.TextTemplating.Host\Codalus.TextTemplating.Host.csproj" Folder="lshost" />
     <HelperProcess Include="..\Codalus.Diagnostics.Host\Codalus.Diagnostics.Host.csproj" Folder="diaghost" />
@@ -130,6 +132,8 @@
       markuphost/                 codalus-markuphost, JSON/XML/MSBuild/YAML/.editorconfig (likewise)
       gdscripthost/               codalus-gdscripthost, GDScript for Godot projects (likewise)
       datahost/                   codalus-datahost, databases and the SQL language server (likewise)
+      datahost-cloud/             Codalus.Data.Cloud, the NoSQL engines, cloud warehouses and Azure/AWS sign-ins that the data
+                                  host loads (the Cloud and NoSQL workload), with only the files datahost/ doesn't have
       debughost/                  codalus-debughost, the debug companion: debugger attributes, dumps (likewise),
                                   Codalus.Debugging.StartupHook.dll for programs debugged in the terminal, and
                                   Codalus.Previewer.Agent.dll for Avalonia's designer host (the XAML previewer)
@@ -318,6 +322,7 @@
       </_CodalusHostFiles>
     </ItemGroup>
     <Copy SourceFiles="@(_CodalusHostFiles)" DestinationFiles="@(_CodalusHostFiles->'$(OutDir)%(Folder)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusDataCloudOwnFiles" Properties="CodalusAppDir=$(OutDir)" />
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusCopyBuiltInPlugins" Properties="CodalusPluginTarget=$(OutDir)plugins\" />
   </Target>
 
@@ -328,7 +333,21 @@
     <MSBuild Projects="%(HelperProcess.FullPath)" Targets="Restore;Publish"
              Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true;PublishDir=$(_CodalusPublishDir)%(HelperProcess.Folder)\"
              RemoveProperties="PublishAot;_IsPublishing" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusDataCloudOwnFiles" Properties="CodalusAppDir=$(_CodalusPublishDir)" />
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="CodalusCopyBuiltInPlugins" Properties="CodalusPluginTarget=$(_CodalusPublishDir)plugins\" />
+  </Target>
+
+  <!--
+    datahost-cloud/ keeps only what datahost/ doesn't have (ADR 0140): the data host loads the part into its own context,
+    so a file both have (the protocol, the host itself, a library both use) comes from datahost/. SharedLibrariesTests
+    checks that the two take the same versions.
+  -->
+  <Target Name="CodalusDataCloudOwnFiles">
+    <ItemGroup>
+      <_CodalusCloudFile Include="$(CodalusAppDir)datahost-cloud\**\*" />
+      <_CodalusCloudShared Include="@(_CodalusCloudFile)" Condition="Exists('$(CodalusAppDir)datahost\%(RecursiveDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <Delete Files="@(_CodalusCloudShared)" />
   </Target>
 
   <Target Name="CodalusCopyBuiltInPlugins">

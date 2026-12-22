@@ -124,15 +124,7 @@ internal static class CloudSignIn
         AwsRegion(signIn) ?? throw new CloudSignInException($"{Describe(signIn)} has no region: set one on the connection, in the profile (aws configure) or in AWS_REGION.");
 
     /// <summary>How the method reads in an error.</summary>
-    public static string Describe(DataSignIn signIn) => signIn.Method switch
-    {
-        SignInMethods.AzureCli => "The Azure CLI's account",
-        SignInMethods.AzureBrowser => "The browser sign-in to Entra ID",
-        SignInMethods.AzureEnvironment => "The environment's Azure identity",
-        SignInMethods.AwsProfile => $"The AWS profile '{(signIn.Profile is { Length: > 0 } p ? p : "default")}'",
-        SignInMethods.AwsEnvironment => "The environment's AWS credentials",
-        _ => signIn.Method,
-    };
+    public static string Describe(DataSignIn signIn) => CloudPart.Describe(signIn);
 
     private static string FirstLine(string text) => text.Split('\n', 2)[0].Trim();
 
@@ -143,6 +135,3 @@ internal static class CloudSignIn
         s_tokens.Clear();
     }
 }
-
-/// <summary>A sign-in that gave no token or credentials; its message says which method and why.</summary>
-internal sealed class CloudSignInException(string message, Exception? inner = null) : InvalidOperationException(message, inner);

@@ -10,18 +10,6 @@ using MongoDB.Driver;
 namespace Codalus.Data.Host.Engines;
 
 /// <summary>
-/// A reader whose rows are documents: the data host keeps each row's whole document for the JSON pane beside the grid
-/// (M70b). <see cref="CurrentJson"/> is the shell's JSON of the row just read, <see cref="CurrentExtendedJson"/> the
-/// same document as JSON other tools read (MongoDB's relaxed Extended JSON), for an export.
-/// </summary>
-internal interface IDocumentReader
-{
-    string CurrentJson { get; }
-
-    string CurrentExtendedJson { get; }
-}
-
-/// <summary>
 /// A MongoDB database as an ADO.NET connection, so the data host's reads, edits and queries run on it as on the other
 /// engines (ADR 0131). A command's text is a shell statement (<see cref="MongoShell"/>). The client, which is the
 /// driver's pool, is kept per connection string until <see cref="Release"/>. A transaction is a session's, on a replica

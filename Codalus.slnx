@@ -15,6 +15,7 @@
     <Project Path="samples/plugins/WordCount/WordCount.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Codalus.Data.Cloud/Codalus.Data.Cloud.csproj" />
     <Project Path="src/Codalus.Data.Host/Codalus.Data.Host.csproj" />
     <Project Path="src/Codalus.Data.Protocol/Codalus.Data.Protocol.csproj" />
     <Project Path="src/Codalus.Debugging/Codalus.Debugging.csproj" />
