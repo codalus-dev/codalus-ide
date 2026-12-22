@@ -83,6 +83,10 @@ public sealed partial class CodeEditorController : IDisposable
     private bool _indexMayHaveChanged; // the repository's index changed since it was read
     private bool _gitMarkersWhenShown; // the change markers' refresh waits for the editor to be shown
     private CancellationTokenSource? _gitCts;
+    private CancellationTokenSource? _agentCts;
+    private bool _agentFileStale = true; // the agent turn's sides are read again at the next marker update
+    private EditorAgentFile? _agentFile;
+    private IReadOnlyList<Codalus.Workbench.Ai.Turns.AgentEdit> _agentEdits = [];
     private CancellationTokenSource? _tokensCts;
     private CancellationTokenSource? _foldingCts;
     private CancellationTokenSource? _highlightCts;
@@ -203,6 +207,11 @@ public sealed partial class CodeEditorController : IDisposable
         _gitTimer.Tick += OnGitTimer;
         services.Git.IndexChanged += OnGitIndexChanged;
         document.TextChanged += OnGitTextChanged;
+        if (!inDiff && services.AgentChanges is { } agentChanges)
+        {
+            agentChanges.Changed += OnAgentTurnsChanged;
+        }
+
         _gitTimer.Start();
         _insights = new EditorInsights(editor, () => Model, () => Client, services, lenses: !inDiff);
         if (!inDiff)
@@ -2573,6 +2582,7 @@ public sealed partial class CodeEditorController : IDisposable
         }
 
         _ = UpdateGitMarkersAsync();
+        _ = UpdateAgentMarkersAsync();
     }
 
     /// <summary>Whether the editor shows: its view is visible in a window (not a tab behind another, nor a closed window).</summary>
@@ -2666,6 +2676,88 @@ public sealed partial class CodeEditorController : IDisposable
             Report(ex);
         }
     }
+
+    /// <summary>The agent turn's changes to this file still to review, and the turn's review (M88b), or null.</summary>
+    public EditorAgentFile? AgentFile => _agentFile;
+
+    /// <summary>Where the agent turn's changes still to review are in the text now, top to bottom (M88b).</summary>
+    public IReadOnlyList<Codalus.Workbench.Ai.Turns.AgentEdit> AgentEdits => _agentEdits;
+
+    /// <summary>The agent changes were worked out again (on the UI thread): the editor's bar follows.</summary>
+    public event EventHandler? AgentEditsChanged;
+
+    /// <summary>A turn ended, or a change was kept or undone: the turn's sides are read again, with the markers.</summary>
+    private void OnAgentTurnsChanged(object? sender, EventArgs e) => Ui.Post(() =>
+    {
+        _agentFileStale = true;
+        if (!_disposed)
+        {
+            _gitTimer.Stop();
+            _gitTimer.Start();
+        }
+    });
+
+    /// <summary>
+    /// The agent changes' markers (M88b): the newest turn's changes to the file still to review, read when the turns
+    /// changed, carried through the edits made since (off the UI thread, as the Git markers' diff).
+    /// </summary>
+    public async Task UpdateAgentMarkersAsync()
+    {
+        if (_disposed || _inDiff || Model.IsReadOnly || _services.AgentChanges is not { } agentChanges)
+        {
+            SetAgentEdits(null, []);
+            return;
+        }
+
+        var cancellationToken = Restart(ref _agentCts).Token;
+        try
+        {
+            if (_agentFileStale)
+            {
+                var read = await agentChanges.ForAsync(Model.Path, cancellationToken).ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+                (_agentFile, _agentFileStale) = (read, false);
+            }
+
+            if (_agentFile is not { } file)
+            {
+                SetAgentEdits(null, []);
+                return;
+            }
+
+            var current = Model.Text.CreateSnapshot();
+            var edits = await Task.Run(() => Codalus.Workbench.Ai.Turns.AgentEdits.InCurrent(file.Left, file.Right, current.Text), cancellationToken).ConfigureAwait(true);
+            if (!cancellationToken.IsCancellationRequested && !_disposed)
+            {
+                SetAgentEdits(file, edits);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void SetAgentEdits(EditorAgentFile? file, IReadOnlyList<Codalus.Workbench.Ai.Turns.AgentEdit> edits)
+    {
+        if (edits.Count == 0 && _agentEdits.Count == 0 && ReferenceEquals(file, _agentFile))
+        {
+            return;
+        }
+
+        _agentFile = file;
+        _agentEdits = edits;
+        _gitMargin.AgentChanges = [.. edits.Select(e => e.Change)];
+        AgentEditsChanged?.Invoke(this, EventArgs.Empty);
+        _services.AgentChanges?.EditsUpdated();
+    }
+
+    /// <summary>The agent change at a 1-based line (in its run, or removed right above or below it), or null.</summary>
+    public Codalus.Workbench.Ai.Turns.AgentEdit? AgentEditAt(int line) =>
+        _gitMargin.AgentBlockAt(line) is { } block
+            ? _agentEdits.FirstOrDefault(e => e.Change.Kind == LineChangeKind.Deleted
+                ? e.Change.Line == block.First
+                : block.First <= e.Change.Line + e.Change.Count - 1 && e.Change.Line <= block.Last)
+            : null;
 
     /// <summary>Shows or hides blame annotations (blaming the editor's current text).</summary>
     public async Task ToggleBlameAsync()
@@ -3408,6 +3500,13 @@ public sealed partial class CodeEditorController : IDisposable
         _gitTimer.Stop();
         _gitCts?.Cancel();
         _gitCts?.Dispose();
+        _agentCts?.Cancel();
+        _agentCts?.Dispose();
+        if (_services.AgentChanges is { } agentChanges)
+        {
+            agentChanges.Changed -= OnAgentTurnsChanged;
+        }
+
         _services.Git.IndexChanged -= OnGitIndexChanged;
         Model.Text.TextChanged -= OnGitTextChanged;
         Editor.TextArea.LeftMargins.Remove(_gitMargin);

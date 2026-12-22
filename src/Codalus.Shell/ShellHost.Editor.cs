@@ -1690,6 +1690,7 @@ public sealed partial class ShellHost : IEditorServices
         FollowXamlEditor();
         OnHistoryDocumentChanged();
         UpdateActiveFileGitKeys();
+        UpdateEditorAgentContext();
         if (ActiveEditor is { Controller: { } controller } editor)
         {
             controller.CaretChanged -= OnCaretChanged;
