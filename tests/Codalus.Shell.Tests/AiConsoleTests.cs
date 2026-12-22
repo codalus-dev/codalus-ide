@@ -516,8 +516,9 @@ public sealed class AiConsoleTests
     /// </summary>
     private static async Task RunHookAsync(string command, string input)
     {
+        // cmd.exe gets its command line as it is: ArgumentList writes the command's quotes as \", which cmd doesn't read.
         var start = OperatingSystem.IsWindows()
-            ? new System.Diagnostics.ProcessStartInfo("cmd.exe") { ArgumentList = { "/d", "/s", "/c", "\"" + command + "\"" } }
+            ? new System.Diagnostics.ProcessStartInfo("cmd.exe") { Arguments = "/d /s /c \"" + command + "\"" }
             : new System.Diagnostics.ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", command } };
         start.RedirectStandardInput = true;
         start.UseShellExecute = false;
