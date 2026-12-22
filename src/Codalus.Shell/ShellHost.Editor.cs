@@ -1473,9 +1473,17 @@ public sealed partial class ShellHost : IEditorServices
             }
 
             await BeforeSaveAsync(model).ConfigureAwait(true);
+            var messages = StatusBar.MessageVersion;
             await model.SaveAsync(CancellationToken.None).ConfigureAwait(true);
             AfterSave(model);
-            StatusBar.ShowMessage(Localizer.Format("msg.editor.saved", "Saved {0}", model.Name), TimeSpan.FromSeconds(3));
+
+            // What the save started may have reported already (a running game's Hot Reload: "main.gd reloaded", or its
+            // errors): that says more than "Saved", which came after it and hid it (macOS nightly 50993491753).
+            if (StatusBar.MessageVersion == messages)
+            {
+                StatusBar.ShowMessage(Localizer.Format("msg.editor.saved", "Saved {0}", model.Name), TimeSpan.FromSeconds(3));
+            }
+
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

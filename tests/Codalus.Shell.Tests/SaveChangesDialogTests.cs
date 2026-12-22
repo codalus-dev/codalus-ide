@@ -241,6 +241,29 @@ public sealed class SaveChangesDialogTests
         Assert.DoesNotContain("// edited", File.ReadAllText(program), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// What a save starts can report before the save says "Saved": a running Godot game's Hot Reload answered first
+    /// on macOS, and "Saved main.gd" then hid "main.gd reloaded" or its errors (nightly 50993491753). Here, a
+    /// handler of the save reports at once; the save's own "Saved" yields to it, and shows when nothing else did.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_message_from_what_a_save_started_is_not_hidden_by_Saved()
+    {
+        await using var f = ShellFixture.Create();
+        var (_, editor) = await OpenEditedAsync(f, "notes.txt");
+        void Report(object? sender, EventArgs e) => f.Shell.StatusBar.ShowMessage("Hot Reload: notes.txt reloaded in the running game.");
+        editor.Model.Saved += Report;
+        await f.Shell.SaveActiveDocumentAsync();
+        ShellFixture.Pump();
+        Assert.Equal("Hot Reload: notes.txt reloaded in the running game.", f.Shell.StatusBar.DisplayMessage);
+
+        editor.Model.Saved -= Report;
+        editor.Model.Text.Insert(0, "again ");
+        await f.Shell.SaveActiveDocumentAsync();
+        ShellFixture.Pump();
+        Assert.Equal("Saved notes.txt", f.Shell.StatusBar.DisplayMessage);
+    }
+
     private static async Task<(string File, Editor.CodeEditorDocument Editor)> OpenEditedAsync(ShellFixture f, string name)
     {
         var file = Path.Combine(f.UserData, name);
