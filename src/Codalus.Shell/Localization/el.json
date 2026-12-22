@@ -8168,6 +8168,8 @@
   "msg.uiScale.changed": "Η κλίμακα διεπαφής αλλάζει μόλις το Codalus IDE ξεκινήσει ξανά.",
   "msg.uiScale.restart": "Επανεκκίνηση",
   "msg.updateService.developmentBuild": "Οι δομήσεις ανάπτυξης δεν ενημερώνονται μόνες τους.",
+  "msg.updateService.rateLimit": "Το όριο αιτημάτων του GitHub έχει εξαντληθεί προς το παρόν. Δοκιμάστε ξανά αργότερα.",
+  "msg.updateService.rateLimitUntil": "Το όριο αιτημάτων του GitHub έχει εξαντληθεί προς το παρόν. Δοκιμάστε ξανά μετά τις {0}.",
   "msg.updates.codalusStudioIsUpToDate": "Το Codalus IDE {0} είναι ενημερωμένο.",
   "msg.updates.copyCommand": "Αντιγραφή εντολής",
   "msg.updates.couldntCheckForUpdates": "Δεν ήταν δυνατός ο έλεγχος για ενημερώσεις: {0}",

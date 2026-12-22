@@ -1141,6 +1141,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash eng/publish-release.sh "${{ needs.plan.outputs.kind }}" "${{ needs.plan.outputs.version }}" "$GITHUB_SHA" downloaded
+      # Installed nightlies find the newest one through this file. The release is out by now, so a failure mustn't untag it:
+      # they stay on the nightly it names until the next one, or eng/nightly-pointer.sh is run by hand.
+      - name: Point installed nightlies at this one
+        if: needs.plan.outputs.kind == 'nightly'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+        run: |
+          tag="v${{ needs.plan.outputs.version }}"
+          for attempt in 1 2 3; do
+            if bash eng/nightly-pointer.sh "$tag"; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::Installed nightlies aren't told about $tag. Run: bash eng/nightly-pointer.sh $tag"
+          exit 1
       # Pages holds only the repositories' metadata and the packages come from their release, so the nightly the site's
       # nightly channel serves (packages.txt, eng/linux-repos.sh) stays until a stable release redeploys the site.
       - name: Keep the newest 14 nightlies, and the one the site serves

@@ -8168,6 +8168,8 @@
   "msg.uiScale.changed": "Die UI-Skalierung ändert sich beim nächsten Start von Codalus IDE.",
   "msg.uiScale.restart": "Neu starten",
   "msg.updateService.developmentBuild": "Entwicklungsbuilds aktualisieren sich nicht selbst.",
+  "msg.updateService.rateLimit": "Das Anfragelimit von GitHub ist vorerst erreicht. Versuchen Sie es später erneut.",
+  "msg.updateService.rateLimitUntil": "Das Anfragelimit von GitHub ist vorerst erreicht. Versuchen Sie es nach {0} erneut.",
   "msg.updates.codalusStudioIsUpToDate": "Codalus IDE {0} ist auf dem neuesten Stand.",
   "msg.updates.copyCommand": "Befehl kopieren",
   "msg.updates.couldntCheckForUpdates": "Es konnte nicht nach Updates gesucht werden: {0}",

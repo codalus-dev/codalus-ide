@@ -8168,6 +8168,8 @@
   "msg.uiScale.changed": "UI のスケールは Codalus IDE を再起動すると変更されます。",
   "msg.uiScale.restart": "再起動",
   "msg.updateService.developmentBuild": "開発ビルドは自動更新されません。",
+  "msg.updateService.rateLimit": "GitHub の要求数の上限に達しています。しばらくしてからもう一度お試しください。",
+  "msg.updateService.rateLimitUntil": "GitHub の要求数の上限に達しています。{0} 以降にもう一度お試しください。",
   "msg.updates.codalusStudioIsUpToDate": "Codalus IDE {0} は最新です。",
   "msg.updates.copyCommand": "コマンドのコピー",
   "msg.updates.couldntCheckForUpdates": "更新を確認できませんでした: {0}",

@@ -8168,6 +8168,8 @@
   "msg.uiScale.changed": "La escala de la interfaz de usuario cambia cuando Codalus IDE se inicia de nuevo.",
   "msg.uiScale.restart": "Reiniciar",
   "msg.updateService.developmentBuild": "Las compilaciones de desarrollo no se actualizan solas.",
+  "msg.updateService.rateLimit": "Se ha alcanzado por ahora el límite de solicitudes de GitHub. Inténtelo de nuevo más tarde.",
+  "msg.updateService.rateLimitUntil": "Se ha alcanzado por ahora el límite de solicitudes de GitHub. Inténtelo de nuevo después de las {0}.",
   "msg.updates.codalusStudioIsUpToDate": "Codalus IDE {0} está actualizado.",
   "msg.updates.copyCommand": "Copiar comando",
   "msg.updates.couldntCheckForUpdates": "No se pudo buscar actualizaciones: {0}",
