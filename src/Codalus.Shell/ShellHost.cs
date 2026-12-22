@@ -280,6 +280,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterTemplatesMenus(Workbench.Menus);
         BuiltIns.RegisterTerminalMenus(Workbench.Menus);
         BuiltIns.RegisterInteractiveMenus(Workbench.Menus);
+        BuiltIns.RegisterScratchesMenus(Workbench.Menus);
         // The scheme's defaults at once: parsing and applying the default scheme's first made a user of another scheme
         // parse every default binding twice, each time rebuilding what follows the bindings (menus, tooltips).
         _keyboardScheme = KeyboardScheme();
@@ -288,6 +289,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         SyncViewCommands();
         BuiltIns.RegisterTerminalCommands(this);
         BuiltIns.RegisterInteractiveCommands(this);
+        BuiltIns.RegisterScratchesCommands(this);
         InitializeStartPage();
         LoadState();
 

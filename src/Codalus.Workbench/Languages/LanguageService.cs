@@ -31,6 +31,10 @@ public sealed class LanguageService : IAsyncDisposable
     private readonly ConcurrentDictionary<string, LanguageDocument> _documents = new(SolutionService.PathComparer);
     private readonly SemaphoreSlim _documentNotifications = new(1, 1);
     private readonly ConcurrentDictionary<string, ProjectData> _projects = new(SolutionService.PathComparer);
+
+    // Projects of no solution (M85: a C# scratch's file-based app), kept across solutions; and those to send or remove.
+    private readonly ConcurrentDictionary<string, ProjectData> _standalone = new(SolutionService.PathComparer);
+    private readonly ConcurrentDictionary<string, ProjectData?> _pendingStandalone = new(SolutionService.PathComparer);
     private readonly ConcurrentDictionary<string, WorkspaceStatusParams> _status = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ConcurrentDictionary<(string Server, string Path), CancellationTokenSource> _pulls = new();
@@ -120,6 +124,31 @@ public sealed class LanguageService : IAsyncDisposable
 
     /// <summary>The compiler inputs of a project from its last design-time build, or null.</summary>
     public ProjectData? Project(string path) => _projects.GetValueOrDefault(path);
+
+    /// <summary>
+    /// Adds or replaces a project that belongs to no solution (M85: a C# scratch, as a file-based app): its language's
+    /// service gets it as it gets a solution's, and keeps it whatever solution opens or closes, until
+    /// <see cref="RemoveStandaloneProject"/>.
+    /// </summary>
+    public void SetStandaloneProject(ProjectData project)
+    {
+        _standalone[project.Path] = project;
+        _pendingStandalone[project.Path] = project;
+        ScheduleFlush();
+    }
+
+    /// <summary>Removes a project <see cref="SetStandaloneProject"/> added.</summary>
+    public void RemoveStandaloneProject(string path)
+    {
+        if (_standalone.TryRemove(path, out _))
+        {
+            _pendingStandalone[path] = null;
+            ScheduleFlush();
+        }
+    }
+
+    /// <summary>The projects <see cref="SetStandaloneProject"/> added.</summary>
+    public IReadOnlyCollection<ProjectData> StandaloneProjects => [.. _standalone.Values];
 
     /// <summary>
     /// Moves the language hosts (M21): sets <see cref="Placement"/> and stops the running services, whose files are the
@@ -875,6 +904,7 @@ public sealed class LanguageService : IAsyncDisposable
         if (Interlocked.Exchange(ref _removeProjects, 0) == 1)
         {
             var current = _solutions.Solution?.Projects.Select(p => p.Path).ToHashSet(SolutionService.PathComparer) ?? [];
+            current.UnionWith(_standalone.Keys); // a scratch's project isn't the solution's: it stays as solutions change
             foreach (var path in _projects.Keys.Where(p => !current.Contains(p)).ToList())
             {
                 if (_projects.TryRemove(path, out var project))
@@ -911,6 +941,27 @@ public sealed class LanguageService : IAsyncDisposable
             Record($"flush: the solution no longer has {Describe(gone)}");
         }
 
+        // Standalone projects (M85) in the same order as the solution's: an update and a removal of one never cross.
+        var standalone = new List<ProjectData>();
+        foreach (var path in _pendingStandalone.Keys)
+        {
+            if (_pendingStandalone.TryRemove(path, out var data))
+            {
+                if (data is null)
+                {
+                    if (_projects.TryRemove(path, out var project))
+                    {
+                        gone.Add(project);
+                    }
+                }
+                else if (_standalone.TryGetValue(path, out var current) && ReferenceEquals(current, data))
+                {
+                    _projects[path] = data;
+                    standalone.Add(data);
+                }
+            }
+        }
+
         var loading = IsLoading;
         _sentLoading = loading;
         foreach (var descriptor in _registry.All.Where(d => d.ProjectLanguage is not null))
@@ -933,6 +984,8 @@ public sealed class LanguageService : IAsyncDisposable
                 _projects[inputs.Path] = data;
                 updated.Add(data);
             }
+
+            updated.AddRange(standalone.Where(p => descriptor.TakesProjects(p.Language)));
 
             AskForWorkloads(descriptor.LanguageId, updated.Select(p => p.Language));
             try

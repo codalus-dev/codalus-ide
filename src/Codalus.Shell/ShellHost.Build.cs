@@ -262,6 +262,11 @@ public sealed partial class ShellHost
             return; // a folder's launch configuration (ADR 0033)
         }
 
+        if (argument is null && !hotReload && await StartActiveScratchAsync(debug: false).ConfigureAwait(true))
+        {
+            return; // a C# scratch with no solution open (M85)
+        }
+
         if (argument is null && !hotReload && Runs.MultipleStartup)
         {
             await StartStartupProjectsAsync(debug: false).ConfigureAwait(true);

@@ -83,7 +83,7 @@ internal static partial class BuiltIns
         {
             await Infrastructure.Ui.RunAsync(() => shell.CopyPathCommandAsync(args)).ConfigureAwait(false);
             return null;
-        }, Open, palette: false);
+        }, Open + " || explorerItemKind == scratch || explorerItemKind == scratches", palette: false); // scratches with no solution (M85)
         Add("explorer.copyRelativePath", "Copy Relative Path", "Explorer", async (args, _) =>
         {
             await Infrastructure.Ui.RunAsync(() => shell.CopyRelativePathCommandAsync(args)).ConfigureAwait(false);
@@ -93,7 +93,7 @@ internal static partial class BuiltIns
         {
             await Infrastructure.Ui.RunAsync(() => shell.RevealCommand(args)).ConfigureAwait(false);
             return null;
-        }, Open, palette: false);
+        }, Open + " || explorerItemKind == scratch || explorerItemKind == scratches", palette: false);
         Add("explorer.collapseAll", "Collapse All", "Explorer", Ui(explorer.CollapseAll), Open);
         Add("explorer.syncWithActiveDocument", "Sync with Active Document", "Explorer", Ui(() =>
         {
@@ -152,15 +152,15 @@ internal static partial class BuiltIns
             Item(Context, "explorer.cut", "3-edit", 1, Files),
             Item(Context, "explorer.copy", "3-edit", 2, Files),
             Item(Context, "explorer.paste", "3-edit", 3, Containers),
-            Item(Context, "explorer.rename", "3-edit", 4, Files + " || explorerItemKind == project || explorerItemKind == solutionFolder"),
-            Item(Context, "explorer.delete", "3-edit", 5, Files + " || explorerItemKind == solutionFolder"),
+            Item(Context, "explorer.rename", "3-edit", 4, Files + " || explorerItemKind == project || explorerItemKind == solutionFolder || explorerItemKind == scratch"),
+            Item(Context, "explorer.delete", "3-edit", 5, Files + " || explorerItemKind == solutionFolder || explorerItemKind == scratch"),
             Item(Context, "explorer.delete", "3-edit", 6, "explorerItemIsProjectReference", "Remove Reference"),
             Item(Context, "project.removeFromSolution", "3-edit", 7, "explorerItemKind == project"),
             Item(Context, "solution.selectConfiguration", "4-solution", 1, "explorerItemKind == solution"),
             Item(Context, "solution.restore", "4-solution", 2, "explorerItemKind == solution || (explorerItemKind == project && !explorerProjectShared)"),
             Item(Context, "explorer.collapseAll", "4-solution", 3, "explorerItemKind == solution"),
-            Item(Context, "explorer.copyPath", "5-path", 1, HasPath),
-            Item(Context, "explorer.reveal", "5-path", 2, HasPath),
+            Item(Context, "explorer.copyPath", "5-path", 1, HasPath + " || explorerItemKind == scratch || explorerItemKind == scratches"),
+            Item(Context, "explorer.reveal", "5-path", 2, HasPath + " || explorerItemKind == scratch || explorerItemKind == scratches"),
             Item(Context, "workbench.openWithHexViewer", "5-path", 3, "explorerItemKind == file"),
             Item(Context, "workbench.openWithResourceEditor", "5-path", 4, "explorerItemKind == file && explorerItemName =~ /(?i)\\.resx$/"),
             Item(Context, "workbench.editorConfigSettings", "5-path", 5, "explorerItemName == '.editorconfig'"),

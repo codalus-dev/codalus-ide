@@ -158,7 +158,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
 
     public void FocusPrimary()
     {
-        if (ViewModel is { HasSolution: true } vm)
+        if (ViewModel is { ShowsTree: true } vm)
         {
             vm.Selected ??= vm.Rows.FirstOrDefault();
             if (vm.Selected is { } selected && List.ContainerFromItem(selected) is { } container && container.Focus())
