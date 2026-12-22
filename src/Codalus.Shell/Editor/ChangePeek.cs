@@ -32,6 +32,7 @@ public sealed class ChangePeek
     private DiffView? _view;
     private int _openingLine;
     private bool _focusWhenShown;
+    private EditorAgentFile? _agentFile; // the agent turn whose review the peek shows (M88b), or null for the Git diff
 
     public ChangePeek(TextEditor editor, CodeEditorController controller, IEditorServices services, EditorFont font)
     {
@@ -40,6 +41,7 @@ public sealed class ChangePeek
         _services = services;
         _font = font;
         controller.GitMargin.ChangeClicked += (_, block) => Toggle(block);
+        controller.GitMargin.AgentChangeClicked += (_, block) => Toggle(block, agent: true);
     }
 
     /// <summary>The layer the peek is drawn on: the editor's view stacks it over the editor.</summary>
@@ -63,7 +65,14 @@ public sealed class ChangePeek
     /// </summary>
     public bool ToggleAtCaret()
     {
-        if (_controller.GitMargin.BlockAt(_editor.TextArea.Caret.Line) is not { } block)
+        var line = _editor.TextArea.Caret.Line;
+        if (_controller.GitMargin.AgentBlockAt(line) is { } agent)
+        {
+            Toggle(agent, agent: true); // an agent's change first: its marker is drawn over the Git one
+            return true;
+        }
+
+        if (_controller.GitMargin.BlockAt(line) is not { } block)
         {
             return false;
         }
@@ -72,16 +81,57 @@ public sealed class ChangePeek
         return true;
     }
 
-    /// <summary>A marker's click: opens the peek under its change, or closes it when it is already open there.</summary>
-    public void Toggle(ChangeBlock block)
+    /// <summary>Peek Agent Change at the caret (M88b): the agent's change on the caret's line, or false when it has none.</summary>
+    public bool ToggleAgentAtCaret()
     {
-        if (IsOpen && Line == block.PeekLine)
+        if (_controller.GitMargin.AgentBlockAt(_editor.TextArea.Caret.Line) is not { } block)
+        {
+            return false;
+        }
+
+        Toggle(block, agent: true);
+        return true;
+    }
+
+    /// <summary>A marker's click: opens the peek under its change, or closes it when it is already open there.</summary>
+    public void Toggle(ChangeBlock block, bool agent = false)
+    {
+        if (IsOpen && Line == block.PeekLine && (_agentFile is not null) == agent)
         {
             Close();
             return;
         }
 
-        Open(block);
+        if (agent)
+        {
+            OpenAgent(block);
+        }
+        else
+        {
+            Open(block);
+        }
+    }
+
+    /// <summary>
+    /// Opens the peek under an agent's change (M88b): the turn's review of the file, at the change, with Keep and Undo for
+    /// it (or the selected lines).
+    /// </summary>
+    public void OpenAgent(ChangeBlock block)
+    {
+        Close(focusEditor: false);
+        if (_controller.AgentFile is not { } file || _services.AgentChanges is not { } agentChanges)
+        {
+            return;
+        }
+
+        var viewModel = agentChanges.NewPeekDiff(file);
+        viewModel.StartLine = _controller.AgentEditAt(block.First)?.ResultLine ?? block.First;
+        var view = new DiffView(viewModel, _font, peek: true);
+        view.Applied += OnApplied;
+        _view = view;
+        _agentFile = file;
+        _openingLine = block.PeekLine;
+        _ = ShowAsync(view, block, Path.GetFileName(_controller.Model.Path));
     }
 
     /// <summary>Opens the peek under a block of changed lines, at its change.</summary>
@@ -155,6 +205,7 @@ public sealed class ChangePeek
         var hadFocus = frame?.IsKeyboardFocusWithin == true;
         _frame = null;
         _view = null;
+        _agentFile = null;
         view.Applied -= OnApplied;
         if (frame is not null)
         {
@@ -236,9 +287,12 @@ public sealed class ChangePeek
     /// <summary>The peek's frame: a header with its title, Open and ×, the diff under it, between accent lines.</summary>
     private Border FrameFor(DiffView view, string name)
     {
+        var agentFile = _agentFile;
         var title = new TextBlock
         {
-            Text = Localizer.Format("changePeek.title", "Diff - {0}", name),
+            Text = agentFile is null
+                ? Localizer.Format("changePeek.title", "Diff - {0}", name)
+                : Localizer.Format("changePeek.agentTitle", "{0}'s changes - {1}", agentFile.Agent, name),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -249,7 +303,9 @@ public sealed class ChangePeek
         {
             var path = _controller.Model.Path;
             Close(focusEditor: false);
-            _ = _services.OpenWorkingTreeDiffAsync(path);
+            _ = agentFile is not null && _services.AgentChanges is { } agentChanges
+                ? agentChanges.ReviewAsync(agentFile)
+                : _services.OpenWorkingTreeDiffAsync(path);
         };
         var close = new Button { Classes = { "toolbar" }, Content = new Icon { Kind = "close", Width = 12, Height = 12 }, Margin = new Thickness(0, 2, 4, 2) };
         var closeName = Localizer.Get("changePeek.close", "Close peek");

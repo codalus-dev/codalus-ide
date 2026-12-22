@@ -115,7 +115,7 @@ public sealed partial class ShellHost : IAsyncDisposable
     public ShellHost(Application app, ShellOptions options)
     {
         Options = options;
-        Paths = AppPaths.Resolve(PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+        Paths = AppPaths.ForThisApp(options.UserDataDir);
         Paths.EnsureCreated();
         _usedBefore = WasUsed(Paths); // before anything writes to the folder (M46)
         Workbench = new WorkbenchServices(Paths, PlatformInfo.Current, workspaceSettingsFile: null, options.WatchFiles);
@@ -280,6 +280,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterTemplatesMenus(Workbench.Menus);
         BuiltIns.RegisterTerminalMenus(Workbench.Menus);
         BuiltIns.RegisterInteractiveMenus(Workbench.Menus);
+        BuiltIns.RegisterScratchesMenus(Workbench.Menus);
         // The scheme's defaults at once: parsing and applying the default scheme's first made a user of another scheme
         // parse every default binding twice, each time rebuilding what follows the bindings (menus, tooltips).
         _keyboardScheme = KeyboardScheme();
@@ -288,6 +289,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         SyncViewCommands();
         BuiltIns.RegisterTerminalCommands(this);
         BuiltIns.RegisterInteractiveCommands(this);
+        BuiltIns.RegisterScratchesCommands(this);
         InitializeStartPage();
         LoadState();
 

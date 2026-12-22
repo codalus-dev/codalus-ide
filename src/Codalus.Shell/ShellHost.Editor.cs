@@ -888,6 +888,8 @@ public sealed partial class ShellHost : IEditorServices
         model.Saved += (_, _) => Ui.Post(() => OnSavedForContinuousTesting(model));
         model.Saved += (_, _) => OnSavedForGodotTests(model.Path);
         OnOpenedForContinuousTesting(model);
+        model.Saved += (_, _) => Ui.Post(() => OnSavedForScratch(model));
+        OnOpenedForScratch(model);
         model.ConflictDetected += (_, _) => _ = ResolveConflictAsync(model);
         TrackForDiffs(model);
         if (model.LanguageId is { } languageId && !model.IsLarge)
@@ -974,6 +976,7 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         Forget(closed.Model); // the last view of the file
+        OnClosedForScratch(closed.Model.Path);
     }
 
     /// <summary>
@@ -1693,11 +1696,13 @@ public sealed partial class ShellHost : IEditorServices
         OnNavigationEditorChanged();
         TrackCopies(ActiveEditor?.Controller);
         Workbench.Context.Set("editorLanguageId", ActiveEditor?.Model.LanguageId);
+        Workbench.Context.Set("activeDocumentIsScratch", Scratches.Contains(ActiveEditor?.Model.Path)); // M85
         Workbench.Context.Set("editorExtension", ActiveEditor?.Model.Path is { } activePath ? Path.GetExtension(activePath).ToLowerInvariant() : null);
         UpdateGodotFileKeys(ActiveEditor?.Model.Path);
         FollowXamlEditor();
         OnHistoryDocumentChanged();
         UpdateActiveFileGitKeys();
+        UpdateEditorAgentContext();
         if (ActiveEditor is { Controller: { } controller } editor)
         {
             controller.CaretChanged -= OnCaretChanged;

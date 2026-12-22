@@ -103,10 +103,10 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M82 | Dependency audit | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D75](#decision-register) open, settled at its plan |
 | M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
 | M84 | Public API compatibility | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D77](#decision-register) open, settled at its plan |
-| M85 | Scratch files | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D78](#decision-register) open, settled at its plan |
+| M85 | Scratch files | done 2026-12-22 ([m85](checkpoints/m85.md), ADR 0146); the start window's recent list left for a 1.x update |
 | M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
 | M87 | The project dependency graph | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D80](#decision-register) open, settled at its plan |
-| M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b inline Keep and Undo in editors planned |
+| M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b built 2026-12-22 ([m88b](checkpoints/m88b.md)): the changes still to review marked purple in the editor, the change peek with Keep Lines and Undo Lines, and a bar with Keep All, Undo All, Review and the next and previous change |
 | M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
 | M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
 | M91 | See what the agent is doing | planned 2026-12-21, the maintainer's agentic improvements; [D84](#decision-register) open, settled at its plan |
@@ -119,7 +119,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M98 | Unity: projects and the Editor | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D91](#decision-register) open, settled at its plan |
 | M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
 | M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
-| M101 | Choose the install folder in Windows setup | planned 2026-12-21 from issue #876, the maintainer's request; [D94](#decision-register) decided |
+| M101 | Choose the install folder in Windows setup | done (at checkpoint, [m101](checkpoints/m101.md), [ADR 0145](adr/0145-windows-setup-folder.md)), 2026-12-22, from issue #876: Setup.exe asks for the folder, the downloads, caches and logs go there with the app, and installing over the app keeps the user's files |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -131,8 +131,8 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 
 | Release | Theme | Milestones |
 |---|---|---|
-| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), and M88a (Agent Changes, moved up from 1.6 by the maintainer, 2026-12-21); ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M88b inline Keep and Undo in editors (M88a ships in 1.5), M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files, M101 choose the install folder in Windows setup |
+| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22), M101 choose the install folder in Windows setup, and M85 (scratch files, moved up from 1.6 by the maintainer on 2026-12-22); ready to cut on the maintainer's go-ahead |
+| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
@@ -1447,10 +1447,10 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 **Depends on.** M10 (C# Interactive), M12 (the editor); the .NET 10 SDK's file-based apps (`dotnet run app.cs`).
 
-**Decisions.** [D78](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D78](#decision-register), decided 2026-12-22 ([ADR 0146](adr/0146-scratch-files.md)).
 
 **Scope.**
-1. **File → New Scratch File** (its key binding settled at the plan): a language picked from the registry (C#, JSON, XML, SQL, HTTP, Markdown, any other), saved in the user data folder, outside the solution and its source control.
+1. **File → New Scratch File** (`Ctrl+Alt+Shift+Insert`, D78): a language picked from the registry (C#, JSON, XML, SQL, HTTP, Markdown, any other), saved in the user data folder, outside the solution and its source control.
 2. **The Scratches node** in Solution Explorer (and the start window's recent list): rename, delete, Copy to Project.
 3. **Running:** a C# scratch runs and debugs as a file-based app (`#:package`, `#:sdk`), with full editing (completion, diagnostics) in the language host; a SQL scratch runs against a Server Explorer connection; an HTTP scratch sends.
 4. **Docs:** the editing page, the Features page.
@@ -1864,16 +1864,16 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 
 **Depends on.** M31 (the Velopack installers), M32 (updates in place), M76 (the workloads, the largest downloads).
 
-**Decisions** (D94, the maintainer's answers of 2026-12-21):
+**Decisions** (D94, the maintainer's answers of 2026-12-21; [ADR 0145](adr/0145-windows-setup-folder.md)):
 1. A plain Windows dialog of the system's look, not a window in the IDE's themes.
 2. The chosen folder takes the app and what it downloads: components and workloads, caches and logs. Settings, plugins and state stay in the user's profile.
-3. It ships in 1.6, after a time in the nightlies.
+3. It ships in 1.5: first decided for 1.6, moved when Velopack's installer turned out to delete plugins and state when it's run over an installed app.
 
 **Scope.**
 1. **The window:** opened by Setup.exe, it shows the folder and the free space on its drive, with Browse and Install. The default folder doesn't change, so accepting it is one click. It then runs Velopack's own installer with the folder chosen.
 2. **A folder of its own:** Velopack's installer replaces a folder that exists, so a folder picked that has other files gets a `Codalus` folder inside it, shown before anything is installed.
 3. **Refusals in words:** a folder the user can't write, too little room, a network or removable drive.
-4. **An install that's there already:** its folder is the one offered.
+4. **An install that's there already:** Setup offers to install over it where it is, and keeps the user's files in it (Velopack's installer would delete them).
 5. **Without a window:** `--silent` and `--installto` work as before, for winget and scripts.
 6. **Downloads, caches and logs next to the app** for a new install outside the default folder. Installs from before keep theirs where they are, so nothing is downloaded twice.
 7. **Docs:** Installing, Troubleshooting, the environment variables, the Download page.
@@ -2815,7 +2815,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Decisions.** [D81](#decision-register), settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)).
 
-**Scope.** A checkpoint of the workspace before each agent turn; the turn's changes as a diff with Keep or Undo per hunk and per file; Rewind to the state before any turn; the turns listed per console and chat; docs on the AI page. Two pull requests: **M88a** (built, [m88a](checkpoints/m88a.md)): checkpoints, turn detection, the Agent Changes window, the diff with Keep and Undo, Rewind; **M88b**: Keep and Undo inline in the editors.
+**Scope.** A checkpoint of the workspace before each agent turn; the turn's changes as a diff with Keep or Undo per hunk and per file; Rewind to the state before any turn; the turns listed per console and chat; docs on the AI page. Two pull requests: **M88a** (built, [m88a](checkpoints/m88a.md)): checkpoints, turn detection, the Agent Changes window, the diff with Keep and Undo, Rewind; **M88b** (built, [m88b](checkpoints/m88b.md)): Keep and Undo inline in the editors.
 
 **Exit criteria.** On Windows, Linux and macOS, an AI Console turn's edits are reviewed hunk by hunk, one is undone, and the workspace is rewound two turns back, with nothing in the repository's Git history.
 
@@ -4861,7 +4861,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | open |
 | D76 | [M83](#m83--grpc-requests)'s questions: (1) requests in `.http` files or a format of their own; (2) streaming calls in the editor; (3) descriptors from `.proto` files, reflection or both | M83's plan | (1) `.http` files, as the classic IDE's REST requests; (2) yes; (3) both | open |
 | D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | open |
-| D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | open |
+| D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution; (4) New Scratch File's key | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | decided 2026-12-22 by the maintainer: (1) and (3) per user, in the user data folder's `scratches`; (2) C# as file-based apps, SQL on a Database Explorer connection, HTTP sends, the others edit only; (4) `Ctrl+Alt+Shift+Insert` (ADR 0146) |
 | D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
 | D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | open |
 | D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | (1) AI Console's CLIs and AI Chat's agents, agent mode included; (2) from the prompt to the answer: the CLI's hooks (Claude, Codex) or ACP's prompt and response, else Enter in the console; (3) a Git folder of Codalus's own in the user's state; (4) both: an Agent Changes window with a diff, and Keep and Undo inline in editors; (5) a three-way merge that keeps your edits, the merge editor on a conflict; (6) 30 days, 1 GB per workspace, both settings; two pull requests (M88a, M88b) | settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)) |
@@ -4877,7 +4877,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D91 | [M98](#m98--unity-projects-and-the-editor)'s questions: (1) how the Editor and the IDE talk: Unity's own IDE package and its protocol, or a small package of ours; (2) who adds a package to the project; (3) which Unity versions open; (4) core or a workload | M98's plan | (1) a package of ours (MIT), as Unity's knows only the IDEs it was written for; (2) the IDE offers, the user agrees, and the change to `Packages/manifest.json` is shown first; (3) Unity 7.0 and later in full, older ones as plain C# projects with a line that says so; (4) a Unity workload, as Godot's | open |
 | D92 | [M99](#m99--unity-debugging-on-coreclr)'s questions: (1) what `F5` does: attach to the open Editor, and enter Play mode or not; (2) an Editor in Release code optimization; (3) which players; (4) IL2CPP players | M99's plan | (1) attach and enter Play mode, with Attach to Unity Editor beside it; (2) offer to switch it to Debug through the Editor's package; (3) CoreCLR desktop players on this machine; (4) left out, a candidate of its own | open |
 | D93 | [M100](#m100--unity-tests-assets-and-profiling)'s questions: (1) where tests run: the open Editor, a batch-mode Editor or both; (2) which C# checks against assets; (3) the running game's Hierarchy in the Live Visual Tree; (4) shaders; (5) the pull requests | M100's plan | (1) the open Editor, batch mode when none is open; (2) uses in scenes and prefabs, tags, layers, scene names and input actions; (3) yes; (4) highlighting only; (5) three | open |
-| D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6 |
+| D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6, then 1.5 (2026-12-22), as it also keeps the plugins and state that an install over the app deleted |
 
 ## Change log
 
@@ -5213,3 +5213,6 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M79c built ([m79c](checkpoints/m79c.md)): debugging .NET in a pod, with the maintainer's answer on the debug container's image (`mcr.microsoft.com/dotnet/runtime-deps`, changeable in `kubernetes.debugImage`). M79 is done.
 - 2026-12-21: M101 added from issue #876, the maintainer's request: a folder choice in Windows' Setup.exe, in 1.6 (D94 decided). For 1.5, the command-line choice (`--installto`, winget's `--location`) is documented.
 - 2026-12-21: D81 settled by the maintainer (ADR 0144); M88a built: agent turns checkpointed in a Git folder of Codalus's own, the Agent Changes window, Keep and Undo per change in the diff, and Rewind ([m88a](checkpoints/m88a.md)).
+- 2026-12-22: M101 built ([m101](checkpoints/m101.md)) and moved from 1.6 to 1.5, the maintainer's choice.
+- 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.
+- 2026-12-22: D78 settled by the maintainer (ADR 0146); M85 built ([m85](checkpoints/m85.md)) and moved up to 1.5 by the maintainer: scratch files in the user data folder, the Scratches node in Solution Explorer, C# scratches as file-based apps in the language service, run and debugged, SQL scratches keeping their connection. The start window's recent list is left for a 1.x update.

@@ -30,7 +30,7 @@ Every release on the [releases page](https://github.com/codalus-dev/codalus-ide/
 
 | OS | Download | How |
 |---|---|---|
-| Windows | `codalus-<version>-win-x64-setup.exe`, or `-win-arm64-setup.exe` on Windows on Arm | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus`, adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. For another folder or drive, see [below](#another-folder-or-drive-on-windows). |
+| Windows | `codalus-<version>-win-x64-setup.exe`, or `-win-arm64-setup.exe` on Windows on Arm | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus` or a folder you pick ([below](#another-folder-or-drive-on-windows)), adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. |
 | Windows | winget | `winget install Codalus.Codalus` installs the same Setup.exe, for your PC's architecture, once the package is published there (stable releases only). |
 | Windows | `codalus-<version>-win-x64.zip` or `-win-arm64.zip` | A portable build: unzip anywhere and run `codalus.exe`. It doesn't update itself. |
 | macOS | `codalus-<version>-osx-arm64.pkg`, or `-osx-x64.pkg` on an Intel Mac | Open it and choose to install for you (`~/Applications`) or for every user (`/Applications`). The app belongs to you either way, and updates itself. |
@@ -55,16 +55,20 @@ From a Windows terminal, `codalus` runs the installed app and waits for it, so `
 
 ### Another folder or drive on Windows
 
-Setup doesn't ask where to install. To choose, start it from a terminal in the folder you downloaded it to, with `--installto`:
+Setup shows the folder it installs to, `%LocalAppData%\Codalus`, with the room it needs and what's free on that drive. **Install** installs there; **Change Folder…** picks another folder first.
 
-```powershell
-.\codalus-<version>-win-x64-setup.exe --installto "D:\Codalus"
-```
+- **A folder of its own**: a folder that's new or empty is used as it is. When the one you pick has other files, or is a drive's root, Codalus IDE gets a `Codalus` folder inside it, which Setup shows before it installs.
+- **What Setup refuses**: a network folder, a removable drive, a folder you can't create files in (`C:\Program Files`, say) and a drive without enough room. It says which, and **Change Folder…** picks another.
+- **What goes there**: the app and its updates, the [workloads](settings.md#workloads) and other components it downloads, its caches and its logs. Settings stay in `%AppData%\Codalus`, and plugins in `%LocalAppData%\Codalus`. An app installed in another folder before 1.5 keeps its downloads, caches and logs in `%LocalAppData%\Codalus`.
+- **Already installed**: Setup offers to install over it, where it is. Your settings, plugins, downloads and logs are kept. Close Codalus IDE first. To move it, uninstall it in Settings → Apps first.
+- **From the command line**: `--installto` names the folder, and Setup doesn't ask. Give it a new folder: one that's already there is replaced, with what's in it.
 
-- **Use a new folder** that only Codalus IDE will have: Setup replaces a folder that's already there, with what's in it.
-- **Updates** stay in the folder you chose.
+  ```powershell
+  .\codalus-<version>-win-x64-setup.exe --installto "D:\Codalus"
+  ```
+
 - **With winget**: `winget install Codalus.Codalus --location "D:\Codalus"`, once the package is published there.
-- **What stays on `C:`**: settings are in `%AppData%\Codalus`; plugins, caches, logs and downloaded [workloads](settings.md#workloads) in `%LocalAppData%\Codalus`. To keep all of them in one other folder, set the environment variable `CODALUS_USER_DATA_DIR` to it (`setx CODALUS_USER_DATA_DIR "D:\CodalusData"`) before the first start. If you've already used Codalus IDE, it then starts as new: your settings and plugins aren't moved.
+- **Settings and plugins too**: set the environment variable `CODALUS_USER_DATA_DIR` to a folder (`setx CODALUS_USER_DATA_DIR "D:\CodalusData"`) before the first start. If you've already used Codalus IDE, it then starts as new: your settings and plugins aren't moved.
 
 ### Arch Linux
 

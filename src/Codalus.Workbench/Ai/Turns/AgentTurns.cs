@@ -240,6 +240,31 @@ public sealed class AgentTurns : IDisposable
         return await Checkpoints.ChangesAsync(turn.Before, now, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The newest ended turn that changed a file (a path under the workspace) and has changes to it still to review, with
+    /// that file's entry (M88b: what the editor marks). Null when none has, or the path is outside the workspace.
+    /// </summary>
+    public (AgentTurn Turn, AgentTurnFile File)? PendingFor(string path)
+    {
+        var relative = Path.GetRelativePath(WorkspaceRoot, path).Replace('\\', '/');
+        if (relative.StartsWith("../", StringComparison.Ordinal) || relative == ".." || Path.IsPathRooted(relative))
+        {
+            return null;
+        }
+
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var turns = Turns;
+        for (var i = turns.Count - 1; i >= 0; i--)
+        {
+            if (turns[i] is { IsRunning: false } turn && turn.Files.FirstOrDefault(f => !f.Reviewed && string.Equals(f.Path, relative, comparison)) is { } file)
+            {
+                return (turn, file);
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>The review's two sides of a file: the left text's bytes and the right text's (null: no file).</summary>
     public async Task<(byte[]? Left, byte[]? Right)> ReviewAsync(AgentTurn turn, AgentTurnFile file, CancellationToken cancellationToken)
     {

@@ -37,7 +37,9 @@ switch (command)
         var runs = Option("--runs") is { } r ? int.Parse(r, System.Globalization.CultureInfo.InvariantCulture) : (int?)null;
         var runner = new ScenarioRunner(repoRoot, new RunOptions(runs, allowInput, Console.Out, args.Contains("--keep-work")));
         var targets = TargetCatalog.All(repoRoot).Where(t => targetNames.Contains("all") || targetNames.Contains(t.Name)).ToList();
-        var scenarios = ScenarioRunner.Scenarios.Where(s => scenarioNames.Contains("all") || scenarioNames.Contains(s)).ToList();
+        // The sized solution scenarios (open-solution-300, everyday-300) run when named, on a fixture generated for them.
+        var scenarios = ScenarioRunner.Scenarios.Where(s => scenarioNames.Contains("all") || scenarioNames.Contains(s))
+            .Concat(scenarioNames.Where(s => ScenarioRunner.Sized(s) is not null)).ToList();
         var failures = 0;
         foreach (var target in targets)
         {

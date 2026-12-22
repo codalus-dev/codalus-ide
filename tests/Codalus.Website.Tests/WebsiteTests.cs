@@ -652,6 +652,23 @@ public sealed class WebsiteTests : IDisposable
     }
 
     [Fact]
+    public async Task A_video_that_may_not_start_by_itself_gets_a_play_button()
+    {
+        // Reduced motion (Windows over Remote Desktop), less data and blocked autoplay used to leave the picture alone,
+        // with nothing to say it had a video.
+        var assets = Path.Combine(s_repoRoot, "website", "wwwroot", "assets");
+        var script = await File.ReadAllTextAsync(Path.Combine(assets, "site.js"), TestContext.Current.CancellationToken);
+        Assert.Contains("if (pictures.length && \"IntersectionObserver\" in window)", script, StringComparison.Ordinal);
+        Assert.Contains("video.preload = autoplay ? \"auto\" : \"none\"", script, StringComparison.Ordinal);
+        Assert.Contains("setPaused(frame, !autoplay);", script, StringComparison.Ordinal);
+        Assert.Contains("error.name !== \"NotAllowedError\"", script, StringComparison.Ordinal);
+        var css = await File.ReadAllTextAsync(Path.Combine(assets, "site.css"), TestContext.Current.CancellationToken);
+        Assert.Contains(".motion.is-waiting .motion-toggle {", css, StringComparison.Ordinal);
+        // Without it, a contrast theme draws the triangle, made of borders, as a square.
+        Assert.Matches(@"\.motion-toggle \{[^}]*forced-color-adjust: none;", css);
+    }
+
+    [Fact]
     public async Task The_sitemap_dates_each_page_by_its_sources_last_commit_with_the_whole_history_only()
     {
         var repo = FakeRepository("The guide.");

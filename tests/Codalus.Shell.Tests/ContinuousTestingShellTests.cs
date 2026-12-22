@@ -11,6 +11,22 @@ namespace Codalus.Shell.Tests;
 public sealed class ContinuousTestingShellTests
 {
     [AvaloniaFact]
+    public async Task Left_on_it_lists_the_next_starts_tests_without_the_test_explorer()
+    {
+        // Turned on in an earlier session: the shell reads the setting before it knows its plugins.
+        var userData = Path.Combine(Path.GetTempPath(), "codalus-shell-" + Guid.NewGuid().ToString("N"));
+        var settings = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, _ => null, userData).SettingsFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        await File.WriteAllTextAsync(settings, "{ \"testing.continuous\": true }", TestContext.Current.CancellationToken);
+        await using var f = ShellFixture.Create(userData, builtInPlugins: ShellFixture.PluginBin("Codalus.Plugins.DotNetTest"));
+        Assert.True(f.Shell.ContinuousTests.IsEnabled);
+        var folder = f.CopySample("Testing");
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Testing.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.Tests.Read(roots => roots.Any(r => r.Label == "XunitV2Tests")), seconds: 120);
+    }
+
+    [AvaloniaFact]
     public async Task Saving_an_edit_runs_the_tests_it_reaches_and_no_other()
     {
         await using var f = ShellFixture.Create(builtInPlugins: ShellFixture.PluginBin("Codalus.Plugins.DotNetTest"));
@@ -36,7 +52,13 @@ public sealed class ContinuousTestingShellTests
         var text = editor!.Model.Text.Text;
         var offset = text.IndexOf("hello from xunit v2", StringComparison.Ordinal);
         editor.Model.Text.Replace(offset, "hello from xunit v2".Length, "hello again from xunit v2");
+
+        // Projects on their way to the language host (a restore ended): the save waits for them.
+        await f.Shell.Languages.FlushGate.WaitAsync(TestContext.Current.CancellationToken);
         await f.Shell.SaveActiveDocumentAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.ContinuousTests.WaitingFor is not null || f.Shell.ContinuousTests.State is not ContinuousTestingState.Waiting);
+        Assert.Equal("Waiting for the projects to load", f.Shell.ContinuousTests.WaitingFor);
+        f.Shell.Languages.FlushGate.Release();
         await ShellFixture.PumpUntil(
             () => f.Shell.ContinuousTests.LastRun is not null && f.Shell.ContinuousTests.State == ContinuousTestingState.Idle,
             seconds: 300,

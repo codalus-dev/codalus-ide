@@ -7,6 +7,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The end of Windows' Setup.exe, written here and read there (M101). -->
+    <Compile Include="..\..\src\Codalus.Setup\SetupPayload.cs" Link="SetupPayload.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Codalus.Release.Tests" />
   </ItemGroup>
 </Project>

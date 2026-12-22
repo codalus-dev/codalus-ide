@@ -189,7 +189,8 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .shot > figure:has(> img[loading="lazy"]:only-child) { content-visibility: auto; aspect-ratio: 1280 / 800; }
 .shot img { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 800; }
 /* A picture's looping video (site.js, the home page): over the picture, shown once it plays, with a button that pauses
-   it, shown under the pointer, on focus, while paused and on touch screens. */
+   it, shown under the pointer, on focus, while paused and on touch screens. Until a video that may not start by itself
+   has been played (is-waiting), the button is a big Play in the middle of the picture. */
 .motion { position: relative; }
 .motion video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.3s ease; }
 .motion.is-playing video { opacity: 1; }
@@ -197,6 +198,7 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
   position: absolute; right: 12px; bottom: 12px; width: 36px; height: 36px; display: grid; place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff;
   cursor: pointer; opacity: 0; transition: opacity 0.2s ease;
+  forced-color-adjust: none; /* a contrast theme would color every border, and the triangle is made of them */
 }
 .motion-toggle::before {
   content: ""; box-sizing: border-box; width: 10px; height: 12px; border: solid currentColor; border-width: 0 3px;
@@ -204,6 +206,10 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .motion.is-paused .motion-toggle::before {
   width: 0; height: 0; margin-left: 3px; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor;
 }
+.motion.is-waiting .motion-toggle {
+  right: calc(50% - 36px); bottom: calc(50% - 36px); width: 72px; height: 72px; background: rgba(0, 0, 0, 0.72);
+}
+.motion.is-waiting .motion-toggle::before { margin-left: 6px; border-width: 13px 0 13px 21px; }
 .motion:hover .motion-toggle, .motion-toggle:focus-visible, .motion.is-paused .motion-toggle { opacity: 1; }
 @media (hover: none) { .motion-toggle { opacity: 0.85; } }
 .shot figcaption {

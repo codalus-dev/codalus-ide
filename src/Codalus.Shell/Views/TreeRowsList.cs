@@ -5,6 +5,7 @@ using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -71,6 +72,8 @@ public sealed class TreeRowsList : ListBox
 
     protected override void PrepareContainerForItemOverride(Control container, object? item, int index)
     {
+        // Before the list box sets the row's template (it leaves one that is set): the row keeps its controls.
+        (container as TreeRowItem)?.KeepRowControls(ItemTemplate);
         base.PrepareContainerForItemOverride(container, item, index);
 
         // Right away, not deferred: a recycled container still carries its last row's place, and Avalonia's AT-SPI answers
@@ -269,16 +272,74 @@ public sealed class TreeRowsList : ListBox
     }
 }
 
-/// <summary>A row of a <see cref="TreeRowsList"/>: a <see cref="ListBoxItem"/> whose automation peer is a tree item's.</summary>
+/// <summary>
+/// A row of a <see cref="TreeRowsList"/>: a <see cref="ListBoxItem"/> whose automation peer is a tree item's, and that
+/// keeps its controls when the list gives it another row (<see cref="KeepRowControls"/>).
+/// </summary>
 public sealed class TreeRowItem : ListBoxItem
 {
+    private IDataTemplate? _rowTemplate;
+    private IDisposable? _keptTemplate;
+
     protected override Type StyleKeyOverride => typeof(ListBoxItem);
+
+    /// <summary>The controls built for the row's content (tests: the same ones after the list gave it another row).</summary>
+    internal Control? RowControls => Presenter?.Child;
+
+    /// <summary>
+    /// Makes <paramref name="template"/> (the list's item template) this row's, in a way the list box doesn't take back
+    /// when the row scrolls out of view. Avalonia 12 clears a recycled row's content and its template and takes the row
+    /// off the panel, so the row's presenter dropped its controls, and built them from the template again for the next
+    /// row: 26 rows built for every page scrolled, and for every reveal of a row far away (Track Active Item, at each
+    /// switch of document). Set at style priority the template stays, and <see cref="RowTemplate"/> gives the presenter
+    /// the controls it built before: the next row only changes their data context (a reveal in a 3,000-row tree took a
+    /// quarter less; the rest is the row coming back onto the panel, styled again). Only for a XAML <c>DataTemplate</c>,
+    /// which builds the same controls for every row; a template of another kind may build them by the row.
+    /// </summary>
+    internal void KeepRowControls(IDataTemplate? template)
+    {
+        if (ReferenceEquals(template, _rowTemplate))
+        {
+            return;
+        }
+
+        _rowTemplate = template;
+        _keptTemplate?.Dispose();
+        _keptTemplate = template is Avalonia.Markup.Xaml.Templates.DataTemplate
+            ? SetValue(ContentTemplateProperty, new RowTemplate(template), Avalonia.Data.BindingPriority.Style)
+            : null;
+    }
 
     protected override AutomationPeer OnCreateAutomationPeer()
     {
         var peer = new TreeRowItemAutomationPeer(this);
         (ItemsControl.ItemsControlFromItemContainer(this) as TreeRowsList)?.PeerCreated();
         return peer;
+    }
+}
+
+/// <summary>
+/// One row's own copy of its list's item template (<see cref="TreeRowItem.KeepRowControls"/>): it builds the row's controls
+/// once and gives the same ones again for every row the list shows there. It also matches a row without content (a row
+/// being recycled), where the template itself matches only its data type and the presenter dropped the controls.
+/// </summary>
+internal sealed class RowTemplate(IDataTemplate template) : IRecyclingDataTemplate
+{
+    private Control? _controls;
+
+    public bool Match(object? data) => data is null || template.Match(data);
+
+    public Control? Build(object? param) => Build(param, null);
+
+    public Control? Build(object? data, Control? existing)
+    {
+        // Left with a presenter that is gone (the row's theme changed, and its template with it): that one's to keep.
+        if (existing is null && _controls?.GetVisualParent() is Avalonia.LogicalTree.ILogical { IsAttachedToLogicalTree: false })
+        {
+            _controls = null;
+        }
+
+        return _controls ??= existing ?? (data is null ? null : template.Build(data));
     }
 }
 

@@ -22,16 +22,18 @@ public sealed record ChangeBlock(int First, int Last, bool Deleted)
 }
 
 /// <summary>
-/// Gutter change markers (ADR 0008): added (green), modified (blue) and deleted (red wedge) lines against the index. A
-/// click on one opens the change peek under it.
+/// Gutter change markers (ADR 0008): added (green), modified (blue) and deleted (red wedge) lines against the index, and an
+/// agent turn's changes still to review (purple, M88b). A click on one opens the change peek under it.
 /// </summary>
 public sealed class GitChangeMargin : AbstractMargin
 {
     private static readonly IBrush s_added = new ImmutableSolidColorBrush(Color.FromRgb(0x48, 0x9E, 0x50));
     private static readonly IBrush s_modified = new ImmutableSolidColorBrush(Color.FromRgb(0x2F, 0x7F, 0xD8));
     private static readonly IBrush s_deleted = new ImmutableSolidColorBrush(Color.FromRgb(0xD8, 0x3B, 0x3B));
+    private static readonly IBrush s_agent = new ImmutableSolidColorBrush(Color.FromRgb(0x9B, 0x5F, 0xD8));
     private static readonly Cursor s_hand = new(StandardCursorType.Hand);
     private IReadOnlyList<LineChange> _changes = [];
+    private IReadOnlyList<LineChange> _agentChanges = [];
 
     public IReadOnlyList<LineChange> Changes
     {
@@ -43,30 +45,52 @@ public sealed class GitChangeMargin : AbstractMargin
         }
     }
 
+    /// <summary>
+    /// The changes an agent turn made that are still to review (M88b, ADR 0144), in the editor's lines: drawn purple over
+    /// the Git markers, and a click on one opens it with Keep and Undo.
+    /// </summary>
+    public IReadOnlyList<LineChange> AgentChanges
+    {
+        get => _agentChanges;
+        set
+        {
+            _agentChanges = value;
+            InvalidateVisual();
+        }
+    }
+
     /// <summary>A change marker was clicked: its block of lines.</summary>
     public event EventHandler<ChangeBlock>? ChangeClicked;
+
+    /// <summary>An agent change's marker was clicked: its block of lines.</summary>
+    public event EventHandler<ChangeBlock>? AgentChangeClicked;
 
     /// <summary>
     /// The block of changed lines at a 1-based line: the added or modified run it is in, else lines removed right above it
     /// or right below it (the wedge under the line). Null where the line has no change.
     /// </summary>
-    public ChangeBlock? BlockAt(int line)
+    public ChangeBlock? BlockAt(int line) => BlockIn(_changes, line);
+
+    /// <summary>The block of an agent's changes at a 1-based line, as <see cref="BlockAt(int)"/> finds the Git one.</summary>
+    public ChangeBlock? AgentBlockAt(int line) => BlockIn(_agentChanges, line);
+
+    private static ChangeBlock? BlockIn(IReadOnlyList<LineChange> changes, int line)
     {
-        for (var i = 0; i < _changes.Count; i++)
+        for (var i = 0; i < changes.Count; i++)
         {
-            var change = _changes[i];
+            var change = changes[i];
             if (change.Kind == LineChangeKind.Deleted || line < change.Line || line >= change.Line + change.Count)
             {
                 continue;
             }
 
             int first = change.Line, last = change.Line + change.Count - 1;
-            for (var j = i - 1; j >= 0 && _changes[j] is { Kind: not LineChangeKind.Deleted } before && before.Line + before.Count == first; j--)
+            for (var j = i - 1; j >= 0 && changes[j] is { Kind: not LineChangeKind.Deleted } before && before.Line + before.Count == first; j--)
             {
                 first = before.Line;
             }
 
-            for (var j = i + 1; j < _changes.Count && _changes[j] is { Kind: not LineChangeKind.Deleted } after && after.Line == last + 1; j++)
+            for (var j = i + 1; j < changes.Count && changes[j] is { Kind: not LineChangeKind.Deleted } after && after.Line == last + 1; j++)
             {
                 last = after.Line + after.Count - 1;
             }
@@ -74,22 +98,28 @@ public sealed class GitChangeMargin : AbstractMargin
             return new ChangeBlock(first, last, Deleted: false);
         }
 
-        return _changes.FirstOrDefault(c => c.Kind == LineChangeKind.Deleted && (c.Line == line || c.Line == line + 1)) is { } removed
+        return changes.FirstOrDefault(c => c.Kind == LineChangeKind.Deleted && (c.Line == line || c.Line == line + 1)) is { } removed
             ? new ChangeBlock(removed.Line, removed.Line, Deleted: true)
             : null;
     }
 
+    /// <summary>The block whose marker is at a point of the margin, and whether it's an agent's (drawn over the Git one).</summary>
+    private (ChangeBlock Block, bool Agent)? MarkerAt(Point point) =>
+        BlockAt(point, _agentChanges, AgentBlockAt) is { } agent ? (agent, true)
+        : BlockAt(point, _changes, BlockAt) is { } block ? (block, false)
+        : null;
+
     /// <summary>The block whose marker is at a point of the margin: a deletion's wedge, or a line's bar.</summary>
-    private ChangeBlock? BlockAt(Point point)
+    private ChangeBlock? BlockAt(Point point, IReadOnlyList<LineChange> changes, Func<int, ChangeBlock?> blockAt)
     {
-        if (TextView is not { VisualLinesValid: true } view || _changes.Count == 0)
+        if (TextView is not { VisualLinesValid: true } view || changes.Count == 0)
         {
             return null;
         }
 
         var first = view.VisualLines[0].FirstDocumentLine.LineNumber;
         var last = view.VisualLines[^1].LastDocumentLine.LineNumber;
-        foreach (var change in _changes)
+        foreach (var change in changes)
         {
             if (change.Kind == LineChangeKind.Deleted && change.Line >= first && change.Line <= last + 1 && Math.Abs(LineTop(view, change.Line) - point.Y) <= 4)
             {
@@ -100,7 +130,7 @@ public sealed class GitChangeMargin : AbstractMargin
         // Over a line's own text only, not the rows under it (the change peek's room, the next line's CodeLens).
         var y = point.Y + view.VerticalOffset;
         return view.GetVisualLineFromVisualTop(y) is { } visual && y <= visual.VisualTop + EditorInsights.CodeHeight(visual)
-               && BlockAt(visual.FirstDocumentLine.LineNumber) is { Deleted: false } block
+               && blockAt(visual.FirstDocumentLine.LineNumber) is { Deleted: false } block
             ? block
             : null;
     }
@@ -108,15 +138,15 @@ public sealed class GitChangeMargin : AbstractMargin
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        Cursor = BlockAt(e.GetPosition(this)) is null ? null : s_hand;
+        Cursor = MarkerAt(e.GetPosition(this)) is null ? null : s_hand;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && BlockAt(e.GetPosition(this)) is { } block)
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && MarkerAt(e.GetPosition(this)) is var (block, agent))
         {
-            ChangeClicked?.Invoke(this, block);
+            (agent ? AgentChangeClicked : ChangeClicked)?.Invoke(this, block);
             e.Handled = true;
         }
     }
@@ -124,6 +154,12 @@ public sealed class GitChangeMargin : AbstractMargin
     /// <summary>Clicks the marker of a block at a 1-based line (tests, and the smoke test, which sends no pointer events).</summary>
     internal bool Click(int line)
     {
+        if (AgentBlockAt(line) is { } agent)
+        {
+            AgentChangeClicked?.Invoke(this, agent);
+            return true;
+        }
+
         if (BlockAt(line) is not { } block)
         {
             return false;
@@ -154,14 +190,25 @@ public sealed class GitChangeMargin : AbstractMargin
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size)); // the whole margin takes the pointer
-        if (TextView is not { VisualLinesValid: true } view || _changes.Count == 0)
+        if (TextView is not { VisualLinesValid: true } view)
+        {
+            return;
+        }
+
+        Draw(context, view, _changes, agent: false);
+        Draw(context, view, _agentChanges, agent: true);
+    }
+
+    private static void Draw(DrawingContext context, TextView view, IReadOnlyList<LineChange> changes, bool agent)
+    {
+        if (changes.Count == 0)
         {
             return;
         }
 
         var first = view.VisualLines[0].FirstDocumentLine.LineNumber;
         var last = view.VisualLines[^1].LastDocumentLine.LineNumber;
-        foreach (var change in _changes)
+        foreach (var change in changes)
         {
             if (change.Line + Math.Max(change.Count, 1) - 1 < first || change.Line > last + 1)
             {
@@ -172,13 +219,13 @@ public sealed class GitChangeMargin : AbstractMargin
             {
                 var y = LineTop(view, Math.Min(change.Line, last + 1));
                 var wedge = new PolylineGeometry([new Point(0, y - 4), new Point(4, y), new Point(0, y + 4)], isFilled: true);
-                context.DrawGeometry(s_deleted, null, wedge);
+                context.DrawGeometry(agent ? s_agent : s_deleted, null, wedge);
                 continue;
             }
 
             var top = LineTop(view, Math.Max(change.Line, first));
             var bottom = LineTop(view, Math.Min(change.Line + change.Count, last + 1));
-            context.FillRectangle(change.Kind == LineChangeKind.Added ? s_added : s_modified, new Rect(0, top, 3, Math.Max(2, bottom - top)));
+            context.FillRectangle(agent ? s_agent : change.Kind == LineChangeKind.Added ? s_added : s_modified, new Rect(0, top, agent ? 4 : 3, Math.Max(2, bottom - top)));
         }
     }
 

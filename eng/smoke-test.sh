@@ -263,7 +263,14 @@ case "$(uname -s)" in
     [ -f "$root/current/codalus.exe" ] && [ -f "$root/Update.exe" ] || fail "the install has no current\\codalus.exe and Update.exe"
     reg query "$uninstall_key" > /dev/null || fail "no uninstall entry ($uninstall_key)"
     [ -f "$root/bin/codalus.cmd" ] || fail "no bin\\codalus.cmd"
+    [ -d "$root/Cache" ] && [ -d "$root/Logs" ] || fail "a new install has no Cache and Logs of its own (M101)"
     on_path || fail "the user PATH has no $winroot\\bin"
+    echo "== Installing it again over itself (what the user has in the folder stays, M101)"
+    echo kept > "$root/Cache/kept.txt"
+    "$setup" --silent --installto "$winroot"
+    powershell -NoProfile -Command "Get-Process codalus -ErrorAction SilentlyContinue | Where-Object { \$_.Path -like '$winroot*' } | Stop-Process -Force" || true
+    [ -f "$root/Cache/kept.txt" ] && [ -f "$root/current/codalus.exe" ] || fail "installing over itself lost the files in Cache"
+    [ ! -e "$root.kept" ] || fail "installing over itself left $winroot.kept"
     echo "== codalus --version through the command on the PATH"
     # The app is a GUI program: cmd gives it no handles to capture, so its output goes to the console. Its bench event
     # file shows the command ran the installed app and waited for it (the event is there when cmd returns).
@@ -277,6 +284,7 @@ case "$(uname -s)" in
     trap - EXIT
     for _ in $(seq 30); do [ ! -e "$root/current" ] && break; sleep 1; done
     [ ! -e "$root/current" ] || fail "uninstalling left $winroot\\current"
+    [ ! -e "$root/Cache" ] || fail "uninstalling left $winroot\\Cache"
     ! reg query "$uninstall_key" > /dev/null 2>&1 || fail "uninstalling left the uninstall entry"
     ! on_path || fail "uninstalling left $winroot\\bin on the PATH"
     [ ! -e "$APPDATA/Microsoft/Windows/Start Menu/Programs/Codalus IDE.lnk" ] || fail "uninstalling left the Start menu entry"
