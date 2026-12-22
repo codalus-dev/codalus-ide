@@ -60,6 +60,42 @@ public class EditorScrollingTests
     }
 
     [AvaloniaFact]
+    public async Task Scrolling_prefetches_while_still_colored_and_follows_a_jump_during_a_request()
+    {
+        await using var f = ShellFixture.Create();
+        var path = Path.Combine(f.UserData, "scroll.cs");
+        await File.WriteAllTextAsync(path, s_text + s_text, TestContext.Current.CancellationToken);
+        var document = await f.Shell.OpenFileAsync(path, preview: false);
+        await ShellFixture.PumpUntil(() => document?.Controller?.SemanticTokensShown == true);
+        var controller = document!.Controller!;
+        var editor = controller.Editor;
+        var view = editor.TextArea.TextView;
+
+        void Scroll(int lines)
+        {
+            editor.ScrollToY(lines * view.DefaultLineHeight);
+            f.Window.UpdateLayout(); // Rebuild the viewport without pumping the language service response.
+            Assert.True(view.VisualLinesValid);
+        }
+
+        Scroll(200); // Establish a token window away from the document boundaries.
+        await ShellFixture.PumpUntil(() => view.VisualLinesValid && controller.Colorizer.Covers(controller.VisibleLines()));
+        Scroll(240);
+        var visible = controller.VisibleLines();
+        Assert.True(controller.Colorizer.Covers(visible));
+        await ShellFixture.PumpUntil(() => controller.Colorizer.Covers((visible.First, visible.Last + 40)));
+
+        Scroll(280); // Within the prefetch margin again.
+        var sent = controller.TokenRequests;
+        Scroll(430); // Outside coverage: bypass the pending delay.
+        Assert.Equal(sent + 1, controller.TokenRequests);
+        Scroll(0); // The pending answer is now entirely off screen.
+        Assert.Equal(sent + 1, controller.TokenRequests);
+        await ShellFixture.PumpUntil(() => view.VisualLinesValid && controller.Colorizer.Covers(controller.VisibleLines()));
+        Assert.True(controller.TokenRequests >= sent + 2);
+    }
+
+    [AvaloniaFact]
     public async Task The_scroll_benchmark_scrolls_the_editor_at_its_speed()
     {
         await using var f = ShellFixture.Create();
