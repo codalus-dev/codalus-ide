@@ -60,11 +60,8 @@ internal static partial class BuiltIns
             Item(SolutionExplorerView.ContextMenuLocation, "scratches.run", "1-run", 0, scratchCSharp),
             Item(SolutionExplorerView.ContextMenuLocation, "scratches.debug", "1-run", 1, scratchCSharp),
             Item(SolutionExplorerView.ContextMenuLocation, "scratches.copyToProject", "2-copy", 0, scratch),
-            // Rename (F2), Delete (Del), Copy Path and Open Containing Folder are Solution Explorer's own, for scratches too.
-            Item(SolutionExplorerView.ContextMenuLocation, "explorer.rename", "3-edit", 0, scratch),
-            Item(SolutionExplorerView.ContextMenuLocation, "explorer.delete", "3-edit", 1, scratch),
-            Item(SolutionExplorerView.ContextMenuLocation, "explorer.copyPath", "5-path", 1, scratch + " || explorerItemKind == scratches"),
-            Item(SolutionExplorerView.ContextMenuLocation, "explorer.reveal", "5-path", 2, scratch + " || explorerItemKind == scratches"),
+            // Rename (F2), Delete (Del), Copy Path and Reveal are Solution Explorer's own rules, whose when-clauses take
+            // scratches (BuiltIns.Solutions): a second rule for the same entry would show it twice, or where its clause fails.
             Item(MenuLocations.EditorContext, "scratches.run", "0-scratch", 0, "activeDocumentIsScratch && editorLanguageId == csharp"),
             Item(MenuLocations.EditorContext, "scratches.debug", "0-scratch", 1, "activeDocumentIsScratch && editorLanguageId == csharp"),
             Item(MenuLocations.EditorContext, "scratches.copyToProject", "0-scratch", 2, "activeDocumentIsScratch && solutionOpen"),
