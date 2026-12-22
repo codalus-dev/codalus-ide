@@ -681,6 +681,32 @@ public static class WordDiff
 /// </summary>
 public sealed record LineEdit(int Start, int Count, IReadOnlyList<string> Lines);
 
+/// <summary>Line edits applied to a whole text, in its own line endings (M88's Keep and Undo of a change).</summary>
+public static class LineEditText
+{
+    /// <summary>
+    /// <paramref name="text"/> (split into <paramref name="lines"/> by <see cref="LineDiff.Lines"/>) with
+    /// <paramref name="edits"/> applied: its line ending (CRLF when it has one), and a last line break when it had one.
+    /// </summary>
+    public static string Apply(string text, IReadOnlyList<string> lines, IReadOnlyList<LineEdit> edits)
+    {
+        var result = new List<string>(lines);
+        foreach (var edit in edits.OrderByDescending(e => e.Start))
+        {
+            result.RemoveRange(edit.Start, Math.Min(edit.Count, result.Count - edit.Start));
+            result.InsertRange(Math.Min(edit.Start, result.Count), edit.Lines);
+        }
+
+        if (result.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        return string.Join(newline, result) + (text.Length == 0 || text.EndsWith('\n') ? newline : string.Empty);
+    }
+}
+
 /// <summary>
 /// Undo Lines in the editor's change peek: the chosen rows of a working-tree diff put back to the old side's lines, as
 /// edits of the new text (the open buffer) that the editor's Undo can take back. The result is what discarding the same

@@ -68,6 +68,21 @@ internal static partial class Program
             return exitCode;
         }
 
+        // codalus agent-turn begin|end (M88): an AI Console CLI's hook. It never fails the CLI: it says nothing and exits 0,
+        // after the IDE has taken the checkpoint (a turn's edits come after its begin returns).
+        if (options.AgentTurn is { } turnEvent)
+        {
+            if (turnEvent.Length > 0 && options.AgentSession is { Length: > 0 } turnSession)
+            {
+                var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+                var pipe = Codalus.Workbench.Ai.Mcp.McpBridge.SessionPipeName(Infrastructure.SingleInstance.PipeName(paths.State), turnSession);
+                var prompt = turnEvent == "begin" && Console.IsInputRedirected ? Codalus.Workbench.Ai.Turns.AgentTurnHook.PromptOf(Console.In) : null;
+                Codalus.Workbench.Ai.Turns.AgentTurnHook.Send(pipe, turnEvent, prompt);
+            }
+
+            return 0;
+        }
+
         // codalus mcp (M28c): an MCP server on stdio for an AI agent, relaying each call to the running IDE.
         if (options.Mcp)
         {

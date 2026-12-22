@@ -381,6 +381,23 @@ public sealed class AiChat(AiService ai)
         """;
 
     /// <summary>
+    /// An agent turn (agent mode, an external agent) is about to run (M88): its checkpoint is taken before the agent can
+    /// change anything, with the external agent's name (null: agent mode's model). Never throws.
+    /// </summary>
+    public Func<AiChatTurn, string?, Task>? AgentTurnStarting { get; set; }
+
+    /// <summary>An agent turn ended, however it ended (M88): its checkpoint after it.</summary>
+    public Func<AiChatTurn, string?, Task>? AgentTurnEnded { get; set; }
+
+    private static async Task AroundAgentTurnAsync(Func<AiChatTurn, string?, Task>? hook, AiChatTurn turn, string? agent)
+    {
+        if (hook is not null)
+        {
+            await hook(turn, agent).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Asks in agent mode (M28c, ADR 0063): the model calls <paramref name="tools"/> until it answers without a tool call,
     /// at most <paramref name="maxSteps"/> calls. Each call is a step of the turn and a line of the request log.
     /// </summary>
@@ -401,6 +418,7 @@ public sealed class AiChat(AiService ai)
         TurnChanged?.Invoke(this, turn);
         var definitions = tools.Definitions;
         var steps = 0;
+        await AroundAgentTurnAsync(AgentTurnStarting, turn, null).ConfigureAwait(false);
         try
         {
             while (true)
@@ -471,6 +489,8 @@ public sealed class AiChat(AiService ai)
         }
         finally
         {
+            // The checkpoint after the turn is part of it: the turn ends, and Stop turns back into Send, once it's taken.
+            await AroundAgentTurnAsync(AgentTurnEnded, turn, null).ConfigureAwait(false);
             turn.IsStreaming = false;
             TurnChanged?.Invoke(this, turn);
         }
@@ -495,6 +515,7 @@ public sealed class AiChat(AiService ai)
 
         TurnChanged?.Invoke(this, turn);
         Ai.BeginRequest();
+        await AroundAgentTurnAsync(AgentTurnStarting, turn, agent).ConfigureAwait(false);
         try
         {
             var session = await agents.GetOrStartAsync(agent, host, cancellationToken).ConfigureAwait(false);
@@ -525,6 +546,7 @@ public sealed class AiChat(AiService ai)
         finally
         {
             Ai.EndRequest();
+            await AroundAgentTurnAsync(AgentTurnEnded, turn, agent).ConfigureAwait(false); // part of the turn, as above
             turn.IsStreaming = false;
             TurnChanged?.Invoke(this, turn);
         }

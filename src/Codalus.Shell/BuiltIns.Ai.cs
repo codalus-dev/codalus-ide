@@ -27,6 +27,7 @@ internal static partial class BuiltIns
     {
         yield return new ToolWindowDescriptor(AiChatViewModel.ToolWindowId, "AI Chat", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "sparkle" };
         yield return new ToolWindowDescriptor(AiConsoleViewModel.ToolWindowId, "AI Console", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "bot" };
+        yield return new ToolWindowDescriptor(AgentChangesViewModel.ToolWindowId, "Agent Changes", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "history" };
     }
 
     public static void RegisterAiCommands(ShellHost shell)
@@ -69,6 +70,14 @@ internal static partial class BuiltIns
                 await Infrastructure.Ui.RunAsync(() => shell.AddFileToAiConsoleAsync(path)).ConfigureAwait(false);
                 return null;
             });
+        // Agent Changes (M88, ADR 0144): each agent turn's files, reviewed in a diff with Keep and Undo.
+        Add("ai.turns.show", "Agent Changes", () => Sync(shell.ShowAgentChanges));
+        Add("ai.turns.clear", "Clear Agent Changes…", shell.ClearAgentTurnsAsync, "aiEnabled");
+        const string Review = "activeDocumentKind == diff && diffTurnReview";
+        Add("ai.turns.keepChange", "Keep Change", () => shell.OnDiffAsync(view => view.ApplyToChangeAsync(DiffAction.Keep)), Review);
+        Add("ai.turns.undoChange", "Undo Change", () => shell.OnDiffAsync(view => view.ApplyToChangeAsync(DiffAction.UndoTurn)), Review);
+        Add("ai.turns.keepFile", "Keep File", () => shell.OnDiffAsync(view => view.WholeTurnFileAsync(DiffAction.Keep)), Review);
+        Add("ai.turns.undoFile", "Undo File", () => shell.OnDiffAsync(view => view.WholeTurnFileAsync(DiffAction.UndoTurn)), Review);
         Add("ai.enable", "Turn On AI Assistance", shell.TurnOnAiAsync, "!aiEnabled");
         Add("ai.chooseProvider", "Choose AI Provider…", shell.ChooseAiProviderAsync, "aiEnabled");
         Add("ai.configureProvider", "Configure AI Provider…", shell.ConfigureAiProviderAsync, "aiEnabled");
@@ -130,6 +139,7 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.console.show", "1-chat"),
             Item(ToolsAiMenu, "ai.console.new", "1-chat", "aiConsoleAvailable"),
             Item(ToolsAiMenu, "ai.chat.show", "1-chat"),
+            Item(ToolsAiMenu, "ai.turns.show", "1-chat"),
             Item(ToolsAiMenu, "ai.generateCommitMessage", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.explainTest", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.enable", "2-setup", "!aiEnabled"),

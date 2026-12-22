@@ -106,7 +106,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M85 | Scratch files | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D78](#decision-register) open, settled at its plan |
 | M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
 | M87 | The project dependency graph | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D80](#decision-register) open, settled at its plan |
-| M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements; [D81](#decision-register) open, settled at its plan |
+| M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b inline Keep and Undo in editors planned |
 | M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
 | M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
 | M91 | See what the agent is doing | planned 2026-12-21, the maintainer's agentic improvements; [D84](#decision-register) open, settled at its plan |
@@ -131,8 +131,8 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 
 | Release | Theme | Milestones |
 |---|---|---|
-| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M101 choose the install folder in Windows setup; ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M88 review and rewind agent turns, M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files |
+| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M88a (Agent Changes, moved up from 1.6 by the maintainer, 2026-12-21), and M101 choose the install folder in Windows setup; ready to cut on the maintainer's go-ahead |
+| 1.6 | Review what agents do | M88b inline Keep and Undo in editors (M88a ships in 1.5), M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
@@ -2813,9 +2813,9 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M28c (agent mode), M48 and ADR 0095 (external agents, AI Console), M13 (the diff view, Git); Local History (M12b).
 
-**Decisions.** [D81](#decision-register), being settled with the maintainer (skill `grill-me`): which agents, what a turn is, how a checkpoint is kept, where a turn is reviewed, an undo after your own edits, retention.
+**Decisions.** [D81](#decision-register), settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)).
 
-**Scope.** A checkpoint of the workspace before each agent turn; the turn's changes as a diff with Keep or Undo per hunk and per file; Rewind to the state before any turn; the turns listed per console and chat; docs on the AI page.
+**Scope.** A checkpoint of the workspace before each agent turn; the turn's changes as a diff with Keep or Undo per hunk and per file; Rewind to the state before any turn; the turns listed per console and chat; docs on the AI page. Two pull requests: **M88a** (built, [m88a](checkpoints/m88a.md)): checkpoints, turn detection, the Agent Changes window, the diff with Keep and Undo, Rewind; **M88b**: Keep and Undo inline in the editors.
 
 **Exit criteria.** On Windows, Linux and macOS, an AI Console turn's edits are reviewed hunk by hunk, one is undone, and the workspace is rewound two turns back, with nothing in the repository's Git history.
 
@@ -4864,7 +4864,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | open |
 | D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
 | D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | open |
-| D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | being settled with the maintainer, 2026-12-21: (1) AI Console's CLIs and AI Chat's agents, agent mode included | open |
+| D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | (1) AI Console's CLIs and AI Chat's agents, agent mode included; (2) from the prompt to the answer: the CLI's hooks (Claude, Codex) or ACP's prompt and response, else Enter in the console; (3) a Git folder of Codalus's own in the user's state; (4) both: an Agent Changes window with a diff, and Keep and Undo inline in editors; (5) a three-way merge that keeps your edits, the merge editor on a conflict; (6) 30 days, 1 GB per workspace, both settings; two pull requests (M88a, M88b) | settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)) |
 | D82 | [M89](#m89--parallel-agents-in-worktrees)'s questions: (1) where worktrees go; (2) how many at once; (3) a window per worktree or one window; (4) how a task ends | M89's plan | (1) beside the repository, outside its folder; (2) a setting, 3 by default; (3) the Agents window, a window per worktree on request; (4) merge, pull request or discard | open |
 | D83 | [M90](#m90--send-to-agent-from-every-window)'s questions: (1) a reference the agent resolves or the content pasted; (2) which windows first; (3) the prompts | M90's plan | (1) a reference, through `get_context`; (2) the Error List, Test Explorer, the exception helper, Requests; (3) one per kind, editable | open |
 | D84 | [M91](#m91--see-what-the-agent-is-doing)'s questions: (1) what's marked; (2) Follow Agent on by default; (3) where the plan shows | M91's plan | (1) files read and changed; (2) off; (3) beside the console or chat | open |
@@ -5212,4 +5212,5 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M98–M100 added, the maintainer's request: [Unity on CoreCLR](#unity-on-coreclr), waiting for Unity 7.0's release: projects and the Editor (M98), debugging (M99), then tests, assets and profiling (M100), each with its open questions (D91–D93) for its plan. They're outside the release plan. Unity left the Unscheduled candidates, except Unity 6 and older, which run on Mono.
 - 2026-12-21: M79c built ([m79c](checkpoints/m79c.md)): debugging .NET in a pod, with the maintainer's answer on the debug container's image (`mcr.microsoft.com/dotnet/runtime-deps`, changeable in `kubernetes.debugImage`). M79 is done.
 - 2026-12-21: M101 added from issue #876, the maintainer's request: a folder choice in Windows' Setup.exe, in 1.6 (D94 decided). For 1.5, the command-line choice (`--installto`, winget's `--location`) is documented.
+- 2026-12-21: D81 settled by the maintainer (ADR 0144); M88a built: agent turns checkpointed in a Git folder of Codalus's own, the Agent Changes window, Keep and Undo per change in the diff, and Rewind ([m88a](checkpoints/m88a.md)).
 - 2026-12-22: M101 built ([m101](checkpoints/m101.md)) and moved from 1.6 to 1.5, the maintainer's choice.

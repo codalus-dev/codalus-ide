@@ -777,6 +777,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             KubernetesViewModel.ToolWindowId => KubernetesWindow,
             AiChatViewModel.ToolWindowId => AiChat,
             AiConsoleViewModel.ToolWindowId => AiConsole,
+            AgentChangesViewModel.ToolWindowId => AgentChanges,
             AspireViewModel.ToolWindowId => AspireWindow,
             DiagnosticToolsViewModel.ToolWindowId => DiagnosticTools,
             CountersViewModel.ToolWindowId => CountersWindow,

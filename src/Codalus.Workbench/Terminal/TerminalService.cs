@@ -156,11 +156,15 @@ public sealed class TerminalSession : IDisposable
     /// <summary>Output as text (UTF-8 decoded, escape sequences included), on the reader thread. For plugins (API 0.2.3).</summary>
     public event Action<string>? OutputText;
 
+    /// <summary>What the user typed or pasted, as written to the program (AI Console's turns, M88), on the writer's thread.</summary>
+    public event Action<string>? Input;
+
     public void Write(string text)
     {
         if (!_disposed && _pty.ExitCode is null)
         {
             _pty.Write(text);
+            Input?.Invoke(text);
         }
     }
 
