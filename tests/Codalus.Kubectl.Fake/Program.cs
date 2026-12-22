@@ -29,7 +29,7 @@ using YamlDotNet.RepresentationModel;
 var clusterFile = Environment.GetEnvironmentVariable("CODALUS_FAKE_KUBECTL_CLUSTER") is { Length: > 0 } file ? file : Path.Combine(AppContext.BaseDirectory, "cluster.json");
 if (Environment.GetEnvironmentVariable("CODALUS_FAKE_KUBECTL_LOG") is { Length: > 0 } log)
 {
-    File.AppendAllText(log, string.Join(' ', args) + "\n");
+    AppendLine(log, string.Join(' ', args) + "\n");
 }
 
 Console.OutputEncoding = new UTF8Encoding(false);
@@ -41,6 +41,23 @@ catch (KubectlError error)
 {
     Console.Error.WriteLine(error.Message);
     return 1;
+}
+
+// The IDE runs several at once: on Windows a second writer is refused while the first has the file open.
+static void AppendLine(string path, string line)
+{
+    for (var attempt = 0; ; attempt++)
+    {
+        try
+        {
+            File.AppendAllText(path, line);
+            return;
+        }
+        catch (IOException) when (attempt < 500)
+        {
+            Thread.Sleep(10);
+        }
+    }
 }
 
 internal sealed class KubectlError(string message) : Exception(message);

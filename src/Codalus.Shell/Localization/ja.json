@@ -3895,6 +3895,7 @@
   "msg.continuousTesting.waiting": "継続的テスト: 待機中",
   "msg.continuousTesting.waitingForBuild": "ビルドの終了を待っています",
   "msg.continuousTesting.waitingForDebugging": "デバッグ セッションの終了を待っています",
+  "msg.continuousTesting.waitingForProjects": "プロジェクトの読み込みを待っています",
   "msg.continuousTesting.waitingForTests": "テストの実行の終了を待っています",
   "msg.continuousTesting.waitingForTrust": "テストは信頼されたフォルダーでのみ実行されます",
   "msg.coverageMargin.covered": "カバー済み ({0})",

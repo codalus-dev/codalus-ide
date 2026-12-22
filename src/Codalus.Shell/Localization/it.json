@@ -3895,6 +3895,7 @@
   "msg.continuousTesting.waiting": "Test continui: in attesa",
   "msg.continuousTesting.waitingForBuild": "In attesa della fine della compilazione",
   "msg.continuousTesting.waitingForDebugging": "In attesa della fine della sessione di debug",
+  "msg.continuousTesting.waitingForProjects": "In attesa del caricamento dei progetti",
   "msg.continuousTesting.waitingForTests": "In attesa della fine dell'esecuzione dei test",
   "msg.continuousTesting.waitingForTrust": "I test vengono eseguiti solo nelle cartelle attendibili",
   "msg.coverageMargin.covered": "Coperto ({0})",

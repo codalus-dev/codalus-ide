@@ -3895,6 +3895,7 @@
   "msg.continuousTesting.waiting": "Continuous testing: waiting",
   "msg.continuousTesting.waitingForBuild": "Waiting for the build to end",
   "msg.continuousTesting.waitingForDebugging": "Waiting for the debug session to end",
+  "msg.continuousTesting.waitingForProjects": "Waiting for the projects to load",
   "msg.continuousTesting.waitingForTests": "Waiting for the test run to end",
   "msg.continuousTesting.waitingForTrust": "Tests run only in trusted folders",
   "msg.coverageMargin.covered": "Covered ({0})",
