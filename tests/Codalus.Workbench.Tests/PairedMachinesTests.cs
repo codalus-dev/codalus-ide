@@ -245,8 +245,9 @@ public sealed class PairedMachinesTests : IDisposable
         var plan = run.Remap(run.Service.RunPlan(Path.Combine(_bin, "dotnet"), run.Project, "net10.0-android", phone, "Debug"));
         var output = new Output.OutputService();
         using var runs = new Build.RunService(null!, output, _ => { });
+        // Not asserted listed in Running here: the stand-in dotnet exits at once, so the program can be gone from it
+        // before StartPlanOnAsync returns (Linux CI, run 50946661414). It's checked to leave it once it exited.
         var program = await runs.StartPlanOnAsync(project, "Contoso.App", plan, run.Launcher, machine.Name, Ct);
-        Assert.Contains(program, runs.Running);
         var code = await program.Exited.WaitAsync(TimeSpan.FromMinutes(1), Ct);
         await WaitUntilAsync(() => !runs.Running.Contains(program));
         var text = program.Channel!.GetText();
