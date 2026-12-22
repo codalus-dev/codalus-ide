@@ -1,10 +1,9 @@
-using System.Runtime.InteropServices;
 using Avalonia;
 using Codalus.Diagnostics.BenchEvents;
 
 namespace Codalus.Shell;
 
-internal static partial class Program
+internal static class Program
 {
     [STAThread]
     public static int Main(string[] args)
@@ -30,21 +29,21 @@ internal static partial class Program
         Infrastructure.Installation.LeaveAppFolder();
         if (options.ShowVersion || options.ShowHelp)
         {
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
             Console.Out.WriteLine(options.ShowVersion ? ShellInfo.VersionText : ShellOptions.HelpText);
             return 0;
         }
 
         if (options.UpdateNow)
         {
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
             return Infrastructure.Updates.UpdateNow(Console.Out);
         }
 
         // codalus --list-plugins and --install-plugin: the user plugins folder, without a window.
         if (options.ListPlugins || options.InstallPlugins.Count > 0)
         {
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
             var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             using var http = new HttpClient();
             var plugins = new Codalus.Workbench.Plugins.PluginCommandLine(paths.PluginsDirectory, Codalus.Platform.PlatformInfo.Current, new Codalus.Workbench.Plugins.PluginGallery(http))
@@ -86,7 +85,7 @@ internal static partial class Program
         // codalus mcp (M28c): an MCP server on stdio for an AI agent, relaying each call to the running IDE.
         if (options.Mcp)
         {
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
 
             // codalus mcp --folder (M60b): an IDE with no window on that folder, serving the same tools on stdio.
             if (options.Headless)
@@ -186,7 +185,7 @@ internal static partial class Program
         {
             // The windowing system couldn't start: no display (an SSH session, a Mac with its display asleep, Linux
             // without X or Wayland). Say so instead of crashing with a stack trace.
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
             Console.Error.WriteLine($"Codalus IDE needs a display and could not start its windowing system: {ex.Message}");
             Console.Error.WriteLine(OperatingSystem.IsLinux() ? "Set DISPLAY or WAYLAND_DISPLAY, or run it under xvfb-run." : "Run it in a desktop session with an active display.");
             return 3;
@@ -208,17 +207,4 @@ internal static partial class Program
                 ? Infrastructure.Rendering.Windows(Environment.GetEnvironmentVariable(Infrastructure.Rendering.Variable), Infrastructure.Rendering.FirstAdapterIsSoftware)
                 : new Win32PlatformOptions())
             .LogToTrace();
-
-    /// <summary>A GUI-subsystem process on Windows has no console; borrow the parent's for <c>--version</c> and <c>--help</c>.</summary>
-    private static void AttachToParentConsole()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            _ = AttachConsole(-1);
-        }
-    }
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool AttachConsole(int processId);
 }
