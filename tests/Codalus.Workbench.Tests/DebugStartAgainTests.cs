@@ -172,9 +172,6 @@ public sealed class DebugStartAgainTests : IDisposable
         AssertNoProgramLeft();
     }
 
-    /// <summary>The ids of the "programs" the timed-out starts left (the scripted adapter lists them), with those still running.</summary>
-    private (int[] Ids, List<System.Diagnostics.Process> Running) LeftPrograms() => (ProgramIds(), Programs());
-
     /// <summary>
     /// No program a start started is still running (each gets 5 s to exit). The message says what it found: each process's
     /// name and start time against when the last program was started (the programs file's last write). Windows CI, run
@@ -391,6 +388,31 @@ public sealed class DebugStartAgainTests : IDisposable
     }
 
     [Fact]
+    public void A_process_that_started_moments_after_a_program_with_its_id_is_not_the_program()
+    {
+        // Windows CI, run 51058972932: a program killed 200 ms after its start, while a browser started 160 processes.
+        // The running process stands for the one that took the id: the program listed started half a second earlier
+        // (two on macOS, whose start times are only known to within a second).
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", [ScriptedAdapter, "--program"]) { UseShellExecute = false, RedirectStandardInput = true })!;
+        try
+        {
+            const string boot = "boot:";
+            var stamp = Codalus.Tests.ProcessStamp.Of(process);
+            var earlier = stamp.StartsWith(boot, StringComparison.Ordinal)
+                ? boot + (long.Parse(stamp[boot.Length..], System.Globalization.CultureInfo.InvariantCulture) - 50).ToString(System.Globalization.CultureInfo.InvariantCulture) // 100 a second
+                : (long.Parse(stamp, System.Globalization.CultureInfo.InvariantCulture) - TimeSpan.FromSeconds(OperatingSystem.IsMacOS() ? 2 : 0.5).Ticks).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            Assert.True(TookItsId(process, earlier));
+            Assert.False(TookItsId(process, stamp));
+        }
+        finally
+        {
+            process.Kill();
+            process.WaitForExit();
+        }
+    }
+
+    [Fact]
     public async Task A_late_runtime_the_adapter_reports_only_after_a_request_is_debugged_too()
     {
         // netcoredbg on macOS (PR #24's CI): its CreateProcess callback for a runtime that reports after its 5 seconds
@@ -447,9 +469,8 @@ public sealed class DebugStartAgainTests : IDisposable
             }
         }
 
-        var (ids, running) = LeftPrograms();
-        Assert.Single(ids);
-        Assert.True(running.Count == 0, "still running: " + string.Join(", ", running.Select(p => p.Id)));
+        Assert.Single(ProgramIds());
+        AssertNoProgramLeft();
     }
 
     [Fact]
@@ -477,9 +498,8 @@ public sealed class DebugStartAgainTests : IDisposable
             Assert.Contains("The program's runtime started, but the debugger hasn't taken it up in 1 seconds", log.ToString(), StringComparison.Ordinal);
         }
 
-        var (ids, running) = LeftPrograms();
-        Assert.Single(ids);
-        Assert.True(running.Count == 0, "still running: " + string.Join(", ", running.Select(p => p.Id)));
+        Assert.Single(ProgramIds());
+        AssertNoProgramLeft();
     }
 
     [Fact]
@@ -511,9 +531,8 @@ public sealed class DebugStartAgainTests : IDisposable
 
         // Each timed-out start's program went with its adapter (netcoredbg's disconnect doesn't end one it never saw
         // the runtime of): none is left running.
-        var (ids, running) = LeftPrograms();
-        Assert.Equal(DebugService.StartupAttempts - 1, ids.Length);
-        Assert.True(running.Count == 0, "still running: " + string.Join(", ", running.Select(p => p.Id)));
+        Assert.Equal(DebugService.StartupAttempts - 1, ProgramIds().Length);
+        AssertNoProgramLeft();
     }
 
     [Fact]
@@ -531,9 +550,8 @@ public sealed class DebugStartAgainTests : IDisposable
         Assert.Equal(DebugState.Idle, debug.State);
 
         // The last start's program went too.
-        var (ids, running) = LeftPrograms();
-        Assert.Equal(DebugService.StartupAttempts, ids.Length);
-        Assert.True(running.Count == 0, "still running: " + string.Join(", ", running.Select(p => p.Id)));
+        Assert.Equal(DebugService.StartupAttempts, ProgramIds().Length);
+        AssertNoProgramLeft();
     }
 
     [Fact]
@@ -755,9 +773,8 @@ public sealed class DebugStartAgainTests : IDisposable
         Assert.Equal(DebugState.Idle, debug.State);
 
         // The timed-out start's program went with its adapter.
-        var (ids, running) = LeftPrograms();
-        Assert.Single(ids);
-        Assert.True(running.Count == 0, "still running: " + string.Join(", ", running.Select(p => p.Id)));
+        Assert.Single(ProgramIds());
+        AssertNoProgramLeft();
     }
 
     [Fact]
@@ -786,9 +803,8 @@ public sealed class DebugStartAgainTests : IDisposable
         Assert.Equal(DebugState.Idle, debug.State);
 
         // Every start's program went: the last one's with its adapter too.
-        var (ids, running) = LeftPrograms();
-        Assert.Equal(DebugService.StartupAttempts, ids.Length);
-        Assert.True(running.Count == 0, "still running: " + string.Join(", ", running.Select(p => p.Id)));
+        Assert.Equal(DebugService.StartupAttempts, ProgramIds().Length);
+        AssertNoProgramLeft();
     }
 
     [Fact]
@@ -871,9 +887,8 @@ public sealed class DebugStartAgainTests : IDisposable
             Assert.Contains("[Api] Could not start: Failed command 'configurationDone' : 0x80004005", output.ToString(), StringComparison.Ordinal);
         }
 
-        var (ids, running) = LeftPrograms();
-        Assert.Equal(DebugService.StartupAttempts, ids.Length);
-        Assert.True(running.Count == 0, "still running: " + string.Join(", ", running.Select(p => p.Id)));
+        Assert.Equal(DebugService.StartupAttempts, ProgramIds().Length);
+        AssertNoProgramLeft();
     }
 
     [Fact]
