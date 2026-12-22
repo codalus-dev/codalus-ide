@@ -147,6 +147,20 @@ passed the release run's gates): it brings in the release branch's fixes and kee
 `develop`'s `VERSION` (already past the release since step 3). If anything else conflicts, it stops with an error; merge `master` into `develop` in a pull request
 (a branch off `develop` that merges `master`, the conflicts resolved). The job needs the repository's *Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General → Workflow permissions); with it off, the job pushes `develop-after/X.Y.Z` and stops at "GitHub Actions is not permitted to create or approve pull requests": open that branch's pull request into `develop` by hand and merge it when its checks pass. Then delete `release/X.Y.Z`.
 
+## Pulling a release
+
+A bad release is withdrawn so that installed copies that don't have it yet never get it; the next release fixes the ones
+that do. The IDE finds the newest release of its channel in two ways, so do both:
+
+1. Point the plain downloads at the release before it:
+   - stable: `gh release edit v<previous> --latest`
+   - nightly: `bash eng/nightly-pointer.sh v<previous nightly>`
+2. End the bad release's title with "(pulled)": `gh release edit v<bad> --title "Codalus IDE <bad> (pulled)"`. Versions up
+   to 1.4, and later ones when the plain downloads don't answer, look through the API and skip it by that.
+
+The release tagged `nightly` only holds the file that names the newest nightly (`latest.txt`). Don't delete it, and don't
+make it the latest release.
+
 ## Hotfixes
 
 A branch off `master` with `VERSION` set to the patch version (`X.Y.(Z+1)`, such as 0.5.1), a pull request into

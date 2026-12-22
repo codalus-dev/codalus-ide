@@ -50,10 +50,16 @@ Velopack checks each package it downloads against the size and SHA-256 that the 
   - Changing the channel checks the new one at once.
   - When the newest release there is older (nightly → stable), a confirmation comes first, and then that release is installed (`AllowVersionDowngrade`).
 - **What's New:** the release notes of every version since the running one go into the state folder when a download finishes. The updated IDE opens them once, as a Markdown preview, and Help → What's New opens them again.
-- **Pulled releases:** a release whose title ends with "(pulled)" is skipped, so clients that haven't installed it never see it. The next release fixes the ones that have.
+- **Pulled releases:** a release whose title ends with "(pulled)" is skipped, so clients that haven't installed it never see it. The next release fixes the ones that have. *Update 2026-12-22:* the plain downloads (below) can't see a title, so pulling also points them at the release before it (`docs/release/releasing.md`, "Pulling a release").
 
 **The feed and its signature** (D19).
 - `GitHubReleaseStore` lists the repository's releases itself (three pages of 100, newest first). A channel's feed comes from the newest release of its kind that carries it: `vX.Y.Z` for stable, `vX.Y.Z-nightly.…` for nightly. A package the feed names is found by its file name in any release, so delta chains across releases work.
+- *Update 2026-12-22: plain downloads first.* GitHub's API allows 60 requests an hour without a token, counted by IP address, so other tools and machines on a network could use them up, and a check then failed with "403 (rate limit exceeded)". A check now reads github.com's plain downloads, which that limit doesn't count:
+  - stable: `/releases/latest` redirects to the newest stable release's page, whose address has its tag;
+  - nightly: GitHub has no such address for prereleases, so the pipeline writes the newest nightly's tag to `latest.txt` in a prerelease tagged `nightly` (`eng/nightly-pointer.sh`);
+  - the feed and its signature then come from that tag's own address, and each package from the release of the version the feed gives it.
+  - The pointer isn't signed. It only picks a release, whose feed must still verify, and a check never offers an older version by itself.
+  - The API is still asked, as described above, when the downloads don't have the answer (a release without the channel's feed, a private repository, github.com not answering). When its limit is reached, the message says so and when to try again.
 - **Signature:** each `releases.<channel>.json` has a `.sig`, the base64 of an ECDSA P-256 / SHA-256 signature (DER) over the file's bytes. `eng/package.sh` makes it with `openssl` from the `FEED_SIGNING_KEY` secret (`DAEDALUS_FEED_KEY`).
   - The public key is built in (`FeedSignature.ProjectKey`, also `eng/packaging/update-feed-key.pub.pem`).
   - A feed without a valid signature, or with a package that has no SHA-256, is refused. The hashes in the signed feed are what Velopack checks every download against, so the signature covers the packages too.
@@ -73,7 +79,7 @@ Velopack checks each package it downloads against the size and SHA-256 that the 
 
 ## Consequences
 
-- An installed IDE talks to `api.github.com` and GitHub's download hosts every four hours unless `update.mode` is `off`. The call is listed with the other network calls.
+- An installed IDE talks to `github.com` and GitHub's download hosts every four hours (and to `api.github.com` when they don't have the answer) unless `update.mode` is `off`. The call is listed with the other network calls.
 - The feed signing key is a single point of trust. Losing it means a release with a new key that older clients refuse, so keep a copy outside GitHub (go-public checklist).
 - Applying happens after exit, so a crash before exit leaves the download for the next run's check, which finds it in Velopack's packages folder.
 - `TODO(issue)`:

@@ -94,7 +94,7 @@ public sealed class ReleaseFeedTests : IDisposable
 
         Assert.Equal(("v0.3.0", Feed), (feed?.Tag, feed?.Json));
         Assert.Equal("older", File.ReadAllText(target)); // a package from an older release, found by name
-        Assert.All(github.Requests, r => Assert.Equal(("Bearer", "token-123"), (r.Headers.Authorization?.Scheme, r.Headers.Authorization?.Parameter)));
+        Assert.All(github.Requests.Where(r => r.RequestUri!.Host != "github.com"), r => Assert.Equal(("Bearer", "token-123"), (r.Headers.Authorization?.Scheme, r.Headers.Authorization?.Parameter)));
         Assert.All(github.Requests, r => Assert.NotEmpty(r.Headers.UserAgent));
         Assert.Contains(github.Requests, r => r.RequestUri!.AbsolutePath.EndsWith("/assets/v0.2.0/Codalus-0.2.0-win-x64-stable-full.nupkg", StringComparison.Ordinal));
     }
@@ -112,12 +112,109 @@ public sealed class ReleaseFeedTests : IDisposable
         Assert.Contains(github.Requests, r => r.RequestUri!.Host == "downloads.example" && r.Headers.Authorization is null);
     }
 
-    /// <summary>GitHub's releases API and asset downloads, in memory.</summary>
+    [Theory]
+    [InlineData("stable", "v0.3.0", "0.3.0")]
+    [InlineData("nightly", "v0.4.0-nightly.20261012.3", "0.4.0-nightly.20261012.3")]
+    public async Task On_GitHub_a_public_repository_s_feed_and_packages_never_ask_the_API(string kind, string tag, string version)
+    {
+        var feedJson = Feed.Replace("0.3.0", version, StringComparison.Ordinal).Replace("win-x64-stable", "win-x64-" + kind, StringComparison.Ordinal);
+        var feedName = $"releases.win-x64-{kind}.json";
+        var package = $"Codalus-{version}-win-x64-{kind}-full.nupkg";
+        var github = new FakeGitHub { Latest = "v0.3.0", RateLimited = true };
+        github.Release("nightly", "Nightly update pointer", ("latest.txt", "v0.4.0-nightly.20261012.3\n"));
+        github.Release(tag, "Codalus IDE " + version, (feedName, feedJson), (feedName + ".sig", FeedSignature.Sign(Encoding.UTF8.GetBytes(feedJson), _key)), (package, "0123456789"));
+        using var http = new HttpClient(github);
+        var store = new GitHubReleaseStore(http, "owner/repo", _publicKey, _ => throw new InvalidOperationException("No token is needed."));
+        var target = Path.Combine(_folder, "package.nupkg");
+
+        var feed = await store.GetFeedAsync("win-x64-" + kind, TestContext.Current.CancellationToken);
+        await store.DownloadAsync(package, target, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal((tag, feedJson, "https://github.com/owner/repo/releases/tag/" + tag), (feed?.Tag, feed?.Json, feed?.ReleasePage?.AbsoluteUri));
+        Assert.Equal("0123456789", File.ReadAllText(target));
+        Assert.All(github.Requests, r => Assert.Equal("github.com", r.RequestUri!.Host));
+    }
+
+    [Theory]
+    [InlineData(null)] // no pointer yet, or it's being replaced
+    [InlineData("v0.3.0")] // a stable release's tag
+    [InlineData("v0.4.0-nightly.1/../../../elsewhere")]
+    [InlineData("v0.4.0-nightly.20261013.9")] // a nightly without this platform's feed
+    public async Task On_GitHub_the_API_answers_when_the_nightly_pointer_doesn_t(string? pointer)
+    {
+        var github = new FakeGitHub { Latest = "v0.3.0" };
+        if (pointer is not null)
+        {
+            github.Release("nightly", "Nightly update pointer", ("latest.txt", pointer));
+        }
+
+        github.Release("v0.4.0-nightly.20261012.3", "Codalus IDE", ("releases.win-x64-nightly.json", Feed), ("releases.win-x64-nightly.json.sig", FeedSignature.Sign(Encoding.UTF8.GetBytes(Feed), _key)));
+        using var http = new HttpClient(github);
+        var store = new GitHubReleaseStore(http, "owner/repo", _publicKey, _ => Task.FromResult<string?>(null));
+
+        var feed = await store.GetFeedAsync("win-x64-nightly", TestContext.Current.CancellationToken);
+
+        Assert.Equal("v0.4.0-nightly.20261012.3", feed?.Tag);
+        Assert.DoesNotContain(github.Requests, r => r.RequestUri!.AbsolutePath.Contains("elsewhere", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task On_GitHub_a_public_feed_that_isn_t_signed_is_refused()
+    {
+        var github = new FakeGitHub { Latest = "v0.3.0" };
+        github.Release("v0.3.0", "Codalus IDE 0.3.0", ("releases.win-x64-stable.json", Feed));
+        using var http = new HttpClient(github);
+        var store = new GitHubReleaseStore(http, "owner/repo", _publicKey, _ => Task.FromResult<string?>(null));
+
+        await Assert.ThrowsAsync<FeedVerificationException>(() => store.GetFeedAsync("win-x64-stable", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task On_GitHub_the_API_s_limit_says_when_to_try_again()
+    {
+        var github = new FakeGitHub { RateLimited = true };
+        using var http = new HttpClient(github);
+        var store = new GitHubReleaseStore(http, "owner/repo", _publicKey, _ => Task.FromResult<string?>(null));
+
+        var limit = await Assert.ThrowsAsync<UpdateRateLimitException>(() => store.GetFeedAsync("win-x64-stable", TestContext.Current.CancellationToken));
+
+        Assert.Equal(github.Reset, limit.RetryAt);
+        // The limit ends within the minute it names: the next one is safe.
+        var after = github.Reset.AddSeconds(60 - github.Reset.Second).ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+        Assert.Equal($"GitHub's limit on requests is reached for now. Try again after {after}.", limit.Message);
+    }
+
+    [Fact]
+    public void Only_a_request_limit_is_reported_as_one()
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 13, 8, 0, TimeSpan.Zero);
+        using var forbidden = new HttpResponseMessage(HttpStatusCode.Forbidden);
+        using var secondary = new HttpResponseMessage(HttpStatusCode.Forbidden) { Headers = { { "Retry-After", "60" }, { "X-RateLimit-Remaining", "41" } } };
+        using var past = new HttpResponseMessage(HttpStatusCode.Forbidden) { Headers = { { "X-RateLimit-Remaining", "0" }, { "X-RateLimit-Reset", "1" } } };
+        using var tooMany = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+
+        Assert.Null(UpdateRateLimitException.From(forbidden, now));
+        Assert.Equal(now.AddMinutes(1), UpdateRateLimitException.From(secondary, now)?.RetryAt);
+        Assert.Equal((true, null), (UpdateRateLimitException.From(past, now) is { } p, UpdateRateLimitException.From(past, now)?.RetryAt)); // a clock that's ahead: no time
+        Assert.Equal("GitHub's limit on requests is reached for now. Try again later.", UpdateRateLimitException.From(tooMany, now)?.Message);
+    }
+
+    /// <summary>
+    /// GitHub's releases API and asset downloads, in memory; github.com's plain downloads too once <see cref="Latest"/> is
+    /// set (without it, as for a private repository, they're all 404).
+    /// </summary>
     private sealed class FakeGitHub : HttpMessageHandler
     {
         private readonly List<(string Tag, string Name, (string Name, string Content)[] Assets)> _releases = [];
 
         public List<HttpRequestMessage> Requests { get; } = [];
+
+        public string? Latest { get; init; }
+
+        /// <summary>The API's hourly limit is used up, until <see cref="Reset"/>.</summary>
+        public bool RateLimited { get; init; }
+
+        public DateTimeOffset Reset { get; } = new(DateTime.UtcNow.Date.AddDays(1).AddSeconds(12 * 3600 + 30), TimeSpan.Zero);
 
         public void Release(string tag, string name, params (string Name, string Content)[] assets) => _releases.Add((tag, name, assets));
 
@@ -125,6 +222,30 @@ public sealed class ReleaseFeedTests : IDisposable
         {
             Requests.Add(request);
             var path = request.RequestUri!.AbsolutePath;
+            if (request.RequestUri.Host == "github.com")
+            {
+                if (Latest is null)
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+                }
+
+                if (path == "/owner/repo/releases/latest")
+                {
+                    // As after the redirect HttpClient follows.
+                    var page = Ok(string.Empty);
+                    page.RequestMessage = new HttpRequestMessage(request.Method, "https://github.com/owner/repo/releases/tag/" + Latest);
+                    return Task.FromResult(page);
+                }
+            }
+            else if (RateLimited)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)
+                {
+                    ReasonPhrase = "rate limit exceeded",
+                    Headers = { { "X-RateLimit-Remaining", "0" }, { "X-RateLimit-Reset", Reset.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture) } },
+                });
+            }
+
             if (path == "/repos/owner/repo/releases")
             {
                 var json = new StringBuilder("[");
