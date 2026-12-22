@@ -8168,6 +8168,8 @@
   "msg.uiScale.changed": "UI 缩放将在 Codalus IDE 再次启动时更改。",
   "msg.uiScale.restart": "重启",
   "msg.updateService.developmentBuild": "开发版本不会自行更新。",
+  "msg.updateService.rateLimit": "已暂时达到 GitHub 的请求次数上限。请稍后重试。",
+  "msg.updateService.rateLimitUntil": "已暂时达到 GitHub 的请求次数上限。请在 {0} 之后重试。",
   "msg.updates.codalusStudioIsUpToDate": "Codalus IDE {0} 已是最新版本。",
   "msg.updates.copyCommand": "复制命令",
   "msg.updates.couldntCheckForUpdates": "无法检查更新：{0}",

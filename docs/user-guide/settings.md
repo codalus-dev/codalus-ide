@@ -268,7 +268,7 @@ Tools → Open Keyboard Shortcuts lists every command with its shortcut.
 
 | What | Where | When | Off |
 |---|---|---|---|
-| Update checks and downloads | `api.github.com`, GitHub's release downloads | after startup, then every 4 hours | Updates → off |
+| Update checks and downloads | `github.com` and its release downloads; `api.github.com` when they don't have the answer | after startup, then every 4 hours | Updates → off |
 | NuGet | your NuGet feeds (nuget.org by default) | restore, the package manager | your `NuGet.Config` |
 | Node.js and the web language servers | `nodejs.org`, the npm registry | the first web file, after asking | Web → Web Language Servers → off |
 | The browser debugger (vscode-js-debug) | GitHub's release downloads | the first browser debug session | don't debug in the browser |
