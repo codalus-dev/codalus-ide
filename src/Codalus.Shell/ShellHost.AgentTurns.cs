@@ -80,6 +80,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
 
         AgentChanges.Refresh();
         CloseStaleAgentTurnDiffs();
+        _editorAgentChanges?.Invoke(this, EventArgs.Empty);
     }
 
     private void ApplyAgentTurnLimits(AgentTurns turns)
@@ -94,6 +95,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         {
             AgentChanges.Refresh();
             CloseStaleAgentTurnDiffs();
+            _editorAgentChanges?.Invoke(this, EventArgs.Empty);
         }
     });
 
@@ -207,13 +209,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
             return;
         }
 
-        async Task<string> Side(bool left)
-        {
-            var (l, r) = await turns.ReviewAsync(turn, file, _lifetime.Token).ConfigureAwait(true);
-            return AgentTurns.AsText(left ? l : r) ?? string.Empty;
-        }
-
-        var key = "agentTurn:" + turn.Id + ":" + file.Path;
+        var key = AgentTurnDiffKey(turn, file);
         if (Layout.FindDocument<DiffDocument>("diff:revisions:" + key) is { } open)
         {
             await open.ViewModel.LoadAsync().ConfigureAwait(true);
@@ -221,9 +217,26 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
             return;
         }
 
-        var viewModel = new DiffViewModel(
+        var viewModel = NewAgentTurnDiff(turns, turn, file);
+        var document = NewDiffDocument(viewModel);
+        await viewModel.LoadAsync().ConfigureAwait(true);
+        Layout.OpenDocument(document, focus: true);
+    }
+
+    private static string AgentTurnDiffKey(AgentTurn turn, AgentTurnFile file) => "agentTurn:" + turn.Id + ":" + file.Path;
+
+    /// <summary>A turn's review of a file: before the turn (and what was kept) against the agent's version (less what was undone).</summary>
+    private DiffViewModel NewAgentTurnDiff(AgentTurns turns, AgentTurn turn, AgentTurnFile file)
+    {
+        async Task<string> Side(bool left)
+        {
+            var (l, r) = await turns.ReviewAsync(turn, file, _lifetime.Token).ConfigureAwait(true);
+            return AgentTurns.AsText(left ? l : r) ?? string.Empty;
+        }
+
+        return new DiffViewModel(
             Path.Combine(turns.WorkspaceRoot, file.Path),
-            key,
+            AgentTurnDiffKey(turn, file),
             Localizer.Get("agentChanges.before", "Before"),
             () => Side(left: true),
             turn.Agent ?? turn.SourceTitle,
@@ -231,9 +244,6 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         {
             TurnReview = (action, text) => ReviewAgentTurnFileAsync(turns, turn, file, action, text),
         };
-        var document = NewDiffDocument(viewModel);
-        await viewModel.LoadAsync().ConfigureAwait(true);
-        Layout.OpenDocument(document, focus: true);
     }
 
     /// <summary>Keep or Undo of chosen changes in a turn's review: the new left or right side.</summary>

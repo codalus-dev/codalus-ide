@@ -38,6 +38,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
     private Avalonia.Input.InputElement? _lensReturnFocus;
     private EditorParts? _primary;
     private EditorParts? _split;
+    private AgentChangesBar? _agentBar;
     private readonly NavigationBar _navigationBar = new();
     private readonly DockPanel _layout = new();
     private readonly bool _markdownPreview;
@@ -225,6 +226,32 @@ public sealed class CodeEditorView : UserControl, IPaneView
     /// <summary>The Peek Definition popup, once shown (tests).</summary>
     public PeekPresenter? Peek => _peek;
 
+    /// <summary>The bar over the editor while its file has agent changes to review (M88b; tests).</summary>
+    internal AgentChangesBar? AgentBar => _agentBar;
+
+    /// <summary>
+    /// Moves the caret to the next (1) or previous (-1) agent change, wrapping around at the ends, and shows it. False when
+    /// the file has none.
+    /// </summary>
+    public bool GoToAgentChange(int direction)
+    {
+        if (_primary is not { } parts || parts.Controller.AgentEdits is not { Count: > 0 } edits)
+        {
+            return false;
+        }
+
+        var editor = (_split is { } split && split.Editor.IsKeyboardFocusWithin ? split : parts).Editor;
+        var caret = editor.TextArea.Caret.Line;
+        var lines = edits.Select(e => Math.Clamp(e.Change.Line, 1, editor.Document.LineCount)).Distinct().Order().ToList();
+        var target = direction > 0
+            ? lines.FirstOrDefault(l => l > caret, lines[0])
+            : lines.LastOrDefault(l => l < caret, lines[^1]);
+        editor.TextArea.Caret.Position = new AvaloniaEdit.TextViewPosition(target, 1);
+        editor.TextArea.Caret.BringCaretToView();
+        editor.TextArea.Focus();
+        return true;
+    }
+
     /// <summary>The primary editor's change peek (ADR 0008).</summary>
     public ChangePeek ChangePeek => _primary?.ChangePeek ?? throw new InvalidOperationException("The view is not attached.");
 
@@ -337,6 +364,14 @@ public sealed class CodeEditorView : UserControl, IPaneView
         }
 
         _primary = CreateEditor(primary: true);
+        if (_agentBar is null)
+        {
+            // Under the navigation bar, right over the text whose changes it counts (M88b).
+            _agentBar = new AgentChangesBar(_primary.Controller, _services, GoToAgentChange);
+            DockPanel.SetDock(_agentBar, Avalonia.Controls.Dock.Top);
+            _layout.Children.Insert(_layout.Children.IndexOf(_navigationBar) + 1, _agentBar);
+        }
+
         _editors.Children.Clear();
         _editors.RowDefinitions = new RowDefinitions("0,0,*");
         _editors.Children.Add(Row(_primary, 2, _lightbulb));
@@ -376,6 +411,12 @@ public sealed class CodeEditorView : UserControl, IPaneView
         _document.Model.PropertyChanged -= OnModelPropertyChanged;
         _markdown?.Release();
         _navigationBar.Detach();
+        if (_agentBar is not null)
+        {
+            _layout.Children.Remove(_agentBar);
+            _agentBar = null;
+        }
+
         primary.Controller.LightbulbChanged -= OnLightbulbChanged;
         primary.ChangePeek.Release();
         _split?.ChangePeek.Release();

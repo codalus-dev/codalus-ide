@@ -53,6 +53,37 @@ public sealed class AgentTurnsTests : IDisposable
     }
 
     [Fact]
+    public async Task The_newest_turn_with_a_files_changes_still_to_review_is_the_one_the_editor_marks()
+    {
+        Write("a.txt", "a\n");
+        Write("b.txt", "b\n");
+        using var turns = NewTurns();
+        await turns.BeginAsync("chat", "AI Chat", null, "First", Ct);
+        Write("a.txt", "A\n");
+        var first = await turns.EndAsync("chat", Ct);
+        await turns.BeginAsync("chat", "AI Chat", null, "Second", Ct);
+        Write("a.txt", "AA\n");
+        Write("b.txt", "B\n");
+        await turns.EndAsync("chat", Ct);
+        var running = await turns.BeginAsync("console:1", "Claude (AI Console)", "claude", "Third", Ct);
+        Write("a.txt", "AAA\n");
+        var second = turns.Turns.Single(t => t.Prompt == "Second");
+
+        // The running turn isn't marked yet; the newest ended one with the file is.
+        var pending = turns.PendingFor(Path.Combine(Workspace, "a.txt"));
+        Assert.Same(second, pending?.Turn);
+        Assert.Equal("a.txt", pending?.File.Path);
+
+        // Once it's reviewed, the turn before it.
+        var file = second.Files.Single(f => f.Path == "a.txt");
+        await turns.KeepAsync(second, file, (await turns.ReviewAsync(second, file, Ct)).Right, Ct);
+        Assert.Same(first, turns.PendingFor(Path.Combine(Workspace, "a.txt"))?.Turn);
+        Assert.Same(second, turns.PendingFor(Path.Combine(Workspace, "b.txt"))?.Turn);
+        Assert.Null(turns.PendingFor(Path.Combine(_root, "outside.txt")));
+        Assert.True(running.IsRunning);
+    }
+
+    [Fact]
     public async Task Git_settings_in_the_ides_environment_dont_reach_the_store()
     {
         // A count of command-line settings without their keys stops every git command that reads it.

@@ -78,6 +78,13 @@ internal static partial class BuiltIns
         Add("ai.turns.undoChange", "Undo Change", () => shell.OnDiffAsync(view => view.ApplyToChangeAsync(DiffAction.UndoTurn)), Review);
         Add("ai.turns.keepFile", "Keep File", () => shell.OnDiffAsync(view => view.WholeTurnFileAsync(DiffAction.Keep)), Review);
         Add("ai.turns.undoFile", "Undo File", () => shell.OnDiffAsync(view => view.WholeTurnFileAsync(DiffAction.UndoTurn)), Review);
+        // The editor's agent changes (M88b): its bar's buttons, from the keyboard and the palette.
+        const string InEditor = "activeDocumentKind == textFile && editorAgentChanges";
+        Add("ai.turns.nextEditorChange", "Next Agent Change", () => Sync(() => shell.GoToActiveEditorAgentChange(1)), InEditor);
+        Add("ai.turns.previousEditorChange", "Previous Agent Change", () => Sync(() => shell.GoToActiveEditorAgentChange(-1)), InEditor);
+        Add("ai.turns.peekEditorChange", "Peek Agent Change", () => Sync(shell.PeekActiveEditorAgentChange), InEditor);
+        Add("ai.turns.keepEditorFile", "Keep All Agent Changes in File", () => shell.ActiveEditorAgentFileAsync(keep: true), InEditor);
+        Add("ai.turns.undoEditorFile", "Undo All Agent Changes in File", () => shell.ActiveEditorAgentFileAsync(keep: false), InEditor);
         Add("ai.enable", "Turn On AI Assistance", shell.TurnOnAiAsync, "!aiEnabled");
         Add("ai.chooseProvider", "Choose AI Provider…", shell.ChooseAiProviderAsync, "aiEnabled");
         Add("ai.configureProvider", "Configure AI Provider…", shell.ConfigureAiProviderAsync, "aiEnabled");
