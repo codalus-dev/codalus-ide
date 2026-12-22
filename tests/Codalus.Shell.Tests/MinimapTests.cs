@@ -157,15 +157,21 @@ public class MinimapTests
         });
     }
 
-    [AvaloniaFact]
-    public async Task The_minimap_draws_each_word_where_it_is_on_its_line()
+    [AvaloniaTheory]
+    [InlineData(1.0)]
+    [InlineData(1.5)]
+    [InlineData(2.0)]
+    public async Task The_minimap_draws_each_word_where_it_is_on_its_line(double scale)
     {
         var (f, _, minimap) = await OpenAsync(150);
         await using var __ = f;
+        f.Window.SetRenderScaling(scale);
+        Settle(f);
 
         // The minimap alone, not the window's frame: whatever the window draws over it (an overlay fading in under load)
         // isn't its drawing.
-        using var drawn = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)minimap.Bounds.Width, (int)minimap.Bounds.Height));
+        var size = PixelSize.FromSize(minimap.Bounds.Size, scale);
+        using var drawn = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
         drawn.Render(minimap);
         var pixels = new uint[drawn.PixelSize.Width * drawn.PixelSize.Height];
         var pinned = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
@@ -180,13 +186,17 @@ public class MinimapTests
 
         byte Alpha(int x, int y) => (byte)(pixels[(y * drawn.PixelSize.Width) + x] >> 24);
 
-        // Every line is "xN": a two-column word 4 px in, only the visible area's shade to the right of it, and a gap below.
+        // Every line is "xN": a two-column word 4 logical pixels in, only the visible area's shade to the right of it, and a gap below.
+        var wordX = (int)(5 * scale);
+        var rightX = (int)(40 * scale);
+        var lineHeight = (int)(Minimap.LineHeight * scale);
         for (var line = 0; line < 20; line++)
         {
-            var y = (int)(line * Minimap.LineHeight);
-            Assert.True(Alpha(5, y) > 100, $"line {line}: the word isn't drawn (alpha {Alpha(5, y)})");
-            Assert.True(Alpha(40, y) <= 0x30, $"line {line}: something is drawn right of the word (alpha {Alpha(40, y)}; the visible area's shade is 0x30)");
-            Assert.True(Alpha(5, y + 1) < Alpha(5, y), $"line {line}: the gap below the word (alpha {Alpha(5, y + 1)}) is drawn like it ({Alpha(5, y)})");
+            var y = line * lineHeight;
+            Assert.True(Alpha(wordX, y) > 100, $"line {line}: the word isn't drawn (alpha {Alpha(wordX, y)})");
+            Assert.True(Alpha(rightX, y) <= 0x30, $"line {line}: something is drawn right of the word (alpha {Alpha(rightX, y)}; the visible area's shade is 0x30)");
+            var gap = Alpha(wordX, y + lineHeight - 1);
+            Assert.True(gap < Alpha(wordX, y), $"line {line}: the gap below the word (alpha {gap}) is drawn like it ({Alpha(wordX, y)})");
         }
     }
 }
