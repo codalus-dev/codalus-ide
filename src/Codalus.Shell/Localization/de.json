@@ -3887,6 +3887,7 @@
   "msg.continuousTesting.waiting": "Kontinuierliches Testen: wartet",
   "msg.continuousTesting.waitingForBuild": "Warten auf das Ende des Builds",
   "msg.continuousTesting.waitingForDebugging": "Warten auf das Ende der Debugsitzung",
+  "msg.continuousTesting.waitingForProjects": "Warten auf das Laden der Projekte",
   "msg.continuousTesting.waitingForTests": "Warten auf das Ende des Testlaufs",
   "msg.continuousTesting.waitingForTrust": "Tests werden nur in vertrauenswürdigen Ordnern ausgeführt",
   "msg.coverageMargin.covered": "Abgedeckt ({0})",

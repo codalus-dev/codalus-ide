@@ -3887,6 +3887,7 @@
   "msg.continuousTesting.waiting": "Pruebas continuas: esperando",
   "msg.continuousTesting.waitingForBuild": "Esperando a que termine la compilación",
   "msg.continuousTesting.waitingForDebugging": "Esperando a que termine la sesión de depuración",
+  "msg.continuousTesting.waitingForProjects": "Esperando a que se carguen los proyectos",
   "msg.continuousTesting.waitingForTests": "Esperando a que termine la serie de pruebas",
   "msg.continuousTesting.waitingForTrust": "Las pruebas solo se ejecutan en carpetas de confianza",
   "msg.coverageMargin.covered": "Cubierto ({0})",

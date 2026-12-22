@@ -3887,6 +3887,7 @@
   "msg.continuousTesting.waiting": "Tests continus : en attente",
   "msg.continuousTesting.waitingForBuild": "En attente de la fin de la génération",
   "msg.continuousTesting.waitingForDebugging": "En attente de la fin de la session de débogage",
+  "msg.continuousTesting.waitingForProjects": "En attente du chargement des projets",
   "msg.continuousTesting.waitingForTests": "En attente de la fin de la série de tests",
   "msg.continuousTesting.waitingForTrust": "Les tests ne s'exécutent que dans les dossiers approuvés",
   "msg.coverageMargin.covered": "Couvert ({0})",

@@ -22,7 +22,7 @@ View → Output (`Ctrl+Shift+U`) has a channel per component:
 
 Help → Show Logs opens the Codalus IDE channel. Crash reports are saved in the logs folder:
 
-- Windows: `%LOCALAPPDATA%\Codalus\Logs`
+- Windows: `%LOCALAPPDATA%\Codalus\Logs`, or `Logs` in the [folder you installed it to](getting-started.md#another-folder-or-drive-on-windows)
 - macOS: `~/Library/Logs/Codalus`
 - Linux: `~/.local/state/codalus/logs`
 

@@ -119,7 +119,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M98 | Unity: projects and the Editor | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D91](#decision-register) open, settled at its plan |
 | M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
 | M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
-| M101 | Choose the install folder in Windows setup | planned 2026-12-21 from issue #876, the maintainer's request; [D94](#decision-register) decided |
+| M101 | Choose the install folder in Windows setup | done (at checkpoint, [m101](checkpoints/m101.md), [ADR 0145](adr/0145-windows-setup-folder.md)), 2026-12-22, from issue #876: Setup.exe asks for the folder, the downloads, caches and logs go there with the app, and installing over the app keeps the user's files |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -131,8 +131,8 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 
 | Release | Theme | Milestones |
 |---|---|---|
-| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), and M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22); ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files, M101 choose the install folder in Windows setup |
+| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22), and M101 choose the install folder in Windows setup; ready to cut on the maintainer's go-ahead |
+| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M85 scratch files |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
@@ -1864,16 +1864,16 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 
 **Depends on.** M31 (the Velopack installers), M32 (updates in place), M76 (the workloads, the largest downloads).
 
-**Decisions** (D94, the maintainer's answers of 2026-12-21):
+**Decisions** (D94, the maintainer's answers of 2026-12-21; [ADR 0145](adr/0145-windows-setup-folder.md)):
 1. A plain Windows dialog of the system's look, not a window in the IDE's themes.
 2. The chosen folder takes the app and what it downloads: components and workloads, caches and logs. Settings, plugins and state stay in the user's profile.
-3. It ships in 1.6, after a time in the nightlies.
+3. It ships in 1.5: first decided for 1.6, moved when Velopack's installer turned out to delete plugins and state when it's run over an installed app.
 
 **Scope.**
 1. **The window:** opened by Setup.exe, it shows the folder and the free space on its drive, with Browse and Install. The default folder doesn't change, so accepting it is one click. It then runs Velopack's own installer with the folder chosen.
 2. **A folder of its own:** Velopack's installer replaces a folder that exists, so a folder picked that has other files gets a `Codalus` folder inside it, shown before anything is installed.
 3. **Refusals in words:** a folder the user can't write, too little room, a network or removable drive.
-4. **An install that's there already:** its folder is the one offered.
+4. **An install that's there already:** Setup offers to install over it where it is, and keeps the user's files in it (Velopack's installer would delete them).
 5. **Without a window:** `--silent` and `--installto` work as before, for winget and scripts.
 6. **Downloads, caches and logs next to the app** for a new install outside the default folder. Installs from before keep theirs where they are, so nothing is downloaded twice.
 7. **Docs:** Installing, Troubleshooting, the environment variables, the Download page.
@@ -4877,7 +4877,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D91 | [M98](#m98--unity-projects-and-the-editor)'s questions: (1) how the Editor and the IDE talk: Unity's own IDE package and its protocol, or a small package of ours; (2) who adds a package to the project; (3) which Unity versions open; (4) core or a workload | M98's plan | (1) a package of ours (MIT), as Unity's knows only the IDEs it was written for; (2) the IDE offers, the user agrees, and the change to `Packages/manifest.json` is shown first; (3) Unity 7.0 and later in full, older ones as plain C# projects with a line that says so; (4) a Unity workload, as Godot's | open |
 | D92 | [M99](#m99--unity-debugging-on-coreclr)'s questions: (1) what `F5` does: attach to the open Editor, and enter Play mode or not; (2) an Editor in Release code optimization; (3) which players; (4) IL2CPP players | M99's plan | (1) attach and enter Play mode, with Attach to Unity Editor beside it; (2) offer to switch it to Debug through the Editor's package; (3) CoreCLR desktop players on this machine; (4) left out, a candidate of its own | open |
 | D93 | [M100](#m100--unity-tests-assets-and-profiling)'s questions: (1) where tests run: the open Editor, a batch-mode Editor or both; (2) which C# checks against assets; (3) the running game's Hierarchy in the Live Visual Tree; (4) shaders; (5) the pull requests | M100's plan | (1) the open Editor, batch mode when none is open; (2) uses in scenes and prefabs, tags, layers, scene names and input actions; (3) yes; (4) highlighting only; (5) three | open |
-| D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6 |
+| D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6, then 1.5 (2026-12-22), as it also keeps the plugins and state that an install over the app deleted |
 
 ## Change log
 
@@ -5213,4 +5213,5 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-21: M79c built ([m79c](checkpoints/m79c.md)): debugging .NET in a pod, with the maintainer's answer on the debug container's image (`mcr.microsoft.com/dotnet/runtime-deps`, changeable in `kubernetes.debugImage`). M79 is done.
 - 2026-12-21: M101 added from issue #876, the maintainer's request: a folder choice in Windows' Setup.exe, in 1.6 (D94 decided). For 1.5, the command-line choice (`--installto`, winget's `--location`) is documented.
 - 2026-12-21: D81 settled by the maintainer (ADR 0144); M88a built: agent turns checkpointed in a Git folder of Codalus's own, the Agent Changes window, Keep and Undo per change in the diff, and Rewind ([m88a](checkpoints/m88a.md)).
+- 2026-12-22: M101 built ([m101](checkpoints/m101.md)) and moved from 1.6 to 1.5, the maintainer's choice.
 - 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.

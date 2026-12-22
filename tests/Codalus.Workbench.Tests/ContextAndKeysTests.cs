@@ -118,6 +118,40 @@ public class AppPathsTests
     }
 
     [Fact]
+    public void A_windows_install_in_a_chosen_folder_keeps_only_its_cache_and_logs_there()
+    {
+        var env = Env(("APPDATA", @"C:\U\Roaming"), ("LOCALAPPDATA", @"C:\U\Local"), ("USERPROFILE", @"C:\U"));
+        var paths = AppPaths.Resolve(PlatformKind.Windows, env, null, @"D:\Codalus");
+        var profile = AppPaths.Resolve(PlatformKind.Windows, env, null);
+        Assert.Equal((Path.Combine(@"D:\Codalus", "Cache"), Path.Combine(@"D:\Codalus", "Logs")), (paths.Cache, paths.Logs));
+        Assert.Equal((profile.Config, profile.Data, profile.State), (paths.Config, paths.Data, paths.State));
+
+        // A user data folder still takes everything.
+        Assert.StartsWith(Path.GetFullPath("data"), AppPaths.Resolve(PlatformKind.Windows, env, "data", @"D:\Codalus").Cache, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_a_new_installs_folder_has_its_cache()
+    {
+        var root = Directory.CreateTempSubdirectory("codalus-install-").FullName;
+        try
+        {
+            var app = Directory.CreateDirectory(Path.Combine(root, "current")).FullName + Path.DirectorySeparatorChar;
+            Assert.Null(AppPaths.InstallFolderOf(app)); // the zip
+
+            File.WriteAllText(Path.Combine(root, "Update.exe"), string.Empty);
+            Assert.Null(AppPaths.InstallFolderOf(app)); // an install from before 1.5: its cache stays in the profile
+
+            AppPaths.CreateInstallFolders(root);
+            Assert.Equal(root, AppPaths.InstallFolderOf(app));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Linux_follows_xdg_with_defaults()
     {
         var paths = AppPaths.Resolve(PlatformKind.Linux, Env(("HOME", "/home/u"), ("XDG_CONFIG_HOME", "/cfg"), ("XDG_CACHE_HOME", "relative/ignored")), null);

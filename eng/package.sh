@@ -257,7 +257,12 @@ case "$rid" in
     step "Windows: Setup.exe (Velopack)"
     "$vpk" pack "${vpk_args[@]}" --packDir "$(native "$app")" --mainExe codalus.exe --icon "$(native "$repo/assets/logo/codalus.ico")" \
       --shortcuts StartMenuRoot --skipVeloAppCheck # a Native AOT exe has no IL for vpk to look for VelopackApp.Run in
-    mv "$feed/$packid-$channel-Setup.exe" "$out/$name-setup.exe"
+    # What users run asks for the folder first, then runs Velopack's installer, which it carries (M101, ADR 0145).
+    step "Windows: the setup window"
+    dotnet publish "$repo/src/Codalus.Setup" -c Release -r "$rid" -o "$stage/setup" -p:Version="$version" -p:DebugType=none -p:DebugSymbols=false
+    dotnet run --project "$repo/eng/Codalus.Release" -c Release -- setup-bundle "$(native "$stage/setup/codalus-setup.exe")" \
+      "$(native "$feed/$packid-$channel-Setup.exe")" "$(native "$out/$name-setup.exe")" "$packid" "$version" "$(native "$app")"
+    rm "$feed/$packid-$channel-Setup.exe"
     rm -f "$feed/$packid-$channel-Portable.zip" # the plain zip above is the portable build
     ;;
   osx-*)

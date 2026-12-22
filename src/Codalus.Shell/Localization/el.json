@@ -3887,6 +3887,7 @@
   "msg.continuousTesting.waiting": "Συνεχής έλεγχος: σε αναμονή",
   "msg.continuousTesting.waitingForBuild": "Αναμονή για το τέλος της μεταγλώττισης",
   "msg.continuousTesting.waitingForDebugging": "Αναμονή για το τέλος της περιόδου λειτουργίας εντοπισμού σφαλμάτων",
+  "msg.continuousTesting.waitingForProjects": "Αναμονή για τη φόρτωση των έργων",
   "msg.continuousTesting.waitingForTests": "Αναμονή για το τέλος της εκτέλεσης ελέγχων",
   "msg.continuousTesting.waitingForTrust": "Οι έλεγχοι εκτελούνται μόνο σε αξιόπιστους φακέλους",
   "msg.coverageMargin.covered": "Καλυμμένο ({0})",

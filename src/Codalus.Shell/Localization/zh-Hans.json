@@ -3887,6 +3887,7 @@
   "msg.continuousTesting.waiting": "连续测试: 正在等待",
   "msg.continuousTesting.waitingForBuild": "正在等待生成结束",
   "msg.continuousTesting.waitingForDebugging": "正在等待调试会话结束",
+  "msg.continuousTesting.waitingForProjects": "正在等待项目加载",
   "msg.continuousTesting.waitingForTests": "正在等待测试运行结束",
   "msg.continuousTesting.waitingForTrust": "测试仅在受信任的文件夹中运行",
   "msg.coverageMargin.covered": "已覆盖（{0}）",

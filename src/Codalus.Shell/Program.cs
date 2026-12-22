@@ -45,7 +45,7 @@ internal static partial class Program
         if (options.ListPlugins || options.InstallPlugins.Count > 0)
         {
             AttachToParentConsole();
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             using var http = new HttpClient();
             var plugins = new Codalus.Workbench.Plugins.PluginCommandLine(paths.PluginsDirectory, Codalus.Platform.PlatformInfo.Current, new Codalus.Workbench.Plugins.PluginGallery(http))
             {
@@ -94,7 +94,7 @@ internal static partial class Program
                 return Infrastructure.HeadlessIde.Run(options);
             }
 
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             var instance = Infrastructure.SingleInstance.PipeName(paths.State);
 
             // An external agent's session (M48): its own pipe, open only while that AI Chat session lives.
@@ -117,7 +117,7 @@ internal static partial class Program
         // codalus diff: hand it to the running shell of this user-data folder, if there is one.
         if (options.Diff is { } diff)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             if (Infrastructure.SingleInstance.TrySend(Infrastructure.SingleInstance.PipeName(paths.State), new Infrastructure.InstanceRequest("diff", [diff.Left, diff.Right])))
             {
                 return 0;
@@ -127,7 +127,7 @@ internal static partial class Program
         // codalus file[:line[:column]]: opens in the running window (unless --new-window), which comes to the front.
         if (options.OpenFile is { } open && !options.NewWindow && options.Bench is null && options.ExitOn is null && options.Remote is null && options.Path is null)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             string[] arguments = options.OpenAt is { } at
                 ? [open, at.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), at.Column.ToString(System.Globalization.CultureInfo.InvariantCulture)]
                 : [open];
@@ -142,7 +142,7 @@ internal static partial class Program
         if (options.Path is { } openPath && options.Remote is null && !options.NewWindow && options.Bench is null && options.ExitOn is null
             && options.Screenshot is null && options.SmokeTest is null && options.Diff is null && options.Merge is null && options.WaitFile is null)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             if (Infrastructure.SingleInstance.Send(Infrastructure.SingleInstance.PipeName(paths.State), new Infrastructure.InstanceRequest("openPath", [openPath], Wait: true)) == true)
             {
                 return 0;
@@ -152,7 +152,7 @@ internal static partial class Program
         // codalus merge and --wait: the running shell does the work and answers when it's done (git waits for us).
         if (options.Merge is { } merge || options.WaitFile is not null)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             var request = options.Merge is { } m
                 ? new Infrastructure.InstanceRequest("merge", [m.Local, m.Remote, m.Base, m.Merged], Wait: true)
                 : new Infrastructure.InstanceRequest("wait", [options.WaitFile!], Wait: true);
@@ -173,7 +173,7 @@ internal static partial class Program
 
         // workbench.uiScale and workbench.titleBar.merged (Linux): Avalonia's X11 backend reads its scale factor and
         // whether it draws the window's frame as it starts (UiScale, MergedTitleBar).
-        var settingsFile = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir).SettingsFile;
+        var settingsFile = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir).SettingsFile;
         App.UiScaleApplied = Infrastructure.UiScale.Apply(settingsFile);
         App.MergedTitleBar = Infrastructure.MergedTitleBar.Applies(settingsFile, OperatingSystem.IsLinux());
 

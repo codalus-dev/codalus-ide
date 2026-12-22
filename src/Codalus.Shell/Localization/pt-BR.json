@@ -3887,6 +3887,7 @@
   "msg.continuousTesting.waiting": "Testes contínuos: aguardando",
   "msg.continuousTesting.waitingForBuild": "Aguardando o fim do build",
   "msg.continuousTesting.waitingForDebugging": "Aguardando o fim da sessão de depuração",
+  "msg.continuousTesting.waitingForProjects": "Aguardando o carregamento dos projetos",
   "msg.continuousTesting.waitingForTests": "Aguardando o fim da execução de testes",
   "msg.continuousTesting.waitingForTrust": "Os testes são executados somente em pastas confiáveis",
   "msg.coverageMargin.covered": "Coberta ({0})",

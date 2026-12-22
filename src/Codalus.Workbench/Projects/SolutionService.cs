@@ -363,6 +363,9 @@ public sealed class SolutionService : IAsyncDisposable
 
         if (isRestart && _solution is { } previous)
         {
+            // A restore the crashed host was running went with it.
+            RestoreState = RestoreState == "running" ? null : RestoreState;
+
             // Keep the user's choices across the restart, but don't restore again.
             open = open with { Trusted = previous.Trusted, Configuration = previous.Active?.Configuration, Platform = previous.Active?.Platform, Restore = false };
         }

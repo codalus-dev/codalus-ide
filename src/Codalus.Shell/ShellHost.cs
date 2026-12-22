@@ -115,7 +115,7 @@ public sealed partial class ShellHost : IAsyncDisposable
     public ShellHost(Application app, ShellOptions options)
     {
         Options = options;
-        Paths = AppPaths.Resolve(PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+        Paths = AppPaths.ForThisApp(options.UserDataDir);
         Paths.EnsureCreated();
         _usedBefore = WasUsed(Paths); // before anything writes to the folder (M46)
         Workbench = new WorkbenchServices(Paths, PlatformInfo.Current, workspaceSettingsFile: null, options.WatchFiles);

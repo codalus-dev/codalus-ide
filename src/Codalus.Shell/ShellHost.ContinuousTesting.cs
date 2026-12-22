@@ -80,8 +80,10 @@ public sealed partial class ShellHost
 
         ContinuousTests.IsEnabled = enabled;
         Workbench.Context.Set("continuousTesting", enabled);
-        if (enabled)
+        if (enabled && Solutions.Projects.Values.Any(p => p.IsTestProject))
         {
+            // Otherwise the first test project does. Done at startup, with the setting on already, it came before the
+            // plugins were known, started none, and wasn't done again.
             ActivateTestProviders();
         }
     }
@@ -119,12 +121,18 @@ public sealed partial class ShellHost
         };
     }
 
-    /// <summary>Why a continuous run waits: an untrusted folder, the user's build or test run, a debug session.</summary>
+    /// <summary>Why a continuous run waits: an untrusted folder, projects still loading, the user's build or test run, a debug session.</summary>
     private string? ContinuousTestingBlocked()
     {
         if (Solutions.Solution is not { Trusted: true })
         {
             return Localizer.Get("msg.continuousTesting.waitingForTrust", "Tests run only in trusted folders");
+        }
+
+        // The Test Explorer lists a restored project's tests seconds before the language host has its packages.
+        if (Solutions.RestoreState == "running" || Languages.HasProjectsToSend)
+        {
+            return Localizer.Get("msg.continuousTesting.waitingForProjects", "Waiting for the projects to load");
         }
 
         if (Debugger.IsActive)
