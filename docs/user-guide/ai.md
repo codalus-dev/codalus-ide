@@ -352,6 +352,8 @@ Agent Changes records what each agent turn changed, so you can review it change 
 
 **Reviewing a turn.** Double-click a file (or select it and press `Enter`) to open its changes: a diff of the file before the turn and as the agent left it. Each change has **Keep** and **Undo** in its margin, on its context menu and for the selected lines, and **Keep File** and **Undo File** are on the diff's toolbar. A kept change stays in the file and leaves the review; an undone change leaves the file. **Keep** and **Undo** on the window's toolbar act on the selected file, or on every file of the selected turn. A reviewed file is greyed.
 
+**In the editor.** A file with changes still to review shows them where they are: a purple mark beside each change in the editor's margin, over the Git marks, and a bar over the text that says which agent changed the file and how many changes are left. Click a mark (or put the caret on the change and use **Peek Agent Change** in the Command Palette) to open the change under its line with **Keep Lines** and **Undo Lines**, for the change or the selected lines. The bar has the previous and next change, **Keep All**, **Undo All** and **Review**, which opens the file's diff. In the Command Palette they are **Next Agent Change**, **Previous Agent Change**, **Keep All Agent Changes in File** and **Undo All Agent Changes in File**. The marks follow your edits, and a line you rewrote since is yours, not marked. A file changed by several turns shows the newest turn's changes first, then the one before once those are reviewed.
+
 **Undo keeps your own edits.** Undo merges three ways: what the agent left, the file as it is now (your unsaved edits included), and what it was before. Your later edits to the same file stay. When they overlap the agent's change, the merge editor opens with the version before the turn (incoming) and yours (current) side by side; closing it gives up and changes nothing. A file that can't be merged line by line (one that isn't UTF-8 text, or that one side created or deleted) asks whether to put it back whole. A file open in an editor changes in the editor, as one step **Edit > Undo** takes back, and is saved if it had no unsaved changes.
 
 **Rewind.** **Rewind** puts every file the agents changed since the selected turn back to how it was before it, merging your own edits in the same way, after asking. The rewind is listed as a turn of its own, so it can be undone or rewound too. It waits while a turn is running.
@@ -362,7 +364,7 @@ Agent Changes records what each agent turn changed, so you can review it change 
 
 **Where it works.** Where agents can run: AI assistance on, a trusted folder, not a remote window. The window says why when it doesn't.
 
-Not supported yet: Keep and Undo in the editor itself, Agent Changes in remote windows, and rewinding the conversation (only the files go back).
+Not supported yet: Agent Changes in remote windows, and rewinding the conversation (only the files go back).
 
 ## What is never sent
 

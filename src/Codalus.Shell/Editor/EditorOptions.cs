@@ -372,6 +372,9 @@ public interface IEditorServices
     /// <summary>Opens a file's working-tree diff as a document (the change peek's Open).</summary>
     Task OpenWorkingTreeDiffAsync(string path) => Task.CompletedTask;
 
+    /// <summary>Agent turns' changes still to review, marked in the editor (M88b); null where turns aren't recorded.</summary>
+    IEditorAgentChanges? AgentChanges => null;
+
     /// <summary>Tests and their outcomes, for the test margin (ADR 0010).</summary>
     Codalus.Workbench.Testing.TestService Tests { get; }
 
@@ -413,4 +416,39 @@ public interface IEditorServices
 
     /// <summary>Shows review threads in a flyout at <paramref name="anchor"/> (clicking their note at the end of a line).</summary>
     void ShowReviewThreads(IReadOnlyList<Codalus.Workbench.Hosting.EditorReviewThread> threads, Avalonia.Controls.Control anchor);
+}
+
+/// <summary>
+/// The file's changes an agent turn made that are still to review (M88b, ADR 0144): the turn's review's two sides, as the
+/// Agent Changes window's diff has them, for the editor to mark where they are in its text.
+/// </summary>
+public sealed record EditorAgentFile(Codalus.Workbench.Ai.Turns.AgentTurn Turn, Codalus.Workbench.Ai.Turns.AgentTurnFile File, string Left, string Right)
+{
+    /// <summary>Who made the changes: the agent's name, or where the turn ran.</summary>
+    public string Agent => Turn.Agent is { Length: > 0 } agent ? agent : Turn.SourceTitle;
+}
+
+/// <summary>Agent turns' changes for the editors (M88b): which a file has, and Keep, Undo and the review for them.</summary>
+public interface IEditorAgentChanges
+{
+    /// <summary>The turns changed (a turn ended, a change was kept or undone, turns were cleared): editors read theirs again.</summary>
+    event EventHandler? Changed;
+
+    /// <summary>The newest turn's changes to a file still to review, or null (none, not UTF-8 text, a checkpoint unread).</summary>
+    Task<EditorAgentFile?> ForAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>The turn's review of the file for the change peek, with Keep and Undo.</summary>
+    ViewModels.DiffViewModel NewPeekDiff(EditorAgentFile file);
+
+    /// <summary>Keeps every change the turn made to the file.</summary>
+    Task KeepFileAsync(EditorAgentFile file);
+
+    /// <summary>Undoes every change the turn made to the file, merged with the edits since.</summary>
+    Task UndoFileAsync(EditorAgentFile file);
+
+    /// <summary>Opens the turn's review of the file as a document.</summary>
+    Task ReviewAsync(EditorAgentFile file);
+
+    /// <summary>An editor's agent changes were worked out again (on the UI thread): the palette's commands follow.</summary>
+    void EditsUpdated();
 }

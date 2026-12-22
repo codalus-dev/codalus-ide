@@ -472,7 +472,17 @@ public sealed class DiffView : UserControl, IPaneView
         spacer.Classes.Add("toolbarSpacer");
         _toolbar = new ToolbarPanel();
         _toolbar.Children.AddRange([_next, _previous, _count, _removedChip, _addedChip]);
-        if (viewModel.IsTurnReview)
+        if (viewModel.IsTurnReview && peek)
+        {
+            // An agent's change in the editor's change peek (M88b): Keep and Undo of it, or of the selected lines, as the
+            // Git peek's Stage Lines and Undo Lines; the editor's bar has the whole file's.
+            _toolbar.Children.Add(Separator());
+            _stageLines = LabeledButton("check", Localizer.Get("diff.keepLines", "Keep Lines"), Localizer.Get("diff.keepLinesTip", "Keep Lines: the change at the caret, or the selected lines"), "ai.turns.keepChange", () => _ = ApplyAsync(DiffAction.Keep, PeekRows(), selected: false));
+            _undoLines = LabeledButton("undo", Localizer.Get("diff.undoLines", "Undo Lines"), Localizer.Get("diff.undoLinesAgentTip", "Undo Lines: the change at the caret, or the selected lines, merged with your edits since"), "ai.turns.undoChange", () => _ = ApplyAsync(DiffAction.UndoTurn, PeekRows(), selected: false));
+            _toolbar.Children.Add(_stageLines);
+            _toolbar.Children.Add(_undoLines);
+        }
+        else if (viewModel.IsTurnReview)
         {
             // An agent turn's review (M88): the whole file kept or undone; each change has its own buttons.
             _toolbar.Children.Add(Separator());
@@ -602,7 +612,9 @@ public sealed class DiffView : UserControl, IPaneView
 
         var rows = PeekRows();
         var lines = rows.Count == 0 ? null : _viewModel.LinesText(rows, old: false) ?? _viewModel.LinesText(rows, old: true);
-        SetLabel(_stageLines, lines is null ? Localizer.Get("diff.stageLines", "Stage Lines") : Localizer.Format("diff.stageLinesOf", "Stage Lines {0}", lines));
+        SetLabel(_stageLines, _viewModel.IsTurnReview
+            ? lines is null ? Localizer.Get("diff.keepLines", "Keep Lines") : Localizer.Format("diff.keepLinesOf", "Keep Lines {0}", lines)
+            : lines is null ? Localizer.Get("diff.stageLines", "Stage Lines") : Localizer.Format("diff.stageLinesOf", "Stage Lines {0}", lines));
         SetLabel(_undoLines, lines is null ? Localizer.Get("diff.undoLines", "Undo Lines") : Localizer.Format("diff.undoLinesOf", "Undo Lines {0}", lines));
         _stageLines.IsEnabled = _undoLines.IsEnabled = rows.Count > 0 && !_viewModel.IsBusy;
     }
