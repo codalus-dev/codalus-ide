@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- Godot's C# API, only as a file the Godot checks' tests compile games against (ADR 0121): not an assembly of the tests. -->
     <PackageReference Include="GodotSharp" GeneratePathProperty="true" ExcludeAssets="all" />
+    <!-- Visual Basic's Roslyn for the host's classes tested here (the host itself takes it from the Visual Basic workload). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Features" />
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>GodotSharpAssembly</_Parameter1>
       <_Parameter2>$(PkgGodotSharp)/lib/net10.0/GodotSharp.dll</_Parameter2>
@@ -23,6 +25,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Codalus.LanguageServices.Host\Codalus.LanguageServices.Host.csproj" />
+    <!-- The Visual Basic workload's folder, for the host started from src/ (tests/Shared/VisualBasicWorkload.cs). -->
+    <ProjectReference Include="..\..\src\Codalus.LanguageServices.VisualBasic\Codalus.LanguageServices.VisualBasic.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Codalus.Workbench\Codalus.Workbench.csproj" />
     <!-- Built so the tests can launch it; not referenced as an assembly. -->
     <ProjectReference Include="..\..\src\Codalus.Projects.Host\Codalus.Projects.Host.csproj" ReferenceOutputAssembly="false" />

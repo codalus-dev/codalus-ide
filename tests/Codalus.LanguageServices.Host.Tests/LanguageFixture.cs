@@ -44,6 +44,15 @@ public class LanguageFixture : IAsyncLifetime
 
     public string File(params string[] relative) => Path.Combine([Fixture, .. relative]);
 
+    /// <summary>How the language host starts, each time it does (a fixture's own: the host without the Visual Basic workload).</summary>
+    protected virtual ProcessLaunchInfo? Launch() => ProcessLaunchInfo.FromPath(RepoPaths.HostAssembly);
+
+    /// <summary>The C# service as the fixture registers it (a fixture's own: the workloads it asks for).</summary>
+    protected virtual LanguageServiceDescriptor Describe(LanguageServiceDescriptor descriptor) => descriptor;
+
+    /// <summary>How many projects the language host loads, when not every one the build host does.</summary>
+    protected virtual int? HostProjects => null;
+
     /// <summary>Whether the fixture starts its hosts (false: a fixture whose tests run on one OS, elsewhere, where they skip).</summary>
     protected virtual bool Enabled => true;
 
@@ -61,7 +70,7 @@ public class LanguageFixture : IAsyncLifetime
         var policy = new SupervisionPolicy { InitialBackoff = TimeSpan.FromMilliseconds(50) };
         Solutions = new SolutionService(() => RepoPaths.BuildHostAssembly, policy);
         var registry = new LanguageServiceRegistry();
-        registry.Register(new LanguageServiceDescriptor("csharp", "C#", [".cs"], "C#", () => ProcessLaunchInfo.FromPath(RepoPaths.HostAssembly)) { Languages = ["csharp", "razor", "axaml", "xaml", "vb"], MoreProjectLanguages = ["VB"] });
+        registry.Register(Describe(new LanguageServiceDescriptor("csharp", "C#", [".cs"], "C#", Launch) { Languages = ["csharp", "razor", "axaml", "xaml", "vb"], MoreProjectLanguages = ["VB"] }));
         Languages = new LanguageService(registry, Solutions, policy);
         Solutions.Log += (_, line) => Record("[build] " + line);
         Solutions.RestoreOutput += (_, line) => Record("[restore] " + line);
@@ -76,7 +85,7 @@ public class LanguageFixture : IAsyncLifetime
             try
             {
                 await WaitUntilAsync(() => Solutions.CompilerInputs.Count(i => i.Value.State == CompilerInputStates.Ok) == projects
-                                           && Languages.Status("csharp") is { State: WorkspaceStates.Ready } status && status.Projects == projects);
+                                           && Languages.Status("csharp") is { State: WorkspaceStates.Ready } status && status.Projects == (HostProjects ?? projects));
             }
             catch (Xunit.Sdk.XunitException)
             {
@@ -94,6 +103,11 @@ public class LanguageFixture : IAsyncLifetime
 
     /// <summary>Changes to the fixture's copy before it opens (a fixture's own files).</summary>
     protected virtual void Prepare()
+    {
+    }
+
+    /// <summary>A fixture's own cleanup, once the hosts stopped.</summary>
+    protected virtual void Cleanup()
     {
     }
 
@@ -118,6 +132,7 @@ public class LanguageFixture : IAsyncLifetime
 
         await Languages.DisposeAsync();
         await Solutions.DisposeAsync();
+        Cleanup();
         try
         {
             Directory.Delete(_root, recursive: true);

@@ -171,21 +171,31 @@ internal sealed class CompletionFeature
     private static bool IsComment(SyntaxTrivia trivia) => trivia.Language == LanguageNames.CSharp
         ? (CSharpKind)trivia.RawKind is CSharpKind.SingleLineCommentTrivia or CSharpKind.MultiLineCommentTrivia
             or CSharpKind.SingleLineDocumentationCommentTrivia or CSharpKind.MultiLineDocumentationCommentTrivia
-        : (VisualBasicKind)trivia.RawKind is VisualBasicKind.CommentTrivia or VisualBasicKind.DocumentationCommentTrivia;
+        : IsVisualBasicComment(trivia.RawKind);
+
+    // Visual Basic's kinds only in methods of their own (VisualBasicPart: the workload may not be here).
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsVisualBasicComment(int kind) => (VisualBasicKind)kind is VisualBasicKind.CommentTrivia or VisualBasicKind.DocumentationCommentTrivia;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsVisualBasicStringText(int kind) => (VisualBasicKind)kind is VisualBasicKind.StringLiteralToken or VisualBasicKind.CharacterLiteralToken
+        or VisualBasicKind.InterpolatedStringTextToken;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsVisualBasicStringStart(int kind) => (VisualBasicKind)kind is VisualBasicKind.DollarSignDoubleQuoteToken;
 
     private static bool IsStringText(SyntaxToken token) => IsStringStart(token) || (token.Language == LanguageNames.CSharp
         ? (CSharpKind)token.RawKind is CSharpKind.StringLiteralToken or CSharpKind.Utf8StringLiteralToken or CSharpKind.CharacterLiteralToken
             or CSharpKind.SingleLineRawStringLiteralToken or CSharpKind.MultiLineRawStringLiteralToken
             or CSharpKind.Utf8SingleLineRawStringLiteralToken or CSharpKind.Utf8MultiLineRawStringLiteralToken
             or CSharpKind.InterpolatedStringTextToken
-        : (VisualBasicKind)token.RawKind is VisualBasicKind.StringLiteralToken or VisualBasicKind.CharacterLiteralToken
-            or VisualBasicKind.InterpolatedStringTextToken);
+        : IsVisualBasicStringText(token.RawKind));
 
     /// <summary>An interpolated string's opening (<c>$"</c>, <c>$@"</c>, <c>$"""</c>): what follows is the string's text.</summary>
     private static bool IsStringStart(SyntaxToken token) => token.Language == LanguageNames.CSharp
         ? (CSharpKind)token.RawKind is CSharpKind.InterpolatedStringStartToken or CSharpKind.InterpolatedVerbatimStringStartToken
             or CSharpKind.InterpolatedSingleLineRawStringStartToken or CSharpKind.InterpolatedMultiLineRawStringStartToken
-        : (VisualBasicKind)token.RawKind is VisualBasicKind.DollarSignDoubleQuoteToken;
+        : IsVisualBasicStringStart(token.RawKind);
 
     private async Task<LspCompletionList> CompleteCoreAsync(Document document, int position, CompletionContext? context, CancellationToken cancellationToken)
     {

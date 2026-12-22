@@ -30,6 +30,7 @@ Each host variable takes the path of the host's apphost or its `.dll` (run with 
 | `CODALUS_PLUGINHOST` | `codalus-pluginhost` instead of `pluginhost/`. `src/Codalus.Workbench/Plugins/PluginManager.cs` |
 | `CODALUS_BUILDHOST` | `codalus-buildhost` instead of `buildhost/`. The build host tests also use it, to test a published host. `src/Codalus.Workbench/Projects/SolutionService.cs` |
 | `CODALUS_LSHOST` | `codalus-lshost`, the C# language service host, instead of `lshost/`. `src/Codalus.LanguageServices.Client/LanguageHostClient.cs` |
+| `CODALUS_LSHOST_VB` | The folder of Roslyn's Visual Basic for the C# language host (the Visual Basic workload: `Microsoft.CodeAnalysis.VisualBasic*.dll` and their messages), instead of `lshost-vb/` beside `lshost/`. The shell sets it to the workload's folder, next to the shell or downloaded. `src/Codalus.LanguageServices.Host/VisualBasicPart.cs` |
 | `CODALUS_REPLHOST` | `codalus-replhost`, the C# Interactive host, instead of the one in `lshost/`. `src/Codalus.Workbench/Interactive/InteractiveService.cs` |
 | `CODALUS_MARKUPHOST` | `codalus-markuphost` (JSON, XML and MSBuild, YAML, `.editorconfig`) instead of `markuphost/`. `src/Codalus.Workbench/Languages/MarkupHostLaunch.cs` |
 | `CODALUS_GDSCRIPTHOST` | `codalus-gdscripthost`, the GDScript language service host, instead of `gdscripthost/`. `src/Codalus.Workbench/Languages/GDScriptHostLaunch.cs` |

@@ -190,6 +190,7 @@ internal sealed class SyntacticDesignerTypeResolver(string? fileNamespace) : IDe
     }
 
     /// <summary>A Visual Basic type or name: its keywords, names that ignore case, <c>Global.</c> left out.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private string? VisualBasicFullName(SyntaxNode node)
     {
         if (node is not (Microsoft.CodeAnalysis.VisualBasic.Syntax.TypeSyntax or Microsoft.CodeAnalysis.VisualBasic.Syntax.MemberAccessExpressionSyntax))

@@ -266,6 +266,11 @@ internal sealed class VisualBasicDesignerCodeGenerator(DesignerModel model, stri
 internal static class DesignerIdentifiers
 {
     public static bool IsValid(string language, string name) => language == DesignerLanguages.VisualBasic
-        ? Microsoft.CodeAnalysis.VisualBasic.SyntaxFacts.IsValidIdentifier(name) && Microsoft.CodeAnalysis.VisualBasic.SyntaxFacts.GetKeywordKind(name) == Microsoft.CodeAnalysis.VisualBasic.SyntaxKind.None
+        ? IsValidVisualBasic(name)
         : Microsoft.CodeAnalysis.CSharp.SyntaxFacts.IsValidIdentifier(name) && Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) == Microsoft.CodeAnalysis.CSharp.SyntaxKind.None;
+
+    // In a method of its own: the Visual Basic workload may not be here (VisualBasicPart).
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsValidVisualBasic(string name) =>
+        Microsoft.CodeAnalysis.VisualBasic.SyntaxFacts.IsValidIdentifier(name) && Microsoft.CodeAnalysis.VisualBasic.SyntaxFacts.GetKeywordKind(name) == Microsoft.CodeAnalysis.VisualBasic.SyntaxKind.None;
 }

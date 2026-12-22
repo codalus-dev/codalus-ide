@@ -413,6 +413,12 @@ public sealed partial class ShellHost
             }
 
             Workbench.Log.AppendLine($"[workloads] {workload.Name} is downloaded.");
+
+            // A language service that started without it (Visual Basic's) starts again with it.
+            if (Languages is { } languages)
+            {
+                await languages.WorkloadArrivedAsync(id).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {

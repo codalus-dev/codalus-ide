@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml.Linq;
 using Codalus.LanguageServices.Protocol;
@@ -264,10 +265,20 @@ internal static class ClassDiagramFeature
     /// <summary>A type a diagram shows: not one the compiler names (top-level statements' <c>Program</c> is one it writes).</summary>
     private static bool Shown(INamedTypeSymbol type) => !type.Name.StartsWith('<') && type.CanBeReferencedByName;
 
-    private static bool IsTypeDeclaration(SyntaxNode node) => node is CSSyntax.BaseTypeDeclarationSyntax or CSSyntax.DelegateDeclarationSyntax
-        or VBSyntax.TypeBlockSyntax or VBSyntax.EnumBlockSyntax or VBSyntax.DelegateStatementSyntax;
+    // Visual Basic's syntax is named only in methods of its own (VisualBasicPart: the workload may not be here).
+    private static bool IsTypeDeclaration(SyntaxNode node) => node.Language == LanguageNames.VisualBasic
+        ? IsVisualBasicTypeDeclaration(node)
+        : node is CSSyntax.BaseTypeDeclarationSyntax or CSSyntax.DelegateDeclarationSyntax;
 
-    private static bool IsMemberBody(SyntaxNode node) => node is CSSyntax.BlockSyntax or CSSyntax.ArrowExpressionClauseSyntax or VBSyntax.MethodBlockBaseSyntax;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsVisualBasicTypeDeclaration(SyntaxNode node) => node is VBSyntax.TypeBlockSyntax or VBSyntax.EnumBlockSyntax or VBSyntax.DelegateStatementSyntax;
+
+    private static bool IsMemberBody(SyntaxNode node) => node.Language == LanguageNames.VisualBasic
+        ? IsVisualBasicMemberBody(node)
+        : node is CSSyntax.BlockSyntax or CSSyntax.ArrowExpressionClauseSyntax;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsVisualBasicMemberBody(SyntaxNode node) => node is VBSyntax.MethodBlockBaseSyntax;
 
     // ------------------------------------------------------------------ describing a type
 
@@ -531,8 +542,11 @@ internal static class ClassDiagramFeature
 
     /// <summary>Whether <paramref name="name"/> is an identifier in <paramref name="language"/> (a keyword isn't, unless escaped).</summary>
     public static bool IsIdentifier(string language, string name) => language == LanguageNames.VisualBasic
-        ? VB.SyntaxFacts.IsValidIdentifier(name) && VB.SyntaxFacts.GetKeywordKind(name) == VB.SyntaxKind.None
+        ? IsVisualBasicIdentifier(name)
         : CS.SyntaxFacts.IsValidIdentifier(name) && CS.SyntaxFacts.GetKeywordKind(name) == CS.SyntaxKind.None;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsVisualBasicIdentifier(string name) => VB.SyntaxFacts.IsValidIdentifier(name) && VB.SyntaxFacts.GetKeywordKind(name) == VB.SyntaxKind.None;
 
     /// <summary>A type as typed, parsed in <paramref name="language"/>; null when it isn't one.</summary>
     public static SyntaxNode? ParseType(string language, string text)
@@ -542,15 +556,13 @@ internal static class ClassDiagramFeature
             return null;
         }
 
-        if (language == LanguageNames.VisualBasic)
-        {
-            var type = VB.SyntaxFactory.ParseTypeName(text.Trim());
-            return type.ContainsDiagnostics || type.FullSpan.Length != text.Trim().Length ? null : type;
-        }
-
-        var parsed = CS.SyntaxFactory.ParseTypeName(text.Trim());
+        var parsed = language == LanguageNames.VisualBasic ? ParseVisualBasicType(text.Trim()) : CS.SyntaxFactory.ParseTypeName(text.Trim());
         return parsed.ContainsDiagnostics || parsed.FullSpan.Length != text.Trim().Length ? null : parsed;
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "A Visual Basic type in its signature would be loaded by its C# callers (VisualBasicPart).")]
+    private static SyntaxNode ParseVisualBasicType(string text) => VB.SyntaxFactory.ParseTypeName(text);
 
     internal static SourceText? TextOf(SyntaxTree tree) => tree.TryGetText(out var text) ? text : null;
 }
