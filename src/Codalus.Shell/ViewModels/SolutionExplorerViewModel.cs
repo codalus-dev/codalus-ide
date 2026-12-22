@@ -1599,6 +1599,55 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
     public bool HasSolution => _shell.Solutions.IsOpen;
 
+    private bool _hasScratches;
+
+    /// <summary>Whether the user has scratch files (M85): their node shows, with or without a solution.</summary>
+    public bool HasScratches
+    {
+        get => _hasScratches;
+        private set
+        {
+            if (SetField(ref _hasScratches, value))
+            {
+                OnPropertyChanged(nameof(ShowsTree));
+            }
+        }
+    }
+
+    /// <summary>Whether the tree shows: a solution is open, or there are scratches (M85).</summary>
+    public bool ShowsTree => HasSolution || HasScratches;
+
+    /// <summary>The Scratches node (M85) with the scratches listed now, or null while there are none.</summary>
+    private ExplorerNode? ScratchesRoot()
+    {
+        var scratches = _shell.Scratches.List();
+        HasScratches = scratches.Count > 0;
+        if (scratches.Count == 0)
+        {
+            return null;
+        }
+
+        if (_seen.Add(SolutionTree.ScratchesId) && !HasSolution)
+        {
+            _expanded.Add(SolutionTree.ScratchesId); // alone in the tree: open, so its files show
+        }
+
+        return SolutionTree.Scratches(Localizer.Get("msg.solutionExplorerViewModel.scratches", "Scratches"), _shell.Scratches.Folder, scratches.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(f => (f.Path, f.Name)));
+    }
+
+    /// <summary>The scratches changed (M85): the tree is built again.</summary>
+    internal void OnScratchesChanged() => QueueRefresh();
+
+    /// <summary>A new scratch (M85): the Scratches node opens, so it shows.</summary>
+    internal void ExpandScratches()
+    {
+        _seen.Add(SolutionTree.ScratchesId);
+        if (_expanded.Add(SolutionTree.ScratchesId))
+        {
+            QueueRefresh();
+        }
+    }
+
     public ExplorerRowViewModel? Selected
     {
         get => _selected;
@@ -1621,7 +1670,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         // A C# or Visual Basic project: its code can be linked to a layer diagram (M78b).
         _shell.Workbench.Context.Set("explorerProjectRoslyn", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } code } && (code.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || code.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase)));
         _shell.Workbench.Context.Set("explorerProjectShared", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } shared } && _shell.Solutions.Projects.TryGetValue(shared, out var sharedInfo) && sharedInfo.IsSharedProject);
-        _shell.Workbench.Context.Set("explorerItemName", value?.Node is { Kind: ExplorerNodeKind.File, Path: { } file } ? System.IO.Path.GetFileName(file) : null);
+        _shell.Workbench.Context.Set("explorerItemName", value?.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Scratch, Path: { } file } ? System.IO.Path.GetFileName(file) : null);
         // A Helm chart (its folder, Chart.yaml or a values file) or a kustomization: Render (M79b).
         _shell.Workbench.Context.Set("explorerItemKubernetesRender", value?.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } rendered } && Codalus.Workbench.Kubernetes.KubeRender.TargetFor(rendered) is not null);
         _shell.Workbench.Context.Set("explorerItemExcluded", value?.Node.IsExcluded == true);
@@ -1772,6 +1821,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 FolderListings = IsFolderView ? _folders : null,
             }, _treeCache));
         OnPropertyChanged(nameof(HasSolution));
+        OnPropertyChanged(nameof(ShowsTree));
         var reveal = TakePendingReveal();
         if (_root is not null && _filter.Trim() is { Length: > 0 } filter)
         {
@@ -1784,6 +1834,12 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         if (_root is not null)
         {
             Flatten(_root, 0, rows);
+        }
+
+        // The user's scratches (M85): a root of their own after the solution's, there with or without a solution.
+        if (ScratchesRoot() is { } scratches)
+        {
+            Flatten(scratches, 0, rows);
         }
 
         Apply(rows);
@@ -2629,7 +2685,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>A single click on a file shows it in the preview tab, keeping focus here.</summary>
     public async Task PreviewAsync(ExplorerRowViewModel row)
     {
-        if (row.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem, Path: { } path } && File.Exists(path))
+        if (row.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch, Path: { } path } && File.Exists(path))
         {
             await _shell.OpenFileAsync(path, preview: true).ConfigureAwait(true);
         }
@@ -2659,7 +2715,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 && info is { State: ProjectStates.Loaded, IsNonSdkStyle: false } && File.Exists(project):
                 await _shell.OpenFileAsync(project).ConfigureAwait(true);
                 break;
-            case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem, Path: { } path }:
+            case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch, Path: { } path }:
                 await _shell.OpenFileAsync(path).ConfigureAwait(true);
                 break;
             case { Kind: ExplorerNodeKind.GeneratedFile, Path: { } generated }:
@@ -2680,6 +2736,9 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     // ------------------------------------------------------------------ operations
 
     private ExplorerNode? Node => _selected?.Node;
+
+    /// <summary>The selected scratch file (M85), for its commands.</summary>
+    public string? SelectedScratch => Node is { Kind: ExplorerNodeKind.Scratch, Path: { } path } ? path : null;
 
     /// <summary>The folder new items go into: the selected folder or project, or the selected file's folder.</summary>
     private string? TargetDirectory => Node switch
@@ -2737,6 +2796,9 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder or ExplorerNodeKind.Project, Path: { } path, IsLinked: false }:
                 await RenamePathAsync(path, Node.Kind).ConfigureAwait(true);
                 break;
+            case { Kind: ExplorerNodeKind.Scratch, Path: { } scratch }:
+                await _shell.RenameScratchAsync(scratch).ConfigureAwait(true);
+                break;
         }
     }
 
@@ -2787,6 +2849,9 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                     await TryAsync(() => _shell.Solutions.DeleteAsync([path], CancellationToken.None)).ConfigureAwait(true);
                 }
 
+                break;
+            case { Kind: ExplorerNodeKind.Scratch, Path: { } scratch }:
+                await _shell.DeleteScratchAsync(scratch).ConfigureAwait(true);
                 break;
         }
     }

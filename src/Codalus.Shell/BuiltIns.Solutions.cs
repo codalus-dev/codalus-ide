@@ -83,7 +83,7 @@ internal static partial class BuiltIns
         {
             await Infrastructure.Ui.RunAsync(() => shell.CopyPathCommandAsync(args)).ConfigureAwait(false);
             return null;
-        }, Open, palette: false);
+        }, Open + " || explorerItemKind == scratch || explorerItemKind == scratches", palette: false); // scratches with no solution (M85)
         Add("explorer.copyRelativePath", "Copy Relative Path", "Explorer", async (args, _) =>
         {
             await Infrastructure.Ui.RunAsync(() => shell.CopyRelativePathCommandAsync(args)).ConfigureAwait(false);
@@ -93,7 +93,7 @@ internal static partial class BuiltIns
         {
             await Infrastructure.Ui.RunAsync(() => shell.RevealCommand(args)).ConfigureAwait(false);
             return null;
-        }, Open, palette: false);
+        }, Open + " || explorerItemKind == scratch || explorerItemKind == scratches", palette: false);
         Add("explorer.collapseAll", "Collapse All", "Explorer", Ui(explorer.CollapseAll), Open);
         Add("explorer.syncWithActiveDocument", "Sync with Active Document", "Explorer", Ui(() =>
         {

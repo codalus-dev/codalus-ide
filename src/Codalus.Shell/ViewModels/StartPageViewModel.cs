@@ -96,6 +96,7 @@ public sealed class StartPageViewModel : ObservableObject, IDisposable
     public StartPageViewModel(ShellHost shell, Func<DateTimeOffset>? clock = null)
     {
         _shell = shell;
+        // TODO(issue): M85's scratches in the recent list (the roadmap's scope), beside the solutions.
         Recent = new RecentListViewModel(shell, clock);
         Recent.PropertyChanged += (_, e) =>
         {

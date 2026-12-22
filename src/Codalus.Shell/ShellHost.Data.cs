@@ -1058,6 +1058,11 @@ public sealed partial class ShellHost
         }
 
         _queryConnections[editor.Model.Path] = (id, null);
+        if (Scratches.Contains(editor.Model.Path))
+        {
+            Scratches.SetConnection(editor.Model.Path, id, null); // a SQL scratch keeps it for the next session (M85)
+        }
+
         UpdateSqlConnectionStatus();
         await SendSqlContextAsync(editor.Model.Path).ConfigureAwait(true);
         return true;

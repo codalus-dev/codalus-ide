@@ -172,7 +172,7 @@ internal static partial class BuiltIns
             }
         });
         Add("project.runCustomTool", "Run Custom Tool", "Project", p => shell.RunCustomToolAsync(p), "solutionOpen");
-        Add("run.startWithoutDebugging", "Start Without Debugging", "Debug", p => shell.StartWithoutDebuggingAsync(p), Idle);
+        Add("run.startWithoutDebugging", "Start Without Debugging", "Debug", p => shell.StartWithoutDebuggingAsync(p), "(solutionOpen || activeDocumentIsScratch) && !buildRunning"); // a C# scratch runs with none open (M85)
         Add("run.startProjectWithoutDebugging", "Start Project Without Debugging", "Debug", shell.StartProjectWithoutDebuggingAsync, Idle); // Solution Explorer's Debug ▸ (#547)
         // From .NET 6 (M33): for an older startup project the command is disabled, and the menu says why.
         Add("run.startWithHotReload", "Start with Hot Reload", "Debug", shell.StartWithHotReloadAsync, Idle + " && hotReloadSupported");

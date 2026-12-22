@@ -365,6 +365,10 @@ public static class CommandIcons
         // File.
         ["templates.newProject"] = new("new"),
         ["templates.newSolution"] = new("new-solution"),
+        ["scratches.new"] = new("file-add"),
+        ["scratches.run"] = new("play-outline", Run),
+        ["scratches.debug"] = new("play", Run),
+        ["scratches.revealFolder"] = new("folder-open", Open),
         ["solution.addNewProject"] = new("new"),
         ["workbench.openSolution"] = new("folder-open", Open),
         ["workbench.openFolder"] = new("folder", Open),
