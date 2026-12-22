@@ -265,6 +265,12 @@ public sealed class AgentTurns : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// A turn's file (<see cref="AgentTurnFile.Path"/>, Git's, with <c>/</c>) as a path of this system, as the editors
+    /// name it: with the slashes left in it on Windows, an Undo didn't find the open editor and wrote the disk under it.
+    /// </summary>
+    public string FullPath(string path) => Path.GetFullPath(path, WorkspaceRoot);
+
     /// <summary>The review's two sides of a file: the left text's bytes and the right text's (null: no file).</summary>
     public async Task<(byte[]? Left, byte[]? Right)> ReviewAsync(AgentTurn turn, AgentTurnFile file, CancellationToken cancellationToken)
     {

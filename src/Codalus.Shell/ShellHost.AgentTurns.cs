@@ -235,7 +235,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         }
 
         return new DiffViewModel(
-            Path.Combine(turns.WorkspaceRoot, file.Path),
+            turns.FullPath(file.Path),
             AgentTurnDiffKey(turn, file),
             Localizer.Get("agentChanges.before", "Before"),
             () => Side(left: true),
@@ -383,7 +383,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         AgentChanges.Refresh();
     }
 
-    private string TurnFilePath(string path) => Path.Combine(CurrentAgentTurns?.WorkspaceRoot ?? throw new InvalidOperationException("No workspace."), path);
+    private string TurnFilePath(string path) => (CurrentAgentTurns ?? throw new InvalidOperationException("No workspace.")).FullPath(path);
 
     // The workspace's files for Undo and Rewind: an open editor's text where there is one, else the disk.
     Task<byte[]?> IAgentTurnFiles.ReadAsync(string path, CancellationToken cancellationToken) => Ui.RunAsync(() =>
