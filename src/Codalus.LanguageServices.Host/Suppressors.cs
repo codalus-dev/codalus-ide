@@ -253,9 +253,14 @@ internal static class Suppressors
     public static DiagnosticAnalyzer? CompilerAnalyzer(string language) => s_compiler.GetOrAdd(language, static l => l switch
     {
         LanguageNames.CSharp => Create(typeof(CSharpCompilation).Assembly, "Microsoft.CodeAnalysis.Diagnostics.CSharp.CSharpCompilerDiagnosticAnalyzer"),
-        LanguageNames.VisualBasic => Create(typeof(Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilation).Assembly, "Microsoft.CodeAnalysis.Diagnostics.VisualBasic.VisualBasicCompilerDiagnosticAnalyzer"),
+        LanguageNames.VisualBasic => VisualBasicCompilerAnalyzer(),
         _ => null,
     });
+
+    // In a method of its own: the Visual Basic workload may not be here (VisualBasicPart).
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static DiagnosticAnalyzer? VisualBasicCompilerAnalyzer() =>
+        Create(typeof(Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilation).Assembly, "Microsoft.CodeAnalysis.Diagnostics.VisualBasic.VisualBasicCompilerDiagnosticAnalyzer");
 
     private static DiagnosticAnalyzer? Create(Assembly assembly, string name)
     {

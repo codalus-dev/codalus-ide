@@ -45,6 +45,12 @@ public static class DataMethods
     /// <summary>The databases a cloud sign-in can reach (M70c): <see cref="CloudDiscoverParams"/> → <see cref="CloudDiscoverResult"/>.</summary>
     public const string CloudDiscover = "data/cloudDiscover";
 
+    /// <summary>
+    /// Where the Cloud and NoSQL workload is (ADR 0140): <see cref="CloudPartParams"/>, sent before the first request that
+    /// needs it (a cloud or NoSQL engine, an Azure or AWS sign-in, <see cref="CloudDiscover"/>); the host loads it then.
+    /// </summary>
+    public const string CloudPart = "data/cloudPart";
+
     /// <summary>Two schemas compared (M70d, ADR 0133): <see cref="SchemaCompareParams"/> → <see cref="SchemaCompareResult"/>.</summary>
     public const string SchemaCompare = "data/schemaCompare";
 }
@@ -170,6 +176,9 @@ public static class SchemaScripts
 /// <summary>The Azure subscriptions or AWS regions a sign-in reaches, and their databases (M70c).</summary>
 public sealed record CloudDiscoverParams(DataSignIn SignIn);
 
+/// <summary>The folder of the Cloud and NoSQL workload's part of the data host (<c>datahost-cloud/</c>).</summary>
+public sealed record CloudPartParams(string Folder);
+
 /// <summary>
 /// What a sign-in reaches: a group per Azure subscription or AWS region, with its databases; and what couldn't be
 /// listed (a subscription or a region the sign-in may not read, a service it can't call), each in a line of its own.
@@ -201,6 +210,16 @@ public static class DataEngines
     public const string Redis = "redis";
     public const string CosmosDb = "cosmosdb";
     public const string DynamoDb = "dynamodb";
+
+    /// <summary>
+    /// The engines of the Cloud and NoSQL workload (ADR 0140), in the data host's part of their own
+    /// (<c>datahost-cloud/</c>): the NoSQL ones and the cloud warehouses. The others are the Data workload's.
+    /// </summary>
+    public static bool IsCloud(string engine) => engine is Redshift or Snowflake or Cassandra or MongoDb or Redis or CosmosDb or DynamoDb;
+
+    /// <summary>Whether a connection needs the Cloud and NoSQL workload: its engine, or an Azure or AWS sign-in (<see cref="SignInMethods"/>).</summary>
+    public static bool NeedsCloud(string engine, DataSignIn? signIn) =>
+        IsCloud(engine) || signIn is { } s && (SignInMethods.IsAzure(s.Method) || SignInMethods.IsAws(s.Method));
 }
 
 /// <summary>Kinds of schema objects.</summary>
@@ -497,6 +516,7 @@ public sealed record KeyCommitResult(string[] Commands, int Applied);
 [JsonSerializable(typeof(TestParams))]
 [JsonSerializable(typeof(CloudDiscoverParams))]
 [JsonSerializable(typeof(CloudDiscoverResult))]
+[JsonSerializable(typeof(CloudPartParams))]
 [JsonSerializable(typeof(DataSignIn))]
 [JsonSerializable(typeof(TestResult))]
 [JsonSerializable(typeof(DatabasesResult))]

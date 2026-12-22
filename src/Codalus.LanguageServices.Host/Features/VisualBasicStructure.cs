@@ -262,6 +262,10 @@ internal static class VisualBasicStructure
 /// </summary>
 internal static class VisualBasicTestCandidates
 {
+    /// <summary>A Visual Basic project's root namespace, from its compilation's options.</summary>
+    public static string? RootNamespace(CompilationOptions options) =>
+        options is Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilationOptions vb ? vb.RootNamespace : null;
+
     public static TestCandidate[] Find(SyntaxNode root, SourceText text, string? rootNamespace)
     {
         var results = new List<TestCandidate>();

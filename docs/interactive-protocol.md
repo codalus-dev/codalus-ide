@@ -8,7 +8,7 @@ C# Interactive runs submissions in **`codalus-replhost`** ([ADR 0015](adr/0015-i
 ## Process model
 
 **Starting and restarting**
-- The shell starts the host when the C# Interactive window first shows. `CODALUS_REPLHOST` points at another host (`.exe` or `.dll`); otherwise the shell uses `replhost/` next to it.
+- The shell starts the host when the C# Interactive window first shows. `CODALUS_REPLHOST` points at another host (`.exe` or `.dll`); otherwise the shell uses the one in `lshost/` next to it, which shares the language service's copy of Roslyn.
 - After every (re)start the client sends `repl/reset` with the current configuration. On a crash (including a script calling `Environment.Exit`) the host restarts with an empty state, up to 5 times a minute.
 - **Reset** disposes the process and starts a new one. This is also how a runaway submission is stopped: the shell sends `exit` and kills the process if it doesn't stop within 2 seconds.
 

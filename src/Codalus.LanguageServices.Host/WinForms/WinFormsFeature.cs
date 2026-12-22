@@ -130,7 +130,7 @@ internal static class WinFormsFeature
     /// <summary>A form file's tree in its language.</summary>
     private static SyntaxTree Parse(SourceText text, string path, ParseOptions? options, CancellationToken cancellationToken = default) =>
         DesignerLanguages.OfPath(path) == DesignerLanguages.VisualBasic
-            ? VisualBasicSyntaxTree.ParseText(text, options as VisualBasicParseOptions, path, cancellationToken)
+            ? VisualBasicDesignerContext.Parse(text, options, path, cancellationToken)
             : CSharpSyntaxTree.ParseText(text, options as CSharpParseOptions, path, cancellationToken);
 
     /// <summary>
@@ -177,6 +177,12 @@ internal static class WinFormsFeature
     private static async Task<Context?> ContextAsync(Solution solution, string path, Func<string, SourceText?> openText, CancellationToken cancellationToken)
     {
         var (codePath, designerPath) = Files(path);
+        if (DesignerLanguages.OfPath(designerPath) == DesignerLanguages.VisualBasic && !VisualBasicPart.IsAvailable)
+        {
+            // Without the Visual Basic workload (ADR 0140) there's no form to read.
+            return null;
+        }
+
         var designer = await WorkspaceManager.FindDocumentAsync(solution, DocumentUris.FromPath(designerPath), cancellationToken).ConfigureAwait(false);
         var code = await WorkspaceManager.FindDocumentAsync(solution, DocumentUris.FromPath(codePath), cancellationToken).ConfigureAwait(false);
         if (await TextOfAsync(designer, designerPath, openText, cancellationToken).ConfigureAwait(false) is not { } designerText)
@@ -208,7 +214,7 @@ internal static class WinFormsFeature
             : Parse(designerText, designerPath, parseOptions, cancellationToken);
         var designerRoot = await designerTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         var (classNode, className) = isVisualBasic
-            ? VisualBasicDesignerSyntax.FindInitializeComponent(designerRoot) is var (vbClass, _) ? ((SyntaxNode?)vbClass.ClassStatement, vbClass.ClassStatement.Identifier.ValueText) : (null, null)
+            ? VisualBasicDesignerContext.FindClass(designerRoot)
             : DesignerSyntax.FindInitializeComponent(designerRoot) is var (csClass, _) ? (csClass, csClass.Identifier.Text) : (null, null);
         var resolver = new ReplayDesignerTypeResolver();
         string[] globalUsings = isVisualBasic ? VisualBasicDesignerSyntax.WindowsFormsImplicitImports : DesignerReader.WindowsFormsImplicitUsings;
@@ -226,12 +232,10 @@ internal static class WinFormsFeature
             type = model.GetDeclaredSymbol(classNode, cancellationToken) as INamedTypeSymbol;
             baseType = type?.BaseType is { TypeKind: not TypeKind.Error } baseSymbol ? SemanticDesignerTypeResolver.Name(baseSymbol) : null;
             withoutProjectTypes = baseType is null || model.Compilation.GetTypeByMetadataName(ControlType) is null;
-            if (model.Compilation.Options is VisualBasicCompilationOptions vbOptions)
+            if (model.Compilation.Language == LanguageNames.VisualBasic)
             {
                 // A Visual Basic project's imports are its compilation's (the SDK's and the project's <Import> items).
-                rootNamespace = vbOptions.RootNamespace is { Length: > 0 } root ? root : null;
-                globalUsings = [.. vbOptions.GlobalImports.Select(i => i.Clause).OfType<Microsoft.CodeAnalysis.VisualBasic.Syntax.SimpleImportsClauseSyntax>()
-                    .Where(c => c.Alias is null).Select(c => VisualBasicDesignerSyntax.StripGlobal(c.Name.ToString())).Distinct(StringComparer.OrdinalIgnoreCase)];
+                (rootNamespace, globalUsings) = VisualBasicDesignerContext.ProjectImports(model.Compilation.Options);
             }
             else
             {
@@ -280,11 +284,9 @@ internal static class WinFormsFeature
         {
             if (tree?.Options.Language == LanguageNames.VisualBasic)
             {
-                if (tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.VisualBasic.Syntax.ClassBlockSyntax>()
-                        .FirstOrDefault(c => string.Equals(c.ClassStatement.Identifier.ValueText, className, StringComparison.OrdinalIgnoreCase) && c.Inherits.Count > 0) is { } block
-                    && VisualBasicDesignerSyntax.InheritsOf(block) is { } inherits)
+                if (VisualBasicDesignerContext.SyntacticBaseType(tree, className) is { } inherited)
                 {
-                    return new SyntacticDesignerTypeResolver(VisualBasicDesignerSyntax.NamespaceOf(block, rootNamespace: null)).FullName(inherits);
+                    return inherited;
                 }
 
                 continue;

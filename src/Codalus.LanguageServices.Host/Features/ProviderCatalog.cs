@@ -20,7 +20,7 @@ internal static class ProviderCatalog
     [
         typeof(Microsoft.CodeAnalysis.Completion.CompletionService).Assembly,
         Assembly.Load("Microsoft.CodeAnalysis.CSharp.Features"),
-        Assembly.Load("Microsoft.CodeAnalysis.VisualBasic.Features"), // M35
+        .. VisualBasicPart.IsAvailable ? [Assembly.Load("Microsoft.CodeAnalysis.VisualBasic.Features")] : Array.Empty<Assembly>(), // M35, when the workload is here (ADR 0140)
     ];
 
     private static readonly ConcurrentDictionary<string, ImmutableArray<CodeFixProvider>> s_builtInFixes = new(StringComparer.Ordinal);

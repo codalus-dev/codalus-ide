@@ -125,11 +125,29 @@ public sealed partial class ShellHost : IEditorServices
                 },
             };
 
+    /// <summary>
+    /// The C# host's launch with the Visual Basic workload's folder (<c>CODALUS_LSHOST_VB</c>, ADR 0140), when it is here:
+    /// next to the shell, or downloaded.
+    /// </summary>
+    internal static Rpc.ProcessLaunchInfo? WithVisualBasic(Rpc.ProcessLaunchInfo? launch) =>
+        launch is null || Codalus.Workbench.Components.Workloads.HostFolder("lshost-vb") is not { } folder || !Directory.Exists(folder)
+            ? launch
+            : launch with
+            {
+                Environment = new Dictionary<string, string>(launch.Environment ?? new Dictionary<string, string>(), StringComparer.Ordinal)
+                {
+                    [VisualBasicHostEnvironmentVariable] = folder,
+                },
+            };
+
+    /// <summary>Where the C# host finds Visual Basic's Roslyn (the host's <c>VisualBasicPart</c>).</summary>
+    internal const string VisualBasicHostEnvironmentVariable = "CODALUS_LSHOST_VB";
+
     private void InitializeEditor()
     {
         EditorOptions = new EditorOptions(Workbench.Settings);
         var registry = Workbench.LanguageServers;
-        registry.Register(new LanguageServiceDescriptor(CSharpLanguageId, "C#", [".cs", ".csx"], "C#", () => WithServerGc(HostLaunchInfo.Resolve(), Solutions.Solution?.Projects.Length ?? 0))
+        registry.Register(new LanguageServiceDescriptor(CSharpLanguageId, "C#", [".cs", ".csx"], "C#", () => WithVisualBasic(WithServerGc(HostLaunchInfo.Resolve(), Solutions.Solution?.Projects.Length ?? 0)))
         {
             // Razor files go to the C# host, which serves them through the Razor source generator (ADR 0023), and so
             // does Avalonia XAML, on the same projects' type information (ADR 0047).
@@ -137,6 +155,9 @@ public sealed partial class ShellHost : IEditorServices
 
             // Visual Basic's projects too (M35): one workspace, so C# and VB projects reference each other.
             MoreProjectLanguages = ["VB"],
+
+            // Visual Basic's Roslyn is the Visual Basic workload's (ADR 0140): asked for by a VB project or a .vb file.
+            Workloads = new Dictionary<string, string>(StringComparer.Ordinal) { ["VB"] = Codalus.Workbench.Components.Workloads.VisualBasic, [VisualBasicLanguageId] = Codalus.Workbench.Components.Workloads.VisualBasic },
         });
         registry.Register(new LanguageServiceDescriptor("markup", "JSON, XML and YAML", [], null, MarkupHostLaunch.Resolve)
         {

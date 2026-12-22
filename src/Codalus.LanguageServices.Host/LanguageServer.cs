@@ -290,7 +290,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         OnDocument(Methods.DocumentSymbol, json.DocumentSymbolParams, json.DocumentSymbolArray, p => p.TextDocument,
             async (document, _, ct) => await DocumentSymbolsFeature.SymbolsAsync(document, ct).ConfigureAwait(false), [],
             (xaml, _, _) => Task.FromResult<DocumentSymbol[]?>(Xaml.XamlAnalysis.Symbols(xaml)),
-            outside: (path, _, ct) => Task.FromResult(WorkspaceManager.IsVisualBasic(path) && _workspace.OpenText(path) is { } text
+            outside: (path, _, ct) => Task.FromResult(WorkspaceManager.IsVisualBasic(path) && VisualBasicPart.IsAvailable && _workspace.OpenText(path) is { } text
                 ? DocumentSymbolsFeature.VisualBasicSymbols(text, ct)
                 : null));
         OnPosition(Methods.PrepareCallHierarchy, json.TextDocumentPositionParams, json.CallHierarchyItemArray, p => (p.TextDocument, p.Position),

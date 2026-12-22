@@ -9,6 +9,9 @@ var stdout = Console.OpenStandardOutput();
 // stdout carries the protocol; anything else (analyzers, generators) writing to Console goes to stderr.
 Console.SetOut(Console.Error);
 
+// Visual Basic's Roslyn, from the Visual Basic workload's folder when it's there (ADR 0140).
+VisualBasicPart.Use();
+
 // Messages in English, not the operating system's language, until the shell names one (#688, #620).
 HostLocalization.UseEnglish();
 

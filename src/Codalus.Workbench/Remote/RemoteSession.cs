@@ -113,8 +113,11 @@ public sealed record RemoteSessionOptions(RemoteTargetSpec Spec, string ClientVe
 /// </summary>
 public sealed class RemoteSession : IAsyncDisposable
 {
-    /// <summary>The hosts that run on the server, by their folder next to the shell.</summary>
-    public static readonly IReadOnlyList<string> RemoteHosts = ["buildhost", "lshost", "markuphost", "pluginhost"];
+    /// <summary>
+    /// The hosts that run on the server, by their folder next to the shell, and lshost-vb, the C# host's Visual Basic
+    /// (the Visual Basic workload, ADR 0140), which it loads from beside its folder there.
+    /// </summary>
+    public static readonly IReadOnlyList<string> RemoteHosts = ["buildhost", "lshost", "lshost-vb", "markuphost", "pluginhost"];
 
     private readonly List<IDisposable> _mounts = [];
     private readonly CancellationTokenSource _lifetime = new();

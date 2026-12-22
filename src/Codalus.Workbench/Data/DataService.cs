@@ -13,6 +13,16 @@ public static class DataHostLaunch
 {
     public const string EnvironmentVariable = "CODALUS_DATAHOST";
 
+    /// <summary>The data host's Cloud and NoSQL part's folder (ADR 0140), for a data host from <see cref="EnvironmentVariable"/>.</summary>
+    public const string CloudEnvironmentVariable = "CODALUS_DATAHOST_CLOUD";
+
+    /// <summary>
+    /// The folder of the data host's Cloud and NoSQL part (<c>Codalus.Data.Cloud.dll</c> and its SDKs):
+    /// <c>CODALUS_DATAHOST_CLOUD</c>, then <c>datahost-cloud/</c> next to the shell or downloaded with its workload.
+    /// </summary>
+    public static string CloudFolder() =>
+        Environment.GetEnvironmentVariable(CloudEnvironmentVariable) is { Length: > 0 } fromEnv ? fromEnv : Components.Workloads.HostFolder("datahost-cloud");
+
     /// <summary>Resolution order: <c>CODALUS_DATAHOST</c> (an apphost or a .dll), then <c>datahost/</c> next to the shell.</summary>
     public static ProcessLaunchInfo? Resolve(params string[] arguments) =>
         HostPath() is { } path ? ProcessLaunchInfo.Host(path, arguments) : null;
@@ -479,6 +489,7 @@ public sealed class DataService : IAsyncDisposable
         try
         {
             var native = await LibraryAsync(connection.Engine, cancellationToken).ConfigureAwait(false);
+            await CloudPartAsync(host, connection.Engine, connection.SignIn, cancellationToken).ConfigureAwait(false);
             var result = await host.InvokeAsync(DataMethods.Connect, new ConnectParams(connection.Id, connection.Engine, connectionString, native, connection.SignIn), Json.ConnectParams, Json.ConnectResult, cancellationToken).ConfigureAwait(false);
             _connected[connection.Id] = (connection.Engine, connectionString, native, connection.SignIn);
             Changed?.Invoke(this, EventArgs.Empty);
@@ -549,6 +560,7 @@ public sealed class DataService : IAsyncDisposable
     public async Task<CloudDiscoverResult> CloudDiscoverAsync(DataSignIn signIn, CancellationToken cancellationToken)
     {
         var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
+        await CloudPartAsync(host, cancellationToken).ConfigureAwait(false);
         return await host.InvokeAsync(DataMethods.CloudDiscover, new CloudDiscoverParams(signIn), Json.CloudDiscoverParams, Json.CloudDiscoverResult, cancellationToken).ConfigureAwait(false);
     }
 
@@ -557,6 +569,7 @@ public sealed class DataService : IAsyncDisposable
     {
         var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
         var native = await LibraryAsync(engine, cancellationToken).ConfigureAwait(false);
+        await CloudPartAsync(host, engine, signIn, cancellationToken).ConfigureAwait(false);
         if (tunnel is null)
         {
             return await host.InvokeAsync(DataMethods.Test, new TestParams(engine, connectionString, native, signIn), Json.TestParams, Json.TestResult, cancellationToken).ConfigureAwait(false);
@@ -575,6 +588,43 @@ public sealed class DataService : IAsyncDisposable
     }
 
     private const string TestTunnelPrefix = "test:";
+
+    /// <summary>Where the data host's Cloud and NoSQL part is (<see cref="DataHostLaunch.CloudFolder"/>; a test's own).</summary>
+    public Func<string> CloudFolder { get; init; } = DataHostLaunch.CloudFolder;
+
+    /// <summary>The host connection the Cloud and NoSQL part's folder was sent to (a restart is a new connection).</summary>
+    private JsonRpcConnection? _cloudPartSent;
+
+    /// <summary>The Cloud and NoSQL workload for a connection that needs it (its engine, an Azure or AWS sign-in).</summary>
+    private Task CloudPartAsync(JsonRpcConnection host, string engine, DataSignIn? signIn, CancellationToken cancellationToken) =>
+        DataEngines.NeedsCloud(engine, signIn) ? CloudPartAsync(host, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>
+    /// Asks for the Cloud and NoSQL workload when it isn't here (ADR 0140), then tells the host where its part is. A
+    /// declined download says so; a build that carries every workload, or none, leaves it to the host.
+    /// </summary>
+    private async Task CloudPartAsync(JsonRpcConnection host, CancellationToken cancellationToken)
+    {
+        if (ReferenceEquals(Volatile.Read(ref _cloudPartSent), host))
+        {
+            return;
+        }
+
+        var workload = Components.Workloads.Find(Components.Workloads.DataCloud)!;
+        await Components.Workloads.EnsureAsync(workload.Id, cancellationToken).ConfigureAwait(false);
+        if (!Components.Workloads.IsInstalled(workload) && Components.Workloads.IsOffered(workload.Id))
+        {
+            throw new InvalidOperationException(Components.Workloads.MissingMessage(workload.Id, string.Empty));
+        }
+
+        await SendCloudPartAsync(host, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task SendCloudPartAsync(JsonRpcConnection host, CancellationToken cancellationToken)
+    {
+        await host.InvokeAsync(DataMethods.CloudPart, new CloudPartParams(CloudFolder()), Json.CloudPartParams, Json.DataEmpty, cancellationToken).ConfigureAwait(false);
+        Volatile.Write(ref _cloudPartSent, host);
+    }
 
     // ------------------------------------------------------------------ requests
 
@@ -785,6 +835,11 @@ public sealed class DataService : IAsyncDisposable
     private async Task InitializeAsync(JsonRpcConnection connection, bool isRestart, CancellationToken cancellationToken)
     {
         await connection.InvokeAsync(DataMethods.Initialize, new DataInitializeParams(Environment.ProcessId, DataMethods.ProtocolVersion), Json.DataInitializeParams, Json.DataInitializeResult, cancellationToken).ConfigureAwait(false);
+        if (Components.Workloads.Find(Components.Workloads.DataCloud) is { } cloud && Components.Workloads.IsInstalled(cloud))
+        {
+            await SendCloudPartAsync(connection, cancellationToken).ConfigureAwait(false); // a restart's connections open again below
+        }
+
         if (!isRestart)
         {
             return;

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Net;
 using System.Text;
 using Codalus.LanguageServices.Protocol;
@@ -137,7 +138,7 @@ internal static class ClassDiagramEditFeature
     private static SyntaxNode Type(string language, string? text)
     {
         var type = ClassDiagramFeature.ParseType(language, text ?? string.Empty) ?? throw new EditException($"{text} isn't a type in {LanguageName(language)}.");
-        return type.WithTrailingTrivia(language == LanguageNames.VisualBasic ? VB.SyntaxFactory.ElasticSpace : CS.SyntaxFactory.ElasticSpace)
+        return type.WithTrailingTrivia(language == LanguageNames.VisualBasic ? VisualBasicEdits.ElasticSpace() : CS.SyntaxFactory.ElasticSpace)
             .WithAdditionalAnnotations(Simplifier.Annotation, Formatter.Annotation);
     }
 
@@ -187,7 +188,7 @@ internal static class ClassDiagramEditFeature
             // A blank line from the member before it, as code is written (the formatter keeps members as they come).
             var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
             var newLine = text.ToString().Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-            member = member.WithLeadingTrivia(member.GetLeadingTrivia().Insert(0, vb ? VB.SyntaxFactory.EndOfLine(newLine) : CS.SyntaxFactory.EndOfLine(newLine)));
+            member = member.WithLeadingTrivia(member.GetLeadingTrivia().Insert(0, vb ? VisualBasicEdits.EndOfLine(newLine) : CS.SyntaxFactory.EndOfLine(newLine)));
         }
 
         var changed = await ReplaceAsync(document, declaration, generator.AddMembers(declaration, member.WithAdditionalAnnotations(Formatter.Annotation)), cancellationToken).ConfigureAwait(false);
@@ -224,8 +225,7 @@ internal static class ClassDiagramEditFeature
     {
         if (language == LanguageNames.VisualBasic)
         {
-            var statement = VB.SyntaxFactory.PropertyStatement(name).WithAsClause(VB.SyntaxFactory.SimpleAsClause((VBSyntax.TypeSyntax)type));
-            return generator.WithAccessibility(statement, accessibility);
+            return generator.WithAccessibility(VisualBasicEdits.AutoProperty(name, type), accessibility);
         }
 
         var property = CS.SyntaxFactory.PropertyDeclaration((CSSyntax.TypeSyntax)type, name)
@@ -300,12 +300,9 @@ internal static class ClassDiagramEditFeature
             if (type is null)
             {
                 // A method that returns nothing: C#'s void; in Visual Basic a Sub.
-                replacement = node switch
-                {
-                    VBSyntax.MethodBlockSyntax block => VbAsSub(block),
-                    _ when language == LanguageNames.VisualBasic => node,
-                    _ => generator.WithType(node, CS.SyntaxFactory.PredefinedType(CS.SyntaxFactory.Token(CS.SyntaxKind.VoidKeyword)).WithTrailingTrivia(CS.SyntaxFactory.ElasticSpace)),
-                };
+                replacement = language == LanguageNames.VisualBasic
+                    ? VisualBasicEdits.AsSub(node)
+                    : generator.WithType(node, CS.SyntaxFactory.PredefinedType(CS.SyntaxFactory.Token(CS.SyntaxKind.VoidKeyword)).WithTrailingTrivia(CS.SyntaxFactory.ElasticSpace));
             }
             else
             {
@@ -318,21 +315,6 @@ internal static class ClassDiagramEditFeature
 
         var owner = await ClassDiagramFeature.ResolveAsync(changed, ClassDiagramFeature.FullName(symbol.ContainingType), cancellationToken).ConfigureAwait(false);
         return (changed, owner?.GetMembers(symbol.Name).FirstOrDefault(m => m.Kind == symbol.Kind)?.GetDocumentationCommentId());
-    }
-
-    /// <summary>A Visual Basic Function as a Sub: its keywords and its As clause go.</summary>
-    private static VBSyntax.MethodBlockSyntax VbAsSub(VBSyntax.MethodBlockSyntax block)
-    {
-        if (block.Kind() == VB.SyntaxKind.SubBlock)
-        {
-            return block;
-        }
-
-        var statement = block.SubOrFunctionStatement;
-        var sub = VB.SyntaxFactory.SubStatement(statement.AttributeLists, statement.Modifiers, statement.Identifier, statement.TypeParameterList, statement.ParameterList, null, statement.HandlesClause, statement.ImplementsClause)
-            .WithLeadingTrivia(statement.GetLeadingTrivia())
-            .WithTrailingTrivia(statement.GetTrailingTrivia());
-        return VB.SyntaxFactory.SubBlock(sub, block.Statements, VB.SyntaxFactory.EndSubStatement().WithTriviaFrom(block.EndSubOrFunctionStatement));
     }
 
     private static async Task<(Solution, string?)> SetAccessibilityAsync(Solution solution, ClassDiagramEditParams p, CancellationToken cancellationToken)
@@ -376,7 +358,7 @@ internal static class ClassDiagramEditFeature
 
         // The doc comment's lines, and the line the declaration (its attributes first) starts on.
         var firstToken = declaration.GetFirstToken();
-        var comment = firstToken.LeadingTrivia.FirstOrDefault(t => t.HasStructure && t.RawKind == (vb ? (int)VB.SyntaxKind.DocumentationCommentTrivia : (int)CS.SyntaxKind.SingleLineDocumentationCommentTrivia));
+        var comment = firstToken.LeadingTrivia.FirstOrDefault(t => t.HasStructure && t.RawKind == (vb ? VisualBasicEdits.DocumentationCommentKind() : (int)CS.SyntaxKind.SingleLineDocumentationCommentTrivia));
         var declarationLine = text.Lines.GetLineFromPosition(firstToken.SpanStart);
         var indent = declarationLine.ToString()[..(firstToken.SpanStart - declarationLine.Start)];
         var newline = declarationLine.EndIncludingLineBreak > declarationLine.End ? text.ToString(TextSpan.FromBounds(declarationLine.End, declarationLine.EndIncludingLineBreak)) : Environment.NewLine;
@@ -441,8 +423,9 @@ internal static class ClassDiagramEditFeature
             var newRoot = generator.RemoveNodes(root, nodes);
 
             // A file left with no type at all (only its imports and an empty namespace) goes too.
-            if (symbol is INamedTypeSymbol && !newRoot.DescendantNodes().Any(n => n is CSSyntax.MemberDeclarationSyntax and not CSSyntax.BaseNamespaceDeclarationSyntax
-                    or VBSyntax.TypeBlockSyntax or VBSyntax.EnumBlockSyntax or VBSyntax.DelegateStatementSyntax or VBSyntax.MethodBlockBaseSyntax or VBSyntax.StatementSyntax and not (VBSyntax.ImportsStatementSyntax or VBSyntax.NamespaceBlockSyntax or VBSyntax.NamespaceStatementSyntax or VBSyntax.EndBlockStatementSyntax or VBSyntax.OptionStatementSyntax)))
+            if (symbol is INamedTypeSymbol && !newRoot.DescendantNodes().Any(n => n.Language == LanguageNames.VisualBasic
+                    ? VisualBasicEdits.IsFileContent(n)
+                    : n is CSSyntax.MemberDeclarationSyntax and not CSSyntax.BaseNamespaceDeclarationSyntax))
             {
                 changed = changed.RemoveDocument(document.Id);
                 continue;
@@ -619,7 +602,7 @@ internal static class ClassDiagramEditFeature
             "Struct" => generator.StructDeclaration(p.Name!, accessibility: accessibility),
             "Enum" => generator.EnumDeclaration(p.Name!, accessibility: accessibility),
             "Delegate" => generator.DelegateDeclaration(p.Name!, accessibility: accessibility),
-            "Module" when vb => VB.SyntaxFactory.ModuleBlock(VB.SyntaxFactory.ModuleStatement(p.Name!).WithModifiers(VB.SyntaxFactory.TokenList(VB.SyntaxFactory.Token(accessibility == Accessibility.Public ? VB.SyntaxKind.PublicKeyword : VB.SyntaxKind.FriendKeyword)))),
+            "Module" when vb => VisualBasicEdits.Module(p.Name!, accessibility),
             "Module" => generator.ClassDeclaration(p.Name!, accessibility: accessibility, modifiers: DeclarationModifiers.Static),
             "Record" when !vb => generator.WithAccessibility(CS.SyntaxFactory.RecordDeclaration(CS.SyntaxFactory.Token(CS.SyntaxKind.RecordKeyword), p.Name!)
                 .WithOpenBraceToken(CS.SyntaxFactory.Token(CS.SyntaxKind.OpenBraceToken)).WithCloseBraceToken(CS.SyntaxFactory.Token(CS.SyntaxKind.CloseBraceToken)), accessibility),
@@ -635,7 +618,7 @@ internal static class ClassDiagramEditFeature
         {
             // Into the file's first namespace, else at its end.
             var fileRoot = (await existingDocument.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false))!;
-            var target = fileRoot.DescendantNodes().FirstOrDefault(n => n is CSSyntax.BaseNamespaceDeclarationSyntax or VBSyntax.NamespaceBlockSyntax) ?? fileRoot;
+            var target = fileRoot.DescendantNodes().FirstOrDefault(n => n.Language == LanguageNames.VisualBasic ? VisualBasicEdits.IsNamespace(n) : n is CSSyntax.BaseNamespaceDeclarationSyntax) ?? fileRoot;
             var editor = SyntaxGenerator.GetGenerator(existingDocument);
             changed = existingDocument.WithSyntaxRoot(fileRoot.ReplaceNode(target, editor.AddMembers(target, declaration))).Project.Solution;
             id = existingDocument.Id;
@@ -702,5 +685,56 @@ internal static class ClassDiagramEditFeature
         }
 
         return scoped >= blocks;
+    }
+
+    /// <summary>
+    /// The edits' Visual Basic syntax, in methods of their own whose signatures name only Roslyn's common types: the
+    /// Visual Basic workload may not be here (VisualBasicPart), and C#'s edits mustn't need it.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "A Visual Basic type in its signature would be loaded by its C# callers (VisualBasicPart).")]
+    private static class VisualBasicEdits
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static SyntaxTrivia ElasticSpace() => VB.SyntaxFactory.ElasticSpace;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static SyntaxTrivia EndOfLine(string newLine) => VB.SyntaxFactory.EndOfLine(newLine);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static int DocumentationCommentKind() => (int)VB.SyntaxKind.DocumentationCommentTrivia;
+
+        /// <summary><c>Property X As T</c>.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static SyntaxNode AutoProperty(string name, SyntaxNode type) =>
+            VB.SyntaxFactory.PropertyStatement(name).WithAsClause(VB.SyntaxFactory.SimpleAsClause((VBSyntax.TypeSyntax)type));
+
+        /// <summary>A Function as a Sub: its keywords and its As clause go. Another member stays as it is.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static SyntaxNode AsSub(SyntaxNode node)
+        {
+            if (node is not VBSyntax.MethodBlockSyntax block || block.Kind() == VB.SyntaxKind.SubBlock)
+            {
+                return node;
+            }
+
+            var statement = block.SubOrFunctionStatement;
+            var sub = VB.SyntaxFactory.SubStatement(statement.AttributeLists, statement.Modifiers, statement.Identifier, statement.TypeParameterList, statement.ParameterList, null, statement.HandlesClause, statement.ImplementsClause)
+                .WithLeadingTrivia(statement.GetLeadingTrivia())
+                .WithTrailingTrivia(statement.GetTrailingTrivia());
+            return VB.SyntaxFactory.SubBlock(sub, block.Statements, VB.SyntaxFactory.EndSubStatement().WithTriviaFrom(block.EndSubOrFunctionStatement));
+        }
+
+        /// <summary>A node that keeps its file: a type, a member or a statement, not imports, namespaces and options.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool IsFileContent(SyntaxNode n) =>
+            n is VBSyntax.TypeBlockSyntax or VBSyntax.EnumBlockSyntax or VBSyntax.DelegateStatementSyntax or VBSyntax.MethodBlockBaseSyntax
+                or VBSyntax.StatementSyntax and not (VBSyntax.ImportsStatementSyntax or VBSyntax.NamespaceBlockSyntax or VBSyntax.NamespaceStatementSyntax or VBSyntax.EndBlockStatementSyntax or VBSyntax.OptionStatementSyntax);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool IsNamespace(SyntaxNode n) => n is VBSyntax.NamespaceBlockSyntax;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static SyntaxNode Module(string name, Accessibility accessibility) =>
+            VB.SyntaxFactory.ModuleBlock(VB.SyntaxFactory.ModuleStatement(name).WithModifiers(VB.SyntaxFactory.TokenList(VB.SyntaxFactory.Token(accessibility == Accessibility.Public ? VB.SyntaxKind.PublicKeyword : VB.SyntaxKind.FriendKeyword))));
     }
 }

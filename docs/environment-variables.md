@@ -30,12 +30,14 @@ Each host variable takes the path of the host's apphost or its `.dll` (run with 
 | `CODALUS_PLUGINHOST` | `codalus-pluginhost` instead of `pluginhost/`. `src/Codalus.Workbench/Plugins/PluginManager.cs` |
 | `CODALUS_BUILDHOST` | `codalus-buildhost` instead of `buildhost/`. The build host tests also use it, to test a published host. `src/Codalus.Workbench/Projects/SolutionService.cs` |
 | `CODALUS_LSHOST` | `codalus-lshost`, the C# language service host, instead of `lshost/`. `src/Codalus.LanguageServices.Client/LanguageHostClient.cs` |
-| `CODALUS_REPLHOST` | `codalus-replhost`, the C# Interactive host, instead of `replhost/`. `src/Codalus.Workbench/Interactive/InteractiveService.cs` |
+| `CODALUS_LSHOST_VB` | The folder of Roslyn's Visual Basic for the C# language host (the Visual Basic workload: `Microsoft.CodeAnalysis.VisualBasic*.dll` and their messages), instead of `lshost-vb/` beside `lshost/`. The shell sets it to the workload's folder, next to the shell or downloaded. `src/Codalus.LanguageServices.Host/VisualBasicPart.cs` |
+| `CODALUS_REPLHOST` | `codalus-replhost`, the C# Interactive host, instead of the one in `lshost/`. `src/Codalus.Workbench/Interactive/InteractiveService.cs` |
 | `CODALUS_MARKUPHOST` | `codalus-markuphost` (JSON, XML and MSBuild, YAML, `.editorconfig`) instead of `markuphost/`. `src/Codalus.Workbench/Languages/MarkupHostLaunch.cs` |
 | `CODALUS_GDSCRIPTHOST` | `codalus-gdscripthost`, the GDScript language service host, instead of `gdscripthost/`. `src/Codalus.Workbench/Languages/GDScriptHostLaunch.cs` |
 | `CODALUS_DEBUGHOST` | `codalus-debughost`, the debug companion host, instead of `debughost/`. `src/Codalus.Workbench/Debugging/DebugCompanion.cs` |
-| `CODALUS_T4HOST` | `codalus-t4host`, which runs T4 templates, instead of `t4host/`. `src/Codalus.Workbench/CustomTools/CustomTools.cs` |
+| `CODALUS_T4HOST` | `codalus-t4host`, which runs T4 templates, instead of the one in `lshost/`. `src/Codalus.Workbench/CustomTools/CustomTools.cs` |
 | `CODALUS_DATAHOST` | `codalus-datahost`, the database explorer's host and (with `--lsp`) the SQL language server, instead of `datahost/`. `src/Codalus.Workbench/Data/DataService.cs` |
+| `CODALUS_DATAHOST_CLOUD` | The folder of the data host's Cloud and NoSQL part (`Codalus.Data.Cloud.dll` and its SDKs: the NoSQL engines, the cloud warehouses, Azure and AWS sign-ins), instead of `datahost-cloud/` next to the shell or downloaded with its workload. `src/Codalus.Workbench/Data/DataService.cs` |
 | `CODALUS_DIAGHOST` | `codalus-diaghost`, the profiling and diagnostics host, instead of `diaghost/`. `src/Codalus.Workbench/Diagnostics/DiagnosticsService.cs` |
 | `CODALUS_EFAGENT` | `codalus-efagent.dll`, which reads an EF Core model for the model view, instead of `efagent/` next to the build host (`buildhost/efagent/`). The build host reads it, inheriting it from the shell. `src/Codalus.Projects.Host/SolutionSession.EntityFramework.cs` |
 | `CODALUS_PREVIEWER_AGENT` | `Codalus.Previewer.Agent.dll`, the startup hook for the XAML Previewer and the Live Visual Tree, instead of `debughost/` next to the shell (then next to the running assembly, for tests). `src/Codalus.Workbench/Previewer/PreviewService.cs` |

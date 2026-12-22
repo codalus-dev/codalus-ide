@@ -36,9 +36,14 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" />
-    <!-- Visual Basic (M35): the same Roslyn, in the same workspace. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" />
-    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Features" />
+    <!--
+      Visual Basic (M35): the same Roslyn, in the same workspace. The host compiles against it, but its assemblies are the
+      Visual Basic workload's (ADR 0140): lshost-vb/ (Codalus.LanguageServices.VisualBasic), loaded by VisualBasicPart.cs
+      when they're there. Without them the host serves C# only.
+    -->
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Features" ExcludeAssets="runtime" />
     <PackageReference Include="ICSharpCode.Decompiler" />
     <!-- MSAGL: the layout of code maps, layer diagrams and class diagrams (M78a, codalus/graphLayout). -->
     <PackageReference Include="AutomaticGraphLayout" />

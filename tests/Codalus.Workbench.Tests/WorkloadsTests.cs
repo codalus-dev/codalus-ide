@@ -26,12 +26,18 @@ public sealed class WorkloadsTests : IDisposable
         Assert.Null(Workloads.OfComponent("remote-hosts"));
         Assert.Null(Workloads.OfComponent("workload-nothing"));
         Assert.Equal(Workloads.Data, Workloads.OfFolder("datahost")?.Id);
+        Assert.Equal(Workloads.DataCloud, Workloads.OfFolder("datahost-cloud")?.Id); // the NoSQL engines and cloud warehouses, apart from the SQL ones
         Assert.Null(Workloads.OfFolder("lshost"));
+        Assert.Equal(Workloads.VisualBasic, Workloads.OfFolder("lshost-vb")?.Id); // the C# host's Visual Basic
 
         // The Windows desktop designers are in every Windows package again: no workload of their own (0.3 MB wasn't worth a question).
         Assert.Null(Workloads.OfFolder("wpfpreviewer"));
         Assert.Null(Workloads.OfFolder("winformsdesigner"));
         Assert.Null(Workloads.Find("desktop"));
+
+        // So are T4 text templates and C# Interactive, in the C# language service's folder with its one copy of the compiler.
+        Assert.Null(Workloads.OfFolder("t4host"));
+        Assert.Null(Workloads.Find("t4"));
         Assert.All(Workloads.All, w => Assert.NotEqual(w.Id, w.Name));
     }
 
@@ -42,18 +48,18 @@ public sealed class WorkloadsTests : IDisposable
         Workloads.Downloads = downloads;
 
         // Not downloaded yet: offered, so its feature can start (it asks), and its host is looked for next to the shell.
-        var t4 = Workloads.Find(Workloads.TextTemplating)!;
-        Assert.False(Workloads.IsInstalled(t4));
-        Assert.True(Workloads.IsOffered(Workloads.TextTemplating));
-        Assert.True(Workloads.IsAvailable(Workloads.TextTemplating));
-        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "t4host"), Workloads.HostFolder("t4host"));
-        Assert.Contains("T4 text templates", Workloads.MissingMessage(Workloads.TextTemplating, "not found"), StringComparison.Ordinal);
-        Assert.Contains("Tools → Workloads and Components", Workloads.MissingMessage(Workloads.TextTemplating, "not found"), StringComparison.Ordinal);
+        var godot = Workloads.Find(Workloads.Godot)!;
+        Assert.False(Workloads.IsInstalled(godot));
+        Assert.True(Workloads.IsOffered(Workloads.Godot));
+        Assert.True(Workloads.IsAvailable(Workloads.Godot));
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "gdscripthost"), Workloads.HostFolder("gdscripthost"));
+        Assert.Contains("Godot", Workloads.MissingMessage(Workloads.Godot, "not found"), StringComparison.Ordinal);
+        Assert.Contains("Tools → Workloads and Components", Workloads.MissingMessage(Workloads.Godot, "not found"), StringComparison.Ordinal);
 
         // Downloaded: its folder in the components' cache.
-        Directory.CreateDirectory(Path.Combine(folder, "t4host"));
-        Assert.True(Workloads.IsInstalled(t4));
-        Assert.Equal(Path.Combine(folder, "t4host"), Workloads.HostFolder("t4host"));
+        Directory.CreateDirectory(Path.Combine(folder, "gdscripthost"));
+        Assert.True(Workloads.IsInstalled(godot));
+        Assert.Equal(Path.Combine(folder, "gdscripthost"), Workloads.HostFolder("gdscripthost"));
 
         // A folder of no workload is always next to the shell; a workload this installation doesn't offer says what it did.
         Assert.Equal(Path.Combine(AppContext.BaseDirectory, "lshost"), Workloads.HostFolder("lshost"));
@@ -79,13 +85,13 @@ public sealed class WorkloadsTests : IDisposable
         Workloads.Ensure = (id, _) =>
         {
             asked.Add(id);
-            Directory.CreateDirectory(Path.Combine(folder, "t4host"));
+            Directory.CreateDirectory(Path.Combine(folder, "gdscripthost"));
             return Task.CompletedTask;
         };
 
-        await Workloads.EnsureAsync(Workloads.TextTemplating, CancellationToken.None);
-        await Workloads.EnsureAsync(Workloads.TextTemplating, CancellationToken.None);
-        Assert.Equal([Workloads.TextTemplating], asked);
+        await Workloads.EnsureAsync(Workloads.Godot, CancellationToken.None);
+        await Workloads.EnsureAsync(Workloads.Godot, CancellationToken.None);
+        Assert.Equal([Workloads.Godot], asked);
     }
 
     [Fact]
@@ -138,14 +144,14 @@ public sealed class WorkloadsTests : IDisposable
         Assert.Equal(Workloads.All.Select(w => w.Id), WorkloadChoices.ReadSeen(state));
     }
 
-    /// <summary>An installation whose <c>components.json</c> offers the T4 workload; <paramref name="folder"/> is where it unpacks.</summary>
+    /// <summary>An installation whose <c>components.json</c> offers the Godot workload; <paramref name="folder"/> is where it unpacks.</summary>
     private ComponentDownloads Downloads(out string folder)
     {
         var index = Path.Combine(_root, "components.json");
-        const string Asset = "codalus-workload-t4-1.5.0-test.tar.gz";
-        File.WriteAllText(index, $$"""[{"id":"workload-t4","asset":"{{Asset}}","sha256":"{{new string('0', 64)}}","size":1048576,"url":"https://example.invalid/{{Asset}}"}]""");
+        const string Asset = "codalus-workload-godot-1.5.0-test.tar.gz";
+        File.WriteAllText(index, $$"""[{"id":"workload-godot","asset":"{{Asset}}","sha256":"{{new string('0', 64)}}","size":1048576,"url":"https://example.invalid/{{Asset}}"}]""");
         var downloads = new ComponentDownloads(Path.Combine(_root, "cache"), "1.5.0", indexPath: index);
-        folder = Path.Combine(downloads.CacheFolder, ComponentDownloads.RelativeFolder(downloads.Find("workload-t4")!));
+        folder = Path.Combine(downloads.CacheFolder, ComponentDownloads.RelativeFolder(downloads.Find("workload-godot")!));
         return downloads;
     }
 }
