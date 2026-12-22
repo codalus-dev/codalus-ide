@@ -197,6 +197,12 @@ public sealed class StatusBarViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Shows <paramref name="message"/>; with a timeout it disappears unless replaced meanwhile.</summary>
+    /// <summary>
+    /// Counts the messages shown and cleared: one caller compares it before and after an operation to tell whether
+    /// something else reported meanwhile (a save's "Saved" yields to the Hot Reload result its save started).
+    /// </summary>
+    public int MessageVersion => _messageVersion;
+
     public void ShowMessage(string message, TimeSpan? timeout = null)
     {
         var version = ++_messageVersion;

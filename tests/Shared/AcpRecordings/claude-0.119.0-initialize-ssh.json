@@ -1,5 +1,5 @@
 {
-  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-17",
+  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-22",
   "protocolVersion": 1,
   "agentCapabilities": {
     "_meta": {
@@ -44,7 +44,7 @@
   "agentInfo": {
     "name": "@agentclientprotocol/claude-agent-acp",
     "title": "Claude Agent",
-    "version": "0.118.1"
+    "version": "0.119.0"
   },
   "authMethods": [
     {
