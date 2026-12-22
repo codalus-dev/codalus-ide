@@ -98,7 +98,17 @@ public static class BenchEventNames
     /// <summary>The solution's structure (from the solution file) is shown.</summary>
     public const string SolutionStructure = "solution_structure";
 
+    /// <summary>
+    /// Every project of the solution is known to the shell. Field <c>kept</c>: 1 when they are shown as evaluated in the
+    /// last session, to be evaluated again (ADR 0147: <c>solution_checked</c> follows), 0 when they were evaluated.
+    /// </summary>
     public const string SolutionLoaded = "solution_loaded";
+
+    /// <summary>
+    /// A solution whose projects were shown as they were evaluated in the last session (ADR 0147, <c>solution_loaded</c>
+    /// then) has evaluated every one of them again. Not emitted when the solution loaded by evaluating them.
+    /// </summary>
+    public const string SolutionChecked = "solution_checked";
 
     /// <summary>
     /// A dialog opened and waits for an answer: <c>title</c> (text). A run that waits for a later event and never gets it

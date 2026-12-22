@@ -246,3 +246,29 @@ internal static class NetFramework
         return null;
     }
 }
+
+/// <summary>
+/// What Codalus restores for a non-SDK-style project (M43a, ADR 0075), which <c>dotnet restore</c> doesn't: its
+/// <c>packages.config</c> packages into <paramref name="RepositoryPath"/>, and the reference assemblies package of its
+/// framework (<paramref name="ReferenceAssemblies"/>, a moniker) into the global packages folder.
+/// </summary>
+internal sealed record NetFrameworkRestore(
+    IReadOnlyList<NetFramework.PackagesConfigEntry> Packages,
+    string? RepositoryPath,
+    string? ReferenceAssemblies,
+    string? GlobalPackagesFolder)
+{
+    /// <summary>The packages that aren't in the repository path yet.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IEnumerable<NetFramework.PackagesConfigEntry> MissingPackages =>
+        RepositoryPath is null ? [] : Packages.Where(p => !Directory.Exists(NetFramework.PackageFolder(RepositoryPath, p)));
+
+    /// <summary>Whether the reference assemblies package is needed and isn't in the global packages folder yet.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool MissingReferenceAssemblies =>
+        ReferenceAssemblies is not null && GlobalPackagesFolder is not null
+        && !File.Exists(Path.Combine(NetFramework.ReferenceAssembliesFolder(GlobalPackagesFolder, ReferenceAssemblies), ".NETFramework", NetFramework.VersionFolder(ReferenceAssemblies), "mscorlib.dll"));
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsComplete => !MissingReferenceAssemblies && !MissingPackages.Any();
+}
