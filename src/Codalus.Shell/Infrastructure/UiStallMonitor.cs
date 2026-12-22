@@ -210,6 +210,7 @@ internal sealed partial class UiStallMonitor : IDisposable
             var gcMark = GcReport.Mark();
             var pausedAtSend = PauseDuration();
             long ran = 0;
+            string? stepRan = null;
             // The probe reads as waiting from before it's posted until the UI thread runs it, not until this thread wakes
             // to record it: a test that waited for a probe to wait took one already answered, before its reset, and the
             // probe after it counted none of the pause it stood in ("304 ms (and 0 ms of GC pauses)", macOS CI, PR 617's
@@ -218,7 +219,10 @@ internal sealed partial class UiStallMonitor : IDisposable
             Interlocked.Exchange(ref _waitingSince, sent);
             Dispatcher.UIThread.Post(() =>
             {
-                ran = Stopwatch.GetTimestamp();
+                // The step then, for a probe posted before the flow named its first one and answered between two samples:
+                // its wait was the longest, in no step (macOS CI, run 51083918260).
+                stepRan = _step;
+                Volatile.Write(ref ran, Stopwatch.GetTimestamp());
                 Interlocked.CompareExchange(ref _waitingSince, 0, sent);
                 answered.Set();
             }, DispatcherPriority.Input);
@@ -252,7 +256,7 @@ internal sealed partial class UiStallMonitor : IDisposable
             BeforeRecord?.Invoke();
             lock (_gate)
             {
-                Record(Volatile.Read(ref ran), waited, gc, gcMark, jobs, steps, stepSent, kernel);
+                Record(Volatile.Read(ref ran), waited, gc, gcMark, jobs, steps, stepSent ?? Volatile.Read(ref stepRan), kernel);
             }
 
             Thread.Sleep(10);
@@ -260,7 +264,7 @@ internal sealed partial class UiStallMonitor : IDisposable
     }
 
     /// <summary>Counts an answered probe (under the gate), unless it was answered before the last <see cref="Reset"/>.</summary>
-    private void Record(long answeredAt, double waited, double gc, GcMark gcMark, Dictionary<string, int> jobs, Dictionary<string, int> steps, string? stepSent, Dictionary<string, int> kernel)
+    private void Record(long answeredAt, double waited, double gc, GcMark gcMark, Dictionary<string, int> jobs, Dictionary<string, int> steps, string? stepOfProbe, Dictionary<string, int> kernel)
     {
         if (answeredAt < _resetAt)
         {
@@ -279,7 +283,7 @@ internal sealed partial class UiStallMonitor : IDisposable
             _longest = waited;
             _longestGc = gc;
             _longestJob = jobs.Where(p => p.Key.Length > 0).OrderByDescending(p => p.Value).Select(p => p.Key).FirstOrDefault();
-            _longestStep = steps.Where(p => p.Key.Length > 0).OrderByDescending(p => p.Value).Select(p => p.Key).FirstOrDefault() ?? stepSent;
+            _longestStep = steps.Where(p => p.Key.Length > 0).OrderByDescending(p => p.Value).Select(p => p.Key).FirstOrDefault() ?? stepOfProbe;
             _longestCollections = GcReport.Since(gcMark);
             _longestKernel = kernel.Count == 0 ? null : string.Join(", ", kernel.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}×"));
         }
