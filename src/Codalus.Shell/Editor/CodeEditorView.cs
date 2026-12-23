@@ -9,6 +9,7 @@ using Codalus.LanguageServices.Protocol;
 using Location = Codalus.LanguageServices.Protocol.Location;
 using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Languages;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
@@ -36,6 +37,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
     private PeekPresenter? _peek;
     private LensResultsPresenter? _lensResults;
     private Avalonia.Input.InputElement? _lensReturnFocus;
+    private ColorPicker? _colorPicker;
     private EditorParts? _primary;
     private EditorParts? _split;
     private AgentChangesBar? _agentBar;
@@ -333,6 +335,21 @@ public sealed class CodeEditorView : UserControl, IPaneView
         _lensResults.Show(target, anchor, title, items, open, openWindow);
     }
 
+    /// <summary>The color picker, once shown (tests).</summary>
+    public ColorPicker? ColorPicker => _colorPicker;
+
+    /// <summary>Opens the color picker under a color of the pane that was clicked (issue 903).</summary>
+    private void ShowColorPicker(TextEditor editor, ColorPick pick, IEnumerable<CssColorSpan> fileColors)
+    {
+        if (_colorPicker is null)
+        {
+            _colorPicker = new ColorPicker(this);
+            ((Panel)Content!).Children.Add(_colorPicker.Popup);
+        }
+
+        _colorPicker.Show(editor, pick, fileColors);
+    }
+
     /// <summary>The lightbulb next to the caret's line when it has diagnostics: click for code fixes (or Ctrl+.).</summary>
     private void OnLightbulbChanged(object? sender, EventArgs e)
     {
@@ -472,6 +489,11 @@ public sealed class CodeEditorView : UserControl, IPaneView
         editor.Bind(AvaloniaEdit.Folding.FoldingMargin.SelectedFoldingMarkerBackgroundBrushProperty, this.GetResourceObservable("Shell.Editor.Fold.Hover"));
         AutomationProperties.SetName(editor, _document.Model.Path);
         var controller = new CodeEditorController(editor, _document, _services, _hover, attach: primary, exceptionPopup: primary ? _exception : null);
+        if (controller.ColorSwatches is { } swatches)
+        {
+            swatches.PickRequested += (_, pick) => ShowColorPicker(editor, pick, swatches.Colors);
+        }
+
         controller.ZoomChanged += (_, _) =>
         {
             editor.FontSize = _font.Size * controller.Zoom;
