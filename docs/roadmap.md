@@ -109,7 +109,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b built 2026-12-22 ([m88b](checkpoints/m88b.md)): the changes still to review marked purple in the editor, the change peek with Keep Lines and Undo Lines, and a bar with Keep All, Undo All, Review and the next and previous change |
 | M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
 | M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
-| M91 | See what the agent is doing | planned 2026-12-21, the maintainer's agentic improvements; [D84](#decision-register) open, settled at its plan |
+| M91 | See what the agent is doing | built 2026-12-23 ([m91](checkpoints/m91.md)) on [D84](#decision-register)'s recommended answers, still to be settled |
 | M92 | Agent sessions as history | planned 2026-12-21, the maintainer's agentic improvements; [D85](#decision-register) open, settled at its plan |
 | M93 | Agent rules and project memory | planned 2026-12-21, the maintainer's agentic improvements; [D86](#decision-register) open, settled at its plan |
 | M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
@@ -2875,7 +2875,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Exit criteria.** On every OS, a running agent's files are marked live and Follow Agent opens each as it changes.
 
-**Risks.** A CLI reports what it reads only through the IDE's tools; files it reads itself are seen only when it writes them.
+**Risks.** A CLI without hooks (all but Claude's) reports what it reads only through the IDE's tools; files it reads itself are seen only when it writes them.
 
 ---
 
@@ -5215,3 +5215,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.
 - 2026-12-22: D78 settled by the maintainer (ADR 0146); M85 built ([m85](checkpoints/m85.md)) and moved up to 1.5 by the maintainer: scratch files in the user data folder, the Scratches node in Solution Explorer, C# scratches as file-based apps in the language service, run and debugged, SQL scratches keeping their connection. The start window's recent list is left for a 1.x update.
 - 2026-12-23: the maintainer put M96 (F#, round 2) in 1.6 and M97 (F# expressions in the debugger) in 1.9.
+- 2026-12-23: M91 built ([m91](checkpoints/m91.md), [ADR 0150](adr/0150-agent-activity.md)): running agents' files marked, Follow Agent, their plans and the status bar, on D84's recommended answers while the maintainer is asked.
