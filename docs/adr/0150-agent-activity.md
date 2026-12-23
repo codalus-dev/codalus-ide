@@ -1,6 +1,6 @@
 # 0150. What a running agent is doing: marks, Follow Agent, its plan and its state
 
-- **Status:** proposed (2026-12-23; built on the recommended answers of D84, which the maintainer is still asked: files read and changed are marked; Follow Agent is off by default; the plan shows beside the console or chat)
+- **Status:** accepted (2026-12-23; the maintainer's answers, D84: the files an agent reads and the files it changes are marked; Follow Agent is off by default; the plan shows beside the console or chat)
 - **Date:** 2026-12-23
 - **Deciders:** maintainer
 - **Builds on:** ADR 0144 (agent turns and the consoles' hooks), ADR 0095 (AI Console), ADR 0079 (external agents), ADR 0008 (the change peek and its marks)
