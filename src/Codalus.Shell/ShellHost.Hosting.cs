@@ -400,7 +400,7 @@ public sealed partial class ShellHost : IHostingActions
         {
             if (Accounts.Row(provider.Id) is not { } row)
             {
-                row = new AccountProviderRow(provider.Id, provider.Label, SignInAsync, SignOutAsync, CancelSignIn, CopyCodeAndOpen, target => SignInAsync(target, null, integrated: true));
+                row = new AccountProviderRow(provider.Id, provider.Label, SignInAsync, SignOutAsync, CancelSignIn, CopyCodeAndOpen, target => _ = CopySignInUrlAsync(target), target => SignInAsync(target, null, integrated: true));
                 Accounts.Providers.Add(row);
             }
 
@@ -529,6 +529,15 @@ public sealed partial class ShellHost : IHostingActions
         if (row.VerificationUri is { } uri)
         {
             OpenUrl(uri);
+        }
+    }
+
+    /// <summary>Copies the page the code is entered on, for a browser or profile other than the default one.</summary>
+    private async Task CopySignInUrlAsync(AccountProviderRow row)
+    {
+        if (row.VerificationUri is { } uri && await SafeClipboard.TrySetTextAsync(Window?.Clipboard, uri).ConfigureAwait(true))
+        {
+            StatusBar.ShowMessage(Localizer.Get("msg.hosting.copiedSignInUrl", "Copied the URL. Open it in any browser and enter the code there."), TimeSpan.FromSeconds(5));
         }
     }
 

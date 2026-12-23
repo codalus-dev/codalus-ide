@@ -142,10 +142,11 @@ start() {
   echo $! > "$QA/xvfb.pid"
   for _ in $(seq 1 20); do xdpyinfo > /dev/null 2>&1 && break; sleep 0.25; done 2> /dev/null || sleep 2
 
+  # GIT_CONFIG_* goes whole: without its GIT_CONFIG_KEY_<n> (a *_KEY_* below), every git command fails on the count.
   local hidden=() args=(--user-data-dir "$QA/ud")
   while IFS='=' read -r var _; do
     case "$var" in
-      AI_AGENT* | ANTHROPIC_* | AWS_* | AZURE_* | CLAUDE* | GH_* | GITHUB_* | *TOKEN* | *SECRET* | *PASSWORD* | *_KEY | *_KEY_* | \
+      AI_AGENT* | ANTHROPIC_* | AWS_* | AZURE_* | CLAUDE* | GH_* | GIT_CONFIG_* | GITHUB_* | *TOKEN* | *SECRET* | *PASSWORD* | *_KEY | *_KEY_* | \
         NO_BROWSER | SSH_CONNECTION | SSH_CLIENT | SSH_TTY) hidden+=(-u "$var") ;;
     esac
   done < <(env)
