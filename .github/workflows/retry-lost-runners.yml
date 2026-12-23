@@ -1,0 +1,42 @@
+name: Retry lost runners
+
+# Every hour: pipeline runs whose only failure is that GitHub had no runner for a job (its Apple silicon Macs are short,
+# and it cancels a job after about 15 minutes without one) get those jobs run again, up to 5 times. A job that ran and
+# failed is never re-run. The rules are eng/retry-lost-runners.sh's (ADR 0028, 2026-12-23).
+# A schedule, not workflow_run: a re-run that the workflow token starts raises no event, so only the first try would come.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say what would be re-run
+        type: boolean
+        default: false
+
+permissions:
+  actions: write # the re-run
+  checks: read # why a job didn't run (its annotations)
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: retry-lost-runners
+
+jobs:
+  retry:
+    if: github.repository == 'codalus-dev/codalus-ide'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: eng
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          options=()
+          [[ "$DRY_RUN" == true ]] && options=(--dry-run)
+          bash eng/retry-lost-runners.sh ${options[@]+"${options[@]}"}

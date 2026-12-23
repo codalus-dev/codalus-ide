@@ -90,5 +90,9 @@ Only after steps 1 to 5, and only to let a run finish that the failure doesn't c
   a GitHub outage), named in the pull request; or
 - a flake that is recorded and has a fix or a diagnostic on its way in its own pull request.
 
-Re-run the failed jobs once (`gh run rerun <run id> --failed`). A second failure is real. Never re-run a release
+A job that got no runner (no steps, "The job was not acquired by Runner of type hosted" in its annotations) needs nothing:
+when nothing else failed, `retry-lost-runners.yml` runs it again about every hour, up to 6 attempts in all (ADR 0028,
+2026-12-23). `bash eng/retry-lost-runners.sh --dry-run` says what it would re-run now. Don't re-run it by hand too.
+
+Otherwise re-run the failed jobs once (`gh run rerun <run id> --failed`). A second failure is real. Never re-run a release
 run's tests to get a release out: a release is atomic (CLAUDE.md, CI and releases).
