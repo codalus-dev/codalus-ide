@@ -299,6 +299,9 @@ public static class CommandIcons
         ["folder"] = Folder,
         ["folder-open"] = Folder,
         ["eye-off"] = Blue,
+        ["agent-read"] = Purple,
+        ["agent-changed"] = Purple,
+        ["follow-agent"] = Purple,
 
         // The Windows Forms Toolbox (M34h): inputs, lists and menus blue, containers purple, pictures and progress green,
         // data yellow (as databases), errors red, notifications and tooltips yellow (as the bell), folders tan.
@@ -686,6 +689,8 @@ public static class CommandIcons
 
         // External agents (D43): Connect to one agent is plug, to any agent the agent's own icon.
         ["ai.agents.connect"] = new("bot"),
+        ["ai.agents.showRunning"] = new("bot"),
+        ["ai.followAgent"] = new("follow-agent"),
         ["ai.agents.connect.claude"] = new("plug"),
         ["ai.agents.connect.codex"] = new("plug"),
         ["ai.agents.connect.gemini"] = new("plug"),

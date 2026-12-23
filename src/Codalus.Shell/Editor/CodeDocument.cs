@@ -365,6 +365,9 @@ public sealed class CodeDocument : ObservableObject, IDisposable
         Saved?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>The text is changing to the file's on disk, not by an edit here.</summary>
+    public bool IsApplyingReload { get; private set; }
+
     /// <summary>
     /// Replaces the text with the file's (one undoable change, so the language service sees an edit): only the part that
     /// differs (<see cref="Edits"/>). A log being written is reloaded at each write, and replacing all of it rebuilt every
@@ -430,7 +433,15 @@ public sealed class CodeDocument : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Format));
         if (edits.Count > 0)
         {
-            DocumentEdits.Apply(Text, edits); // one change: the lines whose text stayed keep their anchors
+            IsApplyingReload = true;
+            try
+            {
+                DocumentEdits.Apply(Text, edits); // one change: the lines whose text stayed keep their anchors
+            }
+            finally
+            {
+                IsApplyingReload = false;
+            }
         }
 
         Text.UndoStack.MarkAsOriginalFile();
