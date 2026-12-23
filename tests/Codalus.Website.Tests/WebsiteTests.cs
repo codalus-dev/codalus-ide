@@ -35,7 +35,7 @@ public sealed class WebsiteTests : IDisposable
         var outDir = Path.Combine(_temp, "site");
         var files = await SiteHost.ExportAsync(Options(stable: "v0.1.0", nightly: "v0.2.0-nightly.20261020.1", basePath: "/codalus/"), outDir);
 
-        foreach (var page in new[] { "index.html", "features/index.html", "download/index.html", "docs/index.html", "docs/getting-started/index.html", "404.html" })
+        foreach (var page in new[] { "index.html", "features/index.html", "download/index.html", "compare/index.html", "csharp-ide-linux/index.html", "docs/index.html", "docs/getting-started/index.html", "404.html" })
         {
             Assert.Contains(page, files);
         }
@@ -496,6 +496,48 @@ public sealed class WebsiteTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_page_in_the_sitemap_has_a_title_and_a_description_of_its_own_that_search_results_show_whole()
+    {
+        using var site = await RunningSite.StartAsync(Options(stable: "v1.4.0"));
+        var sitemap = await site.Http.GetStringAsync(new Uri("sitemap.xml", UriKind.Relative), TestContext.Current.CancellationToken);
+        var pages = Regex.Matches(sitemap, "<loc>https://codalus.dev/(?<path>[^<]*)</loc>").Select(m => m.Groups["path"].Value).ToList();
+        Assert.Contains("compare/", pages);
+        Assert.Contains("csharp-ide-linux/", pages);
+
+        var titles = new Dictionary<string, string>(StringComparer.Ordinal);
+        var descriptions = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in pages)
+        {
+            var html = await site.Http.GetStringAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+            var title = WebUtility.HtmlDecode(Regex.Match(html, "<title>(?<text>[^<]*)</title>").Groups["text"].Value);
+            var description = WebUtility.HtmlDecode(Regex.Match(html, "<meta name=\"description\" content=\"(?<text>[^\"]*)\"").Groups["text"].Value);
+            Assert.True(titles.TryAdd(title, path), $"/{path} has the title of /{titles.GetValueOrDefault(title)}: {title}");
+            Assert.True(descriptions.TryAdd(description, path), $"/{path} has the description of /{descriptions.GetValueOrDefault(description)}: {description}");
+            Assert.True(description.Length is > 0 and <= GuideMeta.DescriptionLength, $"/{path}'s description has {description.Length} characters: {description}");
+        }
+
+        var guide = pages.Where(p => p.StartsWith("docs/", StringComparison.Ordinal)).Select(p => p["docs/".Length..].TrimEnd('/')).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(GuideMeta.All.Keys, slug => !guide.Contains(slug)); // an entry whose page is gone
+    }
+
+    [Fact]
+    public async Task The_home_page_names_the_site_and_says_what_people_search_for()
+    {
+        var html = await Get(Options(), "");
+        var title = WebUtility.HtmlDecode(Regex.Match(html, "<title>(?<text>[^<]*)</title>").Groups["text"].Value);
+        foreach (var words in new[] { "open-source", "cross-platform", "C#", ".NET IDE" })
+        {
+            Assert.Contains(words, title, StringComparison.Ordinal);
+        }
+
+        var names = Regex.Matches(html, "<script type=\"application/ld\\+json\">(?<json>.*?)</script>", RegexOptions.Singleline)
+            .Select(m => JsonElement.Parse(m.Groups["json"].Value)).Where(j => j.GetProperty("@type").GetString() == "WebSite").ToList();
+        Assert.Equal("Codalus IDE", Assert.Single(names).GetProperty("name").GetString());
+        Assert.Contains("href=\"compare/\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"csharp-ide-linux/\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Every_page_has_its_own_preview_image_and_the_docs_their_breadcrumbs()
     {
         var options = Options();
@@ -730,17 +772,25 @@ public sealed class WebsiteTests : IDisposable
         {
             ("editing.md", "# Editing and navigating code\n"),
             ("web.md", "# Web development\n\n## Razor and Blazor\n"),
-            ("maui.md", "# .NET MAUI\n"),
+            ("maui.md", "# .NET MAUI\n\n## Paired machines\n"),
             ("windows-desktop.md", "# WPF, Windows Forms and WinUI 3\n\n## The WPF XAML Previewer\n\n## The Windows Forms designer\n\n## WinUI 3\n"),
             ("avalonia.md", "# Avalonia\n"),
             ("containers.md", "# Containers, Aspire and publishing\n\n## .NET Aspire\n"),
             ("wcf.md", "# WCF\n"),
-            ("net-framework.md", "# .NET Framework\n"),
+            ("net-framework.md", "# .NET Framework\n\n## Not supported\n"),
             ("remote.md", "# Remote development\n"),
             ("ai.md", "# AI assistance\n\n## AI Chat\n\n## The IDE's tools\n\n## Codalus as an MCP server\n\n### Connecting one\n\n## AI Console\n"),
             ("compatibility.md", "# Compatibility: what 1.x keeps stable\n"),
             ("settings.md", "# The window, settings, themes and keyboard shortcuts\n\n## Components\n\n### Workloads\n"),
-            ("whats-new.md", "# What's new in 1.0\n"),
+            ("whats-new.md", "# What's new in 1.0\n\n## Known limits\n"),
+            // And those the compare and Linux pages link to.
+            ("visual-basic.md", "# Visual Basic\n"),
+            ("fsharp.md", "# F#\n"),
+            ("debugging.md", "# Debugging\n"),
+            ("testing.md", "# Testing\n"),
+            ("profiling.md", "# Profiling and diagnostics\n"),
+            ("godot.md", "# Godot games\n"),
+            ("dotnet-versions.md", "# Older .NET versions\n"),
         })
         {
             File.WriteAllText(Path.Combine(guide, page), body);
