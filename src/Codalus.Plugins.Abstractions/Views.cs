@@ -298,3 +298,19 @@ public sealed record ViewDocumentOptions(string ViewId, string Title)
     /// <summary>Whether it opens as the active document (the default), or behind it.</summary>
     public bool Activate { get; init; } = true;
 }
+
+/// <summary>The versions <see cref="IWindow.ShowMergeEditorAsync"/> merges (since API 1.8.0).</summary>
+/// <param name="Path">The file's full path: the tab's name, the language its text is colored in, and the encoding the editor's status bar shows. The file doesn't have to exist.</param>
+/// <param name="Current">The user's version. The merged text has its line endings.</param>
+/// <param name="Incoming">The other version: the server's, another branch's.</param>
+public sealed record MergeEditorOptions(string Path, string Current, string Incoming)
+{
+    /// <summary>The version both come from; empty when they have none (a file added on both sides), and then every difference is a conflict.</summary>
+    public string Base { get; init; } = string.Empty;
+
+    /// <summary>What the current version is, after "Current: " in its header (<c>your version</c>, a branch); null for "Current" alone.</summary>
+    public string? CurrentName { get; init; }
+
+    /// <summary>What the incoming version is, after "Incoming: " in its header (<c>changeset 57</c>, a branch); null for "Incoming" alone.</summary>
+    public string? IncomingName { get; init; }
+}
