@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.6.0
+
+**New since 1.5.0:**
+- **CSS colors** ([user guide](docs/user-guide/web.md#css-colors), [#903](https://github.com/codalus-dev/codalus-ide/issues/903)): a square of its color before each color in CSS, SCSS and Less, and in the CSS of HTML and Razor. A click opens a color picker that changes the code as you drag and rewrites the color as HEX, RGB, HSL, HWB, Lab, LCH, Oklab, OKLCH or its name; Shift+click goes through the formats. **Edit Color** does it from the keyboard, and **Color Squares** (`editor.colorDecorators`) turns the squares off.
+
 ## 1.5.0
 
 **New since 1.4.0:**

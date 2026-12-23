@@ -12,6 +12,17 @@ namespace Codalus.Shell;
 /// </summary>
 public sealed partial class ShellHost
 {
+    /// <summary>Edit Color: the color picker on the CSS color at the caret, or on its line (issue 903).</summary>
+    public void EditColorAtCaret()
+    {
+        if (ActiveEditor is { Controller: { } controller } editor && controller.ColorSwatches?.PickAtCaret() != true)
+        {
+            ShowMessage(editor.Model.IsReadOnly
+                ? Localizer.Format("msg.editor.colorReadOnly", "{0} is read-only.", editor.Model.Name)
+                : Localizer.Get("msg.editor.noColorHere", "There is no CSS color on this line."));
+        }
+    }
+
     /// <summary>The snippets turned off, as language/name (#692): never offered in completion, Insert Snippet or Surround With.</summary>
     public const string DisabledSnippetsSetting = "editor.snippets.disabled";
 

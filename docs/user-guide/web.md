@@ -15,6 +15,22 @@ They run on Node.js. The first time you open such a file, Codalus IDE offers to 
 
 The HTML server also serves the markup of Razor files: see [Razor and Blazor](#razor-and-blazor).
 
+### CSS colors
+
+Each color in CSS, SCSS and Less, and in the `<style>` blocks and `style` attributes of HTML and Razor files, has a small square of that color before it. This needs no language server. Click the square (or put the caret on the color and run **Edit Color**, in **Edit → Advanced**, the editor's context menu and the command palette) to open the color picker:
+
+- **The area and the two bars** set the saturation and brightness, the hue and the opacity. The code changes as you drag, and so does the square.
+- **The format list** rewrites the color as HEX, RGB, HSL, HWB, Lab, LCH, Oklab or OKLCH, or as its name when CSS has one for it, and shows what each would be. **Shift+click** on a square goes to the next format without opening the picker.
+- **The boxes** take each number of the format: `Up` and `Down` change it by one step.
+- **Colors in this file** takes over a color the file already uses.
+
+`Enter` or a click elsewhere keeps the color, `Escape` puts back the one that was there, and `Ctrl+Z` undoes the whole change in one step. The way the color was written is kept: commas or spaces, `rgb` or `rgba`, upper or lower case hex. The **Color Squares** setting (`editor.colorDecorators`) turns the squares off; **Edit Color** still works.
+
+*Limits:*
+- `color()`, `color-mix()` and relative colors (`rgb(from …)`), and colors with `var()` or `calc()` in them, have no square of their own; the plain colors inside them do. A variable has its square where it's defined, not where it's used.
+- A line over 3,000 characters (a minified file), a file so large that the editor turns its extras off, and diff views show no squares.
+- Colors outside sRGB are shown as the nearest one the screen has.
+
 ### ESLint
 
 When a JavaScript or TypeScript file is under an ESLint configuration (`eslint.config.js`, `.mjs`, `.cjs` or `.ts`, or an older `.eslintrc*`), Codalus IDE lints it with the project's own ESLint (from its `node_modules`), as you type:

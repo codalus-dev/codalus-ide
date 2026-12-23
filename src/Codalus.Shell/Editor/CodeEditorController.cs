@@ -71,6 +71,7 @@ public sealed partial class CodeEditorController : IDisposable
     private readonly CoverageMargin _coverageMargin;
     private readonly HotLineMargin _hotLineMargin;
     private readonly EditorInsights _insights;
+    private readonly ColorSwatches? _colorSwatches;
     private readonly LongLineCutter _longLines;
     private readonly BookmarkMargin _bookmarkMargin;
     private readonly DispatcherTimer _gitTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
@@ -219,6 +220,7 @@ public sealed partial class CodeEditorController : IDisposable
         {
             editor.TextArea.LeftMargins.Insert(2, _insights.Margin);
         }
+        _colorSwatches = inDiff ? null : new ColorSwatches(editor, () => Model, services); // a diff's sides stay as the files are
         _longLines = new LongLineCutter(editor.TextArea, () => ResourceBrush("Shell.Editor.InlayHint.Foreground"));
         view.LineTransformers.Add(_longLines);
         _folding = FoldingManager.Install(editor.TextArea);
@@ -296,6 +298,9 @@ public sealed partial class CodeEditorController : IDisposable
 
     /// <summary>Inlay hints, CodeLens, the inheritance margin, guides and bracket colors (M12a).</summary>
     public EditorInsights Insights => _insights;
+
+    /// <summary>The squares before CSS colors (issue 903); null in a diff's side.</summary>
+    public ColorSwatches? ColorSwatches => _colorSwatches;
 
     /// <summary>AI inline suggestions (M28b).</summary>
     public InlineSuggestions InlineSuggestions => _inline;
@@ -706,6 +711,7 @@ public sealed partial class CodeEditorController : IDisposable
             UpdateGrammar();
             RefreshAll();
             _httpMargin.Refresh();
+            _colorSwatches?.Update();
         }
     }
 
@@ -3539,6 +3545,7 @@ public sealed partial class CodeEditorController : IDisposable
         Editor.TextArea.TextView.DetachedFromVisualTree -= OnViewDetached;
         _grammar?.Dispose();
         _insights.Dispose();
+        _colorSwatches?.Dispose();
         _inline.Dispose();
         _nextEdit.Dispose();
         _gitTimer.Stop();

@@ -40,6 +40,7 @@ public sealed class EditorOptions : ObservableObject
     public const string StickyScrollKey = "editor.stickyScroll";
     public const string OverviewRulerKey = "editor.overviewRuler";
     public const string NavigationBarKey = "editor.navigationBar";
+    public const string ColorSwatchesKey = "editor.colorDecorators";
     public const string PerfTipsKey = "debug.perfTips";
     public const string InlineValuesKey = "debug.inlineValues";
     public const string CodeThatWontRunKey = "debug.grayCodeThatWontRun";
@@ -168,6 +169,9 @@ public sealed class EditorOptions : ObservableObject
 
     public bool NavigationBar { get; private set; }
 
+    /// <summary>Show a square of its color before each CSS color, which opens the color picker (issue 903).</summary>
+    public bool ColorSwatches { get; private set; }
+
     /// <summary>Show the elapsed time at the current statement while debugging (ADR 0021).</summary>
     public bool PerfTips { get; private set; }
 
@@ -193,6 +197,7 @@ public sealed class EditorOptions : ObservableObject
         StickyScroll = settings.GetBoolean(StickyScrollKey, true);
         OverviewRuler = settings.GetBoolean(OverviewRulerKey, true);
         NavigationBar = settings.GetBoolean(NavigationBarKey, true);
+        ColorSwatches = settings.GetBoolean(ColorSwatchesKey, true);
         PerfTips = settings.GetBoolean(PerfTipsKey, true);
         InlineValues = settings.GetBoolean(InlineValuesKey, true);
         GrayCodeThatWontRun = settings.GetBoolean(CodeThatWontRunKey, true);
