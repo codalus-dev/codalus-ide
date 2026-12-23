@@ -7,7 +7,8 @@ namespace Codalus.Workbench.Tests;
 
 /// <summary>
 /// The repository's current files never name the classic IDE: its product name and its two-letter abbreviation are
-/// "the classic IDE" everywhere (M50), outside the exceptions below. Git history isn't rewritten; this scans what
+/// "the classic IDE" everywhere (M50), outside the exceptions below. The README and
+/// the website may name it, as that's where people look for an alternative to it. Git history isn't rewritten; this scans what
 /// <c>git ls-files</c> lists. This file spells the name in parts, so it passes its own scan.
 /// </summary>
 public sealed class ProductNameTests
@@ -37,6 +38,10 @@ public sealed class ProductNameTests
     {
         "THIRD-PARTY-NOTICES.md", // the legal notices name the reference IDEs measured, as their licences require
     };
+
+    /// <summary>Whether a file may name it freely: the README and the website, where people search by that name.</summary>
+    private static bool MayNameIt(string file) =>
+        s_excludedFiles.Contains(file) || file == "README.md" || file.StartsWith("website/", StringComparison.Ordinal);
 
     /// <summary>Functional strings, which the code needs as they are: (file, substring, reason).</summary>
     private static readonly (string File, string Text, string Reason)[] s_allowed =
@@ -97,7 +102,7 @@ public sealed class ProductNameTests
         foreach (var file in files ?? throw new InvalidOperationException($"git lists no files in {root}"))
         {
             var path = Path.Combine(root, file.Replace('/', Path.DirectorySeparatorChar));
-            if (s_excludedFiles.Contains(file) || !File.Exists(path))
+            if (MayNameIt(file) || !File.Exists(path))
             {
                 continue;
             }
@@ -152,6 +157,16 @@ public sealed class ProductNameTests
     [InlineData("## " + "Visual" + " Studio" + " parity matrix", true)]
     public void The_scan_tells_the_name_from_what_only_looks_like_it(string line, bool named) =>
         Assert.Equal(named, s_mention.IsMatch(s_slnFormat.Replace(line, "")));
+
+    [Theory]
+    [InlineData("README.md", true)]
+    [InlineData("website/Components/Pages/Home.razor", true)]
+    [InlineData("docs/user-guide/README.md", false)]
+    [InlineData("docs/roadmap.md", false)]
+    [InlineData("src/Codalus.Shell/Localization/en.json", false)]
+    [InlineData("tests/Codalus.Website.Tests/README.md", false)]
+    public void Only_the_readme_and_the_website_may_name_it(string file, bool allowed) =>
+        Assert.Equal(allowed, MayNameIt(file));
 
     [Theory]
     [InlineData("/// a project that imports Visual", "/// Studio's own targets", true)]
