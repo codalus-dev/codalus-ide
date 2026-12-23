@@ -125,20 +125,26 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         await AgentTurnStepAsync(() => turns.PruneAsync(_lifetime.Token)).ConfigureAwait(false);
 
     /// <summary>A turn begins: its checkpoint first. A failure is logged and never stops the agent.</summary>
-    private Task BeginAgentTurnAsync(string source, string title, string? agent, string? prompt) =>
-        CurrentAgentTurns is { } turns
+    private Task BeginAgentTurnAsync(string source, string title, string? agent, string? prompt)
+    {
+        AgentActivity.Begin(source, title); // what it does is shown (M91) even where its turns aren't recorded
+        return CurrentAgentTurns is { } turns
             ? AgentTurnStepAsync(() => turns.BeginAsync(source, title, agent, prompt, _lifetime.Token))
             : Task.CompletedTask;
+    }
 
     /// <summary>A turn ends: its checkpoint after it, then the store's limits.</summary>
-    private Task EndAgentTurnAsync(string source) =>
-        CurrentAgentTurns is { } turns && turns.IsRunning(source)
+    private Task EndAgentTurnAsync(string source)
+    {
+        AgentActivity.End(source);
+        return CurrentAgentTurns is { } turns && turns.IsRunning(source)
             ? AgentTurnStepAsync(async () =>
             {
                 await turns.EndAsync(source, _lifetime.Token).ConfigureAwait(false);
                 await turns.PruneAsync(_lifetime.Token).ConfigureAwait(false);
             })
             : Task.CompletedTask;
+    }
 
     private async Task AgentTurnStepAsync(Func<Task> step)
     {
@@ -164,8 +170,15 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
     {
         "begin" or "prompt" => BeginAgentTurnAsync(source, title, agent, prompt),
         "end" => EndAgentTurnAsync(source),
+        "tool" when prompt is not null => Reported(source, prompt),
         _ => Task.CompletedTask,
     };
+
+    private Task Reported(string source, string hook)
+    {
+        ReportConsoleActivity(source, hook);
+        return Task.CompletedTask;
+    }
 
     /// <summary>What was typed in a console: a submitted prompt begins a turn for a CLI without a begin hook.</summary>
     private void OnAiConsoleInput(AiConsoleTabViewModel tab, string input)
@@ -176,7 +189,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         }
 
         // Codex says only when a turn ends: a prompt while one runs is part of it.
-        if (tab.Turns == Codalus.Workbench.Ai.Cli.AgentCliTurns.CodexNotify && CurrentAgentTurns?.IsRunning(tab.TurnSource) == true)
+        if (tab.Turns == Codalus.Workbench.Ai.Cli.AgentCliTurns.CodexNotify && AgentActivity.Running.Any(r => r.Source == tab.TurnSource))
         {
             return;
         }
