@@ -85,6 +85,16 @@ internal static partial class BuiltIns
         Add("ai.turns.peekEditorChange", "Peek Agent Change", () => Sync(shell.PeekActiveEditorAgentChange), InEditor);
         Add("ai.turns.keepEditorFile", "Keep All Agent Changes in File", () => shell.ActiveEditorAgentFileAsync(keep: true), InEditor);
         Add("ai.turns.undoEditorFile", "Undo All Agent Changes in File", () => shell.ActiveEditorAgentFileAsync(keep: false), InEditor);
+        // What running agents do (M91): Follow Agent, and the status bar's agents.
+        Add("ai.followAgent", "Follow Agent", shell.ToggleFollowAgentAsync);
+        commands.Register(
+            new CommandDescriptor("ai.agents.showRunning", "Show the Running Agent", ContributionSource.Shell) { Category = "AI", Enablement = WhenClause.Parse("agentRunning") },
+            async (args, _) =>
+            {
+                var source = args.Count > 0 && args[0].ValueKind == System.Text.Json.JsonValueKind.String ? args[0].GetString() : null;
+                await Infrastructure.Ui.RunAsync(() => shell.ShowRunningAgent(source)).ConfigureAwait(false);
+                return null;
+            });
         Add("ai.enable", "Turn On AI Assistance", shell.TurnOnAiAsync, "!aiEnabled");
         Add("ai.chooseProvider", "Choose AI Provider…", shell.ChooseAiProviderAsync, "aiEnabled");
         Add("ai.configureProvider", "Configure AI Provider…", shell.ConfigureAiProviderAsync, "aiEnabled");
@@ -147,6 +157,7 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.console.new", "1-chat", "aiConsoleAvailable"),
             Item(ToolsAiMenu, "ai.chat.show", "1-chat"),
             Item(ToolsAiMenu, "ai.turns.show", "1-chat"),
+            Item(ToolsAiMenu, "ai.followAgent", "1-chat") with { Checked = WhenClause.Parse("followAgent") },
             Item(ToolsAiMenu, "ai.generateCommitMessage", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.explainTest", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.enable", "2-setup", "!aiEnabled"),

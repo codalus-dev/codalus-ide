@@ -4,7 +4,11 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 ## 1.6.0
 
+**New since 1.5.0:**
+- **See what an agent is doing** ([user guide](docs/user-guide/ai.md#see-what-an-agent-is-doing)): while an agent works, in AI Console or AI Chat, an eye marks each file it has read and a pencil each file it has changed, in Solution Explorer and on the document tabs, and the lines it changes light up in the open editors. **Follow Agent** (a button in both windows, **Tools → AI**, `ai.followAgent`; off by default) opens the file the agent is on in the preview tab, and leaves the editors alone while you use one. The agent's plan or to-do list is a checklist beside its console, or above the prompt in AI Chat. The status bar says what each running agent does and when it waits for you; a click goes to it. Claude's CLI says all of this through hooks given for that run only; for the other CLIs the changed files are marked, in a Git repository with Agent Changes on, and the files they read through the IDE's tools.
+
 **Fixed and changed since 1.5.0:**
+- **Fixed: Solution Explorer's search could show no match in an open folder**: with a folder open rather than a solution, a search whose listing came quickly could be replaced by an older one, and files that match didn't show until the text was changed.
 - **Fixed: the NuGet Package Manager's source list was blank, and Browse could show every source's packages** ([user guide](docs/user-guide/packages.md#package-sources), [#914](https://github.com/codalus-dev/codalus-ide/pull/914)): the list now shows **All sources** when the window opens. After you change the package sources, it keeps the source you picked, or goes back to **All sources** when that one is gone, and Browse searches again in the source it shows.
 
 ## 1.5.0

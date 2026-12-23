@@ -159,7 +159,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             new PluginRowActions(IsPluginFromGallery, id => _ = UninstallPluginAsync(id), PendingPluginChange));
         Palette = new QuickPickViewModel();
         Dialogs = new DialogViewModel();
-        StatusBar = new StatusBarViewModel(Workbench.StatusBar, id => CommandFor(id)) { IsVisible = Workbench.Settings.GetBoolean("workbench.statusBar.visible", true) };
+        StatusBar = new StatusBarViewModel(Workbench.StatusBar, (id, argument) => argument is null ? CommandFor(id) : CommandFor(id, JsonSerializer.SerializeToElement(argument, Docking.ShellJsonContext.Default.String))) { IsVisible = Workbench.Settings.GetBoolean("workbench.statusBar.visible", true) };
         InitializeToolbar();
         InitializeCustomizations();
         InitializeSolutions();
@@ -304,6 +304,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Workbench.Settings.Changed += (_, e) => Ui.Post(() => OnSettingsChanged(e));
         Layout.ActiveDocumentChanged += (_, document) => Workbench.Context.Set("activeDocumentKind", document?.Kind);
         Layout.ActiveDocumentChanged += (_, _) => UpdateDiffContext();
+        Layout.ActiveDocumentChanged += (_, document) => MarkForAgents(document);
         Layout.ActiveDocumentChanged += (_, _) => OnSqlEditorActivated();
         Notifications.Changed += (_, _) => UpdateStatusItems();
         Theme.Changed += (_, _) => UpdateStatusItems();

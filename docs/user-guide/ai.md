@@ -346,6 +346,20 @@ AI Console runs a connected agent's own command-line interface (Claude's, Codex'
 
 Not supported yet: find in a console, the IDE's tools and resuming for pi and OpenCode, and AI Console in remote windows.
 
+**While it works**, the IDE shows which files it's on, its plan and when it waits for you: [See what an agent is doing](#see-what-an-agent-is-doing).
+
+## See what an agent is doing
+
+While an agent works, in [AI Console](#ai-console) or in AI Chat, the IDE shows what it does:
+
+- **Its files.** In Solution Explorer and on the document tabs, an eye marks a file the agent has read in this turn and a pencil one it has changed. A collapsed folder or project has the mark of what's inside it. The marks go when the turn ends; what it changed is then in [Agent Changes](#agent-changes).
+- **The lines it changes** light up for a moment in the editors you have open.
+- **Follow Agent** (the eye button in AI Console and AI Chat, **Tools > AI > Follow Agent**, or `ai.followAgent`; off by default) opens the file the agent reads or changes in the preview tab, at the line it's on. Your keyboard stays in the console. While you type or click in an editor it leaves the editors alone, until five seconds after.
+- **Its plan**: the agent's plan or to-do list, with what's done and what it's on, beside the terminal in AI Console (when the window is wide enough) and above the prompt in AI Chat. It shows when the agent keeps one; Claude's newer models often work without a to-do list.
+- **The status bar** names each running agent and what it does (*Claude: reading Program.cs*), and says *Claude is waiting for you* when it asks for a permission or an answer. Click it, or use **AI: Show the Running Agent** in the Command Palette, to go to its console or chat.
+
+How much is known depends on the agent. Claude in AI Console says each step through hooks that Codalus gives it for that run only: they send the IDE paths, commands (with secrets replaced) and the to-do list, never a file's text, and Claude doesn't wait for them. Agents in AI Chat report their steps themselves. The other CLIs in AI Console report nothing: the files they change are marked a moment later, in a Git repository with Agent Changes on, and the files they read only when they use [the IDE's tools](#the-ides-tools).
+
 ## Agent Changes
 
 Agent Changes records what each agent turn changed, so you can review it change by change, keep or undo each one, and go back to before any turn. A turn is one prompt and the work the agent does to answer it: in [AI Console](#ai-console), and in AI Chat with an external agent or in [agent mode](#agent-mode). **View > Other Windows > Agent Changes** (also **Tools > AI**) lists the turns, newest first, each with its agent, prompt, time and the files it changed; a turn still running says *working…*.
@@ -407,6 +421,7 @@ AI assistance has one gate that every request goes through:
 | `ai.agents` | `{}` | External ACP agents AI Chat can run: `{ "name": { "command", "args", "env", "secretEnv", "unsetEnv", "choices", "suggestions", "console" } }` (user settings only; **AI: Connect to an Agent…** writes it, AI Chat's pickers write `choices` and `suggestions.model`, and `console` names the agent's own CLI for AI Console) |
 | `ai.chat.agent` | `""` | Who answers in AI Chat, and in the AI features: empty for the built-in assistant (your provider), or an agent of `ai.agents` (the picker writes it) |
 | `ai.console.agent` | `""` | The agent whose CLI a new AI Console starts (AI Console writes it) |
+| `ai.followAgent` | `false` | [Follow Agent](#see-what-an-agent-is-doing): open the file a running agent reads or changes (user settings only) |
 | `ai.turns.enabled` | `true` | [Agent Changes](#agent-changes): a checkpoint before and after each agent turn |
 | `ai.turns.keepDays` | `30` | How many days a turn and its checkpoints are kept (user settings only) |
 | `ai.turns.maxSizeMB` | `1024` | The most disk space a workspace's checkpoints take; past it the oldest turns go first (user settings only) |

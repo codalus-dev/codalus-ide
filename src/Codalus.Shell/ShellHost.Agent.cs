@@ -320,7 +320,7 @@ public sealed partial class ShellHost
                 if (oldText is null)
                 {
                     var create = new WorkspaceEdit([new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(path), null), [new TextEdit(new LanguageServices.Protocol.Range(new Position(0, 0), new Position(0, 0)), newText)])]);
-                    return await shell.PreviewAndApplyAsync(Localizer.Format("msg.ai.agentCreates", "The AI agent creates {0}", relative), create).ConfigureAwait(true);
+                    return await shell.WhileAgentWaitsAsync(relative, () => shell.AsAgentEditAsync(() => shell.PreviewAndApplyAsync(Localizer.Format("msg.ai.agentCreates", "The AI agent creates {0}", relative), create))).ConfigureAwait(true);
                 }
 
                 var text = shell.OpenTextOf(path) ?? (await TextFiles.ReadAsync(path, cancellationToken).ConfigureAwait(true)).Text;
@@ -334,18 +334,18 @@ public sealed partial class ShellHost
                 var edit = new WorkspaceEdit([new TextDocumentEdit(
                     new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(path), version),
                     [new TextEdit(new LanguageServices.Protocol.Range(PositionIn(text, at), PositionIn(text, at + oldText.Length)), newText)])]);
-                return await shell.PreviewAndApplyAsync(Localizer.Format("msg.ai.agentChanges", "The AI agent changes {0}", relative), edit).ConfigureAwait(true);
+                return await shell.WhileAgentWaitsAsync(relative, () => shell.AsAgentEditAsync(() => shell.PreviewAndApplyAsync(Localizer.Format("msg.ai.agentChanges", "The AI agent changes {0}", relative), edit))).ConfigureAwait(true);
             }).Unwrap();
 
         public Task<bool> ApproveAsync(string title, string message, IReadOnlyList<string> details, CancellationToken cancellationToken) =>
             Ui.RunAsync(async () =>
             {
                 var allow = Localizer.Get("msg.ai.allow", "Allow");
-                var choice = await shell.Dialogs.ShowAsync(new DialogRequest(title, message, [allow, Localizer.Get("msg.ai.reject", "Reject")])
+                var choice = await shell.WhileAgentWaitsAsync(title, () => shell.Dialogs.ShowAsync(new DialogRequest(title, message, [allow, Localizer.Get("msg.ai.reject", "Reject")])
                 {
                     Details = [.. details.Select(d => new DetailLine(d))],
                     DefaultButton = Localizer.Get("msg.ai.reject", "Reject"),
-                }).ConfigureAwait(true);
+                })).ConfigureAwait(true);
                 return choice.Button == allow;
             }).Unwrap();
 
