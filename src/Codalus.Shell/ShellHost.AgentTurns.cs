@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
@@ -127,7 +128,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
     /// <summary>A turn begins: its checkpoint first. A failure is logged and never stops the agent.</summary>
     private Task BeginAgentTurnAsync(string source, string title, string? agent, string? prompt)
     {
-        AgentActivity.Begin(source, title); // what it does is shown (M91) even where its turns aren't recorded
+        AgentActivity.Begin(source, title, keepPlan: source != ChatTurnSource); // what it does is shown (M91) even where its turns aren't recorded
         return CurrentAgentTurns is { } turns
             ? AgentTurnStepAsync(() => turns.BeginAsync(source, title, agent, prompt, _lifetime.Token))
             : Task.CompletedTask;
@@ -170,13 +171,14 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
     {
         "begin" or "prompt" => BeginAgentTurnAsync(source, title, agent, prompt),
         "end" => EndAgentTurnAsync(source),
-        "tool" when prompt is not null => Reported(source, prompt),
+        "file" when prompt is not null => Reported(() => ReportIdeToolFile(source, JsonElement.Parse(prompt))),
+        "tool" when prompt is not null => Reported(() => ReportConsoleActivity(source, prompt)),
         _ => Task.CompletedTask,
     };
 
-    private Task Reported(string source, string hook)
+    private static Task Reported(Action report)
     {
-        ReportConsoleActivity(source, hook);
+        report();
         return Task.CompletedTask;
     }
 
@@ -189,7 +191,7 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         }
 
         // Codex says only when a turn ends: a prompt while one runs is part of it.
-        if (tab.Turns == Codalus.Workbench.Ai.Cli.AgentCliTurns.CodexNotify && AgentActivity.Running.Any(r => r.Source == tab.TurnSource))
+        if (tab.Turns == Codalus.Workbench.Ai.Cli.AgentCliTurns.CodexNotify && AgentActivity.IsRunning(tab.TurnSource))
         {
             return;
         }

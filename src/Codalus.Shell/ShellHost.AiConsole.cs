@@ -212,12 +212,14 @@ public sealed partial class ShellHost : IAiConsoleHost
         }
 
         EndAiConsole(tab);
+        AgentActivity.Forget(tab.TurnSource); // a new conversation has no plan yet
         await StartAiConsoleAsync(tab.Agent, AgentConsoleStart.Fresh, null, tab).ConfigureAwait(true);
     }
 
     public void KillAiConsole(AiConsoleTabViewModel tab)
     {
         EndAiConsole(tab);
+        AgentActivity.Forget(tab.TurnSource);
         AiConsole.Remove(tab);
         SaveAiConsoles();
     }

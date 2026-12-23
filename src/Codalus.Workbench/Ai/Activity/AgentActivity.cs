@@ -62,6 +62,9 @@ public sealed class AgentActivity
     private readonly Lock _gate = new();
     private readonly List<(string Source, Turn Turn)> _running = [];
 
+    /// <summary>The plans the sources' last turns left, for the turns after them.</summary>
+    private readonly Dictionary<string, List<(string? Id, AiPlanEntry Entry)>> _plans = new(StringComparer.Ordinal);
+
     /// <summary>File names compare as the file system does (Linux: by case).</summary>
     public static StringComparer PathComparer { get; } = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
@@ -83,6 +86,14 @@ public sealed class AgentActivity
             {
                 return [.. _running.Select(r => new AgentRun(r.Source, r.Turn.Title, r.Turn.Doing, r.Turn.Target, [.. r.Turn.Plan.Select(p => p.Entry)], r.Turn.Started))];
             }
+        }
+    }
+
+    public bool IsRunning(string source)
+    {
+        lock (_gate)
+        {
+            return _running.Exists(r => r.Source == source);
         }
     }
 
@@ -122,13 +133,22 @@ public sealed class AgentActivity
         }
     }
 
-    /// <summary>A turn begins: the source's marks and plan start over.</summary>
-    public void Begin(string source, string title)
+    /// <summary>
+    /// A turn begins: the source's marks start over. With <paramref name="keepPlan"/> (a CLI, whose to-do list outlives a
+    /// turn) so does its plan only once all of it is done; an ACP agent sends its whole plan anew.
+    /// </summary>
+    public void Begin(string source, string title, bool keepPlan = false)
     {
         lock (_gate)
         {
             _running.RemoveAll(r => r.Source == source);
-            _running.Add((source, new Turn(title, Now())));
+            var turn = new Turn(title, Now());
+            if (_plans.Remove(source, out var plan) && keepPlan && plan.Exists(p => p.Entry.Status != "completed"))
+            {
+                turn.Plan = plan;
+            }
+
+            _running.Add((source, turn));
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -140,12 +160,40 @@ public sealed class AgentActivity
         bool ended;
         lock (_gate)
         {
-            ended = _running.RemoveAll(r => r.Source == source) > 0;
+            var at = _running.FindIndex(r => r.Source == source);
+            ended = at >= 0;
+            if (ended)
+            {
+                _plans[source] = _running[at].Turn.Plan;
+                _running.RemoveAt(at);
+            }
         }
 
         if (ended)
         {
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>A source is gone (its console closed): its turn ends and its plan is forgotten.</summary>
+    public void Forget(string source)
+    {
+        End(source);
+        lock (_gate)
+        {
+            _plans.Remove(source);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The plan of a source: its running turn's, or as its last turn left it.</summary>
+    public IReadOnlyList<AiPlanEntry> PlanOf(string source)
+    {
+        lock (_gate)
+        {
+            var plan = _running.Find(r => r.Source == source).Turn?.Plan ?? _plans.GetValueOrDefault(source);
+            return plan is null ? [] : [.. plan.Select(p => p.Entry)];
         }
     }
 

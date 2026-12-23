@@ -49,6 +49,7 @@ public sealed partial class CodeEditorController : IDisposable
     private readonly DiagnosticMarkers _markers;
     private readonly DefinitionLink _link;
     private readonly HighlightRenderer _highlights;
+    private readonly AgentFlash _agentFlash;
     private readonly FoldingManager _folding;
     private readonly FindWidget _search;
     private readonly MultiCaretController _multiCaret;
@@ -157,6 +158,8 @@ public sealed partial class CodeEditorController : IDisposable
         _link = new DefinitionLink(editor, DefinitionsAtAsync);
         view.LineTransformers.Add(_link);
         view.BackgroundRenderers.Add(_highlights);
+        _agentFlash = new AgentFlash(editor);
+        view.BackgroundRenderers.Add(_agentFlash);
         view.BackgroundRenderers.Add(_markers);
         _breakpointMargin = new BreakpointMargin(() => Model.Path, services.Debugger.Breakpoints, CurrentDebugLine, relocate: attach)
         {
@@ -211,6 +214,7 @@ public sealed partial class CodeEditorController : IDisposable
         if (!inDiff && services.AgentChanges is { } agentChanges)
         {
             agentChanges.Changed += OnAgentTurnsChanged;
+            document.Changed += OnAgentEditing;
         }
 
         _gitTimer.Start();
@@ -2301,6 +2305,7 @@ public sealed partial class CodeEditorController : IDisposable
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        _services.AgentChanges?.NoteTyping();
         TrackCopy(e);
         _link.Update(null, LinkModifiers(e, pressed: true));
         if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LWin or Key.RWin && _dataTip is { } tip && _hoverPopup.IsOpen
@@ -2729,6 +2734,27 @@ public sealed partial class CodeEditorController : IDisposable
 
     /// <summary>The agent changes were worked out again (on the UI thread): the editor's bar follows.</summary>
     public event EventHandler? AgentEditsChanged;
+
+    /// <summary>The lines a running agent changed, lit for a moment (tests).</summary>
+    internal AgentFlash AgentFlash => _agentFlash;
+
+    /// <summary>A running agent changed the text (M91): the lines it wrote light up, and Follow Agent scrolls to them.</summary>
+    private void OnAgentEditing(object? sender, DocumentChangeEventArgs e)
+    {
+        if (_disposed || _services.AgentChanges is not { } agents || !agents.IsAgentEdit(Model.IsApplyingReload))
+        {
+            return;
+        }
+
+        // Several changes at once end with the document's update: the lines are read after it.
+        Ui.Post(() =>
+        {
+            if (!_disposed && e.Offset + e.InsertionLength <= Model.Text.TextLength && _agentFlash.Show(e) is { } line && agents.IsFollowed(Model.Path))
+            {
+                Editor.ScrollToLine(line);
+            }
+        });
+    }
 
     /// <summary>A turn ended, or a change was kept or undone: the turn's sides are read again, with the markers.</summary>
     private void OnAgentTurnsChanged(object? sender, EventArgs e) => Ui.Post(() =>
@@ -3549,6 +3575,7 @@ public sealed partial class CodeEditorController : IDisposable
         if (_services.AgentChanges is { } agentChanges)
         {
             agentChanges.Changed -= OnAgentTurnsChanged;
+            Model.Text.Changed -= OnAgentEditing;
         }
 
         _services.Git.IndexChanged -= OnGitIndexChanged;
@@ -3591,6 +3618,8 @@ public sealed partial class CodeEditorController : IDisposable
         _longLines.Detach();
         _link.Dispose();
         view.BackgroundRenderers.Remove(_highlights);
+        view.BackgroundRenderers.Remove(_agentFlash);
+        _agentFlash.Stop();
         view.BackgroundRenderers.Remove(_markers);
         view.BackgroundRenderers.Remove(_debugLines);
         Editor.TextArea.LeftMargins.Remove(_breakpointMargin);

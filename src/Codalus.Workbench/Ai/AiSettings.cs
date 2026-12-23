@@ -168,6 +168,14 @@ public static class AiSettings
             Scope = SettingScope.User,
             Order = 23,
         },
+        SettingDescriptor.Create("ai.followAgent", "false", SettingType.Boolean, source) with
+        {
+            Title = "Follow Agent",
+            Category = "AI",
+            Description = "Open the file a running agent reads or changes, in the preview tab, while it works in AI Console or AI Chat. The keyboard focus stays where it is, and it waits while you type in an editor. Also on AI Console's and AI Chat's toolbars and in Tools → AI.",
+            Scope = SettingScope.User,
+            Order = 26,
+        },
         SettingDescriptor.Create(Turns.AgentTurns.EnabledSetting, "true", SettingType.Boolean, source) with
         {
             Title = "Agent Changes",

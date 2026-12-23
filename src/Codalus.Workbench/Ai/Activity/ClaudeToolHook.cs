@@ -78,6 +78,13 @@ public static class ClaudeToolHook
                     writer.WriteEndObject();
                 }
 
+                // Where the change is: its patch's first line, without the patch.
+                if (Property(root, "tool_response") is { } response && Property(response, "structuredPatch") is { ValueKind: JsonValueKind.Array } patch
+                    && patch.GetArrayLength() > 0 && Property(patch[0], "newStart") is { ValueKind: JsonValueKind.Number } start && start.TryGetInt32(out var line))
+                {
+                    writer.WriteNumber("line", line);
+                }
+
                 writer.WriteEndObject();
             }
 
@@ -129,7 +136,7 @@ public static class ClaudeToolHook
         return tool switch
         {
             null or "TodoWrite" or "TaskCreate" or "TaskUpdate" or "TaskList" or "TaskGet" => null,
-            "Read" when File(root, input) is { } path => new AgentReport(AgentDoing.Reading, path) { Files = [(path, AgentFileMark.Read, Line(input))] },
+            "Read" when File(root, input) is { } path => new AgentReport(AgentDoing.Reading, path) { Files = [(path, AgentFileMark.Read, Line(input, "offset"))] },
             "Edit" or "MultiEdit" or "Write" or "NotebookEdit" when File(root, input) is { } path => new AgentReport(AgentDoing.Editing, path),
             "Bash" or "PowerShell" => new AgentReport(AgentDoing.Running, Text(input, "command")),
             _ => new AgentReport(AgentDoing.UsingTool, tool),
@@ -145,7 +152,7 @@ public static class ClaudeToolHook
         {
             null => null,
             _ when failed => report,
-            "Edit" or "MultiEdit" or "Write" or "NotebookEdit" when File(root, input) is { } path => report with { Files = [(path, AgentFileMark.Changed, null)] },
+            "Edit" or "MultiEdit" or "Write" or "NotebookEdit" when File(root, input) is { } path => report with { Files = [(path, AgentFileMark.Changed, Line(root, "line"))] },
             "TodoWrite" when Property(input, "todos") is { ValueKind: JsonValueKind.Array } todos =>
                 report with { Plan = [.. todos.EnumerateArray().Select(t => new AiPlanEntry(Text(t, "content") ?? "", Text(t, "status") ?? "pending"))] },
             "TaskUpdate" when Text(input, "taskId") is { } id => report with { PlanEntry = (id, Text(input, "subject"), Text(input, "status")) },
@@ -171,8 +178,8 @@ public static class ClaudeToolHook
         }
     }
 
-    private static int? Line(JsonElement input) =>
-        Property(input, "offset") is { ValueKind: JsonValueKind.Number } offset && offset.TryGetInt32(out var line) && line > 0 ? line : null;
+    private static int? Line(JsonElement element, string name) =>
+        Property(element, name) is { ValueKind: JsonValueKind.Number } offset && offset.TryGetInt32(out var line) && line > 0 ? line : null;
 
     /// <summary>A command or message as it's shown: its first line, its secrets replaced, not too long.</summary>
     private static string Short(string text)

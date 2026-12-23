@@ -159,7 +159,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             new PluginRowActions(IsPluginFromGallery, id => _ = UninstallPluginAsync(id), PendingPluginChange));
         Palette = new QuickPickViewModel();
         Dialogs = new DialogViewModel();
-        StatusBar = new StatusBarViewModel(Workbench.StatusBar, id => CommandFor(id)) { IsVisible = Workbench.Settings.GetBoolean("workbench.statusBar.visible", true) };
+        StatusBar = new StatusBarViewModel(Workbench.StatusBar, (id, argument) => argument is null ? CommandFor(id) : CommandFor(id, JsonSerializer.SerializeToElement(argument, Docking.ShellJsonContext.Default.String))) { IsVisible = Workbench.Settings.GetBoolean("workbench.statusBar.visible", true) };
         InitializeToolbar();
         InitializeCustomizations();
         InitializeSolutions();

@@ -13,6 +13,9 @@ public sealed record StatusBarItem(string Id, string Text, StatusBarAlignment Al
 
     public string? Command { get; init; }
 
+    /// <summary>What <see cref="Command"/> is given: one command serves several items (each running agent's).</summary>
+    public string? Argument { get; init; }
+
     public bool Visible { get; init; } = true;
 
     /// <summary>Accessible name; defaults to the text.</summary>
