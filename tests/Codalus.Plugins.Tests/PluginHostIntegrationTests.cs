@@ -147,6 +147,42 @@ public sealed class PluginHostIntegrationTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, cancelled!.Value.GetProperty("name").ValueKind);
     }
 
+    [Fact]
+    public async Task A_plugins_merge_editor_gives_the_accepted_text_and_null_when_closed()
+    {
+        // HelloWorld's hello.mergeGreetings (API 1.8.0).
+        var prompts = new MergePrompts();
+        _manager.Prompts = prompts;
+
+        var result = await _workbench.Commands.ExecuteAsync("hello.mergeGreetings", Timeout());
+
+        Assert.Equal("Hello you two", result!.Value.GetString());
+        var merge = prompts.Merge!;
+        Assert.Equal(("codalus-samples.hello", "greeting.txt", "yours", "the server's"), (merge.PluginId, Path.GetFileName(merge.Path), merge.CurrentName, merge.IncomingName));
+        Assert.StartsWith("Hello,", merge.Base, StringComparison.Ordinal);
+        Assert.StartsWith("Hello Ada,", merge.Current, StringComparison.Ordinal);
+        Assert.StartsWith("Hello Grace,", merge.Incoming, StringComparison.Ordinal);
+
+        _manager.Prompts = new CancellingPrompts();
+        var closed = await _workbench.Commands.ExecuteAsync("hello.mergeGreetings", Timeout());
+        Assert.True(closed is null || closed.Value.ValueKind == JsonValueKind.Null);
+    }
+
+    private sealed class MergePrompts : IPluginPrompts
+    {
+        public ShowMergeEditorParams? Merge { get; private set; }
+
+        public Task<int?> PickAsync(IReadOnlyList<QuickPickItemDto> items, string? placeholder, string source, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
+
+        public Task<string?> InputAsync(string title, string? prompt, string? value, string? browse, string source, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+        public Task<string?> ShowMergeEditorAsync(ShowMergeEditorParams merge, CancellationToken cancellationToken)
+        {
+            Merge = merge;
+            return Task.FromResult<string?>("Hello you two");
+        }
+    }
+
     /// <summary>Answers hello.greetDialog: OK with no name, then OK with Ada, impolitely, Mars only; then Loudly.</summary>
     private sealed class DialogPrompts(PluginManager manager) : IPluginPrompts
     {

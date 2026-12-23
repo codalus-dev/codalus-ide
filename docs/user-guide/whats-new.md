@@ -64,6 +64,7 @@ Codalus IDE 1.0 is the first stable release. Since the first preview, 0.1.0, it 
 - **Continuous testing** (from 1.4): saving a file runs the tests its edits reach, found through the C# call graph ([testing.md](testing.md#continuous-testing)).
 - **Pictures of failed UI tests** (from 1.4): a failed Avalonia headless test shows pictures of its windows with its result ([testing.md](testing.md#pictures-of-failed-ui-tests)).
 - **Plugins**: the plugin API is 1.x, with the Plugin Gallery, plugins as NuGet packages and `dotnet new codalus-plugin` ([plugins.md](../plugins.md)).
+- **CSS colors** (from 1.6): each color in CSS, SCSS, Less, HTML and Razor has a square of it in the code, and a click opens a color picker that changes it as you drag and converts it between HEX, RGB, HSL, OKLCH and the other formats ([CSS colors](web.md#css-colors)).
 - **Large solutions**: opening, analyzing, typing, Git and test runs with hundreds of projects and thousands of files stay responsive.
 - **A solution opened again** (from 1.6): its projects are there at once, as MSBuild evaluated them last, and C# starts on them, while every project is evaluated again in the background and what changed outside the IDE is corrected ([Opening a solution again](solutions.md#opening-a-solution-again)).
 - **No telemetry from the tools Codalus IDE runs**: builds, tests and the other tools it starts run with their telemetry turned off ([settings.md](settings.md#updates-and-network-access)).

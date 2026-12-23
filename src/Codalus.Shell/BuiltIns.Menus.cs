@@ -166,6 +166,7 @@ internal static partial class BuiltIns
             Item(EditAdvancedMenu, "editor.action.moveLinesDownAction", "3-lines"),
             Item(EditAdvancedMenu, "editor.action.smartSelect.expand", "4-selection"),
             Item(EditAdvancedMenu, "editor.action.smartSelect.shrink", "4-selection"),
+            Item(EditAdvancedMenu, "editor.action.editColor", "4-selection"),
             Item(EditAdvancedMenu, "editor.action.changeEndOfLine", "5-file"),
 
             Item(EditBookmarksMenu, "bookmarks.toggle", "1-bookmarks"),
@@ -543,6 +544,7 @@ internal static partial class BuiltIns
             Item(Context, "editor.action.quickFix", "1-refactor"),
             Item(Context, "editor.action.rename", "1-refactor"),
             Item(Context, "editor.action.formatDocument", "1-refactor"),
+            Item(Context, "editor.action.editColor", "1-refactor", when: "editorLanguageId == css || editorLanguageId == scss || editorLanguageId == less || editorLanguageId == html || editorLanguageId == razor"),
             Item(Context, "editor.action.peekDefinition", "2-navigation"),
             Item(Context, "editor.action.revealDefinition", "2-navigation"),
             Item(Context, "editor.action.goToBase", "2-navigation", when: "editorLanguageId == csharp"),

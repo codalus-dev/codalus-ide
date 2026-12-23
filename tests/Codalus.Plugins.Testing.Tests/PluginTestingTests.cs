@@ -98,6 +98,20 @@ public sealed class PluginTestingTests
     }
 
     [Fact]
+    public async Task A_merge_is_answered_with_the_text_the_user_accepts()
+    {
+        var context = new TestPluginContext();
+        await using var host = await PluginTestHost.ActivateAsync<HelloPlugin>(context, Ct);
+
+        Assert.Null(await context.Commands.ExecuteAsync("hello.mergeGreetings", Ct)); // the default: closed
+        context.Window.MergeResponder = merge => merge.Incoming;
+        Assert.StartsWith("Hello Grace,", await context.Commands.ExecuteAsync<string>("hello.mergeGreetings"), StringComparison.Ordinal);
+        Assert.Equal(2, context.Window.Merges.Count);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => context.Window.ShowMergeEditorAsync(new MergeEditorOptions("greeting.txt", "a", "b"), Ct));
+    }
+
+    [Fact]
     public async Task A_task_with_progress_reports_and_can_be_cancelled()
     {
         var context = new TestPluginContext();

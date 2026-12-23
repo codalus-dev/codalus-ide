@@ -62,6 +62,7 @@ The plugin API, version 1.8.0: every public type and member of `Codalus.Plugins.
 - [`InputBoxBrowse`](#inputboxbrowse)
 - [`InputBoxOptions`](#inputboxoptions)
 - [`LineCoverage`](#linecoverage)
+- [`MergeEditorOptions`](#mergeeditoroptions)
 - [`MessageOptions`](#messageoptions)
 - [`MethodCoverage`](#methodcoverage)
 - [`MethodOutline`](#methodoutline)
@@ -872,6 +873,7 @@ The parts of the workbench UI a plugin can contribute to.
 | `void SetView(string viewId, ViewNode root)` | Sets a declarative view's content (since 1.0): a tool window of kind `view`, or a custom editor's document. Setting it again replaces it; the user's input in elements that stay (by `ViewNode.Id`) is kept. |
 | `Task<DialogResult> ShowDialogAsync(DialogOptions options, CancellationToken cancellationToken = default)` | Shows a modal dialog (since API 1.6.0) and completes when it closes, with the button and the values of its elements. While it's open, `IWindow.OnViewEvent` and `IWindow.SetView` with the dialog's id hear and change it, and the plugin can show another dialog over it. Cancelling the token closes it as cancelled. |
 | `Task<string?> ShowInputBoxAsync(InputBoxOptions options, CancellationToken cancellationToken = default)` | Asks the user for a line of text. Completes with the text, or null when cancelled. Since API 0.1.1. |
+| `Task<string?> ShowMergeEditorAsync(MergeEditorOptions options, CancellationToken cancellationToken = default)` | Opens the IDE's merge editor on two versions of a file and the one both come from (since API 1.8.0), as a source control provider does for a conflict: changes that don't overlap are merged already, and the user decides the rest. Completes with the merged text when the user accepts the merge, or null when they close the tab without it. The IDE writes nothing: the plugin saves the text. When the file's merge editor is open already, it comes to the front and the call completes with null at once. Cancelling the token closes the tab. |
 | `Task<string?> ShowMessageAsync(MessageOptions options, CancellationToken cancellationToken = default)` | Asks a question in a modal dialog (since API 1.6.0): a confirmation before something that can't be undone, a choice between ways to go on. Completes with the button chosen, or null when cancelled (Escape). Use `IWindow.ShowNotificationAsync` for what needs no answer now. |
 | `Task<string?> ShowNotificationAsync(NotificationSeverity severity, string message, IReadOnlyList<string>? actions = null, CancellationToken cancellationToken = default)` | Shows a notification. Completes with the chosen action, or null when the user dismissed it. |
 | `Task<QuickPickItem?> ShowQuickPickAsync(IReadOnlyList<QuickPickItem> items, string? placeholder = null, CancellationToken cancellationToken = default)` | Lets the user pick one of `items` in the command palette (fuzzy filtering, keyboard). Completes with the chosen item, or null when cancelled. Since API 0.1.1. |
@@ -934,6 +936,22 @@ Coverage of one line (zero-based). `LineCoverage.BranchesTotal` is 0 for lines w
 | `int BranchesTotal { get; init; }` | Its branches; 0 when it has none. |
 | `int Hits { get; init; }` | How many times it ran. |
 | `int Line { get; init; }` | The line (zero-based). |
+
+### `MergeEditorOptions`
+
+`record Codalus.Plugins.MergeEditorOptions`
+
+The versions `IWindow.ShowMergeEditorAsync` merges (since API 1.8.0).
+
+| Member | Description |
+|---|---|
+| `MergeEditorOptions(string Path, string Current, string Incoming)` | The versions `IWindow.ShowMergeEditorAsync` merges (since API 1.8.0). |
+| `string Base { get; init; }` | The version both come from; empty when they have none (a file added on both sides), and then every difference is a conflict. |
+| `string Current { get; init; }` | The user's version. The merged text has its line endings. |
+| `string? CurrentName { get; init; }` | What the current version is, after "Current: " in its header (`your version`, a branch); null for "Current" alone. |
+| `string Incoming { get; init; }` | The other version: the server's, another branch's. |
+| `string? IncomingName { get; init; }` | What the incoming version is, after "Incoming: " in its header (`changeset 57`, a branch); null for "Incoming" alone. |
+| `string Path { get; init; }` | The file's full path: the tab's name, the language its text is colored in, and the encoding the editor's status bar shows. The file doesn't have to exist. |
 
 ### `MessageOptions`
 
