@@ -962,6 +962,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await StepAsync("kubernetes.debug", "M79c", kubernetesDebugTitle, KubernetesDebugStepAsync).ConfigureAwait(true);
         }
 
+        // M102a (ADR 0148): the Tunnels window on the stand-in cloudflared: nothing reaches a network. Before the gallery.
+        await StepAsync("tunnels.window", "M102a", "Tunnels on the stand-in cloudflared: New Tunnel creates nothing until who can open it is picked, a typed port gets a public URL in the Tunnels window, and closing the tunnel ends cloudflared", TunnelsStepAsync, "testing.discover").ConfigureAwait(true);
+
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);
 

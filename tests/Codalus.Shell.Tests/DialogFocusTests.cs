@@ -56,6 +56,96 @@ public sealed class DialogFocusTests
     }
 
     [AvaloniaFact]
+    public async Task Enter_on_a_picked_alternative_accepts_the_dialog()
+    {
+        // A radio button took Enter for itself, so picking an answer with the keyboard then needed Tab to the button (M102a's QA).
+        await using var f = ShellFixture.Create();
+        var asking = f.Shell.Dialogs.ShowAsync(new DialogRequest("New Tunnel", "Who can open it?", ["Create", "Cancel"])
+        {
+            Input = "Tunnel",
+            Alternatives = [new DialogAlternative("listed", "Only people I list", false), new DialogAlternative("anyone", "Anyone", false)],
+            AlternativeRequired = true,
+        });
+        await DialogFocusedAsync(f);
+        f.Press(Key.Enter); // nothing picked: it waits
+        Assert.True(f.Shell.Dialogs.IsOpen);
+
+        var radio = f.Window.GetVisualDescendants().OfType<Avalonia.Controls.RadioButton>().First(r => r.IsEffectivelyVisible && r.FindAncestorOfType<DialogView>() is not null);
+        radio.Focus();
+        f.Press(Key.Space);
+        Assert.True(f.Shell.Dialogs.Alternatives[0].IsSelected);
+        f.Press(Key.Enter);
+        var answer = await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("Create", answer.Button);
+        Assert.Equal(["listed"], answer.Checked);
+    }
+
+    [AvaloniaFact]
+    public async Task A_dialog_of_alternatives_with_none_picked_is_answered_with_the_keyboard()
+    {
+        // With nothing picked the focus went nowhere: no arrow, Tab or Escape reached the dialog (M102c's QA).
+        await using var f = ShellFixture.Create();
+        DialogRequest Request(bool picked) => new("New Tunnel", "Who can open it?", ["Create", "Cancel"])
+        {
+            Alternatives = [new DialogAlternative("listed", "Only people I list", picked), new DialogAlternative("anyone", "Anyone", false)],
+            AlternativeRequired = true,
+        };
+        string? Picked() => f.Shell.Dialogs.Alternatives.SingleOrDefault(a => a.IsSelected)?.Id;
+
+        var asking = f.Shell.Dialogs.ShowAsync(Request(picked: false));
+        await DialogFocusedAsync(f);
+        Assert.Null(Picked()); // the focus alone picks nothing
+        f.Press(Key.Escape);
+        Assert.Equal("Cancel", (await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Button ?? "Cancel");
+
+        asking = f.Shell.Dialogs.ShowAsync(Request(picked: false));
+        await DialogFocusedAsync(f);
+        f.Press(Key.Down);
+        Assert.Equal("listed", Picked());
+        f.Press(Key.Down);
+        Assert.Equal("anyone", Picked());
+        f.Press(Key.Enter);
+        Assert.Equal(["anyone"], (await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Checked);
+
+        // One picked already: the arrows go on from it, round the ends.
+        asking = f.Shell.Dialogs.ShowAsync(Request(picked: true));
+        await DialogFocusedAsync(f);
+        f.Press(Key.Up);
+        Assert.Equal("anyone", Picked());
+        f.Press(Key.Enter);
+        Assert.Equal(["anyone"], (await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Checked);
+    }
+
+    [AvaloniaFact]
+    public async Task The_Enter_that_accepts_a_dialog_presses_nothing_behind_it()
+    {
+        // New Tunnel, opened from the Start button's menu and accepted with Enter, also started the app: the focus was back
+        // on the button when Enter came up, and a split button clicks on that (M102a's QA).
+        await using var f = ShellFixture.Create();
+        var clicks = 0;
+        var button = new Avalonia.Controls.SplitButton { Content = "Start" };
+        button.Click += (_, _) => clicks++;
+        var host = f.Window.GetVisualDescendants().OfType<Avalonia.Controls.Panel>().First(p => p.IsEffectivelyVisible && p.GetVisualDescendants().OfType<StandardToolbar>().Any());
+        host.Children.Add(button);
+        ShellFixture.Pump();
+        button.Focus();
+        Assert.True(button.IsKeyboardFocusWithin);
+
+        var asking = f.Shell.Dialogs.InputAsync("Rename", "New name:", "beta");
+        await DialogFocusedAsync(f);
+        f.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        await ShellFixture.PumpUntil(() => button.IsKeyboardFocusWithin, describe: () => $"the focus is on {Focused(f)}");
+        f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        ShellFixture.Pump();
+        Assert.Equal("beta", await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal(0, clicks);
+
+        // The next Enter is the button's.
+        f.Press(Key.Enter);
+        Assert.Equal(1, clicks);
+    }
+
+    [AvaloniaFact]
     public async Task A_dialog_that_leads_to_another_gives_the_focus_back_after_the_last()
     {
         // Rename's name, then its preview: the focus goes back to the editor, not to the first dialog's hidden name box.

@@ -34,7 +34,7 @@ public static class AiTurnSummary
 
     private static string ToolKind(string tool) => tool switch
     {
-        "read_file" or "list_files" or "get_solution" or "get_open_files" or "get_diagnostics" or "get_build_output" or "get_document_outline"
+        "read_file" or "list_files" or "get_solution" or "get_open_files" or "get_diagnostics" or "get_project_rules" or "get_build_output" or "get_document_outline"
             or "get_symbol_info" or "go_to_definition" or "get_test_results" or "get_run_output" => "read",
         "search_text" or "search_code" or "find_symbols" or "find_references" or "find_implementations" or "call_hierarchy" or "type_hierarchy" => "search",
         "edit_file" or "create_file" => "edit",
