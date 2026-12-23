@@ -25,5 +25,6 @@
   "setting.coverage.include.title": "Coverage Include Filters",
   "setting.coverage.include.description": "Coverlet include filters, such as [MyApp]* (empty: the solution's own non-test projects).",
   "setting.coverage.exclude.title": "Coverage Exclude Filters",
-  "setting.coverage.exclude.description": "Coverlet exclude filters, such as [*]MyApp.Generated.*."
+  "setting.coverage.exclude.description": "Coverlet exclude filters, such as [*]MyApp.Generated.*.",
+  "tests.casesAfterBuild": "cases listed after a build"
 }

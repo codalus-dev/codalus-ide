@@ -165,17 +165,15 @@ public sealed class TestNode
     public IEnumerable<TestNode> Leaves() => SelfAndDescendants().Where(n => n.IsLeaf);
 
     /// <summary>The worst outcome among the node's leaves.</summary>
-    public TestOutcome AggregateOutcome()
-    {
-        if (IsLeaf)
-        {
-            return Outcome;
-        }
+    public TestOutcome AggregateOutcome() => IsLeaf ? Outcome : AggregateOutcome([this]);
 
+    /// <summary>The worst outcome among the leaves of several nodes: a test in each class that inherits it.</summary>
+    public static TestOutcome AggregateOutcome(IReadOnlyList<TestNode> nodes)
+    {
         var worst = TestOutcome.None;
         var allPassedOrSkipped = true;
         var anyPassed = false;
-        foreach (var leaf in Leaves())
+        foreach (var leaf in nodes.SelectMany(n => n.Leaves()))
         {
             var outcome = leaf.Outcome;
             if (outcome > worst)

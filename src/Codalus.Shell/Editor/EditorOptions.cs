@@ -379,7 +379,7 @@ public interface IEditorServices
     Codalus.Workbench.Testing.TestService Tests { get; }
 
     /// <summary>The test margin's menu for a test (Run, Debug, Run with Coverage, Show in Test Explorer).</summary>
-    void ShowTestMenu(Codalus.Workbench.Testing.TestNode test, Avalonia.Controls.Control anchor);
+    void ShowTestMenu(IReadOnlyList<Codalus.Workbench.Testing.TestNode> tests, Avalonia.Controls.Control anchor);
 
     /// <summary>The editor's context menu (the <c>editor/context</c> menu location) at the caret.</summary>
     void ShowEditorContextMenu(CodeEditorController editor, Avalonia.Controls.Control anchor);
