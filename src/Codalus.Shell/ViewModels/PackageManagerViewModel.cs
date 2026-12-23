@@ -88,7 +88,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     private PackageTab _tab = PackageTab.Browse;
     private string _search = string.Empty;
     private bool _includePrerelease;
-    private string _selectedSource = AllSources;
+    private string? _selectedSource = AllSources;
     private PackageRowViewModel? _selected;
     private PackageDetailsViewModel? _details;
     private bool _isLoading;
@@ -118,7 +118,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         Sources.Add(AllSources);
 
         _onPackagesChanged = (_, _) => Ui.Post(() => _ = ReloadInstalledAsync());
-        _onSourcesChanged = (_, _) => Ui.Post(() => _ = LoadSourcesAsync());
+        _onSourcesChanged = (_, _) => Ui.Post(() => _ = LoadSourcesAsync(refreshBrowse: true));
         _onRestoreState = (_, e) => Ui.Post(() => RestoreStatus = e.State switch
         {
             "running" => Localizer.Get("msg.packageManagerViewModel.restoringPackages", "Restoring packages…"),
@@ -184,7 +184,12 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     {
         if (_signInSource is { } source && _context.SignIn is { } signIn && await signIn(source).ConfigureAwait(true))
         {
-            await RefreshAsync(refresh: true).ConfigureAwait(true);
+            // A successful sign-in raises SourcesChanged, which refreshes Browse after restoring the selection.
+            await ReloadInstalledAsync(listAfterwards: false).ConfigureAwait(true);
+            if (_tab != PackageTab.Browse)
+            {
+                await LoadListAsync(refresh: true).ConfigureAwait(true);
+            }
         }
     }
 
@@ -308,12 +313,14 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string SelectedSource
+    public string? SelectedSource
     {
         get => _selectedSource;
         set
         {
-            if (SetField(ref _selectedSource, value ?? AllSources) && _tab == PackageTab.Browse)
+            // Let the binding see the temporary null when Sources.Clear() deselects the item.
+            // Searching now would query all feeds before the saved selection is restored.
+            if (SetField(ref _selectedSource, value) && value is not null && _tab == PackageTab.Browse)
             {
                 _ = LoadListAsync(refresh: false);
             }
@@ -445,16 +452,16 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     /// <summary>Loads sources and the first page (called when the document first shows).</summary>
     public async Task ActivateAsync()
     {
-        await LoadSourcesAsync().ConfigureAwait(true);
+        await LoadSourcesAsync(refreshBrowse: false).ConfigureAwait(true);
         await RefreshAsync(refresh: false).ConfigureAwait(true);
     }
 
-    private async Task LoadSourcesAsync()
+    private async Task LoadSourcesAsync(bool refreshBrowse)
     {
         try
         {
             var sources = await _packages.SourcesAsync(CancellationToken.None).ConfigureAwait(true);
-            var selected = _selectedSource;
+            var selected = _selectedSource ?? AllSources;
             Sources.Clear();
             Sources.Add(AllSources);
             foreach (var source in sources.Sources.Where(s => s.Enabled))
@@ -464,6 +471,10 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 
             _selectedSource = Sources.Contains(selected) ? selected : AllSources;
             OnPropertyChanged(nameof(SelectedSource));
+            if (refreshBrowse && _tab == PackageTab.Browse)
+            {
+                await LoadListAsync(refresh: true).ConfigureAwait(true);
+            }
         }
         catch (Exception ex) when (IsExpected(ex))
         {

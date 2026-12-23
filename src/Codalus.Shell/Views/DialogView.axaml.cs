@@ -30,6 +30,7 @@ public sealed partial class DialogView : UserControl
     /// <summary>A preview's smallest size where the window has room (a document's minimum width, ui-guidelines.md).</summary>
     public static readonly Size PreviewMinSize = new(640, 400);
 
+    private TopLevel? _enterWindow;
     private DialogViewModel? _viewModel;
 
     public DialogView()
@@ -173,13 +174,31 @@ public sealed partial class DialogView : UserControl
         }
         else if (_viewModel is { HasAlternatives: true })
         {
-            // The picked way, so the arrows move to another and Enter installs it.
-            Alternatives.GetVisualDescendants().OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Focus(NavigationMethod.Tab);
+            // The picked way, so the arrows pick another and Enter accepts it; with none picked for the user the first one,
+            // which stays unpicked: with the focus nowhere, no key reached the dialog, Escape included.
+            var ways = AlternativeButtons();
+            (ways.FirstOrDefault(r => r.IsChecked == true) ?? ways.FirstOrDefault())?.Focus(NavigationMethod.Tab);
         }
         else
         {
             this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("accent"))?.Focus(NavigationMethod.Tab);
         }
+    }
+
+    private List<RadioButton> AlternativeButtons() => [.. Alternatives.GetVisualDescendants().OfType<RadioButton>()];
+
+    /// <summary>The arrows pick the way before or after the focused one, as in any group of radio buttons; the focused one when none is picked yet.</summary>
+    private void PickAlternative(RadioButton focused, int step)
+    {
+        var ways = AlternativeButtons();
+        var index = ways.IndexOf(focused);
+        if (ways.Exists(r => r.IsChecked == true))
+        {
+            index = (index + step + ways.Count) % ways.Count;
+        }
+
+        ways[index].IsChecked = true;
+        ways[index].Focus(NavigationMethod.Directional);
     }
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
@@ -189,14 +208,23 @@ public sealed partial class DialogView : UserControl
             return;
         }
 
+        if (e.Key == Key.Enter)
+        {
+            SwallowEnterUp();
+        }
+
         switch (e.Key)
         {
             case Key.Escape:
                 vm.Cancel();
                 e.Handled = true;
                 break;
-            case Key.Enter when e.Source is not Button:
+            case Key.Enter when e.Source is not Button or RadioButton or CheckBox:
                 vm.Accept();
+                e.Handled = true;
+                break;
+            case Key.Up or Key.Down when vm.HasAlternatives && e.Source is RadioButton way && e.KeyModifiers == KeyModifiers.None:
+                PickAlternative(way, e.Key == Key.Up ? -1 : 1);
                 e.Handled = true;
                 break;
             case Key.Up or Key.Down when vm.Reorderable && vm.HasChoices && e.KeyModifiers == KeyModifiers.Alt:
@@ -207,6 +235,27 @@ public sealed partial class DialogView : UserControl
                 vm.ToggleSelectedChoice();
                 e.Handled = true;
                 break;
+        }
+    }
+
+    /// <summary>
+    /// The Enter that closes a dialog is over when it comes up: by then the focus is back where it was, and a split button
+    /// (the toolbar's Start) clicks on Enter's release, so accepting a dialog opened from its menu also started the app.
+    /// </summary>
+    private void SwallowEnterUp()
+    {
+        _enterWindow?.RemoveHandler(KeyUpEvent, OnEnterUp); // a held key repeats
+        _enterWindow = TopLevel.GetTopLevel(this);
+        _enterWindow?.AddHandler(KeyUpEvent, OnEnterUp, RoutingStrategies.Tunnel);
+    }
+
+    private void OnEnterUp(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            _enterWindow?.RemoveHandler(KeyUpEvent, OnEnterUp);
+            _enterWindow = null;
+            e.Handled |= _viewModel is not { IsOpen: true };
         }
     }
 }
