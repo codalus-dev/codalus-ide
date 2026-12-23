@@ -147,7 +147,7 @@ public static class ClaudeToolHook
     {
         var tool = Text(root, "tool_name");
         var input = Property(root, "tool_input") ?? default;
-        var report = new AgentReport(AgentDoing.Thinking);
+        var report = new AgentReport(null) { Finished = Before(root) is { Doing: { } doing } before ? (doing, before.Target) : null };
         return tool switch
         {
             null => null,

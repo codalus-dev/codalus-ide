@@ -95,7 +95,9 @@
         <StackPanel Orientation="Horizontal" Spacing="4" ToolTip.Tip="{Binding TabToolTip}">
           <controls:Icon Kind="{Binding TabIcon}" IsVisible="{Binding HasTabIcon}" Width="14" Height="14" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Title}" FontStyle="{Binding TitleFontStyle}" VerticalAlignment="Center" Padding="2" />
+          <!-- In the tab's text color, as its pin: Classic Blue's active tab is as purple as an agent's marks. -->
           <controls:Icon Kind="{Binding AgentMarkIcon}" IsVisible="{Binding AgentMarkIcon, Converter={x:Static ObjectConverters.IsNotNull}}" Width="12" Height="12" VerticalAlignment="Center"
+                         Foreground="{Binding $parent[DocumentTabStripItem].Foreground}"
                          ToolTip.Tip="{Binding AgentMarkTip}" AutomationProperties.Name="{Binding AgentMarkTip}" />
           <!--
             The pin, beside Dock's close button as in the classic IDE: always on a pinned tab (upright), and on the hovered or

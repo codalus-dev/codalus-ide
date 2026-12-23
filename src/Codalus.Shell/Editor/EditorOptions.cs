@@ -455,8 +455,8 @@ public interface IEditorAgentChanges
     /// <summary>Follow Agent shows this file now: its editor scrolls to what the agent changes.</summary>
     bool IsFollowed(string path) => false;
 
-    /// <summary>A key was pressed in an editor: Follow Agent waits.</summary>
-    void NoteTyping()
+    /// <summary>A key or a mouse button was pressed in an editor: Follow Agent waits.</summary>
+    void NoteUse()
     {
     }
 

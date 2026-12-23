@@ -2305,7 +2305,7 @@ public sealed partial class CodeEditorController : IDisposable
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        _services.AgentChanges?.NoteTyping();
+        _services.AgentChanges?.NoteUse();
         TrackCopy(e);
         _link.Update(null, LinkModifiers(e, pressed: true));
         if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LWin or Key.RWin && _dataTip is { } tip && _hoverPopup.IsOpen
@@ -3427,6 +3427,7 @@ public sealed partial class CodeEditorController : IDisposable
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        _services.AgentChanges?.NoteUse();
         _hoverPopup.IsOpen = false;
         var properties = e.GetCurrentPoint(Editor.TextArea.TextView).Properties;
         var modifiers = e.KeyModifiers;

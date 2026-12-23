@@ -28,6 +28,12 @@ public sealed record AgentReport(AgentDoing? Doing, string? Target = null)
     /// <summary>The files it read or changed, by full path, with the 1-based line it's on when known.</summary>
     public IReadOnlyList<(string Path, AgentFileMark Mark, int? Line)> Files { get; init; } = [];
 
+    /// <summary>
+    /// The tool that finished, as it was reported when it began: the agent thinks again, unless it's on another one by now
+    /// (tools run side by side, and their hooks come in any order) or waits for the user about another one.
+    /// </summary>
+    public (AgentDoing Doing, string? Target)? Finished { get; init; }
+
     /// <summary>Its whole plan, in place of the one before; null leaves it.</summary>
     public IReadOnlyList<AiPlanEntry>? Plan { get; init; }
 
@@ -55,6 +61,10 @@ public sealed class AgentActivity
         public DateTimeOffset Started { get; } = started;
         public AgentDoing Doing { get; set; }
         public string? Target { get; set; }
+
+        /// <summary>What it did before it waited for the user: what it does once answered.</summary>
+        public (AgentDoing Doing, string? Target) Tool { get; set; }
+
         public Dictionary<string, AgentFileMark> Files { get; } = new(PathComparer);
         public List<(string? Id, AiPlanEntry Entry)> Plan { get; set; } = [];
     }
@@ -208,10 +218,13 @@ public sealed class AgentActivity
                 return false;
             }
 
-            if (report.Doing is { } doing && (doing != turn.Doing || report.Target != turn.Target))
+            if (report.Doing is { } doing)
             {
-                (turn.Doing, turn.Target) = (doing, report.Target);
-                changed = true;
+                changed = Do(turn, doing, report.Target);
+            }
+            else if (report.Finished is { } finished && finished == turn.Tool)
+            {
+                changed = Do(turn, AgentDoing.Thinking, null);
             }
 
             foreach (var (path, mark, _) in report.Files)
@@ -245,6 +258,34 @@ public sealed class AgentActivity
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
+        return changed;
+    }
+
+    /// <summary>The user answered in the agent's console: it goes on with what it asked about.</summary>
+    public void Answered(string source)
+    {
+        lock (_gate)
+        {
+            if (_running.Find(r => r.Source == source).Turn is not { Doing: AgentDoing.Waiting } turn)
+            {
+                return;
+            }
+
+            Do(turn, turn.Tool.Doing, turn.Tool.Target);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static bool Do(Turn turn, AgentDoing doing, string? target)
+    {
+        if (doing != AgentDoing.Waiting)
+        {
+            turn.Tool = (doing, target);
+        }
+
+        var changed = doing != turn.Doing || target != turn.Target;
+        (turn.Doing, turn.Target) = (doing, target);
         return changed;
     }
 

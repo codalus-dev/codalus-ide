@@ -1,6 +1,8 @@
 using Codalus.Workbench.Ai.Activity;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -596,6 +598,7 @@ public sealed class AiConsoleTests
         var tab = await ShownAsync(f);
         var readme = Path.Combine(setup.Folder, "README.md");
         var activity = f.Shell.AgentActivity;
+        Codalus.Shell.Controls.Icon? TabMark() => f.Window.GetVisualDescendants().OfType<Codalus.Shell.Controls.Icon>().FirstOrDefault(i => i.Kind == "agent-read" && i.FindAncestorOfType<Dock.Avalonia.Controls.DocumentTabStripItem>() is not null);
         ExplorerRowViewModel? Row() => f.Shell.Explorer.Rows.FirstOrDefault(r => r.Node.Path == readme);
         IReadOnlyList<Codalus.Workbench.StatusBar.StatusBarItem> Agents() => [.. f.Shell.Workbench.StatusBar.GetItems(Codalus.Workbench.StatusBar.StatusBarAlignment.Right).Where(i => i.Id.StartsWith("codalus.agent.", StringComparison.Ordinal))];
         await f.Shell.OpenFileAsync(readme);
@@ -607,6 +610,8 @@ public sealed class AiConsoleTests
         activity.Report(tab.TurnSource, new AgentReport(AgentDoing.Reading, readme) { Files = [(readme, AgentFileMark.Read, null)], Plan = [new AiPlanEntry("Look", "completed"), new AiPlanEntry("Fix it", "in_progress")] });
         await ShellFixture.PumpUntil(() => document.AgentMark == AgentFileMark.Read && Agents().Count == 1);
         Assert.Equal("agent-read", document.AgentMarkIcon);
+        await ShellFixture.PumpUntil(() => TabMark() is { IsVisible: true });
+        Assert.Same(TabMark()!.FindAncestorOfType<Dock.Avalonia.Controls.DocumentTabStripItem>()!.Foreground, TabMark()!.Foreground); // not purple on Classic Blue's purple tab
         Assert.Equal("$(bot) Claude: reading README.md", Agents()[0].Text);
         if (Row() is { } row)
         {
@@ -644,6 +649,18 @@ public sealed class AiConsoleTests
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == other, 30);
         Assert.True(f.Shell.ActiveEditor!.IsPreview);
 
+        // A file opened after the agent read it has its mark at once.
+        var late = Path.Combine(setup.Folder, "Late.cs");
+        File.WriteAllText(late, "class Late;\n");
+        await f.RunAsync("ai.followAgent");
+        await ShellFixture.PumpUntil(() => !f.Shell.AiConsole.FollowsAgent);
+        activity.Report(tab.TurnSource, new AgentReport(null) { Files = [(late, AgentFileMark.Read, null)] });
+        await ShellFixture.PumpUntil(() => activity.MarkOf(late) is not null);
+        await Task.Delay(400);
+        await ShellFixture.PumpUntil(() => true);
+        await f.Shell.OpenFileAsync(late);
+        Assert.Equal(AgentFileMark.Read, f.Shell.Editors.Single(e => e.Model.Path == late).AgentMark);
+
         // The turn's end takes the marks and the state away; the plan stays until the next one.
         activity.End(tab.TurnSource);
         await ShellFixture.PumpUntil(() => document.AgentMark is null && Agents().Count == 0);
@@ -662,10 +679,24 @@ public sealed class AiConsoleTests
         await f.RunAsync("ai.followAgent");
         await ShellFixture.PumpUntil(() => f.Shell.FollowsAgent);
         f.Shell.AgentActivity.Begin("test", "Claude");
-        ((Codalus.Shell.Editor.IEditorAgentChanges)f.Shell).NoteTyping();
+        ((Codalus.Shell.Editor.IEditorAgentChanges)f.Shell).NoteUse();
         f.Shell.AgentActivity.Report("test", new AgentReport(null) { Files = [(other, AgentFileMark.Read, null)] });
         var asked = System.Diagnostics.Stopwatch.StartNew();
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == other, 30);
         Assert.True(asked.Elapsed > TimeSpan.FromSeconds(4), $"it opened after {asked.Elapsed}");
+
+        // A click counts too; and when it goes on, an editor that had the focus gives it to the one in its place.
+        var next = Path.Combine(setup.Folder, "Next.cs");
+        File.WriteAllText(next, "class Next\n{\n}\n");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Controller is { } c && c.Editor.TextArea.TextView.Bounds.Width > 0);
+        var view = f.Shell.ActiveEditor!.Controller!.Editor.TextArea.TextView;
+        f.Window.MouseDown(view.TranslatePoint(new Point(20, 5), f.Window)!.Value, MouseButton.Left);
+        f.Window.MouseUp(view.TranslatePoint(new Point(20, 5), f.Window)!.Value, MouseButton.Left);
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor!.Controller!.Editor.TextArea.IsKeyboardFocusWithin);
+        asked.Restart();
+        f.Shell.AgentActivity.Report("test", new AgentReport(null) { Files = [(next, AgentFileMark.Read, null)] });
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == next, 30);
+        Assert.True(asked.Elapsed > TimeSpan.FromSeconds(4), $"it opened after {asked.Elapsed}");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Controller?.Editor.TextArea.IsKeyboardFocusWithin == true);
     }
 }

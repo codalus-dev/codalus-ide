@@ -82,7 +82,36 @@ public sealed class AgentActivityTests
         var run = Hook(Tool("PreToolUse", "Bash", """{ "command": "dotnet test\necho done" }"""))!;
         Assert.Equal((AgentDoing.Running, "dotnet test…"), (run.Doing, run.Target));
         Assert.Equal((AgentDoing.UsingTool, "mcp__codalus__build"), (Hook(Tool("PreToolUse", "mcp__codalus__build", "{}")) is var mcp ? (mcp!.Doing, mcp.Target) : default));
-        Assert.Equal(AgentDoing.Thinking, Hook(Tool("PostToolUse", "Bash", "{}"))!.Doing);
+        Assert.Equal((AgentDoing.Running, "dotnet test…"), Hook(Tool("PostToolUse", "Bash", """{ "command": "dotnet test\necho done" }"""))!.Finished);
+    }
+
+    [Fact]
+    public void A_finished_tool_ends_only_what_it_began()
+    {
+        var activity = new AgentActivity();
+        activity.Begin("c", "Claude");
+        void Report(string hook, string tool, string input) => activity.Report("c", Hook(Tool(hook, tool, input))!);
+        (AgentDoing, string?) Now() => (activity.Running[0].Doing, activity.Running[0].Target);
+        const string Waits = """{ "hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "Allow it?" }""";
+
+        // Two tools side by side, and a to-do list whose hook comes late: the later tool is what it does.
+        Report("PreToolUse", "Read", $$"""{ "file_path": {{Json(s_file)}} }""");
+        Report("PreToolUse", "Bash", """{ "command": "dotnet test" }""");
+        Report("PostToolUse", "Read", $$"""{ "file_path": {{Json(s_file)}} }""");
+        Report("PostToolUse", "TodoWrite", """{ "todos": [] }""");
+        Assert.Equal((AgentDoing.Running, "dotnet test"), Now());
+
+        // It asks about the command: another tool's end doesn't hide that; the user's answer, or the command's end, does.
+        activity.Report("c", Hook(Waits)!);
+        Report("PostToolUse", "Read", $$"""{ "file_path": {{Json(s_file)}} }""");
+        Assert.Equal((AgentDoing.Waiting, "Allow it?"), Now());
+        activity.Answered("c");
+        Assert.Equal((AgentDoing.Running, "dotnet test"), Now());
+        activity.Report("c", Hook(Waits)!);
+        Report("PostToolUse", "Bash", """{ "command": "dotnet test" }""");
+        Assert.Equal((AgentDoing.Thinking, null), Now());
+        activity.Answered("c");
+        Assert.Equal((AgentDoing.Thinking, null), Now());
     }
 
     [Fact]
@@ -127,6 +156,7 @@ public sealed class AgentActivityTests
     {
         var activity = new AgentActivity();
         activity.Begin("c", "Claude");
+        activity.Report("c", Hook(Tool("PreToolUse", "Bash", "{}"))!);
         activity.Report("c", Hook("""{ "hook_event_name": "Notification", "message": "Claude needs your permission", "notification_type": "permission_prompt" }""")!);
         Assert.Equal((AgentDoing.Waiting, "Claude needs your permission"), (activity.Running[0].Doing, activity.Running[0].Target));
         activity.Report("c", Hook(Tool("PostToolUse", "Bash", "{}"))!);

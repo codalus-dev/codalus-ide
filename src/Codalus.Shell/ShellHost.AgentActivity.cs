@@ -13,7 +13,7 @@ using Codalus.Workbench.StatusBar;
 namespace Codalus.Shell;
 
 /// <summary>
-/// What the running agents are doing (M91, ADR 0149): AI Console's CLIs through their hooks, AI Chat's agents and agent
+/// What the running agents are doing (M91, ADR 0150): AI Console's CLIs through their hooks, AI Chat's agents and agent
 /// mode through their tool calls, and for both the files that change on the disk. The files they read and change are
 /// marked in Solution Explorer and on the tabs, changed lines light up in the open editors, Follow Agent opens the file
 /// an agent is on, its plan shows beside its console or chat, and the status bar says what each does and when it waits.
@@ -26,8 +26,8 @@ public sealed partial class ShellHost
 
     private const string AgentStatusPrefix = "codalus.agent.";
 
-    /// <summary>Follow Agent leaves the editors alone this long after a key was pressed in one.</summary>
-    private static readonly TimeSpan s_followAfterTyping = TimeSpan.FromSeconds(5);
+    /// <summary>Follow Agent leaves the editors alone this long after a key or a mouse button was pressed in one.</summary>
+    private static readonly TimeSpan s_followAfterUse = TimeSpan.FromSeconds(5);
 
     private readonly ChatActivity _chatActivity = new();
     private readonly HashSet<string> _agentStatusItems = new(StringComparer.Ordinal);
@@ -36,7 +36,7 @@ public sealed partial class ShellHost
     private UiDebouncer _agentDiskChanges = null!;
     private AgentFileEvent? _follow;
     private string? _followed;
-    private long _typedInEditor = long.MinValue / 2;
+    private long _usedEditor = long.MinValue / 2;
     private int _agentEditing;
     private bool _readingDiskChanges;
 
@@ -82,6 +82,15 @@ public sealed partial class ShellHost
         if (!follows)
         {
             (_follow, _followed) = (null, null);
+        }
+    }
+
+    /// <summary>A tab opened while an agent runs (Follow Agent's too) gets its file's mark at once, not with the next report.</summary>
+    private void MarkForAgents(Docking.ShellDocument? document)
+    {
+        if (document?.FilePath is { } path)
+        {
+            document.AgentMark = AgentActivity.MarkOf(path);
         }
     }
 
@@ -302,13 +311,14 @@ public sealed partial class ShellHost
 
     bool Editor.IEditorAgentChanges.IsAgentEdit(bool reload) => _agentEditing > 0 || (reload && AgentActivity.Running.Count > 0);
 
-    void Editor.IEditorAgentChanges.NoteTyping() => _typedInEditor = Environment.TickCount64;
+    void Editor.IEditorAgentChanges.NoteUse() => _usedEditor = Environment.TickCount64;
 
     bool Editor.IEditorAgentChanges.IsFollowed(string path) => FollowsAgent && _followed is { } followed && Editor.SolutionPaths.Comparer.Equals(followed, path);
 
     /// <summary>
-    /// Opens the file the agent touched last, in the preview tab, without taking the focus. While the user types in an
-    /// editor it waits, and what it waits for is dropped when the agent ends.
+    /// Opens the file the agent touched last, in the preview tab. The focus stays where it is, except in the editor whose
+    /// tab the file takes: there it goes along, or keys would go nowhere. While the user types or clicks in an editor it
+    /// waits, and what it waits for is dropped when the agent ends.
     /// </summary>
     private async Task FollowAgentAsync()
     {
@@ -318,7 +328,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (Environment.TickCount64 - _typedInEditor < s_followAfterTyping.TotalMilliseconds)
+        if (Environment.TickCount64 - _usedEditor < s_followAfterUse.TotalMilliseconds)
         {
             _agentFollow.Request();
             return;
@@ -332,6 +342,11 @@ public sealed partial class ShellHost
         }
 
         _followed = file.Path;
-        await OpenFileAsync(file.Path, preview: true, at: file.Line is { } line ? new LanguageServices.Protocol.Position(line - 1, 0) : null, textEditor: true, focus: false).ConfigureAwait(true);
+        var focused = ActiveEditor?.Controller?.Editor.TextArea.IsKeyboardFocusWithin == true;
+        var opened = await OpenFileAsync(file.Path, preview: true, at: file.Line is { } line ? new LanguageServices.Protocol.Position(line - 1, 0) : null, textEditor: true, focus: focused).ConfigureAwait(true);
+        if (focused && opened is not null && ActiveEditor == opened)
+        {
+            Layout.OpenDocument(opened, preview: true, focus: true); // a preview tab doesn't take the focus by itself
+        }
     }
 }

@@ -304,6 +304,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Workbench.Settings.Changed += (_, e) => Ui.Post(() => OnSettingsChanged(e));
         Layout.ActiveDocumentChanged += (_, document) => Workbench.Context.Set("activeDocumentKind", document?.Kind);
         Layout.ActiveDocumentChanged += (_, _) => UpdateDiffContext();
+        Layout.ActiveDocumentChanged += (_, document) => MarkForAgents(document);
         Layout.ActiveDocumentChanged += (_, _) => OnSqlEditorActivated();
         Notifications.Changed += (_, _) => UpdateStatusItems();
         Theme.Changed += (_, _) => UpdateStatusItems();

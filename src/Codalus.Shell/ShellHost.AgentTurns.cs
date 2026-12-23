@@ -185,6 +185,12 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
     /// <summary>What was typed in a console: a submitted prompt begins a turn for a CLI without a begin hook.</summary>
     private void OnAiConsoleInput(AiConsoleTabViewModel tab, string input)
     {
+        // A key that answers (Enter, a digit, Escape), not an arrow or what the terminal reports by itself.
+        if (input.Length > 0 && !input.StartsWith("\e[", StringComparison.Ordinal) && !input.StartsWith("\eO", StringComparison.Ordinal))
+        {
+            AgentActivity.Answered(tab.TurnSource);
+        }
+
         if (tab.Prompts is not { } prompts || !prompts.Take(input, out var prompt))
         {
             return;
