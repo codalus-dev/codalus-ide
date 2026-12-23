@@ -369,11 +369,13 @@ public sealed class WebsiteTests : IDisposable
         Assert.Null(Showcases.For(null));
     }
 
-    [Fact]
-    public async Task The_releases_showcase_is_on_the_whats_new_home_and_features_pages_with_its_pictures_and_guide_sections()
+    [Theory]
+    [InlineData("1.4")]
+    [InlineData("1.5")]
+    public async Task The_releases_showcase_is_on_the_whats_new_home_and_features_pages_with_its_pictures_and_guide_sections(string release)
     {
-        var options = Options(stable: "v1.4.0");
-        var features = Showcases.For("1.4.0")!.Features;
+        var options = Options(stable: $"v{release}.0");
+        var features = Showcases.For(release + ".0")!.Features;
         var whatsNew = await Get(options, "whats-new/");
         var home = await Get(options, "");
         var featuresPage = await Get(options, "features/");
@@ -384,11 +386,11 @@ public sealed class WebsiteTests : IDisposable
             features.Select(f => f.Key),
             Regex.Matches(whatsNew, "<article class=\"showcase-item reveal\" id=\"new-(?<key>[a-z-]+)\"").Select(m => m.Groups["key"].Value));
 
-        // Home: the New in 1.4 spotlight in place of the changelog's first entries, the first feature shown as it loads.
+        // Home: the New in X.Y spotlight in place of the changelog's first entries, the first feature shown as it loads.
         Assert.Equal(
             features.Select(f => f.Key),
             Regex.Matches(home, "role=\"tab\" id=\"newtab-(?<key>[a-z-]+)\" aria-controls=\"new-\\k<key>\"").Select(m => m.Groups["key"].Value));
-        Assert.Contains("<p class=\"eyebrow\">New in 1.4</p>", home, StringComparison.Ordinal);
+        Assert.Contains($"<p class=\"eyebrow\">New in {release}</p>", home, StringComparison.Ordinal);
         Assert.DoesNotMatch("<div class=\"card lift reveal\">\\s*<h3>", home);
         Assert.Single(Regex.Matches(home, "role=\"tabpanel\" id=\"new-[a-z-]+\" aria-labelledby=\"newtab-[a-z-]+\">"));
         // Under the app models (above them, its first picture was fetched with the page: Lighthouse's performance 94).
