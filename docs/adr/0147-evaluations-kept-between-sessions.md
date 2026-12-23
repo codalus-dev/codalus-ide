@@ -1,6 +1,6 @@
 # 0147. A solution opened again shows its projects as evaluated last, then evaluates them
 
-- **Status:** accepted (2026-12-22; the maintainer's choice, "Build it", of the three ways to open a large solution faster that the performance review put to them; held for 1.6 by the maintainer the same day)
+- **Status:** accepted (2026-12-22; the maintainer's choice, "Build it", of the three ways to open a large solution faster that the performance review put to them; held for 1.6 by the maintainer the same day and merged after the 1.5 cut)
 - **Date:** 2026-12-22
 - **Deciders:** maintainer
 - **Builds on:** ADR 0004 (MSBuild in the build host, for trusted folders), M34b's design-time build cache, ADR 0049 (the language state between sessions), ADR 0070 (per-solution state in `.codalus/state/`)
