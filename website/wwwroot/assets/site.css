@@ -515,6 +515,8 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 /* Features: the same features as cards, each with its picture. */
 .showcase-card > .shot { border-radius: 10px; }
 .whats-new { max-width: 860px; padding-block: 56px 96px; }
+/* The compare and Linux pages: an article under the page's intro. */
+.article { max-width: 980px; padding-top: 56px; }
 .whats-new .prose li + li { margin-top: 14px; }
 /* What's new: every release's page, below its notes. */
 .release-list { max-width: 860px; padding-bottom: 96px; margin-top: -40px; }

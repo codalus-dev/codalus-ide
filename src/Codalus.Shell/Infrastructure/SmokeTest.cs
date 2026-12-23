@@ -943,6 +943,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // member added from Class Details changes the code, one undo puts it back, and the diagram saves as a classic .cd.
         await StepAsync("architecture.classDiagram", "M78c", "A class diagram of Calculator.cs: Arithmetic and its methods drawn from the code; a method added from Class Details is written into Calculator.cs, one undo puts the file back, and the diagram saves as a .cd and opens again", ClassDiagramStepAsync, "testing.discover").ConfigureAwait(true);
 
+        // M88 (ADR 0144): an agent turn's checkpoints, its review and its undo in the shipped app. Before the
+        // gallery, whose error states would be in its picture.
+        await StepAsync("ai.agentChanges", "M88", "Agent Changes lists a turn with its prompt and the files it changed; a file opens as a diff with Keep and Undo, and undoing the turn puts both files back", AgentChangesStepAsync, "testing.discover").ConfigureAwait(true);
+
         // M79a (ADR 0143): the Kubernetes window on the stand-in kubectl: a context's pods with their health, a followed
         // log, a deployment's YAML and a production context's banner. Before the gallery, which photographs it with data.
         await StepAsync("kubernetes.window", "M79a", "The Kubernetes window on the stand-in kubectl: the current context's pods with a crashing one in red, a pod's log followed, a deployment's YAML without managedFields, and a production context's red banner", KubernetesStepAsync).ConfigureAwait(true);
@@ -5659,7 +5663,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             () => !map.IsBusy && map.Map.Nodes.Any(n => n.Parent == "Calculator") && map.NodeVisuals.Any(v => v.Id != "Calculator" && map.Map.Find(v.Id)?.Parent == "Calculator"),
             () => $"expanding Calculator shows its namespaces (error {map.Error})",
             120).ConfigureAwait(true);
-        await WebsiteScreenshotAsync("smoke-test-code-map.png").ConfigureAwait(true);
+        await WebsiteScreenshotAsync("smoke-test-code-map.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
 
         var path = Path.Combine(_testing, "Architecture.dgml");
         File.WriteAllText(path, map.Map.ToDgml(map.Direction).Save()); // File → Save's text, without its file picker
@@ -5702,12 +5706,12 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         Check(diagram.Error is null, $"Validate ran ({diagram.Error})");
         Check(diagram.Violations.Count > 0 && diagram.Violations.All(v => v.Rule == "DV0001"), $"the tests' uses of Calculator break the diagram ({diagram.Results}: {string.Join(" | ", diagram.Violations.Select(v => v.Rule + " " + v.Message))})");
         Check(diagram.LinkVisuals.Any(l => l is { Category: "Violation", Source: "tests", Target: "calculator" }), "the uses are drawn as a red arrow from Tests to Calculator");
+        await WebsiteScreenshotAsync("smoke-test-layer-diagram.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
 
         await diagram.GenerateDependenciesAsync().ConfigureAwait(true);
         Check(diagram.Diagram.Find("tests")?.Dependencies.Any(d => d.Target == "calculator") == true, $"Generate Dependencies added Tests → Calculator ({diagram.Status})");
         await diagram.ValidateAsync().ConfigureAwait(true);
         Check(diagram.Error is null && diagram.Violations.Count == 0, $"with the arrow, nothing breaks the diagram ({diagram.Results}, error {diagram.Error})");
-        await WebsiteScreenshotAsync("smoke-test-layer-diagram.png").ConfigureAwait(true);
 
         await diagram.SaveAsync().ConfigureAwait(true);
         Check(File.Exists(path + ".layout") && File.ReadAllText(path).Contains("dependencyFromLayerToLayer", StringComparison.Ordinal), "the diagram saved with its arrow and its .layout");
@@ -5737,6 +5741,78 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             {
                 shell.Layout.CloseDocument(diagram);
             }
+
+            shell.Layout.CloseToolWindow(ClassDetailsViewModel.ToolWindowId);
+        }
+    }
+
+    /// <summary>The website's picture: a few related types beside Arithmetic, from a file that's there only for it.</summary>
+    private async Task ClassDiagramPictureAsync(Views.ClassDiagramDocument diagram)
+    {
+        var path = Path.Combine(_testing, "src", "Calculator", "Shapes.cs");
+        File.WriteAllText(path, """
+            namespace Calculator;
+
+            public interface IShape
+            {
+                double Area { get; }
+            }
+
+            public abstract class Shape(string name) : IShape
+            {
+                public string Name { get; } = name;
+
+                public abstract double Area { get; }
+
+                public abstract void Scale(double factor);
+            }
+
+            public sealed class Circle(double radius) : Shape("Circle")
+            {
+                public double Radius { get; private set; } = radius;
+
+                public override double Area => Math.PI * Radius * Radius;
+
+                public override void Scale(double factor) => Radius *= factor;
+            }
+
+            public sealed class Rectangle(double width, double height) : Shape("Rectangle")
+            {
+                public double Width { get; private set; } = width;
+
+                public double Height { get; private set; } = height;
+
+                public override double Area => Width * Height;
+
+                public override void Scale(double factor) => (Width, Height) = (Width * factor, Height * factor);
+            }
+            """);
+        try
+        {
+            // The language host learns of the file from its watcher: asked again until it knows the types.
+            var symbol = new LanguageServices.Protocol.CodeMapSymbol(new LanguageServices.Protocol.TextDocumentIdentifier(LanguageServices.Protocol.DocumentUris.FromPath(path)), new LanguageServices.Protocol.Position(0, 0));
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (diagram.Diagram.Find("Calculator.Circle") is null && DateTime.UtcNow < deadline)
+            {
+                await diagram.AddSymbolsAsync([symbol]).ConfigureAwait(true);
+                await Task.Delay(250).ConfigureAwait(true);
+            }
+
+            Check(diagram.Diagram.Find("Calculator.Circle") is not null && diagram.Diagram.Find("Calculator.Shape") is not null, $"the shapes are on the diagram ({diagram.Error}; {string.Join(", ", diagram.Diagram.Shapes.Select(s => s.Name))})");
+            await WebsiteScreenshotAsync("smoke-test-class-diagram.png", ClassDetailsViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+        }
+        finally
+        {
+            foreach (var name in new[] { "Circle", "Rectangle", "Shape", "IShape" })
+            {
+                if (diagram.Diagram.Find("Calculator." + name) is not null)
+                {
+                    await diagram.UndoAsync().ConfigureAwait(true);
+                    break; // they were added together: one undo
+                }
+            }
+
+            File.Delete(path);
         }
     }
 
@@ -5752,7 +5828,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.ClassDetails.Groups.Single(g => g.Id == "Methods").NewName = "Multiply";
         await WaitAsync(() => !diagram.IsBusy && diagram.Types["Calculator.Arithmetic"].Members.Any(m => m.Name == "Multiply"), () => $"the new method is on the diagram (error {diagram.Error})", 60).ConfigureAwait(true);
         Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text?.Contains("Multiply", StringComparison.Ordinal) == true, "Calculator.cs has the new method");
-        await WebsiteScreenshotAsync("smoke-test-class-diagram.png").ConfigureAwait(true);
+        await ClassDiagramPictureAsync(diagram).ConfigureAwait(true);
 
         await diagram.UndoAsync().ConfigureAwait(true);
         Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text == before, "one undo put Calculator.cs back as it was");
@@ -5911,21 +5987,57 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// steps' windows are closed first. web.http's HTTP Response, beside the documents, took half of it, and the
     /// documents earlier steps opened (.NET SDKs, Build Timings, a binary log, Git Repository, a commit, Git Hosting
     /// Accounts, a diff in a group of its own) were tabs before the step's own. The active document and the code editors
-    /// stay. <paramref name="bottom"/>, when given, is shown in the bottom pane in place of what an earlier step left there.
+    /// stay. <paramref name="bottom"/>, when given, is shown in the bottom pane in place of what an earlier step left there,
+    /// at <paramref name="bottomShare"/> of the height. <paramref name="wide"/> leaves out the Test Explorer and
+    /// Coverage Results for the picture: a diagram needs the room, and the steps after it the windows.
     /// </summary>
-    private async Task WebsiteScreenshotAsync(string name, string? bottom = null)
+    private async Task WebsiteScreenshotAsync(string name, string? bottom = null, double? bottomShare = null, bool wide = false)
     {
         shell.Layout.CloseToolWindow(HttpResponseViewModel.ToolWindowId);
         shell.Layout.CloseToolWindow(ShellHost.DotnetSdksWindow);
         var active = shell.Layout.ActiveDocument;
         shell.Layout.CloseDocuments([.. shell.Layout.Documents.Where(d => d != active && d is not CodeEditorDocument)]);
+        string[] away = wide ? [.. new[] { TestExplorerViewModel.ToolWindowId, CoverageResultsViewModel.ToolWindowId }.Where(shell.Layout.IsVisible)] : [];
+        foreach (var id in away)
+        {
+            shell.Layout.CloseToolWindow(id);
+        }
+
         if (bottom is not null)
         {
             shell.Layout.ShowToolWindow(bottom, focus: false);
         }
 
+        var shares = bottomShare is { } share && bottom is not null ? ShareHeight(bottom, share) : [];
         await RenderedAsync().ConfigureAwait(true);
         Screenshot(name);
+        foreach (var (pane, before) in shares)
+        {
+            pane.Proportion = before;
+        }
+
+        foreach (var id in away)
+        {
+            shell.Layout.ShowToolWindow(id, focus: false);
+        }
+    }
+
+    /// <summary>Gives a tool window's pane this share of the height it has with its neighbors; returns what each had.</summary>
+    private List<(Dock.Model.Core.IDockable Pane, double Before)> ShareHeight(string toolWindow, double share)
+    {
+        if (shell.Layout.ToolWindow(toolWindow)?.Owner is not { Owner: Dock.Model.Controls.IProportionalDock { VisibleDockables: { } all } } pane)
+        {
+            return [];
+        }
+
+        var panes = all.Where(d => d is not Dock.Model.Controls.IProportionalDockSplitter).ToList();
+        List<(Dock.Model.Core.IDockable, double)> before = [.. panes.Select(p => (p, p.Proportion))];
+        foreach (var other in panes)
+        {
+            other.Proportion = other == pane ? share : (1 - share) / (panes.Count - 1);
+        }
+
+        return before;
     }
 
     /// <summary>

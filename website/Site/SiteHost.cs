@@ -110,6 +110,8 @@ internal static class SiteHost
         ("", "website/Components/Pages/Home.razor"),
         ("features/", "website/Components/Pages/Features.razor"),
         ("download/", "website/Components/Pages/Download.razor"),
+        ("compare/", "website/Components/Pages/Compare.razor"),
+        ("csharp-ide-linux/", "website/Components/Pages/LinuxIde.razor"),
         (ReleaseNotes.Url, "CHANGELOG.md"),
     ];
 

@@ -72,6 +72,25 @@ public sealed class UiStallMonitorTests
     }
 
     [AvaloniaFact]
+    public async Task A_probe_posted_before_the_first_step_names_the_step_it_was_answered_in()
+    {
+        // The monitor's thread posts its first probe as the monitor is made, before the flow names its first step. When
+        // no sample fell after that, the longest wait had no step (macOS CI, run 51083918260: 17 ms, EverydayBenchTests).
+        using var monitor = new UiStallMonitor();
+        var waiting = System.Diagnostics.Stopwatch.StartNew();
+        while (monitor.ProbePosted == 0 && waiting.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            Thread.Sleep(1);
+        }
+
+        Thread.Sleep(100); // the longest wait, in no step so far
+        monitor.Step = "first";
+        ShellFixture.Pump();
+        await ShellFixture.PumpUntil(() => monitor.Report().Probes > 0);
+        Assert.Equal("first", monitor.Report().LongestStep);
+    }
+
+    [AvaloniaFact]
     public async Task The_probe_on_its_way_at_a_reset_measures_the_stall_after_it()
     {
         // No other probe is posted while it waits, so it is the only measure of a stall right after the reset (Linux CI,
