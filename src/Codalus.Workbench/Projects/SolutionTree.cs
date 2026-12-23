@@ -26,6 +26,12 @@ public enum ExplorerNodeKind
 
     /// <summary>A scratch file (under <see cref="Scratches"/>); <see cref="ExplorerNode.Path"/> is its file.</summary>
     Scratch,
+
+    /// <summary>The rules files agents read (M93), a root of its own after the solution's, while there are any.</summary>
+    AgentRules,
+
+    /// <summary>A rules file (under <see cref="AgentRules"/>); <see cref="ExplorerNode.Path"/> is its file.</summary>
+    AgentRule,
 }
 
 /// <summary>
@@ -810,6 +816,18 @@ public static class SolutionTree
 
         return null;
     }
+
+    /// <summary>The id of the Agent Rules node (M93).</summary>
+    public const string AgentRulesId = "agentrules";
+
+    /// <summary>The Agent Rules node (M93), named <paramref name="title"/>: each file by its path from <paramref name="root"/>.</summary>
+    public static ExplorerNode AgentRules(string title, string root, IEnumerable<(string Path, string RelativePath)> files) =>
+        new(AgentRulesId, ExplorerNodeKind.AgentRules, title)
+        {
+            Path = root,
+            Icon = "bot",
+            Children = [.. files.Select(f => new ExplorerNode("agentrule:" + f.Path, ExplorerNodeKind.AgentRule, f.RelativePath) { Path = f.Path, Icon = FileIcon(f.RelativePath) })],
+        };
 
     /// <summary>The id of the Scratches node (M85).</summary>
     public const string ScratchesId = "scratches";

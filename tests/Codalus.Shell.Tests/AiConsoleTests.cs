@@ -461,6 +461,12 @@ public sealed class AiConsoleTests
         await ShellFixture.PumpUntil(() => f.Shell.StatusBar.Message?.Contains(".env isn't added to AI Console", StringComparison.Ordinal) == true, 20, () => f.Shell.StatusBar.Message ?? "(no message)");
         Assert.DoesNotContain(".env", Screen(tab), StringComparison.Ordinal);
 
+        // Refine Agent Rules (M93) types what to do with AGENTS.md, on one line, and doesn't send it either.
+        await File.WriteAllTextAsync(Path.Combine(setup.Folder, "AGENTS.md"), "# Rules\n", TestContext.Current.CancellationToken);
+        await f.RunAsync("ai.rules.refine");
+        await ShellFixture.PumpUntil(() => Screen(tab).Contains("agents in @AGENTS.md", StringComparison.Ordinal), 20, () => Screen(tab));
+        Assert.DoesNotContain("got: Improve", Screen(tab), StringComparison.Ordinal);
+
         // A file dragged from Solution Explorer carries its paths the same way.
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(SolutionExplorerView.s_paths, new[] { Path.Combine(setup.Folder, "README.md") }));
