@@ -8207,6 +8207,7 @@
   "msg.tunnels.notTrusted": "Vertrauen Sie dem Ordner dieser Projektmappe, um Tunnel zu verwenden: Ein Tunnel macht ihre App im Internet erreichbar.",
   "msg.tunnels.openRowAccessibleName": "{0}, offen unter {1}, führt zu {2}",
   "msg.tunnels.opening": "Tunnel zu {0} wird geöffnet…",
+  "msg.tunnels.publicUrl": "Öffentliche URL: {0} ({1})",
   "msg.tunnels.runsWithout": "Der Tunnel zu {0} konnte nicht geöffnet werden, die App läuft daher nur unter ihrer lokalen Adresse: {1}",
   "msg.tunnels.timedOut": "Cloudflare hat den Tunnel nicht innerhalb von {0} Sekunden verbunden. {1}",
   "msg.tunnels.toolDidNotStart": "cloudflared wurde nicht gestartet.",

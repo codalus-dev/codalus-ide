@@ -8207,6 +8207,7 @@
   "msg.tunnels.notTrusted": "信任此解决方案的文件夹才能使用隧道: 隧道会将其应用公开到互联网。",
   "msg.tunnels.openRowAccessibleName": "{0}，在 {1} 打开，指向 {2}",
   "msg.tunnels.opening": "正在打开到 {0} 的隧道…",
+  "msg.tunnels.publicUrl": "公共 URL: {0} ({1})",
   "msg.tunnels.runsWithout": "无法打开到 {0} 的隧道，因此应用仅在其本地地址上运行: {1}",
   "msg.tunnels.timedOut": "Cloudflare 未能在 {0} 秒内连接隧道。{1}",
   "msg.tunnels.toolDidNotStart": "cloudflared 未启动。",

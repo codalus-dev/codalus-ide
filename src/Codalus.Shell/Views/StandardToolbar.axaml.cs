@@ -147,7 +147,7 @@ public sealed partial class StandardToolbar : UserControl
         }
 
         var none = Localizer.Get("standardToolbar.noTunnel", "None");
-        var menu = MenuEntry.Create(Localizer.Format("standardToolbar.tunnel", "Tunnel ({0})", tunnels.Active ?? none), "globe");
+        var menu = MenuEntry.Create(Localizer.Format("standardToolbar.tunnel", "Tunnel ({0})", tunnels.Active ?? none), "cloud");
         foreach (var name in tunnels.Names.Prepend(null))
         {
             var item = MenuEntry.Create(name ?? none, null, model.SelectTunnelCommand, name);

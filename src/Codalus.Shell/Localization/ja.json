@@ -8207,6 +8207,7 @@
   "msg.tunnels.notTrusted": "トンネルを使用するには、このソリューションのフォルダーを信頼してください。トンネルはアプリをインターネットに公開します。",
   "msg.tunnels.openRowAccessibleName": "{0}、{1} で開いています、{2} につながります",
   "msg.tunnels.opening": "{0} へのトンネルを開いています…",
+  "msg.tunnels.publicUrl": "公開 URL: {0} ({1})",
   "msg.tunnels.runsWithout": "{0} へのトンネルを開けなかったため、アプリはローカル アドレスでのみ実行されます: {1}",
   "msg.tunnels.timedOut": "Cloudflare は {0} 秒以内にトンネルを接続しませんでした。{1}",
   "msg.tunnels.toolDidNotStart": "cloudflared が起動しませんでした。",

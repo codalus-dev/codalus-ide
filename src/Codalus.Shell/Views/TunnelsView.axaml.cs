@@ -13,17 +13,25 @@ public sealed partial class TunnelsView : UserControl, IPaneView
         InitializeComponent();
         TunnelsViewModel? Vm() => DataContext as TunnelsViewModel;
         New.Click += (_, _) => _ = Vm()?.CreateAsync();
+        First.Click += (_, _) => _ = Vm()?.CreateAsync();
         Use.Click += (_, _) =>
         {
             Vm()?.ToggleUse();
             Use.IsChecked = Vm()?.IsUsed; // the click toggled it by itself
         };
+        UseItem.Click += (_, _) => Vm()?.ToggleUse();
         Services.Click += (_, _) => _ = Vm()?.ChooseServicesAsync();
+        ServicesItem.Click += (_, _) => _ = Vm()?.ChooseServicesAsync();
         Expose.Click += (_, _) => _ = Vm()?.ExposeAsync();
+        ExposeItem.Click += (_, _) => _ = Vm()?.ExposeAsync();
         Copy.Click += (_, _) => _ = Vm()?.CopyAsync();
+        CopyItem.Click += (_, _) => _ = Vm()?.CopyAsync();
         Browse.Click += (_, _) => Vm()?.Browse();
+        BrowseItem.Click += (_, _) => Vm()?.Browse();
         Stop.Click += (_, _) => Vm()?.Stop();
+        StopItem.Click += (_, _) => Vm()?.Stop();
         Delete.Click += (_, _) => _ = Vm()?.DeleteAsync();
+        DeleteItem.Click += (_, _) => _ = Vm()?.DeleteAsync();
         List.DoubleTapped += (_, _) => Default();
         List.KeyDown += (_, e) =>
         {
@@ -34,7 +42,16 @@ public sealed partial class TunnelsView : UserControl, IPaneView
             }
             else if (e.Key == Key.Delete)
             {
-                _ = Vm()?.DeleteAsync();
+                // On an open address Delete closes that one, not the tunnel with all it has open.
+                if (Vm() is { HasOpen: true } open)
+                {
+                    open.Stop();
+                }
+                else
+                {
+                    _ = Vm()?.DeleteAsync();
+                }
+
                 e.Handled = true;
             }
         };
@@ -60,7 +77,7 @@ public sealed partial class TunnelsView : UserControl, IPaneView
         }
         else
         {
-            New.Focus();
+            (First.IsVisible ? First : New).Focus();
         }
     }
 }

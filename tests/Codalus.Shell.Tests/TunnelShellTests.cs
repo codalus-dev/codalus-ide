@@ -125,6 +125,7 @@ public sealed class TunnelShellTests
         Assert.Equal("https://quiet-river-sample-1.trycloudflare.com/", plan.Environment["CODALUS_TUNNEL_URL"]);
         Assert.Equal("https://quiet-river-sample-1.trycloudflare.com/", plan.Environment["VS_TUNNEL_URL"]);
         Assert.Equal("https://localhost:7032/swagger", plan.BrowserUrl); // what the IDE waits for
+        Assert.Contains("Public URL: https://quiet-river-sample-1.trycloudflare.com/ (ada@contoso.com)", plan.Notes); // in the run's output
         Assert.Contains("--url https://localhost:7032", fake.Commands[0], StringComparison.Ordinal);
         Assert.Contains("--allowed-mail ada@contoso.com", fake.Commands[0], StringComparison.Ordinal);
         await PlanAsync(f, hello); // the next run keeps the address
@@ -135,9 +136,19 @@ public sealed class TunnelShellTests
         await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<TunnelsView>().Any() && f.Shell.TunnelsWindow.Rows.Count == 2);
         var row = f.Shell.TunnelsWindow.Rows[1];
         Assert.Equal("Hello, open at https://quiet-river-sample-1.trycloudflare.com/, leads to https://localhost:7032", row.AccessibleName);
+        Assert.True(f.Shell.TunnelsWindow.Selected?.IsDefinition); // the one just created, for the toolbar
         f.Shell.TunnelsWindow.Selected = row;
         f.Shell.TunnelsWindow.Browse();
         Assert.Equal([new Uri("https://quiet-river-sample-1.trycloudflare.com/")], opened);
+
+        // Delete on an open address closes it, and leaves the tunnel.
+        var list = f.Window.GetVisualDescendants().OfType<TunnelsView>().Single().GetVisualDescendants().OfType<ListBox>().Single();
+        list.ContainerFromIndex(1)!.Focus();
+        f.Press(Avalonia.Input.Key.Delete);
+        Assert.False(f.Shell.Dialogs.IsOpen);
+        Assert.Empty(f.Shell.Tunnels.Open);
+        Assert.Single(f.Shell.TunnelDefinitions);
+        Assert.Contains("CODALUS_TUNNEL_URL", (await PlanAsync(f, hello)).Environment.Keys);
 
         // None: the program's tunnel closes and the next run is local again.
         f.Shell.UseTunnel(null);

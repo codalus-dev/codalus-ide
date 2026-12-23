@@ -8207,6 +8207,7 @@
   "msg.tunnels.notTrusted": "Approuvez le dossier de cette solution pour utiliser les tunnels : un tunnel expose son application sur Internet.",
   "msg.tunnels.openRowAccessibleName": "{0}, ouvert à {1}, mène à {2}",
   "msg.tunnels.opening": "Ouverture d'un tunnel vers {0}…",
+  "msg.tunnels.publicUrl": "URL publique : {0} ({1})",
   "msg.tunnels.runsWithout": "Impossible d'ouvrir le tunnel vers {0}, l'application s'exécute donc uniquement à son adresse locale : {1}",
   "msg.tunnels.timedOut": "Cloudflare n'a pas connecté le tunnel en {0} secondes. {1}",
   "msg.tunnels.toolDidNotStart": "cloudflared n'a pas démarré.",

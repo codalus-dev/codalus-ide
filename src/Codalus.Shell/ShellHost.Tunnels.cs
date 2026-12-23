@@ -170,7 +170,7 @@ public sealed partial class ShellHost
             Localizer.Get("msg.tunnels.newTunnelMessage", "A tunnel gives your running app a public URL through Cloudflare, with no account. The URL changes each time a tunnel opens. Name it, and choose who can open the URL."),
             [next, cancel])
         {
-            Icon = "globe",
+            Icon = "cloud",
             Input = suggested,
             InputSelection = (0, suggested.Length),
             Validate = name => name.Trim().Length == 0 ? Localizer.Get("msg.tunnels.nameNeeded", "Give the tunnel a name.")
@@ -203,7 +203,7 @@ public sealed partial class ShellHost
                 Localizer.Get("msg.tunnels.emails", "Email addresses that can open the tunnel, separated by commas. *@contoso.com lets in everyone at contoso.com."),
                 [next, cancel])
             {
-                Icon = "globe",
+                Icon = "cloud",
                 Input = string.Empty,
                 Validate = text => TunnelDefinition.ParseEmails(text, out var invalid).Count == 0 ? Localizer.Get("msg.tunnels.emailNeeded", "Enter at least one email address.")
                     : invalid is not null ? Localizer.Format("msg.tunnels.notAnEmail", "'{0}' isn't an email address.", invalid)
@@ -226,6 +226,7 @@ public sealed partial class ShellHost
         SetTunnel(new TunnelDefinition(name, emails));
         UseTunnel(name);
         ShowTunnels();
+        TunnelsWindow.Select(name);
     }
 
     public async Task DeleteTunnelAsync(TunnelDefinition definition)
@@ -287,7 +288,11 @@ public sealed partial class ShellHost
             variables[name] = value;
         }
 
-        return plan with { Environment = variables };
+        return plan with
+        {
+            Environment = variables,
+            Notes = own is null ? plan.Notes : [.. plan.Notes, Localizer.Format("msg.tunnels.publicUrl", "Public URL: {0} ({1})", own.Public, TunnelRow.Access(own.Definition))],
+        };
     }
 
     /// <summary>
@@ -326,7 +331,7 @@ public sealed partial class ShellHost
             Localizer.Get("msg.tunnels.chooseProjectsMessage", "When several projects start together, only the ones ticked get a public URL. A single startup project always does."),
             [use, Localizer.Get("msg.tunnels.cancel", "Cancel")])
         {
-            Icon = "globe",
+            Icon = "cloud",
             Choices = [.. projects.Order(StringComparer.OrdinalIgnoreCase).Select(p => new DialogChoice(p, Path.GetFileNameWithoutExtension(p), definition.Services?.Contains(p, SolutionService.PathComparer) == true) { IsCode = false })],
         }).ConfigureAwait(false);
         if (answer.Button != use || !TunnelDefinitions.Any(t => t.Name == definition.Name))
@@ -409,7 +414,7 @@ public sealed partial class ShellHost
             Localizer.Format("msg.tunnels.exposePortMessage", "The port of this machine that gets a public URL through '{0}', such as 8080 or https://localhost:8443. Who can open it: {1}.", definition.Name, TunnelRow.Access(definition)),
             [expose, Localizer.Get("msg.tunnels.cancel", "Cancel")])
         {
-            Icon = "globe",
+            Icon = "cloud",
             Input = string.Empty,
             Validate = text => TunnelAddresses.Parse(text) is null ? Localizer.Get("msg.tunnels.notAPort", "Enter a port from 1 to 65535, or an address on localhost.") : null,
         }).ConfigureAwait(true);

@@ -22,7 +22,7 @@ internal static partial class BuiltIns
     ];
 
     public static ToolWindowDescriptor TunnelsToolWindow() =>
-        new(TunnelsViewModel.ToolWindowId, "Tunnels", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "globe" };
+        new(TunnelsViewModel.ToolWindowId, "Tunnels", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "cloud" };
 
     public static void RegisterTunnelCommands(ShellHost shell)
     {

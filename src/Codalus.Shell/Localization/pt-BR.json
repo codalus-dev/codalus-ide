@@ -8207,6 +8207,7 @@
   "msg.tunnels.notTrusted": "Confie na pasta desta solução para usar túneis: um túnel expõe o aplicativo dela à Internet.",
   "msg.tunnels.openRowAccessibleName": "{0}, aberto em {1}, leva a {2}",
   "msg.tunnels.opening": "Abrindo um túnel para {0}…",
+  "msg.tunnels.publicUrl": "URL pública: {0} ({1})",
   "msg.tunnels.runsWithout": "Não foi possível abrir o túnel para {0}, então o aplicativo é executado somente no endereço local: {1}",
   "msg.tunnels.timedOut": "A Cloudflare não conectou o túnel em {0} segundos. {1}",
   "msg.tunnels.toolDidNotStart": "O cloudflared não foi iniciado.",

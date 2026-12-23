@@ -77,6 +77,9 @@ public sealed class TunnelsViewModel(ShellHost shell) : ObservableObject
 
     public bool IsEmpty => Rows.Count == 0;
 
+    /// <summary>The empty window's New Tunnel button.</summary>
+    public bool OffersFirst => IsEmpty && CanCreate;
+
     /// <summary>What to do while there's nothing to list, or what is opening.</summary>
     public string Status
     {
@@ -115,14 +118,18 @@ public sealed class TunnelsViewModel(ShellHost shell) : ObservableObject
             }
         }
 
-        Selected = Rows.FirstOrDefault(r => r.Definition.Name == name && r.Open?.Id == id) ?? Rows.FirstOrDefault(r => r.Definition.Name == name);
+        Selected = Rows.FirstOrDefault(r => r.Definition.Name == name && r.Open?.Id == id) ?? Rows.FirstOrDefault(r => r.Definition.Name == name) ?? Rows.FirstOrDefault();
         Status = shell.OpeningTunnel is { } opening ? Localizer.Format("msg.tunnels.opening", "Opening a tunnel to {0}…", opening)
             : Rows.Count > 0 ? string.Empty
             : shell.WhyNoTunnels ?? Localizer.Get("msg.tunnels.empty", "No tunnels yet. A tunnel gives your running app a public URL, to try it on a phone, receive a webhook or show it to someone. Choose New Tunnel to create one.");
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CanCreate));
+        OnPropertyChanged(nameof(OffersFirst));
         RaiseSelection();
     }
+
+    /// <summary>Selects a tunnel, such as the one just created, so the toolbar acts on it.</summary>
+    public void Select(string name) => Selected = Rows.FirstOrDefault(r => r.IsDefinition && r.Definition.Name == name) ?? Selected;
 
     public Task CreateAsync() => shell.CreateTunnelAsync();
 
@@ -145,7 +152,7 @@ public sealed class TunnelsViewModel(ShellHost shell) : ObservableObject
     {
         if (Selected?.Open is { } open)
         {
-            shell.OpenExternalUrl(open.Public);
+            shell.TryOpenExternalUrl(open.Public);
         }
     }
 

@@ -56,6 +56,31 @@ public sealed class DialogFocusTests
     }
 
     [AvaloniaFact]
+    public async Task Enter_on_a_picked_alternative_accepts_the_dialog()
+    {
+        // A radio button took Enter for itself, so picking an answer with the keyboard then needed Tab to the button (M102a's QA).
+        await using var f = ShellFixture.Create();
+        var asking = f.Shell.Dialogs.ShowAsync(new DialogRequest("New Tunnel", "Who can open it?", ["Create", "Cancel"])
+        {
+            Input = "Tunnel",
+            Alternatives = [new DialogAlternative("listed", "Only people I list", false), new DialogAlternative("anyone", "Anyone", false)],
+            AlternativeRequired = true,
+        });
+        await DialogFocusedAsync(f);
+        f.Press(Key.Enter); // nothing picked: it waits
+        Assert.True(f.Shell.Dialogs.IsOpen);
+
+        var radio = f.Window.GetVisualDescendants().OfType<Avalonia.Controls.RadioButton>().First(r => r.IsEffectivelyVisible && r.FindAncestorOfType<DialogView>() is not null);
+        radio.Focus();
+        f.Press(Key.Space);
+        Assert.True(f.Shell.Dialogs.Alternatives[0].IsSelected);
+        f.Press(Key.Enter);
+        var answer = await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("Create", answer.Button);
+        Assert.Equal(["listed"], answer.Checked);
+    }
+
+    [AvaloniaFact]
     public async Task A_dialog_that_leads_to_another_gives_the_focus_back_after_the_last()
     {
         // Rename's name, then its preview: the focus goes back to the editor, not to the first dialog's hidden name box.

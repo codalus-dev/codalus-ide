@@ -195,7 +195,7 @@ public sealed partial class DialogView : UserControl
                 vm.Cancel();
                 e.Handled = true;
                 break;
-            case Key.Enter when e.Source is not Button:
+            case Key.Enter when e.Source is not Button or RadioButton or CheckBox:
                 vm.Accept();
                 e.Handled = true;
                 break;

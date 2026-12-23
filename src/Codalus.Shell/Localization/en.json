@@ -8207,6 +8207,7 @@
   "msg.tunnels.notTrusted": "Trust this solution's folder to use tunnels: one puts its app on the internet.",
   "msg.tunnels.openRowAccessibleName": "{0}, open at {1}, leads to {2}",
   "msg.tunnels.opening": "Opening a tunnel to {0}…",
+  "msg.tunnels.publicUrl": "Public URL: {0} ({1})",
   "msg.tunnels.runsWithout": "The tunnel to {0} couldn't be opened, so it runs on its local address only: {1}",
   "msg.tunnels.timedOut": "Cloudflare didn't connect the tunnel in {0} seconds. {1}",
   "msg.tunnels.toolDidNotStart": "cloudflared didn't start.",
