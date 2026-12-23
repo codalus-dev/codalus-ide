@@ -22,6 +22,13 @@ internal sealed record EvaluatedProject(ProjectInfo Info, IReadOnlyList<string> 
     /// <summary>Imports the evaluation took from MSBuild's cache as they were before they changed on disk (they weren't read again since).</summary>
     public IReadOnlyList<string> StaleImports { get; init; } = [];
 
+    /// <summary>
+    /// The files the <see cref="Fingerprint"/> stamped (the project file, its imports, the assets file, what a restore
+    /// changes), each with its size and date: a project shown from the evaluation cache has every one unchanged
+    /// (<see cref="EvaluationCache"/>).
+    /// </summary>
+    public IReadOnlyList<FileStamp> Stamps { get; init; } = [];
+
     /// <summary>The project's <c>obj</c> folder (<c>BaseIntermediateOutputPath</c>).</summary>
     public string? IntermediateDirectory { get; init; }
 
@@ -34,29 +41,6 @@ internal sealed record EvaluatedProject(ProjectInfo Info, IReadOnlyList<string> 
     /// MSBuild's outer, item-less build.
     /// </summary>
     public bool PerFramework { get; init; }
-}
-
-/// <summary>
-/// What Codalus restores for a non-SDK-style project (M43a, ADR 0075), which <c>dotnet restore</c> doesn't: its
-/// <c>packages.config</c> packages into <paramref name="RepositoryPath"/>, and the reference assemblies package of its
-/// framework (<paramref name="ReferenceAssemblies"/>, a moniker) into the global packages folder.
-/// </summary>
-internal sealed record NetFrameworkRestore(
-    IReadOnlyList<NetFramework.PackagesConfigEntry> Packages,
-    string? RepositoryPath,
-    string? ReferenceAssemblies,
-    string? GlobalPackagesFolder)
-{
-    /// <summary>The packages that aren't in the repository path yet.</summary>
-    public IEnumerable<NetFramework.PackagesConfigEntry> MissingPackages =>
-        RepositoryPath is null ? [] : Packages.Where(p => !Directory.Exists(NetFramework.PackageFolder(RepositoryPath, p)));
-
-    /// <summary>Whether the reference assemblies package is needed and isn't in the global packages folder yet.</summary>
-    public bool MissingReferenceAssemblies =>
-        ReferenceAssemblies is not null && GlobalPackagesFolder is not null
-        && !File.Exists(Path.Combine(NetFramework.ReferenceAssembliesFolder(GlobalPackagesFolder, ReferenceAssemblies), ".NETFramework", NetFramework.VersionFolder(ReferenceAssemblies), "mscorlib.dll"));
-
-    public bool IsComplete => !MissingReferenceAssemblies && !MissingPackages.Any();
 }
 
 /// <summary>
@@ -237,6 +221,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 AssetsStamp = assetsStamp,
                 Fingerprint = fingerprint.Finish(distinctImports, assetsFile),
                 StaleImports = fingerprint.Stale,
+                Stamps = fingerprint.Stamped,
                 IntermediateDirectory = NullIfEmpty(outer.GetPropertyValue("BaseIntermediateOutputPath")) is { } obj
                     ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(outer.DirectoryPath, FixSeparators(obj))))
                     : null,
@@ -327,6 +312,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
         {
             Fingerprint = fingerprint.Finish(imports, null, restored),
             StaleImports = fingerprint.Stale,
+            Stamps = fingerprint.Stamped,
             IntermediateDirectory = NullIfEmpty(outer.GetPropertyValue("BaseIntermediateOutputPath")) is { } obj
                 ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(directory, FixSeparators(obj))))
                 : null,

@@ -93,6 +93,8 @@ public sealed class LanguageStateCacheTests : IAsyncLifetime
         {
             await second.ReadyAsync();
             await LanguageFixture.WaitUntilAsync(() => second.Logged("2 since the last session, 0 compiled"), TimeSpan.FromSeconds(60));
+            // Their documents are read after the pass, for the versions the next pass compares (VersionsAfterThePassTests).
+            await LanguageFixture.WaitUntilAsync(() => second.Logged("2 project(s) unchanged since the last session read in"), TimeSpan.FromSeconds(60), () => Describe(second));
             // The open document's diagnostics build the analysis solution, in their own time (after the pass on macOS).
             await LanguageFixture.WaitUntilAsync(() => second.Logged("1 kept from the last session"), TimeSpan.FromSeconds(60));
             Assert.Contains(second.For(Path.Combine(_root, "App", "Closed.cs")), d => d.Code == "CS0219");

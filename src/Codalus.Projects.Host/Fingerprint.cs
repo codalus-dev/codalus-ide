@@ -58,6 +58,13 @@ internal sealed class Fingerprint
     /// <summary>The project file and imports that changed on disk since MSBuild read them, as <see cref="Finish"/> found them.</summary>
     public List<string> Stale { get; } = [];
 
+    /// <summary>
+    /// Every file <see cref="Finish"/> stamped, with its stamp (<see cref="EvaluationCache.StampOf"/>, or the date MSBuild
+    /// read it with for a file in <see cref="Stale"/>): what the evaluation cache compares with the disk before it shows a
+    /// project as it was evaluated last.
+    /// </summary>
+    public List<FileStamp> Stamped { get; } = [];
+
     /// <param name="restored">Further files a restore changes (M43a: a non-SDK-style project's <c>packages.config</c> and its references' hint paths).</param>
     public string Finish(IEnumerable<string> imports, string? assetsFile, IEnumerable<string>? restored = null)
     {
@@ -96,10 +103,16 @@ internal sealed class Fingerprint
         {
             Stale.Add(file!);
             Append($"{readAt.Ticks}:read");
+            Stamped.Add(new FileStamp(file!, $"{readAt.Ticks}:read"));
             return;
         }
 
-        Append(info is { Exists: true } ? $"{info.LastWriteTimeUtc.Ticks}:{info.Length}" : "missing");
+        var stamp = EvaluationCache.StampOf(info);
+        Append(stamp);
+        if (file is not null)
+        {
+            Stamped.Add(new FileStamp(file, stamp));
+        }
     }
 
     private void Append(string? value)

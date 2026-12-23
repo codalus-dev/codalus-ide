@@ -871,6 +871,21 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M60b: this app as an agent starts it, headless (codalus mcp --folder) on the trusted solution: no window, no agent.
         await StepAsync("ai.headless", "M60b", "codalus mcp --folder: this app with no window on the trusted solution lists the IDE's tools, answers a read, runs an action under allow, refuses an untrusted folder, and ends when its input closes", HeadlessMcpStepAsync, "projects.open").ConfigureAwait(true);
 
+        // ADR 0147: a solution opened again, with all that the steps above did to it.
+        await StepAsync("projects.reopen", "ADR 0147", "A solution opened again shows its projects as they were evaluated in the last session, then checks every one", async () =>
+        {
+            var solution = Path.Combine(_folder, "BuildAndRun.slnx");
+            var kept = Path.Combine(Codalus.Projects.Protocol.SolutionStateLayout.Directory(solution, isFolder: false), "evaluation");
+            await WaitAsync(() => Directory.Exists(kept) && Directory.EnumerateFiles(kept, "*.json", SearchOption.AllDirectories).Count() >= 2, $"the projects' evaluations are kept in {kept}", 60).ConfigureAwait(true);
+            await shell.OpenSolutionAsync(solution).ConfigureAwait(true);
+            await WaitAsync(() => shell.Solutions.Projects.Count == 2 && shell.Solutions.Progress is { Completed: true }, "both projects are loaded", 240).ConfigureAwait(true);
+            Check(shell.Solutions.Progress is { Kept: true }, "the projects were shown as evaluated in the last session, before any was evaluated");
+            await WaitAsync(() => shell.Solutions.CheckProgress is { Completed: true }, "both projects are evaluated again", 240).ConfigureAwait(true);
+            await WaitAsync(() => shell.Explorer.Rows.Any(r => r is { Name: "Hello", IsStartup: true }) && shell.Explorer.Rows.Any(r => r.Name == "Greetings"), "the Solution Explorer shows the projects").ConfigureAwait(true);
+            await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: "ready", Projects: 2 }, "the C# workspace is ready with 2 projects", 360).ConfigureAwait(true);
+            await WaitAsync(() => shell.Workbench.Progress.Running.All(t => t.Source != "Solution"), "the status bar no longer says the projects are checked", 60).ConfigureAwait(true);
+        }, "projects.open").ConfigureAwait(true);
+
         // M8: testing, on part of samples/Testing (xUnit on VSTest and on Microsoft.Testing.Platform).
         await StepAsync("testing.discover", "M8", "The Test Explorer lists tests from source; the solution closed for it keeps its session in .codalus/state", async () =>
         {

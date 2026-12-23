@@ -4,7 +4,8 @@ namespace Codalus.Projects.Protocol;
 /// Where a solution's per-user state lives (ADR 0070, roadmap F7): <c>&lt;solution folder&gt;/.codalus/state/</c>, one
 /// folder per solution file (<c>App.slnx/</c>; several solutions can share a folder) and <c>folder/</c> for a folder
 /// opened without a solution. The folder ignores itself in Git (its own <c>.gitignore</c> holds <c>*</c>). Shared by
-/// the shell, which keeps the session there, and the build host, which keeps the unloaded projects there.
+/// the shell, which keeps the session there, and the build host, which keeps the unloaded projects and each project's
+/// last evaluation there (ADR 0147).
 /// </summary>
 public static class SolutionStateLayout
 {
