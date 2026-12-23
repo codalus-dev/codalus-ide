@@ -185,6 +185,33 @@ GET {{host}}/api/todos/{{create.response.body.$.id}}
 
 Debug → **Select the ASP.NET Core Environment** sets `ASPNETCORE_ENVIRONMENT` (and `DOTNET_ENVIRONMENT`) for every run and debug session, over the launch profile's: Development, Staging, Production or another name. "Use the launch profile's" turns it off. The choice is saved with the solution.
 
+## Public tunnels
+
+A tunnel (from 1.6) gives the app on your machine a public URL while it runs, to try it on a phone, receive a webhook or show it to someone. It goes through Cloudflare's free quick tunnels, with your own `cloudflared` and no account. Nothing connects until you create a tunnel and use it.
+
+1. Choose **Tunnel → New Tunnel…** in the Start button's drop-down, or **Debug → Windows → Tunnels** and **New Tunnel…**.
+2. Name it and choose who can open its URL. Nothing is picked for you:
+   - **Only people I list**: the email addresses you enter next, or everyone of a domain (`*@contoso.com`). Visitors enter their address and the one-time PIN Cloudflare emails them. Webhooks and other programs can't get in.
+   - **Anyone with the URL**: your app is open to the internet, with its test data and error pages.
+3. Start the app (`F5` or `Ctrl+F5`). Its launch profile's page opens at the public URL. The program has the URL in the environment variable `CODALUS_TUNNEL_URL`, and in `VS_TUNNEL_URL` for projects written for the classic IDE.
+
+If `cloudflared` isn't installed, a notification offers to install it. The setting **Tunnels → cloudflared** (`tunnels.cloudflared`) names another one.
+
+**The Tunnels window** lists the solution's tunnels, and under each the addresses open through it, with their public URLs. Its toolbar creates and deletes tunnels, picks the one your runs use, copies a URL, opens it and closes it. **Expose a Port…** gives a public URL to anything else on this machine: a container's published port, or an app that Codalus IDE didn't start.
+
+**How long it lasts.** A tunnel stays open between runs, so its URL stays the same until you close it, use another tunnel or none, close the solution or close Codalus IDE. The next time it opens, the URL is a new one. A solution always opens with no tunnel in use: pick one again in the Start button's drop-down.
+
+**Several startup projects.** The first time several projects start with a tunnel, Codalus IDE asks which of them get a public URL, with none ticked. **Choose Projects…** in the Tunnels window changes it. Each program also has the URLs of the ones that started before it, as `CODALUS_TUNNEL_URL_<project>`.
+
+### Limits of tunnels
+
+- Server-Sent Events don't work through a quick tunnel, and it serves at most 200 requests at once. Cloudflare gives no uptime guarantee for them.
+- The URL changes with each new tunnel, so a service that needs a fixed webhook address has to be told the new one.
+- When Codalus IDE debugs the page's scripts, its browser opens the local address; the public URL is in the Tunnels window.
+- Tunnels need a trusted folder, and aren't available in a remote window. Compose services don't open one by themselves: expose their port. An Aspire AppHost's dashboard never gets one, as it shows its apps' settings and logs.
+- AI features and agents can't create or open a tunnel.
+- **Only people I list** needs a `cloudflared` that has it; an older one refuses to start, and Codalus IDE says so rather than opening the tunnel to everyone.
+
 ## HTTPS development certificate
 
 Before the first run of a project with an `https` URL, Codalus IDE checks the ASP.NET Core development certificate and offers to trust it if needed. Debug → **Check the HTTPS Development Certificate** and **Trust the HTTPS Development Certificate** do it at any time. They use `dotnet dev-certs https`:

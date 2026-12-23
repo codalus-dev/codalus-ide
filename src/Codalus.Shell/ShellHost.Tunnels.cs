@@ -262,7 +262,8 @@ public sealed partial class ShellHost
     /// </summary>
     private async Task<LaunchPlan> OpenRunTunnelAsync(RunInfo info, LaunchPlan plan, CancellationToken cancellationToken)
     {
-        if (ActiveTunnel is not { } tunnel || !CanUseTunnels)
+        // An AppHost's own address is the Aspire dashboard: the resources' environment and logs, never for the internet.
+        if (ActiveTunnel is not { } tunnel || !CanUseTunnels || IsAspireHost(info.Path))
         {
             return plan;
         }
@@ -318,6 +319,7 @@ public sealed partial class ShellHost
         var projects = Runs.MultipleStartup
             ? Runs.StartupEntries.Where(e => e.Action != StartupAction.None).Select(e => e.Project)
             : Solutions.Projects.Values.Where(p => Runs.IsExecutable(p.Path)).Select(p => p.Path);
+        projects = projects.Where(p => !IsAspireHost(p));
         var use = Localizer.Get("msg.tunnels.useTunnel", "OK");
         var answer = await Dialogs.ShowAsync(new DialogRequest(
             Localizer.Format("msg.tunnels.chooseProjects", "Projects behind '{0}'", definition.Name),

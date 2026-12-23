@@ -17,13 +17,19 @@ namespace Codalus.Shell.Tests;
 /// </summary>
 public sealed class TunnelShellTests
 {
-    private static async Task<(ShellFixture Fixture, FakeCloudflared Fake, string Project)> OpenAsync(bool trust = true)
+    private static async Task<(ShellFixture Fixture, FakeCloudflared Fake, string Project)> OpenAsync(bool trust = true, bool appHost = false)
     {
         var f = ShellFixture.Create();
         var fake = new FakeCloudflared();
         f.Shell.Tunnels.Environment[fake.Variable.Key] = fake.Variable.Value;
         await f.Shell.Workbench.Settings.SetAsync(Cloudflared.ToolSetting, FakeCloudflared.Setting, SettingScope.User, CancellationToken.None);
         var folder = f.CopySample("BuildAndRun");
+        if (appHost)
+        {
+            var project = Path.Combine(folder, "src", "Hello", "Hello.csproj");
+            await File.WriteAllTextAsync(project, (await File.ReadAllTextAsync(project)).Replace("</Project>", "<PropertyGroup><IsAspireHost>true</IsAspireHost></PropertyGroup></Project>", StringComparison.Ordinal));
+        }
+
         if (trust)
         {
             f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
@@ -225,6 +231,18 @@ public sealed class TunnelShellTests
         await f.Shell.Workbench.Settings.SetAsync(Cloudflared.ToolSetting, "codalus-no-such-tool", SettingScope.User, CancellationToken.None);
         await PlanAsync(f, hello);
         Assert.Contains(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Install cloudflared…"));
+    }
+
+    [AvaloniaFact]
+    public async Task An_Aspire_AppHosts_dashboard_never_gets_a_tunnel()
+    {
+        var (f, fake, hello) = await OpenAsync(appHost: true);
+        await using var _1 = f;
+        using var _2 = fake;
+        Assert.True(f.Shell.IsAspireHost(hello));
+        await CreateAsync(f, null);
+        Assert.DoesNotContain("CODALUS_TUNNEL_URL", (await PlanAsync(f, hello)).Environment.Keys);
+        Assert.Empty(fake.Commands);
     }
 
     [AvaloniaFact]

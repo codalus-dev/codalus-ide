@@ -189,12 +189,14 @@ internal sealed partial class SmokeTest
         }
     }
 
-    /// <summary>Builds the stand-in kubectl from the repository into the work folder and returns its assembly.</summary>
-    private async Task<string> BuildStandInKubectlAsync()
+    private Task<string> BuildStandInKubectlAsync() => BuildStandInAsync("kubectl", "Codalus.Kubectl.Fake");
+
+    /// <summary>Builds a stand-in tool (tests/&lt;project&gt;) from the repository into the work folder and returns its assembly.</summary>
+    private async Task<string> BuildStandInAsync(string tool, string name)
     {
-        var project = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(samples))!, "tests", "Codalus.Kubectl.Fake", "Codalus.Kubectl.Fake.csproj");
-        Check(File.Exists(project), $"the stand-in kubectl's project is at {project}");
-        var output = Path.Combine(Work, "kubectl-stand-in");
+        var project = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(samples))!, "tests", name, name + ".csproj");
+        Check(File.Exists(project), $"the stand-in {tool}'s project is at {project}");
+        var output = Path.Combine(Work, tool + "-stand-in");
         var start = new ProcessStartInfo("dotnet", ["build", project, "-c", "Release", "-o", output, "-nologo", "-v", "q"])
         {
             UseShellExecute = false,
@@ -214,11 +216,11 @@ internal sealed partial class SmokeTest
         catch (OperationCanceledException)
         {
             ProcessTree.Kill(process);
-            throw new SmokeFailure("Building the stand-in kubectl took over 5 minutes.");
+            throw new SmokeFailure($"Building the stand-in {tool} took over 5 minutes.");
         }
 
-        var dll = Path.Combine(output, "codalus-fake-kubectl.dll");
-        Check(process.ExitCode == 0 && File.Exists(dll), $"the stand-in kubectl builds (exit {process.ExitCode}): {await stdout.ConfigureAwait(true)}{await stderr.ConfigureAwait(true)}");
+        var dll = Path.Combine(output, $"codalus-fake-{tool}.dll");
+        Check(process.ExitCode == 0 && File.Exists(dll), $"the stand-in {tool} builds (exit {process.ExitCode}): {await stdout.ConfigureAwait(true)}{await stderr.ConfigureAwait(true)}");
         return dll;
     }
 }
