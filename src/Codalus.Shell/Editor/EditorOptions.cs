@@ -454,6 +454,17 @@ public interface IEditorAgentChanges
     /// <summary>Opens the turn's review of the file as a document.</summary>
     Task ReviewAsync(EditorAgentFile file);
 
+    /// <summary>Whether the change being made to a document is a running agent's (M91): its own edit, or a reload while one runs.</summary>
+    bool IsAgentEdit(bool reload) => false;
+
+    /// <summary>Follow Agent shows this file now: its editor scrolls to what the agent changes.</summary>
+    bool IsFollowed(string path) => false;
+
+    /// <summary>A key or a mouse button was pressed in an editor: Follow Agent waits.</summary>
+    void NoteUse()
+    {
+    }
+
     /// <summary>An editor's agent changes were worked out again (on the UI thread): the palette's commands follow.</summary>
     void EditsUpdated();
 }

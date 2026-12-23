@@ -1,4 +1,4 @@
-# 0148. CSS colors are read by the shell, not by the CSS language server
+# 0152. CSS colors are read by the shell, not by the CSS language server
 
 - **Status:** accepted (2026-12-23; held for 1.6 by the maintainer)
 - **Date:** 2026-12-23

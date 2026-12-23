@@ -274,6 +274,7 @@ Tools → Open Keyboard Shortcuts lists every command with its shortcut.
 | The browser debugger (vscode-js-debug) | GitHub's release downloads | the first browser debug session | don't debug in the browser |
 | JSON schemas | `www.schemastore.org` | JSON files without a bundled schema, when downloads are allowed | the bundled schemas only |
 | Help for a keyword (F1) | `learn.microsoft.com` | when you press F1 | — |
+| [Public tunnels](web.md#public-tunnels) | Cloudflare (`trycloudflare.com`) through your `cloudflared`, or ngrok through your `ngrok` and account | when you start an app with a tunnel in use, or expose a port | Start button → Tunnel → None, the default |
 
 Codalus IDE itself has no telemetry. Some tools it runs have their own, and Codalus turns it off for every host and tool it starts: builds, tests, `dotnet watch`, `dotnet ef`, `dotnet new`, `dotnet tool`, publishing, the previewers and designers, the language and REPL hosts, and the hosts on a remote machine. It sets these variables in their environment:
 

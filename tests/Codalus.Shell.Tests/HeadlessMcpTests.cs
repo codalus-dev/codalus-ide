@@ -41,7 +41,8 @@ public sealed class HeadlessMcpTests
         Assert.Equal("end", end.AgentTurn);
         Assert.Empty(end.Errors);
         Assert.Null(end.Path);
-        Assert.Contains(ShellOptions.Parse(["agent-turn", "--agent-session", "abc"]).Errors, e => e.Contains("needs begin or end", StringComparison.Ordinal));
+        Assert.Equal("tool", ShellOptions.Parse(["agent-turn", "--agent-session", "abc", "tool"]).AgentTurn); // what Claude does in the turn (M91)
+        Assert.Contains(ShellOptions.Parse(["agent-turn", "--agent-session", "abc"]).Errors, e => e.Contains("needs begin, end or tool", StringComparison.Ordinal));
         Assert.Null(ShellOptions.Parse(["begin"]).AgentTurn);
     }
 
