@@ -45,10 +45,24 @@ Like the classic IDE's `.vs` folder, Codalus IDE keeps your own state for a solu
 - `session.json`: the open documents (with their carets and pinned tabs) and the active one (the others come back as tabs behind it, and each makes its editor when you first show it); breakpoints, exception settings, Watch expressions and pinned data tips; the startup project or projects, launch profiles, devices and the ASP.NET Core environment; the solution configuration and platform; the target framework chosen for multi-targeted projects; the Solution Explorer's expanded nodes (Collapse All clears them); the Error List's filters and the Test Explorer's grouping.
 - `bookmarks.json`: the solution's bookmarks.
 - `solution.json`: the unloaded projects.
+- `evaluation/`: each project as MSBuild evaluated it last, for each solution configuration you used (see [Opening a solution again](#opening-a-solution-again)).
 
 `.codalus/state/` holds its own `.gitignore` (`*`), so Git never shows it, even if your repository's `.gitignore` doesn't mention it. On Windows the `state` folder is hidden. Delete it to start the solution afresh. The shared files in `.codalus/` (`settings.json`, `tasks.json`, `launch.json`, `playlists/`) stay where they are, for you to commit.
 
-Opening a solution writes nothing there, except to move in the state an earlier version kept elsewhere. The state is saved when you close the solution or the IDE, and bookmarks are saved when you change them. If the solution's folder can't be written (a read-only checkout or share), the state goes to the `solution-state` folder of your user data instead, and moves back next to the solution once the folder can be written. Remote windows don't keep this state yet.
+Opening a solution you haven't trusted writes nothing there, except to move in the state an earlier version kept elsewhere. A trusted solution's `evaluation/` files are written once its projects are loaded, and when a project changes. The rest of the state is saved when you close the solution or the IDE, and bookmarks are saved when you change them. If the solution's folder can't be written (a read-only checkout or share), the state goes to the `solution-state` folder of your user data instead, and moves back next to the solution once the folder can be written. Remote windows don't keep this state yet.
+
+## Opening a solution again
+
+The first time a solution opens, MSBuild evaluates every project before the Solution Explorer has its files and the C# service its code: the status bar says *Loading project 29 of 96: …*. Codalus IDE keeps what each evaluation found, in `.codalus/state/` next to the solution.
+
+The next time, the projects are there at once, as they were: their files and dependencies in the Solution Explorer, and completion, navigation and errors in C# as soon as the language service has loaded them. Meanwhile every project is evaluated again in the background, on half the processors, and the status bar says *Checking project 29 of 96: …*. What changed outside the IDE since the last session (files added or deleted by a pull or a branch switch, a new SDK) is corrected as each project is checked, usually within seconds.
+
+- A project is shown as it was only while its project file, every file it imports (`Directory.Build.props`, the SDK's files) and its restored packages are unchanged. When one of them changed, that project is evaluated before it is shown, and the solution loads as it does the first time.
+- A new version of Codalus IDE, or another .NET SDK, starts from an evaluation too.
+- Each solution configuration has its own: switching to one you used before is as fast.
+- An edit you make to a project while it is being checked (a file added, a package installed) waits for the check.
+- The files hold the solution's own paths, so a copied or moved solution evaluates once. If the solution's folder can't be written, nothing is kept and every open evaluates.
+- To start from an evaluation once, delete `.codalus/state/<solution>/evaluation`. `CODALUS_EVALUATION_CACHE=0` in the IDE's environment turns this off.
 
 ## The Properties window
 

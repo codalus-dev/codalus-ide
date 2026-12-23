@@ -92,6 +92,13 @@ public sealed class SolutionService : IAsyncDisposable
 
     public EvaluationProgressParams? Progress { get; private set; }
 
+    /// <summary>
+    /// The check of a solution whose projects were shown as they were evaluated in the last session (ADR 0147): they are
+    /// being evaluated again, or were. Null when the solution loaded by evaluating them. <see cref="Progress"/> is
+    /// completed meanwhile: the solution is loaded, and a project that differs comes as any change does.
+    /// </summary>
+    public EvaluationProgressParams? CheckProgress { get; private set; }
+
     /// <summary>Design-time build results by project path (the active target framework of each project).</summary>
     public IReadOnlyDictionary<string, CompilerInputsInfo> CompilerInputs => _compilerInputs;
 
@@ -117,6 +124,9 @@ public sealed class SolutionService : IAsyncDisposable
     public event EventHandler<ProjectInfo>? ProjectChanged;
 
     public event EventHandler<EvaluationProgressParams>? ProgressChanged;
+
+    /// <summary><see cref="CheckProgress"/> changed.</summary>
+    public event EventHandler<EvaluationProgressParams>? CheckProgressChanged;
 
     /// <summary>A design-time build finished for a project (new compiler inputs for the language service).</summary>
     public event EventHandler<CompilerInputsInfo>? CompilerInputsChanged;
@@ -243,6 +253,7 @@ public sealed class SolutionService : IAsyncDisposable
         _compilerInputs.Clear();
         _activeFrameworks.Clear();
         Progress = null;
+        CheckProgress = null;
         DesignTimeProgress = null;
         RestoreState = null;
         if (_host is { } host)
@@ -295,6 +306,13 @@ public sealed class SolutionService : IAsyncDisposable
         {
             if (!Current())
             {
+                return;
+            }
+
+            if (progress.Checking)
+            {
+                CheckProgress = progress;
+                CheckProgressChanged?.Invoke(this, progress);
                 return;
             }
 

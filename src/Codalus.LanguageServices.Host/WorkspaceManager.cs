@@ -286,6 +286,9 @@ internal sealed class WorkspaceManager : IDisposable
 
     private int _updates;
 
+    /// <summary>How many times a project the solution already had was given other references (tests).</summary>
+    internal int ReferenceChanges { get; private set; }
+
     public void UpdateProjects(IReadOnlyList<ProjectData> projects)
     {
         Interlocked.Increment(ref _updates);
@@ -327,6 +330,11 @@ internal sealed class WorkspaceManager : IDisposable
         lock (_gate)
         {
             var solution = _workspace.CurrentSolution;
+
+            // Every project of the update gets its inputs first: the references between them are then known before
+            // one is added, and a new project is added with its own (below).
+            var updated = new List<ProjectEntry>(items.Length);
+            var seen = new HashSet<ProjectEntry>();
             for (var i = 0; i < items.Length; i++)
             {
                 var (data, parsed) = (items[i], read[i]);
@@ -342,21 +350,45 @@ internal sealed class WorkspaceManager : IDisposable
                     _projects[path] = entry;
                 }
 
-                Volatile.Write(ref phase, $"adding {data.Name}");
-                var step = System.Diagnostics.Stopwatch.GetTimestamp();
-                solution = Apply(solution, entry, parsed);
                 entry.Parsed = parsed;
                 entry.Updates++;
                 entry.Updated = DateTime.UtcNow;
                 Watch(Path.GetDirectoryName(path)!);
                 WatchConfigsAbove(Path.GetDirectoryName(path)!, parsed.AnalyzerConfigFiles);
-                applying += System.Diagnostics.Stopwatch.GetElapsedTime(step);
+                if (seen.Add(entry))
+                {
+                    updated.Add(entry);
+                }
             }
 
             Volatile.Write(ref phase, "the references between projects");
             var references = System.Diagnostics.Stopwatch.GetTimestamp();
-            solution = ApplyReferences(solution);
+            var computed = References();
+
+            // A new project is added with its references. Set on a project the solution has, each change of a
+            // project's references has Roslyn check for a cycle, which computes what the project depends on through
+            // others and then keeps that up to date for every project at each later change: the 1,000 projects of a
+            // solution opened again (ADR 0147: they arrive within seconds) took 9 s to reference each other. Where
+            // the references would close a cycle, they are set as before, so that the check refuses them.
+            //
+            // TODO(issue): each project is still added by itself, which costs Roslyn a pass over the projects the
+            // solution has (4 ms each at 1,000 projects, 4 s of such a load). Its way to add many at once is only
+            // for a workspace without projects (Workspace.OnSolutionAdded), and this one always has Miscellaneous
+            // Files.
+            var withReferences = !Cyclic(computed);
             referencing = System.Diagnostics.Stopwatch.GetElapsedTime(references);
+            foreach (var entry in updated)
+            {
+                Volatile.Write(ref phase, $"adding {entry.Parsed!.Data.Name}");
+                var step = System.Diagnostics.Stopwatch.GetTimestamp();
+                solution = Apply(solution, entry, entry.Parsed, withReferences ? computed[entry] : null);
+                applying += System.Diagnostics.Stopwatch.GetElapsedTime(step);
+            }
+
+            Volatile.Write(ref phase, "the references between projects");
+            references = System.Diagnostics.Stopwatch.GetTimestamp();
+            solution = ApplyReferences(solution, computed);
+            referencing += System.Diagnostics.Stopwatch.GetElapsedTime(references);
             Volatile.Write(ref phase, "the open documents");
             solution = ReconcileOpenDocuments(solution);
             _workspace.Replace(solution);
@@ -398,7 +430,7 @@ internal sealed class WorkspaceManager : IDisposable
                 entry.AppliedProjects = [.. entry.AppliedProjects.Where(r => solution.ContainsProject(r.ProjectId))];
             }
 
-            solution = ApplyReferences(solution);
+            solution = ApplyReferences(solution, References());
             solution = ReconcileOpenDocuments(solution);
             _workspace.Replace(solution);
             _incomplete = Incomplete();
@@ -429,12 +461,18 @@ internal sealed class WorkspaceManager : IDisposable
         return [.. _projects.Values.Where(e => e.Parsed is not null && (e.Parsed.Data.ProjectReferences ?? []).Any(Missing)).Select(e => e.Id)];
     }
 
-    private Solution Apply(Solution solution, ProjectEntry entry, ProjectLoader.Parsed parsed)
+    private Solution Apply(Solution solution, ProjectEntry entry, ProjectLoader.Parsed parsed, ProjectReferences? references)
     {
         var id = entry.Id;
         var data = parsed.Data;
         if (solution.GetProject(id) is not { } project)
         {
+            if (references is not null)
+            {
+                entry.AppliedMetadata = references.Metadata;
+                entry.AppliedProjects = references.Projects;
+            }
+
             return solution.AddProject(ProjectInfo.Create(
                     id,
                     VersionStamp.Create(),
@@ -446,6 +484,8 @@ internal sealed class WorkspaceManager : IDisposable
                     compilationOptions: parsed.CompilationOptions,
                     parseOptions: parsed.ParseOptions,
                     documents: parsed.Sources.Select(s => SourceDocument(id, s.Path, s.Folders)),
+                    projectReferences: references?.Projects,
+                    metadataReferences: references?.Metadata,
                     analyzerReferences: parsed.Analyzers,
                     additionalDocuments: parsed.AdditionalFiles.Select(f => FileDocument(id, f)),
                     outputRefFilePath: data.OutputRefPath)
@@ -511,14 +551,18 @@ internal sealed class WorkspaceManager : IDisposable
         return solution.AddAnalyzerConfigDocuments([.. parsed.AnalyzerConfigFiles.Where(f => !existingConfigs.Contains(f)).Select(f => FileDocument(id, f))]);
     }
 
+    /// <summary>A project's references as its inputs give them: files, and the loaded projects among them.</summary>
+    private sealed record ProjectReferences(List<MetadataReference> Metadata, List<ProjectReference> Projects);
+
     /// <summary>
     /// Metadata and project references of every project. A reference to another loaded project's output (or reference
-    /// assembly) becomes a project reference; everything else is a file reference. Applied only where it changed.
+    /// assembly) becomes a project reference; everything else is a file reference.
     /// </summary>
-    private Solution ApplyReferences(Solution solution)
+    private Dictionary<ProjectEntry, ProjectReferences> References()
     {
+        var loaded = _projects.Values.Where(e => e.Parsed is not null).ToList();
         var outputs = new Dictionary<string, ProjectId>(Paths.Comparer);
-        foreach (var entry in _projects.Values.Where(e => e.Parsed is not null))
+        foreach (var entry in loaded)
         {
             if (entry.Parsed!.Data.OutputPath is { } output)
             {
@@ -537,9 +581,18 @@ internal sealed class WorkspaceManager : IDisposable
 
         // Each file's reference is created in parallel first (0.9): reading hundreds of assemblies one at a time took 1.5 s
         // of a 94-project solution's load, the host's messages waiting behind it.
-        var distinct = _projects.Values.Where(e => e.Parsed is not null).SelectMany(e => e.Parsed!.References)
-            .Where(r => r.Properties == MetadataReferenceProperties.Assembly && !outputs.ContainsKey(r.Path))
-            .Select(r => r.Path).Distinct(Paths.Comparer).ToList();
+        var distinct = new HashSet<string>(Paths.Comparer);
+        foreach (var entry in loaded)
+        {
+            foreach (var (path, properties) in entry.Parsed!.References)
+            {
+                if (properties == MetadataReferenceProperties.Assembly && !outputs.ContainsKey(path))
+                {
+                    distinct.Add(path);
+                }
+            }
+        }
+
         var created = new System.Collections.Concurrent.ConcurrentDictionary<string, MetadataReference?>(Paths.Comparer);
         Parallel.ForEach(distinct, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) },
             path => created[path] = _loader.Metadata(path, MetadataReferenceProperties.Assembly));
@@ -548,7 +601,8 @@ internal sealed class WorkspaceManager : IDisposable
             files[path] = reference;
         }
 
-        foreach (var entry in _projects.Values.Where(e => e.Parsed is not null))
+        var computed = new Dictionary<ProjectEntry, ProjectReferences>(loaded.Count);
+        foreach (var entry in loaded)
         {
             var metadata = new List<MetadataReference>();
             var projects = new List<ProjectReference>();
@@ -564,9 +618,13 @@ internal sealed class WorkspaceManager : IDisposable
                 }
             }
 
+            // Asked by the file's name as it stands in the path: most references are the framework's files, 170 of
+            // them in each project, and a name made for each was most of this loop in a 1,000-project solution.
+            var byAssembly = referencedAssemblies.GetAlternateLookup<ReadOnlySpan<char>>();
             foreach (var (path, properties) in entry.Parsed.References)
             {
-                if ((outputs.TryGetValue(path, out var target) || referencedAssemblies.TryGetValue(Path.GetFileNameWithoutExtension(path), out target))
+                if ((outputs.TryGetValue(path, out var target)
+                     || (referencedAssemblies.Count > 0 && byAssembly.TryGetValue(Path.GetFileNameWithoutExtension(path.AsSpan()), out target)))
                     && target != entry.Id)
                 {
                     if (projects.All(p => p.ProjectId != target))
@@ -592,16 +650,76 @@ internal sealed class WorkspaceManager : IDisposable
                 }
             }
 
+            computed[entry] = new ProjectReferences(metadata, projects);
+        }
+
+        return computed;
+    }
+
+    /// <summary>Whether the projects' references to each other close a cycle (never valid in MSBuild).</summary>
+    private static bool Cyclic(Dictionary<ProjectEntry, ProjectReferences> references)
+    {
+        var byId = references.ToDictionary(r => r.Key.Id, r => r.Value.Projects);
+        var state = new Dictionary<ProjectId, bool>(byId.Count); // false while its references are followed, true once none led back
+        var path = new Stack<(ProjectId Id, int Next)>();
+        foreach (var start in byId.Keys)
+        {
+            if (state.ContainsKey(start))
+            {
+                continue;
+            }
+
+            state[start] = false;
+            path.Push((start, 0));
+            while (path.Count > 0)
+            {
+                var (id, next) = path.Pop();
+                var targets = byId[id];
+                if (next == targets.Count)
+                {
+                    state[id] = true;
+                    continue;
+                }
+
+                path.Push((id, next + 1));
+                var target = targets[next].ProjectId;
+                if (!byId.ContainsKey(target))
+                {
+                    continue;
+                }
+
+                if (!state.TryGetValue(target, out var done))
+                {
+                    state[target] = false;
+                    path.Push((target, 0));
+                }
+                else if (!done)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Sets the references of the projects whose references aren't the ones applied last.</summary>
+    private Solution ApplyReferences(Solution solution, Dictionary<ProjectEntry, ProjectReferences> references)
+    {
+        foreach (var (entry, (metadata, projects)) in references)
+        {
             if (!metadata.SequenceEqual(entry.AppliedMetadata))
             {
                 solution = solution.WithProjectMetadataReferences(entry.Id, metadata);
                 entry.AppliedMetadata = metadata;
+                ReferenceChanges++;
             }
 
             if (!projects.SequenceEqual(entry.AppliedProjects))
             {
                 solution = solution.WithProjectReferences(entry.Id, projects);
                 entry.AppliedProjects = projects;
+                ReferenceChanges++;
             }
         }
 

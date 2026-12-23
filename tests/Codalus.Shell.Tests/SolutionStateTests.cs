@@ -39,7 +39,9 @@ public class SolutionStateTests
         await using var _ = f;
         var folder = Path.GetDirectoryName(solution)!;
         var state = Path.Combine(folder, ".codalus", "state", "ProjectSystem.slnx");
-        Assert.False(Directory.Exists(Path.Combine(folder, ".codalus")));
+
+        // Opening writes no session; a trusted solution's evaluations may be there already (ADR 0147), and nothing else.
+        Assert.DoesNotContain(Directory.Exists(state) ? Directory.EnumerateFileSystemEntries(state).Select(Path.GetFileName) : [], name => name != "evaluation");
 
         // Expand App and its Forms folder; collapse the Solution Items folder (solution folders start expanded).
         f.Shell.Explorer.SetExpanded(Row(f, "App")!, true);
