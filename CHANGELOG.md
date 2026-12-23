@@ -9,6 +9,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **Fixed and changed since 1.5.0:**
 - **Fixed: Solution Explorer's search could show no match in an open folder**: with a folder open rather than a solution, a search whose listing came quickly could be replaced by an older one, and files that match didn't show until the text was changed.
+- **Fixed: the NuGet Package Manager's source list was blank, and Browse could show every source's packages** ([user guide](docs/user-guide/packages.md#package-sources), [#914](https://github.com/codalus-dev/codalus-ide/pull/914)): the list now shows **All sources** when the window opens. After you change the package sources, it keeps the source you picked, or goes back to **All sources** when that one is gone, and Browse searches again in the source it shows.
 
 ## 1.5.0
 
