@@ -38,7 +38,7 @@ internal sealed partial class SqlServerEngine : DbEngine
             return await base.CreateSignedInAsync(connectionString, database, signIn, cancellationToken).ConfigureAwait(false);
         }
 
-        var token = await Cloud.CloudSignIn.AzureTokenAsync(signIn, AzureScope!, cancellationToken).ConfigureAwait(false);
+        var token = await Cloud.CloudPart.Require(SignInMethods.Describe(signIn)).AzureTokenAsync(signIn, AzureScope!, cancellationToken).ConfigureAwait(false);
         var builder = new SqlConnectionStringBuilder(connectionString);
         builder.Remove("User ID");
         builder.Remove("Password");

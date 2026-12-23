@@ -203,7 +203,7 @@ public sealed record PackageStatus(string Id, string? Latest, bool Deprecated, i
 /// <c>PackageVersion</c>, or with <see cref="VersionOverride"/> into the project's <c>VersionOverride</c>. A restore
 /// of the edited projects follows when <see cref="Restore"/> is true.
 /// </summary>
-public sealed record PackageInstallParams(PackageEditTarget[] Projects, string Id, string Version, bool VersionOverride = false, bool Restore = true);
+public sealed record PackageInstallParams(PackageEditTarget[] Projects, string Id, string Version, bool VersionOverride = false, bool Restore = true, bool DevelopmentDependency = false);
 
 public sealed record PackageEditTarget(string Project, string? Framework = null);
 

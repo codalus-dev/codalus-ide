@@ -103,6 +103,26 @@ internal sealed class DiagnosticsService : IDisposable
     /// </summary>
     public void AnalyzerInputsChanged() => _analyzerTables.Clear();
 
+    private IReadOnlyDictionary<string, Protocol.FormattingOptions> _indentation = new Dictionary<string, Protocol.FormattingOptions>();
+
+    /// <summary>
+    /// The editor's indentation for each language (Roslyn's names, <see cref="LanguageNames"/>), which the analyzers
+    /// read where a file's <c>.editorconfig</c> doesn't set it (<see cref="EditorIndentationOptionsProvider"/>, #830);
+    /// whether it changed. A change makes the analyzers again: the caller schedules the documents to check again.
+    /// </summary>
+    public bool SetEditorIndentation(IReadOnlyDictionary<string, Protocol.FormattingOptions> indentation)
+    {
+        var current = _indentation;
+        if (current.Count == indentation.Count && indentation.All(i => current.TryGetValue(i.Key, out var o) && o == i.Value))
+        {
+            return false;
+        }
+
+        _indentation = indentation;
+        AnalyzerInputsChanged();
+        return true;
+    }
+
     private void Schedule(string path, TimeSpan delay)
     {
         path = Path.GetFullPath(path);
@@ -236,10 +256,11 @@ internal sealed class DiagnosticsService : IDisposable
             .Select(d => Convert(d.Diagnostic) with { Range = Positions.ToRange(d.Mapped.Span) })];
 
     /// <summary>
-    /// Compiler, project analyzer and (for documents up to <see cref="IdeAnalyzerLineLimit"/> lines) IDE analyzer
-    /// diagnostics of a document, optionally only those in <paramref name="span"/> (code fixes).
+    /// Compiler, project analyzer and (for documents up to <see cref="IdeAnalyzerLineLimit"/> lines, or any size with
+    /// <paramref name="anySize"/>: Fix All, which the user asked for, #829) IDE analyzer diagnostics of a document,
+    /// optionally only those in <paramref name="span"/> (code fixes).
     /// </summary>
-    public async Task<IReadOnlyList<RoslynDiagnostic>> DiagnosticsInSpanAsync(Document document, Microsoft.CodeAnalysis.Text.TextSpan? span, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RoslynDiagnostic>> DiagnosticsInSpanAsync(Document document, Microsoft.CodeAnalysis.Text.TextSpan? span, CancellationToken cancellationToken, bool anySize = false)
     {
         var tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
         var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
@@ -249,7 +270,7 @@ internal sealed class DiagnosticsService : IDisposable
         }
 
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-        var withIde = text.Lines.Count <= IdeAnalyzerLineLimit;
+        var withIde = anySize || text.Lines.Count <= IdeAnalyzerLineLimit;
         var isMisc = document.Project.Id == _workspace.MiscellaneousProjectId;
         var analyzers = Analyzers(document.Project, model.Compilation, includeProject: !isMisc, includeIde: withIde, compilerDiagnostics: !Direct);
 
@@ -280,6 +301,9 @@ internal sealed class DiagnosticsService : IDisposable
 
     private static bool InSpan(RoslynDiagnostic diagnostic, Microsoft.CodeAnalysis.Text.TextSpan? span) =>
         span is not { } filter || (diagnostic.Location.IsInSource && diagnostic.Location.SourceSpan.IntersectsWith(filter));
+
+    /// <summary>Whether a project is the one that holds the files outside the solution (Miscellaneous Files).</summary>
+    public bool IsMiscellaneous(ProjectId project) => project == _workspace.MiscellaneousProjectId;
 
     /// <summary>Roslyn's IDE analyzers are skipped for very large files, which they would slow down a lot.</summary>
     public const int IdeAnalyzerLineLimit = 10_000;
@@ -1096,7 +1120,9 @@ internal sealed class DiagnosticsService : IDisposable
             : null;
 
     private CompilationWithAnalyzersOptions AnalyzerOptions(Project project) => new(
-        project.AnalyzerOptions,
+        _indentation.TryGetValue(project.Language, out var editor)
+            ? new AnalyzerOptions(project.AnalyzerOptions.AdditionalFiles, new EditorIndentationOptionsProvider(project.AnalyzerOptions.AnalyzerConfigOptionsProvider, editor))
+            : project.AnalyzerOptions,
         onAnalyzerException: (ex, analyzer, _) => _log($"Analyzer {analyzer.GetType().Name} failed: {ex.Message}"),
         concurrentAnalysis: true,
         logAnalyzerExecutionTime: false,

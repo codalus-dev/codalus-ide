@@ -122,6 +122,112 @@ public sealed class ProjectWatcherTests : IAsyncLifetime
         Assert.Single(Reported(), c => c.Overflowed);
     }
 
+    /// <summary>
+    /// An <c>.editorconfig</c> added or deleted above the projects' folders changes what each one below compiles with: the
+    /// language service kept a deleted one's rules, and knew nothing of a new one, until the project was evaluated again.
+    /// One written over in place, or by an editor's atomic save (renamed onto it), is a change to its text, which the
+    /// language service reads itself: not a reason to evaluate every project below the solution's folder again.
+    /// </summary>
+    [Fact]
+    public async Task An_editorconfig_added_or_deleted_is_reported_with_its_folder()
+    {
+        var editorConfig = Path.Combine(_root, ".editorconfig");
+        await File.WriteAllTextAsync(editorConfig, "root = true\n", TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+
+        lock (_reported)
+        {
+            _reported.Clear();
+        }
+
+        // Written over, in place and by a rename onto it; then a fence, so everything before it has been reported.
+        await File.WriteAllTextAsync(editorConfig, "root = true\n[*.cs]\n", TestContext.Current.CancellationToken);
+        var temporary = Path.Combine(_root, ".editorconfig.tmp");
+        await File.WriteAllTextAsync(temporary, "root = true\n[*]\n", TestContext.Current.CancellationToken);
+        File.Move(temporary, editorConfig, overwrite: true);
+        Directory.CreateDirectory(Path.Combine(_root, "App", "Fence2"));
+        await WaitUntilAsync(() => Reported().Any(c => c.Directories.Contains(Path.Combine(_root, "App"))));
+        Assert.All(Reported(), c => Assert.Empty(c.ConfigFolders));
+
+        File.Delete(editorConfig);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+    }
+
+    /// <summary>
+    /// The events an <c>.editorconfig</c> written over or replaced raises elsewhere, raised on any OS: Windows reports a
+    /// file renamed onto one (an editor's atomic save, <c>File.Move</c> with overwrite) as that one deleted, then the rename
+    /// (nightly 50696418829); macOS reports one written over soon after it was made as created again (FSEvents merges the
+    /// flags, PR #860's run 50723818590). Each was taken for one added or deleted, evaluating every project below again.
+    /// </summary>
+    [Fact]
+    public async Task An_editorconfig_replaced_or_written_over_is_not_reported_as_added_or_deleted()
+    {
+        var editorConfig = Path.Combine(_root, ".editorconfig");
+        var temporary = Path.Combine(_root, ".editorconfig.tmp");
+        await File.WriteAllTextAsync(editorConfig, "root = true\n[*]\n", TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+        lock (_reported)
+        {
+            _reported.Clear();
+        }
+
+        _watcher.OnEvent(editorConfig, structural: true, added: true); // Windows: Deleted
+        _watcher.OnEvent(temporary, structural: true, added: true); // and Renamed: the old name, gone
+        _watcher.OnEvent(editorConfig, structural: true); // and the new
+        _watcher.OnEvent(editorConfig, structural: true, added: true); // macOS: Created, for one written over
+        await WaitUntilAsync(() => Reported().Any(c => c.Directories.Contains(_root)));
+        Assert.All(Reported(), c => Assert.Empty(c.ConfigFolders));
+
+        // Deleted for good: reported.
+        File.Delete(editorConfig);
+        _watcher.OnEvent(editorConfig, structural: true, added: true);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(_root)));
+    }
+
+    /// <summary>
+    /// An <c>.editorconfig</c> that was there before the watch started, written over in place and by an editor's atomic
+    /// save, isn't reported as added (macOS raised Created for both); deleted, it is.
+    /// </summary>
+    [Fact]
+    public async Task An_editorconfig_from_before_the_watch_is_reported_only_when_deleted()
+    {
+        var folder = Path.Combine(_root, "Other");
+        Directory.CreateDirectory(folder);
+        var editorConfig = Path.Combine(folder, ".editorconfig");
+        await File.WriteAllTextAsync(editorConfig, "root = true\n", TestContext.Current.CancellationToken);
+        var reported = new List<ProjectWatcher.Changes>();
+        List<ProjectWatcher.Changes> Reported()
+        {
+            lock (reported)
+            {
+                return [.. reported];
+            }
+        }
+
+        using var watcher = new ProjectWatcher(changes =>
+        {
+            lock (reported)
+            {
+                reported.Add(changes);
+            }
+
+            return Task.CompletedTask;
+        });
+        watcher.Watch(folder, null, []);
+
+        // Written over, in place and by a rename onto it; then a fence, so everything before it has been reported.
+        await File.WriteAllTextAsync(editorConfig, "root = true\n[*.cs]\n", TestContext.Current.CancellationToken);
+        var temporary = Path.Combine(folder, ".editorconfig.tmp");
+        await File.WriteAllTextAsync(temporary, "root = true\n[*]\n", TestContext.Current.CancellationToken);
+        File.Move(temporary, editorConfig, overwrite: true);
+        Directory.CreateDirectory(Path.Combine(folder, "Fence"));
+        await WaitUntilAsync(() => Reported().Any(c => c.Directories.Contains(folder)));
+        Assert.All(Reported(), c => Assert.Empty(c.ConfigFolders));
+
+        File.Delete(editorConfig);
+        await WaitUntilAsync(() => Reported().Any(c => c.ConfigFolders.Contains(folder)));
+    }
+
     [Fact]
     public async Task Other_changes_are_reported_during_a_restore()
     {

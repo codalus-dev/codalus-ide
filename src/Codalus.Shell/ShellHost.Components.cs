@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Codalus.Plugins.Protocol;
 using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
+using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Commands;
 using Codalus.Workbench.Components;
 using Codalus.Workbench.Localization;
@@ -14,8 +15,10 @@ using Codalus.Workbench.ToolWindows;
 namespace Codalus.Shell;
 
 /// <summary>
-/// The Components window (M22d): what Codalus IDE downloads on demand, with version, size and licence, to install
-/// ahead, remove, or carry to an air-gapped machine as an offline layout. A declarative view.
+/// The Workloads and Components window (M22d, ADR 0140): the workloads this installation downloads, as check boxes (check
+/// one to download it, clear it to remove it, then Apply Changes), and the other parts Codalus IDE downloads on demand,
+/// with version, size and licence, to install ahead, remove, or carry to an air-gapped machine as an offline layout. A
+/// declarative view.
 /// </summary>
 public sealed partial class ShellHost
 {
@@ -26,6 +29,12 @@ public sealed partial class ShellHost
     private int _selectedComponent = -1;
     private string? _componentsMessage;
     private Action? _componentsChanged;
+
+    /// <summary>The Workloads tab's cards: checked to download, cleared to remove, applied by Apply Changes.</summary>
+    internal WorkloadPickerViewModel WorkloadPicker { get; } = new(removable: true);
+
+    /// <summary>What the last Apply Changes did (removals), beside its button; the downloads under way are added to it.</summary>
+    private string? _workloadsApplied;
 
     public sealed class ComponentsContent
     {
@@ -114,7 +123,8 @@ public sealed partial class ShellHost
 
     /// <summary>A downloadable part's row in the Components window.</summary>
     private static string ComponentTitle(string id) =>
-        id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHosts", "Hosts for remote machines of other platforms")
+        Workloads.OfComponent(id) is { } workload ? Localizer.Format("msg.components.workload", "{0} workload", workload.Name)
+        : id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHosts", "Hosts for remote machines of other platforms")
         : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServer", "Remote server for {0}", id["server-".Length..])
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) && !IntelMac ? Localizer.Get("msg.components.codalusDebuggerForX64", "Codalus debugger for x64 programs")
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) ? Localizer.Get("msg.components.codalusDebuggerForX86", "Codalus debugger for 32-bit .NET Framework programs")
@@ -124,7 +134,8 @@ public sealed partial class ShellHost
 
     /// <summary>What a downloadable part is for.</summary>
     private static string ComponentDescription(string id) =>
-        id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHostsDescription", "The build, C#, markup and plugin hosts built for any platform, copied to a remote machine that isn't this one's platform (a container, WSL or SSH from Windows; x64 to arm64). Downloaded from this version's release the first time one is opened.")
+        Workloads.OfComponent(id) is { } workload ? workload.Description
+        : id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHostsDescription", "The build, C#, markup and plugin hosts built for any platform, copied to a remote machine that isn't this one's platform (a container, WSL or SSH from Windows; x64 to arm64). Downloaded from this version's release the first time one is opened.")
         : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServerDescription", "The Codalus server with its own .NET runtime, copied to {0} machines, containers and WSL so the terminal and files work without .NET there. Downloaded from this version's release the first time one is opened; without it, a machine that has .NET gets the server built for it.", id["server-".Length..])
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) && IntelMac ? Localizer.Get("msg.components.codalusDebuggerIntelMacDescription", "Copied to the Intel Macs you debug on over SSH, with its own .NET runtime. Downloaded from this version's release the first time one is debugged.")
         : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) ? Localizer.Get("msg.components.codalusDebuggerX64Description", "On Apple silicon, debugs the programs that run as x64 under Rosetta 2 (.NET 5 and earlier). Downloaded from this version's release the first time one is debugged.")
@@ -136,9 +147,9 @@ public sealed partial class ShellHost
 
     private void InitializeComponentsPage()
     {
-        Workbench.ToolWindows.Register(new ToolWindowDescriptor(ComponentsWindow, "Components", ToolWindowLocation.Document, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "package" });
+        Workbench.ToolWindows.Register(new ToolWindowDescriptor(ComponentsWindow, "Workloads and Components", ToolWindowLocation.Document, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "package" });
         Workbench.Commands.Register(
-            new CommandDescriptor("components.show", "Components…", ContributionSource.Shell) { Category = "Tools" },
+            new CommandDescriptor("components.show", "Workloads and Components…", ContributionSource.Shell) { Category = "Tools" },
             (_, _) =>
             {
                 Ui.Post(() => Layout.ShowToolWindow(ComponentsWindow, focus: true));
@@ -148,12 +159,93 @@ public sealed partial class ShellHost
         RemoveOlderComponents();
     }
 
-    /// <summary>Reads each component's state (folder sizes: off the UI thread), then redraws.</summary>
+    /// <summary>
+    /// Reads each component's state (folder sizes: off the UI thread), then redraws. The workloads have their boxes above
+    /// the table, so they aren't rows of it.
+    /// </summary>
     internal async Task RefreshComponentsAsync()
     {
         var catalog = Components;
-        _componentStatus = await Task.Run(catalog.Status).ConfigureAwait(true);
+        var status = await Task.Run(catalog.Status).ConfigureAwait(true);
+        _componentStatus = [.. status.Where(s => !IsWorkloadRow(s.Component.Id))];
+        ShowWorkloadStates();
         _componentsChanged?.Invoke();
+    }
+
+    /// <summary>The Workloads tab's cards follow the workloads (a download began or ended, one was removed).</summary>
+    private void ShowWorkloadStates()
+    {
+        var states = WorkloadStates();
+        WorkloadPicker.Load(states.Select(s => new WorkloadCardState(s.Workload, s.Size, s.Installed, s.Downloading)));
+        var parts = new List<string>();
+        if (_workloadsApplied is { Length: > 0 } applied)
+        {
+            parts.Add(applied);
+        }
+
+        if (states.Where(s => s.Downloading).Select(s => s.Workload.Name).ToList() is { Count: > 0 } downloading)
+        {
+            parts.Add(Localizer.Format("msg.components.workloadsDownloading", "Downloading {0} in the background.", string.Join(", ", downloading)));
+        }
+
+        WorkloadPicker.Message = string.Join(" ", parts);
+    }
+
+    /// <summary>Whether a catalog row (<c>codalus-workload-data</c>) is a workload's.</summary>
+    private static bool IsWorkloadRow(string componentId) =>
+        componentId.StartsWith("codalus-", StringComparison.Ordinal) && Workloads.OfComponent(componentId["codalus-".Length..]) is not null;
+
+    /// <summary>
+    /// Apply Changes: removes the cleared workloads after one confirmation, and downloads the checked ones in the
+    /// background (the status bar's tasks show them). The cards then show how the workloads stand.
+    /// </summary>
+    internal async Task ApplyWorkloadChangesAsync()
+    {
+        var download = WorkloadPicker.ToDownload.Select(c => c.Workload).ToList();
+        var remove = WorkloadPicker.ToRemove.Select(c => c.Workload).ToList();
+        if (download.Count == 0 && remove.Count == 0)
+        {
+            return;
+        }
+
+        if (remove.Count > 0)
+        {
+            var names = string.Join(", ", remove.Select(w => w.Name));
+            if (!await Dialogs.ConfirmAsync(
+                    Localizer.Format("msg.components.removeWorkloads", "Remove {0}?", names),
+                    remove.Count == 1
+                        ? Localizer.Get("msg.components.removeWorkloadDetail", "Its features ask to download it again when they need it.")
+                        : Localizer.Get("msg.components.removeWorkloadsDetail", "Their features ask to download them again when they need them."),
+                    Localizer.Get("msg.components.removeAction", "Remove"),
+                    danger: true).ConfigureAwait(true))
+            {
+                return;
+            }
+        }
+
+        var messages = new List<string>();
+        foreach (var workload in remove)
+        {
+            try
+            {
+                await Task.Run(() => RemoveWorkload(workload.Id)).ConfigureAwait(true);
+                messages.Add(Localizer.Format("msg.components.isRemoved", "{0} is removed.", workload.Name));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                messages.Add(Localizer.Format("msg.components.isInUse", "{0} is in use: {1}", workload.Name, ex.Message));
+            }
+        }
+
+        foreach (var workload in download)
+        {
+            AgreeToWorkload(workload.Id);
+            _ = DownloadWorkloadAsync(workload.Id);
+        }
+
+        _workloadsApplied = string.Join(" ", messages);
+        WorkloadPicker.Reset();
+        await RefreshComponentsAsync().ConfigureAwait(true);
     }
 
     internal ViewNodeDto ComponentsRoot()
@@ -208,7 +300,7 @@ public sealed partial class ShellHost
     }
 
     /// <summary>What the user did in the window. <paramref name="folder"/> stands in for the folder picker (tests).</summary>
-    internal async Task OnComponentsEventAsync(string id, string kind, int? row, string? folder = null)
+    internal async Task OnComponentsEventAsync(string id, string kind, int? row, string? folder = null, string? value = null)
     {
         switch (id, kind)
         {
@@ -244,6 +336,7 @@ public sealed partial class ShellHost
                 try
                 {
                     Components.Remove(component);
+
                     _componentsMessage = Localizer.Format("msg.components.isRemoved", "{0} is removed.", component.Name);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -288,6 +381,10 @@ public sealed partial class ShellHost
                         _componentsMessage = imported is null
                             ? Localizer.Format("msg.components.notThisVersionsComponent", "{0} isn't a component of this version ({1}): download it from this version's release page.", Path.GetFileName(file), ShellInfo.Version)
                             : Localizer.Format("msg.components.imported", "Imported {0}.", ComponentTitle(imported));
+                        if (imported is not null && Workloads.OfComponent(imported) is { } importedWorkload)
+                        {
+                            AgreeToWorkload(importedWorkload.Id);
+                        }
                     }
                     catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
                     {
@@ -309,19 +406,85 @@ public sealed partial class ShellHost
         _componentsChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Two tabs, as an installer's: Workloads (the cards, what they do and Apply Changes) and Individual components (the
+    /// other parts, their table and the offline layout). A build that carries every workload opens on the second.
+    /// </summary>
     internal sealed class ComponentsView : UserControl
     {
         private readonly DeclarativeView _view = new();
 
         public ComponentsView(ShellHost shell)
         {
-            Content = new ScrollViewer { Content = _view };
+            var picker = shell.WorkloadPicker;
+            Picker = new Views.WorkloadPickerView { DataContext = picker };
+            Apply = new Button
+            {
+                Content = Localizer.Get("msg.components.applyChanges", "Apply Changes"),
+                Classes = { "accent" },
+                MinWidth = 110,
+                IsEnabled = picker.HasChanges,
+            };
+            Apply.Click += (_, _) => _ = shell.ApplyWorkloadChangesAsync();
+            var message = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Text = picker.Message };
+            message.Classes.Add("muted");
+            picker.Changed += (_, _) => Apply.IsEnabled = picker.HasChanges;
+            picker.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(WorkloadPickerViewModel.Message))
+                {
+                    message.Text = picker.Message;
+                }
+            };
+
+            var bar = new DockPanel { Margin = new Avalonia.Thickness(0, 10, 0, 0) };
+            DockPanel.SetDock(Apply, Avalonia.Controls.Dock.Right);
+            bar.Children.Add(Apply);
+            bar.Children.Add(message);
+            var lead = new TextBlock
+            {
+                Text = Localizer.Get("msg.components.workloadsLead", "The parts of Codalus IDE that only some users need. Check a workload to download it, or clear it to remove it, then apply the changes. A feature whose workload isn't here asks for it the first time."),
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Margin = new Avalonia.Thickness(0, 0, 0, 12),
+            };
+            lead.Classes.Add("muted");
+            var workloads = new DockPanel { Margin = new Avalonia.Thickness(12) };
+            DockPanel.SetDock(lead, Avalonia.Controls.Dock.Top);
+            DockPanel.SetDock(bar, Avalonia.Controls.Dock.Bottom);
+            workloads.Children.Add(lead);
+            workloads.Children.Add(bar);
+            workloads.Children.Add(Picker);
+
+            var offers = Workloads.Offered.Count > 0;
+            Control workloadsContent = offers ? workloads : new TextBlock
+            {
+                Text = Localizer.Get("msg.components.everyWorkloadCarried", "This installation carries every workload: there is nothing to download or remove."),
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Margin = new Avalonia.Thickness(12),
+            };
+            Tabs = new TabControl
+            {
+                Padding = new Avalonia.Thickness(0),
+                Items =
+                {
+                    new TabItem { Header = Localizer.Get("msg.components.workloadsTab", "Workloads"), Content = workloadsContent },
+                    new TabItem { Header = Localizer.Get("msg.components.individualComponentsTab", "Individual components"), Content = new ScrollViewer { Content = _view } },
+                },
+                SelectedIndex = offers ? 0 : 1,
+            };
+            Content = Tabs;
             shell._componentsChanged = () => _view.Root = shell.ComponentsRoot();
-            _view.Raised += (id, kind, value, row) => _ = shell.OnComponentsEventAsync(id, kind, row);
+            _view.Raised += (id, kind, value, row) => _ = shell.OnComponentsEventAsync(id, kind, row, value: value);
             _view.Root = shell.ComponentsRoot();
             _ = shell.RefreshComponentsAsync();
         }
 
         public DeclarativeView View => _view;
+
+        public TabControl Tabs { get; }
+
+        public Views.WorkloadPickerView Picker { get; }
+
+        public Button Apply { get; }
     }
 }

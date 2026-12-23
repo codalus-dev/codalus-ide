@@ -73,9 +73,17 @@ public sealed class PackageService
     public async Task<IReadOnlyList<PackageWhyPath>> WhyAsync(string project, string id, CancellationToken cancellationToken) =>
         (await _solutions.RequestAsync(PackageMethods.Why, new PackageWhyParams(project, id), Json.PackageWhyParams, Json.PackageWhyResult, cancellationToken).ConfigureAwait(false)).Paths;
 
-    public async Task<IReadOnlyList<string>> InstallAsync(IReadOnlyList<PackageEditTarget> projects, string id, string version, bool versionOverride, CancellationToken cancellationToken)
+    /// <summary>Adds or updates a package reference in each project.</summary>
+    public Task<IReadOnlyList<string>> InstallAsync(IReadOnlyList<PackageEditTarget> projects, string id, string version, bool versionOverride, CancellationToken cancellationToken) =>
+        InstallAsync(projects, id, version, versionOverride, developmentDependency: false, cancellationToken);
+
+    /// <summary>
+    /// Adds or updates a package reference in each project. <paramref name="developmentDependency"/> gives a new reference
+    /// <c>PrivateAssets="all"</c>, as <c>dotnet add package</c> does for an analyzer package.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> InstallAsync(IReadOnlyList<PackageEditTarget> projects, string id, string version, bool versionOverride, bool developmentDependency, CancellationToken cancellationToken)
     {
-        var result = await _solutions.RequestAsync(PackageMethods.Install, new PackageInstallParams([.. projects], id, version, versionOverride), Json.PackageInstallParams, Json.PackageEditResult, cancellationToken).ConfigureAwait(false);
+        var result = await _solutions.RequestAsync(PackageMethods.Install, new PackageInstallParams([.. projects], id, version, versionOverride, DevelopmentDependency: developmentDependency), Json.PackageInstallParams, Json.PackageEditResult, cancellationToken).ConfigureAwait(false);
         PackagesChanged?.Invoke(this, EventArgs.Empty);
         return result.UpdatedFiles;
     }

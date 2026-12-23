@@ -147,6 +147,7 @@ public static class CommandIcons
         ["files"] = Blue,
         ["find-in-files"] = Blue,
         ["format"] = Blue,
+        ["games"] = Purple,
         ["gauge"] = Blue,
         ["gear"] = Blue,
         ["globe"] = Blue,
@@ -364,6 +365,10 @@ public static class CommandIcons
         // File.
         ["templates.newProject"] = new("new"),
         ["templates.newSolution"] = new("new-solution"),
+        ["scratches.new"] = new("file-add"),
+        ["scratches.run"] = new("play-outline", Run),
+        ["scratches.debug"] = new("play", Run),
+        ["scratches.revealFolder"] = new("folder-open", Open),
         ["solution.addNewProject"] = new("new"),
         ["workbench.openSolution"] = new("folder-open", Open),
         ["workbench.openFolder"] = new("folder", Open),
@@ -426,6 +431,15 @@ public static class CommandIcons
         ["editor.action.peekDefinition"] = new("definition"),
         ["editor.action.referenceSearch"] = new("references"),
         ["editor.action.showCallHierarchy"] = new("call-hierarchy"),
+        ["architecture.showOnCodeMap"] = new("diagram"),
+        ["architecture.generateCodeMap"] = new("diagram"),
+        ["architecture.newCodeMap"] = new("diagram"),
+        ["architecture.newLayerDiagram"] = new("layers"),
+        ["architecture.addToLayerDiagram"] = new("link-add"),
+        ["architecture.validateLayerDiagram"] = new("check"),
+        ["architecture.newClassDiagram"] = new("symbol-class"),
+        ["architecture.viewClassDiagram"] = new("symbol-class"),
+        ["architecture.addToClassDiagram"] = new("link-add"),
         ["editor.action.showTypeHierarchy"] = new("type-hierarchy"),
         ["workbench.navigateBack"] = new("arrow-left", Navigate),
         ["workbench.navigateForward"] = new("arrow-right", Navigate),
@@ -451,6 +465,7 @@ public static class CommandIcons
         ["editor.action.unfoldAll"] = new("unfold-all"),
         ["editor.action.rename"] = new("rename"),
         ["editor.action.quickFix"] = new("lightbulb"),
+        ["editor.action.fixAll"] = new("lightbulb"),
         ["editor.action.codeCleanup"] = new("broom"),
 
         // View and Window.
@@ -584,6 +599,10 @@ public static class CommandIcons
         ["debug.reattach"] = new("attach"),
         ["debug.attachRemote"] = new("globe"),
         ["containers.attach"] = new("container"),
+        ["kubernetes.show"] = new("cube"),
+        ["kubernetes.apply"] = new("upload"),
+        ["kubernetes.render"] = new("file-code"),
+        ["kubernetes.attachDebugger"] = new("debug"),
         ["containers.composeDebug"] = new("container"),
         ["debug.webPage"] = new("globe"),
         ["debug.stepInto"] = new("step-into", Navigate),
@@ -655,6 +674,7 @@ public static class CommandIcons
         ["workbench.profiles.import"] = new("download"),
         ["welcome.showOnboarding"] = new("sparkle"),
         ["welcome.chooseKeyboardScheme"] = new("keyboard"),
+        ["welcome.chooseDisplayLanguage"] = new("globe"),
         ["workbench.showLogs"] = new("document-text"),
         ["help.about"] = new("info"),
         ["help.reportProblem"] = new("issue"),
@@ -702,9 +722,6 @@ public static class CommandIcons
         ["ios.openSimulator"] = new("simulator"),
         ["ios.openXcode"] = new("build"),
         ["run.setStartupProject"] = new("play-outline", Run),
-
-        // The built-in plugins' title commands (toolWindow/title), drawn as icons in their tree views' toolbars (M34h).
-        ["welcome.refresh"] = new("refresh"),
         ["welcome.toggleShowOnStartup"] = new("home"),
     };
 

@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- LibraryImport of inotify (FalseConditionItemsTests). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Codalus.Workbench\Codalus.Workbench.csproj" />
     <!-- Built so the tests can launch it; not referenced as an assembly. -->
@@ -14,6 +18,7 @@
     <Compile Include="..\..\src\Codalus.Projects.Host\DesignTimeQueue.cs" Link="Host\DesignTimeQueue.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\ExplorerFiles.cs" Link="Host\ExplorerFiles.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\CopyNames.cs" Link="Host\CopyNames.cs" />
+    <Compile Include="..\..\src\Codalus.Projects.Host\SharedProject.Paths.cs" Link="Host\SharedProject.Paths.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\WindowsDesktop.cs" Link="Host\WindowsDesktop.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\NetFramework.cs" Link="Host\NetFramework.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\StringCacheGate.cs" Link="Host\StringCacheGate.cs" />

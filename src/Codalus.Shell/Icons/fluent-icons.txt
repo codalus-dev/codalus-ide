@@ -118,6 +118,7 @@ flow_16_regular
 folder_16_regular
 folder_list_16_regular
 folder_open_16_regular
+games_16_regular
 gauge_16_regular
 glasses_16_regular
 globe_16_regular

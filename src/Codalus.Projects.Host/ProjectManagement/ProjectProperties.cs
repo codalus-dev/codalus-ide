@@ -15,7 +15,7 @@ internal static class ProjectProperties
     {
         using var gate = StringCacheGate.Enter();
         using var collection = new ProjectCollection(new Dictionary<string, string>(globalProperties, StringComparer.OrdinalIgnoreCase));
-        var project = collection.LoadProject(path);
+        var project = ProjectLoading.Load(collection, path);
         var xml = ProjectRootElement.Open(path, collection, preserveFormatting: true);
         var values = names.Distinct(StringComparer.OrdinalIgnoreCase).Select(name => Describe(project, xml, name, scope)).ToArray();
         return new ProjectPropertiesResult(

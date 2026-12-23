@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -35,6 +36,89 @@ public sealed class DeclarativeViewTests
             var button = view.GetVisualDescendants().OfType<Button>().Single();
             Assert.True(box.Bounds.Width > 300, $"The text box is {box.Bounds.Width} wide.");
             Assert.True(box.TranslatePoint(new Point(box.Bounds.Width, 0), view)!.Value.X <= button.TranslatePoint(default, view)!.Value.X);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("table", "never")]
+    [InlineData("table", "afterRelease")]
+    [InlineData("table", "beforeRelease")]
+    [InlineData("tree", "never")]
+    [InlineData("tree", "afterRelease")]
+    [InlineData("tree", "beforeRelease")]
+    public void Right_clicking_a_row_that_isnt_selected_selects_it_and_opens_its_menu_while_the_plugin_draws_the_view_again(string kind, string redrawn)
+    {
+        // A plugin that answers a row's select with SetView (the Todo Board): the view is built again, its table or tree
+        // replaced, while the right-click that selected the row is still opening the row's menu. The first right-click
+        // showed no menu; only a second one, on the row already selected, did.
+        var view = new Controls.DeclarativeView { Root = Board(kind, -1) };
+        ContextMenu? opened = null;
+        var asked = new List<int>();
+        view.RowMenu = (_, rows) =>
+        {
+            asked.Add(rows[0]);
+            opened = new ContextMenu { Items = { new Avalonia.Controls.MenuItem { Header = "Mark Done" } } };
+            return opened;
+        };
+        view.Raised += (_, eventKind, _, row) =>
+        {
+            if (eventKind == "select" && row is { } selected && redrawn != "never")
+            {
+                // The plugin's answer comes back through the plugin host, so after the event, on the UI thread.
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => view.Root = Board(kind, selected));
+            }
+        };
+
+        var window = new Window { Width = 400, Height = 300, Content = view };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            Control Row(int index) => kind == "table"
+                ? view.GetVisualDescendants().OfType<ListBox>().Single().ContainerFromIndex(index)!
+                : view.GetVisualDescendants().OfType<TreeViewItem>().ElementAt(index);
+            var row = Row(1);
+            var at = row.TranslatePoint(new Point(20, row.Bounds.Height / 2), window)!.Value;
+            Row(0).Focus(); // the keyboard was on another row
+
+            window.MouseDown(at, MouseButton.Right);
+            if (redrawn == "beforeRelease")
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+            }
+
+            window.MouseUp(at, MouseButton.Right);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains(redrawn == "never" ? "Nothing selected" : "Selected 1", string.Join(" | ", view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)), StringComparison.Ordinal);
+            Assert.Equal([1], asked);
+            Assert.NotNull(opened);
+            Assert.True(opened.IsOpen, "The row's menu closed when the view was drawn again.");
+
+            // Closed (Escape), the focus is on its row, in the view drawn again: Down and Shift+F10 go on from there.
+            opened.Close();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.True(Row(1).IsFocused, $"The row hasn't the focus back: {window.FocusManager?.GetFocusedElement()}");
+
+            // From the keyboard (Shift+F10, the Menu key) the selected row's menu opens under that row, not under the rows
+            // a tree item holds.
+            var selected = Row(1);
+            var request = new ContextRequestedEventArgs();
+            (kind == "table" ? (Control)view.GetVisualDescendants().OfType<ListBox>().Single() : view.GetVisualDescendants().OfType<TreeView>().Single()).RaiseEvent(request);
+            Assert.True(request.Handled);
+            Assert.Equal([1, 1], asked);
+            Assert.True(opened.IsOpen);
+            Assert.Equal(Avalonia.Controls.PlacementMode.BottomEdgeAlignedLeft, opened.Placement);
+            Assert.Equal(selected.TranslatePoint(default, view)!.Value.Y, opened.PlacementRect!.Value.Y, precision: 1);
+            Assert.InRange(opened.PlacementRect!.Value.Height, 1, selected.Bounds.Height);
+            opened.Close();
         }
         finally
         {
@@ -90,6 +174,42 @@ public sealed class DeclarativeViewTests
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == file);
         await ShellFixture.PumpUntil(() => f.Shell.Plugins.GetView(document.ViewId) is null);
         await ShellFixture.PumpUntil(() => !Text(f, "todoboard.summary").Contains("chores.todos.json", StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task A_double_click_opens_one_custom_editor_that_closing_its_tab_closes()
+    {
+        await using var f = ShellFixture.Create(builtInPlugins: Path.Combine(ShellFixture.RepoRoot, "samples", "plugins", "TodoBoard", "bin", ShellFixture.Configuration, "net10.0"));
+        var file = Path.Combine(f.UserData, "week.todos.json");
+        File.WriteAllText(file, """[ { "title": "A", "done": false }, { "title": "B", "done": true }, { "title": "C", "done": false } ]""");
+
+        // A double click in Solution Explorer: the first click's preview is still opening (its text being read, its plugin
+        // filling the view) when the second asks for the permanent tab. The plugin gets one board, not one it's never
+        // told is closed (Todo Summary listed the file twice).
+        var preview = f.Shell.OpenFileAsync(file, preview: true);
+        var permanent = f.Shell.OpenFileAsync(file);
+        Assert.Null(await preview);
+        Assert.Null(await permanent);
+        var document = Assert.Single(f.Shell.Layout.Documents.OfType<CustomEditorDocument>());
+        Assert.False(document.IsPreview);
+        await ShellFixture.PumpUntil(() => f.Shell.Plugins.GetView(document.ViewId) is not null, seconds: 60);
+        await ShellFixture.PumpUntil(() => Text(f, "todoboard.summary").Contains("week.todos.json", StringComparison.Ordinal), seconds: 30);
+        ShellFixture.Pump(); // a second board would have come with the first
+        Assert.Equal(1, Boards(f));
+
+        // Enter on it again (or another click): the same tab, still one board.
+        Assert.Null(await f.Shell.OpenFileAsync(file));
+        Assert.Same(document, Assert.Single(f.Shell.Layout.Documents.OfType<CustomEditorDocument>()));
+        ShellFixture.Pump();
+        Assert.Equal(1, Boards(f));
+
+        // Closing the tab closes the board: the summary has none left.
+        f.Shell.Layout.CloseDocument(document);
+        await ShellFixture.PumpUntil(() => Boards(f) == 0, seconds: 30);
+        Assert.Null(f.Shell.Plugins.GetView(document.ViewId));
+
+        static int Boards(ShellFixture f) =>
+            Text(f, "todoboard.summary").Split(" | ").Count(t => t == "week.todos.json");
     }
 
     [AvaloniaFact]
@@ -201,6 +321,59 @@ public sealed class DeclarativeViewTests
         menu!.Items.OfType<Avalonia.Controls.MenuItem>().Single().Command!.Execute(null);
         await ShellFixture.PumpUntil(() => Text(f, document.ViewId).Contains("3 of 4 done", StringComparison.Ordinal), seconds: 30);
     }
+
+    [AvaloniaTheory]
+    [InlineData("table")]
+    [InlineData("tree")]
+    public void A_table_or_tree_keeps_the_keyboard_focus_while_the_plugin_draws_the_view_again(string kind)
+    {
+        // The plugin answers each select with a new view: the table or tree that had the focus is replaced, and the focus
+        // went with it, so the next Down went nowhere (nor Shift+F10 to the row's menu).
+        var view = new Controls.DeclarativeView { Root = Board(kind, 0) };
+        view.Raised += (_, eventKind, _, row) =>
+        {
+            if (eventKind == "select" && row is { } selected)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => view.Root = Board(kind, selected));
+            }
+        };
+
+        var window = new Window { Width = 400, Height = 300, Content = view };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            Control Row(int index) => kind == "table"
+                ? view.GetVisualDescendants().OfType<ListBox>().Single().ContainerFromIndex(index)!
+                : view.GetVisualDescendants().OfType<TreeViewItem>().ElementAt(index);
+            Row(0).Focus(NavigationMethod.Tab);
+            for (var expected = 1; expected <= 2; expected++)
+            {
+                window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Contains($"Selected {expected}", string.Join(" | ", view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)), StringComparison.Ordinal);
+                Assert.True(Row(expected).IsFocused, $"Row {expected} of the view drawn again hasn't the focus: {window.FocusManager?.GetFocusedElement()} attached={(window.FocusManager?.GetFocusedElement() as Visual)?.IsAttachedToVisualTree()}");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>A table or a tree of three rows, A to C, and a line saying which is selected: what a plugin draws again on select.</summary>
+    private static ViewNodeDto Board(string kind, int selected) => new("stack")
+    {
+        Children =
+        [
+            kind == "table"
+                ? new ViewNodeDto("table") { Id = "items", Columns = ["Title"], Rows = [["A"], ["B"], ["C"]], Value = selected >= 0 ? selected.ToString(System.Globalization.CultureInfo.InvariantCulture) : null }
+                : new ViewNodeDto("tree") { Id = "items", Value = selected >= 0 ? "item" + selected : null, Children = [.. Enumerable.Range(0, 3).Select(i => new ViewNodeDto("item") { Id = "item" + i, Text = ((char)('A' + i)).ToString(System.Globalization.CultureInfo.InvariantCulture) })] },
+            new ViewNodeDto("text") { Text = selected >= 0 ? $"Selected {selected}" : "Nothing selected" },
+        ],
+    };
 
     private static T? Find<T>(ShellFixture f, string id)
         where T : Control =>

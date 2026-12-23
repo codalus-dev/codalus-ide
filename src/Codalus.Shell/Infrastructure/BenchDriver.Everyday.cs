@@ -63,6 +63,62 @@ internal sealed partial class BenchDriver
     }
 
     /// <summary>
+    /// Waits until the open solution has loaded: every project evaluated, its compiler inputs known and the C# service
+    /// ready. <paramref name="step"/> hears which of them it waits for.
+    /// </summary>
+    private async Task UntilLoadedAsync(Action<string> step)
+    {
+        // Longer for more projects: 5 and 3 minutes for the 50-project fixture, a large solution's load takes minutes more.
+        var projects = Math.Max(50, shell.Solutions.Solution?.Projects.Length ?? 0);
+        var load = TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds((projects - 50) * 2);
+        var language = TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds((projects - 50) * 2);
+        if (!await UntilAsync(() => shell.Solutions.Progress is { Completed: true } && shell.Solutions.Projects.Count > 0, load).ConfigureAwait(true))
+        {
+            Note($"the solution's projects weren't evaluated within {load.TotalMinutes:F0} minutes");
+        }
+
+        step("open: compiler inputs");
+        if (!await UntilAsync(() => shell.Solutions.DesignTimeProgress is { Completed: true, Total: > 0 }, load).ConfigureAwait(true))
+        {
+            Note($"the solution didn't load within {load.TotalMinutes:F0} minutes");
+        }
+
+        step("open: C# service");
+        if (!await UntilAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: WorkspaceStates.Ready }, language).ConfigureAwait(true))
+        {
+            Note($"the C# language service wasn't ready within {language.TotalMinutes:F0} minutes");
+        }
+    }
+
+    /// <summary>Adds a measured flow to <paramref name="flows"/> and emits its <see cref="BenchEventNames.EverydayFlow"/>.</summary>
+    private static void EmitFlow(List<MeasuredFlow> flows, string name, UiStallReport stalls, TimeSpan paused, TimeSpan elapsed)
+    {
+        flows.Add(new MeasuredFlow(name, stalls, elapsed));
+        List<(string, string)> text = [("flow", name)];
+        if (stalls.LongestStep is { } step)
+        {
+            text.Add(("step", step));
+        }
+
+        if (stalls.LongestJob is { } job)
+        {
+            text.Add(("job", job));
+        }
+
+        BenchEvents.Emit(
+            BenchEventNames.EverydayFlow,
+            [
+                ("stall_max_us", (long)(stalls.LongestMilliseconds * 1000)),
+                ("stall_total_us", (long)(stalls.StalledMilliseconds * 1000)),
+                ("stalls", stalls.Stalls),
+                ("probes", stalls.Probes),
+                ("gc_pause_us", (long)paused.TotalMicroseconds),
+                ("elapsed_us", (long)elapsed.TotalMicroseconds),
+            ],
+            [.. text]);
+    }
+
+    /// <summary>
     /// Waits until the open solution has loaded, then runs the everyday flows (<see cref="BenchEventNames.EverydayFlows"/>):
     /// Track Active Item on while opening files far apart, Next Document held down through the open tabs, Ctrl+Tab held down
     /// through the switcher, Sync with Active Document after Collapse All, typing in the Solution Explorer's search box and
@@ -72,19 +128,21 @@ internal sealed partial class BenchDriver
     /// </summary>
     internal async Task<IReadOnlyList<MeasuredFlow>> RunEverydayFlowsAsync()
     {
-        // The flows, not the load: every project evaluated, its compiler inputs known and the C# service ready.
-        if (!await UntilAsync(() => shell.Solutions.Progress is { Completed: true } && shell.Solutions.Projects.Count > 0 && shell.Solutions.DesignTimeProgress is { Completed: true, Total: > 0 }, TimeSpan.FromMinutes(5)).ConfigureAwait(true))
+        // The load first: how long input waited while every project was evaluated, its compiler inputs came and
+        // the C# service compiled them. Measured once: there is no load to warm up with.
+        var flows = new List<MeasuredFlow>();
+        using (var opening = new UiStallMonitor())
         {
-            Note("the solution didn't load within 5 minutes");
+            opening.Step = "open: projects";
+            var gc = GC.GetTotalPauseDuration();
+            var started = Stopwatch.GetTimestamp();
+            await UntilLoadedAsync(step => opening.Step = step).ConfigureAwait(true);
+            var elapsed = Stopwatch.GetElapsedTime(started);
+            opening.Step = "open: settling";
+            await Task.Delay(s_settle).ConfigureAwait(true);
+            EmitFlow(flows, "open", opening.Report(), GC.GetTotalPauseDuration() - gc, elapsed);
         }
 
-        if (!await UntilAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: WorkspaceStates.Ready }, TimeSpan.FromMinutes(3)).ConfigureAwait(true))
-        {
-            Note("the C# language service wasn't ready within 3 minutes");
-        }
-
-        // The Start page opens in the Solution Explorer's column once the Welcome plugin's host runs, and takes its tab.
-        await UntilAsync(() => shell.Layout.IsVisible("welcome.view"), TimeSpan.FromSeconds(30)).ConfigureAwait(true);
         var explorer = shell.Explorer;
         shell.Layout.ShowToolWindow(SolutionExplorerViewModel.ToolWindowId, focus: false);
         explorer.TrackActiveItem = true;
@@ -99,7 +157,6 @@ internal sealed partial class BenchDriver
         var typedFile = files.OrderByDescending(file => new FileInfo(file).Length).FirstOrDefault();
 
         await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
-        var flows = new List<MeasuredFlow>();
         using var monitor = new UiStallMonitor();
         void Step(string step) => monitor.Step = step;
 
@@ -132,29 +189,7 @@ internal sealed partial class BenchDriver
 
                 if (pass == 1)
                 {
-                    flows.Add(new MeasuredFlow(name, stalls, elapsed));
-                    List<(string, string)> text = [("flow", name)];
-                    if (stalls.LongestStep is { } step)
-                    {
-                        text.Add(("step", step));
-                    }
-
-                    if (stalls.LongestJob is { } job)
-                    {
-                        text.Add(("job", job));
-                    }
-
-                    BenchEvents.Emit(
-                        BenchEventNames.EverydayFlow,
-                        [
-                            ("stall_max_us", (long)(stalls.LongestMilliseconds * 1000)),
-                            ("stall_total_us", (long)(stalls.StalledMilliseconds * 1000)),
-                            ("stalls", stalls.Stalls),
-                            ("probes", stalls.Probes),
-                            ("gc_pause_us", (long)paused.TotalMicroseconds),
-                            ("elapsed_us", (long)elapsed.TotalMicroseconds),
-                        ],
-                        [.. text]);
+                    EmitFlow(flows, name, stalls, paused, elapsed);
                 }
             }
 

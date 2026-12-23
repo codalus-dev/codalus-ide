@@ -30,7 +30,32 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
 
     private static bool BlackBox => OperatingSystem.IsWindows();
 
-    public static bool Applies(Target target, string scenario) => target.SupportedScenarios?.Contains(scenario) != false && scenario switch
+    /// <summary>
+    /// <c>open-solution-&lt;N&gt;</c> and <c>everyday-&lt;N&gt;</c>: the solution scenarios on <c>samples/Solution&lt;N&gt;</c>, a
+    /// generated solution of N projects (<c>codalus-fixturegen solution samples/Solution300 300</c>), for large solutions.
+    /// Not in <see cref="Scenarios"/>: run when named, never by <c>all</c> or CI. Returns the scenario without its size.
+    /// </summary>
+    public static (string Scenario, int Projects)? Sized(string scenario)
+    {
+        foreach (var name in new[] { "open-solution", "everyday" })
+        {
+            if (scenario.StartsWith(name + "-", StringComparison.Ordinal)
+                && int.TryParse(scenario.AsSpan(name.Length + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var projects)
+                && projects > 0 && !Scenarios.Contains(scenario))
+            {
+                return (name, projects);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>How long a solution of <paramref name="projects"/> projects may take to load: 3 minutes for the 50-project fixtures, more for more.</summary>
+    private static TimeSpan SolutionTimeout(int projects) => s_readyTimeout + TimeSpan.FromSeconds(Math.Max(0, projects - 50) * 2);
+
+    public static bool Applies(Target target, string scenario) => Sized(scenario) is { } sized
+        ? Applies(target, sized.Scenario == "everyday" ? "everyday" : "open-solution-50")
+        : target.SupportedScenarios?.Contains(scenario) != false && scenario switch
     {
         "self-driven" or "recorder" => target.IsPrototype,
         "test-explorer" or "everyday" or "packages" or "terminal" or "markup-100k" or "completion-50" => target.Name == "shell", // in-app events only; reference IDEs are measured by hand (benchmarks/README.md)
@@ -52,6 +77,22 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         if (target.Notes is not null)
         {
             result.Notes.Add(target.Notes);
+        }
+
+        if (Sized(scenario) is { } sized)
+        {
+            var fixture = "Solution" + sized.Projects.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            result.Notes.Add($"{fixture}: a generated solution of {sized.Projects} projects (codalus-fixturegen solution samples/{fixture} {sized.Projects}).");
+            if (sized.Scenario == "everyday")
+            {
+                await EverydayAsync(target, result, options.Runs ?? 3, fixture, sized.Projects, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await OpenSolutionAsync(target, result, options.Runs ?? 3, fixture, cancellationToken, sized.Projects).ConfigureAwait(false);
+            }
+
+            return result.Summarize();
         }
 
         switch (scenario)
@@ -85,7 +126,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
                 await TestExplorerAsync(target, result, options.Runs ?? 3, cancellationToken).ConfigureAwait(false);
                 break;
             case "everyday":
-                await EverydayAsync(target, result, options.Runs ?? 3, cancellationToken).ConfigureAwait(false);
+                await EverydayAsync(target, result, options.Runs ?? 3, "Solution50", 50, cancellationToken).ConfigureAwait(false);
                 break;
             case "packages":
                 await PackagesAsync(target, result, options.Runs ?? 3, cancellationToken).ConfigureAwait(false);
@@ -339,8 +380,9 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     // ------------------------------------------------------------------ 50-project solution
 
     /// <summary>Opens a copy of <paramref name="fixture"/> (samples/Solution50, SolutionEf50 or SolutionEfLarge) cold, then warm.</summary>
-    private async Task OpenSolutionAsync(Target target, ScenarioResult result, int runs, string fixture, CancellationToken cancellationToken)
+    private async Task OpenSolutionAsync(Target target, ScenarioResult result, int runs, string fixture, CancellationToken cancellationToken, int projects = 50)
     {
+        var timeout = SolutionTimeout(projects);
         var source = Path.Combine(repoRoot, "samples", fixture);
         RequireFixture(source);
         result.Notes.Add("The fixture copy is restored (dotnet restore) before each launch; restore time is not measured.");
@@ -352,7 +394,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             Machine.Run("dotnet", $"restore \"{solution}\" -v q");
             await using (var cold = await LaunchAsync(target, new LaunchRequest(work, Solution: solution), cancellationToken, keepWork: target.Name == "shell").ConfigureAwait(false))
             {
-                await MeasureOpenAsync(target, cold, result, string.Empty, run, cancellationToken).ConfigureAwait(false);
+                await MeasureOpenAsync(target, cold, result, string.Empty, run, timeout, cancellationToken).ConfigureAwait(false);
             }
 
             // Warm (M34b): the same copy opened again, as after a restart; the design-time build cache is filled.
@@ -360,34 +402,34 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             {
                 File.Delete(Path.Combine(work, "events.jsonl"));
                 await using var warm = await LaunchAsync(target, new LaunchRequest(work, Solution: solution), cancellationToken).ConfigureAwait(false);
-                await MeasureOpenAsync(target, warm, result, "warm_", run, cancellationToken).ConfigureAwait(false);
+                await MeasureOpenAsync(target, warm, result, "warm_", run, timeout, cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
     /// <summary>One open of the 50-project solution; <paramref name="prefix"/> names the warm open's metrics.</summary>
-    private async Task MeasureOpenAsync(Target target, Session session, ScenarioResult result, string prefix, int run, CancellationToken cancellationToken)
+    private async Task MeasureOpenAsync(Target target, Session session, ScenarioResult result, string prefix, int run, TimeSpan timeout, CancellationToken cancellationToken)
     {
         double Since(BenchEvent e) => (e.WallMicros - session.LaunchWallMicros) / 1000.0;
         await using var cpu = new CpuSampler(session.Process.Id);
         await using var peak = new MemorySampler(session.Process.Id);
-        if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.SolutionStructure, s_readyTimeout, session.Process, cancellationToken).ConfigureAwait(false) is { } structure)
+        if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.SolutionStructure, timeout, session.Process, cancellationToken).ConfigureAwait(false) is { } structure)
         {
             result.Add(prefix + "solution_structure_ms", Since(structure));
         }
 
-        if (target.Instrumented && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.SolutionLoaded, s_readyTimeout, session.Process, cancellationToken).ConfigureAwait(false) is { } loaded)
+        if (target.Instrumented && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.SolutionLoaded, timeout, session.Process, cancellationToken).ConfigureAwait(false) is { } loaded)
         {
             result.Add(prefix + "solution_loaded_ms", Since(loaded));
         }
 
-        if (prefix.Length == 0 && BlackBox && await WindowProbe.WaitUntilReadyAsync(session.Process.Id, session.LaunchTimestamp, s_readyTimeout, target.IsMainWindow, cancellationToken).ConfigureAwait(false) is { } ready)
+        if (prefix.Length == 0 && BlackBox && await WindowProbe.WaitUntilReadyAsync(session.Process.Id, session.LaunchTimestamp, timeout, target.IsMainWindow, cancellationToken).ConfigureAwait(false) is { } ready)
         {
             result.Add("solution_ready_ms", ready.Ready.TotalMilliseconds);
         }
 
         // Every project's compiler inputs known: design-time builds done, or taken from their cache (M34b).
-        if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.DesignTimeDone, s_readyTimeout, session.Process, cancellationToken).ConfigureAwait(false) is { } designTime)
+        if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.DesignTimeDone, timeout, session.Process, cancellationToken).ConfigureAwait(false) is { } designTime)
         {
             result.Add(prefix + "designtime_done_ms", Since(designTime));
 
@@ -401,7 +443,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         }
 
         // Language services ready: every project's design-time build loaded and compiled once (ADR 0005).
-        if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.LanguageReady, s_readyTimeout, session.Process, cancellationToken).ConfigureAwait(false) is { } language)
+        if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.LanguageReady, timeout, session.Process, cancellationToken).ConfigureAwait(false) is { } language)
         {
             result.Add(prefix + "language_ready_ms", Since(language));
         }
@@ -522,9 +564,10 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     /// loaded: how long input waited for the UI thread in each flow's measured run, its longest wait and the sum of its waits
     /// over 50 ms. The stall-budget tests (EverydayResponsivenessTests) catch hangs on every pull request with the same probe.
     /// </summary>
-    private async Task EverydayAsync(Target target, ScenarioResult result, int runs, CancellationToken cancellationToken)
+    private async Task EverydayAsync(Target target, ScenarioResult result, int runs, string fixture, int projects, CancellationToken cancellationToken)
     {
-        var source = Path.Combine(repoRoot, "samples", "Solution50");
+        var source = Path.Combine(repoRoot, "samples", fixture);
+        var limit = TimeSpan.FromMinutes(12) + (SolutionTimeout(projects) - s_readyTimeout) * 2;
         RequireFixture(source);
         result.Notes.Add("In-app: once the solution has loaded and the C# service is ready, each everyday flow runs once to warm up and once measured, while a probe "
                          + "posted at input priority every 10 ms times its wait for the UI thread (the GC's pauses left out); everyday_<flow>_stall_max_ms is the "
@@ -533,8 +576,8 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         for (var run = 0; run < runs; run++)
         {
             var work = NewWorkDir();
-            var copy = CopyDirectory(source, Path.Combine(work, "Solution50"));
-            var solution = Path.Combine(copy, "Solution50.sln");
+            var copy = CopyDirectory(source, Path.Combine(work, fixture));
+            var solution = Path.Combine(copy, fixture + ".sln");
 
             // Standalone as under samples/: the copy is inside the repository, whose build settings (warnings as errors,
             // analyzers) failed the flows' rebuild on the fixture's unused fields and events.
@@ -548,12 +591,12 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             var timedOut = false;
             try
             {
-                await session.Process.WaitForExitAsync(cancellationToken).WaitAsync(TimeSpan.FromMinutes(12), cancellationToken).ConfigureAwait(false);
+                await session.Process.WaitForExitAsync(cancellationToken).WaitAsync(limit, cancellationToken).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
                 timedOut = true;
-                result.Notes.Add($"run {run}: the scenario did not finish within 12 minutes");
+                result.Notes.Add($"run {run}: the scenario did not finish within {limit.TotalMinutes:F0} minutes");
             }
 
             var events = BenchEventLog.Read(session.EventsFile);
@@ -584,7 +627,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         List<string> problems = [];
         if (timedOut)
         {
-            problems.Add("it didn't finish within 12 minutes");
+            problems.Add("it didn't finish in time");
         }
 
         if (missing.Count > 0)
@@ -862,11 +905,24 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         if (target.IsPrototype)
         {
             var helpers = (target.HelperDirectories ?? []).Select(h => Path.Combine(dir, h)).ToList();
-            result.Add("shell_mb", DirectorySize(dir, exclude: helpers) / 1048576.0);
-            result.Add("shell_zip_mb", ZipSize(dir, exclude: helpers) / 1048576.0);
+            // The workloads (ADR 0140) are downloaded, not packaged: their folders are measured by themselves.
+            var workloads = s_workloads.Select(w => (w.Id, Folders: w.Folders.Select(f => Path.Combine(dir, f)).Where(Directory.Exists).ToList())).Where(w => w.Folders.Count > 0).ToList();
+            var excluded = helpers.Concat(workloads.SelectMany(w => w.Folders)).ToList();
+            result.Add("shell_mb", DirectorySize(dir, exclude: excluded) / 1048576.0);
+            result.Add("shell_zip_mb", ZipSize(dir, exclude: excluded) / 1048576.0);
             foreach (var helper in helpers.Where(Directory.Exists))
             {
                 result.Add($"{Path.GetFileName(helper)}_mb", DirectorySize(helper, exclude: []) / 1048576.0);
+            }
+
+            foreach (var (id, folders) in workloads)
+            {
+                result.Add($"workload_{id}_mb", folders.Sum(f => DirectorySize(f, exclude: [])) / 1048576.0);
+            }
+
+            if (workloads.Count > 0)
+            {
+                result.Notes.Add("Workloads (ADR 0140): downloaded when picked or first needed, so shell_mb leaves them out; workload_<id>_mb is each one unpacked.");
             }
 
             result.Notes.Add($"Debug symbols (*.pdb, Native AOT's *.dbg and *.dSYM) excluded, as in the packages. Helper processes (language service host, plugin host) need the .NET {Environment.Version.Major} runtime or later.");
@@ -878,6 +934,17 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             result.Notes.Add("Informative: whole install directory, including bundled runtimes and plugins.");
         }
     }
+
+    /// <summary>The workloads and their folders, as <c>Workloads.All</c> (<c>src/Codalus.Workbench/Components/Workloads.cs</c>) and <c>eng/package.sh</c> have them.</summary>
+    private static readonly (string Id, string[] Folders)[] s_workloads =
+    [
+        ("data", ["datahost"]),
+        ("data-cloud", ["datahost-cloud"]),
+        ("maui", ["mauipreviewer"]),
+        ("profiling", ["diaghost"]),
+        ("godot", ["gdscripthost"]),
+        ("vb", ["lshost-vb"]),
+    ];
 
     /// <summary>
     /// The parts packages name instead of carrying them (ADR 0119), as they are downloaded: <c>component_&lt;id&gt;_mb</c>

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Codalus.Shell.ViewModels"
         xmlns:controls="using:Codalus.Shell.Controls"
+        xmlns:views="using:Codalus.Shell.Views"
         x:Class="Codalus.Shell.Views.StartWindow"
         x:DataType="vm:StartWindowViewModel"
         Title="{l:T start.codalusStudio}"
@@ -10,12 +11,6 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Shell.Background}">
   <Window.Styles>
-    <Style Selector="Button.pin">
-      <Setter Property="Opacity" Value="0" />
-    </Style>
-    <Style Selector="Button.pin.pinned, ListBoxItem:pointerover Button.pin, ListBoxItem:selected Button.pin">
-      <Setter Property="Opacity" Value="1" />
-    </Style>
     <Style Selector="Button.startAction">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -26,42 +21,7 @@
   <Grid ColumnDefinitions="*,300" RowDefinitions="Auto,*,Auto" Margin="24,18,24,16">
     <TextBlock Grid.ColumnSpan="2" Classes="heading" FontSize="22" Text="{l:T start.whatWouldYouLikeToDo}" Margin="0,0,0,14" />
 
-    <DockPanel Grid.Row="1" Margin="0,0,24,0">
-      <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Text="{Binding Search}" PlaceholderText="{l:T start.searchRecentAltS}"
-               AutomationProperties.Name="{l:T start.searchRecent}" Margin="0,0,0,8" />
-      <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" Margin="4,8" />
-      <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent"
-               AutomationProperties.Name="{l:T start.recentSolutionsProjectsAndFolders}">
-        <ListBox.DataTemplates>
-          <DataTemplate DataType="vm:StartGroupRowViewModel">
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,8,0,2" />
-          </DataTemplate>
-          <DataTemplate DataType="vm:StartEntryRowViewModel">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Background="Transparent">
-              <Grid.ContextMenu>
-                <ContextMenu>
-                  <MenuItem controls:MenuEntry.Icon="folder-open" Header="{l:T start.open}" Command="{Binding OpenCommand}" />
-                  <MenuItem controls:MenuEntry.Icon="window-new" Header="{l:T start.openInNewWindow}" Command="{Binding OpenInNewWindowCommand}" />
-                  <MenuItem controls:MenuEntry.Icon="pin" Header="{Binding PinTitle}" Command="{Binding PinCommand}" />
-                  <MenuItem controls:MenuEntry.Icon="copy" Header="{l:T start.copyPath}" Command="{Binding CopyPathCommand}" />
-                  <MenuItem controls:MenuEntry.Icon="close" Header="{l:T start.removeFromList}" Command="{Binding RemoveCommand}" />
-                </ContextMenu>
-              </Grid.ContextMenu>
-              <controls:Icon Kind="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,3,10,0" />
-              <StackPanel Grid.Column="1" Spacing="1">
-                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="muted" Text="{Binding Folder}" FontSize="{DynamicResource Shell.FontSize.Small}" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-              <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Opened}" VerticalAlignment="Center" Margin="12,0" />
-              <Button Grid.Column="3" Classes="toolbar pin" Classes.pinned="{Binding IsPinned}" Command="{Binding PinCommand}"
-                      ToolTip.Tip="{Binding PinTitle}" AutomationProperties.Name="{Binding PinTitle}">
-                <controls:Icon Kind="pin" />
-              </Button>
-            </Grid>
-          </DataTemplate>
-        </ListBox.DataTemplates>
-      </ListBox>
-    </DockPanel>
+    <views:RecentListView x:Name="Recent" Grid.Row="1" Margin="0,0,24,0" />
 
     <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
       <TextBlock Text="{l:T start.getStarted}" FontWeight="SemiBold" Margin="8,0,0,6" />

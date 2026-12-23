@@ -34,6 +34,12 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
     /// <summary>Drag payload: paths of the dragged files and folders, within this process.</summary>
     internal static readonly DataFormat<string[]> s_paths = DataFormat.CreateInProcessFormat<string[]>("codalus.explorer.paths");
 
+    /// <summary>
+    /// Drag payload: the dragged path in a format of Codalus's own that the platform holds (on macOS, a pasteboard type
+    /// of its own), which no editor or other app reads as text.
+    /// </summary>
+    internal static readonly DataFormat<string> s_platformPath = DataFormat.CreateStringApplicationFormat("codalus.explorer.path");
+
     private PointerPressedEventArgs? _dragStart;
     private Point _dragOrigin;
     private ListBoxItem? _dropTarget;
@@ -103,6 +109,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         List.ContextRequested += OnContextRequested;
         List.AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel);
         List.AddHandler(PointerMovedEvent, OnPointerMoved, RoutingStrategies.Tunnel);
+        List.AddHandler(PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel);
         DragDrop.AddDragOverHandler(List, OnDragOver);
         DragDrop.AddDragLeaveHandler(List, (_, _) => SetDropTarget(null));
         DragDrop.AddDropHandler(List, OnDrop);
@@ -151,7 +158,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
 
     public void FocusPrimary()
     {
-        if (ViewModel is { HasSolution: true } vm)
+        if (ViewModel is { ShowsTree: true } vm)
         {
             vm.Selected ??= vm.Rows.FirstOrDefault();
             if (vm.Selected is { } selected && List.ContainerFromItem(selected) is { } container && container.Focus())
@@ -249,6 +256,8 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         _dragOrigin = e.GetPosition(List);
     }
 
+    private void OnPointerReleased(object? sender, PointerReleasedEventArgs e) => _dragStart = null;
+
     private async void OnPointerMoved(object? sender, PointerEventArgs e)
     {
         if (_dragStart is not { } start || !e.GetCurrentPoint(List).Properties.IsLeftButtonPressed)
@@ -270,8 +279,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
 
         ViewModel?.BeginDrag(node);
 
-        var transfer = new DataTransfer();
-        transfer.Add(DataTransferItem.Create(s_paths, new[] { path }));
+        var transfer = CreateDragData(path);
         try
         {
             await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Move | DragDropEffects.Copy).ConfigureAwait(true);
@@ -280,6 +288,23 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         {
             SetDropTarget(null);
         }
+    }
+
+    /// <summary>
+    /// Builds the drag payload for a file or folder: <see cref="s_paths"/> for this process's drop targets, and on the
+    /// same item <see cref="s_platformPath"/>, a format the platform holds. macOS needs one: with only an in-process
+    /// format AppKit finds no pasteboard item for the dragged item and throws (<c>NSGenericException</c>, #837). It isn't
+    /// <see cref="DataFormat.Text"/>, which the code editor (AvaloniaEdit's text drag and drop) and other apps would take,
+    /// inserting the path where the file was dropped.
+    /// </summary>
+    internal static DataTransfer CreateDragData(string path)
+    {
+        var transfer = new DataTransfer();
+        var item = new DataTransferItem();
+        item.Set(s_paths, new[] { path });
+        item.Set(s_platformPath, path);
+        transfer.Add(item);
+        return transfer;
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

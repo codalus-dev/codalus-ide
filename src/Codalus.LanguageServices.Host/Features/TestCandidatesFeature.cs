@@ -49,12 +49,12 @@ internal static class TestCandidatesFeature
 
         var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         var sourceText = await tree.GetTextAsync(cancellationToken).ConfigureAwait(false);
-        if (root is Microsoft.CodeAnalysis.VisualBasic.Syntax.CompilationUnitSyntax)
+        if (root.Language == LanguageNames.VisualBasic)
         {
             // Visual Basic (M35): every type is in the project's root namespace too.
             var rootNamespace = DocumentUris.ToPath(uri) is { } path && solution.GetDocumentIdsWithFilePath(path).FirstOrDefault() is { } id
-                && solution.GetProject(id.ProjectId)?.CompilationOptions is Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilationOptions options
-                ? options.RootNamespace
+                && solution.GetProject(id.ProjectId)?.CompilationOptions is { } options
+                ? VisualBasicTestCandidates.RootNamespace(options)
                 : null;
             return VisualBasicTestCandidates.Find(root, sourceText, rootNamespace);
         }

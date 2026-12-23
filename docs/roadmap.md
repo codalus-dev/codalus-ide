@@ -9,7 +9,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 ## How future sessions use this document
 
 1. Read `CLAUDE.md`, then the latest checkpoint summary, then this document's [status table](#status).
-2. Pick the next milestone allowed by the [dependency graph](#dependency-graph) and the maintainer's instructions. The numbers are identifiers, not a strict order. The maintainer may reorder phases.
+2. Pick the next milestone of the current release in the [release plan](#release-plan), allowed by the [dependency graph](#dependency-graph) and the maintainer's instructions. The numbers are identifiers, not a strict order. The maintainer may reorder phases.
 3. Check the milestone's **Decisions** entries against the [decision register](#decision-register). Every decision there is closed as of 2026-10-10, except D31 (2026-10-13). If a new question comes up, don't start work that depends on it. Add it to the register and raise it with the maintainer.
 4. Follow the milestone workflow:
    - plan mode
@@ -94,10 +94,52 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M73 | The Requests window | planned 2026-12-10; D65 settled by defaults 2026-12-16, pending the maintainer's review; M73a built 2026-12-16 ([m73a](checkpoints/m73a.md), [ADR 0137](adr/0137-requests-window.md)): the Requests window and `app_requests` for apps run, debugged or profiled on this machine; M73b built 2026-12-16 ([m73b](checkpoints/m73b.md)): compose services (Linux), Aspire resources, `dotnet watch` runs. The plan: each request a running ASP.NET Core app serves, with the EF Core and ADO.NET commands it ran, their times and rows, N+1 and slow queries marked, from the app's own diagnostic events over EventPipe only while the window is shown; for Run, Debug, Profile, compose services and Aspire resources; a tool for agents |
 | M74 | Continuous testing and failed-test pictures | planned 2026-12-10; D66 settled by defaults 2026-12-16, pending the maintainer's review; M74a built 2026-12-16 ([m74a](checkpoints/m74a.md), [ADR 0138](adr/0138-continuous-testing.md)): continuous testing on save from the Roslyn call graph; M74b built 2026-12-16 ([m74b](checkpoints/m74b.md)): pictures of failed Avalonia.Headless tests (`Codalus.Testing.Avalonia`) and every framework's per-test attachments in the Test Explorer. The plan: the tests an edit reaches rerun on save (the Roslyn call graph, or per-test coverage), with their status in the Test Explorer and the gutter; pictures of each window attached to a failed Avalonia.Headless test (xUnit v3) and shown in its details |
 | M75 | Architecture analyzers | built 2026-12-16; D67 settled by defaults 2026-12-16, pending the maintainer's review; M75a built 2026-12-16 ([m75a](checkpoints/m75a.md), [ADR 0139](adr/0139-architecture-analyzers.md)): `src/Codalus.Analyzers` with CDL0001 and CDL0005–CDL0009, every violation fixed or explained with a `[SuppressMessage]`; M75b built 2026-12-16 ([m75b](checkpoints/m75b.md)): CDL0002, CDL0003 and CDL0004, narrow at first. The plan: Roslyn analyzers of our own (`CDL0001`…) for CLAUDE.md's rules (`ProcessTree.Kill`, no blocking on the UI thread, `Ui.Post`, localized text, no reflection in the AOT shell, `SecretStorage`, `AiService`, no `forkpty`), applied to every project through `Directory.Build.props`, every existing violation fixed, none baselined |
+| M76 | Workloads picked at setup and downloaded on demand | built 2026-12-20 ([m76](checkpoints/m76.md)), validated on Linux; planned 2026-12-20 ([D68](#decision-register), settled by the maintainer 2026-12-20; issue #821; [ADR 0140](adr/0140-workloads.md)); M76a done (PR 841): the mechanism (workloads as ADR 0119 components, each host looked for in the download, the question at a feature's first use, the choices kept, 1.4's folders downloading every workload), the packaging split and the size gate's workload sizes; M76b done (PR 842): the setup's Workloads step and Tools → Workloads and Components's Workloads tab as cards in groups with a details pane and the total (one view for both), Apply Changes, the `shell.workloads` smoke step |
+| M77 | Godot, round 2 | done 2026-12-20 (M77a–M77d), validated on Linux; planned 2026-12-20 ([D69](#decision-register), settled by the maintainer 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)); M77a built 2026-12-20: GDScript's debugger over Godot's remote debugger protocol, in one session with the game's C#; M77b built 2026-12-20: the running game's scene tree in the Live Visual Tree and Live Property Explorer, and Hot Reload of its scripts, scenes and resources on save; M77c built 2026-12-20: GdUnit4 and GUT tests in the Test Explorer, found in the source, run with their runners in headless Godot and debugged under GDScript's debugger; M77d built 2026-12-20 ([m77d](checkpoints/m77d.md)): Godot's shader front end ported, for a `.gdshader`'s errors and warnings as you type, completion, Parameter Info, Quick Info, Go to Definition, the outline and folding |
+| M78 | Code maps, layer validation and class diagrams | planned 2026-12-20 ([D70](#decision-register), settled by the maintainer 2026-12-20; [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)); M78a built 2026-12-20 ([m78a](checkpoints/m78a.md)): code maps as `.dgml` documents, laid out by MSAGL in the C# language host; M78b built 2026-12-21 ([m78b](checkpoints/m78b.md)): layer diagrams and the `Codalus.DependencyValidation` analyzer; M78c built 2026-12-21 ([m78c](checkpoints/m78c.md)): the Class Designer, whose edits change the code in C# and Visual Basic with one undo across files (D71) |
+| M79 | Kubernetes tooling | done (M79a–M79c); planned 2026-12-21 ([D72](#decision-register), settled by the maintainer 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)); M79a built 2026-12-21 ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards (production contexts ask for their name), port forwards and shells, and the agents' `kubernetes_*` tools; M79b built 2026-12-21 ([m79b](checkpoints/m79b.md)): manifests checked and completed against Kubernetes 1.38's schemas and the cluster's own, snippets, and Render for Helm charts and kustomizations; M79c built 2026-12-21 ([m79c](checkpoints/m79c.md)): Attach Debugger in a pod over `kubectl exec`, and a debug container (`kubectl debug --target`) for an image without a shell |
+| M80 | The OpenTelemetry window | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D73](#decision-register) open, settled at its plan |
+| M81 | Mutation testing | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D74](#decision-register) open, settled at its plan |
+| M82 | Dependency audit | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D75](#decision-register) open, settled at its plan |
+| M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
+| M84 | Public API compatibility | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D77](#decision-register) open, settled at its plan |
+| M85 | Scratch files | done 2026-12-22 ([m85](checkpoints/m85.md), ADR 0146); the start window's recent list left for a 1.x update |
+| M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
+| M87 | The project dependency graph | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D80](#decision-register) open, settled at its plan |
+| M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b built 2026-12-22 ([m88b](checkpoints/m88b.md)): the changes still to review marked purple in the editor, the change peek with Keep Lines and Undo Lines, and a bar with Keep All, Undo All, Review and the next and previous change |
+| M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
+| M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
+| M91 | See what the agent is doing | planned 2026-12-21, the maintainer's agentic improvements; [D84](#decision-register) open, settled at its plan |
+| M92 | Agent sessions as history | planned 2026-12-21, the maintainer's agentic improvements; [D85](#decision-register) open, settled at its plan |
+| M93 | Agent rules and project memory | planned 2026-12-21, the maintainer's agentic improvements; [D86](#decision-register) open, settled at its plan |
+| M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
+| M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
+| M96 | F#, round 2 | planned 2026-12-21, the maintainer's request; [D89](#decision-register) open, settled at its plan |
+| M97 | F# expressions in the debugger | planned 2026-12-21, the maintainer's request; [D90](#decision-register) open, settled at its plan |
+| M98 | Unity: projects and the Editor | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D91](#decision-register) open, settled at its plan |
+| M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
+| M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
+| M101 | Choose the install folder in Windows setup | done (at checkpoint, [m101](checkpoints/m101.md), [ADR 0145](adr/0145-windows-setup-folder.md)), 2026-12-22, from issue #876: Setup.exe asks for the folder, the downloads, caches and logs go there with the app, and installing over the app keeps the user's files |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
 **Visual Basic and F# are always the last two milestones** (the maintainer's rule, 2026-10-10). They keep the two highest numbers: a new milestone takes Visual Basic's current number, and Visual Basic and F# each move up by one. The change log records every such renumbering. M24 and M25 are retired: they were Visual Basic and F# until 2026-10-10 and aren't reused.
+
+## Release plan
+
+The maintainer's plan of 2026-12-21 for the next minor releases. Each release takes the milestones listed and is cut (`release/X.Y.0` from `develop`, `docs/release/releasing.md`) once they're all merged; the maintainer gives the go-ahead for each cut. Within a release, a milestone's open decisions are settled with the maintainer at its plan, and the order follows the [dependency graph](#dependency-graph). A milestone that isn't ready moves to the next release, and this table says so.
+
+| Release | Theme | Milestones |
+|---|---|---|
+| 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22), M101 choose the install folder in Windows setup, and M85 (scratch files, moved up from 1.6 by the maintainer on 2026-12-22); ready to cut on the maintainer's go-ahead |
+| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M96 F#, round 2 |
+| 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
+| 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
+| 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests, M97 F# expressions in the debugger |
+
+Unity's three milestones ([M98–M100](#unity-on-coreclr)) are outside this plan on purpose: they wait for Unity 7.0, the first Unity on CoreCLR, and get a release once it has shipped.
+
+The TFVC plugin (`codalus-dev/codalus-tfvc`, its `docs/roadmap.md`) ships alongside: 0.3 (resolving conflicts) with 1.6, 0.4 (branching and merging) with 1.7, 0.5 (check-in policies, work items and My Work) with 1.8. An API the plugin needs from the IDE (such as opening the merge editor) goes into the IDE release before the plugin's.
 
 ## Baseline: what the MVP is assumed to deliver
 
@@ -164,18 +206,18 @@ All seven are settled:
 |---|---|---|
 | 1. Daily driver | M8, M9, M10 | What a C# developer misses most on day one after the MVP: tests, packages, a terminal. |
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
-| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
-| 4. Platform and release | M30, M31, M32, M33, M59 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
-| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
-| 6. Diagnostics | M18, M69, M73 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
+| 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74, M78, M81, M82, M84, M85, M86, M87 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
+| 4. Platform and release | M30, M31, M32, M33, M59, M76, M101 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
+| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70, M83 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
+| 6. Diagnostics | M18, M69, M73, M80 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
 | 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
 | 8. Remote | M21 | SSH, WSL, Dev Containers. |
-| 9. Ecosystem | M22, M23, M28, M60 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
+| 9. Ecosystem | M22, M23, M28, M60, M88, M89, M90, M91, M92, M93, M94, M95 | Plugin API 1.0, marketplace, profiles, sync, localization, and AI assistance (opt-in, with any provider). |
 | 10. Mobile | M20 | .NET MAUI for Android, iOS and Mac Catalyst. |
 | Windows desktop | M42, M40, M41, M44, M43 | WinForms, WPF, WCF, .NET Framework and MAUI's Windows target, on Windows (D31, 2026-10-16); the other OSes are decided later. |
-| Game engines | M71 | Godot 4 .NET games and GDScript (added 2026-12-10). |
+| Game engines | M71, M77, M98, M99, M100 | Godot 4 .NET games and GDScript (added 2026-12-10); GDScript debugging, the live scene tree, Hot Reload, Godot's test frameworks and shaders (M77, added 2026-12-20). Unity, once Unity 7 ships on CoreCLR (M98–M100, added 2026-12-21). |
 | 11. Polish | M34, M39, M37, M38, M45, M46, M47, M50, M51, M65, M75 | Every panel, window and feature brought to one finished standard; a setup that installs what's missing (M37); a start window (M38); four theme families (M45) and a first-run setup that offers them (M46); the hardening before 1.0 (M65); the repository's rules as analyzers (M75). |
-| 12. Visual Basic and F# | M35, M36 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
+| 12. Visual Basic and F# | M35, M36, M96, M97 | Rich editing for the mission's other .NET languages, on top of the language platform. Always last. |
 
 Phase 4 was added on 2026-10-10, after M15, M16a and M16b (phase 5) were built. After M30a, the maintainer moved M16c ahead of the rest of phase 4 (M31–M33).
 
@@ -249,6 +291,8 @@ graph LR
   M27 --> M70
   M21 & M22 -.-> M70
   M11 & M58 --> M71
+  M71 --> M77
+  M12 & M75 --> M78
   M19 & M20 & M40 & M44 & M64 --> M72
   M41 -.-> M72
   M15 & M18 & M27 & M63 --> M73
@@ -256,6 +300,40 @@ graph LR
   M8 & M12 --> M74
   M19 & M67 -.-> M74
   M59 -.-> M75
+  M31 & M32 & M46 --> M76
+  M18 & M73 --> M80
+  M63 & M60 -.-> M80
+  M8 --> M81
+  M74 -.-> M81
+  M9 --> M82
+  M60 -.-> M82
+  M15 --> M83
+  M60 -.-> M83
+  M9 & M26 --> M84
+  M10 & M12 --> M85
+  M12 --> M86
+  M60 -.-> M86
+  M9 & M78 --> M87
+  M28 & M48 & M13 --> M88
+  M88 & M13 --> M89
+  M48 & M60 --> M90
+  M73 -.-> M90
+  M60 & M88 --> M91
+  M88 & M13 --> M92
+  M48 & M60 --> M93
+  M28 & M13 --> M94
+  M84 & M93 -.-> M94
+  M89 & M90 --> M95
+  M36 & M8 --> M96
+  M36 & M58 --> M97
+  M96 -.-> M97
+  U7[Unity 7.0 released] --> M98 & M99
+  M26 & M71 --> M98
+  M58 & M98 --> M99
+  M55 -.-> M99
+  M8 & M98 & M99 --> M100
+  M18 & M77 -.-> M100
+  M31 & M32 & M76 --> M101
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -1283,6 +1361,160 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 ---
 
+### M81 — Mutation testing
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Coverage (M8b) says which lines the tests run, not whether they'd notice a change: mutation testing changes the code and reports the changes no test fails on.
+
+**Depends on.** M8 (the Test Explorer, test runs); better with M74 (the tests an edit reaches).
+
+**Decisions.** [D74](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Stryker.NET** (Apache-2.0), the user's `dotnet tool` (installed with consent, trusted folders only), run from the Test Explorer (**Run Mutation Tests** on a test project, or on the test projects of a project), one process per run, cancellable, its JSON report read.
+2. **The results:** the mutation score per project and file in a window of its own, and each survived or uncovered mutant in the editor's gutter and as a squiggle with the change it made (as a diff), Run the tests that cover it, and Go to the tests.
+3. **On a change:** Stryker's `--since` against a branch, so a run checks only the changed code.
+4. **Docs:** the testing page, the Features page.
+
+**Tests.** A fixture with a weak test: the report read, the mutants on their lines, a cancelled run leaving no change; against recorded Stryker output and one real run on Linux CI.
+
+**Exit criteria.** On Windows, Linux and macOS, a solution's mutation run shows its score and the survived mutants in the editor, and a run since `develop` checks only the changed files.
+
+**Out of scope.** Mutating languages other than C#; a mutation engine of our own.
+
+**Risks.** Runs are long on large solutions: `--since` and a per-project run keep them bounded; Stryker's report format follows its releases.
+
+---
+
+### M82 — Dependency audit
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. NuGet's window (M9) badges a vulnerable, deprecated or outdated package one project at a time; nothing shows the whole solution's packages, their transitive ones, or their licences, and nothing writes the bill of materials that a release often needs.
+
+**Depends on.** M9 (NuGet, the package sources and their vulnerability data); better with M60 (tools for agents).
+
+**Decisions.** [D75](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Project → Audit Dependencies** (and the solution's context menu): one window with every package of the solution, direct and transitive, with its versions per project, the vulnerabilities (severity, advisory link), deprecation and its alternative, the latest version, and the licence (an expression, a file or a URL).
+2. **Filters and fixes:** vulnerable, deprecated, outdated, inconsistent versions across projects, licences outside an allow list (a setting, per solution); update one, a selection or all to the latest or the lowest fixed version, through M9's edits (and `Directory.Packages.props` with central package management), with a preview.
+3. **An SBOM:** Export as CycloneDX JSON (or SPDX), from the restored assets.
+4. **In the build:** NuGet's own audit warnings (`NuGetAudit`) linked to the window.
+5. **A tool for agents:** `packages_audit` (Read).
+6. **Docs:** the packages page, the Features page.
+
+**Architecture.** `dotnet list package --vulnerable|--deprecated|--outdated --include-transitive --format json`, one process per question, and the assets file; licences from the packages' `.nuspec`s in the global packages folder. The SBOM is written by our own code from that data.
+
+**Tests.** Against the mock NuGet V3 server (`tests/Shared`) with vulnerable, deprecated and outdated packages and licences of each kind; updates with and without central package management; the SBOM checked against CycloneDX's schema.
+
+**Exit criteria.** On Windows, Linux and macOS, a solution's vulnerable transitive package is listed with the project that brings it, updated from the window, and an SBOM is exported.
+
+**Out of scope.** npm and other ecosystems' packages; a vulnerability database of our own.
+
+**Risks.** `dotnet list package` is slow on large solutions (run on demand, cached until a restore); licence data is often a URL only.
+
+---
+
+### M84 — Public API compatibility
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. A library's breaking change is found by its users after it ships; the .NET SDK's package validation and ApiCompat (MIT) can compare a library with its last release, but only from the command line, and the IDE shows nothing of a project's public API.
+
+**Depends on.** M9 (packages), M26 (project properties, packing).
+
+**Decisions.** [D77](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Project → Compare API with Released Version:** the project's public API against a version on its package source (the latest stable by default) or against a built assembly, listed as added, removed and changed members, each marked breaking or not, with Go to Definition on both sides.
+2. **Package validation turned on** from the project's properties (`EnablePackageValidation`, `PackageValidationBaselineVersion`), its errors in the Error List with their members.
+3. **Suppressions:** a breaking change accepted into `CompatibilitySuppressions.xml` from the window, with its reason.
+4. **Docs:** the packages and solutions pages, the Features page.
+
+**Architecture.** The SDK's own ApiCompat in the build host (MSBuild targets), its output read; the baseline package downloaded through the user's sources.
+
+**Tests.** A fixture library with two versions on the mock NuGet server: each kind of change reported and marked, a suppression written, package validation's errors listed.
+
+**Exit criteria.** On Windows, Linux and macOS, a library's removed public method is reported as breaking against its last released version before packing.
+
+**Out of scope.** Semantic version suggestions beyond "breaking or not"; APIs of other languages.
+
+**Risks.** ApiCompat's output isn't a public format; it's read as the SDK writes it, per SDK band.
+
+---
+
+### M85 — Scratch files
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Trying a snippet, a JSON payload or a query means a file in the repository or another editor; C# Interactive (M10) runs code but keeps no file.
+
+**Depends on.** M10 (C# Interactive), M12 (the editor); the .NET 10 SDK's file-based apps (`dotnet run app.cs`).
+
+**Decisions.** [D78](#decision-register), decided 2026-12-22 ([ADR 0146](adr/0146-scratch-files.md)).
+
+**Scope.**
+1. **File → New Scratch File** (`Ctrl+Alt+Shift+Insert`, D78): a language picked from the registry (C#, JSON, XML, SQL, HTTP, Markdown, any other), saved in the user data folder, outside the solution and its source control.
+2. **The Scratches node** in Solution Explorer (and the start window's recent list): rename, delete, Copy to Project.
+3. **Running:** a C# scratch runs and debugs as a file-based app (`#:package`, `#:sdk`), with full editing (completion, diagnostics) in the language host; a SQL scratch runs against a Server Explorer connection; an HTTP scratch sends.
+4. **Docs:** the editing page, the Features page.
+
+**Tests.** Scratches made, renamed and kept across a restart; a C# scratch with a `#:package` run and debugged; editing services on a scratch.
+
+**Exit criteria.** On Windows, Linux and macOS, a C# scratch with a package runs and stops at a breakpoint, without a solution open.
+
+**Out of scope.** Sharing scratches; per-solution scratches (unless D78 picks them).
+
+**Risks.** File-based apps' directives follow the SDK's releases.
+
+---
+
+### M86 — Duplicate code
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Copied code drifts apart, and Codalus has no way to find it: the analyzers and code maps (M78) see one place at a time.
+
+**Depends on.** M12 (the language host's analysis, Extract Method); better with M60 (tools for agents).
+
+**Decisions.** [D79](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Analyze → Find Duplicate Code** for the solution, a project or the selection: groups of similar code (same syntax with renamed identifiers and literals, D79's minimum size), each with its places and similarity.
+2. **The results window:** groups by size, each place's preview, compare two places side by side (the diff view), Go to each.
+3. **Fixes:** Extract Method from one place offered for the others (the language host's refactoring), with a preview.
+4. **A tool for agents:** `code_duplicates` (Read).
+5. **Docs:** the code analysis page, the Features page.
+
+**Architecture.** Normalized syntax trees hashed in windows (our own, on Roslyn) in the C# language host, C# and Visual Basic, run in the background and cancellable.
+
+**Tests.** A fixture with exact, renamed and near clones: each group found with its places, none from generated code; Extract Method across two places.
+
+**Exit criteria.** On Windows, Linux and macOS, a solution's copied method with renamed variables is found and extracted into one method.
+
+**Out of scope.** Clones across languages; semantic clones (same behavior, different code).
+
+**Risks.** Large solutions: the hash index is built per project and kept with the language host's other caches.
+
+---
+
+### M87 — The project dependency graph
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. Why a package is in a project, or how two projects depend on each other, is read from lists today; M78's code maps draw types and members, not the solution's projects and packages.
+
+**Depends on.** M9 (packages and the assets file), M78 (the graph control and the language host's layout).
+
+**Decisions.** [D80](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Project → View Dependency Graph** (and the solution's context menu): the solution's projects and their references as a graph, with packages, direct or also transitive (a toggle), and target frameworks.
+2. **Questions:** Why is this here (every path from the projects to a package), cycles marked, a package's versions across projects, filter by name.
+3. **From a node:** open the project, its NuGet page, Remove Reference.
+4. **Save** as `.dgml`, so M78's documents open it.
+5. **Docs:** the solutions and packages pages, the Features page.
+
+**Tests.** A fixture solution with transitive packages and a version conflict: the graph's nodes and edges, the paths to a package, the `.dgml` written.
+
+**Exit criteria.** On Windows, Linux and macOS, a transitive package's paths through the solution are shown and the graph saves as `.dgml`.
+
+**Out of scope.** Graphs across solutions.
+
+**Risks.** A large solution's transitive graph is too big to draw whole: it starts with projects and direct packages.
+
+---
+
 ## Phase 4: Platform and release
 
 The maintainer added this phase on 2026-10-10 and put it next, after M16b and before M16c. It has four goals:
@@ -1600,6 +1832,57 @@ The maintainer added this phase on 2026-10-10 and put it next, after M16b and be
 - A CI step fails a job that runs without them.
 
 **Exit criteria.** On Windows, Linux and macOS, every process the IDE starts to build, test, watch, migrate or preview an Avalonia fixture runs with both opt-outs, CI's jobs run with them, and the scan test keeps new process starts on the helper.
+
+### M76 — Workloads picked at setup and downloaded on demand
+
+**Why.** Issue #821, the maintainer's request when 1.4.0's larger packages were accepted: a third of an installed IDE serves features only some users have. In 1.4.0's Linux x64 package, the data host (81 MB), the MAUI previewer (46 MB), the T4 host (29 MB), the diagnostics host (20 MB) and the GDScript host (6 MB) are 182 of about 516 MB unpacked; on Windows, the WPF previewer and the Windows Forms designer join them. ADR 0119 already downloads parts on first use; this milestone uses it for parts of the user's own platform, which the user picks.
+
+**Decisions** (D68, the maintainer's answers of 2026-12-20; [ADR 0140](adr/0140-workloads.md)):
+1. The mechanism is ADR 0119's components: one release asset per workload and platform, named in the package's `components.json` with its SHA-256.
+2. A feature of a workload that isn't here stays visible, and its first use asks once (Download, Always Download, Cancel).
+3. The setup lists the workloads with none checked.
+4. Six workloads: Data, .NET MAUI, Profiling and diagnostics, Godot, T4 text templates, Windows desktop designers. C# Interactive stays in the package.
+5. Offline: the routes ADR 0119 has (an offline layout, Import Downloaded Component, `CODALUS_COMPONENTS_SOURCE`).
+6. An upgrade from 1.4 downloads every workload, at 1.5's first start, in the background, without asking.
+7. Tools → Components becomes Tools → Workloads and Components, workloads first.
+
+**Pull requests.** M76 is two:
+- **M76a** (built 2026-12-20, #841): `Workloads` and `WorkloadChoices` in the workbench; every workload host's lookup through `Workloads.HostFolder`; the services and the GDScript language server ask before they start their host (`LanguageServiceDescriptor.Prepare`); the shell's question, the shared download, the choices in `workloads.json`, the first start of a folder 1.4 used, the live agents' background download; `eng/package.sh` splits the workloads into assets for a release's packages; the packages' smoke test downloads them from the package's own assets; `binary-size` reports `workload_<id>_mb` beside a `shell_mb` without them.
+- **M76b** (built 2026-12-20, #842): the setup's Workloads page (a card per workload with its size, in groups, none checked, a details pane with the total), shown only when the package has workloads to download; Tools → Workloads and Components with the same cards on a Workloads tab and the other components on an Individual components tab, the changes applied together by **Apply Changes** (a removal asks first); a smoke step (`shell.workloads`) that downloads the smallest workload from the window; the user guide and the website's Download page.
+
+**Tests.** Where a host is found (next to the shell, downloaded, neither); what a feature says when its workload is offered but not downloaded, or not offered; a feature asks only when the workload isn't here; the choices kept and read back; in the packages' smoke test, every feature of a workload works after its download.
+
+**Exit criteria.** A release's packages carry no workload; a new install downloads only what it picks or first uses, with one question each; a 1.4 install updated to 1.5 has every workload without a question; the offline routes install a workload on a machine without internet access.
+
+---
+
+### M101 — Choose the install folder in Windows setup
+
+**Why.** Issue #876, taken up by the maintainer: Setup.exe installs into `%LocalAppData%\Codalus` without asking, and `C:` is often the drive with the least room. `--installto` already picks another folder, but only from a command line, and the downloaded workloads and caches stay on `C:` whatever it says.
+
+**Depends on.** M31 (the Velopack installers), M32 (updates in place), M76 (the workloads, the largest downloads).
+
+**Decisions** (D94, the maintainer's answers of 2026-12-21; [ADR 0145](adr/0145-windows-setup-folder.md)):
+1. A plain Windows dialog of the system's look, not a window in the IDE's themes.
+2. The chosen folder takes the app and what it downloads: components and workloads, caches and logs. Settings, plugins and state stay in the user's profile.
+3. It ships in 1.5: first decided for 1.6, moved when Velopack's installer turned out to delete plugins and state when it's run over an installed app.
+
+**Scope.**
+1. **The window:** opened by Setup.exe, it shows the folder and the free space on its drive, with Browse and Install. The default folder doesn't change, so accepting it is one click. It then runs Velopack's own installer with the folder chosen.
+2. **A folder of its own:** Velopack's installer replaces a folder that exists, so a folder picked that has other files gets a `Codalus` folder inside it, shown before anything is installed.
+3. **Refusals in words:** a folder the user can't write, too little room, a network or removable drive.
+4. **An install that's there already:** Setup offers to install over it where it is, and keeps the user's files in it (Velopack's installer would delete them).
+5. **Without a window:** `--silent` and `--installto` work as before, for winget and scripts.
+6. **Downloads, caches and logs next to the app** for a new install outside the default folder. Installs from before keep theirs where they are, so nothing is downloaded twice.
+7. **Docs:** Installing, Troubleshooting, the environment variables, the Download page.
+
+**Tests.** The folder rules (existing, not empty, not writable, a drive's root, long and non-English paths); the paths of the IDE's files for each kind of install; Setup's command line; the packages' smoke test and the update test install through the new Setup.exe into a folder of their own.
+
+**Exit criteria.** On Windows x64 and arm64: a user installs to another drive without a command line, the app updates there, a workload downloads there, and uninstalling leaves neither. A silent install behaves as in 1.5.
+
+**Out of scope.** Installs for all users (Velopack's MSI); moving an install that's there; macOS and Linux, whose packages already let the user choose or follow the system.
+
+**Risks.** Every new Windows user runs it. The installer isn't code-signed yet, and a new program around it starts without a reputation with SmartScreen and antivirus.
 
 ---
 
@@ -1952,6 +2235,34 @@ Windows and macOS get the tests that need no engine.
 
 ---
 
+### M83 — gRPC requests
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. `.http` files (M15) call REST endpoints from the editor; a gRPC service can only be called from another tool (grpcurl, Postman), though M15c already adds `.proto` service references.
+
+**Depends on.** M15 (`.http` files, the Endpoints Explorer, service references); better with M60 (tools for agents).
+
+**Decisions.** [D76](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **gRPC requests in `.http` files** (or a format of our own, D76): a method named by service and method, a JSON body, metadata, the environment's variables, a Send link as for HTTP.
+2. **Where the service's shape comes from:** the project's `.proto` files, or server reflection (`grpc.reflection.v1`).
+3. **Calls:** unary, server streaming (messages as they come), client and bidirectional streaming (messages sent from the editor); deadlines; TLS and the development certificate.
+4. **The editor:** completion of services, methods and message fields from the descriptors; the response as JSON with its status and trailers.
+5. **From the Endpoints Explorer:** a gRPC service's methods listed, and Generate Request.
+6. **Docs:** the web page, the Features page.
+
+**Architecture.** A dynamic client on `Grpc.Net.Client` and Google.Protobuf's descriptors (Apache-2.0 and BSD-3), in a host, not the shell, as descriptors aren't Native AOT clean; `.proto` files compiled with `Grpc.Tools`' `protoc`.
+
+**Tests.** A fixture gRPC service with each kind of call and reflection: requests sent from `.proto` and from reflection, streams, deadlines, errors with their status.
+
+**Exit criteria.** On Windows, Linux and macOS, a running gRPC service's unary and streaming methods are called from the editor, with completion from its `.proto`.
+
+**Out of scope.** gRPC-Web; load testing.
+
+**Risks.** JSON mapping of well-known types and `Any` needs every descriptor at hand.
+
+---
+
 ## Phase 6: Diagnostics
 
 ### M18 — Profiling and diagnostics tools
@@ -2093,6 +2404,33 @@ Windows and macOS get the tests that need no engine.
 **Out of scope.** Requests of apps the IDE didn't start (attach is a later step); gRPC and SignalR messages; outgoing `HttpClient` calls as rows of their own (they show as spans).
 
 **Risks.** Events whose shapes change between ASP.NET Core and EF Core versions (each supported version gets a fixture); the overhead of DiagnosticSource payloads on a busy app.
+
+---
+
+### M80 — The OpenTelemetry window
+
+**Why.** The maintainer's pick of 2026-12-21, from new features that weren't on the roadmap. An app's traces, structured logs and metrics are only seen through Aspire's dashboard, and only for an Aspire app host. M73's Requests window shows a web app's requests and database commands, but not its logs, its outgoing calls across services or its own `ActivitySource`s and `Meter`s as an OpenTelemetry exporter sends them.
+
+**Depends on.** M18 (`codalus-diaghost`), M73 (the Requests window's lists and details), M63 (compose services and Aspire resources); better with M60 (tools for agents).
+
+**Decisions.** [D73](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **An OTLP receiver of our own** (gRPC and HTTP/protobuf, on a local port), started when an app runs or is debugged with the window open, and handed to the app through the `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` environment variables, so an app that already exports OpenTelemetry needs no change.
+2. **Debug → Windows → OpenTelemetry** (also View → Other Windows): **Traces** (each trace's spans as a waterfall across services, with attributes and events), **Logs** (structured, filtered by level, service, category and text, each linked to its trace), **Metrics** (each instrument's latest value and a chart).
+3. **From a span or a log:** Go to Source where it names its code (`code.filepath`, `code.function`), open the request in M73's window, Copy as `.http` request for an incoming HTTP span.
+4. **A tool for agents:** `app_telemetry` on `codalus mcp` (Read): the latest traces, errors and logs.
+5. **Docs:** the profiling and web pages, the Features page.
+
+**Architecture.** The receiver runs in `codalus-diaghost`, keeping the latest traces, logs and metric points within a memory limit; the shell's window pages through them. Nothing leaves the machine; telemetry reaches a model only through `AiService` or an agent's tool call.
+
+**Tests.** A fixture app with the OpenTelemetry SDK and two services: spans, logs and metrics received over both protocols, the window's models, the environment variables of a run; a smoke step.
+
+**Exit criteria.** On Windows, Linux and macOS, an app with an OTLP exporter run or debugged from the IDE shows its traces across two services, its logs and its metrics live, with nothing changed in the app.
+
+**Out of scope.** A collector for apps the IDE didn't start (a later step); exporting to a backend; Aspire's dashboard itself (Aspire apps keep it).
+
+**Risks.** OTLP's protobuf shapes move between versions; a chatty app's telemetry needs the memory limit to be honest.
 
 ---
 
@@ -2467,6 +2805,155 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 ---
 
+### M88 — Review and rewind agent turns
+
+**Why.** The maintainer's pick of 2026-12-21, first of the agentic improvements. AI Console is the recommended way to work with an agent (ADR 0095), but its CLI changes files by itself: nothing passes the refactoring preview, and a turn that went wrong is undone by hand or through Git. AI Chat previews each edit, but can't take back a whole turn later.
+
+**Depends on.** M28c (agent mode), M48 and ADR 0095 (external agents, AI Console), M13 (the diff view, Git); Local History (M12b).
+
+**Decisions.** [D81](#decision-register), settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)).
+
+**Scope.** A checkpoint of the workspace before each agent turn; the turn's changes as a diff with Keep or Undo per hunk and per file; Rewind to the state before any turn; the turns listed per console and chat; docs on the AI page. Two pull requests: **M88a** (built, [m88a](checkpoints/m88a.md)): checkpoints, turn detection, the Agent Changes window, the diff with Keep and Undo, Rewind; **M88b** (built, [m88b](checkpoints/m88b.md)): Keep and Undo inline in the editors.
+
+**Exit criteria.** On Windows, Linux and macOS, an AI Console turn's edits are reviewed hunk by hunk, one is undone, and the workspace is rewound two turns back, with nothing in the repository's Git history.
+
+---
+
+### M89 — Parallel agents in worktrees
+
+**Why.** The maintainer's pick of 2026-12-21. Agents work best on several tasks at once, but two agents in one folder edit over each other, and the IDE shows one solution at a time.
+
+**Depends on.** M88 (turn review), ADR 0095 (AI Console), M13 (Git, worktrees in the Git Repository window).
+
+**Decisions.** [D82](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **An Agents window:** New Task (a prompt, an agent, a base branch) creates a git worktree of its own beside the repository and starts the agent's console in it.
+2. **Each task's state:** working, waiting for you (a permission prompt), done, failed; its changed files and turns (M88); a notification when it needs you.
+3. **Review:** the task's diff against its base in the IDE's diff view; open its worktree in a window of its own to build, run or debug it.
+4. **Finish:** merge into the current branch, open a pull request (M13b), or discard the worktree and its branch.
+5. **Docs:** the AI and Git pages.
+
+**Exit criteria.** Three agents work on three tasks at once on Windows, Linux and macOS, and one task's result is merged while the others go on.
+
+**Risks.** Each worktree needs its own restore and build (disk and time); the language host serves one workspace per window.
+
+---
+
+### M90 — Send to agent from every window
+
+**Why.** The maintainer's pick of 2026-12-21. AI Console takes references to files and selections only; the IDE knows much more about a problem than its file (a stack, locals, a test's output, a request's SQL), and the user copies it by hand.
+
+**Depends on.** ADR 0095 (AI Console's references), M48 (AI Chat's agents), M60 (the IDE's tools), M73 (Requests).
+
+**Decisions.** [D83](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Send to Agent** on rows of the Error List, the Test Explorer (a failed test), the exception helper and the Call Stack, the profiler's hot paths, the Requests window, Git's conflicts, Find Results and the Output's error lines: to the active console or chat, or a new one.
+2. **What it sends:** a reference the agent resolves through a tool of the IDE (`get_context <id>`: the stack with locals, the test's output, the SQL and timings), so the CLI reads it through the same exclusions and redaction, never pasted content.
+3. **A prompt per kind:** "Fix this failing test", "Why is this request slow?", editable before it's sent.
+4. **Docs:** the AI page and each window's page.
+
+**Exit criteria.** A failed test, a stopped exception and a slow request each reach the agent with their context in one action, on every OS.
+
+---
+
+### M91 — See what the agent is doing
+
+**Why.** The maintainer's pick of 2026-12-21. While an agent works, its terminal scrolls by; the IDE shows nothing of which files it reads or changes, or of its plan.
+
+**Depends on.** M60 (the IDE's tools and their log), M88 (turns), ADR 0095.
+
+**Decisions.** [D84](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Live marks:** the files an agent reads and changes marked in Solution Explorer and on their tabs, the lines it changes flashed in open editors.
+2. **Follow Agent:** a toggle that opens the file the agent is on.
+3. **Its plan:** an ACP agent's plan, or a CLI's to-do list where it reports one, as a checklist beside its console or chat.
+4. **The status bar:** each running agent, what it's doing, and when it waits for you.
+5. **Docs:** the AI page.
+
+**Exit criteria.** On every OS, a running agent's files are marked live and Follow Agent opens each as it changes.
+
+**Risks.** A CLI reports what it reads only through the IDE's tools; files it reads itself are seen only when it writes them.
+
+---
+
+### M92 — Agent sessions as history
+
+**Why.** The maintainer's pick of 2026-12-21. Once a session ends, why a line changed is lost: the conversation stays in the CLI's own files, if anywhere, and nothing links a commit to it.
+
+**Depends on.** M88 (turns), M13 (Git history, blame), M48 and ADR 0095.
+
+**Decisions.** [D85](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Sessions kept** in the user's state: the prompts, the IDE's tool calls, the commands where they're known, the turns and their files, the agent and its model.
+2. **An Agent History window:** search, filter by agent, file and date; open a turn's diff; resume a session where its CLI can.
+3. **Linked to Git:** a commit made from a session's changes records the session (a trailer the user turns on, or the IDE's own note), and blame's tooltip and a commit's details open it.
+4. **Docs:** the AI and Git pages.
+
+**Exit criteria.** On every OS, a line's blame opens the agent session that wrote it.
+
+**Risks.** Prompts may hold secrets: they're kept like the AI Output's log (redacted), and deleted with the workspace's state.
+
+---
+
+### M93 — Agent rules and project memory
+
+**Why.** The maintainer's pick of 2026-12-21. Agents read their rules from `AGENTS.md`, `CLAUDE.md` and other files the IDE treats as plain Markdown; each agent reads its own, and a new repository has none.
+
+**Depends on.** M48 and ADR 0095 (the agents), M60 (the IDE's tools), M26 (the project system).
+
+**Decisions.** [D86](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **The rules files** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, nested ones) recognized, listed in an Agent Rules node, and checked (broken links and paths, commands that don't exist).
+2. **Generate Agent Rules:** a first `AGENTS.md` from the solution: its build, test and format commands, test projects, analyzers, `.editorconfig` and conventions, for the user to edit.
+3. **One source:** the other agents' files pointed at `AGENTS.md`, so every agent follows the same rules.
+4. **A tool for agents:** `get_project_rules`.
+5. **Docs:** the AI page.
+
+**Exit criteria.** On every OS, a solution without rules gets an `AGENTS.md` that Claude's, Codex's and Copilot's CLIs all read.
+
+---
+
+### M94 — AI review before commit
+
+**Why.** The maintainer's pick of 2026-12-21. A change, the user's or an agent's, is reviewed after it's pushed, in the pull request; Git Changes has no review before the commit.
+
+**Depends on.** M28 (AI actions), M13 (Git Changes, pull request review comments), M84 (API compatibility), M12b (analyzers).
+
+**Decisions.** [D87](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Review Changes** in Git Changes (the staged or all changes) and on a branch's comparison: the chosen model or agent comments on the diff, inline in the diff view, each with a severity, and Fix through the agent.
+2. **Evidence first:** the analyzers' diagnostics, failing tests and API compatibility's breaking changes go into the review, so its comments cite them.
+3. **The repository's rules** (M93) guide it.
+4. **Docs:** the AI and Git pages.
+
+**Exit criteria.** On every OS, a staged change with a bug and a breaking API change gets inline comments on both before the commit.
+
+---
+
+### M95 — The task inbox
+
+**Why.** The maintainer's pick of 2026-12-21. Work for an agent is found in many places (a TODO, a failing test, an issue) and handed over by hand, one at a time, while the user waits.
+
+**Depends on.** M89 (parallel agents in worktrees), M90 (context from every window), M13b (GitHub, Azure DevOps and GitLab issues).
+
+**Decisions.** [D88](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Hand to Agent** from the Task List's TODOs, failed tests, the hosting plugins' issues, and a prompt typed into the inbox: each a task in M89's Agents window, run in the background in a worktree.
+2. **The inbox:** tasks queued, running, waiting and ready for review, with a limit on how many run at once (a setting).
+3. **A notification** when a task's diff is ready, and Review opens it (M88, M89).
+4. **Docs:** the AI page.
+
+**Exit criteria.** On every OS, three TODOs handed to an agent run in the background and come back as three diffs to review.
+
+---
+
 ## Phase 10: Mobile
 
 ### M20 — .NET MAUI
@@ -2719,7 +3206,7 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 
 ## Phase: Game engines
 
-**Added 2026-12-10** with M71, the maintainer's choice. Game-engine C# was one [unscheduled candidate](#unscheduled-candidates) for Unity, Godot and the rest; Godot comes first, and the others stay candidates. Godot is MIT-licensed, its 4.x .NET builds run C# on CoreCLR, so the Codalus debugger debugs a game as it debugs any program, and its GDScript compiler's front end can be ported.
+**Added 2026-12-10** with M71, the maintainer's choice. Game-engine C# was one [unscheduled candidate](#unscheduled-candidates) for Unity, Godot and the rest; Godot comes first; Unity followed on 2026-12-21 ([M98–M100](#unity-on-coreclr)), and the others stay candidates. Godot is MIT-licensed, its 4.x .NET builds run C# on CoreCLR, so the Codalus debugger debugs a game as it debugs any program, and its GDScript compiler's front end can be ported.
 
 ### M71 — Godot
 
@@ -2766,11 +3253,197 @@ Together about 10–14 sub-milestones, plus the Windows target (below).
 - moving a script moves its `.uid` file;
 - the GDScript conformance suite passes, and GDScript gets Godot's own diagnostics, completion, navigation, rename and formatting.
 
-**Out of scope** (a follow-up milestone, numbered when it's planned; an [unscheduled candidate](#unscheduled-candidates) until then): GDScript debugging over Godot's remote debugger protocol; the shader compiler's checks for `.gdshader`; Godot's test frameworks (GdUnit4, GUT) in the Test Explorer; the running game's live scene tree; Hot Reload into the running game. Also out: exporting games, and Godot 3 with its Mono builds.
+**Out of scope** (M77 since 2026-12-20): GDScript debugging over Godot's remote debugger protocol; the shader compiler's checks for `.gdshader`; Godot's test frameworks (GdUnit4, GUT) in the Test Explorer; the running game's live scene tree; Hot Reload into the running game. Also out: exporting games, and Godot 3 with its Mono builds.
 
 **Risks.** The port has to follow Godot's GDScript as it changes with each minor release (D63); Godot's install places and its .NET builds differ per OS and store.
 
 **Status.** Built 2026-12-12 ([m71](checkpoints/m71.md)). The round of 2026-12-12 added the signal checks (GODOT0005, GODOT0006 with Generate Method), completion in C# strings, `res://` paths updated after a rename or move, Godot's external-editor settings, the scenes' outline, `res://` links, and GDScript references and rename in scenes' connections. Validated on Linux; Windows and macOS on CI; a run with a real Godot on the maintainer's Windows and macOS machines is open.
+
+
+### M77 — Godot, round 2
+
+**Why.** M71's out-of-scope list, the maintainer's pick of 2026-12-20: a game's GDScript is debugged in Godot's editor today, its scene tree is seen only there, its tests run only there, and `.gdshader` files have no checks.
+
+**Decisions** (D69, the maintainer's answers of 2026-12-20; [ADR 0141](adr/0141-gdscript-debugging.md)):
+1. All five of M71's follow-ups: GDScript debugging, the running game's scene tree, Hot Reload, GdUnit4 and GUT, and the shaders.
+2. A game with C# and GDScript is debugged in both, always: `F5` starts Godot with `--remote-debug` pointing at the IDE, and GDScript's debugger joins the .NET debugger's session as a web app's page joins its server's; both languages' breakpoints, threads and frames are in one session.
+3. The scene tree is the Live Visual Tree and the Live Property Explorer: the game's nodes, their properties changed live, and picking a node in the game.
+4. Hot Reload on save: a `.gd` file reloads the game's scripts (`reload_scripts`), a `.tscn` or `.tres` reloads that resource; the Hot Reload on save setting turns it off; C# keeps .NET's Hot Reload.
+5. Tests in headless Godot: the GDScript host finds GdUnit4's (`extends GdUnitTestSuite`) and GUT's (`extends GutTest`) `test_` functions in the source; each framework's own runner runs them, and its JUnit XML gives the results; Debug Test runs them under GDScript's debugger. GdUnit4's C# tests run through the .NET test platform already.
+6. Shaders: Godot's MIT shader tokenizer, parser and type checks (`shader_language.cpp`) ported into the GDScript host, for errors as you type and completion of the built-ins, uniforms and render modes.
+7. Four pull requests (below). Godot 4 only; everything is in the GDScript host (the Godot workload).
+
+**Pull requests.**
+- **M77a** (built 2026-12-20): `codalus-gdscripthost --dap --port <n>`, a debug adapter that listens for the game and speaks Godot's remote debugger protocol (its Variant encoding, `debug_enter`, the stack, the variables of each scope, `evaluate`, an object's properties through the scene debugger, stepping, breakpoints before the first frame through `--breakpoints`); `DebugService` starts it before a Godot game and joins it to the .NET debugger's session as a group, or launches the game with it alone for a game without C#; `F5` debugs a GDScript-only game.
+- **M77b** (built 2026-12-20): the Live Visual Tree and Live Property Explorer over the scene debugger (`scene:request_scene_tree`, `scene:inspect_object`, `scene:set_object_property`, picking), served by GDScript's debugger as the game's live agent (`LiveSession.Listen`), with Go to Scene; Hot Reload on save: `reload_scripts` for a script that parses, `scene:reload_cached_files` for resources and shaders, and a saved scene's changes applied to its running instances through Godot's live editing (`scene:live_*`), what can't be applied listed with a restart offer ([checkpoint](checkpoints/m77b.md)).
+- **M77c** (built 2026-12-20): GdUnit4 and GUT tests in the Test Explorer: discovered by the GDScript host from the source (`codalus/godotTests`), run by a built-in controller with each framework's command-line runner in headless Godot, the results read from its JUnit XML, and debugged under GDScript's debugger ([checkpoint](checkpoints/m77c.md)).
+- **M77d** (built 2026-12-20): the shader language service: Godot's shader preprocessor, tokenizer, parser, type checks, warnings and completion (`shader_language.cpp` and its neighbors, Godot 4.8) ported to C# in `Codalus.GDScript/Shaders` and served by the GDScript host for `.gdshader` and `.gdshaderinc`: Godot's first error and its warnings as you type, an include's problems on its `#include` line, the lines an `#if` leaves out faded, completion of the built-ins, uniforms, render modes, hints and include paths, Parameter Info, Quick Info, Go to Definition, the outline and folding ([checkpoint](checkpoints/m77d.md)).
+
+**Status.** Done 2026-12-20: M77a to M77d, each one pull request, validated on Linux x64; Windows, macOS and Linux arm64 by the nightly. What it left is in the checkpoints' Open lists.
+
+**Tests.** The Variant encoding against bytes Godot wrote; the framing; a real Godot (`eng/get-godot.sh`) stopped at a `_ready` breakpoint, with its locals, members, an object's properties, an evaluation, a changed member and stepping; F5's session for `samples/Godot` stopping in its GDScript and then its C# with both .NET debuggers, and a GDScript-only session.
+
+**Exit criteria.** On Windows, Linux and macOS, with Godot 4's .NET build: a game's GDScript and C# stop at their breakpoints in one session; the running game's nodes show in the Live Visual Tree and change from the Live Property Explorer; a saved script reloads in the game; GdUnit4 and GUT tests run and debug from the Test Explorer; a `.gdshader` shows Godot's errors as you type.
+
+**Risks.** Godot's debugger protocol isn't a public contract and changes with minor releases; the port follows 4.x as the GDScript port does (D63).
+
+---
+
+### Unity on CoreCLR
+
+**Added 2026-12-21**, the maintainer's request: a Unity roadmap for when Unity ships on CoreCLR. Many C# developers work in Unity, and Codalus has nothing for them. Until now its Editor ran on Mono, which the Codalus debugger can't debug; Unity 7 moves it to CoreCLR, the runtime that debugger is made for.
+
+**Where Unity stands** (checked 2026-12-21; check again at M98's plan):
+- **Unity 6.7 LTS** is the last release on Mono: its Editor still embeds Mono, and [a CoreCLR desktop player is experimental](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/scripting-backends/coreclr).
+- **Unity 7.0** is the CoreCLR release: [its Editor embeds CoreCLR](https://docs.unity.com/en-us/engine/7000.0/manual/programming-environment/scripting-backends/coreclr), changed scripts reload in an `AssemblyLoadContext` in place of a domain reload, and [Mono is gone](https://discussions.unity.com/t/coreclr-scripting-and-serialization-update-june-2026/1723299). Players are CoreCLR or IL2CPP. The public alpha came in October 2026, a beta is reported in December, and the release is announced for [the first quarter of 2027](https://mobilegamer.biz/unity-7-is-coming-q1-2027/).
+- **Not certain:** whether 7.0 brings .NET 10 and C# 14 to all scripts. Unity's [upgrade guide](https://discussions.unity.com/t/path-to-coreclr-2026-upgrade-guide/1714279) says C# 14 since an alpha build, while [a report on the first alpha](https://tamamini.com/blog/unity-7-alpha-coreclr-editor/) has C# 9 and no date. The language version is read from the project, never assumed.
+- **A good sign:** [another project reports](https://github.com/Zaneris/passenger/issues/2120) an ICorDebug and dbgshim debugger, the kind ours is, attaching to a Unity 7 alpha Editor and a CoreCLR player with breakpoints, stepping and evaluation working. We haven't tried it ourselves.
+
+**The gate.** M98 starts when **Unity 7.0 is released** (not an alpha or a beta) with CoreCLR as its Editor's runtime. If Unity moves the date, these milestones move with it; if Unity 7.0 ships with Mono still in the Editor, they wait for the release that drops it. One thing may come earlier, if the maintainer asks: M99's spike, on a beta.
+
+**Order.** M98, then M99, then M100. M98 and M99 ship in the same release, as a Unity page without a debugger isn't worth announcing. M100 can follow in the next.
+
+**An option before the gate**, not planned: a light milestone for Unity 6 as well, with M98's project setup, analyzers, Console and Play controls, and no debugger. Most of it would carry over to Unity 7.
+
+### M98 — Unity: projects and the Editor
+
+**Why.** Unity generates a solution for its scripts, so Codalus may open the C# already, but as any C#: it reports Unity's message methods (`Awake`, `Update`) as unused, moves a script without its `.meta` file (which breaks every scene that uses it), and neither the Editor nor the IDE knows about the other.
+
+**Depends on.** The [gate](#unity-on-coreclr); M26 (the project system and folder mode); M71 (the pattern for an engine's projects, companion files and Check Environment); M76 (workloads).
+
+**Decisions.** [D91](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Unity projects:**
+   - A folder with `Assets/` and `ProjectSettings/ProjectVersion.txt` is known as a Unity project, and its generated solution is opened. When there's none yet, the IDE says how to get it and offers to ask the Editor.
+   - `Library/`, `Temp/`, `Logs/` and `obj/` are dimmed and left out of search and file watching. Solution Explorer can show the project as Unity does: `Assets` and `Packages`, with assembly definitions (`.asmdef`) as its projects.
+   - The Editor of the project's version is found from Unity Hub's install places and a setting; Check Environment shows it.
+2. **The Editor's external script editor:** Codalus in Unity's *Preferences → External Tools*. A script, a Console line or a compiler error opened in Unity opens in Codalus at its line, and Unity regenerates the projects when files or packages change.
+3. **Unity's C#:** `Microsoft.Unity.Analyzers` (MIT), which finds Unity mistakes and silences the general warnings that are wrong for Unity; completion and Quick Info for Unity's message methods; New Item templates for a `MonoBehaviour`, a `ScriptableObject` and an Editor script.
+4. **Companion files:** creating, renaming, moving or deleting a file or folder under `Assets/` or an embedded package keeps its `.meta` file with it, so its GUID, and every reference to it, survives. Renaming a `MonoBehaviour` class offers to rename its file, and the reverse.
+5. **The Editor from the IDE:** Play, Pause, Step and Refresh in the toolbar while the Editor is open; Unity's Console in the Output window, with links to the lines; compiler errors from Unity in the Error List without duplicates of the IDE's own.
+6. **Docs:** a Unity page in the user guide, the Features page, `THIRD-PARTY-NOTICES.md`.
+
+**Architecture.** The Editor's side is a C# package loaded by Unity, talking to the IDE on this machine only, with a token per project so that no other local program can drive it. The project's C# goes through the C# language host as any other. Unity itself is the user's, never downloaded or started without being asked.
+
+**Tests.** `samples/Unity`: a small project's text files with a generated solution, no Unity needed; `.meta` files through every file operation; a stand-in for the Editor that speaks the package's protocol; the analyzers and suppressors on sample scripts. A real Unity runs only on the maintainer's machines, as it needs a licence.
+
+**Exit criteria.** On Windows, Linux and macOS, with Unity 7.0: a script double-clicked in Unity opens in Codalus at its line; `Update` isn't reported as unused; a script moved in Solution Explorer keeps its scene references; Play and Pause work from the toolbar and the Console's output shows in the IDE.
+
+**Out of scope.** Making a Unity project from New Project (Unity Hub does it); building players; Unity 6 and older.
+
+**Risks.** Unity's project generation is changing with Unity 7 (SDK-style projects, an MSBuild mode), so the format is checked against the released version. Unity's terms for what a third-party package may use are checked before the package ships.
+
+### M99 — Unity: debugging on CoreCLR
+
+**Why.** Debugging is what a Unity developer opens an IDE for. On CoreCLR it's the Codalus debugger's own work: attach to a running .NET process, set breakpoints, step, evaluate. What is new is a host that isn't ours to start, code that is reloaded while the debugger is attached, and a runtime that Unity builds.
+
+**Depends on.** The [gate](#unity-on-coreclr); M58 (the Codalus debugger); M98 (finding the Editor and telling it to play); better with M55 (Apply Code Changes).
+
+**Decisions.** [D92](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Spike first**, on Windows, Linux and macOS, with an ADR for its answers:
+- dbgshim finds Unity's embedded runtime and its debugging libraries, and attach and detach leave the Editor running;
+- breakpoints bind again after a code reload, in Play mode and out of it, and the old load context isn't kept alive by the debugger;
+- symbols are found for assemblies that Unity loads from memory;
+- attach works on macOS, where a signed Editor with the hardened runtime may refuse a debugger.
+
+**Scope.**
+1. **Attach to the Editor:** `F5` in a Unity project attaches to its open Editor (D92), with the right one picked when several are open. Attach to Process names Unity's Editors and players with their projects.
+2. **Code reload:** breakpoints, watches and the session last through script changes and entering Play mode, however often.
+3. **Code optimization:** an Editor in Release mode is recognized, and the IDE says what it means and offers Debug mode, in place of breakpoints that never hit.
+4. **Just My Code for Unity:** the project's assemblies and embedded packages are the user's code; Unity's own and the package cache aren't.
+5. **Unity's values:** a `GameObject`, a `Transform`, vectors and quaternions shown readably; a destroyed object shown as destroyed; expressions that call Unity's API evaluated on its main thread, or refused with the reason.
+6. **Players:** a CoreCLR desktop player built with Development Build and Script Debugging, attached to on this machine, with Wait For Managed Debugger for breakpoints in the first `Awake`.
+7. **Docs:** the Unity and debugging pages, and every list that says Unity isn't supported.
+
+**Tests.** A stand-in host that embeds CoreCLR as Unity does (`hostfxr` or `coreclr_initialize`), loads scripts into an `AssemblyLoadContext` from memory, and reloads them on demand: attach, breakpoints before and after a reload, stepping, detach. A real Unity on the maintainer's machines at the checkpoint, on each OS.
+
+**Exit criteria.** On Windows, Linux and macOS, with Unity 7.0: `F5` stops at a breakpoint in `Update`; the script is changed, Unity reloads it, and the breakpoint stops again in the same session; Stop Debugging leaves the Editor running; a development player stops at a breakpoint in `Awake`.
+
+**Out of scope.** IL2CPP players, and so phones, consoles and the web (D92); players on another machine; debugging Burst-compiled and native code; Unity 6 and older. Apply Code Changes stays off where the Editor's runtime refuses it: Unity's own reload does that work.
+
+**Risks.**
+- Unity builds its own CoreCLR, so an update can change how the debugger finds it. The spike runs again on each Unity release until it has held for a few.
+- An Editor stopped at a breakpoint is frozen, window and all. The IDE must never leave it so: a crash of the debugger or the IDE has to let it go.
+
+### M100 — Unity: tests, assets and profiling
+
+**Why.** What a Unity developer still switches windows for after M98 and M99, and what M77 did for Godot.
+
+**Depends on.** M8 (the Test Explorer), M98, M99; better with M18 (the profiler) and M77 (the live scene tree and its patterns).
+
+**Decisions.** [D93](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **Tests:** the Unity Test Framework's Edit Mode and Play Mode tests in the Test Explorer, found from the source, run in Unity, debugged through M99.
+2. **C# checked against the project's assets:** an index of scenes, prefabs and assets (Unity's YAML, with `.meta` GUIDs). Find All References and CodeLens show where a `MonoBehaviour`, a serialized field or an event handler is used; a renamed serialized field offers `[FormerlySerializedAs]`; tags, layers, scene names and input actions in strings are completed and checked, each with a fix.
+3. **The running game:** its Hierarchy and components in the Live Visual Tree and Live Property Explorer, changed live, as Godot's.
+4. **Profiling:** CPU Usage and .NET Counters attached to the Editor and to CoreCLR players over EventPipe, where Unity leaves the diagnostics port on.
+5. **Shaders:** highlighting for ShaderLab and HLSL (`.shader`, `.hlsl`, `.compute`).
+6. **Docs:** the Unity, testing and profiling pages.
+
+**Split.** Three pull requests: tests (1), assets (2 and 5), the running game and profiling (3 and 4). To confirm at its plan (D93).
+
+**Tests.** The asset index on `samples/Unity` and on files in every form Unity writes; tests and the Hierarchy against M98's stand-in for the Editor; a large generated project against a time and memory budget.
+
+**Exit criteria.** On Windows, Linux and macOS, with Unity 7.x: an Edit Mode and a Play Mode test run and debug from the Test Explorer; Find All References on a `MonoBehaviour` lists the scenes and prefabs that use it; a running object's position changes from the Live Property Explorer.
+
+**Out of scope.** Shader compilation errors and completion; editing scenes; Unity's own Profiler's data (rendering, physics); Visual Scripting.
+
+**Risks.** Large projects have tens of thousands of assets, so the index is incremental, persisted and off the UI thread. Assets saved as binary can't be read, and the IDE says so once.
+
+### M78 — Code maps, layer validation and class diagrams
+
+**Why.** The Unscheduled candidates' review of 2026-12-20, the maintainer's pick: the classic IDE's Code Map, dependency validation and Class Designer are the largest of its features Codalus doesn't have. Class View, the Object Browser and the hierarchies (M12) show a solution's structure as lists; nothing shows it as a graph, and M75's architecture rules are only the repository's own.
+
+**Decisions** (D70, the maintainer's answers of 2026-12-20; [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)):
+1. All three: code maps, layer validation and the Class Designer.
+2. Code maps are `.dgml` documents, the classic IDE's format: *Generate Code Map for Solution* and *Show on Code Map* make one; groups expand from assemblies to namespaces, types and members; related items (calls, callers, bases, derived types, references) are added on request; a map saves and any `.dgml` opens.
+3. Layer diagrams are drawn in the IDE, and an analyzer package of our own (`Codalus.DependencyValidation`, MIT, on nuget.org) reports the dependencies they don't allow, in the editor, in `dotnet build` and in CI; *Add Dependency Validation* adds it to the projects.
+4. Layer diagrams are the classic IDE's `.layerdiagram` files, referenced from the projects directly, without a modeling project.
+5. The Class Designer opens and saves the classic IDE's `.cd` files, and its edits change the code (members added, renamed, retyped and deleted, inheritance and interfaces drawn, associations shown) through the language host's refactorings, in C# and Visual Basic.
+6. Layout is MSAGL (MIT), in the C# language host, as the shell is Native AOT and MSAGL isn't trim-clean.
+7. Three pull requests (below).
+
+**Pull requests.**
+- **M78a** (built 2026-12-20): code maps: `codalus/graphLayout` and `codalus/codeMap` in the language host, the graph control, `.dgml` documents, the Architecture menu's *Generate Code Map for Solution* and *Show on Code Map* (from the editor, Solution Explorer and Class View), a new map saved to Solution Items (`solution/addFile`) ([checkpoint](checkpoints/m78a.md)).
+- **M78b** (built 2026-12-21): layer diagrams and dependency validation: the `.layerdiagram` document with its `.layout`, the `Codalus.DependencyValidation` analyzer package, `codalus/layerValidation` (Validate, Generate Dependencies), *Add to Layer Diagram*, *Add Dependency Validation* ([checkpoint](checkpoints/m78b.md)).
+- **M78c** (built 2026-12-21, [m78c](checkpoints/m78c.md)): the Class Designer (D71): `.cd` documents, a Class Details window, the Toolbox, edits that change the code with one undo across files.
+
+**Tests.** The layout's boxes and routes; the code map's graphs of a two-project solution with C# and Visual Basic, ids that round-trip; `.dgml` read and written as the classic IDE writes it; the map's documents through the shell; the analyzer against diagrams the classic IDE wrote; each Class Designer edit's code change and its undo; a smoke step for each.
+
+**Exit criteria.** On Windows, Linux and macOS: a solution's code map is generated, expanded and saved, and opens again; a layer diagram's broken dependency is an error in the editor and in `dotnet build`; a class diagram's new member is in the code.
+
+**Risks.** MSAGL's layout of a large solution's graph may be slow: the host lays out what's visible, not the whole solution. The classic IDE's `.layerdiagram` and `.cd` formats aren't documented; they're read as the classic IDE writes them, from samples.
+
+### M79 — Kubernetes tooling
+
+**Why.** The Unscheduled candidates' review of 2026-12-21, the maintainer's pick: a .NET app that runs in Kubernetes is run, read and changed from a terminal, a dashboard or another tool; Codalus shows nothing of a cluster but the databases in it (ADR 0121).
+
+**Decisions** (D72, the maintainer's answers of 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)):
+1. All three, in pull requests: the cluster explorer, manifest editing and debugging in a pod.
+2. Debugging attaches in the pod: the Codalus debugger is copied into the container (`kubectl cp`), or runs in an ephemeral debug container for an image without a shell, driven over `kubectl exec`.
+3. Deploying stays the user's (Helm, Skaffold, CI, or an Apply from the window): Attach to Process lists pods' .NET processes; F5 doesn't build images or roll out.
+4. Manifest schemas: one recent Kubernetes version's bundled (Apache-2.0), and a connected context's own OpenAPI (`kubectl get --raw /openapi/v3`) and CRDs.
+5. Helm and Kustomize: templates aren't schema-checked; *Render* (`helm template`, `kubectl kustomize`) opens the rendered manifests, checked, with errors linked back to the template; `values.yaml` is checked against `values.schema.json`; `Chart.yaml` and `kustomization.yaml` have schemas.
+6. Changes to a cluster: apply (after a server-side dry run and its diff), delete, scale, rollout restart and cordon; destructive ones with D38's danger dialog; contexts the user marks as production ask for their name to be typed and show a red banner.
+7. Agents read (list, describe, logs; secrets redacted); their applies, deletes, scales and restarts are approved every time, a production context's always with its name.
+
+M79b's three questions, the maintainer's answers of 2026-12-21: (1) completion of keys (with descriptions) and of enum and boolean values in every YAML file with a schema, and snippets for new manifests; (2) the cluster's schemas are the Kubernetes window's context's (else kubectl's current one), read in the background when the first manifest opens, cached per context and read again on Refresh, Edit YAML's documents their own context's; (3) Render uses the chart's `values.yaml` plus the right-clicked values file and opens a read-only document, checked, whose problems the Error List shows at their templates (`# Source:`), and Apply to Cluster works on it.
+
+`kubectl` is the user's: one process per operation, `-o json`, every command naming its context and namespace.
+
+**Pull requests.**
+- **M79a** (built 2026-12-21, [m79a](checkpoints/m79a.md)): the Kubernetes window (contexts, namespaces, resources by kind with custom resources, Describe, YAML, followed logs), Edit YAML and Apply to Cluster with the dry run's diff, delete, scale, restart and cordon with guards, production contexts, port forwards and shells, the agents' `kubernetes_*` tools.
+- **M79b** (built 2026-12-21, [m79b](checkpoints/m79b.md)): manifests checked per document and completed (keys, values, kinds, snippets for new manifests) against Kubernetes 1.38's bundled schemas and the cluster's own (`/openapi/v3`, read for the window's context when the first manifest opens, cached per context, read again on Refresh); `Chart.yaml`, `kustomization.yaml` and `values.schema.json`; **Render** (Helm, Kustomize) into a read-only document whose problems the Error List shows at their templates.
+- **M79c** (built 2026-12-21, [m79c](checkpoints/m79c.md)): debugging .NET in a pod: **Attach Debugger** (the Kubernetes window, Debug's remote attach, the palette) lists a pod's processes over `kubectl exec`; the debugger is copied into the container, or for an image without a shell or `tar` runs from an ephemeral debug container (`kubectl debug --target --profile=general`, image `kubernetes.debugImage`) in the app's own root (`chroot /proc/<pid>/root`).
+
+**Tests.** Against a stand-in kubectl (`tests/Codalus.Kubectl.Fake`) over a cluster in a JSON file: contexts, lists and statuses, the YAML the IDE writes, the dry run and apply, every change and its guard, port forwards that start, collide and end, followed logs, the agents' reads and approvals; a smoke step that opens the window on the stand-in's cluster.
+
+**Exit criteria.** On Windows, Linux and macOS, with a kind or minikube cluster: a deployment's pods listed, a pod's log followed, a manifest applied after its diff, a production context's change refused until its name is typed; a manifest checked against the cluster's CRDs; a .NET process in a pod debugged.
+
+**Risks.** Every list is a kubectl process (a second on a remote cluster), so the window lists on demand rather than watching. Debugging in a distroless pod needs ephemeral containers (Kubernetes 1.25+) and the right to create them.
 
 ---
 
@@ -3419,7 +4092,7 @@ Then `release/1.0.0` is cut from `develop` and released through the usual pipeli
 
 ## Phase 12: Visual Basic and F#
 
-These two milestones are always last (see [Status](#status)).
+M35 and M36 were always last (see [Status](#status)); M96 and M97 build on M36, and take their place in a release as any other milestone does.
 
 ### M35 — Visual Basic
 
@@ -3493,6 +4166,68 @@ These two milestones are always last (see [Status](#status)).
 - FsAutoComplete and FCS version alignment with the installed SDK.
 - FsAutoComplete memory on large solutions.
 - Type providers that load native or incompatible assemblies.
+
+---
+
+### M96 — F#, round 2
+
+**Why.** The maintainer's request of 2026-12-21, after a look at how F# stands. Editing is on par with Ionide for everyday work (M36), but the pinned tools have fallen behind, and two gaps meet everyone with a mixed solution or a test project: C# types are reported as not defined until the C# project is built, and F# tests show only after a build.
+
+**Depends on.** M36 (F#), M8 (the Test Explorer).
+
+**Decisions.** [D89](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **The tools, up to date:** FsAutoComplete from 0.85.3 to the 0.88 line and Fantomas from 7.0.3 to the 8.1 line (0.88.3 and 8.1.3 on 2026-12-21), with an update for those who have the old ones (D89) and the versions looked at again before each minor release, a step in `docs/release/releasing.md`.
+2. **References to C# projects:** when an F# project references a C# project whose assembly isn't there, the C# project is built (D89) and FsAutoComplete picks it up, in place of errors on its types until the user builds.
+3. **Tests from the source:** xUnit, NUnit, MSTest and Expecto tests in F# files show in the Test Explorer before a build, as C#'s and Visual Basic's do, and with them the run icons in the editor.
+4. **Docs:** the F# and testing pages, whats-new's lists, the Features page.
+
+**Architecture.** The pins are in `FSharpTools`; its folders are per version, so the old tools keep working beside the new. The missing assembly is known from the build host's project model, not from the server's errors. Tests come in where `codalus/testCandidates` does for the other languages (`WorkbenchProposedApi.FindTestCandidatesAsync`), which skips F# today.
+
+**Tests.** `samples/FSharp` unbuilt: `CsLibrary`'s types resolve in `FsConsole` without a build by hand, and the Expecto tests are listed before one; an install with the old versions is offered the new; `FSharpShellTests` on the new tools.
+
+**Exit criteria.** On Windows, Linux and macOS, a freshly cloned mixed C# and F# solution opens, once restored, without false errors on C# types and with its F# tests listed, on the current FsAutoComplete and Fantomas.
+
+**Out of scope.** Hot Reload of F# edits (there are no Roslyn deltas for F#); F# in code maps and class diagrams; DbContext discovery in F# projects; navigation from C# to F# source.
+
+**Risks.**
+- FsAutoComplete 0.86 and later run on .NET 10 only, and 0.87 and later support F# 8 and later only: a machine or a project older than that must keep a version that works, or be told what to install.
+- FsAutoComplete loads only analyzers built for its own FSharp.Analyzers.SDK version (0.43 since 0.87): a project's older F# analyzers stop loading, which has to be said.
+- Fantomas 8 lays some code out differently, so Format Document changes files that Fantomas 7 had formatted. A project's own Fantomas still wins.
+
+---
+
+### M97 — F# expressions in the debugger
+
+**Why.** The maintainer's request of 2026-12-21. Breakpoints, stepping and locals work in F#, but Watch, Immediate and breakpoint conditions read C#: `=` has to be written `==`, a list's `Length` isn't found, and F# functions such as `List.map` can't be called. It is the largest gap left between F# and C#, a documented limit since M36b and again in D49.
+
+**Depends on.** M36 (F#), M58 (the Codalus debugger, and expressions compiled for it); better after M96 (the same F# compiler version as the editor's).
+
+**Decisions.** [D90](#decision-register), open: settled at plan time (skill `grill-me`).
+
+**Scope.**
+1. **F# syntax in an F# frame:** `=`, `<>`, `not`, `&&`, `||`, indexing (`xs[0]`, `xs.[0]`), `None` and `Some x`, tuples, and lists' and options' own members, in Watch, Immediate, data tips, breakpoint conditions and logpoints. A C# or Visual Basic frame keeps its own language.
+2. **The rest of the language:** pipelines, lambdas, `match`, and calls to the program's modules and to FSharp.Core (`shapes |> List.sumBy area`), with the `open`s of the stopped file.
+3. **F# names:** a module's functions and values, and a captured or renamed local, under the name the source gives them.
+4. **Values shown as F# shows them** where Locals doesn't yet: options, lists, records and unions.
+5. **Errors in F#'s words**, for an expression that doesn't compile.
+6. **Docs:** the F# and debugging pages and every list that names the limit.
+
+**Architecture.** The debugger's evaluator stays the first reader, so data tips and conditions don't wait for a compiler. What it doesn't read goes out as `codalus/compileExpression`, the reverse request the C# language host answers for C# and Visual Basic; for an F# frame a process with FSharp.Compiler.Service (MIT) answers it, with the same contract: a small assembly the adapter loads into the program and calls. FSharp.Compiler.Service is large and not AOT-clean, so it never runs in the shell.
+
+**Split.** To settle at its plan; likely M97a, F# syntax in the evaluator (scope 1, 3 and 4), and M97b, compiled expressions (scope 2 and 5).
+
+**Tests.** `samples/FSharp` stopped in `Geometry.fs`: each form of the scope evaluated in Watch and as a condition, an expression that doesn't compile, a C# frame under an F# one read as C#.
+
+**Exit criteria.** On Windows, Linux and macOS, `shapes |> List.filter (fun s -> area s > 10.0)` answers in Watch while stopped in F# code, and a breakpoint condition written with `=` works.
+
+**Out of scope.** Debugging computation expressions and `task { }` step by step; Hot Reload of F# edits; F# expressions under netcoredbg (D90).
+
+**Risks.**
+- FSharp.Compiler.Service has no expression evaluator to build on, unlike Roslyn's workspace: a stopped frame's locals have to be handed to a compiled function as its parameters, with their F# types read from the program's assemblies.
+- Private and internal members, which the C# path reaches by ignoring accessibility, may not be reachable from compiled F#. An early spike answers this before the plan is final.
+- The first compiled expression waits for the compiler to start and read the references.
 
 ---
 
@@ -3873,7 +4608,7 @@ The "Codalus" column uses these terms:
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
 | Dev Tunnels | Trap |
-| Kubernetes | Candidate (databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121) |
+| Kubernetes | M79 (ADR 0143): the Kubernetes window, Apply to Cluster and changes with guards, port forwards and the agents' tools (M79a, done); manifests checked against the bundled and the cluster's schemas, Helm and Kustomize rendered (M79b, done); debugging in a pod, with a debug container for distroless images (M79c, done); databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121 |
 
 ### Data
 
@@ -4014,7 +4749,6 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Candidate | Notes |
 |---|---|
 | Real-time collaboration | A Live Share alternative. Large. Would need its own protocol and relay design. |
-| Code maps and dependency diagrams, architecture validation, Class Designer | Project, namespace and type graphs; layer rules as analyzers in users' solutions (M75 is only the repository's own rules); class diagrams (`.cd`) that can be viewed and edited. |
 | Data breakpoints | Break When Value Changes, on Windows x64 and x86 only: the runtime has them nowhere else. M68's spike ([ADR 0123](adr/0123-data-breakpoints.md)) works there, with the watched object pinned; deferred at M68's plan (D60). |
 | Native debugging | `lldb-dap` sessions for native dependencies, side by side with a managed session. True mixed mode needs netcoredbg changes. |
 | Instrumentation profiler | Exact call counts through our own `ICorProfiler`. From M18; M67's recorder is the base. |
@@ -4023,10 +4757,9 @@ These are the classic IDE or Rider features, or common requests, that aren't sch
 | Image editor | Pixel editing of icons and bitmaps, as the classic IDE has. |
 | Accessibility checker | Automated accessibility checks for running Avalonia apps, built on M19's diagnostics agent. |
 | Native AOT tooling | A trim and AOT warnings view, and a binary size analyzer (sizoscope, MIT). |
-| Kubernetes tooling | Manifests, cluster explorer, debugging in a pod. Builds on M17 and M21. |
 | Notebooks | `.ipynb` and Polyglot Notebooks through .NET Interactive (MIT). |
-| Unity and other game-engine C# | Mono soft-debugger reuse from M20. Community plugins. Godot is M71. |
-| Godot, round 2 | After M71: GDScript debugging over Godot's remote debugger protocol, the shader compiler's checks, GdUnit4 and GUT in the Test Explorer, the running game's live scene tree, Hot Reload into the running game. |
+| Other game engines' C# | Stride, FNA, MonoGame and the like. Community plugins. Godot is M71 and M77, Unity 7 is M98–M100. |
+| Unity 6 and older | Their Editor and players run on Mono, so debugging them needs the soft debugger (reuse from M20) and Unity's own ways of finding a process. Left out of M98–M100, which wait for CoreCLR. |
 | Uno Platform tooling | Community plugin. Uno is Apache-2.0. |
 | Kernel-level profiling | ETW and `perf_events` with native stacks. After M18. |
 | WebAssembly-sandboxed plugins | Enforced capabilities. After M22. |
@@ -4044,7 +4777,7 @@ Restated from the original project brief, plus what follows from it for the area
 
 ## Decision register
 
-These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. New questions get the next free number.
+These are the maintainer decisions this plan depends on. Update the status column at each checkpoint. As of 2026-10-28 every decision here is closed (D48 was decided that day). Last reviewed 2026-10-28. D59–D67 (2026-12-10) are open: each is settled at its milestone's plan. So are D73–D93 (2026-12-21). New questions get the next free number.
 
 | ID | Question | Needed by | Recommendation | Status |
 |---|---|---|---|---|
@@ -4116,6 +4849,33 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D65 | [M73](#m73--the-requests-window)'s questions: (1) parameter values shown or not; (2) which events: the DiagnosticSource bridge, the ActivitySources, or both by runtime version; (3) the N+1 threshold and the slow thresholds' defaults | M73's plan | (1) shown when the app logs them itself (EF Core's `EnableSensitiveDataLogging`), otherwise behind a setting that is off; (2) both, the ActivitySources where the runtime has them; (3) the same command five times in a request, 100 ms for a command, 1 s for a request | settled 2026-12-16 by defaults pending the maintainer's review: (1) shown when the app logs them; no setting, since the values the app doesn't log are in no event (ADR 0137); (2) both, EF Core's and SqlClient's diagnostic events and the ActivitySources' database spans, a span EF Core reported not counted twice; (3) as proposed, as settings (M73a) |
 | D66 | [M74](#m74--continuous-testing-and-failed-test-pictures)'s questions: (1) where the impact comes from: the Roslyn call graph, per-test coverage (a test at a time, or M67's recorder), or both; (2) what an edit the analysis can't bound runs; (3) the pictures: a package of ours the user adds, or a hook in the test host | M74's plan | (1) the call graph, which needs no run; per-test coverage when M67's recorder can give it; (2) its project's tests; (3) a package the IDE offers to add, so nothing changes the test's process unasked | settled 2026-12-16 by defaults pending the maintainer's review: (1) the call graph (M74a), per-test coverage not yet; (2) the tests of the test projects that depend on the edited project, with a setting for every test or none instead of a question (ADR 0138); (3) as proposed (M74b) |
 | D67 | [M75](#m75--architecture-analyzers)'s questions: (1) the rules' scope: `src/` only or `tests/` too, and which assemblies each covers; (2) suppressions: none at all, or `[SuppressMessage]` with a reason; (3) the simple bans through Roslyn's banned-API analyzer (MIT) or all of them ours; (4) the source scans' fate; (5) process starts without `ToolTelemetry` as a rule | M75's plan | (1) `src/` for every rule, `tests/` for CDL0001 and CDL0008; (2) `[SuppressMessage]` with a reason, listed in the checkpoint; (3) all ours, one assembly with tests in one place; (4) the scans an analyzer covers go; (5) yes, as CDL0009 | settled 2026-12-16 by defaults pending the maintainer's review: as proposed (M75a, ADR 0139) |
+| D68 | [M76](#m76--workloads-picked-at-setup-and-downloaded-on-demand)'s questions: (1) the mechanism; (2) a feature whose workload isn't here; (3) the setup's default; (4) which workloads; (5) offline machines; (6) an upgrade from 1.4; (7) where workloads are managed | issue #821 | (1) ADR 0119's components; (2) visible, asks at its first use; (3) none checked; (4) Data, .NET MAUI, Profiling, Godot, T4 text templates, Windows desktop designers; (5) ADR 0119's offline routes only; (6) every workload, downloaded in the background; (7) Tools → Workloads and Components | settled by the maintainer 2026-12-20 ([ADR 0140](adr/0140-workloads.md)) |
+| D69 | [M77](#m77--godot-round-2)'s questions: (1) the scope; (2) a game with C# and GDScript; (3) the scene tree; (4) Hot Reload; (5) Godot's test frameworks; (6) the shaders; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all five; (2) both, always, in one session; (3) the Live Visual Tree and Live Property Explorer, editable, with picking; (4) on save, GDScript and scenes; (5) headless Godot, GdUnit4 and GUT; (6) a port of Godot's shader front end; (7) four | settled by the maintainer 2026-12-20 ([ADR 0141](adr/0141-gdscript-debugging.md)) |
+| D70 | [M78](#m78--code-maps-layer-validation-and-class-diagrams)'s questions: (1) the scope; (2) code maps; (3) layer validation; (4) the layer diagram's format; (5) the Class Designer's edits; (6) the layout; (7) the pull requests | the maintainer's pick of 2026-12-20 | (1) all three; (2) `.dgml` documents; (3) a diagram drawn in the IDE and an analyzer of our own; (4) the classic IDE's `.layerdiagram`; (5) they change the code, in C# and Visual Basic; (6) MSAGL; (7) three | settled by the maintainer 2026-12-20 ([ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)) |
+| D71 | [M78](#m78--code-maps-layer-validation-and-class-diagrams)c's questions: (1) where members are edited; (2) how an edit that changes several files undoes; (3) how types reach a diagram; (4) where a new type's code goes | the maintainer's pick of 2026-12-21 | (1) a Class Details tool window, as the classic IDE's, and renaming in the shape; (2) one undo reverses the whole edit in every file, open or closed; (3) dragging from Solution Explorer and Class View, *View Class Diagram*, *Add to Class Diagram*, and a Toolbox that creates types and draws inheritance and associations; (4) a dialog asks the name, access, project and file (a new file by default), as the classic IDE's | settled by the maintainer 2026-12-21 ([ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)) |
+| D72 | [M79](#m79--kubernetes-tooling)'s questions: (1) the scope; (2) how a pod is debugged; (3) whether the IDE deploys; (4) where manifest schemas come from; (5) Helm and Kustomize; (6) which changes to a cluster, and their guards; (7) what agents may do | the maintainer's pick of 2026-12-21 | (1) all three, in pull requests; (2) attach in the pod: the debugger copied in, or in an ephemeral container; (3) attach only, deploying stays the user's; (4) bundled schemas and the connected cluster's own; (5) rendered and checked, values against `values.schema.json`; (6) apply after a dry-run diff, delete, scale, restart, cordon, destructive ones as D38, production contexts asking for their name; (7) agents read with secrets redacted, their changes approved, production always asked | settled by the maintainer 2026-12-21 ([ADR 0143](adr/0143-kubernetes.md)) |
+| D73 | [M80](#m80--the-opentelemetry-window)'s questions: (1) which signals: traces, logs, metrics; (2) when the receiver runs; (3) how much is kept | M80's plan | (1) all three; (2) while the window is open, for apps the IDE runs and debugs; (3) the latest 10,000 spans and logs within 200 MB | open |
+| D74 | [M81](#m81--mutation-testing)'s questions: (1) Stryker.NET or our own engine; (2) where the results show; (3) whole runs or changed code | M81's plan | (1) Stryker.NET, the user's tool; (2) a window and the editor's gutter; (3) both, changed code by default | open |
+| D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | open |
+| D76 | [M83](#m83--grpc-requests)'s questions: (1) requests in `.http` files or a format of their own; (2) streaming calls in the editor; (3) descriptors from `.proto` files, reflection or both | M83's plan | (1) `.http` files, as the classic IDE's REST requests; (2) yes; (3) both | open |
+| D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | open |
+| D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution; (4) New Scratch File's key | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | decided 2026-12-22 by the maintainer: (1) and (3) per user, in the user data folder's `scratches`; (2) C# as file-based apps, SQL on a Database Explorer connection, HTTP sends, the others edit only; (4) `Ctrl+Alt+Shift+Insert` (ADR 0146) |
+| D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
+| D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | open |
+| D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | (1) AI Console's CLIs and AI Chat's agents, agent mode included; (2) from the prompt to the answer: the CLI's hooks (Claude, Codex) or ACP's prompt and response, else Enter in the console; (3) a Git folder of Codalus's own in the user's state; (4) both: an Agent Changes window with a diff, and Keep and Undo inline in editors; (5) a three-way merge that keeps your edits, the merge editor on a conflict; (6) 30 days, 1 GB per workspace, both settings; two pull requests (M88a, M88b) | settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)) |
+| D82 | [M89](#m89--parallel-agents-in-worktrees)'s questions: (1) where worktrees go; (2) how many at once; (3) a window per worktree or one window; (4) how a task ends | M89's plan | (1) beside the repository, outside its folder; (2) a setting, 3 by default; (3) the Agents window, a window per worktree on request; (4) merge, pull request or discard | open |
+| D83 | [M90](#m90--send-to-agent-from-every-window)'s questions: (1) a reference the agent resolves or the content pasted; (2) which windows first; (3) the prompts | M90's plan | (1) a reference, through `get_context`; (2) the Error List, Test Explorer, the exception helper, Requests; (3) one per kind, editable | open |
+| D84 | [M91](#m91--see-what-the-agent-is-doing)'s questions: (1) what's marked; (2) Follow Agent on by default; (3) where the plan shows | M91's plan | (1) files read and changed; (2) off; (3) beside the console or chat | open |
+| D85 | [M92](#m92--agent-sessions-as-history)'s questions: (1) what's kept; (2) for how long; (3) how a commit links to its session | M92's plan | (1) prompts, tool calls, turns, redacted; (2) 90 days, a setting; (3) the IDE's own note, a trailer only when turned on | open |
+| D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | open |
+| D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | open |
+| D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | open |
+| D89 | [M96](#m96--f-round-2)'s questions: (1) who gets the new tools: everyone at once, or an update offered; (2) a C# project F# needs that isn't built: built by itself or offered; (3) where F# tests are read from source: FsAutoComplete's `fsharp/testDetected` or a scanner of our own | M96's plan | (1) offered, as the first install was, with the installed version kept working until then; (2) built by itself in a trusted folder, with a setting; (3) FsAutoComplete's, once it's shown to cover files that aren't open | open |
+| D90 | [M97](#m97--f-expressions-in-the-debugger)'s questions: (1) how F# is evaluated: translated to what the debugger's interpreter reads, compiled by FSharp.Compiler.Service, or both; (2) where the compiler runs; (3) whether netcoredbg gets it | M97's plan | (1) both: the interpreter first, the compiler for the rest, as for C# (ADR 0094); (2) a process of its own, a component downloaded on first use; (3) no | open |
+| D91 | [M98](#m98--unity-projects-and-the-editor)'s questions: (1) how the Editor and the IDE talk: Unity's own IDE package and its protocol, or a small package of ours; (2) who adds a package to the project; (3) which Unity versions open; (4) core or a workload | M98's plan | (1) a package of ours (MIT), as Unity's knows only the IDEs it was written for; (2) the IDE offers, the user agrees, and the change to `Packages/manifest.json` is shown first; (3) Unity 7.0 and later in full, older ones as plain C# projects with a line that says so; (4) a Unity workload, as Godot's | open |
+| D92 | [M99](#m99--unity-debugging-on-coreclr)'s questions: (1) what `F5` does: attach to the open Editor, and enter Play mode or not; (2) an Editor in Release code optimization; (3) which players; (4) IL2CPP players | M99's plan | (1) attach and enter Play mode, with Attach to Unity Editor beside it; (2) offer to switch it to Debug through the Editor's package; (3) CoreCLR desktop players on this machine; (4) left out, a candidate of its own | open |
+| D93 | [M100](#m100--unity-tests-assets-and-profiling)'s questions: (1) where tests run: the open Editor, a batch-mode Editor or both; (2) which C# checks against assets; (3) the running game's Hierarchy in the Live Visual Tree; (4) shaders; (5) the pull requests | M100's plan | (1) the open Editor, batch mode when none is open; (2) uses in scenes and prefabs, tags, layers, scene names and input actions; (3) yes; (4) highlighting only; (5) three | open |
+| D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6, then 1.5 (2026-12-22), as it also keeps the plugins and state that an install over the app deleted |
 
 ## Change log
 
@@ -4429,3 +5189,29 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-16: M74c built: a smoke step for continuous testing (`testing.continuous`).
 - 2026-12-16: M73c built: a smoke step for the Requests window (`web.requests`).
 - 2026-12-16: M74d built: a test's attachments in TRX files, exported and imported.
+- 2026-12-20: M76 added (issue #821, D68 settled by the maintainer, [ADR 0140](adr/0140-workloads.md)): six workloads, the data, MAUI, diagnostics, GDScript and T4 hosts and the Windows desktop designers, leave the packages for release assets that the IDE downloads when they are picked at setup or first used; phase 4.
+- 2026-12-20: M76 built ([m76](checkpoints/m76.md)): the workloads leave the release packages and download when a feature first needs one or when picked as cards at setup or in Tools → Workloads and Components. The roadmap has no milestone planned after it: the Unscheduled candidates wait for the maintainer's pick (D30).
+- 2026-12-20: M77 added (D69 settled by the maintainer, [ADR 0141](adr/0141-gdscript-debugging.md)): Godot's second round, GDScript debugging with C# in one session, the live scene tree, Hot Reload, GdUnit4 and GUT, and the shaders; four pull requests.
+- 2026-12-20: M77a built: GDScript's debugger (`codalus-gdscripthost --dap`) over Godot's remote debugger protocol, joined to a game's C# session.
+- 2026-12-20: The Start page redesigned for 1.5 by the maintainer's choices ([design](design/controls.md#the-start-page-15)): a document in the editor area whenever nothing is open, in place of M66's Start tool window (`welcome.view`), with the start window's recent list, Get started, Customize, the running version's What's new from the `CHANGELOG.md` the shell carries, a tip and Learn; `StartPageTests`, `ReleaseNotesTests`, and the `shell.startWindow` smoke step's `start-page.png`. Its QA pass (Linux; Harbor Dark and Light, Classic Blue, High Contrast; English, German and the pseudo-language; 100 % and 200 %; wide, medium and narrow) found and fixed: the cards on the document well's dark fill in Classic Blue, a tip's buttons and the Learn links running past their card, uneven tiles touching in the narrow grid, scroll bars over the tiles, the keyboard nowhere after Close Solution and after the last entry was removed, a recent entry's long name or folder trimmed without a tooltip (the start window's too), and a search left in the list after opening from it. Open: the website's Features screenshot, from the first CI run's `start-page.png` (`eng/update-screenshots.sh`).
+- 2026-12-20: M77b and M77c built: the running game's scene tree and Hot Reload on save; GdUnit4 and GUT in the Test Explorer.
+- 2026-12-20: M77d built ([m77d](checkpoints/m77d.md)): Godot's shader front end ported for `.gdshader` checks, completion and navigation; M77 done.
+- 2026-12-20: M78 added (the Unscheduled candidates' review, D70 settled by the maintainer, [ADR 0142](adr/0142-code-maps-layers-class-diagrams.md)): code maps, layer validation and the Class Designer; three pull requests.
+- 2026-12-20: M78a built ([m78a](checkpoints/m78a.md)): code maps, `.dgml` documents generated from the solution or a symbol, expanded group by group and laid out by MSAGL in the C# language host.
+- 2026-12-21: M78b built ([m78b](checkpoints/m78b.md)): layer diagrams and the `Codalus.DependencyValidation` analyzer.
+- 2026-12-21: M78c built ([m78c](checkpoints/m78c.md)): the Class Designer, `.cd` documents whose edits change the code in C# and Visual Basic with one undo across files, the Class Details window, the Toolbox's items and the new type dialog (D71); M78 done. The roadmap has no milestone planned after it: the Unscheduled candidates wait for the maintainer's pick (D30).
+- 2026-12-21: M79 added (the Unscheduled candidates' review, D72 settled by the maintainer, [ADR 0143](adr/0143-kubernetes.md)): Kubernetes tooling, the cluster explorer, manifests and debugging in a pod, in three pull requests.
+- 2026-12-21: M79a built ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards and production contexts, port forwards, shells, and the agents' `kubernetes_*` tools.
+- 2026-12-21: M79b built ([m79b](checkpoints/m79b.md)): Kubernetes manifests checked and completed against the bundled and the cluster's own schemas, and Render for Helm charts and kustomizations, with the maintainer's three answers (completion with snippets; the window's context, cached; the chart's values and a read-only document).
+- 2026-12-21: M80–M87 added, the maintainer's pick of new features that weren't on the roadmap, each with its open questions (D73–D80) for its plan: the OpenTelemetry window (M80), mutation testing (M81), a dependency audit with an SBOM (M82), gRPC requests (M83), public API compatibility (M84), scratch files (M85), duplicate code (M86) and the project dependency graph (M87).
+- 2026-12-21: M88–M95 added, the maintainer's agentic improvements, each with its open questions (D81–D88) for its plan: review and rewind agent turns (M88, being planned), parallel agents in worktrees (M89), Send to Agent from every window (M90), seeing what the agent is doing (M91), agent sessions as history (M92), agent rules and project memory (M93), AI review before commit (M94) and the task inbox (M95).
+- 2026-12-21: the [release plan](#release-plan) added, the maintainer's: 1.5 cut after M79c; 1.6 review what agents do (M88, M91, M93, M85); 1.7 know your dependencies (M82, M84, M87, M94); 1.8 agents in parallel (M89, M90, M92, M95); 1.9 quality and services (M81, M86, M80, M83); the TFVC plugin's 0.3 to 0.5 alongside 1.6 to 1.8.
+- 2026-12-21: M96 (F#, round 2: current tools, C# references built when missing, tests from the source) and M97 (F# expressions in the debugger) added, the maintainer's request, each with its open questions (D89, D90) for its plan. Their releases are suggested in the [release plan](#release-plan), not decided.
+- 2026-12-21: M98–M100 added, the maintainer's request: [Unity on CoreCLR](#unity-on-coreclr), waiting for Unity 7.0's release: projects and the Editor (M98), debugging (M99), then tests, assets and profiling (M100), each with its open questions (D91–D93) for its plan. They're outside the release plan. Unity left the Unscheduled candidates, except Unity 6 and older, which run on Mono.
+- 2026-12-21: M79c built ([m79c](checkpoints/m79c.md)): debugging .NET in a pod, with the maintainer's answer on the debug container's image (`mcr.microsoft.com/dotnet/runtime-deps`, changeable in `kubernetes.debugImage`). M79 is done.
+- 2026-12-21: M101 added from issue #876, the maintainer's request: a folder choice in Windows' Setup.exe, in 1.6 (D94 decided). For 1.5, the command-line choice (`--installto`, winget's `--location`) is documented.
+- 2026-12-21: D81 settled by the maintainer (ADR 0144); M88a built: agent turns checkpointed in a Git folder of Codalus's own, the Agent Changes window, Keep and Undo per change in the diff, and Rewind ([m88a](checkpoints/m88a.md)).
+- 2026-12-22: M101 built ([m101](checkpoints/m101.md)) and moved from 1.6 to 1.5, the maintainer's choice.
+- 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.
+- 2026-12-22: D78 settled by the maintainer (ADR 0146); M85 built ([m85](checkpoints/m85.md)) and moved up to 1.5 by the maintainer: scratch files in the user data folder, the Scratches node in Solution Explorer, C# scratches as file-based apps in the language service, run and debugged, SQL scratches keeping their connection. The start window's recent list is left for a 1.x update.
+- 2026-12-23: the maintainer put M96 (F#, round 2) in 1.6 and M97 (F# expressions in the debugger) in 1.9.

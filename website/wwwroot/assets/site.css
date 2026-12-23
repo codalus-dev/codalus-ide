@@ -189,7 +189,8 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .shot > figure:has(> img[loading="lazy"]:only-child) { content-visibility: auto; aspect-ratio: 1280 / 800; }
 .shot img { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 800; }
 /* A picture's looping video (site.js, the home page): over the picture, shown once it plays, with a button that pauses
-   it, shown under the pointer, on focus, while paused and on touch screens. */
+   it, shown under the pointer, on focus, while paused and on touch screens. Until a video that may not start by itself
+   has been played (is-waiting), the button is a big Play in the middle of the picture. */
 .motion { position: relative; }
 .motion video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.3s ease; }
 .motion.is-playing video { opacity: 1; }
@@ -197,6 +198,7 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
   position: absolute; right: 12px; bottom: 12px; width: 36px; height: 36px; display: grid; place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff;
   cursor: pointer; opacity: 0; transition: opacity 0.2s ease;
+  forced-color-adjust: none; /* a contrast theme would color every border, and the triangle is made of them */
 }
 .motion-toggle::before {
   content: ""; box-sizing: border-box; width: 10px; height: 12px; border: solid currentColor; border-width: 0 3px;
@@ -204,6 +206,10 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .motion.is-paused .motion-toggle::before {
   width: 0; height: 0; margin-left: 3px; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor;
 }
+.motion.is-waiting .motion-toggle {
+  right: calc(50% - 36px); bottom: calc(50% - 36px); width: 72px; height: 72px; background: rgba(0, 0, 0, 0.72);
+}
+.motion.is-waiting .motion-toggle::before { margin-left: 6px; border-width: 13px 0 13px 21px; }
 .motion:hover .motion-toggle, .motion-toggle:focus-visible, .motion.is-paused .motion-toggle { opacity: 1; }
 @media (hover: none) { .motion-toggle { opacity: 0.85; } }
 .shot figcaption {
@@ -496,8 +502,30 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .docs-toc a:hover { color: #fff; }
 
 .prose { line-height: 1.65; color: var(--text-soft); }
+/* What's new: the release's showcase (website/Site/Showcase.cs), each major feature with its picture and the text
+   beside it, the sides alternating on a wide screen, above the release notes. */
+.showcase { padding-top: 56px; display: flex; flex-direction: column; gap: clamp(40px, 6vw, 72px); }
+.showcase-item { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 48px; }
+.showcase-item:nth-of-type(even) { flex-direction: row-reverse; }
+.showcase-item > .shot { flex: 3 1 560px; min-width: 0; }
+.showcase-text { flex: 2 1 300px; display: flex; flex-direction: column; gap: 12px; }
+.showcase-text h3 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+.showcase-text p { margin: 0; color: var(--text-body); font-size: 17px; }
+.showcase-text ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); font-size: 15px; }
+/* Features: the same features as cards, each with its picture. */
+.showcase-card > .shot { border-radius: 10px; }
 .whats-new { max-width: 860px; padding-block: 56px 96px; }
+/* The compare and Linux pages: an article under the page's intro. */
+.article { max-width: 980px; padding-top: 56px; }
 .whats-new .prose li + li { margin-top: 14px; }
+/* What's new: every release's page, below its notes. */
+.release-list { max-width: 860px; padding-bottom: 96px; margin-top: -40px; }
+.release-list h2 { margin: 0 0 16px; }
+.release-list ul { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.release-list li a, .release-list li span { display: inline-block; min-width: 64px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; text-align: center; }
+.release-list li a:hover { background: var(--surface-hover); border-color: var(--line-hover); }
+.release-list li span { background: var(--surface-strong); border-color: var(--line-accent); font-weight: 700; }
+.whats-new-changelog { max-width: 860px; padding-bottom: 96px; margin-top: -72px; }
 .prose > :first-child { margin-top: 0; }
 .prose h1 { margin: 0 0 20px; font-size: clamp(36px, 4.6vw, 56px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 800; color: var(--text); }
 .prose h2 { margin: 48px 0 12px; font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 800; color: var(--text); }

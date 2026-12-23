@@ -172,7 +172,7 @@ internal static partial class BuiltIns
             }
         });
         Add("project.runCustomTool", "Run Custom Tool", "Project", p => shell.RunCustomToolAsync(p), "solutionOpen");
-        Add("run.startWithoutDebugging", "Start Without Debugging", "Debug", p => shell.StartWithoutDebuggingAsync(p), Idle);
+        Add("run.startWithoutDebugging", "Start Without Debugging", "Debug", p => shell.StartWithoutDebuggingAsync(p), "(solutionOpen || activeDocumentIsScratch) && !buildRunning"); // a C# scratch runs with none open (M85)
         Add("run.startProjectWithoutDebugging", "Start Project Without Debugging", "Debug", shell.StartProjectWithoutDebuggingAsync, Idle); // Solution Explorer's Debug ▸ (#547)
         // From .NET 6 (M33): for an older startup project the command is disabled, and the menu says why.
         Add("run.startWithHotReload", "Start with Hot Reload", "Debug", shell.StartWithHotReloadAsync, Idle + " && hotReloadSupported");
@@ -210,16 +210,19 @@ internal static partial class BuiltIns
 
         const string Context = SolutionExplorerView.ContextMenuLocation;
         const string Startable = "explorerItemKind == project && explorerItemStartable";
+
+        // A shared project has no output of its own: it isn't built or started (its files build with the projects that import them).
+        const string Builds = "explorerItemKind == project && !explorerProjectShared";
         menus.Add(
         [
             // The menu bar is BuiltIns.Menus.cs.
             Item(Context, "build.buildSolution", "0-build", 1, "explorerItemKind == solution", "Build Solution"),
             Item(Context, "build.rebuildSolution", "0-build", 2, "explorerItemKind == solution", "Rebuild Solution"),
             Item(Context, "build.cleanSolution", "0-build", 3, "explorerItemKind == solution", "Clean Solution"),
-            Item(Context, "build.buildProject", "0-build", 1, "explorerItemKind == project", "Build"),
-            Item(Context, "build.rebuildProject", "0-build", 2, "explorerItemKind == project", "Rebuild"),
-            Item(Context, "build.cleanProject", "0-build", 3, "explorerItemKind == project", "Clean"),
-            Item(Context, "run.setStartupProject", "4-solution", 0, "explorerItemKind == project"),
+            Item(Context, "build.buildProject", "0-build", 1, Builds, "Build"),
+            Item(Context, "build.rebuildProject", "0-build", 2, Builds, "Rebuild"),
+            Item(Context, "build.cleanProject", "0-build", 3, Builds, "Clean"),
+            Item(Context, "run.setStartupProject", "4-solution", 0, Builds),
             // Debug ▸ (#547): the classic IDE's, for a project that starts (a program, or a Roslyn component's profile).
             MenuItemRule.ForSubmenu(Context, SolutionExplorerView.DebugMenuLocation, "Debug", shell) with { Group = "4-solution", Order = 1, When = WhenClause.Parse(Startable) },
             Item(SolutionExplorerView.DebugMenuLocation, "debug.startNewInstance", "1-start", 0, Startable),
@@ -227,6 +230,12 @@ internal static partial class BuiltIns
             Item(SolutionExplorerView.DebugMenuLocation, "debug.stepIntoNewInstance", "1-start", 2, Startable),
             Item(Context, "run.configureStartupProjects", "4-solution", 2, "explorerItemKind == solution"),
             Item(Context, "project.runCustomTool", "1-open", 9, "explorerItemInProject && explorerItemName =~ /(?i)\\.(resx|tt)$/"),
+            // Show on Code Map (M78a): a code file's types.
+            Item(Context, "architecture.showOnCodeMap", "1-open", 10, "explorerItemKind == file && explorerItemName =~ /(?i)\\.(cs|vb)$/"),
+            // Add to Layer Diagram (M78b): a C# or Visual Basic project.
+            Item(Context, "architecture.addToLayerDiagram", "4-solution", 3, "explorerItemKind == project && explorerProjectRoslyn"),
+            // View Class Diagram (M78c): a C# or Visual Basic project's types, or a code file's.
+            Item(Context, "architecture.viewClassDiagram", "1-open", 11, "(explorerItemKind == project && explorerProjectRoslyn) || (explorerItemKind == file && explorerItemName =~ /(?i)\\.(cs|vb)$/)"),
         ]);
     }
 }

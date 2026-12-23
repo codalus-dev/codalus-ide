@@ -29,15 +29,24 @@
     <ProjectReference Include="..\Codalus.LanguageServices.Protocol\Codalus.LanguageServices.Protocol.csproj" />
     <!-- Godot games' scenes and settings, for the GODOT checks of their C# (ADR 0121). -->
     <ProjectReference Include="..\Codalus.Godot\Codalus.Godot.csproj" />
+    <!-- Validate and Generate Dependencies on a layer diagram run the analyzer users add to their projects (M78b). -->
+    <ProjectReference Include="..\Codalus.DependencyValidation\Codalus.DependencyValidation.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" />
-    <!-- Visual Basic (M35): the same Roslyn, in the same workspace. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" />
-    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Features" />
+    <!--
+      Visual Basic (M35): the same Roslyn, in the same workspace. The host compiles against it, but its assemblies are the
+      Visual Basic workload's (ADR 0140): lshost-vb/ (Codalus.LanguageServices.VisualBasic), loaded by VisualBasicPart.cs
+      when they're there. Without them the host serves C# only.
+    -->
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Features" ExcludeAssets="runtime" />
     <PackageReference Include="ICSharpCode.Decompiler" />
+    <!-- MSAGL: the layout of code maps, layer diagrams and class diagrams (M78a, codalus/graphLayout). -->
+    <PackageReference Include="AutomaticGraphLayout" />
     <!--
       Hot Reload while debugging (M55, ADR 0086): Roslyn's Edit and Continue service, which dotnet watch reaches through
       an internal wrapper. Publicizer compiles this host against Features with that namespace's internals made public

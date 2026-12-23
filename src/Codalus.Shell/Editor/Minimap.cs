@@ -201,7 +201,8 @@ public sealed class Minimap : Control
             }
 
             Paint(_bitmap, scale);
-            context.DrawImage(_bitmap, new Rect(0, 0, size.Width / scale, size.Height / scale));
+            // The source rectangle is in physical pixels. Using the bitmap's logical size crops and enlarges it at high DPI.
+            context.DrawImage(_bitmap, new Rect(0, 0, size.Width, size.Height), new Rect(0, 0, size.Width / scale, size.Height / scale));
         }
 
         if (VisibleArea is { } area)

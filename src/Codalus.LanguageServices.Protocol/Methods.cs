@@ -67,6 +67,9 @@ public static class Methods
     public const string DecompileModule = "codalus/decompileModule";
     public const string WorkspaceStatus = "codalus/workspaceStatus";
     public const string TestCandidates = "codalus/testCandidates";
+
+    /// <summary>A Godot workspace's GdUnit4 and GUT test suites, from the GDScript host (M77c).</summary>
+    public const string GodotTests = "codalus/godotTests";
     public const string TypeOutline = "codalus/typeOutline";
     public const string SymbolIndex = "codalus/symbolIndex";
     public const string ExternalSymbols = "codalus/externalSymbols";
@@ -78,8 +81,32 @@ public static class Methods
     public const string CodeCleanup = "codalus/codeCleanup";
     public const string PasteImports = "codalus/pasteImports";
     public const string CodeActionOptions = "codalus/codeActionOptions";
+
+    /// <summary>The Fix All scopes a listed code fix supports (#829).</summary>
+    public const string FixAllScopes = "codalus/fixAllScopes";
+
+    /// <summary>A listed code fix applied to every occurrence in a scope (#829): its <c>WorkspaceEdit</c>.</summary>
+    public const string FixAll = "codalus/fixAll";
+
+    /// <summary>LSP's work done progress, reported on the token a request carries (<c>codalus/fixAll</c>).</summary>
+    public const string Progress = "$/progress";
     public const string SyntaxTree = "codalus/syntaxTree";
     public const string CodeMetrics = "codalus/codeMetrics";
+
+    /// <summary>A code map's nodes and links: the solution's assemblies, a node's children, symbols, related symbols (M78a).</summary>
+    public const string CodeMap = "codalus/codeMap";
+
+    /// <summary>A layered layout of a graph with nested groups, with routed links (M78a, MSAGL).</summary>
+    public const string GraphLayout = "codalus/graphLayout";
+
+    /// <summary>M78b: a layer diagram checked against the solution's code, or the dependencies between its layers.</summary>
+    public const string LayerValidation = "codalus/layerValidation";
+
+    /// <summary>M78c: the types a class diagram draws, with their members, bases and interfaces.</summary>
+    public const string ClassDiagram = "codalus/classDiagram";
+
+    /// <summary>M78c: a change to the code made from a class diagram, as a workspace edit.</summary>
+    public const string ClassDiagramEdit = "codalus/classDiagramEdit";
 
     /// <summary>ASP.NET Core endpoints in the solution: minimal API routes and controller actions (M15a).</summary>
     public const string AspNetEndpoints = "codalus/aspnet/endpoints";

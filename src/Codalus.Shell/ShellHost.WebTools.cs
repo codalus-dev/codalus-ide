@@ -42,6 +42,11 @@ public sealed partial class ShellHost
             return null;
         }
 
+        if (RefuseSharedProject(chosen.Item1))
+        {
+            return null; // (a folder of a shared project too: the scaffolders build the project they write into)
+        }
+
         foreach (var open in Layout.Documents.OfType<SolutionManagementDocument>().Where(d => d.ViewModel is ScaffoldViewModel).ToList())
         {
             Layout.CloseDocument(open);
@@ -162,6 +167,11 @@ public sealed partial class ShellHost
         if ((project is not null ? Path.GetFullPath(project) : CurrentProject()) is not { } chosen)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.webTools.selectAProjectToManageIts", "Select a project to manage its service references."), TimeSpan.FromSeconds(4));
+            return null;
+        }
+
+        if (RefuseSharedProject(chosen))
+        {
             return null;
         }
 

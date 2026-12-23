@@ -30,7 +30,7 @@ Every release on the [releases page](https://github.com/codalus-dev/codalus-ide/
 
 | OS | Download | How |
 |---|---|---|
-| Windows | `codalus-<version>-win-x64-setup.exe`, or `-win-arm64-setup.exe` on Windows on Arm | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus`, adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. |
+| Windows | `codalus-<version>-win-x64-setup.exe`, or `-win-arm64-setup.exe` on Windows on Arm | Run it. It installs for you alone (no administrator rights) into `%LocalAppData%\Codalus` or a folder you pick ([below](#another-folder-or-drive-on-windows)), adds Codalus IDE to the Start menu and `codalus` to your `PATH`, and updates itself. Uninstall it from Settings → Apps. |
 | Windows | winget | `winget install Codalus.Codalus` installs the same Setup.exe, for your PC's architecture, once the package is published there (stable releases only). |
 | Windows | `codalus-<version>-win-x64.zip` or `-win-arm64.zip` | A portable build: unzip anywhere and run `codalus.exe`. It doesn't update itself. |
 | macOS | `codalus-<version>-osx-arm64.pkg`, or `-osx-x64.pkg` on an Intel Mac | Open it and choose to install for you (`~/Applications`) or for every user (`/Applications`). The app belongs to you either way, and updates itself. |
@@ -45,13 +45,30 @@ Every release on the [releases page](https://github.com/codalus-dev/codalus-ide/
 
 The packages (and the Arch Linux install script's) add Codalus IDE to the applications menu and `codalus` to your `PATH`. The AppImage and the `.tar.gz` don't.
 
-What only some features use isn't in the packages: the remote server and helper processes for other platforms, the Codalus debugger for remote Linux machines, containers, Android and iOS, its other builds for this machine (x64 programs on Apple silicon and remote Intel Macs, 32-bit .NET Framework programs on Windows, x64 .NET Framework programs on Windows on Arm), and DuckDB's engine. The first feature that needs them downloads them from your version's release, after a question. On a machine without internet access, bring them with an offline layout or the release's files ([Components](settings.md#components)).
+What only some features use isn't in the packages: the remote server and helper processes for other platforms, the Codalus debugger for remote Linux machines, containers, Android and iOS, its other builds for this machine (x64 programs on Apple silicon and remote Intel Macs, 32-bit .NET Framework programs on Windows, x64 .NET Framework programs on Windows on Arm), DuckDB's engine, and the [workloads](settings.md#workloads) (from 1.5: Data, Cloud and NoSQL databases, .NET MAUI, Profiling and diagnostics, and Godot). The first feature that needs them downloads them from your version's release, after a question. On a machine without internet access, bring them with an offline layout or the release's files ([Components](settings.md#components)).
 
 **The macOS installer and app are signed and notarized** (from 0.13.0), so they open without a warning. **The Windows installer isn't code-signed yet** (signing follows in a 1.x update), so its first start asks for confirmation (SmartScreen, "Windows protected your PC"): choose **More info**, then **Run anyway**.
 
 A macOS build from before 0.13.0 isn't signed: if Gatekeeper says "Apple could not verify…", close the message, open System Settings → Privacy & Security, and choose **Open Anyway** next to the installer or the app, then open it again. (Since macOS 15, right-click → Open no longer skips the check.)
 
 From a Windows terminal, `codalus` runs the installed app and waits for it, so `git config core.editor "codalus --wait"` works. As a windowed program it prints `--version` and `--help` to the console window rather than to a pipe.
+
+### Another folder or drive on Windows
+
+Setup shows the folder it installs to, `%LocalAppData%\Codalus`, with the room it needs and what's free on that drive. **Install** installs there; **Change Folder…** picks another folder first.
+
+- **A folder of its own**: a folder that's new or empty is used as it is. When the one you pick has other files, or is a drive's root, Codalus IDE gets a `Codalus` folder inside it, which Setup shows before it installs.
+- **What Setup refuses**: a network folder, a removable drive, a folder you can't create files in (`C:\Program Files`, say) and a drive without enough room. It says which, and **Change Folder…** picks another.
+- **What goes there**: the app and its updates, the [workloads](settings.md#workloads) and other components it downloads, its caches and its logs. Settings stay in `%AppData%\Codalus`, and plugins in `%LocalAppData%\Codalus`. An app installed in another folder before 1.5 keeps its downloads, caches and logs in `%LocalAppData%\Codalus`.
+- **Already installed**: Setup offers to install over it, where it is. Your settings, plugins, downloads and logs are kept. Close Codalus IDE first. To move it, uninstall it in Settings → Apps first.
+- **From the command line**: `--installto` names the folder, and Setup doesn't ask. Give it a new folder: one that's already there is replaced, with what's in it.
+
+  ```powershell
+  .\codalus-<version>-win-x64-setup.exe --installto "D:\Codalus"
+  ```
+
+- **With winget**: `winget install Codalus.Codalus --location "D:\Codalus"`, once the package is published there.
+- **Settings and plugins too**: set the environment variable `CODALUS_USER_DATA_DIR` to a folder (`setx CODALUS_USER_DATA_DIR "D:\CodalusData"`) before the first start. If you've already used Codalus IDE, it then starts as new: your settings and plugins aren't moved.
 
 ### Arch Linux
 
@@ -91,7 +108,7 @@ Updates replace the file where it is, so put it where it will stay (`~/Applicati
 
 | Command | What it does |
 |---|---|
-| `codalus App.slnx`, `codalus src/App.csproj`, `codalus folder` | Opens the solution, project or folder: in the running window when it has nothing open (it comes to the front), otherwise in a new window. [System integration](settings.md#system-integration)'s Open with Codalus IDE starts the same command. |
+| `codalus App.slnx`, `codalus src/App.csproj`, `codalus folder` | Opens the solution, project or folder: in the running window when it has nothing open (it comes to the front), otherwise in a new window. A window that has it open already, or is opening it (asking whether to trust its folder, say), just comes to the front. [System integration](settings.md#system-integration)'s Open with Codalus IDE starts the same command. |
 | `codalus Program.cs:12:5` | Opens the file in the running window, at line 12, column 5 (`:column` and `:line` are optional), and brings the window to the front. Without a running window it opens a new one. |
 | `codalus --new-window Program.cs` | Opens the file (or solution, or folder) in a new window, even when one is running. |
 | `codalus --skip-setup` | Starts without the [first-run setup](#the-first-run-setup), for scripts and automation (`CODALUS_SKIP_SETUP=1` does the same). The setup still shows at a later start. |
@@ -110,7 +127,7 @@ To build from source, see the repository's README.
 
 ### The first-run setup
 
-The first time Codalus IDE starts for a user data folder, **Set up Codalus IDE** opens in its own window, before the start window. It opens on a welcome page, then has five steps, each optional, and ends on a summary.
+The first time Codalus IDE starts for a user data folder, **Set up Codalus IDE** opens in its own window, before the start window. It opens on a welcome page, then has six steps, each optional, and ends on a summary (five in a build from source, which has every workload).
 
 **The welcome page** has **Language** at its top, each language listed by its own name: the language of menus, commands and windows, and of compiler messages, code fixes and hovers ([Compiler messages language](settings.md#compiler-messages-language)). It's English unless you choose another, and a choice is saved at once, so **Use the defaults** keeps it too. Codalus IDE shows it once it starts again: at the end of the setup it restarts by itself, or offers to when the AI step still has something to set up in the main window. Later, Tools → Options → Environment → Display Language changes it ([Display language](settings.md#display-language)). The welcome page also says what the setup covers and asks where you come from: **Visual Studio**, **VS Code**, **Rider or ReSharper** or **Somewhere else**. Answering is optional and saves nothing. It only preselects the keyboard scheme on the Keyboard step (the Default keys, VS Code's or ReSharper's) and marks the matching importer on Your settings (a `.vssettings` file, or VS Code's settings); you can still choose otherwise on both. **Get Started** goes on; **Use the defaults** ends the setup there.
 
@@ -118,7 +135,8 @@ The first time Codalus IDE starts for a user data folder, **Set up Codalus IDE**
 2. **Keyboard**: the keyboard scheme: **Default** (the classic IDE's keys: F5 debugs, F6 builds, Ctrl+Q searches), VS Code's, ReSharper's or Emacs. Your own key bindings go over any of them ([Keyboard shortcuts](settings.md#keyboard-shortcuts)).
 3. **Your settings**: import from VS Code (its settings and key bindings, found in its user folder), from a `.vssettings` file the classic IDE exported (**From Visual Studio**), or from a file exported with Tools → Export Settings ([Moving your settings](settings.md#moving-your-settings)); or turn on [Settings Sync](settings.md#settings-sync) with a folder or a Git repository. When the folder or repository already has settings, they replace this machine's, without asking.
 4. **Tools**: the .NET SDK and git, found or offered. **Install…** shows exactly what would run; nothing installs until you choose **Install** (or **Run in Terminal**, or **Open Page**). The ways to install .NET, the notifications an install brings, and an install that runs in the terminal (where `sudo` asks for your password) open over the setup. Help → Check Environment lists everything else. Under **Your system**, two choices, both off: **Open Folders from the File Manager** (Open with Codalus IDE on a folder's right-click) and **Open Solutions and Project Files** (`.sln`, `.slnx`, `.slnf`, `.csproj`, `.vbproj`, `.fsproj` open in Codalus IDE). Leaving the step registers what you checked, for you alone ([System integration](settings.md#system-integration)); Skip setup doesn't.
-5. **AI**: your AI experience, as three cards. **No AI** is the IDE as it is: nothing is sent anywhere. The other two carry the same four facts, so you can compare them: who answers, what it does, what leaves this machine, and what you need.
+5. **Workloads** (from 1.5): Data, Cloud and NoSQL databases, .NET MAUI, Profiling and diagnostics, Godot and Visual Basic, each a card with its size and what it brings, grouped as apps and games, and data and tools, none checked; a **Details** pane lists what you check and the total download. The ones you check download in the background when the setup is done. A workload you leave out is still in the menus: the first feature that needs it asks, and Tools → Workloads and Components… adds or removes them later ([Workloads](settings.md#workloads)).
+6. **AI**: your AI experience, as three cards. **No AI** is the IDE as it is: nothing is sent anywhere. The other two carry the same four facts, so you can compare them: who answers, what it does, what leaves this machine, and what you need.
 
    | | A coding agent | The built-in assistant |
    |---|---|---|
@@ -148,7 +166,7 @@ It doesn't show:
 - when the command line opens something: a solution, folder or file, `--remote`, `codalus diff`, `codalus merge` or `--wait`;
 - with `--skip-setup` or `CODALUS_SKIP_SETUP=1`, and in the smoke test, benchmarks and `--screenshot` runs;
 - when Settings Sync is already on (its target is in your settings): your profile comes from it;
-- for a user data folder used before the setup existed (one with settings or a saved window), so an upgrade doesn't ask. That holds for the AI step too: if you set Codalus IDE up before it had one, nothing asks you now; Help → Set Up Codalus IDE shows it.
+- for a user data folder used before the setup existed (one with settings or a saved window), so an upgrade doesn't ask. That holds for the AI step too: if you set Codalus IDE up before it had one, nothing asks you now; Help → Set Up Codalus IDE shows it. The Workloads step is the exception: an IDE updated from 1.4 opens **Choose Workloads** at its first start, before the start window, with every workload checked, as 1.4 had them all. Clear the ones you don't use and press **Download**; **Skip** downloads none, and a feature that needs one asks for it the first time.
 
 ### The start window
 
@@ -170,7 +188,18 @@ File → Start Window brings it back. Environment → On Startup (`workbench.sta
 
 **Closing the IDE** hides its windows at once, and the helper processes shut down in parallel in the background, for up to 3 seconds. The programs you started (Start, Start Without Debugging, Start with Hot Reload) end with it, with the processes they started, first in that time. A `codalus` started meanwhile opens a window of its own.
 
-The Start page has the common actions, recent solutions and a tip that runs what it describes. (Get Started, the theme, keyboard scheme and imports that were at its top, is the first-run setup since 0.3: Help → Set Up Codalus IDE opens it.)
+### The Start page
+
+**The Start page** is a tab in the editor area, the home of an empty IDE. It opens whenever nothing is open: after **Continue without code** in the start window (or closing it without opening anything), when On Startup is set to an empty window, and after File → Close Solution leaves no documents. Help → Start Page, and **Start** in the status bar, bring it back at any time; it closes like any other tab, and opening a solution leaves it where it is.
+
+- **Open recent**: the start window's recent list, with its search (`Alt+S`; `Esc` clears it), its pins, its groups and its right-click menu. An entry whose files are gone is dimmed and marked **Not found**. `Enter` opens the first match or the selected entry, `Delete` takes the selected one off the list.
+- **Get started**: Create a new project, Open a project or solution, Open a folder and Clone a repository, as in the start window. A solution or folder dropped on the page opens too.
+- **Customize**: the color theme, keyboard scheme and display language (each with its picker, showing what's in use), Import Settings (VS Code, `.vssettings`), Plugins (how many are installed) and All settings.
+- **What's new**: the headlines of this version's release, from the release notes Codalus IDE carries, so it needs no connection; **All release notes** opens them in full (Help → What's New). A nightly build shows the last release's.
+- **Tip**: a tip with a button that does what it describes; **Next tip** shows another.
+- **Learn**: the documentation, the keyboard shortcuts, writing plugins and Report a Problem.
+
+The page lays itself out to the window: three columns when it's wide, two, then one when it's narrow. **Show the Start page when nothing is open**, at its foot (`welcome.showOnStartup`), turns it off; Help → Start Page still opens it. (Get Started, the theme, keyboard scheme and imports that were at its top before 0.3, is the first-run setup: Help → Set Up Codalus IDE opens it.)
 
 ### Opening a solution
 

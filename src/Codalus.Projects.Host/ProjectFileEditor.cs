@@ -6,8 +6,10 @@ namespace Codalus.Projects.Host;
 /// <summary>
 /// Keeps project files consistent with file operations, through MSBuild's construction model with formatting
 /// preserved. Only explicit paths are touched: an item whose Include/Update/Remove names a renamed, moved or
-/// deleted file or folder, <c>DependentUpon</c> metadata, <c>Folder</c> items and project references. Globs are
-/// left alone, since they follow the files by themselves.
+/// deleted file or folder, <c>DependentUpon</c> metadata, <c>Folder</c> items, project references and, on a rename or
+/// move, the <c>Import</c>s of a renamed or moved file (a shared project's <c>.projitems</c>). Globs are
+/// left alone, since they follow the files by themselves. A shared project's <c>.projitems</c> file is edited the same
+/// way: its paths come after <c>$(MSBuildThisFileDirectory)</c>, which stays.
 /// </summary>
 internal sealed class ProjectFileEditor(ProjectCollection collection)
 {
@@ -26,12 +28,20 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
         {
             var xml = Open(projectPath);
             var directory = Path.GetDirectoryName(projectPath)!;
+            var imported = SharedProject.IsItemsFile(projectPath);
             var edited = false;
+            var raw = xml.RawXml;
+            foreach (var import in xml.Imports.ToList())
+            {
+                edited |= RewriteImport(import, directory, raw, oldPath, newPath);
+            }
+
             foreach (var item in xml.Items.ToList())
             {
-                edited |= Rewrite(item, directory, oldPath, newPath);
+                edited |= Rewrite(item, directory, imported, oldPath, newPath);
                 if (item.Metadata.FirstOrDefault(m => m.Name == "DependentUpon") is { } dependent
-                    && Path.GetDirectoryName(Path.Combine(directory, FirstPath(item)))?.Equals(Path.GetDirectoryName(oldPath), s_pathComparison) == true
+                    && (!imported || SharedProject.IsAnchored(FirstPath(item)))
+                    && Path.GetDirectoryName(Full(directory, FirstPath(item)))?.Equals(Path.GetDirectoryName(oldPath), s_pathComparison) == true
                     && dependent.Value.Equals(Path.GetFileName(oldPath), s_pathComparison))
                 {
                     dependent.Value = Path.GetFileName(newPath);
@@ -58,11 +68,12 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
         {
             var xml = Open(projectPath);
             var directory = Path.GetDirectoryName(projectPath)!;
+            var imported = SharedProject.IsItemsFile(projectPath);
             var edited = false;
             foreach (var item in xml.Items.ToList())
             {
                 var value = item.Include.Length > 0 ? item.Include : item.Update.Length > 0 ? item.Update : item.Remove;
-                if (value.Contains('*', StringComparison.Ordinal) || value.Contains(';', StringComparison.Ordinal) || value.Length == 0)
+                if (value.Contains('*', StringComparison.Ordinal) || value.Contains(';', StringComparison.Ordinal) || value.Length == 0 || HasProperty(value) || (imported && !SharedProject.IsAnchored(value)))
                 {
                     continue;
                 }
@@ -99,11 +110,12 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
 
         var xml = Open(projectPath);
         var directory = Path.GetDirectoryName(projectPath)!;
+        var imported = SharedProject.IsItemsFile(projectPath);
         var edited = false;
         foreach (var item in xml.ItemGroups.Where(g => g.Parent == xml && g.Condition.Length == 0).SelectMany(g => g.Items).Where(i => i.Condition.Length == 0).ToList())
         {
             var value = item.Include.Length > 0 ? item.Include : item.Update.Length > 0 ? item.Update : item.Remove;
-            if (value.Length == 0 || value.IndexOfAny(['*', '?', ';', '$', '@']) >= 0)
+            if (value.Length == 0 || value.IndexOfAny(['*', '?', ';', '@']) >= 0 || HasProperty(value) || (imported && !SharedProject.IsAnchored(value)))
             {
                 continue;
             }
@@ -253,12 +265,16 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
         return xml;
     }
 
-    private static bool Rewrite(ProjectItemElement item, string directory, string oldPath, string newPath)
+    /// <param name="imported">
+    /// The item is in a <c>.projitems</c> file: a relative path without <c>$(MSBuildThisFileDirectory)</c> is relative to
+    /// each project that imports it, so it is left alone (<see cref="SharedProject.IsAnchored"/>).
+    /// </param>
+    private static bool Rewrite(ProjectItemElement item, string directory, bool imported, string oldPath, string newPath)
     {
         var edited = false;
         string Map(string value)
         {
-            if (value.Length == 0 || value.Contains('*', StringComparison.Ordinal) || value.Contains('$', StringComparison.Ordinal))
+            if (value.Length == 0 || value.Contains('*', StringComparison.Ordinal))
             {
                 return value;
             }
@@ -267,22 +283,13 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
             for (var i = 0; i < parts.Length; i++)
             {
                 var trimmed = parts[i].Trim();
-                if (trimmed.Length == 0)
+                if (trimmed.Length == 0 || HasProperty(trimmed) || (imported && !SharedProject.IsAnchored(trimmed)))
                 {
                     continue;
                 }
 
-                var full = Full(directory, trimmed);
-                if (IsSameOrUnder(full, oldPath))
+                if (Mapped(trimmed, directory, oldPath, newPath) is { } relative)
                 {
-                    var mapped = newPath + full[oldPath.TrimEnd(Path.DirectorySeparatorChar).Length..];
-                    var separator = trimmed.Contains('/', StringComparison.Ordinal) && !trimmed.Contains('\\', StringComparison.Ordinal) ? '/' : '\\';
-                    var relative = Relative(directory, mapped).Replace(Path.DirectorySeparatorChar, separator);
-                    if (trimmed.EndsWith('\\') || trimmed.EndsWith('/'))
-                    {
-                        relative += separator;
-                    }
-
                     parts[i] = parts[i].Replace(trimmed, relative, StringComparison.Ordinal);
                     edited = true;
                 }
@@ -309,6 +316,53 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
         return edited;
     }
 
+    /// <summary>
+    /// An <c>Import</c> of the file or folder that was renamed or moved (a shared project's <c>.projitems</c>, a
+    /// <c>.props</c> file), named by its path: it follows. One with a wildcard or a property in its path is left alone.
+    /// </summary>
+    /// <param name="raw">The file's text: on Linux and macOS MSBuild gives an import's path back with <c>/</c> for each
+    /// <c>\</c>, so the text says which the file wrote.</param>
+    private static bool RewriteImport(ProjectImportElement import, string directory, string raw, string oldPath, string newPath)
+    {
+        var value = import.Project.Trim();
+        var separator = value.Contains('/', StringComparison.Ordinal) && raw.Contains('"' + value + '"', StringComparison.Ordinal) ? '/' : '\\';
+        if (value.Length == 0 || value.IndexOfAny(['*', '?', ';', '@']) >= 0 || HasProperty(value) || Mapped(value, directory, oldPath, newPath, separator) is not { } mapped)
+        {
+            return false;
+        }
+
+        import.Project = mapped;
+        return true;
+    }
+
+    /// <summary>
+    /// The path <paramref name="value"/> (relative to <paramref name="directory"/>) names once <paramref name="oldPath"/>
+    /// became <paramref name="newPath"/>, written as the value was: relative, with its separator, a leading
+    /// <c>$(MSBuildThisFileDirectory)</c> and a trailing separator kept (a full path when no relative one reaches it). Null
+    /// when it names neither the path nor anything under it.
+    /// </summary>
+    private static string? Mapped(string value, string directory, string oldPath, string newPath, char? separator = null)
+    {
+        var full = Full(directory, value);
+        if (!IsSameOrUnder(full, oldPath))
+        {
+            return null;
+        }
+
+        var prefix = value.StartsWith(SharedProject.ThisFileDirectory, StringComparison.OrdinalIgnoreCase) ? value[..SharedProject.ThisFileDirectory.Length] : string.Empty;
+        var mapped = newPath + full[oldPath.TrimEnd(Path.DirectorySeparatorChar).Length..];
+        separator ??= value.Contains('/', StringComparison.Ordinal) && !value.Contains('\\', StringComparison.Ordinal) ? '/' : '\\';
+        // On another drive (Windows) there is no relative path: the full one, without $(MSBuildThisFileDirectory).
+        var path = Relative(directory, mapped);
+        var relative = (Path.IsPathRooted(path) ? string.Empty : prefix) + path.Replace(Path.DirectorySeparatorChar, separator.Value);
+        if (value.EndsWith('\\') || value.EndsWith('/'))
+        {
+            relative += separator.Value;
+        }
+
+        return relative;
+    }
+
     private static string FirstPath(ProjectItemElement item) =>
         (item.Include.Length > 0 ? item.Include : item.Update).Split(';')[0].Trim();
 
@@ -323,8 +377,18 @@ internal sealed class ProjectFileEditor(ProjectCollection collection)
     }
 
     private static string Full(string directory, string value) =>
-        Path.GetFullPath(Path.Combine(directory, value.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)))
+        Path.GetFullPath(Path.Combine(directory, WithoutThisFileDirectory(value).Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)))
             .TrimEnd(Path.DirectorySeparatorChar);
+
+    /// <summary>The path after <c>$(MSBuildThisFileDirectory)</c>, which a <c>.projitems</c> file writes before each: the folder it is in.</summary>
+    private static string WithoutThisFileDirectory(string value)
+    {
+        var trimmed = value.TrimStart();
+        return trimmed.StartsWith(SharedProject.ThisFileDirectory, StringComparison.OrdinalIgnoreCase) ? trimmed[SharedProject.ThisFileDirectory.Length..] : value;
+    }
+
+    /// <summary>Whether the value has a property in it besides a leading <c>$(MSBuildThisFileDirectory)</c>: its path isn't known without an evaluation.</summary>
+    private static bool HasProperty(string value) => WithoutThisFileDirectory(value).Contains('$', StringComparison.Ordinal);
 
     private static string Relative(string directory, string path) => Path.GetRelativePath(directory, path);
 

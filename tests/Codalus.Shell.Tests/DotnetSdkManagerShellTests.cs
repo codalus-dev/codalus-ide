@@ -1,9 +1,14 @@
+using System.Buffers.Binary;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Platform;
+using Codalus.Projects.Protocol;
+using Codalus.Rpc;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Build;
 using Codalus.Workbench.Sdks;
 using Codalus.Workbench.Setup;
 
@@ -59,15 +64,208 @@ public sealed class DotnetSdkManagerShellTests
         }
     }
 
-    private static async Task<ShellFixture> OpenAsync(Machine machine)
+    private static ShellFixture Create(Machine machine)
     {
         var f = ShellFixture.Create();
         f.Shell.SdkMachineStandIn = new LocalDotnetMachine(PlatformInfo.Current);
         f.Shell.SdkRootsStandIn = () => ([machine.Root], machine.Root);
         f.Shell.DotnetReleases = new DotnetReleaseSource(Path.Combine(machine.Root, "..", Path.GetFileName(machine.Root) + "-cache"), Samples, (_, _) => throw new InvalidOperationException("no network in tests"));
+        return f;
+    }
+
+    private static async Task<ShellFixture> OpenAsync(Machine machine)
+    {
+        var f = Create(machine);
         f.Shell.OpenDotnetSdks();
         await ShellFixture.PumpUntil(() => f.Shell.DotnetSdksLoaded && !f.Shell.DotnetSdksBusy); // the buttons are off until the first read ends
         return f;
+    }
+
+    /// <summary>The first bytes of an app host for this OS (PE, Mach-O or ELF): its architecture picks its .NET folder.</summary>
+    private static byte[] AppHostHeader(Architecture architecture)
+    {
+        var bytes = new byte[256];
+        if (OperatingSystem.IsWindows())
+        {
+            bytes[0] = (byte)'M';
+            bytes[1] = (byte)'Z';
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0x3C), 0x80);
+            "PE\0\0"u8.CopyTo(bytes.AsSpan(0x80));
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(0x84), architecture switch { Architecture.X86 => 0x014C, Architecture.Arm64 => 0xAA64, _ => 0x8664 });
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes, 0xFEEDFACF);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), architecture == Architecture.Arm64 ? 0x0100000Cu : 0x01000007u);
+        }
+        else
+        {
+            bytes[0] = 0x7F;
+            "ELF"u8.CopyTo(bytes.AsSpan(1));
+            bytes[4] = 2;
+            bytes[5] = 1;
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(18), architecture switch { Architecture.X86 => 0x03, Architecture.Arm64 => 0xB7, _ => 0x3E });
+        }
+
+        return bytes;
+    }
+
+    /// <summary>A project whose app host and runtimeconfig.json the test writes, with a launch profile's variables.</summary>
+    private sealed class App
+    {
+        public App(Machine machine, string runtimeConfig, Architecture? architecture = null)
+        {
+            Path = System.IO.Path.Combine(machine.Root, "App");
+            Info = new RunInfo(Path + ".csproj", "net10.0", "Exe", Path + ".dll", Path, null, machine.Root, null);
+            File.WriteAllBytes(Path, AppHostHeader(architecture ?? RuntimeInformation.OSArchitecture));
+            File.WriteAllText(Path + ".runtimeconfig.json", runtimeConfig);
+            Profile = new LaunchProfile("App", "Project", EnvironmentVariables: Variables);
+        }
+
+        public string Path { get; }
+
+        public RunInfo Info { get; }
+
+        public Dictionary<string, string> Variables { get; } = [];
+
+        public LaunchProfile Profile { get; }
+    }
+
+    private static async Task AddRuntimeAsync(string root, string framework, string version)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "shared", framework, version));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, framework + ".deps.json"), "{}", TestContext.Current.CancellationToken);
+    }
+
+    private static string ArchVariable(Architecture architecture) => new DotnetRootResolver { Architecture = architecture }.ArchVariable;
+
+    [AvaloniaFact]
+    public async Task A_local_start_offers_the_runtime_for_the_launch_folder_and_checks_again_on_retry()
+    {
+        await using var machine = new Machine();
+        await using var f = Create(machine);
+        var token = TestContext.Current.CancellationToken;
+        var root = Directory.CreateDirectory(Path.Combine(machine.Root, "other")).FullName;
+        f.Shell.SdkRootsStandIn = () => ([machine.Root, root], machine.Root);
+        var app = new App(machine, """
+            { "runtimeOptions": { "framework": { "name": "Microsoft.NETCore.App", "version": "10.0.0" } } }
+            """);
+        var (info, profile, variables) = (app.Info, app.Profile, app.Variables);
+        variables[ArchVariable(RuntimeInformation.OSArchitecture)] = root;
+        variables[RuntimeConfig.RollForwardVariable] = "Minor";
+        await AddRuntimeAsync(root, DotnetFrameworks.NetCore, "11.0.0");
+
+        // Looking at the plan doesn't start the app. A second start replaces the offer, as the WSL profile's does.
+        await f.Shell.Runs.PlanAsync(info, profile, token);
+        Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Install runtime…"));
+        var first = await Assert.ThrowsAsync<RunNotStartedException>(() => f.Shell.Runs.LaunchPlanAsync(info, profile, token));
+        var stale = Assert.Single(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Install runtime…"));
+        var error = await Assert.ThrowsAsync<RunNotStartedException>(() => f.Shell.Runs.LaunchPlanAsync(info, profile, token));
+        Assert.Equal($"App needs .NET Runtime 10.0.0, which isn't installed in {root} (found: 11.0.0).", error.Message);
+        Assert.Equal(first.Message, error.Message);
+        var offer = Assert.Single(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Install runtime…"));
+        Assert.NotSame(stale, offer);
+        Assert.Equal(error.Message, offer.Message);
+        Assert.Equal(["Install runtime…"], offer.Actions);
+        Assert.False(f.Shell.DotnetSdksLoaded);
+        var model = f.Shell.DotnetSdksModel;
+        model.Message = ".NET Runtime 8.0.34 is installed."; // an earlier install's, which says nothing about this request (QA)
+        f.Shell.Workbench.Notifications.Choose(offer, "Install runtime…");
+
+        await ShellFixture.PumpUntil(() => model.Tab == DotnetSdksTab.Available && !f.Shell.DotnetSdksBusy);
+        await model.PreviewTask;
+        Assert.True(string.IsNullOrEmpty(model.Message), model.Message);
+        Assert.Equal(".NET Runtime 10.0.12", model.Selected!.Title);
+        Assert.Contains(root, model.InstallsInto, StringComparison.Ordinal);
+        Assert.Contains(root, model.Details!.Plan!.Command, StringComparison.Ordinal);
+        Assert.Contains(OperatingSystem.IsWindows() ? "-Runtime dotnet" : "--runtime dotnet", model.Details.Plan.Command, StringComparison.Ordinal);
+        Assert.Empty(f.TerminalInstalls);
+        Assert.False(f.Shell.Dialogs.IsOpen);
+
+        variables[RuntimeConfig.RollForwardVariable] = "Major";
+        await f.Shell.Runs.LaunchPlanAsync(info, profile, token);
+        variables[RuntimeConfig.RollForwardVariable] = "Minor";
+        await AddRuntimeAsync(root, DotnetFrameworks.NetCore, "10.0.12");
+        await f.Shell.Runs.LaunchPlanAsync(info, profile, token);
+        await File.WriteAllTextAsync(app.Path + ".runtimeconfig.json", """
+            { "runtimeOptions": { "includedFrameworks": [ { "name": "Microsoft.NETCore.App", "version": "8.0.0" } ] } }
+            """, token);
+        await f.Shell.Runs.LaunchPlanAsync(info, profile, token);
+        Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Install runtime…"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_web_app_missing_both_runtimes_names_them_and_installs_asp_net_core_once()
+    {
+        await using var machine = new Machine();
+        await using var f = Create(machine);
+        var token = TestContext.Current.CancellationToken;
+        var root = Directory.CreateDirectory(Path.Combine(machine.Root, "other")).FullName;
+        f.Shell.SdkRootsStandIn = () => ([machine.Root, root], machine.Root);
+        var app = new App(machine, """
+            { "runtimeOptions": { "frameworks": [
+              { "name": "Microsoft.NETCore.App", "version": "10.0.0" },
+              { "name": "Microsoft.AspNetCore.App", "version": "10.0.0" } ] } }
+            """);
+        app.Variables[ArchVariable(RuntimeInformation.OSArchitecture)] = root;
+        await AddRuntimeAsync(root, DotnetFrameworks.NetCore, "11.0.0");
+        var ran = new List<string>();
+        f.Shell.SdkCommandStandIn = async (program, arguments, _, _) =>
+        {
+            // The ASP.NET Core runtime brings the .NET Runtime it runs on.
+            ran.Add(string.Join(' ', arguments));
+            await AddRuntimeAsync(root, DotnetFrameworks.NetCore, "10.0.12");
+            await AddRuntimeAsync(root, DotnetFrameworks.AspNetCore, "10.0.12");
+            return (0, string.Empty);
+        };
+
+        var error = await Assert.ThrowsAsync<RunNotStartedException>(() => f.Shell.Runs.LaunchPlanAsync(app.Info, app.Profile, token));
+        Assert.Equal($"App needs .NET Runtime 10.0.0, ASP.NET Core Runtime 10.0.0, which aren't installed in {root} (found: .NET Runtime 11.0.0; ASP.NET Core Runtime none).", error.Message);
+        f.Shell.Workbench.Notifications.Choose(Assert.Single(f.Shell.Workbench.Notifications.Items, n => n.Message == error.Message), "Install runtime…");
+        var model = f.Shell.DotnetSdksModel;
+        await ShellFixture.PumpUntil(() => model.Tab == DotnetSdksTab.Available && !f.Shell.DotnetSdksBusy);
+        await model.PreviewTask;
+        Assert.Equal("ASP.NET Core Runtime 10.0.12", model.Selected!.Title);
+
+        // Installed, and the start wasn't F5 or Ctrl+F5: it says to start again, and the next start goes ahead.
+        await model.PrimaryAsync();
+        Assert.Contains(OperatingSystem.IsWindows() ? "-Runtime aspnetcore" : "--runtime aspnetcore", Assert.Single(ran), StringComparison.Ordinal);
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Notifications.Items.Any(n => n.Message == "ASP.NET Core Runtime 10.0.12 is installed. Start App again to run it."));
+        await f.Shell.Runs.LaunchPlanAsync(app.Info, app.Profile, token);
+        Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Install runtime…"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_start_checks_the_net_folder_of_the_app_hosts_own_architecture_and_lets_an_unknown_one_start()
+    {
+        await using var machine = new Machine();
+        await using var f = Create(machine);
+        var token = TestContext.Current.CancellationToken;
+        var empty = Directory.CreateDirectory(Path.Combine(machine.Root, "empty")).FullName;
+        await AddRuntimeAsync(empty, DotnetFrameworks.NetCore, "9.0.0");
+        const string config = """
+            { "runtimeOptions": { "framework": { "name": "Microsoft.NETCore.App", "version": "10.0.0" } } }
+            """;
+
+        // A file whose architecture can't be told (a script, a universal file): which folder it reads isn't known.
+        var app = new App(machine, config);
+        app.Variables[ArchVariable(RuntimeInformation.OSArchitecture)] = empty;
+        await Assert.ThrowsAsync<RunNotStartedException>(() => f.Shell.Runs.LaunchPlanAsync(app.Info, app.Profile, token));
+        f.Shell.Workbench.Notifications.DismissAll();
+        await File.WriteAllTextAsync(app.Path, "#!/bin/sh\n", token);
+        await f.Shell.Runs.LaunchPlanAsync(app.Info, app.Profile, token);
+        Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Install runtime…"));
+
+        // A 32-bit app host reads DOTNET_ROOT_X86, not the 64-bit folder (an x86 app on x64 Windows).
+        Assert.SkipWhen(OperatingSystem.IsMacOS(), "macOS has no 32-bit app hosts");
+        var ten = Directory.CreateDirectory(Path.Combine(machine.Root, "x86")).FullName;
+        await AddRuntimeAsync(ten, DotnetFrameworks.NetCore, "10.0.10");
+        var x86 = new App(machine, config, Architecture.X86);
+        x86.Variables[ArchVariable(RuntimeInformation.OSArchitecture)] = empty;
+        x86.Variables[ArchVariable(Architecture.X86)] = ten;
+        await f.Shell.Runs.LaunchPlanAsync(x86.Info, x86.Profile, token);
+        x86.Variables[ArchVariable(Architecture.X86)] = empty;
+        Assert.Contains(empty, (await Assert.ThrowsAsync<RunNotStartedException>(() => f.Shell.Runs.LaunchPlanAsync(x86.Info, x86.Profile, token))).Message, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

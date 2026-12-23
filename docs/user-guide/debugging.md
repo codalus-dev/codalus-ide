@@ -72,6 +72,7 @@ Debug → **Attach to Process on a Remote Machine** debugs a .NET program runnin
 - **SSH**: enter `user@host` (with `:port` if it isn't 22). Your own `ssh` is used, with your keys, agent and `~/.ssh/config`; passwords and passphrases are asked in a dialog.
 - **Docker or Podman container**: pick a running container. It goes through the [Containers window's engine](containers.md#the-container-engine) (`containers.tool`, else `docker` if it's on your `PATH`, else `podman`). To attach through another one, set `debug.containerTool` to its command: `docker`, `podman`, or one inside WSL such as `wsl -d Ubuntu --exec podman`.
 - **WSL distribution** (Windows): pick a distribution.
+- **Kubernetes pod**: pick a running pod and its container, through your `kubectl`; a container whose image has no shell is debugged from a debug container beside it ([Debugging in a pod](kubernetes.md#debugging-in-a-pod)). The Kubernetes window's **Attach Debugger…** does the same for the selected pod.
 
 Then pick the process (.NET processes come first). The first time, Codalus IDE offers to copy the debugger to the machine: into `~/.codalus/netcoredbg`, or `/tmp/.codalus/netcoredbg` in a container (the folder keeps its first name). The machine needs `tar` and `gzip`, but no internet access.
 - On **Linux, x64 and Arm64**, and **Intel Macs**, it is the Codalus debugger, as a bundle with its own .NET runtime (about 15 MB to copy, 40 MB there), so the machine needs only the program's runtime. The bundle isn't in the package: the first time, it is downloaded from your version's release after a question ([Components](settings.md#components)); without it, netcoredbg debugs there. Everything the Codalus debugger does locally works there too, `[DebuggerDisplay]` and the members' icons included; the symbol settings and Hot Reload are for local programs.
@@ -362,7 +363,7 @@ Library code isn't built from your solution, so the errors and warnings the C# s
 
 With **Just My Code** on, library frames stay [External Code] and steps go over them; double-click one in the Call Stack to open it. With it off, **Step Into** and **Step Into Specific** go into library code, and the editor shows it the same way.
 
-Kept sources and decompiled modules are in the cache folder (`library-sources` in Codalus's cache: `~/.cache/codalus` on Linux, `~/Library/Caches/Codalus` on macOS, `%LOCALAPPDATA%\Codalus\Cache` on Windows), by each module's build identity, so a later session reads them at once, and breakpoints set in them bind as the module loads. Delete the folder to start over.
+Kept sources and decompiled modules are in the cache folder (`library-sources` in Codalus's cache: `~/.cache/codalus` on Linux, `~/Library/Caches/Codalus` on macOS, `%LOCALAPPDATA%\Codalus\Cache` on Windows, or `Cache` in the [folder you installed it to](getting-started.md#another-folder-or-drive-on-windows)), by each module's build identity, so a later session reads them at once, and breakpoints set in them bind as the module loads. Delete the folder to start over.
 
 ### Hot Reload while debugging
 
@@ -413,7 +414,7 @@ Edit and Continue after an `await` and the profiler's .NET Async view haven't be
 ## Settings
 
 - `debug.adapter`: the debugger for .NET programs, `codalus` ([the Codalus debugger](#the-codalus-debugger), the default) or `netcoredbg` (the supported fallback; [compatibility.md](compatibility.md#netcoredbg)).
-- `debug.hotReload` (Hot Reload while debugging): saving a file applies the edit to the program being debugged ([under the Codalus debugger](#hot-reload-while-debugging); a Blazor app's WebAssembly components under either debugger). Off, a Blazor Web App's WebAssembly edits wait for a restart.
+- `debug.hotReload` (Hot Reload while debugging): saving a file applies the edit to the program being debugged ([under the Codalus debugger](#hot-reload-while-debugging); a Blazor app's WebAssembly components under either debugger; [a Godot game's scripts and scenes](godot.md#hot-reload-into-the-running-game)). Off, a Blazor Web App's WebAssembly edits wait for a restart.
 - `debug.codalusOffer`: offer the Codalus debugger when you save an edit while netcoredbg debugs.
 - `debug.breakAllProcesses`: with several startup projects, a stop in one program pauses the others (the Codalus debugger's programs; on by default).
 - `debug.symbols.*`: symbol paths, symbol servers (off by default), the cache and the modules to look up, for [the Codalus debugger](#symbols).
@@ -442,7 +443,7 @@ The Codalus debugger's own limits:
 - an exception thrown in an `async` method and caught by no code of yours stops where it ends unhandled, not where it's thrown: the editor shows the line that threw it, but without that method's variables ([Exceptions](#exceptions))
 - the async call stack is for state machines only, and ends at `Task.WhenAll`, `Task.WhenAny` and `ContinueWith`; runtime async has none, and its limits for Step Out of a resumed method ([Async code](#async-code-and-runtime-async-net-11))
 - on **Windows on Arm**, it is the only debugger (netcoredbg has no build for it), and it debugs Arm64 programs: those that run as x64 under emulation (built for `x64`, or .NET Core 3.1 and earlier, which have no Windows Arm64 runtime) aren't debugged yet (.NET Framework programs that run as x64 are, by the debugger's x64 build)
-- a Godot game's C# is debugged, its GDScript isn't yet, and a game has no Hot Reload ([Godot games](godot.md#not-available-yet))
+- a Godot game's C# and GDScript are debugged in one session, with [its scene tree](godot.md#the-running-games-scene-tree) and [Hot Reload of its scripts and scenes](godot.md#hot-reload-into-the-running-game), but GDScript's debugger doesn't attach to a game Godot's editor started ([Godot games](godot.md#not-available-yet))
 - a [snapshot point](#snapshot-points)'s getters and expressions run in the program: one that's still running when the capture's time is up is stopped only when it returns, so a slow getter holds the program until then (the capture still ends there, marked partial)
 - [Step Back](#step-back) shows the calls, not the lines between them: a recorded call has its arguments and its returned value, not its local variables, and objects as their type and identity, not their fields. Only programs the debugger starts on this machine are recorded: not programs it attaches to, remote machines and containers, .NET Framework programs, Android, iOS and Mac Catalyst apps, nor programs run by the debugger's x64 and 32-bit builds
 

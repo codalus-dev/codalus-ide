@@ -1,12 +1,15 @@
 @page "/whats-new"
+@page "/whats-new/{Version}"
 @inject ReleaseNotes Notes
 @inject Releases Releases
 @inject SiteOptions Site
+@inject NavigationManager Nav
 
-@if (Notes.Latest is { } note)
+@if (_note is { } note)
 {
     <PageMeta Title="@($"What's new in {note.Version}")"
-              Description="@($"What Codalus IDE {note.Version} brings: its new features, and every fix and change since the release before it, with links to the user guide.")" />
+              Description="@(_older ? $"What Codalus IDE {note.Version} brought: its new features, and every fix and change since the release before it, with links to the user guide." : $"What Codalus IDE {note.Version} brings: its new features, and every fix and change since the release before it, with links to the user guide.")"
+              Breadcrumbs="@(_older ? [("Home", ""), ("What's new", ReleaseNotes.Url), (note.Version, Notes.PageOf(note.Version))] : null)" />
 }
 else
 {
@@ -15,19 +18,55 @@ else
 
 <div class="container">
     <section class="page-intro rise">
-        <p class="eyebrow">What's new@(Notes.Latest is { } latest ? $" · {latest.Version}" : "")</p>
-        <h1 class="display display-l">@(Notes.Latest is { } shown ? $"Codalus IDE {shown.Version} is out" : "What's new in Codalus IDE")</h1>
-        <p class="lead">
-            Everything a release brings: what's new, then what's fixed and changed. Updates within 1.x keep your settings, the command line and your user data working (<a href="docs/compatibility/">what 1.x keeps stable</a>), and the guide keeps <a href="docs/whats-new/">the known limits</a>.
-        </p>
+        <p class="eyebrow">What's new@(_note is { } shownNote ? $" · {shownNote.Version}" : "")</p>
+        <h1 class="display display-l">@(_note is { } shown ? (_older ? $"What's new in Codalus IDE {shown.Version}" : $"Codalus IDE {shown.Version} is out") : "What's new in Codalus IDE")</h1>
+        @if (_older && Notes.Latest is { } newest)
+        {
+            <p class="lead">
+                What @_note!.Version brought: what was new, then what was fixed and changed. The newest release is <a href="@ReleaseNotes.Url">Codalus IDE @newest.Version</a>, and updates within 1.x keep your settings, the command line and your user data working (<a href="docs/compatibility/">what 1.x keeps stable</a>).
+            </p>
+        }
+        else
+        {
+            <p class="lead">
+                Everything a release brings: what's new, then what's fixed and changed. Updates within 1.x keep your settings, the command line and your user data working (<a href="docs/compatibility/">what 1.x keeps stable</a>), and the guide keeps <a href="docs/whats-new/">the known limits</a>.
+            </p>
+        }
         <div class="hero-actions">
-            <a class="button" href="download/"><Icon Name="download" Size="18" /><span>Download</span></a>
-            <a class="button button-quiet" href="@Releases.ReleaseUrl(Notes.Latest?.Version)">The release on GitHub</a>
+            <a class="button" href="download/"><Icon Name="download" Size="18" /><span>Download@(_older && Notes.Latest is { } offered ? $" {offered.Version}" : "")</span></a>
+            <a class="button button-quiet" href="@Releases.ReleaseUrl(_note?.Version)">The release on GitHub</a>
         </div>
     </section>
 
+    @if (_note is { } release && Showcases.For(release.Version) is { } showcase)
+    {
+        <section class="showcase rise rise-2" aria-labelledby="headlines">
+            <div class="section-head">
+                <p class="eyebrow">The headlines</p>
+                <h2 class="heading" id="headlines">What @showcase.Version @(_older ? "brought" : "brings"), in pictures.</h2>
+            </div>
+            @foreach (var feature in showcase.Features)
+            {
+                <article class="showcase-item reveal" id="new-@feature.Key" aria-labelledby="new-@(feature.Key)-title">
+                    <div class="shot"><figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" data-video="@feature.VideoUrl" alt="@feature.Alt" /></figure></div>
+                    <div class="showcase-text">
+                        <h3 id="new-@(feature.Key)-title">@feature.Title</h3>
+                        <p>@feature.Summary</p>
+                        <ul>
+                            @foreach (var point in feature.Points)
+                            {
+                                <li>@point</li>
+                            }
+                        </ul>
+                        <a class="link-arrow" href="@feature.Guide">@feature.Title in the guide <Icon Name="arrow" Size="16" /></a>
+                    </div>
+                </article>
+            }
+        </section>
+    }
+
     <article class="whats-new rise rise-2">
-        @if (Notes.Latest is { } current)
+        @if (_note is { } current)
         {
             <div class="prose">
                 @((MarkupString)current.Html)
@@ -37,6 +76,56 @@ else
         {
             <p class="lead">The first release isn't out yet. <a href="@Releases.ReleasesUrl">The releases page</a> lists the nightly builds.</p>
         }
-        <p><a class="link-arrow" href="@Site.Blob("CHANGELOG.md")">Every release in the changelog <Icon Name="arrow" Size="16" /></a></p>
     </article>
+
+    @if (Notes.All.Count > 1)
+    {
+        <nav class="release-list" aria-labelledby="every-release">
+            <h2 class="heading" id="every-release">Every release</h2>
+            <ul>
+                @foreach (var listed in Notes.All)
+                {
+                    <li>
+                        @if (listed.Version == _note?.Version)
+                        {
+                            <span aria-current="page">@listed.Version</span>
+                        }
+                        else
+                        {
+                            <a href="@Notes.PageOf(listed.Version)">@listed.Version</a>
+                        }
+                    </li>
+                }
+            </ul>
+            <p><a class="link-arrow" href="@Site.Blob("CHANGELOG.md")">Every release in the changelog <Icon Name="arrow" Size="16" /></a></p>
+        </nav>
+    }
+    else
+    {
+        <p class="whats-new-changelog"><a class="link-arrow" href="@Site.Blob("CHANGELOG.md")">Every release in the changelog <Icon Name="arrow" Size="16" /></a></p>
+    }
 </div>
+
+@code {
+    private ReleaseNote? _note;
+    private bool _older;
+
+    [Parameter] public string? Version { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Version is null)
+        {
+            _note = Notes.Latest;
+            _older = false;
+            return;
+        }
+
+        _note = Notes.For(Version);
+        _older = _note is not null && _note.Version != Notes.Latest?.Version;
+        if (_note is null)
+        {
+            Nav.NotFound();
+        }
+    }
+}

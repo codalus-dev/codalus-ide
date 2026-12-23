@@ -462,6 +462,23 @@ public sealed class PackageIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_development_dependency_is_kept_to_the_project_as_the_cli_writes_it()
+    {
+        await _service.OpenAsync(Slnx, trusted: true, restore: false, Timeout());
+        await WaitUntilAsync(() => _service.Progress is { Completed: true });
+
+        // An analyzer package (Add Dependency Validation, M78b): PrivateAssets and IncludeAssets as `dotnet add package`
+        // writes them for a package whose nuspec says developmentDependency, in a project and under CPM.
+        await _packages.InstallAsync([new PackageEditTarget(Plain)], "Codalus.Sample.Text", "1.0.0", versionOverride: false, developmentDependency: true, Timeout());
+        await _packages.InstallAsync([new PackageEditTarget(Central)], "Codalus.Sample.Text", "1.0.0", versionOverride: false, developmentDependency: true, Timeout());
+        const string Assets = "<PrivateAssets>all</PrivateAssets><IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets></PackageReference>";
+        Assert.Contains("""<PackageReference Include="Codalus.Sample.Text" Version="1.0.0">""" + Assets, Tags(Plain), StringComparison.Ordinal);
+        Assert.Contains("""<PackageReference Include="Codalus.Sample.Text">""" + Assets, Tags(Central), StringComparison.Ordinal);
+
+        static string Tags(string path) => System.Text.RegularExpressions.Regex.Replace(Text(path), @">\s+<", "><");
+    }
+
+    [Fact]
     public async Task Central_package_management_writes_versions_to_directory_packages_props()
     {
         await _service.OpenAsync(Slnx, trusted: true, restore: false, Timeout());

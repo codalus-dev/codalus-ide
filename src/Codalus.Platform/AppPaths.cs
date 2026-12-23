@@ -9,7 +9,8 @@ namespace Codalus.Platform;
 /// <c>XDG_CACHE_HOME</c>) with their specified defaults.</item>
 /// </list>
 /// <c>CODALUS_USER_DATA_DIR</c> (or <c>--user-data-dir</c>) puts everything under one root, for tests,
-/// benchmarks and portable installs.
+/// benchmarks and portable installs. A Windows install in a folder the user chose keeps its cache and logs in that
+/// folder (M101, ADR 0145).
 /// </summary>
 public sealed record AppPaths(string Config, string Data, string State, string Cache, string Logs)
 {
@@ -25,10 +26,33 @@ public sealed record AppPaths(string Config, string Data, string State, string C
 
     public string PluginsDirectory => Path.Combine(Data, "plugins");
 
-    public static AppPaths Default { get; } = Resolve(PlatformInfo.Current, Environment.GetEnvironmentVariable, null);
+    public static AppPaths Default { get; } = ForThisApp(null);
 
-    /// <summary>Resolves the paths for <paramref name="platform"/>; <paramref name="getEnv"/> is injectable for tests.</summary>
-    public static AppPaths Resolve(PlatformKind platform, Func<string, string?> getEnv, string? userDataDir)
+    /// <summary>The paths of the running app on this machine.</summary>
+    public static AppPaths ForThisApp(string? userDataDir) =>
+        Resolve(PlatformInfo.Current, Environment.GetEnvironmentVariable, userDataDir, PlatformInfo.Current == PlatformKind.Windows ? InstallFolderOf(AppContext.BaseDirectory) : null);
+
+    /// <summary>
+    /// The install folder of an app that runs from <paramref name="appFolder"/>, when its cache and logs are there: the
+    /// parent of Velopack's <c>current\</c> with a <c>Cache</c> folder, which <see cref="CreateInstallFolders"/> makes when
+    /// the app is installed. An install without one keeps them in the user's profile.
+    /// </summary>
+    public static string? InstallFolderOf(string appFolder) =>
+        Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(appFolder)) is { } root
+        && File.Exists(Path.Combine(root, "Update.exe")) && Directory.Exists(Path.Combine(root, "Cache")) ? root : null;
+
+    /// <summary>Makes a new install in <paramref name="installFolder"/> keep its cache and logs there.</summary>
+    public static void CreateInstallFolders(string installFolder)
+    {
+        Directory.CreateDirectory(Path.Combine(installFolder, "Cache"));
+        Directory.CreateDirectory(Path.Combine(installFolder, "Logs"));
+    }
+
+    /// <summary>
+    /// Resolves the paths for <paramref name="platform"/>; <paramref name="getEnv"/> is injectable for tests.
+    /// <paramref name="installFolder"/> is a Windows install's folder that has its cache and logs.
+    /// </summary>
+    public static AppPaths Resolve(PlatformKind platform, Func<string, string?> getEnv, string? userDataDir, string? installFolder = null)
     {
         var root = userDataDir ?? Nonempty(getEnv(UserDataDirVariable));
         if (root is not null)
@@ -49,7 +73,7 @@ public sealed record AppPaths(string Config, string Data, string State, string C
                 var localRoot = Path.Combine(local, ProductFolder);
                 return new AppPaths(
                     Path.Combine(roaming, ProductFolder), localRoot, Path.Combine(localRoot, "State"),
-                    Path.Combine(localRoot, "Cache"), Path.Combine(localRoot, "Logs"));
+                    Path.Combine(installFolder ?? localRoot, "Cache"), Path.Combine(installFolder ?? localRoot, "Logs"));
             }
 
             case PlatformKind.MacOS:

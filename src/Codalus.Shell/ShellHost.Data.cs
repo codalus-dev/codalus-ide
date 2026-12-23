@@ -570,7 +570,14 @@ public sealed partial class ShellHost
     /// </summary>
     private async Task<string?> DataLibraryAsync(string engine, CancellationToken cancellationToken)
     {
-        if (engine != DataEngines.DuckDb || DataHostLaunch.CarriesDuckDb())
+        if (engine != DataEngines.DuckDb)
+        {
+            return null;
+        }
+
+        // The data host's workload first (ADR 0140): a host downloaded with DuckDB's engine needs no part of its own.
+        await Codalus.Workbench.Components.Workloads.EnsureAsync(Codalus.Workbench.Components.Workloads.Data, cancellationToken).ConfigureAwait(false);
+        if (DataHostLaunch.CarriesDuckDb())
         {
             return null;
         }
@@ -1051,6 +1058,11 @@ public sealed partial class ShellHost
         }
 
         _queryConnections[editor.Model.Path] = (id, null);
+        if (Scratches.Contains(editor.Model.Path))
+        {
+            Scratches.SetConnection(editor.Model.Path, id, null); // a SQL scratch keeps it for the next session (M85)
+        }
+
         UpdateSqlConnectionStatus();
         await SendSqlContextAsync(editor.Model.Path).ConfigureAwait(true);
         return true;

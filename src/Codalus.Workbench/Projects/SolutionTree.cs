@@ -20,6 +20,12 @@ public enum ExplorerNodeKind
 
     /// <summary>A file a source generator made (under its analyzer); <see cref="ExplorerNode.Path"/> is its <c>codalus-generated</c> URI.</summary>
     GeneratedFile,
+
+    /// <summary>The user's scratch files (M85), a root of its own after the solution's (and the only one with none open).</summary>
+    Scratches,
+
+    /// <summary>A scratch file (under <see cref="Scratches"/>); <see cref="ExplorerNode.Path"/> is its file.</summary>
+    Scratch,
 }
 
 /// <summary>
@@ -511,7 +517,8 @@ public static class SolutionTree
             : [];
         return node with
         {
-            Detail = info.CannotBuildReason is not null ? Localization.Localizer.Get("msg.solutionTree.nonSdkStyleCannotBuild", "(non-SDK-style, can't build here)")
+            Detail = info.IsSharedProject ? Localization.Localizer.Get("msg.solutionTree.sharedProject", "(shared)")
+                : info.CannotBuildReason is not null ? Localization.Localizer.Get("msg.solutionTree.nonSdkStyleCannotBuild", "(non-SDK-style, can't build here)")
                 : info.IsNonSdkStyle ? Localization.Localizer.Get("msg.solutionTree.nonSdkStyle", "(non-SDK-style)")
                 : info.TargetFrameworks.Length > 1 ? string.Join(", ", info.TargetFrameworks) : null,
             IsWarning = info.CannotBuildReason is not null,
@@ -803,6 +810,18 @@ public static class SolutionTree
 
         return null;
     }
+
+    /// <summary>The id of the Scratches node (M85).</summary>
+    public const string ScratchesId = "scratches";
+
+    /// <summary>The Scratches node (M85) with <paramref name="scratches"/> under it, named <paramref name="title"/>.</summary>
+    public static ExplorerNode Scratches(string title, string folder, IEnumerable<(string Path, string Name)> scratches) =>
+        new(ScratchesId, ExplorerNodeKind.Scratches, title)
+        {
+            Path = folder,
+            Icon = "folder",
+            Children = [.. scratches.Select(s => new ExplorerNode("scratch:" + s.Path, ExplorerNodeKind.Scratch, s.Name) { Path = s.Path, Icon = FileIcon(s.Name) })],
+        };
 
     private static string FileIcon(string name) => System.IO.Path.GetExtension(name).ToLowerInvariant() switch
     {

@@ -49,6 +49,7 @@ public sealed class LanguageHostClient : IAsyncDisposable
 {
     private readonly SupervisedProcess _process;
     private readonly string _clientName;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IProgress<WorkDoneProgress>> _progress = new(StringComparer.Ordinal);
     private JsonElement? _settings;
 
     public LanguageHostClient(string name, ProcessLaunchInfo launch, string clientName = "codalus", SupervisionPolicy? policy = null)
@@ -267,7 +268,16 @@ public sealed class LanguageHostClient : IAsyncDisposable
             return Task.FromResult<JsonElement?>(null);
         });
         connection.OnNotification("window/showMessage", json.LogMessageParams, p => Log?.Invoke(this, p.Message));
-        connection.OnNotification("$/progress", json.JsonElement, _ => { });
+        // Work done progress on a token one of our requests carries (Fix All's); other servers' tokens are theirs.
+        connection.OnNotification(Methods.Progress, json.JsonElement, raw =>
+        {
+            if (raw.ValueKind == JsonValueKind.Object && raw.TryGetProperty("token", out var token) && token.ValueKind == JsonValueKind.String
+                && _progress.TryGetValue(token.GetString()!, out var progress) && raw.TryGetProperty("value", out var value)
+                && value.Deserialize(json.WorkDoneProgress) is { } report)
+            {
+                progress.Report(report);
+            }
+        });
         connection.OnNotification("telemetry/event", json.JsonElement, _ => { });
         connection.OnNotification(Methods.WorkspaceStatus, json.WorkspaceStatusParams, p => WorkspaceStatus?.Invoke(this, p));
         connection.OnNotification(Methods.LogMessage, json.LogMessageParams, p => Log?.Invoke(this, p.Message));
@@ -578,8 +588,15 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<WorkspaceEdit?> RenameAsync(string uri, Position position, string newName, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.Rename, new RenameParams(new TextDocumentIdentifier(uri), position, newName), ProtocolJsonContext.Default.RenameParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken);
 
-    public async Task<CodeAction[]> CodeActionsAsync(string uri, Protocol.Range range, Diagnostic[] diagnostics, CancellationToken cancellationToken) =>
-        await InvokeNullable(Methods.CodeAction, new CodeActionParams(new TextDocumentIdentifier(uri), range, new CodeActionContext(diagnostics, null)), ProtocolJsonContext.Default.CodeActionParams, ProtocolJsonContext.Default.CodeActionArray, cancellationToken).ConfigureAwait(false) ?? [];
+    public Task<CodeAction[]> CodeActionsAsync(string uri, Protocol.Range range, Diagnostic[] diagnostics, CancellationToken cancellationToken) =>
+        CodeActionsAsync(uri, range, diagnostics, null, cancellationToken);
+
+    /// <summary>
+    /// The code actions at <paramref name="range"/>. Our C# host formats what they write with <paramref name="options"/>'s
+    /// indentation where the <c>.editorconfig</c> doesn't set it, as formatting does (#830).
+    /// </summary>
+    public async Task<CodeAction[]> CodeActionsAsync(string uri, Protocol.Range range, Diagnostic[] diagnostics, FormattingOptions? options, CancellationToken cancellationToken) =>
+        await InvokeNullable(Methods.CodeAction, new CodeActionParams(new TextDocumentIdentifier(uri), range, new CodeActionContext(diagnostics, null)) { Options = options }, ProtocolJsonContext.Default.CodeActionParams, ProtocolJsonContext.Default.CodeActionArray, cancellationToken).ConfigureAwait(false) ?? [];
 
     public Task<CodeAction> ResolveCodeActionAsync(CodeAction action, CancellationToken cancellationToken) =>
         Invoke(Methods.CodeActionResolve, action, ProtocolJsonContext.Default.CodeAction, ProtocolJsonContext.Default.CodeAction, cancellationToken);
@@ -614,6 +631,12 @@ public sealed class LanguageHostClient : IAsyncDisposable
     /// <summary>Test methods and classes in the given documents, from syntax (ADR 0010).</summary>
     public Task<TestCandidatesResult> TestCandidatesAsync(IReadOnlyList<string> uris, CancellationToken cancellationToken) =>
         Invoke(Methods.TestCandidates, new TestCandidatesParams([.. uris.Select(u => new TextDocumentIdentifier(u))]), ProtocolJsonContext.Default.TestCandidatesParams, ProtocolJsonContext.Default.TestCandidatesResult, cancellationToken);
+
+    private static readonly System.Text.Json.JsonElement s_noParams = System.Text.Json.JsonElement.Parse("{}");
+
+    /// <summary>The GDScript host's GdUnit4 and GUT suites of the workspace's Godot projects (M77c).</summary>
+    public Task<GodotTestsResult> GodotTestsAsync(CancellationToken cancellationToken) =>
+        Invoke(Methods.GodotTests, s_noParams, ProtocolJsonContext.Default.JsonElement, ProtocolJsonContext.Default.GodotTestsResult, cancellationToken);
 
     /// <summary>The type around a position and its methods (Create Unit Tests), or null.</summary>
     public Task<TypeOutline?> TypeOutlineAsync(string uri, Position position, CancellationToken cancellationToken) =>
@@ -671,6 +694,35 @@ public sealed class LanguageHostClient : IAsyncDisposable
     /// <summary>The options a refactoring asks for before it runs (our C# host only), or null when it needs none.</summary>
     public Task<CodeActionOptions?> CodeActionOptionsAsync(CodeAction action, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.CodeActionOptions, new CodeActionOptionsParams(action), ProtocolJsonContext.Default.CodeActionOptionsParams, ProtocolJsonContext.Default.CodeActionOptions, cancellationToken);
+
+    /// <summary>The Fix All scopes a listed code fix supports, narrowest first, or null (#829).</summary>
+    public async Task<string[]> FixAllScopesAsync(CodeAction action, CancellationToken cancellationToken) =>
+        (await InvokeNullable(Methods.FixAllScopes, new CodeActionOptionsParams(action), ProtocolJsonContext.Default.CodeActionOptionsParams, ProtocolJsonContext.Default.FixAllScopesResult, cancellationToken).ConfigureAwait(false))?.Scopes ?? [];
+
+    /// <summary>
+    /// A listed code fix applied to every occurrence in <paramref name="scope"/> (<see cref="FixAllScopes"/>), or null;
+    /// <paramref name="progress"/> hears how many files have been checked, of how many.
+    /// </summary>
+    public async Task<WorkspaceEdit?> FixAllAsync(CodeAction action, string scope, IProgress<WorkDoneProgress>? progress, CancellationToken cancellationToken)
+    {
+        var token = progress is null ? null : "codalus/fixAll/" + Guid.NewGuid().ToString("N");
+        if (token is not null)
+        {
+            _progress[token] = progress!;
+        }
+
+        try
+        {
+            return await InvokeNullable(Methods.FixAll, new FixAllParams(action, scope) { WorkDoneToken = token }, ProtocolJsonContext.Default.FixAllParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (token is not null)
+            {
+                _progress.TryRemove(token, out _);
+            }
+        }
+    }
 
     /// <summary>The syntax tree around a position and the semantics of the node there (the Syntax Visualizer).</summary>
     public Task<SyntaxTreeResult?> SyntaxTreeAsync(string uri, Position position, CancellationToken cancellationToken) =>
@@ -751,6 +803,26 @@ public sealed class LanguageHostClient : IAsyncDisposable
 
     public Task<CodeMetricsResult?> CodeMetricsAsync(string? uri, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.CodeMetrics, new CodeMetricsParams(uri is null ? null : new TextDocumentIdentifier(uri)), ProtocolJsonContext.Default.CodeMetricsParams, ProtocolJsonContext.Default.CodeMetricsResult, cancellationToken);
+
+    /// <summary>A code map's nodes and links (M78a): the solution's assemblies, a node's children, symbols, or related symbols.</summary>
+    public Task<CodeMapResult?> CodeMapAsync(CodeMapParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.CodeMap, p, ProtocolJsonContext.Default.CodeMapParams, ProtocolJsonContext.Default.CodeMapResult, cancellationToken);
+
+    /// <summary>A layer diagram checked against the solution's code, or the dependencies between its layers (M78b).</summary>
+    public Task<LayerValidationResult?> LayerValidationAsync(LayerValidationParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.LayerValidation, p, ProtocolJsonContext.Default.LayerValidationParams, ProtocolJsonContext.Default.LayerValidationResult, cancellationToken);
+
+    /// <summary>The types a class diagram draws (M78c), or the names of a file's or a project's types.</summary>
+    public Task<ClassDiagramResult?> ClassDiagramAsync(ClassDiagramParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.ClassDiagram, p, ProtocolJsonContext.Default.ClassDiagramParams, ProtocolJsonContext.Default.ClassDiagramResult, cancellationToken);
+
+    /// <summary>A change to the code made from a class diagram (M78c), as a workspace edit, or why it can't be made.</summary>
+    public Task<ClassDiagramEditResult?> ClassDiagramEditAsync(ClassDiagramEditParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.ClassDiagramEdit, p, ProtocolJsonContext.Default.ClassDiagramEditParams, ProtocolJsonContext.Default.ClassDiagramEditResult, cancellationToken);
+
+    /// <summary>The layered layout of a graph with nested groups and its routed links (M78a, MSAGL in the language host).</summary>
+    public Task<GraphLayoutResult?> GraphLayoutAsync(GraphLayoutParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.GraphLayout, p, ProtocolJsonContext.Default.GraphLayoutParams, ProtocolJsonContext.Default.GraphLayoutResult, cancellationToken);
 
     /// <summary><c>codalus/pasteImports</c>: the usings pasted code needs (null: none, or not a C#/VB document).</summary>
     public Task<WorkspaceEdit?> PasteImportsAsync(string uri, Protocol.Range range, string[]? namespaces, CancellationToken cancellationToken) =>

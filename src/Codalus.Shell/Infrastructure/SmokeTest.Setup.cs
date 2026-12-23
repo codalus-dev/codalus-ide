@@ -9,7 +9,8 @@ namespace Codalus.Shell.Infrastructure;
 /// M46's smoke step: the first-run setup in the shipped app, as at a first start. The welcome page says where the user
 /// comes from (VS Code, which preselects its keys and marks its importer). Classic Light's appearance step (Classic
 /// is the first card and the default, D36) is the website's picture (<c>setup-appearance.png</c>); Ember Dark previews live in the setup window and the IDE behind it;
-/// VS Code's keys and a stand-in of VS Code's settings are taken; the tools are checked (nothing installs); the AI step
+/// VS Code's keys and a stand-in of VS Code's settings are taken; the tools are checked (nothing installs); a package's
+/// workloads are listed, none picked (ADR 0140); the AI step
 /// (ADR 0096) compares the three ways, a coding agent chosen for the website's <c>setup-ai.png</c> and then put back, so
 /// nothing connects here (the Connect dialog has its own step); the summary's Done opens
 /// the start window with all of it applied. The settings it changed are put back afterwards.
@@ -91,9 +92,21 @@ internal sealed partial class SmokeTest
             await RenderedAsync(window).ConfigureAwait(true);
             Screenshot("setup-tools.png", window);
 
+            await model.NextAsync().ConfigureAwait(true);
+            if (model.OffersWorkloads)
+            {
+                // Workloads (ADR 0140), in a package that downloads them: none picked at a first start (D68), and left
+                // so; shell.workloads downloads one.
+                var cards = model.WorkloadPicker.Cards.ToList();
+                Check(model.IsWorkloads && cards.Count == Workbench.Components.Workloads.Offered.Count && cards.All(w => w.IsChecked == w.IsHere),
+                    $"the Workloads step lists the package's workloads as cards, none picked ({string.Join(", ", cards.Select(w => w.Id))})");
+                await RenderedAsync(window).ConfigureAwait(true);
+                Screenshot("setup-workloads.png", window);
+                await model.NextAsync().ConfigureAwait(true);
+            }
+
             // AI (ADR 0096): the three ways with the same facts each. A coding agent, with Claude, is the website's
             // picture; then the step is put back as it was, so the summary's button connects nothing.
-            await model.NextAsync().ConfigureAwait(true);
             Check(model.IsAi && model.AiPaths.Count == 3 && model.AiPaths.Skip(1).All(p => p.Facts.Count == 4), "the AI step compares three ways");
             Check(!model.AiChanged, "the AI step shows what the settings have");
             var ai = model.AiChoice;
@@ -112,8 +125,9 @@ internal sealed partial class SmokeTest
 
             // The summary, then Done: the start window, with the choices applied and nothing of AI changed.
             await model.NextAsync().ConfigureAwait(true);
-            // Theme, keys, editor font size, UI font, text smoothing, the UI scale on Linux (#556), tools and AI.
-            Check(model.Page == SetupPage.Finish && model.NextTitle == "Done" && model.Summary.Count == (model.OffersUiScale ? 8 : 7), $"the summary lists what was chosen ({string.Join(", ", model.Summary.Select(r => r.Label))})");
+            // Theme, keys, editor font size, UI font, text smoothing, the UI scale on Linux (#556), tools, the workloads
+            // where the package downloads them (ADR 0140), and AI.
+            Check(model.Page == SetupPage.Finish && model.NextTitle == "Done" && model.Summary.Count == 7 + (model.OffersUiScale ? 1 : 0) + (model.OffersWorkloads ? 1 : 0), $"the summary lists what was chosen ({string.Join(", ", model.Summary.Select(r => r.Label))})");
             Check(model.Shortcuts.Count > 0, "the summary shows the chosen scheme's keys");
             await RenderedAsync(window).ConfigureAwait(true);
             Screenshot("setup-summary.png", window);

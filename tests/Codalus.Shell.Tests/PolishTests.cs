@@ -172,15 +172,21 @@ public partial class PolishTests
     }
 
     /// <summary>
-    /// A tree tool window (the Start window, a plugin's tree view) trims its rows to the pane, as the Solution Explorer
-    /// does, with the whole text in the row's tooltip. It scrolled sideways, so <see cref="Clipped"/> passed it by, and a
-    /// narrow pane cut its rows off at the edge with no ellipsis (the QA pass of <c>eng/qa.sh</c>, a 700 px window).
+    /// A tree tool window (a plugin's tree view, a built-in one: the Start page's until 1.5) trims its rows to the pane, as
+    /// the Solution Explorer does, with the whole text in the row's tooltip. It scrolled sideways, so <see cref="Clipped"/>
+    /// passed it by, and a narrow pane cut its rows off at the edge with no ellipsis (the QA pass of <c>eng/qa.sh</c>, a
+    /// 700 px window).
     /// </summary>
     [AvaloniaFact]
     public async Task A_tree_tool_window_trims_its_rows_instead_of_scrolling_sideways()
     {
         await using var f = ShellFixture.Create();
-        var tool = f.Shell.Layout.ShowToolWindow(ShellHost.StartPageViewId, focus: false) ?? throw new InvalidOperationException("no Start window");
+        const string ViewId = "test.tree";
+        f.Shell.Workbench.ToolWindows.Register(new Codalus.Workbench.ToolWindows.ToolWindowDescriptor(ViewId, "Recent", Codalus.Workbench.ToolWindows.ToolWindowLocation.Left, Codalus.Workbench.ToolWindows.ToolWindowKind.Tree, Codalus.Workbench.Commands.ContributionSource.Shell));
+        f.Shell.Plugins.RegisterBuiltInTree(ViewId, (handle, _) => Task.FromResult<IReadOnlyList<Codalus.Plugins.Protocol.TreeItemDto>>(handle is null
+            ? [new("group", "Recent solutions, projects and folders", null, null, null, "expanded", null)]
+            : [.. Enumerable.Range(1, 6).Select(i => new Codalus.Plugins.Protocol.TreeItemDto($"item{i}", $"Woodgrove.Bank.Services.Payments.Integration{i}.slnx", "/src/Woodgrove/Bank/Services/Payments", null, "solution", "none", null))]));
+        var tool = f.Shell.Layout.ShowToolWindow(ViewId, focus: false) ?? throw new InvalidOperationException("no tree window");
         var window = new Window { Width = 200, Height = 600, Content = new ContentControl { Content = tool } };
         window.Show();
         try
@@ -192,7 +198,7 @@ public partial class PolishTests
             Assert.DoesNotContain(tree.GetVisualDescendants().OfType<ScrollContentPresenter>(), p => p.CanHorizontallyScroll);
 
             var problems = Clipped(window).ToList();
-            Assert.True(problems.Count == 0, "Text cut off in the Start window at 200 px:\n" + string.Join('\n', problems));
+            Assert.True(problems.Count == 0, "Text cut off in the tree window at 200 px:\n" + string.Join('\n', problems));
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.TextTrimming != TextTrimming.None && t.Bounds.Width > 0
                 && new TextLayout(t.Text, new Typeface(t.FontFamily), t.FontSize, null).Width > t.Bounds.Width + 1);
         }
@@ -323,7 +329,11 @@ public partial class PolishTests
         return drawn.ToString();
     }
 
-    /// <summary>Whether the text is on a toolbar item that moved into the toolbar's overflow menu.</summary>
+    /// <summary>
+    /// Whether the text is on a toolbar item that moved into the toolbar's overflow menu, or is a trailing status the
+    /// toolbar left out for want of room (M34h: "Working…" behind the Kubernetes window's two boxes at 280 px, PR 866's
+    /// run 50808751773).
+    /// </summary>
     private static bool InOverflow(Visual text)
     {
         Visual? child = text;
@@ -331,7 +341,7 @@ public partial class PolishTests
         {
             if (v is ToolbarPanel panel)
             {
-                return child is Control item && panel.Overflowed.Contains(item);
+                return child is Control item && (panel.Overflowed.Contains(item) || panel.Dropped.Contains(item));
             }
         }
 
@@ -370,6 +380,61 @@ public partial class PolishTests
     }
 
     // ------------------------------------------------------------------ toolbars
+
+    [AvaloniaFact]
+    public void A_trailing_status_that_doesnt_fit_is_left_out_not_cut()
+    {
+        // The Kubernetes window's "Working…" behind its context and namespace boxes at 280 px (PR 866's run 50808751773):
+        // the toolbar leaves it out, which the clipping check must tell from text cut without an ellipsis.
+        var panel = new ToolbarPanel();
+        panel.Children.Add(new ComboBox { ItemsSource = new List<string> { "kind-dev" }, SelectedIndex = 0, MinWidth = 160 });
+        panel.Children.Add(new ComboBox { ItemsSource = new List<string> { "default" }, SelectedIndex = 0, MinWidth = 130 });
+        var status = new TextBlock { Text = "Working…", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Margin = new Thickness(8, 0, 4, 0) };
+        panel.Children.Add(status);
+
+        var window = new Window { Width = 280, Height = 100, Content = panel };
+        window.Show();
+        ShellFixture.Pump();
+        Assert.Contains(status, panel.Dropped);
+        Assert.DoesNotContain(status, panel.Overflowed);
+        Assert.Empty(Clipped(window));
+
+        window.Width = 800;
+        ShellFixture.Pump();
+        Assert.Empty(panel.Dropped);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_label_moves_into_the_overflow_menu_with_the_box_it_names()
+    {
+        // The Class Designer's "Members:" stayed on the toolbar when its box went into » (M78c QA, German at 200 %).
+        var panel = new ToolbarPanel();
+        var button = new Button { Content = "Refresh" };
+        button.Classes.Add("toolbar");
+        panel.Children.Add(button);
+        var label = new TextBlock { Text = "Members:" };
+        panel.Children.Add(label);
+        var combo = new ComboBox { ItemsSource = new[] { "Name", "Name and Type" }, SelectedIndex = 0, Width = 140 };
+        Avalonia.Automation.AutomationProperties.SetName(combo, "Members:");
+        panel.Children.Add(combo);
+        var status = new TextBlock { Text = "6 types were added to the diagram." };
+        panel.Children.Add(status);
+
+        var window = new Window { Width = 800, Height = 100, Content = panel };
+        window.Show();
+        ShellFixture.Pump();
+        Assert.Empty(panel.Overflowed);
+
+        window.Width = 380;
+        ShellFixture.Pump();
+        Assert.Contains(combo, panel.Overflowed);
+        Assert.Contains(label, panel.Overflowed);
+        Assert.DoesNotContain(status, panel.Overflowed);
+        Assert.Null(ToolbarPanel.Entry(label, panel)); // the menu has the box's own entry, named after it, without the colon
+        Assert.Equal("Members", ((MenuItem)ToolbarPanel.Entry(combo, panel)!).Header);
+        window.Close();
+    }
 
     [AvaloniaFact]
     public void A_narrow_toolbar_moves_what_does_not_fit_into_its_overflow_menu()

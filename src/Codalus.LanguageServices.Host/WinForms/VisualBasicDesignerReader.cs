@@ -964,3 +964,38 @@ internal static class VisualBasicStrings
     /// <summary>A character a Visual Basic string literal can't hold as itself: control characters, line breaks, and the typographic quotes Visual Basic reads as quotes.</summary>
     public static bool NeedsChrW(char c) => char.IsControl(c) || c is (char)0x2028 or (char)0x2029 or (char)0x201C or (char)0x201D or (char)0xFF02;
 }
+
+/// <summary>
+/// The Windows Forms feature's Visual Basic, in methods of their own whose signatures name only Roslyn's common types:
+/// the Visual Basic workload may not be here (VisualBasicPart), and a C# form mustn't need it.
+/// </summary>
+internal static class VisualBasicDesignerContext
+{
+    /// <summary>The class whose InitializeComponent the designer file has, and its name.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static (SyntaxNode? Class, string? Name) FindClass(SyntaxNode designerRoot) =>
+        VisualBasicDesignerSyntax.FindInitializeComponent(designerRoot) is var (type, _) ? (type.ClassStatement, type.ClassStatement.Identifier.ValueText) : (null, null);
+
+    /// <summary>A project's root namespace and imports (the SDK's and its <c>&lt;Import&gt;</c> items), from its compilation's options.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static (string? RootNamespace, string[] Imports) ProjectImports(CompilationOptions options)
+    {
+        var vb = (Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilationOptions)options;
+        return (vb.RootNamespace is { Length: > 0 } root ? root : null,
+            [.. vb.GlobalImports.Select(i => i.Clause).OfType<Microsoft.CodeAnalysis.VisualBasic.Syntax.SimpleImportsClauseSyntax>()
+                .Where(c => c.Alias is null).Select(c => VisualBasicDesignerSyntax.StripGlobal(c.Name.ToString())).Distinct(StringComparer.OrdinalIgnoreCase)]);
+    }
+
+    /// <summary>The full name of the type <paramref name="className"/> inherits in <paramref name="tree"/>, from the syntax alone.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static string? SyntacticBaseType(SyntaxTree tree, string? className) =>
+        tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.VisualBasic.Syntax.ClassBlockSyntax>()
+                .FirstOrDefault(c => string.Equals(c.ClassStatement.Identifier.ValueText, className, StringComparison.OrdinalIgnoreCase) && c.Inherits.Count > 0) is { } block
+            && VisualBasicDesignerSyntax.InheritsOf(block) is { } inherits
+            ? new SyntacticDesignerTypeResolver(VisualBasicDesignerSyntax.NamespaceOf(block, rootNamespace: null)).FullName(inherits)
+            : null;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static SyntaxTree Parse(Microsoft.CodeAnalysis.Text.SourceText text, ParseOptions? options, string path, CancellationToken cancellationToken) =>
+        Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText(text, options as Microsoft.CodeAnalysis.VisualBasic.VisualBasicParseOptions, path, cancellationToken);
+}

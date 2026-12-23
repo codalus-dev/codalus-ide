@@ -62,8 +62,12 @@ internal sealed class ShellFixture : IAsyncDisposable
         Environment.SetEnvironmentVariable("CODALUS_MARKUPHOST", Path.Combine(RepoRoot, "src", "Codalus.Markup.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-markuphost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_REPLHOST", Path.Combine(RepoRoot, "src", "Codalus.Interactive.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-replhost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_DATAHOST", Path.Combine(RepoRoot, "src", "Codalus.Data.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-datahost.dll"));
+        Environment.SetEnvironmentVariable("CODALUS_DATAHOST_CLOUD", Path.Combine(RepoRoot, "src", "Codalus.Data.Cloud", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework));
         Environment.SetEnvironmentVariable("CODALUS_T4HOST", Path.Combine(RepoRoot, "src", "Codalus.TextTemplating.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-t4host.dll"));
         Environment.SetEnvironmentVariable("CODALUS_TRASH_DIR", Path.Combine(userData, "trash"));
+        // The Kubernetes window lists its clusters when shown (a gallery of every tool window shows it): a real kubectl on a
+        // developer's machine sees an empty kubeconfig, so no test reaches a cluster (the stand-in reads its own file).
+        Environment.SetEnvironmentVariable("KUBECONFIG", Path.Combine(userData, "kubeconfig"));
         Environment.SetEnvironmentVariable("CODALUS_STARTUP_HOOK", Path.Combine(RepoRoot, "src", "Codalus.Debugging.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "Codalus.Debugging.StartupHook.dll"));
         Environment.SetEnvironmentVariable("CODALUS_DEBUGHOST", Path.Combine(RepoRoot, "src", "Codalus.Debugging.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-debughost.dll"));
         Environment.SetEnvironmentVariable("CODALUS_DIAGHOST", Path.Combine(RepoRoot, "src", "Codalus.Diagnostics.Host", "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus-diaghost.dll"));
@@ -378,17 +382,6 @@ internal sealed class ShellFixture : IAsyncDisposable
     /// thread, and the last delay could end the wait before that job ran (PR #69's Save As Solution Filter).
     /// </summary>
     /// <param name="describe">What the shell was doing, added to the failure on a timeout.</param>
-    /// <summary>
-    /// Until the Welcome plugin, the default built-in plugin, has shown its Start view: once, at startup, in the left
-    /// column, as that column's active tab. Shown after a test had shown a tool window of that column (the Test Explorer,
-    /// the Toolbox, the Document Outline), on a busy machine where the plugin host starts seconds late, it hid that tool
-    /// window, which then did no work and, made lazily, never got its content (M56). A test that shows one soon after the
-    /// fixture starts waits for this first, and so does one that points at the documents, which the column moves right
-    /// (the tab strip's wheel tests).
-    /// </summary>
-    public Task StartViewShownAsync() =>
-        PumpUntil(() => Shell.Layout.OpenToolWindows.Any(t => t.Id == "welcome.view"), seconds: 60);
-
     public static async Task PumpUntil(Func<bool> condition, int seconds = 30, Func<string>? describe = null)
     {
         // A monotonic clock: a machine that sleeps during the wait (a Mac with the display off) doesn't time out at once.

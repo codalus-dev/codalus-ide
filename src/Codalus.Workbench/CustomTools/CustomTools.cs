@@ -5,7 +5,10 @@ using Codalus.Workbench.Projects;
 
 namespace Codalus.Workbench.CustomTools;
 
-/// <summary>Locates <c>codalus-t4host</c>: <c>CODALUS_T4HOST</c>, then <c>t4host/</c> next to the shell.</summary>
+/// <summary>
+/// Locates <c>codalus-t4host</c>: <c>CODALUS_T4HOST</c>, then <c>lshost/</c> next to the shell, where it shares the C#
+/// language service's copy of the compiler (ADR 0140).
+/// </summary>
 public static class TextTemplatingHostLaunch
 {
     public const string EnvironmentVariable = "CODALUS_T4HOST";
@@ -19,8 +22,8 @@ public static class TextTemplatingHostLaunch
         }
 
         var exe = OperatingSystem.IsWindows() ? "codalus-t4host.exe" : "codalus-t4host";
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "t4host", exe));
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "t4host", "codalus-t4host.dll"));
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "lshost", exe));
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "lshost", "codalus-t4host.dll"));
         return candidates.FirstOrDefault(File.Exists) is { } path ? ProcessLaunchInfo.Host(path) : null;
     }
 }
@@ -100,6 +103,7 @@ public sealed class TextTemplatingService(Func<ProcessLaunchInfo?> launch) : IAs
             if (_process is null)
             {
                 var info = launch() ?? throw new InvalidOperationException("The T4 host (codalus-t4host) was not found.");
+
                 var process = new SupervisedProcess("T4 host", info, s_policy)
                 {
                     Initialize = async (connection, _, ct) =>

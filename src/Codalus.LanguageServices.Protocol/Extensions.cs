@@ -173,6 +173,20 @@ public sealed record DocumentTestCandidates(string Uri, TestCandidate[] Candidat
 
 public sealed record TestCandidatesResult(DocumentTestCandidates[] Documents);
 
+/// <summary>
+/// <c>codalus/godotTests</c> (M77c): the GDScript test suites of the workspace's Godot projects. <see cref="Frameworks"/>
+/// are the frameworks the project has in its <c>addons</c> folder (<c>gdunit4</c>, <c>gut</c>).
+/// </summary>
+public sealed record GodotTestsResult(GodotTestProject[] Projects);
+
+public sealed record GodotTestProject(string Root, string[] Frameworks, GodotTestSuite[] Suites);
+
+/// <summary>A script that extends GdUnit4's <c>GdUnitTestSuite</c> or GUT's <c>GutTest</c>, itself or through its bases.</summary>
+public sealed record GodotTestSuite(string Uri, string ResPath, string Name, string Framework, Range Range, GodotTestCase[] Tests);
+
+/// <summary>A suite's <c>test_</c> function; <see cref="Range"/> is its name.</summary>
+public sealed record GodotTestCase(string Name, Range Range);
+
 /// <summary>The type around a position (<c>codalus/typeOutline</c>), for Create Unit Tests.</summary>
 public sealed record TypeOutlineParams(TextDocumentIdentifier TextDocument, Position Position);
 
@@ -352,6 +366,48 @@ public sealed record CodeActionChoices(string? Name, string[] Selected)
 }
 
 
+/// <summary>
+/// Fix All's scopes (#829), as <c>codalus/fixAllScopes</c> names them, widest last. The client adds "this occurrence",
+/// which is the listed action resolved as it is.
+/// </summary>
+public static class FixAllScopes
+{
+    public const string ContainingMember = "containingMember";
+    public const string ContainingType = "containingType";
+    public const string Document = "document";
+    public const string Project = "project";
+    public const string Solution = "solution";
+}
+
+/// <summary><c>codalus/fixAllScopes</c>' answer: the scopes the listed fix can be applied in (<see cref="FixAllScopes"/>), narrowest first.</summary>
+public sealed record FixAllScopesResult(string[] Scopes);
+
+/// <summary>
+/// <c>codalus/fixAll</c>: the listed fix <paramref name="Action"/> applied to every occurrence of its diagnostic in
+/// <paramref name="Scope"/>. Progress (the files checked) is reported on <see cref="WorkDoneToken"/> with <c>$/progress</c>.
+/// </summary>
+public sealed record FixAllParams(CodeAction Action, string Scope)
+{
+    public string? WorkDoneToken { get; init; }
+}
+
+/// <summary><c>$/progress</c>: LSP's work done progress on a token (only <c>report</c> is sent).</summary>
+public sealed record ProgressParams(string Token, WorkDoneProgress Value);
+
+/// <summary>A work done progress report: <c>kind</c> is <c>begin</c>, <c>report</c> or <c>end</c>.</summary>
+public sealed record WorkDoneProgress(string Kind)
+{
+    public string? Message { get; init; }
+
+    /// <summary>0 to 100, or null when how far it is isn't known.</summary>
+    public int? Percentage { get; init; }
+
+    /// <summary>Codalus: how many items (files) are done of <see cref="Total"/>, for the client to say in its words.</summary>
+    public int? Done { get; init; }
+
+    public int? Total { get; init; }
+}
+
 // ------------------------------------------------------------------ M12b analysis extensions
 
 /// <summary>
@@ -414,6 +470,247 @@ public sealed record CodeMetricsItem(string Name, string Kind, int Maintainabili
 }
 
 public sealed record CodeMetricsResult(CodeMetricsItem[] Projects);
+
+/// <summary>
+/// <c>codalus/graphLayout</c> (M78a): a layered layout of a graph with nested groups, for code maps, layer diagrams and
+/// class diagrams (MSAGL, in this host: the shell is Native AOT and MSAGL isn't trim-safe). <see cref="Direction"/> is
+/// <see cref="TopToBottom"/>, <see cref="BottomToTop"/>, <see cref="LeftToRight"/> or <see cref="RightToLeft"/>: the
+/// way links point from layer to layer.
+/// </summary>
+public sealed record GraphLayoutParams(GraphLayoutNode[] Nodes, GraphLayoutLink[] Links, string Direction)
+{
+    public const string TopToBottom = "TopToBottom";
+    public const string BottomToTop = "BottomToTop";
+    public const string LeftToRight = "LeftToRight";
+    public const string RightToLeft = "RightToLeft";
+}
+
+/// <summary>
+/// A node to place. <see cref="Parent"/> is the id of the group that encloses it (an expanded group), or null at the
+/// top. A node that is some node's parent is a group: its size is computed, padded around its children, with a header
+/// band of <see cref="Height"/> at the top, and <see cref="Width"/> and <see cref="Height"/> are its header's minimum size.
+/// </summary>
+public sealed record GraphLayoutNode(string Id, double Width, double Height, string? Parent);
+
+public sealed record GraphLayoutLink(string Source, string Target);
+
+public sealed record GraphPoint(double X, double Y);
+
+/// <summary>A placed node: its top-left corner and size, in the input's units; never negative.</summary>
+public sealed record GraphLayoutNodeResult(string Id, double X, double Y, double Width, double Height);
+
+/// <summary>
+/// A routed link: <see cref="Index"/> into <see cref="GraphLayoutParams.Links"/>, and a polyline from the source's
+/// boundary to the target's (at least two points; the arrowhead goes at the last one). A link to an unknown node has none.
+/// </summary>
+public sealed record GraphLayoutLinkResult(int Index, GraphPoint[] Points);
+
+/// <summary>The placed nodes, the routed links, and the size of the whole drawing.</summary>
+public sealed record GraphLayoutResult(GraphLayoutNodeResult[] Nodes, GraphLayoutLinkResult[] Links, double Width, double Height);
+
+/// <summary>
+/// <c>codalus/codeMap</c> (M78a): the nodes and links of a code map (a dependency graph, as the classic IDE's Code Map
+/// draws it). <see cref="Request"/>:
+/// <list type="bullet">
+/// <item><see cref="Solution"/>: the projects and the external assemblies they use, with their references;</item>
+/// <item><see cref="Expand"/> (<see cref="NodeId"/>): a node's children, and the links from each of them;</item>
+/// <item><see cref="SymbolsRequest"/> (<see cref="Symbols"/>): the symbols at positions (a file's types at 0,0 or outside
+/// any type) with their ancestors;</item>
+/// <item><see cref="Related"/> (<see cref="NodeId"/>, <see cref="Relation"/>): the nodes related to one, with their
+/// ancestors and the links.</item>
+/// </list>
+/// </summary>
+public sealed record CodeMapParams(string Request, string? NodeId, CodeMapSymbol[]? Symbols, string? Relation)
+{
+    public const string Solution = "solution";
+    public const string Expand = "expand";
+    public const string SymbolsRequest = "symbols";
+    public const string Related = "related";
+
+    public const string Calls = "calls";
+    public const string Callers = "callers";
+    public const string Base = "base";
+    public const string Derived = "derived";
+    public const string References = "references";
+    public const string Fields = "fields";
+    public const string Members = "members";
+    public const string ContainingType = "containingType";
+}
+
+/// <summary>A position in a document: the symbol there, or the file's types (0,0, or outside any type).</summary>
+public sealed record CodeMapSymbol(TextDocumentIdentifier TextDocument, Position Position);
+
+/// <summary>
+/// A node of a code map. <see cref="Id"/> is stable, so a saved map can be expanded again: an assembly's name
+/// (<c>App.Core</c>), a namespace (<c>App.Core|N:App.Core.Models</c>; the global namespace is <c>App.Core|N:</c>), a type
+/// or a member (<c>App.Core|</c> and its documentation comment id). <see cref="Parent"/> is the id of the node it nests
+/// in (namespaces in assemblies, types in namespaces, nested types and members in types); <see cref="Category"/> is
+/// <c>Assembly</c>, <c>Namespace</c>, <c>Class</c>, <c>Interface</c>, <c>Struct</c>, <c>Enum</c>, <c>Delegate</c>,
+/// <c>Record</c>, <c>Module</c>, <c>Method</c>, <c>Property</c>, <c>Field</c>, <c>Event</c>, <c>Constructor</c> or
+/// <c>Operator</c>. <see cref="Uri"/> and <see cref="Range"/> are the declaration's first place in source (null for
+/// metadata); <see cref="External"/> is true for what isn't in the solution.
+/// </summary>
+public sealed record CodeMapNode(string Id, string Label, string Category, string? Parent, bool HasChildren, string? Uri, Range? Range, string? Accessibility, bool External);
+
+/// <summary>
+/// A dependency. <see cref="Category"/> is <c>Calls</c>, <c>InheritsFrom</c>, <c>Implements</c> or <c>References</c>.
+/// <see cref="TargetPath"/> is the target's ancestor chain from its assembly down to the target itself, so the shell can
+/// draw the link to the deepest node of it that the map shows; <see cref="Count"/> is how many uses it rolls up.
+/// </summary>
+public sealed record CodeMapLink(string Source, string Target, string Category, string[] TargetPath, int Count);
+
+public sealed record CodeMapResult(CodeMapNode[] Nodes, CodeMapLink[] Links);
+
+/// <summary>
+/// <c>codalus/layerValidation</c> (M78b): a layer diagram (<see cref="Diagram"/>, the <c>.layerdiagram</c>'s text, at
+/// <see cref="Path"/>) checked against every C# and Visual Basic project of the solution, with the same rules as the
+/// Codalus.DependencyValidation analyzer (<see cref="Validate"/>), or the dependencies the code has between the layers
+/// (<see cref="Dependencies"/>), for Generate Dependencies.
+/// </summary>
+public sealed record LayerValidationParams(string Diagram, string Path, string Mode)
+{
+    public const string Validate = "validate";
+    public const string Dependencies = "dependencies";
+}
+
+/// <summary>
+/// What validation found: its rule (<c>DV0001</c> …), message and place (null for one on the diagram itself), and for a
+/// dependency the ids of the layers of the code that uses (<see cref="FromLayers"/>) and of the code used (<see cref="ToLayers"/>).
+/// </summary>
+public sealed record LayerViolation(string Rule, string Message, string? Uri, Range? Range, string[] FromLayers, string[] ToLayers);
+
+/// <summary>How many uses the code in one layer makes of the code in another.</summary>
+public sealed record LayerDependencyCount(string From, string To, int Count);
+
+/// <summary><see cref="Error"/>: why the diagram couldn't be checked (it can't be read).</summary>
+public sealed record LayerValidationResult(LayerViolation[] Violations, LayerDependencyCount[] Dependencies, string? Error);
+
+/// <summary>
+/// <c>codalus/classDiagram</c> (M78c): the types a class diagram draws, as the code has them. <see cref="Request"/>:
+/// <list type="bullet">
+/// <item><see cref="Types"/> (<see cref="Names"/>): the types of these full names (<c>Contoso.Shapes.Circle</c>, a nested
+/// type's containing types before it, generic parameters in angle brackets), as a <c>.cd</c> file names them;</item>
+/// <item><see cref="SymbolsRequest"/> (<see cref="Symbols"/>): the type at each position, or a file's types (0,0, or
+/// outside any type);</item>
+/// <item><see cref="ProjectRequest"/> (<see cref="Project"/>, a project file's path): the project's types.</item>
+/// </list>
+/// The last two answer only the names (<see cref="ClassDiagramResult.Names"/>), the first the types.
+/// </summary>
+public sealed record ClassDiagramParams(string Request, string[]? Names = null, CodeMapSymbol[]? Symbols = null, string? Project = null)
+{
+    public const string Types = "types";
+    public const string SymbolsRequest = "symbols";
+    public const string ProjectRequest = "project";
+}
+
+/// <summary>
+/// A type as a class diagram draws it. <see cref="Name"/> is its full name, as a <c>.cd</c> file writes it;
+/// <see cref="Label"/> its name in its language (<c>Repository&lt;T&gt;</c>, <c>Repository(Of T)</c>). <see cref="Kind"/>
+/// is the <c>.cd</c> element: <c>Class</c> (records and modules too), <c>Interface</c>, <c>Struct</c>, <c>Enum</c> or
+/// <c>Delegate</c>; <see cref="Keyword"/> what the shape's header says under the name (<c>Class</c>, <c>Abstract
+/// Class</c>, <c>Static Class</c>, <c>Record</c>, <c>Module</c>…). <see cref="BaseType"/> and <see cref="Interfaces"/>
+/// are full names (no base for <c>object</c>, <c>ValueType</c>, <c>Enum</c>); <see cref="Project"/> is the project
+/// file's path and <see cref="FileName"/> the file relative to its folder. <see cref="IsSource"/> is false for a type
+/// only in metadata (drawn read-only); <see cref="Language"/> is <c>C#</c> or <c>Visual Basic</c>.
+/// </summary>
+public sealed record ClassDiagramType(
+    string Name,
+    string Label,
+    string Kind,
+    string Keyword,
+    string Accessibility,
+    string? BaseType,
+    string[] Interfaces,
+    ClassDiagramMember[] Members,
+    string? Uri,
+    Range? Range,
+    string? Project,
+    string? FileName,
+    string Language,
+    bool IsSource,
+    string? Summary,
+    string? Signature);
+
+/// <summary>
+/// A member of a <see cref="ClassDiagramType"/>. <see cref="Id"/> is its documentation comment id; <see cref="Kind"/> is
+/// <c>Field</c>, <c>Property</c>, <c>Method</c>, <c>Event</c>, <c>Constructor</c>, <c>Destructor</c>, <c>Operator</c>,
+/// <c>Value</c> (an enum's) or <c>NestedType</c>; <see cref="Type"/> its type, or a method's return type, in its
+/// language (empty for none); <see cref="Parameters"/> a method's parameters as written (<c>double scale</c>), else empty.
+/// <see cref="Association"/> is the full name of the solution's type a field or property holds, for an association line;
+/// <see cref="CollectionItem"/> the one its collection holds.
+/// </summary>
+public sealed record ClassDiagramMember(
+    string Id,
+    string Name,
+    string Kind,
+    string Type,
+    string Parameters,
+    string Accessibility,
+    bool IsStatic,
+    bool IsAbstract,
+    string? Summary,
+    string? Association,
+    string? CollectionItem,
+    string? Uri,
+    Range? Range);
+
+/// <summary>The types found (<see cref="Missing"/>: the names asked for that the solution doesn't have), or the names a request found.</summary>
+public sealed record ClassDiagramResult(ClassDiagramType[] Types, string[] Missing, string[] Names);
+
+/// <summary>
+/// <c>codalus/classDiagramEdit</c> (M78c): one change to the code made from a class diagram, in C# or Visual Basic
+/// alike (Roslyn's <c>SyntaxGenerator</c>), answered as a <see cref="WorkspaceEdit"/> the shell applies as one undo.
+/// <see cref="Edit"/>, and what each reads:
+/// <list type="bullet">
+/// <item><see cref="AddMember"/>: <see cref="TypeName"/>, <see cref="Kind"/> (<c>Method</c>, <c>Property</c>,
+/// <c>Field</c>, <c>Event</c>, <c>Constructor</c>, <c>Value</c>), <see cref="Name"/>, <see cref="Type"/> (in the type's
+/// language; empty: the language's default), <see cref="Accessibility"/>;</item>
+/// <item><see cref="Rename"/>: <see cref="TypeName"/> or <see cref="MemberId"/>, <see cref="Name"/> (every reference too);</item>
+/// <item><see cref="SetType"/>: <see cref="MemberId"/>, <see cref="Type"/>;</item>
+/// <item><see cref="SetAccessibility"/>: <see cref="TypeName"/> or <see cref="MemberId"/>, <see cref="Accessibility"/>
+/// (<c>public</c>, <c>internal</c>, <c>protected</c>, <c>protected internal</c>, <c>private protected</c>, <c>private</c>);</item>
+/// <item><see cref="SetSummary"/>: <see cref="TypeName"/> or <see cref="MemberId"/>, <see cref="Text"/> (its <c>summary</c> doc comment; empty removes it);</item>
+/// <item><see cref="Delete"/>: <see cref="TypeName"/> (the type's declarations) or <see cref="MemberId"/>;</item>
+/// <item><see cref="SetBase"/>: <see cref="TypeName"/>, <see cref="Type"/> (the base's full name; null removes it);</item>
+/// <item><see cref="AddInterface"/>, <see cref="RemoveInterface"/>: <see cref="TypeName"/>, <see cref="Type"/> (the interface's full name);</item>
+/// <item><see cref="NewType"/>: <see cref="Kind"/> (<c>Class</c>, <c>AbstractClass</c>, <c>Interface</c>, <c>Struct</c>,
+/// <c>Record</c>, <c>Enum</c>, <c>Delegate</c>, <c>Module</c>), <see cref="Name"/>, <see cref="Accessibility"/>,
+/// <see cref="Project"/> (its file's path), <see cref="File"/> (a new file's path, or an existing one's to add it to),
+/// <see cref="Namespace"/> (null: the project's root namespace and the file's folders).</item>
+/// </list>
+/// <see cref="Options"/> are the editor's, for the code written (as a code action's).
+/// </summary>
+public sealed record ClassDiagramEditParams(
+    string Edit,
+    string? TypeName = null,
+    string? MemberId = null,
+    string? Name = null,
+    string? Type = null,
+    string? Accessibility = null,
+    string? Text = null,
+    string? Kind = null,
+    string? Project = null,
+    string? File = null,
+    string? Namespace = null,
+    FormattingOptions? Options = null)
+{
+    public const string AddMember = "addMember";
+    public const string Rename = "rename";
+    public const string SetType = "setType";
+    public const string SetAccessibility = "setAccessibility";
+    public const string SetSummary = "setSummary";
+    public const string Delete = "delete";
+    public const string SetBase = "setBase";
+    public const string AddInterface = "addInterface";
+    public const string RemoveInterface = "removeInterface";
+    public const string NewType = "newType";
+}
+
+/// <summary>
+/// The change (null when there's none to make), or why it can't be made (<see cref="Error"/>, for the user); <see cref="Result"/>
+/// is the new or renamed member's id, or the new or renamed type's full name.
+/// </summary>
+public sealed record ClassDiagramEditResult(WorkspaceEdit? Edit, string? Error, string? Result);
 
 /// <summary><c>codalus/aspnet/endpoints</c>: every project's endpoints, or one project's (by the path of its project file).</summary>
 public sealed record AspNetEndpointsParams(string? Project = null);

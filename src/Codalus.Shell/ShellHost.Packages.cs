@@ -69,6 +69,11 @@ public sealed partial class ShellHost
             return null;
         }
 
+        if (RefuseSharedProject(project))
+        {
+            return null;
+        }
+
         if (Layout.FindDocument<PackageManagerDocument>(PackageManagerDocument.DocumentIdFor(project)) is { } open)
         {
             Layout.OpenDocument(open, focus: true);
@@ -233,6 +238,11 @@ public sealed partial class ShellHost
         if (CurrentProject(argument) is not { } project)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.packages.selectAProjectToPack", "Select a project to pack."), TimeSpan.FromSeconds(4));
+            return [];
+        }
+
+        if (RefuseSharedProject(project))
+        {
             return [];
         }
 

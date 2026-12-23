@@ -283,16 +283,21 @@
                 <Button Classes="accent" Content="{l:T gitChanges.signInWithYourBrowser}" Command="{Binding Row.SignInCommand}" IsVisible="{Binding Row.CanSignInWithCode}" HorizontalAlignment="Left" />
                 <StackPanel Spacing="4" IsVisible="{Binding Row.HasCode}">
                   <TextBlock Classes="small" Text="{l:T accounts.enterThisCodeInYourBrowser}" TextWrapping="Wrap" />
-                  <SelectableTextBlock Text="{Binding Row.UserCode}" FontSize="18" FontWeight="SemiBold" AutomationProperties.Name="{l:T accounts.deviceCode}" />
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button Classes="accent" Content="{l:T accounts.copyCodeAndOpenBrowser}" Command="{Binding Row.CopyAndOpenCommand}" />
+                  <SelectableTextBlock Text="{Binding Row.UserCode}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="{l:T accounts.deviceCode}" />
+                  <SelectableTextBlock Classes="small" Text="{Binding Row.VerificationUri}" TextWrapping="Wrap" AutomationProperties.Name="{l:T accounts.signInPage}" />
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                    <!-- Wraps: a translation is wider than a narrow Git Changes. -->
+                    <Button Classes="accent" Command="{Binding Row.CopyAndOpenCommand}" AutomationProperties.Name="{l:T accounts.copyCodeAndOpenBrowser}">
+                      <TextBlock Text="{l:T accounts.copyCodeAndOpenBrowser}" TextWrapping="Wrap" TextAlignment="Center" />
+                    </Button>
+                    <Button Content="{l:T accounts.copyUrl}" Command="{Binding Row.CopyUrlCommand}" ToolTip.Tip="{l:T accounts.copyUrlTip}" />
                     <Button Content="{l:T accounts.cancel}" Command="{Binding Row.CancelCommand}" />
-                  </StackPanel>
+                  </WrapPanel>
                 </StackPanel>
                 <StackPanel Spacing="4" IsVisible="{Binding Row.CanSignIn}">
                   <TextBlock Classes="small" Text="{Binding TokenPrompt}" TextWrapping="Wrap" />
                   <TextBox x:Name="HostingToken" Text="{Binding Row.Token}" PasswordChar="●" PlaceholderText="{l:T accounts.personalAccessToken}"
-                           AutomationProperties.Name="{Binding Row.Label, StringFormat='Personal access token for {0}'}" />
+                           AutomationProperties.Name="{Binding Row.Label, StringFormat={l:T accounts.personalAccessTokenFor}}" />
                   <Button Content="{l:T accounts.signInWithToken}" Command="{Binding Row.SignInWithTokenCommand}" HorizontalAlignment="Left" />
                   <TextBlock Classes="small" Text="{Binding Row.TokenHint}" IsVisible="{Binding Row.HasTokenHint}" TextWrapping="Wrap" />
                   <Button Classes="link" Content="{l:T gitChanges.createAToken}" Command="{Binding CreateTokenCommand}" IsVisible="{Binding HasTokenUrl}" HorizontalAlignment="Left" />

@@ -204,6 +204,22 @@ public sealed partial class CommandSweepTests
     }
 
     [AvaloniaFact]
+    public async Task A_menu_has_each_entry_once()
+    {
+        // The command sweep checks each rule's entry where its when-clause holds: two rules for one entry (the same
+        // command and title in the same menu) show one entry where either holds, and the sweep failed the other's there
+        // (M85's own rules for Rename, Delete, Copy Path and Reveal on scratches, run 51010274981). Widen the one rule's
+        // clause instead; another title (Delete's Remove Reference) is another entry.
+        await using var f = AllPlugins();
+        var twice = f.Shell.Workbench.Menus.Rules.Where(r => r.Submenu is null && r.Location != MenuLocations.CommandPalette)
+            .GroupBy(r => (r.Location, r.Command, r.Title))
+            .Where(g => g.Count() > 1)
+            .Select(g => $"{g.Key.Location}: {g.Key.Command} ({string.Join("; ", g.Select(r => r.When.Text))})")
+            .ToList();
+        Assert.True(twice.Count == 0, "Entries with two rules in one menu: " + string.Join(", ", twice));
+    }
+
+    [AvaloniaFact]
     public async Task Every_command_is_reached_from_a_menu_the_palette_a_key_or_the_toolbar()
     {
         await using var f = AllPlugins();
@@ -361,7 +377,7 @@ public sealed partial class CommandSweepTests
         public static Clause Of(string text) => new Clause().Add(text);
 
         /// <summary>Names to try against <c>=~</c> patterns (the Solution Explorer's item names).</summary>
-        private static readonly string[] s_sampleNames = ["App.csproj", "Strings.resx", "Template.tt", "docker-compose.yml", "App.dcproj", "index.html", "package.json", ".editorconfig"];
+        private static readonly string[] s_sampleNames = ["App.csproj", "Program.cs", "Strings.resx", "Template.tt", "docker-compose.yml", "App.dcproj", "index.html", "package.json", ".editorconfig"];
 
         private Clause Add(string text)
         {

@@ -363,6 +363,9 @@ public sealed class SolutionService : IAsyncDisposable
 
         if (isRestart && _solution is { } previous)
         {
+            // A restore the crashed host was running went with it.
+            RestoreState = RestoreState == "running" ? null : RestoreState;
+
             // Keep the user's choices across the restart, but don't restore again.
             open = open with { Trusted = previous.Trusted, Configuration = previous.Active?.Configuration, Platform = previous.Active?.Platform, Restore = false };
         }
@@ -552,6 +555,10 @@ public sealed class SolutionService : IAsyncDisposable
 
     public Task AddSolutionFolderAsync(string name, string? parent, CancellationToken cancellationToken) =>
         InvokeAsync(ProjectMethods.AddSolutionFolder, new SolutionFolderParams(name, parent), ProjectJsonContext.Default.SolutionFolderParams, cancellationToken);
+
+    /// <summary>Lists <paramref name="path"/> in the solution folder <paramref name="solutionFolder"/> (created if missing), unless a folder lists it.</summary>
+    public Task AddSolutionFileAsync(string path, string solutionFolder, CancellationToken cancellationToken) =>
+        InvokeAsync(ProjectMethods.AddSolutionFile, new AddSolutionFileParams(path, solutionFolder), ProjectJsonContext.Default.AddSolutionFileParams, cancellationToken);
 
     public Task RenameSolutionFolderAsync(string id, string newName, CancellationToken cancellationToken) =>
         InvokeAsync(ProjectMethods.RenameSolutionFolder, new RenameSolutionFolderParams(id, newName), ProjectJsonContext.Default.RenameSolutionFolderParams, cancellationToken);

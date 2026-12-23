@@ -1,7 +1,8 @@
 @page "/features"
 @inject SiteOptions Site
+@inject Releases Releases
 
-<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="Features" Description="Everything in Codalus IDE: the C# editor, navigation, solutions and NuGet, build and test, debugging, Git and pull requests, web, data, containers, remote development over SSH, in WSL and in Dev Containers, .NET MAUI, WPF, Windows Forms and WinUI 3, .NET Framework, Visual Basic, F#, WCF, Godot games, profiling and more." />
+<PageMeta Image="intellisense.png" ImageAlt="IntelliSense in the C# editor of Codalus IDE" Title="C# and .NET IDE features" Description="A C# and .NET IDE with everything built in: Roslyn editor, debugger, Hot Reload, tests, profiler, Git, NuGet, databases, containers and remote development." />
 
 <div class="container">
     <section class="page-intro rise">
@@ -35,6 +36,30 @@
             }
         </div>
     </section>
+
+    @if (Showcases.For(Releases.Stable) is { } showcase)
+    {
+        <section class="section" aria-labelledby="new">
+            <div class="head-row">
+                <div class="section-head">
+                    <p class="eyebrow">New in @showcase.Version</p>
+                    <h2 class="heading" id="new">What @showcase.Version brings.</h2>
+                </div>
+                <a class="link-arrow" href="whats-new/">Everything in @(Releases.Stable) <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="grid grid-wide">
+                @foreach (var feature in showcase.Features)
+                {
+                    <article class="card showcase-card lift reveal" id="new-@feature.Key">
+                        <div class="shot"><figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" alt="@feature.Alt" /></figure></div>
+                        <h3>@feature.Title</h3>
+                        <p>@feature.Summary</p>
+                        <a class="link-arrow" href="@feature.Guide">In the guide<span class="visually-hidden">: @feature.Title</span> <Icon Name="arrow" Size="16" /></a>
+                    </article>
+                }
+            </div>
+        </section>
+    }
 
     <section class="section themes" aria-labelledby="themes">
         <div class="head-row">
@@ -74,9 +99,10 @@
                     <li>Minified files and huge logs open without freezing: lines are drawn to 10,000 characters with all their text kept, and files over 20 MB or 300,000 lines open in a large-file mode</li>
                     <li>Semantic highlighting, and IntelliSense like a classic IDE's: a completion list with an icon per kind, filters (Alt+C classes, Alt+M methods…, Alt+J target type matches), commit characters (Con then . gives Console.), the expected type preselected, and a description beside the selection; parameter info above the line with overloads and the active parameter in bold; Quick Info with fixes for the errors under the pointer. Signatures in your editor's colors, generics as you use them</li>
                     <li>Live diagnostics and an Error List, grouped by project, file, severity or code and sorted by any column, with background analysis of open documents, the current project or the solution; filtering and grouping 100,000 diagnostics doesn't make you wait</li>
-                    <li>Rename, code fixes and refactorings, all with previews</li>
+                    <li>Rename, code fixes and refactorings, all with previews, and a fix applied to every occurrence in the member, type, document, project or solution, picked in the preview</li>
                     <li>Brackets that close themselves, Enter between braces that opens an indented line with the C# brace where your .editorconfig puts it, snippets you can turn off one by one (and never offered in comments), Code Cleanup, format on save and local history</li>
                     <li>Closing tabs, the solution or the IDE with unsaved files asks once, in a dialog that lists them under their solution and project, with a check box for each file to save</li>
+                    <li>New in 1.5: scratch files outside any solution, under Scratches in Solution Explorer: a C# scratch is a file-based app with its #:package directives and full IntelliSense, run with Ctrl+F5 and debugged with F5; SQL scratches keep their connection, HTTP scratches send</li>
                     <li>Pasted code brings its usings along; editor settings per language, and an EditorConfig settings page</li>
                     <li>CodeLens with references, derived types and implementations, Git history and test status, its rows in place from the moment a C# file opens, so the code doesn't jump; a click lists usages and inheritors in a popup under the count, or in the References window if you prefer</li>
                 </ul>
@@ -90,6 +116,9 @@
                     <li>Code Search: files, types, members and text in one window, with filter chips, a live, editable preview, and an index kept with the solution so it finds everything right after a restart</li>
                     <li>Feature Search for commands, settings and Options pages, from the search box</li>
                     <li>Peek Definition, Call and Type Hierarchy, Class View and the Object Browser</li>
+                    <li>New in 1.5: code maps, the classic IDE's .dgml documents: the solution's assemblies, namespaces, types and members as a graph laid out by MSAGL, with the calls, references and inheritance between them; groups expand, what a node calls, what calls it, its bases and derived types are added on request, and the map saves to Solution Items</li>
+                    <li>New in 1.5: layer diagrams, the classic IDE's .layerdiagram documents: layers, the code each holds and which may use which; Validate checks the solution against the diagram and draws what breaks it red, Generate Dependencies draws what the code has, and the Codalus.DependencyValidation analyzer reports the classic IDE's DV0001 warnings in every build and in CI</li>
+                    <li>New in 1.5: class diagrams, the classic IDE's .cd documents: types as shapes with their members, inheritance and associations; renaming, adding and deleting members on the diagram or in the Class Details window changes the C# or Visual Basic code, the Toolbox makes new types, and one undo puts back every file a change touched</li>
                     <li>The classic IDE's find box in the editor: recent searches and replacements, Preserve case, and the selection, the open documents, the project or the solution to look in, going from file to file; its options and history shared with Find and Replace and kept across restarts</li>
                     <li>Find and Replace in Files: a floating window, and results in the editor's colors with every match highlighted, grouped by folder and file as a tree or listed, filtered and kept; a regular expression's <code>\n</code> matches a line break in any file</li>
                     <li>Inlay hints, CodeLens, an inheritance margin and sticky scroll</li>
@@ -100,6 +129,7 @@
                 <h3>Solutions and NuGet</h3>
                 <ul>
                     <li>.sln and .slnx, SDK-style projects and solution filters</li>
+                    <li>New in 1.5: shared projects (.shproj and their .projitems) open as in the classic IDE, their files edited with a project that imports them, and adding, renaming, moving or deleting a file kept in the .projitems</li>
                     <li>Property pages that show where each value comes from</li>
                     <li>Launch profiles in the Start button's drop-down, with the debugging browser and script debugging, as in the classic IDE; Configuration Manager and Reference Manager</li>
                     <li>Browse, update and consolidate packages; Central Package Management</li>
@@ -111,8 +141,9 @@
                     <li>A solution reopens as you left it: documents, breakpoints, bookmarks, configuration and the Solution Explorer's expansion, kept in a self-ignoring .codalus/state next to it</li>
                     <li>.NET 11 projects with C# 15, every framework from .NET Core 2.0 to .NET 10, and older SDKs in global.json</li>
                     <li>A start window with your recent solutions, pinned and searchable, that shows at once: an entry on a network share that doesn't answer never holds it up</li>
+                    <li>A Start page whenever nothing is open: your recent solutions, the common actions, the theme, keyboard scheme and display language, this version's headlines from its release notes, a tip that does what it says, and the docs, laid out to the window's width</li>
                     <li>Check Environment: a missing .NET SDK or git offered to install, and the .NET runtime Codalus itself needs: one notification that installs it and starts the helper processes again</li>
-                    <li>A .NET SDK manager for the whole machine: another .NET installed next to yours, patches and security updates within each feature band, and old SDKs removed with the runtimes only they brought, every folder and command shown first, whichever way .NET was installed</li>
+                    <li>A .NET SDK manager for the whole machine: another .NET installed next to yours, patches and security updates within each feature band, and old SDKs removed with the runtimes only they brought, every folder and command shown first, whichever way .NET was installed. Run and Debug offer to install a project's missing runtime into the folder it runs from, then start it again</li>
                     <li>Install .NET where your terminal's <code>dotnet</code> is: Microsoft's .pkg on macOS, your distribution's package or the snap on Linux, winget on Windows, or <code>dotnet-install</code> into your home folder, picked for your machine, with each way's command shown</li>
                 </ul>
             </div>
@@ -213,6 +244,10 @@
                     <li>Profile a compose service in its container on Linux: CPU, counters, allocations and memory snapshots, through its diagnostic port</li>
                     <li>Aspire AppHosts and their resources, on a page among the documents, with every project under the debugger, or one alone</li>
                     <li>Publish profiles, including container images</li>
+                    <li>New in 1.5: a Kubernetes window over your own kubectl and kubeconfig: resources by kind, custom resources too, with their health, Describe, YAML and followed pod logs, shells and port forwards</li>
+                    <li>New in 1.5: Apply to Cluster shows the cluster's own dry run as a diff before anything changes; delete, scale, restart and cordon ask first, and a context marked as production shows a red banner and asks for its name before every change</li>
+                    <li>New in 1.5: Kubernetes manifests checked and completed as you type, against Kubernetes' schemas or your cluster's own with its custom resources, and Render for Helm charts and kustomizations, with each problem listed at the chart's template</li>
+                    <li>New in 1.5: the .NET app in a Kubernetes pod debugged with Attach Debugger, from a debug container that shares its processes when the image has no shell (distroless and chiseled images)</li>
                 </ul>
             </div>
             <div class="card lift reveal" id="remote-development">
@@ -261,6 +296,7 @@
                     <li>MCP: your MCP servers' tools in agent mode, <code>codalus mcp</code> with the IDE's tools for agents outside the IDE (asked once per folder, with progress for long calls and each agent's setup to copy), <code>codalus mcp --folder</code> for an agent that runs unattended (an IDE without a window on a trusted folder, its actions only when you allow them), and plugins that add tools of their own</li>
                     <li>External agents in AI Chat over the Agent Client Protocol (Claude, Codex, Gemini CLI, GitHub Copilot, pi, OpenCode, goose, your own CLIs): Codalus serves their file, terminal and permission requests with its own checks, gives each one the IDE's tools, and offers the agent's own model, mode and effort choices. The agent picked in AI Chat answers inline suggestions, next edits and every AI action too, with no provider needed, in a session of its own that gets no tools</li>
                     <li>AI Console: the agent's own CLI (Claude, Codex, Gemini CLI, GitHub Copilot, pi, OpenCode, goose) in a console at the bottom, beside the Output and the Terminal, with the IDE's tools connected where the CLI takes them, tabs that come back with their conversations, and Add Selection to send it a reference instead of the text</li>
+                    <li>Agent Changes: every agent turn, in AI Console or AI Chat, checkpointed outside your repository, its changes reviewed in a diff, or in the editor where purple marks show them, with Keep and Undo for each one (merged with your own edits since), and Rewind to before any turn</li>
                     <li>Connect to Claude, Codex, Gemini CLI or GitHub Copilot from AI Chat in one dialog: it finds or installs Node.js with your own package manager, signs the agent in (Claude subscription through Claude Code's own login, or an API key kept in the OS credential store), tests the connection in an empty folder, and only then saves it; Disconnect undoes it</li>
                     <li>Files .gitignore or a .codalusignore excludes, and secrets, are never sent; a request log of what was</li>
                 </ul>
@@ -372,6 +408,10 @@
                     <li>Godot 4 games in C#, GDScript or both, run with the Godot you installed, found on its own</li>
                     <li>New Project's Godot Game makes a C# game for the Godot you have, no editor needed</li>
                     <li>F5 debugs the game's C# under the Codalus debugger: breakpoints, stepping, Locals and the Debug Console</li>
+                    <li>New in 1.5: F5 debugs the game's GDScript too, with Godot's own debugger, in the same session as its C#: breakpoints in _ready, stepping, each node's members and properties, values changed in the running game</li>
+                    <li>New in 1.5: while you debug, the running game's scene tree in the Live Visual Tree, each node's properties in the Live Property Explorer, changed in the game, a click in the game to select its node and Go to Scene to open its scene; saving a script, a scene or a resource applies it to the running game</li>
+                    <li>New in 1.5: GdUnit4 and GUT tests in the Test Explorer, run in headless Godot with the framework's own runner and debugged under GDScript's debugger, failures at their lines</li>
+                    <li>New in 1.5: shaders checked as you type by Godot's own shader compiler front end, ported: Godot's error and warnings where Godot puts them, includes' errors on their #include line, completion of each function's built-ins, uniforms, render modes and hints, Parameter Info, Quick Info and Go to Definition</li>
                     <li>Run Current Scene and Debug Current Scene, from the open scene or a script attached to one</li>
                     <li>C# checked against the game's scenes: res:// paths, GetNode paths and node types, signal names, scene connections to missing methods, and input actions, with fixes and Generate Method</li>
                     <li>Completion inside C# strings: the game's res:// files, the nodes under your class's node, and its input actions</li>
@@ -395,7 +435,7 @@
                     <li>A stable plugin API (1.x): themes and file icon themes in VS Code's formats, debug adapters, declarative views (with trees, split panes, menu buttons and row menus) in tool windows and document tabs, modal dialogs and custom editors, controls on toolbars and the status bar, file system, sign-in and source control providers</li>
                     <li>Plugin development: a dotnet new template, in-memory plugin tests, debugging a plugin in a development instance, and a generated API reference</li>
                     <li>One Plugins page, shaped like the NuGet Package Manager: Browse, Installed and Updates, each plugin's details beside the list; the installed plugins to turn off or uninstall, and a Plugin Gallery on NuGet: search, install with the plugin's permissions and signature shown first, automatic updates, and Bisect Plugins to find the one behind a problem</li>
-                    <li>Components: everything downloaded on demand, with versions, sizes and licences, and offline layouts for machines without internet access</li>
+                    <li>Components: everything downloaded on demand, with versions, sizes and licences, and offline layouts for machines without internet access; from 1.5, workloads (Data, Cloud and NoSQL databases, .NET MAUI, Profiling, Godot, Visual Basic) picked at setup or in Tools → Workloads and Components, or downloaded when first used</li>
                     <li>Running tasks in the status bar: loading projects, restores and builds, with a progress bar and cancel</li>
                     <li>Screen readers read the Solution Explorer, Git Changes, the Document Outline, the Git trees, the Test Explorer and Coverage Results as trees, with each row's expanded or collapsed state</li>
                     <li>Report a Problem and Suggest a Feature on the Help menu: a GitHub issue filled in for you, with exactly what's attached shown first (the version, the OS and the IDE's log, redacted), opened in your browser to submit yourself</li>

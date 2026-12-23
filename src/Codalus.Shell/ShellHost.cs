@@ -46,6 +46,9 @@ public interface IShellWindow
     /// <summary>Asks where to save a file (null: cancelled).</summary>
     Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns);
 
+    /// <summary>Asks where to save a file, starting in <paramref name="folder"/> where it exists (null: cancelled).</summary>
+    Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns, string? folder) => SaveFileAsync(title, suggestedName, filterName, patterns);
+
     /// <summary>Asks for one or more existing files of any type (empty: cancelled).</summary>
     Task<IReadOnlyList<string>> PickFilesAsync(string title);
 
@@ -112,14 +115,14 @@ public sealed partial class ShellHost : IAsyncDisposable
     public ShellHost(Application app, ShellOptions options)
     {
         Options = options;
-        Paths = AppPaths.Resolve(PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+        Paths = AppPaths.ForThisApp(options.UserDataDir);
         Paths.EnsureCreated();
         _usedBefore = WasUsed(Paths); // before anything writes to the folder (M46)
         Workbench = new WorkbenchServices(Paths, PlatformInfo.Current, workspaceSettingsFile: null, options.WatchFiles);
         Workbench.Context.Set("isDevelopment", options.Development || IsDebugBuild);
         LoadLocalization();
         UseEnvironment();
-        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.ComponentSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.GodotSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
+        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.ComponentSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.KubernetesSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.GodotSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
         InitializeTerminalProfiles();
         Theme = new ThemeService(app, Workbench, () => Plugins?.Themes ?? []);
         UiFont = new UiFont(app, Workbench.Settings);
@@ -135,7 +138,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             return log.Length > 8000 ? log[^8000..] : log;
         });
 
-        foreach (var window in BuiltIns.ToolWindows().Append(BuiltIns.CodeSearchToolWindow()).Concat(BuiltIns.DebugToolWindows()).Append(BuiltIns.GitToolWindow()).Append(BuiltIns.TestToolWindow()).Append(BuiltIns.CoverageToolWindow()).Append(BuiltIns.TerminalToolWindow()).Append(BuiltIns.InteractiveToolWindow()).Concat(BuiltIns.WebToolWindows()).Concat(BuiltIns.DataToolWindows()).Concat(BuiltIns.ContainerToolWindows()).Concat(BuiltIns.ProfilingToolWindows()).Concat(BuiltIns.XamlToolWindows()).Concat(BuiltIns.WinFormsToolWindows()).Concat(BuiltIns.RemoteToolWindows()).Concat(BuiltIns.AiToolWindows()).Concat(BuiltIns.MobileToolWindows()).Append(StartPageToolWindow()))
+        foreach (var window in BuiltIns.ToolWindows().Append(BuiltIns.CodeSearchToolWindow()).Concat(BuiltIns.DebugToolWindows()).Append(BuiltIns.GitToolWindow()).Append(BuiltIns.TestToolWindow()).Append(BuiltIns.CoverageToolWindow()).Append(BuiltIns.TerminalToolWindow()).Append(BuiltIns.InteractiveToolWindow()).Concat(BuiltIns.WebToolWindows()).Concat(BuiltIns.DataToolWindows()).Concat(BuiltIns.ContainerToolWindows()).Append(BuiltIns.KubernetesToolWindow()).Concat(BuiltIns.ProfilingToolWindows()).Concat(BuiltIns.XamlToolWindows()).Concat(BuiltIns.WinFormsToolWindows()).Append(BuiltIns.ClassDetailsToolWindow()).Concat(BuiltIns.RemoteToolWindows()).Concat(BuiltIns.AiToolWindows()).Concat(BuiltIns.MobileToolWindows()))
         {
             Workbench.ToolWindows.Register(window);
         }
@@ -187,6 +190,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializeWebTools();
         InitializeData();
         InitializeContainers();
+        InitializeKubernetes();
         InitializeCompose();
         InitializeAspire();
         InitializeProfiling();
@@ -204,6 +208,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializePluginGallery();
         InitializePluginBisect();
         InitializePluginPerformance();
+        InitializeWorkloads();
         InitializeComponentsPage();
         InitializeDotnetSdks();
         InitializeAi();
@@ -222,6 +227,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializePluginViewDocuments();
         WireEditorToLayout();
         WireWinFormsDesigner();
+        WireClassDiagrams();
         InitializeRequests();
 
         BuiltIns.RegisterCommands(this);
@@ -233,6 +239,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterWebCommands(this);
         BuiltIns.RegisterDataCommands(this);
         BuiltIns.RegisterContainerCommands(this);
+        BuiltIns.RegisterKubernetesCommands(this);
         BuiltIns.RegisterProfilingCommands(this);
         BuiltIns.RegisterXamlCommands(this);
         BuiltIns.RegisterWinFormsCommands(this);
@@ -259,6 +266,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterWebMenus(Workbench.Menus);
         BuiltIns.RegisterDataMenus(Workbench.Menus);
         BuiltIns.RegisterContainerMenus(Workbench.Menus);
+        BuiltIns.RegisterKubernetesMenus(Workbench.Menus);
         BuiltIns.RegisterProfilingMenus(Workbench.Menus);
         BuiltIns.RegisterXamlMenus(Workbench.Menus);
         BuiltIns.RegisterWinFormsMenus(Workbench.Menus);
@@ -272,6 +280,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterTemplatesMenus(Workbench.Menus);
         BuiltIns.RegisterTerminalMenus(Workbench.Menus);
         BuiltIns.RegisterInteractiveMenus(Workbench.Menus);
+        BuiltIns.RegisterScratchesMenus(Workbench.Menus);
         // The scheme's defaults at once: parsing and applying the default scheme's first made a user of another scheme
         // parse every default binding twice, each time rebuilding what follows the bindings (menus, tooltips).
         _keyboardScheme = KeyboardScheme();
@@ -280,6 +289,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         SyncViewCommands();
         BuiltIns.RegisterTerminalCommands(this);
         BuiltIns.RegisterInteractiveCommands(this);
+        BuiltIns.RegisterScratchesCommands(this);
         InitializeStartPage();
         LoadState();
 
@@ -414,6 +424,12 @@ public sealed partial class ShellHost : IAsyncDisposable
     /// <summary>The element that last had the keyboard focus outside the menus (Edit → Cut, Copy, Paste act on it).</summary>
     public Avalonia.Visual? LastFocus { get; set; }
 
+    /// <summary>
+    /// The tool window or document kind that last had the focus (<c>focusedView</c> before a menu or the palette took
+    /// it): what the main menu's commands act on, such as Show on Code Map for Class View's item (QA of M78a).
+    /// </summary>
+    public string? LastFocusedView { get; set; }
+
     /// <summary>The window size and position saved with the layout, if any.</summary>
     public WindowPlacement? InitialPlacement { get; private set; }
 
@@ -517,8 +533,13 @@ public sealed partial class ShellHost : IAsyncDisposable
         }
 
         Workbench.Log.AppendLine($"[setup] First-run setup: {setup}.");
+        var choosesWorkloads = false;
         if (Options.SmokeTest is null && Options.Bench is null)
         {
+            // The workloads agreed to, downloaded in the background; a folder an earlier version used is asked which to
+            // download, before the start window (ADR 0140).
+            choosesWorkloads = StartWorkloads(setup);
+
             // The required tools at every start; the first-run setup's Tools step shows them all.
             _ = CheckEnvironmentAsync(offer: setup != SetupDecision.Show, requiredOnly: setup != SetupDecision.Show);
         }
@@ -545,7 +566,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         else if (Options.Path is { } path)
         {
             // A folder opens its solution, or itself in folder mode (ADR 0033).
-            _ = Directory.Exists(path) ? OpenFolderAsync(path) : OpenSolutionAsync(path);
+            _ = OpenPathAsync(path);
         }
 
         if (Options.Diff is { } diff)
@@ -569,7 +590,6 @@ public sealed partial class ShellHost : IAsyncDisposable
             _ = ExitWhenDoneAsync(EditAndWaitAsync(waitFile));
         }
 
-        ShowStartPageOnStartup();
         _ = Plugins.ActivateStartupPluginsAsync(CancellationToken.None);
         _ = Plugins.ActivateDebuggedPluginsAsync(CancellationToken.None);
         _ = CheckPluginUpdatesOnStartupAsync();
@@ -581,6 +601,20 @@ public sealed partial class ShellHost : IAsyncDisposable
                 if (!IsClosing && !OpenedSomething)
                 {
                     ShowSetup(firstStart: true);
+                }
+            });
+        }
+        else if (choosesWorkloads)
+        {
+            Ui.Post(() =>
+            {
+                if (!IsClosing && !OpenedSomething)
+                {
+                    ShowWorkloadsChoice(_newWorkloads);
+                }
+                else
+                {
+                    OnStartupWithoutSolution();
                 }
             });
         }
@@ -742,8 +776,10 @@ public sealed partial class ShellHost : IAsyncDisposable
             DatabaseExplorerViewModel.ToolWindowId => OpenDatabaseExplorer(),
             QueryResultsViewModel.ToolWindowId => QueryResults,
             ContainersViewModel.ToolWindowId => ContainersWindow,
+            KubernetesViewModel.ToolWindowId => KubernetesWindow,
             AiChatViewModel.ToolWindowId => AiChat,
             AiConsoleViewModel.ToolWindowId => AiConsole,
+            AgentChangesViewModel.ToolWindowId => AgentChanges,
             AspireViewModel.ToolWindowId => AspireWindow,
             DiagnosticToolsViewModel.ToolWindowId => DiagnosticTools,
             CountersViewModel.ToolWindowId => CountersWindow,
@@ -751,6 +787,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             BenchmarksViewModel.ToolWindowId => BenchmarksWindow,
             XamlPreviewViewModel.ToolWindowId => XamlPreview,
             ToolboxViewModel.ToolWindowId => Toolbox,
+            ClassDetailsViewModel.ToolWindowId => ClassDetails,
             RemotePortsViewModel.ToolWindowId => PortsWindow,
             DevicesViewModel.ToolWindowId => DevicesWindow,
             AndroidDeviceManagerViewModel.ToolWindowId => AndroidDeviceManager,
@@ -1139,7 +1176,8 @@ public sealed partial class ShellHost : IAsyncDisposable
             UpdateToolbarHotReload();
         }
 
-        if (e.Affects("languageServices.analysisScope") || e.Affects("navigation.sourceLink") || e.Affects(XmlSchemasSetting) || e.Affects(MessagesLanguageSetting))
+        if (e.Affects("languageServices.analysisScope") || e.Affects("navigation.sourceLink") || e.Affects(XmlSchemasSetting) || e.Affects(MessagesLanguageSetting)
+            || e.Affects(Editor.EditorOptions.TabSizeKey) || e.Affects(Editor.EditorOptions.InsertSpacesKey))
         {
             _ = ConfigureLanguagesAsync();
         }
@@ -1305,6 +1343,9 @@ public sealed partial class ShellHost : IAsyncDisposable
         Interlocked.Exchange(ref _syncDebounce, null)?.Cancel(); // a change's sync, due in 5 s: it held the shell, then synced a closed window
         _proposedApi?.Dispose(); // its debounce of edited documents (500 ms) held the shell, then told the plugins
         CloseEditors();
+        KubernetesWindow.StopFollowing();
+        KubernetesForwards.Dispose(); // kubectl port-forward processes end with the IDE
+        Workbench.Settings.Changed -= OnKubernetesSettingsChanged;
         SyntaxVisualizer.Dispose();
         CodeMetrics.Dispose();
         StatusBar.Dispose();
@@ -1425,6 +1466,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Views.VariableActions.MakeObjectId = Unless(Views.VariableActions.MakeObjectId);
         Views.VariableActions.CanMakeObjectId = Unless(Views.VariableActions.CanMakeObjectId);
         Views.VariableActions.DeleteObjectId = Unless(Views.VariableActions.DeleteObjectId);
+        ReleaseWorkloads();
     }
 
     /// <summary>The callback, or null when it calls this shell.</summary>

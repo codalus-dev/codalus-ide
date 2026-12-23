@@ -192,5 +192,9 @@
   "xml.serviceModel.diagnostic.schemaNotBundled": "Το σχήμα system.serviceModel δεν περιλαμβάνεται.",
   "xml.serviceModel.hover.attribute": "**{0}** (χαρακτηριστικό)",
   "xml.serviceModel.hover.element": "**{0}** (στοιχείο)",
-  "xml.serviceModel.hover.values": "Τιμές: {0}"
+  "xml.serviceModel.hover.values": "Τιμές: {0}",
+  "yaml.kubernetes.otherVersion": "Το {0} δεν έχει το {1} στο {2}: χρησιμοποιήστε το {3}.",
+  "yaml.kubernetes.snippet": "Μανιφέστο Kubernetes",
+  "yaml.kubernetes.unknownKind": "Το {0} δεν έχει το είδος {1} στο {2}.",
+  "yaml.kubernetes.unknownValue": "Το Kubernetes δεν δέχεται το '{0}' εδώ: χρησιμοποιήστε ένα από τα {1}."
 }

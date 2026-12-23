@@ -83,6 +83,10 @@ public sealed partial class CodeEditorController : IDisposable
     private bool _indexMayHaveChanged; // the repository's index changed since it was read
     private bool _gitMarkersWhenShown; // the change markers' refresh waits for the editor to be shown
     private CancellationTokenSource? _gitCts;
+    private CancellationTokenSource? _agentCts;
+    private bool _agentFileStale = true; // the agent turn's sides are read again at the next marker update
+    private EditorAgentFile? _agentFile;
+    private IReadOnlyList<Codalus.Workbench.Ai.Turns.AgentEdit> _agentEdits = [];
     private CancellationTokenSource? _tokensCts;
     private CancellationTokenSource? _foldingCts;
     private CancellationTokenSource? _highlightCts;
@@ -118,6 +122,7 @@ public sealed partial class CodeEditorController : IDisposable
     private bool _disposed;
     private (int Version, HashSet<int> Requested) _pinnedTokens = (0, []);
     private TokensRequest? _tokensInFlight;
+    private TimeSpan _tokensDelay;
     private bool _tokensAgain;
 
     /// <summary>The semantic tokens request the language service is answering: its client, document version and window of lines.</summary>
@@ -203,6 +208,11 @@ public sealed partial class CodeEditorController : IDisposable
         _gitTimer.Tick += OnGitTimer;
         services.Git.IndexChanged += OnGitIndexChanged;
         document.TextChanged += OnGitTextChanged;
+        if (!inDiff && services.AgentChanges is { } agentChanges)
+        {
+            agentChanges.Changed += OnAgentTurnsChanged;
+        }
+
         _gitTimer.Start();
         _insights = new EditorInsights(editor, () => Model, () => Client, services, lenses: !inDiff);
         if (!inDiff)
@@ -809,26 +819,45 @@ public sealed partial class CodeEditorController : IDisposable
         }
 
         LightbulbChanged?.Invoke(this, EventArgs.Empty);
-        var visible = VisibleLines();
-        if (!_colorizer.Covers(visible) && !TokensInFlightCover(visible))
+        CheckScrollTokens();
+    }
+
+    private bool HasVisibleLines => Editor.TextArea.TextView is { VisualLinesValid: true, VisualLines.Count: > 0 };
+
+    private void CheckScrollTokens()
+    {
+        // Let classification finish even if the viewport outruns it. Its continuation checks the latest view.
+        if (_tokensInFlight is not null || _tokensDelay == s_editDelay || !HasVisibleLines
+            || Client?.Capabilities?.SemanticTokensProvider is null)
         {
-            ScheduleTokens(s_scrollDelay);
+            return;
+        }
+
+        var visible = VisibleLines();
+        if (!_colorizer.Covers(visible))
+        {
+            ScheduleTokens(TimeSpan.Zero); // Visible gaps take precedence over a pending prefetch.
+        }
+        else if (_tokensDelay == TimeSpan.Zero && NeedsPrefetch(visible))
+        {
+            ScheduleTokens(s_scrollDelay); // Further scroll events must not restart this timer.
         }
     }
 
-    /// <summary>
-    /// True if the request in flight asks for every line of the range for the current text. Every redraw rebuilds the
-    /// visual lines (CodeLens, inlay hints, Git lenses arriving), and a redraw used to restart the request while the
-    /// service was still classifying, so a large file's first colors waited for the last redraw of the open.
-    /// </summary>
-    private bool TokensInFlightCover((int First, int Last) range) =>
-        _tokensInFlight is { } request && request.Version == Model.Version && range.First >= request.Start && range.Last <= request.End;
+    private bool NeedsPrefetch((int First, int Last) visible)
+    {
+        // Refill at 30 lines remaining, unless the window already reaches the document boundary.
+        const int margin = TokenMarginLines / 2 + 1;
+        return !_colorizer.Covers((Math.Max(0, visible.First - margin), Math.Min(Model.Text.LineCount, visible.Last + margin)));
+    }
 
     /// <summary>Semantic tokens requests sent to the language service (tests: redraws while one is answered add none).</summary>
     internal int TokenRequests { get; private set; }
 
     private void ScheduleTokens(TimeSpan delay)
     {
+        _tokensInFlight = null;
+        _tokensDelay = delay;
         _tokensAgain = false;
         _ = TokensAsync(delay, Restart(ref _tokensCts).Token);
     }
@@ -841,6 +870,12 @@ public sealed partial class CodeEditorController : IDisposable
             if (delay > TimeSpan.Zero)
             {
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+                _tokensDelay = TimeSpan.Zero;
+                if (delay == s_scrollDelay && (!HasVisibleLines || !NeedsPrefetch(VisibleLines())))
+                {
+                    return; // Scrolled back into the buffered window.
+                }
             }
 
             if (Client is not { } client)
@@ -871,6 +906,16 @@ public sealed partial class CodeEditorController : IDisposable
             if (cancellationToken.IsCancellationRequested || version != Model.Version || _disposed)
             {
                 return; // stale: a newer edit is on its way
+            }
+
+            if (HasVisibleLines)
+            {
+                var visible = VisibleLines();
+                if (visible.Last <= start || visible.First >= end)
+                {
+                    _tokensAgain |= _refreshPending;
+                    return; // A jump left this whole answer off screen. Keep the previous colors.
+                }
             }
 
             if (tokens.ResultId == SyntacticResult)
@@ -918,6 +963,14 @@ public sealed partial class CodeEditorController : IDisposable
                 if (_tokensAgain && !_disposed)
                 {
                     ScheduleTokens(TimeSpan.Zero); // RefreshAll came while this one was answered
+                }
+                else if (!_disposed && HasVisibleLines)
+                {
+                    var visible = VisibleLines();
+                    if (visible.First < request.Start || visible.Last > request.End)
+                    {
+                        CheckScrollTokens();
+                    }
                 }
             }
         }
@@ -2573,6 +2626,7 @@ public sealed partial class CodeEditorController : IDisposable
         }
 
         _ = UpdateGitMarkersAsync();
+        _ = UpdateAgentMarkersAsync();
     }
 
     /// <summary>Whether the editor shows: its view is visible in a window (not a tab behind another, nor a closed window).</summary>
@@ -2666,6 +2720,88 @@ public sealed partial class CodeEditorController : IDisposable
             Report(ex);
         }
     }
+
+    /// <summary>The agent turn's changes to this file still to review, and the turn's review (M88b), or null.</summary>
+    public EditorAgentFile? AgentFile => _agentFile;
+
+    /// <summary>Where the agent turn's changes still to review are in the text now, top to bottom (M88b).</summary>
+    public IReadOnlyList<Codalus.Workbench.Ai.Turns.AgentEdit> AgentEdits => _agentEdits;
+
+    /// <summary>The agent changes were worked out again (on the UI thread): the editor's bar follows.</summary>
+    public event EventHandler? AgentEditsChanged;
+
+    /// <summary>A turn ended, or a change was kept or undone: the turn's sides are read again, with the markers.</summary>
+    private void OnAgentTurnsChanged(object? sender, EventArgs e) => Ui.Post(() =>
+    {
+        _agentFileStale = true;
+        if (!_disposed)
+        {
+            _gitTimer.Stop();
+            _gitTimer.Start();
+        }
+    });
+
+    /// <summary>
+    /// The agent changes' markers (M88b): the newest turn's changes to the file still to review, read when the turns
+    /// changed, carried through the edits made since (off the UI thread, as the Git markers' diff).
+    /// </summary>
+    public async Task UpdateAgentMarkersAsync()
+    {
+        if (_disposed || _inDiff || Model.IsReadOnly || _services.AgentChanges is not { } agentChanges)
+        {
+            SetAgentEdits(null, []);
+            return;
+        }
+
+        var cancellationToken = Restart(ref _agentCts).Token;
+        try
+        {
+            if (_agentFileStale)
+            {
+                var read = await agentChanges.ForAsync(Model.Path, cancellationToken).ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+                (_agentFile, _agentFileStale) = (read, false);
+            }
+
+            if (_agentFile is not { } file)
+            {
+                SetAgentEdits(null, []);
+                return;
+            }
+
+            var current = Model.Text.CreateSnapshot();
+            var edits = await Task.Run(() => Codalus.Workbench.Ai.Turns.AgentEdits.InCurrent(file.Left, file.Right, current.Text), cancellationToken).ConfigureAwait(true);
+            if (!cancellationToken.IsCancellationRequested && !_disposed)
+            {
+                SetAgentEdits(file, edits);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void SetAgentEdits(EditorAgentFile? file, IReadOnlyList<Codalus.Workbench.Ai.Turns.AgentEdit> edits)
+    {
+        if (edits.Count == 0 && _agentEdits.Count == 0 && ReferenceEquals(file, _agentFile))
+        {
+            return;
+        }
+
+        _agentFile = file;
+        _agentEdits = edits;
+        _gitMargin.AgentChanges = [.. edits.Select(e => e.Change)];
+        AgentEditsChanged?.Invoke(this, EventArgs.Empty);
+        _services.AgentChanges?.EditsUpdated();
+    }
+
+    /// <summary>The agent change at a 1-based line (in its run, or removed right above or below it), or null.</summary>
+    public Codalus.Workbench.Ai.Turns.AgentEdit? AgentEditAt(int line) =>
+        _gitMargin.AgentBlockAt(line) is { } block
+            ? _agentEdits.FirstOrDefault(e => e.Change.Kind == LineChangeKind.Deleted
+                ? e.Change.Line == block.First
+                : block.First <= e.Change.Line + e.Change.Count - 1 && e.Change.Line <= block.Last)
+            : null;
 
     /// <summary>Shows or hides blame annotations (blaming the editor's current text).</summary>
     public async Task ToggleBlameAsync()
@@ -3408,6 +3544,13 @@ public sealed partial class CodeEditorController : IDisposable
         _gitTimer.Stop();
         _gitCts?.Cancel();
         _gitCts?.Dispose();
+        _agentCts?.Cancel();
+        _agentCts?.Dispose();
+        if (_services.AgentChanges is { } agentChanges)
+        {
+            agentChanges.Changed -= OnAgentTurnsChanged;
+        }
+
         _services.Git.IndexChanged -= OnGitIndexChanged;
         Model.Text.TextChanged -= OnGitTextChanged;
         Editor.TextArea.LeftMargins.Remove(_gitMargin);

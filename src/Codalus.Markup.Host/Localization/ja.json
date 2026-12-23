@@ -192,5 +192,9 @@
   "xml.serviceModel.diagnostic.schemaNotBundled": "system.serviceModel スキーマはバンドルされていません。",
   "xml.serviceModel.hover.attribute": "**{0}** (属性)",
   "xml.serviceModel.hover.element": "**{0}** (要素)",
-  "xml.serviceModel.hover.values": "値: {0}"
+  "xml.serviceModel.hover.values": "値: {0}",
+  "yaml.kubernetes.otherVersion": "{0} には {2} に {1} がありません: {3} を使用してください。",
+  "yaml.kubernetes.snippet": "Kubernetes マニフェスト",
+  "yaml.kubernetes.unknownKind": "{0} には {2} に種類 {1} がありません。",
+  "yaml.kubernetes.unknownValue": "Kubernetes はここで '{0}' を受け付けません: {1} のいずれかを使用してください。"
 }

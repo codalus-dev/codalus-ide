@@ -27,13 +27,15 @@ Codalus IDE is a free, open-source (MIT) IDE for .NET on Windows, macOS and Linu
 21. [.NET MAUI: devices, emulators and simulators, running and debugging on Android and iOS, the workloads and the Android SDK, MAUI XAML, its previewer and the Live Visual Tree](maui.md)
 22. [Visual Basic: editing, mixed C# and VB solutions, what the editor adds as you type, project options, tests and debugging](visual-basic.md)
 23. [F#: editing with FsAutoComplete and Fantomas, the compile order, F# Interactive, scripts, type providers, analyzers, Expecto tests and debugging](fsharp.md)
-24. [Godot games: making, opening, running and debugging games in C# and GDScript, Run Current Scene, finding Godot, the companion files, `res://` paths after a rename, Godot's external editor, and C# checked against your scenes](godot.md)
+24. [Godot games: making, opening, running and debugging games in C# and GDScript, Run Current Scene, finding Godot, the companion files, `res://` paths after a rename, Godot's external editor, shaders checked as you type, and C# checked against your scenes](godot.md)
 25. [GDScript: Godot projects' scripts with Godot's errors and warnings, completion, Quick Info, navigation, rename and formatting, and the Godot 4.8 class reference](gdscript.md)
 26. [WCF: Add Service Reference with dotnet-svcutil, CoreWCF services, the WCF Test Client, and system.serviceModel in configuration files](wcf.md)
 27. [WPF, Windows Forms and WinUI 3: opening and building them on every OS, running, debugging and testing on Windows, WPF and WinUI XAML editing, the Live Visual Tree, packaged apps, new projects and items](windows-desktop.md)
 28. [.NET Framework: SDK-style and non-SDK-style projects on every OS, packages.config, the reference assemblies, Convert to SDK-style, running, debugging and tests on Windows](net-framework.md)
 29. [Compatibility: what 1.x keeps stable, from settings and the command line to profiles, layouts and Settings Sync](compatibility.md)
 30. [Plugin API reference: every type and member of the plugin API](plugin-api.md)
+31. [Architecture: code maps of a solution's assemblies, namespaces, types and members, and the dependencies between them; layer diagrams and dependency validation; class diagrams whose edits change the code](architecture.md)
+32. [Kubernetes: your clusters' resources, logs, shells and port forwards, the .NET app in a pod debugged, manifests checked against your cluster's schemas, Helm and Kustomize rendered, Apply to Cluster after the cluster's dry run, production contexts, and agents' Kubernetes tools](kubernetes.md)
 
 Writing plugins is covered in [plugins.md](../plugins.md), with the [API reference](plugin-api.md).
 

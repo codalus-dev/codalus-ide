@@ -35,7 +35,7 @@ public sealed class WebsiteTests : IDisposable
         var outDir = Path.Combine(_temp, "site");
         var files = await SiteHost.ExportAsync(Options(stable: "v0.1.0", nightly: "v0.2.0-nightly.20261020.1", basePath: "/codalus/"), outDir);
 
-        foreach (var page in new[] { "index.html", "features/index.html", "download/index.html", "docs/index.html", "docs/getting-started/index.html", "404.html" })
+        foreach (var page in new[] { "index.html", "features/index.html", "download/index.html", "compare/index.html", "csharp-ide-linux/index.html", "docs/index.html", "docs/getting-started/index.html", "404.html" })
         {
             Assert.Contains(page, files);
         }
@@ -286,6 +286,146 @@ public sealed class WebsiteTests : IDisposable
         Assert.DoesNotMatch(@"href=""(?!https?:)[^""]*\.md(#[^""]*)?""", html);
     }
 
+    [Fact]
+    public async Task Each_older_release_has_a_page_of_its_own_listed_under_every_release()
+    {
+        var options = Options(stable: "v1.3.0");
+
+        var latest = await Get(options, "whats-new/");
+        var older = await Get(options, "whats-new/1.2.0/");
+
+        // The newest release's page lists every released version, itself first and marked, each other on its own page.
+        var list = latest[latest.IndexOf("<nav class=\"release-list\"", StringComparison.Ordinal)..];
+        Assert.Contains("<span aria-current=\"page\">1.3.0</span>", list, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/1.2.0/\">1.2.0</a>", list, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/0.1.0/\">0.1.0</a>", list, StringComparison.Ordinal);
+        Assert.DoesNotContain(">1.4.0<", list, StringComparison.Ordinal);
+
+        // An older release's page: its own section, its links on the site, the newest release linked, and the list.
+        Assert.Contains("<title>What&#x27;s new in 1.2.0 &#xB7; Codalus IDE</title>", older, StringComparison.Ordinal);
+        Assert.Contains("<h1 class=\"display display-l\">What&#x27;s new in Codalus IDE 1.2.0</h1>", older, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://github.com/codalus-dev/codalus-ide/releases/tag/v1.2.0\"", older, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/\">Codalus IDE 1.3.0</a>", older, StringComparison.Ordinal);
+        Assert.Contains("<span aria-current=\"page\">1.2.0</span>", older, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"whats-new/\">1.3.0</a>", older, StringComparison.Ordinal);
+        Assert.DoesNotContain("New since 1.2.0", older, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"href=""(?!https?:)[^""]*\.md(#[^""]*)?""", older);
+
+        // The sitemap has each older release's page.
+        var sitemap = await Get(options, "sitemap.xml");
+        Assert.Contains("<loc>https://codalus.dev/whats-new/1.2.0/</loc>", sitemap, StringComparison.Ordinal);
+        Assert.DoesNotContain("<loc>https://codalus.dev/whats-new/1.3.0/</loc>", sitemap, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1.4.0")]
+    [InlineData("9.9.9")]
+    [InlineData("latest")]
+    public async Task A_version_that_is_not_released_has_no_page(string version)
+    {
+        // 1.4.0 has a section, but the stable release is 1.3.0.
+        using var site = await RunningSite.StartAsync(Options(stable: "v1.3.0"));
+
+        using var response = await site.Http.GetAsync(new Uri($"whats-new/{version}/", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public void Every_minor_release_once_it_is_out_showcases_its_major_features_with_pictures()
+    {
+        // docs/release/releasing.md, "Before": each minor release from 1.4.0 on has a showcase (Showcase.cs). The
+        // changelog's sections older than VERSION, the next version, are out.
+        var next = Version.Parse(File.ReadAllText(Path.Combine(s_repoRoot, "VERSION")).Trim());
+        var released = Regex.Matches(File.ReadAllText(Path.Combine(s_repoRoot, "CHANGELOG.md")), @"^## (?<version>\d+\.\d+\.0)\s*$", RegexOptions.Multiline)
+            .Select(m => Version.Parse(m.Groups["version"].Value))
+            .Where(v => v >= new Version(1, 4, 0) && v < next)
+            .ToList();
+        Assert.Contains(new Version(1, 4, 0), released);
+        Assert.All(released, v => Assert.True(Showcases.Releases.ContainsKey(v.ToString()), $"{v} has no showcase in website/Site/Showcase.cs"));
+
+        var listed = File.ReadLines(Path.Combine(s_repoRoot, "website", "screenshots.txt"))
+            .Where(line => line.Trim().Length > 0 && !line.StartsWith('#'))
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0])
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var (version, features) in Showcases.Releases)
+        {
+            Assert.NotEmpty(features);
+            Assert.Equal(features.Length, features.Select(f => f.Key).Distinct(StringComparer.Ordinal).Count());
+            Assert.All(features, f =>
+            {
+                Assert.Matches("^[a-z]+(-[a-z]+)*$", f.Key);
+                Assert.True(listed.Contains(f.Picture), $"{version}'s {f.Picture} isn't in website/screenshots.txt");
+                Assert.True(f.Video is null || listed.Contains(f.Video), $"{version}'s {f.Video} isn't in website/screenshots.txt");
+                Assert.NotEmpty(f.Points);
+                Assert.StartsWith("docs/", f.Guide, StringComparison.Ordinal);
+            });
+        }
+
+        // A patch release shows its minor release's; a release without one, nothing.
+        Assert.Equal("1.4", Showcases.For("1.4.1")?.Version);
+        Assert.Same(Showcases.For("1.4.0")!.Features, Showcases.For("1.4.2")!.Features);
+        Assert.Null(Showcases.For("1.3.0"));
+        Assert.Null(Showcases.For(null));
+    }
+
+    [Theory]
+    [InlineData("1.4")]
+    [InlineData("1.5")]
+    public async Task The_releases_showcase_is_on_the_whats_new_home_and_features_pages_with_its_pictures_and_guide_sections(string release)
+    {
+        var options = Options(stable: $"v{release}.0");
+        var features = Showcases.For(release + ".0")!.Features;
+        var whatsNew = await Get(options, "whats-new/");
+        var home = await Get(options, "");
+        var featuresPage = await Get(options, "features/");
+
+        // What's new: every feature with its picture, above the release notes.
+        Assert.InRange(whatsNew.IndexOf("id=\"headlines\"", StringComparison.Ordinal), 0, whatsNew.IndexOf("<article class=\"whats-new", StringComparison.Ordinal));
+        Assert.Equal(
+            features.Select(f => f.Key),
+            Regex.Matches(whatsNew, "<article class=\"showcase-item reveal\" id=\"new-(?<key>[a-z-]+)\"").Select(m => m.Groups["key"].Value));
+
+        // Home: the New in X.Y spotlight in place of the changelog's first entries, the first feature shown as it loads.
+        Assert.Equal(
+            features.Select(f => f.Key),
+            Regex.Matches(home, "role=\"tab\" id=\"newtab-(?<key>[a-z-]+)\" aria-controls=\"new-\\k<key>\"").Select(m => m.Groups["key"].Value));
+        Assert.Contains($"<p class=\"eyebrow\">New in {release}</p>", home, StringComparison.Ordinal);
+        Assert.DoesNotMatch("<div class=\"card lift reveal\">\\s*<h3>", home);
+        Assert.Single(Regex.Matches(home, "role=\"tabpanel\" id=\"new-[a-z-]+\" aria-labelledby=\"newtab-[a-z-]+\">"));
+        // Under the app models (above them, its first picture was fetched with the page: Lighthouse's performance 94).
+        Assert.InRange(home.IndexOf("id=\"new\"", StringComparison.Ordinal), home.IndexOf("id=\"app-models\"", StringComparison.Ordinal), home.IndexOf("id=\"ai\"", StringComparison.Ordinal));
+
+        // Features: a card for each, under the screenshot tour.
+        Assert.Equal(
+            features.Select(f => f.Key),
+            Regex.Matches(featuresPage, "<article class=\"card showcase-card lift reveal\" id=\"new-(?<key>[a-z-]+)\"").Select(m => m.Groups["key"].Value));
+
+        foreach (var feature in features)
+        {
+            foreach (var html in new[] { whatsNew, home, featuresPage })
+            {
+                // Each picture lazy in a frame of its own (site.css renders it as it nears the viewport), and its guide link.
+                Assert.Matches($"<div class=\"shot[^\"]*\"[^>]*>\\s*<figure><img src=\"{Regex.Escape(feature.PictureUrl)}\"[^>]*loading=\"lazy\"[^>]*></figure>", html);
+                Assert.Contains($"href=\"{feature.Guide}\"", html, StringComparison.Ordinal);
+            }
+
+            Assert.True(File.Exists(Path.Combine(s_repoRoot, "website", "wwwroot", feature.PictureUrl)), $"{feature.PictureUrl} doesn't exist");
+            var (page, anchor) = feature.Guide.Split('#') is [var p, var a] ? (p, a) : (feature.Guide, null);
+            if (anchor is not null)
+            {
+                Assert.Contains($"id=\"{anchor}\"", await Get(options, page), StringComparison.Ordinal);
+            }
+        }
+
+        // A release without a showcase keeps the changelog's headlines on the home page, and nothing on the others.
+        var older = Options(stable: "v1.3.0");
+        Assert.DoesNotContain("newtab-", await Get(older, ""), StringComparison.Ordinal);
+        Assert.Matches("<div class=\"card lift reveal\">\\s*<h3>", await Get(older, ""));
+        Assert.DoesNotContain("showcase-item", await Get(older, "whats-new/"), StringComparison.Ordinal);
+        Assert.DoesNotContain("showcase-card", await Get(older, "features/"), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("v9.9.9")]
@@ -355,6 +495,48 @@ public sealed class WebsiteTests : IDisposable
 
         Assert.DoesNotContain("application/ld+json", await Get(options, "features/"), StringComparison.Ordinal);
         Assert.DoesNotContain("softwareVersion", await Get(Options(), ""), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Every_page_in_the_sitemap_has_a_title_and_a_description_of_its_own_that_search_results_show_whole()
+    {
+        using var site = await RunningSite.StartAsync(Options(stable: "v1.4.0"));
+        var sitemap = await site.Http.GetStringAsync(new Uri("sitemap.xml", UriKind.Relative), TestContext.Current.CancellationToken);
+        var pages = Regex.Matches(sitemap, "<loc>https://codalus.dev/(?<path>[^<]*)</loc>").Select(m => m.Groups["path"].Value).ToList();
+        Assert.Contains("compare/", pages);
+        Assert.Contains("csharp-ide-linux/", pages);
+
+        var titles = new Dictionary<string, string>(StringComparer.Ordinal);
+        var descriptions = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in pages)
+        {
+            var html = await site.Http.GetStringAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+            var title = WebUtility.HtmlDecode(Regex.Match(html, "<title>(?<text>[^<]*)</title>").Groups["text"].Value);
+            var description = WebUtility.HtmlDecode(Regex.Match(html, "<meta name=\"description\" content=\"(?<text>[^\"]*)\"").Groups["text"].Value);
+            Assert.True(titles.TryAdd(title, path), $"/{path} has the title of /{titles.GetValueOrDefault(title)}: {title}");
+            Assert.True(descriptions.TryAdd(description, path), $"/{path} has the description of /{descriptions.GetValueOrDefault(description)}: {description}");
+            Assert.True(description.Length is > 0 and <= GuideMeta.DescriptionLength, $"/{path}'s description has {description.Length} characters: {description}");
+        }
+
+        var guide = pages.Where(p => p.StartsWith("docs/", StringComparison.Ordinal)).Select(p => p["docs/".Length..].TrimEnd('/')).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(GuideMeta.All.Keys, slug => !guide.Contains(slug)); // an entry whose page is gone
+    }
+
+    [Fact]
+    public async Task The_home_page_names_the_site_and_says_what_people_search_for()
+    {
+        var html = await Get(Options(), "");
+        var title = WebUtility.HtmlDecode(Regex.Match(html, "<title>(?<text>[^<]*)</title>").Groups["text"].Value);
+        foreach (var words in new[] { "open-source", "cross-platform", "C#", ".NET IDE" })
+        {
+            Assert.Contains(words, title, StringComparison.Ordinal);
+        }
+
+        var names = Regex.Matches(html, "<script type=\"application/ld\\+json\">(?<json>.*?)</script>", RegexOptions.Singleline)
+            .Select(m => JsonElement.Parse(m.Groups["json"].Value)).Where(j => j.GetProperty("@type").GetString() == "WebSite").ToList();
+        Assert.Equal("Codalus IDE", Assert.Single(names).GetProperty("name").GetString());
+        Assert.Contains("href=\"compare/\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"csharp-ide-linux/\"", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -468,10 +650,10 @@ public sealed class WebsiteTests : IDisposable
             .Select(Path.GetFileName).Order(StringComparer.Ordinal);
         Assert.Equal(onSite, entries.Select(e => e[0]).Order(StringComparer.Ordinal));
 
-        // The names in SmokeTest's Screenshot calls, an interpolation's holes matching anything; not a failed step's
-        // picture (smoke-test-{id}.png), which would match every name.
+        // The names in SmokeTest's Screenshot and WebsiteScreenshotAsync calls, an interpolation's holes matching anything;
+        // not a failed step's picture (smoke-test-{id}.png), which would match every name.
         var source = string.Concat(Directory.GetFiles(Path.Combine(s_repoRoot, "src", "Codalus.Shell", "Infrastructure"), "SmokeTest*.cs").Select(File.ReadAllText));
-        var saved = Regex.Matches(source, @"Screenshot\(\$?""(?<name>[^""]+\.png)""")
+        var saved = Regex.Matches(source, @"Screenshot(?:Async)?\(\$?""(?<name>[^""]+\.png)""")
             .Select(m => m.Groups["name"].Value)
             .Where(name => name != "smoke-test-{id}.png")
             .Select(name => new Regex("^" + Regex.Replace(Regex.Escape(name), @"\\\{[^}]*\}", ".+") + "$"))
@@ -511,6 +693,23 @@ public sealed class WebsiteTests : IDisposable
             // A page's weight: each about the size of a screenshot, all of them well under Lighthouse's budget.
             Assert.True(file.Length < 1_200_000, $"{v.Video} is {file.Length / 1024} KB");
         });
+    }
+
+    [Fact]
+    public async Task A_video_that_may_not_start_by_itself_gets_a_play_button()
+    {
+        // Reduced motion (Windows over Remote Desktop), less data and blocked autoplay used to leave the picture alone,
+        // with nothing to say it had a video.
+        var assets = Path.Combine(s_repoRoot, "website", "wwwroot", "assets");
+        var script = await File.ReadAllTextAsync(Path.Combine(assets, "site.js"), TestContext.Current.CancellationToken);
+        Assert.Contains("if (pictures.length && \"IntersectionObserver\" in window)", script, StringComparison.Ordinal);
+        Assert.Contains("video.preload = autoplay ? \"auto\" : \"none\"", script, StringComparison.Ordinal);
+        Assert.Contains("setPaused(frame, !autoplay);", script, StringComparison.Ordinal);
+        Assert.Contains("error.name !== \"NotAllowedError\"", script, StringComparison.Ordinal);
+        var css = await File.ReadAllTextAsync(Path.Combine(assets, "site.css"), TestContext.Current.CancellationToken);
+        Assert.Contains(".motion.is-waiting .motion-toggle {", css, StringComparison.Ordinal);
+        // Without it, a contrast theme draws the triangle, made of borders, as a square.
+        Assert.Matches(@"\.motion-toggle \{[^}]*forced-color-adjust: none;", css);
     }
 
     [Fact]
@@ -575,17 +774,25 @@ public sealed class WebsiteTests : IDisposable
         {
             ("editing.md", "# Editing and navigating code\n"),
             ("web.md", "# Web development\n\n## Razor and Blazor\n"),
-            ("maui.md", "# .NET MAUI\n"),
+            ("maui.md", "# .NET MAUI\n\n## Paired machines\n"),
             ("windows-desktop.md", "# WPF, Windows Forms and WinUI 3\n\n## The WPF XAML Previewer\n\n## The Windows Forms designer\n\n## WinUI 3\n"),
             ("avalonia.md", "# Avalonia\n"),
             ("containers.md", "# Containers, Aspire and publishing\n\n## .NET Aspire\n"),
             ("wcf.md", "# WCF\n"),
-            ("net-framework.md", "# .NET Framework\n"),
+            ("net-framework.md", "# .NET Framework\n\n## Not supported\n"),
             ("remote.md", "# Remote development\n"),
             ("ai.md", "# AI assistance\n\n## AI Chat\n\n## The IDE's tools\n\n## Codalus as an MCP server\n\n### Connecting one\n\n## AI Console\n"),
             ("compatibility.md", "# Compatibility: what 1.x keeps stable\n"),
-            ("settings.md", "# The window, settings, themes and keyboard shortcuts\n\n## Components\n"),
-            ("whats-new.md", "# What's new in 1.0\n"),
+            ("settings.md", "# The window, settings, themes and keyboard shortcuts\n\n## Components\n\n### Workloads\n"),
+            ("whats-new.md", "# What's new in 1.0\n\n## Known limits\n"),
+            // And those the compare and Linux pages link to.
+            ("visual-basic.md", "# Visual Basic\n"),
+            ("fsharp.md", "# F#\n"),
+            ("debugging.md", "# Debugging\n"),
+            ("testing.md", "# Testing\n"),
+            ("profiling.md", "# Profiling and diagnostics\n"),
+            ("godot.md", "# Godot games\n"),
+            ("dotnet-versions.md", "# Older .NET versions\n"),
         })
         {
             File.WriteAllText(Path.Combine(guide, page), body);

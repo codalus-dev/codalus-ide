@@ -14,8 +14,17 @@ and it is never force-pushed.
 - The milestone's checkpoint is validated (`docs/checkpoints/`), and `CHANGELOG.md` has the release's section,
   `## X.Y.Z`: the release notes come from it, and so does the website once the release is out (its What's new page,
   `whats-new/`, has the whole section; the home page shows the first six entries of its **New since …** list, each
-  entry's bold title, its first sentence without asides, and its first link). Put the headlines first, and give each
-  one a link to its guide page.
+  entry's bold title, its first sentence without asides, and its first link, unless the release has a showcase).
+  Put the headlines first, and give each one a link to its guide page.
+- A minor release (`X.Y.0`) showcases each of its major new features, with a screenshot or a video each, in
+  `website/Site/Showcase.cs`: its title, a sentence on what it does for you, two or three lines on how it's used, its
+  guide section, and its picture, a smoke test's (taken with `SmokeTest`'s `WebsiteScreenshotAsync`, which closes
+  the windows earlier steps left open, in a step added if none shows the feature) copied by `eng/update-screenshots.sh <run id> <picture>`, or a video recorded from a story of
+  `eng/showcase/` (`eng/showcase/record.sh <name>`), each listed in `website/screenshots.txt`. Look at each picture:
+  it shows the feature at work, not an empty window. The What's new page shows them above the release notes, the home
+  page in its **New in X.Y** spotlight (in place of the changelog's first entries), and the Features page in its
+  **New in X.Y** section; a patch release shows its minor release's. `WebsiteTests` fails once `VERSION` has moved
+  past a minor release that has none.
 - The user guide agrees with that section: for each of its entries, no page still says the old behavior. Check the
   summaries (`docs/user-guide/whats-new.md`'s Known limits, `docs/user-guide/README.md`, `getting-started.md`, the
   repository's `README.md`, the website's Home, Features and Download pages) and every page's *Limits*, *Known
@@ -91,6 +100,9 @@ release needs goes into `develop` too. The release pull request's `gate` job fai
 A release that fails only a benchmark gate the maintainer accepts gets its `benchmarks/accepted.json` entry the same
 way, through the release branch. The evidence is a same-runner A/B on CI (both versions on one runner, alternating
 rounds; `benchmarks/README.md`), never numbers from a developer's machine.
+To see the gate before the release pull request, dispatch the release branch with benchmarks
+(`gh workflow run pipeline.yml --ref release/X.Y.Z -f dry_run=true -f benchmarks=true`): its benchmarks jobs compare
+with `master`'s runs as the release run will. A run on any other branch measures without comparing.
 
 **The components.** Every package names release assets that it doesn't carry (ADR 0119): the portable hosts
 (`codalus-hosts-<version>-portable.tar.gz`), the self-contained remote servers (`codalus-server-<version>-<rid>.tar.gz`)
@@ -116,7 +128,10 @@ commit, and `v<VERSION>` is published only if all of them pass. Otherwise nothin
 (ADR 0028). Then:
 
 - **A failure that needs a code fix:** step 4, then a new release pull request from the branch.
-- **A failure that needs no change** (a flaky test, a runner that never started): re-run the master run with
+- **A job that got no runner** (GitHub's Apple silicon Macs are short; its annotation says "not acquired by Runner"), when
+  every other job passed: nothing to do. `retry-lost-runners.yml` runs those jobs again within about an hour, up to five
+  times, and the release is published when they pass.
+- **A failure that needs no change** (a flaky test): re-run the master run with
   **Re-run all jobs**, not *Re-run failed jobs*: `plan` tags the commit again (the failed run removed the tag) and every
   gate runs again.
 - **A fix that touches only `docs/` or Markdown** (a broken link in the user guide): such a push to `master` starts no
@@ -133,7 +148,21 @@ to the tap ([Homebrew](#homebrew), nightlies too) and submits the release to win
 merged by the run; the workflow token's pull request starts no run, so the job posts its `ci` check itself, since `master`
 passed the release run's gates): it brings in the release branch's fixes and keeps
 `develop`'s `VERSION` (already past the release since step 3). If anything else conflicts, it stops with an error; merge `master` into `develop` in a pull request
-(a branch off `develop` that merges `master`, the conflicts resolved). Then delete `release/X.Y.Z`.
+(a branch off `develop` that merges `master`, the conflicts resolved). The job needs the repository's *Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General → Workflow permissions); with it off, the job pushes `develop-after/X.Y.Z` and stops at "GitHub Actions is not permitted to create or approve pull requests": open that branch's pull request into `develop` by hand and merge it when its checks pass. Then delete `release/X.Y.Z`.
+
+## Pulling a release
+
+A bad release is withdrawn so that installed copies that don't have it yet never get it; the next release fixes the ones
+that do. The IDE finds the newest release of its channel in two ways, so do both:
+
+1. Point the plain downloads at the release before it:
+   - stable: `gh release edit v<previous> --latest`
+   - nightly: `bash eng/nightly-pointer.sh v<previous nightly>`
+2. End the bad release's title with "(pulled)": `gh release edit v<bad> --title "Codalus IDE <bad> (pulled)"`. Versions up
+   to 1.4, and later ones when the plain downloads don't answer, look through the API and skip it by that.
+
+The release tagged `nightly` only holds the file that names the newest nightly (`latest.txt`). Don't delete it, and don't
+make it the latest release.
 
 ## Hotfixes
 
@@ -145,7 +174,7 @@ putting the hotfix's `CHANGELOG.md` section below the release's, in a pull reque
 ## nuget.org
 
 Every stable release packs the plugin SDK and pushes it to nuget.org: `Codalus.Plugins.Abstractions`,
-`Codalus.Plugins.Testing` and `Codalus.Templates`, and `Codalus.Testing.Avalonia` (`pipeline.yml`'s `nuget` job). Each package has a version of its
+`Codalus.Plugins.Testing` and `Codalus.Templates`, `Codalus.Testing.Avalonia` and `Codalus.DependencyValidation` (`pipeline.yml`'s `nuget` job). Each package has a version of its
 own, its project's `<Version>`, not the IDE's `VERSION`; a version already on nuget.org is skipped (`--skip-duplicate`).
 So a release ships a package only when its version changed:
 
@@ -156,6 +185,8 @@ So a release ships a package only when its version changed:
 - `Codalus.Templates`: bump it with any change to the template, including a new `codalusVersion` default.
 - `Codalus.Testing.Avalonia` (pictures of failed UI tests, M74b, for users' test projects): bump it with any change to
   the package, and the version the Test Explorer offers (`ShellHost.PicturesPackageVersion`) with it.
+- `Codalus.DependencyValidation` (the analyzer that checks code against a layer diagram, M78b): bump it with any change
+  to the analyzer, and the version Add Dependency Validation installs (`ShellHost.DependencyValidationVersion`) with it.
 
 The job keeps no API key. nuget.org's [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing)
 trades the job's GitHub OIDC token (`id-token: write`) for a key valid for an hour, through `NuGet/login`. The
@@ -214,7 +245,7 @@ Setup.exe>|arm64" --submit`, which opens a pull request in [`microsoft/winget-pk
 from the token's account's fork; winget's moderators merge it.
 
 `wingetcreate update` only updates a package that's already there, with the same installers, so **the first version is
-submitted by hand**:
+submitted by hand**, and until winget's moderators merge it the `winget` job skips with a notice instead of submitting:
 
 1. Take `winget-manifests-X.Y.Z.zip` from a stable release, unzip it, and check it on Windows: `winget validate
    --manifest <folder>`, and `winget install --manifest <folder>` (after `winget settings --enable LocalManifestFiles`)

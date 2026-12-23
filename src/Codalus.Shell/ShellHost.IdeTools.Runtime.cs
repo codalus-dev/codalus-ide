@@ -176,7 +176,7 @@ public sealed partial class ShellHost
         session.Changed += OnChanged;
         try
         {
-            await SaveAllAsync().ConfigureAwait(true);
+            await SaveAllAsync(includeUntitled: false).ConfigureAwait(true);
             var e = await reported.Task.WaitAsync(s_watchApplyWait, cancellationToken).ConfigureAwait(true);
             return e.State switch
             {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Codalus.LanguageServices.Host.Features;
@@ -56,7 +57,23 @@ internal sealed class LanguageServer : IAsyncDisposable
         // A notification that fails (a projects/update among them) left the workspace as it was without a word: said
         // now, in the Language Services channel.
         _connection.HandlerFailed += (_, ex) => Log(MessageType.Error, "A notification failed: " + ex);
-        _workspace.FileReloaded += (_, _) => _diagnostics.ScheduleBackground();
+        _workspace.FilesReloaded += (_, _) => FilesReloaded();
+    }
+
+    /// <summary>
+    /// Closed files changed on disk: the background pass, and the open documents checked again, since a file they don't
+    /// show can change what they report (an <c>.editorconfig</c>'s severities and options, an additional file, a type in
+    /// another file); until now they waited for an edit.
+    /// </summary>
+    private void FilesReloaded()
+    {
+        foreach (var path in _workspace.OpenPaths)
+        {
+            _diagnostics.DocumentChanged(path);
+        }
+
+        _xamlDiagnostics.OthersChanged();
+        _diagnostics.ScheduleBackground();
     }
 
     public Task ExitRequested => _exit.Task;
@@ -231,10 +248,13 @@ internal sealed class LanguageServer : IAsyncDisposable
         OnDocument(Methods.CodeAction, json.CodeActionParams, json.CodeActionArray, p => p.TextDocument, async (document, p, ct) =>
         {
             var text = await document.GetTextAsync(ct).ConfigureAwait(false);
-            return await _codeActions.ActionsAsync(document, Positions.ToSpan(text, p.Range), ct).ConfigureAwait(false);
+            return await _codeActions.ActionsAsync(document, Positions.ToSpan(text, p.Range), p.Options, ct).ConfigureAwait(false);
         }, [], async (xaml, p, ct) => await Xaml.XamlCodeActions.ActionsAsync(xaml, p.Range, _workspace.Version, ct).ConfigureAwait(false));
         _connection.OnRequest(Methods.CodeActionResolve, json.CodeAction, json.CodeAction, (action, ct) => _codeActions.ResolveAsync(action, _workspace.Version, ct));
         _connection.OnRequest(Methods.CodeActionOptions, json.CodeActionOptionsParams, json.CodeActionOptions, (p, _) => Task.FromResult(_codeActions.Options(p.Action)!));
+        _connection.OnRequest(Methods.FixAllScopes, json.CodeActionOptionsParams, json.FixAllScopesResult, (p, _) => Task.FromResult(_codeActions.ScopesOf(p.Action)!));
+        _connection.OnRequest(Methods.FixAll, json.FixAllParams, json.WorkspaceEdit,
+            async (p, ct) => (await _codeActions.FixAllAsync(p.Action, p.Scope, _workspace.Version, ProgressOn(p.WorkDoneToken), ct).ConfigureAwait(false))!);
         OnDocument(Methods.Formatting, json.DocumentFormattingParams, json.TextEditArray, p => p.TextDocument,
             async (document, p, ct) => await FormattingFeature.FormatAsync(document, null, p.Options, ct).ConfigureAwait(false), [],
             (xaml, p, _) => Task.FromResult<TextEdit[]?>(Xaml.XamlAnalysis.Format(xaml, null, p.Options)));
@@ -270,7 +290,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         OnDocument(Methods.DocumentSymbol, json.DocumentSymbolParams, json.DocumentSymbolArray, p => p.TextDocument,
             async (document, _, ct) => await DocumentSymbolsFeature.SymbolsAsync(document, ct).ConfigureAwait(false), [],
             (xaml, _, _) => Task.FromResult<DocumentSymbol[]?>(Xaml.XamlAnalysis.Symbols(xaml)),
-            outside: (path, _, ct) => Task.FromResult(WorkspaceManager.IsVisualBasic(path) && _workspace.OpenText(path) is { } text
+            outside: (path, _, ct) => Task.FromResult(WorkspaceManager.IsVisualBasic(path) && VisualBasicPart.IsAvailable && _workspace.OpenText(path) is { } text
                 ? DocumentSymbolsFeature.VisualBasicSymbols(text, ct)
                 : null));
         OnPosition(Methods.PrepareCallHierarchy, json.TextDocumentPositionParams, json.CallHierarchyItemArray, p => (p.TextDocument, p.Position),
@@ -340,6 +360,12 @@ internal sealed class LanguageServer : IAsyncDisposable
 
             return await CodeMetricsFeature.MetricsAsync(solution, project, _workspace.MiscellaneousProjectId, ct).ConfigureAwait(false);
         });
+        // Code maps (M78a): their graphs, and the layout of code maps, layer diagrams and class diagrams.
+        _connection.OnRequest(Methods.CodeMap, json.CodeMapParams, json.CodeMapResult, (p, ct) => CodeMapFeature.MapAsync(_workspace.CurrentSolution, p, ct));
+        _connection.OnRequest(Methods.GraphLayout, json.GraphLayoutParams, json.GraphLayoutResult, GraphLayoutFeature.LayoutAsync);
+        _connection.OnRequest(Methods.LayerValidation, json.LayerValidationParams, json.LayerValidationResult, (p, ct) => LayerValidationFeature.RunAsync(_workspace.CurrentSolution, p, ct));
+        _connection.OnRequest(Methods.ClassDiagram, json.ClassDiagramParams, json.ClassDiagramResult, (p, ct) => ClassDiagramFeature.RunAsync(_workspace.CurrentSolution, p, ct));
+        _connection.OnRequest(Methods.ClassDiagramEdit, json.ClassDiagramEditParams, json.ClassDiagramEditResult, (p, ct) => ClassDiagramEditFeature.RunAsync(_workspace.CurrentSolution, p, _workspace.Version, ct));
         _connection.OnRequest(Methods.HotReloadStart, json.HotReloadStartParams, json.Boolean, _hotReload.StartAsync);
         _connection.OnRequest(Methods.HotReloadUpdate, json.HotReloadSessionParams, json.HotReloadUpdateResult, _hotReload.UpdateAsync);
         _connection.OnRequest(Methods.HotReloadCommit, json.HotReloadSessionParams, json.Boolean, (p, _) => Task.FromResult(_hotReload.Commit(p)));
@@ -384,6 +410,16 @@ internal sealed class LanguageServer : IAsyncDisposable
             PdbSources.AllowSourceLink = sourceLink.ValueKind == JsonValueKind.True || sourceLink.GetString() == "true";
         }
 
+        // The editor's indentation for C# and Visual Basic, which the analyzers read where the .editorconfig doesn't set
+        // it (#830): the open documents' diagnostics again, as Roslyn's formatting analyzer (IDE0055) changes with it.
+        if (_diagnostics.SetEditorIndentation(EditorIndentation(settings)))
+        {
+            foreach (var path in _workspace.OpenPaths)
+            {
+                _diagnostics.DocumentChanged(path);
+            }
+        }
+
         // The language of code messages (#688): the open documents' diagnostics in the new one, and the background
         // pass's (whose results are kept per language); lightbulbs, hovers and completion use it from their next request.
         if (HostLocalization.Apply(settings))
@@ -395,6 +431,41 @@ internal sealed class LanguageServer : IAsyncDisposable
 
             _xamlDiagnostics.OthersChanged();
         }
+    }
+
+    /// <summary>
+    /// <c>csharp.tabSize</c> and <c>csharp.insertSpaces</c> (<c>vb.…</c> for Visual Basic) in the settings, by Roslyn's
+    /// language name; a language without both isn't there.
+    /// </summary>
+    internal static Dictionary<string, FormattingOptions> EditorIndentation(JsonElement settings)
+    {
+        var indentation = new Dictionary<string, FormattingOptions>(StringComparer.Ordinal);
+        foreach (var (id, language) in new[] { ("csharp", LanguageNames.CSharp), ("vb", LanguageNames.VisualBasic) })
+        {
+            if (settings.TryGetProperty(id + ".tabSize", out var size) && Number(size) is > 0 and var tabSize
+                && settings.TryGetProperty(id + ".insertSpaces", out var spaces) && Boolean(spaces) is { } insertSpaces)
+            {
+                indentation[language] = new FormattingOptions(tabSize, insertSpaces);
+            }
+        }
+
+        return indentation;
+
+        // The shell sends strings; JSON's own numbers and booleans are taken too.
+        static int? Number(JsonElement value) => value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetInt32(out var number) ? number : null,
+            JsonValueKind.String => int.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null,
+            _ => null,
+        };
+
+        static bool? Boolean(JsonElement value) => value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => value.GetString() switch { "true" => true, "false" => false, _ => null },
+            _ => null,
+        };
     }
 
     private void ProjectsChanged()
@@ -739,6 +810,36 @@ internal sealed class LanguageServer : IAsyncDisposable
         var text = await generated.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var generator = Path.GetFileName(Path.GetDirectoryName(generated.FilePath)) ?? string.Empty;
         return new SourceGeneratedText(text.ToString(), generated.HintName, generator);
+    }
+
+    /// <summary>
+    /// Reports "done of total" on a request's work done token with <c>$/progress</c> (Fix All's files checked), once per
+    /// percent; null without a token.
+    /// </summary>
+    private Action<int, int>? ProgressOn(string? token)
+    {
+        if (token is null)
+        {
+            return null;
+        }
+
+        var gate = new Lock();
+        var last = -1;
+        return (done, total) =>
+        {
+            var percentage = total == 0 ? 100 : (int)(done * 100L / total);
+            lock (gate)
+            {
+                if (percentage == last && done != total)
+                {
+                    return;
+                }
+
+                last = percentage;
+            }
+
+            _ = Notify(Methods.Progress, new ProgressParams(token, new WorkDoneProgress("report") { Percentage = percentage, Done = done, Total = total }), ProtocolJsonContext.Default.ProgressParams);
+        };
     }
 
     private Task Notify<T>(string method, T parameters, JsonTypeInfo<T> info)

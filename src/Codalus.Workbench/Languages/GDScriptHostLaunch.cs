@@ -19,20 +19,24 @@ public static class GDScriptHostLaunch
     /// <summary>Godot's text resources, <c>project.godot</c> and <c>.import</c> files, whose outline the service gives.</summary>
     public const string ResourceLanguageId = "gdresource";
 
+    /// <summary>Godot's shaders and shader includes (<c>.gdshader</c>, <c>.gdshaderinc</c>), checked by Godot's shader front end, ported (M77d).</summary>
+    public const string ShaderLanguageId = "gdshader";
+
     /// <summary>The file a Godot project's folder has.</summary>
     public const string ProjectFile = "project.godot";
 
     /// <summary>
-    /// The service, for <see cref="LanguageServiceRegistry"/>: <c>.gd</c> files (and scenes' and resources' outlines), with <paramref name="settings"/> (its
+    /// The service, for <see cref="LanguageServiceRegistry"/>: <c>.gd</c> files (and scenes' and resources' outlines, and shaders), with <paramref name="settings"/> (its
     /// <c>messagesLanguage</c>) as initialization options and settings.
     /// </summary>
     public static LanguageServiceDescriptor Descriptor(Func<System.Text.Json.JsonElement> settings, Func<ProcessLaunchInfo?>? launch = null) =>
-        new(LanguageId, "GDScript", [".gd", ".tscn", ".escn", ".tres", ".godot", ".import"], null, launch ?? Resolve)
+        new(LanguageId, "GDScript", [".gd", ".tscn", ".escn", ".tres", ".godot", ".import", ".gdshader", ".gdshaderinc"], null, launch ?? Resolve)
         {
-            // Scenes and resources too, for their outline and folding (never analyzed as scripts).
-            Languages = [LanguageId, SceneLanguageId, ResourceLanguageId],
+            // Scenes and resources too, for their outline and folding (never analyzed as scripts); shaders, checked as Godot checks them.
+            Languages = [LanguageId, SceneLanguageId, ResourceLanguageId, ShaderLanguageId],
             InitializationOptions = settings(),
             Settings = settings,
+            Prepare = ct => Components.Workloads.EnsureAsync(Components.Workloads.Godot, ct),
         };
 
     /// <summary>Resolution order: <c>CODALUS_GDSCRIPTHOST</c> (an apphost or a .dll), then <c>gdscripthost/</c> next to the shell.</summary>
@@ -45,8 +49,8 @@ public static class GDScriptHostLaunch
         }
 
         var exe = OperatingSystem.IsWindows() ? "codalus-gdscripthost.exe" : "codalus-gdscripthost";
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "gdscripthost", exe));
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "gdscripthost", "codalus-gdscripthost.dll"));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("gdscripthost"), exe));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("gdscripthost"), "codalus-gdscripthost.dll"));
         return candidates.FirstOrDefault(File.Exists) is { } path ? ProcessLaunchInfo.Host(path) : null;
     }
 

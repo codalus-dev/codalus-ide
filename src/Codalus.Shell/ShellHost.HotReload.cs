@@ -53,9 +53,11 @@ public sealed partial class ShellHost
 
         if (info.IsGodot)
         {
-            // dotnet watch runs the project's own program, and a Godot game is run by Godot (ADR 0121).
-            // TODO(issue): Hot Reload into a running Godot game.
-            return Localizer.Format("msg.godot.noHotReload", "Hot Reload isn't available for {0}: it's a Godot game, which Godot runs, not dotnet watch.", info.Name);
+            // dotnet watch runs the project's own program, and a Godot game is run by Godot (ADR 0121). Under the
+            // debugger, saved edits reach the game: .NET Hot Reload for its C#, GDScript's debugger for scripts and
+            // scenes (M77b).
+            // TODO(issue): Hot Reload into a Godot game started without the debugger.
+            return Localizer.Format("msg.godot.noHotReload", "Start with Hot Reload isn't available for {0}: Godot runs a Godot game, not dotnet watch. Start Debugging (F5) applies your saved edits to the running game.", info.Name);
         }
 
         var framework = Solutions.ActiveFramework(project) ?? info.TargetFrameworks.FirstOrDefault();
@@ -105,7 +107,7 @@ public sealed partial class ShellHost
             }
         }
 
-        await SaveAllAsync().ConfigureAwait(true);
+        await SaveAllAsync(includeUntitled: false).ConfigureAwait(true);
         StatusBar.ShowMessage(Localizer.Get("msg.hotReload.applyingTheCodeChanges", "Applying the code changes…"), TimeSpan.FromSeconds(3));
     }
 

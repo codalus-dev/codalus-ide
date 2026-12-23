@@ -78,6 +78,11 @@ public sealed partial class ShellHost
             return $"Codalus IDE runs without a window here (codalus mcp --folder), and {definition.Name} is a plugin's tool, which asks the user every time: with nobody to ask, it is refused. Don't try again; run the agent beside a Codalus IDE window to use it.";
         }
 
+        if (definition.Kind == IdeToolKind.ClusterChange)
+        {
+            return $"Codalus IDE runs without a window here (codalus mcp --folder), and {definition.Name} changes a Kubernetes cluster, which asks the user every time: with nobody to ask, it is refused. Don't try again; run the agent beside a Codalus IDE window to use it.";
+        }
+
         var userValue = Workbench.Settings.GetLayerValue(IdeTools.ActionsSetting, Codalus.Workbench.Settings.SettingScope.User);
         var value = userValue is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
         return IdeTools.ParseApproval(value) == IdeActionApproval.Allow

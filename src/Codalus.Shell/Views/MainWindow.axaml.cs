@@ -156,6 +156,8 @@ public sealed partial class MainWindow : Window, IShellWindow
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnMouseNavigation, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, NoteAltPointer, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, NoteAltPointer, RoutingStrategies.Tunnel, handledEventsToo: true);
         SwitcherLayer.PointerPressed += (_, e) =>
         {
             if (e.Source == SwitcherLayer)
@@ -790,11 +792,15 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     public Task<string?> PickFileAsync(string title, string filterName, string[] patterns) => PickAsync(title, filterName, patterns);
 
-    public async Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns)
+    public Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns) => SaveFileAsync(title, suggestedName, filterName, patterns, null);
+
+    public async Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns, string? folder)
     {
+        using var start = folder is not null && Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(folder).ConfigureAwait(true) : null;
         var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
         {
             Title = title,
+            SuggestedStartLocation = start,
             SuggestedFileName = suggestedName,
             FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(filterName) { Patterns = patterns }],
         }).ConfigureAwait(true);
@@ -954,9 +960,32 @@ public sealed partial class MainWindow : Window, IShellWindow
         _altChord = true;
         if (e.Handled)
         {
-            RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift, KeyModifiers = KeyModifiers.Alt, Source = this });
+            TellAccessKeysOfChord();
         }
     }
+
+    /// <summary>
+    /// A click or a drag goes with Alt as a key does (Alt+drag selects a box in the editor), and Avalonia's access key
+    /// handler hears of no pointer: on Alt's release it opened the menu bar, which took the keys typed next for its own.
+    /// A move counts while a button is down: Alt may be pressed in the middle of a drag.
+    /// </summary>
+    private void NoteAltPointer(object? sender, PointerEventArgs e)
+    {
+        if (_altChord || (e.KeyModifiers & KeyModifiers.Alt) == 0)
+        {
+            return;
+        }
+
+        var buttons = e.GetCurrentPoint(this).Properties;
+        if (buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed)
+        {
+            _altChord = true;
+            TellAccessKeysOfChord();
+        }
+    }
+
+    private void TellAccessKeysOfChord() =>
+        RaiseEvent(new KeyEventArgs { RoutedEvent = KeyUpEvent, Key = Key.LeftShift, KeyModifiers = KeyModifiers.Alt, Source = this });
 
     private void DispatchKey(KeyEventArgs e)
     {
@@ -968,6 +997,12 @@ public sealed partial class MainWindow : Window, IShellWindow
 
         // Code Search takes Esc, Enter, the arrows, Alt and a chip's letter, and Ctrl+S in its preview, before key bindings.
         if (e.Source is Visual source && source.FindAncestorOfType<CodeSearchView>(includeSelf: true) is { } codeSearch && codeSearch.TakesKey(e))
+        {
+            return;
+        }
+
+        // A code map or layer diagram takes its zoom keys before key bindings.
+        if (e.Source is GraphCanvas canvas && canvas.TakesKey(e))
         {
             return;
         }
@@ -1045,7 +1080,7 @@ public sealed partial class MainWindow : Window, IShellWindow
         }
     }
 
-    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key that went with it hides the menu's access keys.</summary>
+    /// <summary>Releasing Ctrl switches to the document the Ctrl+Tab switcher has selected; releasing Alt after a key, click or drag that went with it hides the menu's access keys.</summary>
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
         HideAltFromAccessKeys(e);
@@ -1090,6 +1125,10 @@ public sealed partial class MainWindow : Window, IShellWindow
             _ => null,
         };
         _shell.Workbench.Context.Set("focusedView", view);
+        if (view is not null)
+        {
+            _shell.LastFocusedView = view;
+        }
 
         // A diff side the user types in is a text editor as far as the key bindings and the editor's commands are
         // concerned (ADR 0008): its editor is the file's own buffer.

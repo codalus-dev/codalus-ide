@@ -1,12 +1,14 @@
 # GDScript
 
-Codalus IDE edits GDScript, the scripting language of the Godot engine, with a language service of its own (`codalus-gdscripthost`). It knows the engine's API from the class reference of Godot 4.8, which ships inside it, so it works without Godot installed and without a network connection.
+Codalus IDE edits GDScript, the scripting language of the Godot engine, with a language service of its own (`codalus-gdscripthost`). It knows the engine's API from the class reference of Godot 4.8, which ships inside it, so it works without Godot installed and without a network connection. The language service is the **Godot** [workload](settings.md#workloads): from 1.5 it's downloaded when you first open a Godot project, after a question.
 
 ## When it starts
 
 The GDScript service starts when you open a `.gd` file, or when the folder or solution you open is a Godot project (a `project.godot` in it, or in a folder up to two levels below it). A file belongs to the project of the nearest `project.godot` above it; a `.gd` file with none above it is edited with the scripts of its own folder, and no autoloads, input actions or scenes.
 
 The service reads the whole project: each script's `class_name`, `extends` and members, the autoloads and input actions in `project.godot`, and each scene's (`.tscn`) nodes and the scripts attached to them. It skips the `.godot` folder, hidden folders and any folder with a `.gdignore` file, as Godot does. It follows your edits, in open files as you type and in other files as they change on disk.
+
+The same service checks the project's shaders (`.gdshader`, `.gdshaderinc`) with Godot's shader compiler front end, and starts when you open one ([Shaders](godot.md#shaders)).
 
 ## What it does
 
@@ -28,8 +30,8 @@ The engine's classes, built-in types, singletons, global functions, constants an
 
 ## Limits
 
-- **No GDScript debugging**: breakpoints and stepping in GDScript aren't available; run and debug the game from Godot.
+- **Debugging** is the game's ([Debugging GDScript](godot.md#debugging-gdscript)): `F5` debugs a game's GDScript, with its C#.
 - **Members of values typed only at run time**: completion and Quick Info know a value's members when Godot's analyzer knows its type (declared, inferred, or a node from a scene). On a value whose type is only known when the game runs (an untyped parameter, an untyped array's element), completion offers nothing after `.`, as in Godot.
 - **Rename stays in scripts and connections**: it doesn't change node paths or names in strings, and a connection to a node whose script only derives from the renamed function's script isn't found. A scene that's open with unsaved changes is changed as it is on disk: save it first.
-- **Local folders only**: the GDScript service doesn't run in a remote window (SSH, WSL, containers) yet.
+- **Local folders only**: the GDScript service, and with it the shaders' checks, doesn't run in a remote window (SSH, WSL, containers) yet.
 - **No scene or resource editing**: `.tscn` and `.tres` files open as text; edit scenes in Godot.

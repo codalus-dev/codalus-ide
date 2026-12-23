@@ -37,6 +37,7 @@ public sealed partial class ShellHost
     {
         Builds = new BuildService(Solutions, Workbench.Output);
         Runs = new RunService(Solutions, Workbench.Output, uri => OpenExternalUrl(uri));
+        Runs.CheckProjectRuntime = CheckProjectRuntimeAsync;
         Runs.PrepareWsl = PrepareWslAsync; // the WSL launch profile's .NET there (M14c)
         Builds.Started += (_, request) =>
         {
@@ -112,7 +113,7 @@ public sealed partial class ShellHost
 
         if (Workbench.Settings.GetBoolean(SaveAllBeforeBuildSetting, true))
         {
-            await SaveAllAsync().ConfigureAwait(true);
+            await SaveAllAsync(includeUntitled: false).ConfigureAwait(true);
         }
 
         // Folder mode: the default build task, when tasks.json has one (ADR 0033).
@@ -147,7 +148,7 @@ public sealed partial class ShellHost
         }
 
         if (ActiveEditor?.Model.Path is { } path
-            && Solutions.Projects.Values.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) is { } owner)
+            && Solutions.Projects.Values.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, path))) is { } owner)
         {
             return owner.Path;
         }
@@ -160,6 +161,11 @@ public sealed partial class ShellHost
         if (CurrentProject(argument) is not { } project)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.build.selectAProjectToBuild", "Select a project to build."), TimeSpan.FromSeconds(4));
+            return Task.FromResult(false);
+        }
+
+        if (RefuseSharedProject(project))
+        {
             return Task.FromResult(false);
         }
 
@@ -254,6 +260,11 @@ public sealed partial class ShellHost
         if (argument is null && !hotReload && !hotReloadSetting && await StartFolderLaunchAsync(debug: false).ConfigureAwait(true))
         {
             return; // a folder's launch configuration (ADR 0033)
+        }
+
+        if (argument is null && !hotReload && await StartActiveScratchAsync(debug: false).ConfigureAwait(true))
+        {
+            return; // a C# scratch with no solution open (M85)
         }
 
         if (argument is null && !hotReload && Runs.MultipleStartup)
@@ -411,9 +422,15 @@ public sealed partial class ShellHost
     /// A Start (F5, Ctrl+F5, Hot Reload) from the click until its program runs or its debug session starts: saving, the
     /// build, reading the launch profile. Meanwhile the toolbar shows Stop, which cancels it, and what it's doing.
     /// </summary>
-    private sealed class Launch(ShellHost shell, string status, bool debug) : IDisposable
+    private sealed class Launch(ShellHost shell, string status, bool debug, string? argument) : IDisposable
     {
         private readonly CancellationTokenSource _cancel = new();
+
+        /// <summary>The project the user started, or null for the startup project(s) or launch configuration.</summary>
+        public string? Argument { get; } = argument;
+
+        /// <summary>Folder mode: a launch configuration runs, not a project (what starts again after a runtime install).</summary>
+        public bool FromLaunchConfiguration { get; set; }
 
         /// <summary>F5 (true) or Ctrl+F5: how to start again what couldn't start yet (.NET installed in WSL).</summary>
         public bool Debug { get; } = debug;
@@ -453,7 +470,7 @@ public sealed partial class ShellHost
         var project = argument is not null ? Path.GetFullPath(argument) : Runs.StartupProject;
         var name = project is not null && (argument is not null || !Runs.MultipleStartup) ? Path.GetFileNameWithoutExtension(project) : null;
         var status = name is null ? Localizer.Get("msg.build.launchStarting", "Starting…") : Localizer.Format("msg.build.launchStartingProject", "Starting {0}…", name);
-        var launch = new Launch(this, status, debug);
+        var launch = new Launch(this, status, debug, argument);
         Volatile.Write(ref _launch, launch);
         Workbench.Context.Set("programStarting", true);
         Toolbar?.SetLaunching(status);
@@ -499,6 +516,7 @@ public sealed partial class ShellHost
 
         var current = ToolbarStartupChoice();
         var items = solution.Projects
+            .Where(p => !(Solutions.Projects.TryGetValue(p.Path, out var info) && info.IsSharedProject)) // no startup of its own
             .Select(p => new QuickPickItem(p.Name)
             {
                 Tag = p.Path,
@@ -519,6 +537,11 @@ public sealed partial class ShellHost
 
     public void SetStartupProject(string? project)
     {
+        if (RefuseSharedProject(project))
+        {
+            return;
+        }
+
         Runs.SetStartupProject(project);
         SaveEditorSession();
     }

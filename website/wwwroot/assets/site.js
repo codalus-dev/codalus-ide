@@ -86,20 +86,34 @@
 
   // Videos: a picture with data-video (the home page's) plays its looping video over itself, muted, once the page has
   // loaded and the picture comes within three quarters of a screen; it plays only while it's on screen, and its button
-  // pauses it. The picture stays (its alt text, and what shows until the video plays); visitors who ask for reduced
-  // motion or for less data keep the picture alone.
-  const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches && !(navigator.connection && navigator.connection.saveData);
+  // pauses it. The picture stays (its alt text, and what shows until the video plays). Where the video may not start by
+  // itself (the visitor asks for reduced motion, as Windows does over Remote Desktop, or for less data, or the browser
+  // blocks autoplay), a Play button in the middle of the picture starts it; with reduced motion or less data, the video
+  // is fetched only then.
+  const autoplay = !matchMedia("(prefers-reduced-motion: reduce)").matches && !(navigator.connection && navigator.connection.saveData);
   const pictures = document.querySelectorAll("img[data-video]");
-  if (motion && pictures.length && "IntersectionObserver" in window) {
+  if (pictures.length && "IntersectionObserver" in window) {
     const shown = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         const frame = entry.target;
         const video = frame.querySelector("video");
-        if (entry.isIntersecting && !frame.classList.contains("is-paused")) video.play().catch(() => {});
+        if (!video) continue;
+        if (entry.isIntersecting && !frame.classList.contains("is-paused")) start(frame);
         else video.pause();
       }
     }, { threshold: 0.2 });
-    const play = (picture) => {
+    // Paused or not, and what the button does next. is-waiting: it hasn't played yet, so the button is the big one.
+    const setPaused = (frame, paused) => {
+      frame.classList.toggle("is-paused", paused);
+      frame.querySelector(".motion-toggle").setAttribute("aria-label", paused ? "Play the video" : "Pause the video");
+    };
+    const start = (frame) => frame.querySelector("video").play().catch((error) => {
+      // Autoplay is blocked. Other rejections are a pause() that came before it played, or a file that didn't load.
+      if (error.name !== "NotAllowedError") return;
+      setPaused(frame, true);
+      frame.classList.toggle("is-waiting", !frame.classList.contains("is-playing"));
+    });
+    const add = (picture) => {
       const frame = document.createElement("div");
       frame.className = "motion";
       picture.replaceWith(frame);
@@ -107,7 +121,7 @@
       video.muted = true;
       video.loop = true;
       video.playsInline = true;
-      video.preload = "auto";
+      video.preload = autoplay ? "auto" : "none";
       video.disablePictureInPicture = true;
       video.poster = picture.currentSrc || picture.src;
       video.setAttribute("aria-hidden", "true");
@@ -116,26 +130,34 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "motion-toggle";
-      button.setAttribute("aria-label", "Pause the video");
       button.addEventListener("click", () => {
-        const paused = frame.classList.toggle("is-paused");
-        button.setAttribute("aria-label", paused ? "Play the video" : "Pause the video");
+        const paused = !frame.classList.contains("is-paused");
+        setPaused(frame, paused);
+        frame.classList.remove("is-waiting");
         if (paused) video.pause();
-        else video.play().catch(() => {});
+        else start(frame);
       });
+      // A video that can't be loaded leaves the picture alone, without a button that does nothing.
+      video.addEventListener("error", () => {
+        shown.unobserve(frame);
+        video.remove();
+        button.remove();
+      }, { once: true });
       frame.append(picture, video, button);
+      setPaused(frame, !autoplay);
+      frame.classList.toggle("is-waiting", !autoplay);
       shown.observe(frame);
     };
     const near = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         near.unobserve(entry.target);
-        play(entry.target);
+        add(entry.target);
       }
     }, { rootMargin: "0px 0px 75% 0px" });
-    const start = () => pictures.forEach((picture) => near.observe(picture));
-    if (document.readyState === "complete") start();
-    else addEventListener("load", start, { once: true });
+    const watch = () => pictures.forEach((picture) => near.observe(picture));
+    if (document.readyState === "complete") watch();
+    else addEventListener("load", watch, { once: true });
   }
 
   // A hash in nested tabs (download/#zypper): the panels it's in are shown now, which moved it, so back to it. A tab's

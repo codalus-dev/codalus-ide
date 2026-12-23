@@ -361,6 +361,14 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
         await _service.RemoveProjectReferenceAsync(testsProject, AppProject, Timeout());
         await WaitForProjectAsync(testsProject, p => !p.References.Any(r => r is { Kind: ReferenceKinds.Project, Name: "App" }));
 
+        // A saved code map joins Solution Items (created for it), once however often it's added.
+        var map = Path.Combine(Fixture, "Architecture.dgml");
+        await _service.AddSolutionFileAsync(map, "/Solution Items/", Timeout());
+        await _service.AddSolutionFileAsync(map, "/Solution Items/", Timeout());
+        await WaitUntilAsync(() => _service.Solution!.Folders.Any(f => f.Id == "/Solution Items/" && f.Files.Contains(map)));
+        Assert.Single(_service.Solution!.Folders.SelectMany(f => f.Files), f => f == map);
+        Assert.Contains("Architecture.dgml", await File.ReadAllTextAsync(Slnx, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
         await _service.RemoveProjectAsync(testsProject, Timeout());
         await WaitUntilAsync(() => _service.Solution!.Projects.Length == 2);
         Assert.DoesNotContain("Core.Tests", await File.ReadAllTextAsync(Slnx, TestContext.Current.CancellationToken), StringComparison.Ordinal);

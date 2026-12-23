@@ -242,6 +242,10 @@ public sealed partial class ShellHost
                     Workbench.Output.Show(channel);
                 }
             }
+            catch (RunNotStartedException)
+            {
+                return null; // said already, with what to do (a runtime to install)
+            }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException)
             {
                 Workbench.Notifications.Error(Localizer.Format("msg.profiling.couldNotStart", "Could not start {0}: {1}", Path.GetFileNameWithoutExtension(project), ex.Message));

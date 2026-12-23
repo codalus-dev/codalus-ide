@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Workbench.Git;
 
@@ -22,13 +23,16 @@ public enum ContinuousTestingState
 /// Test Explorer by their declaration, run through <see cref="TestService"/>, which builds first. An edit the analysis
 /// can't bound (a project file, a resource, a change outside a type) runs the tests of the test projects that depend on
 /// its project. One run at a time: a later save cancels it and runs again with both saves' edits. Nothing runs while
-/// <see cref="Blocked"/> gives a reason (an untrusted folder, the user's build or test run, a debug session); a
-/// save waits for it to clear. Events are raised on any thread.
+/// <see cref="Blocked"/> gives a reason (an untrusted folder, projects still loading, the user's build or test run, a
+/// debug session); a save waits for it to clear. Events are raised on any thread.
 /// </summary>
 public sealed class ContinuousTesting : IDisposable
 {
     /// <summary>How long after a save the analysis starts: saving several files at once runs once.</summary>
     public static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>How long a save waits for the Test Explorer to list the tests to run.</summary>
+    internal TimeSpan ListingTime { get; init; } = TimeSpan.FromSeconds(15);
 
     private readonly TestService _tests;
     private readonly Func<ImpactedTestsParams, CancellationToken, Task<ImpactedTestsResult?>> _impact;
@@ -51,7 +55,7 @@ public sealed class ContinuousTesting : IDisposable
 
     private static StringComparer PathComparer => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-    /// <summary>Why nothing may run now (null: it may): an untrusted folder, the user's build, a debug session.</summary>
+    /// <summary>Why nothing may run now (null: it may): an untrusted folder, projects still loading, the user's build, a debug session.</summary>
     public Func<string?> Blocked { get; init; } = () => null;
 
     /// <summary>The state changed, or a run finished (<see cref="LastRun"/>).</summary>
@@ -206,11 +210,27 @@ public sealed class ContinuousTesting : IDisposable
         try
         {
             await Task.Delay(Settle, cancellationToken).ConfigureAwait(false);
+            var started = Stopwatch.GetTimestamp();
 
-            // Wait while the user's build, test run or debug session goes on.
-            while (Blocked() is { } reason)
+        Analyze:
+            // Wait while the projects load, or the user's build, test run or debug session goes on.
+            // What it waited for must stay ended for a moment: a solution loads in steps (the restore, the evaluation, the
+            // design-time builds) with short pauses between them.
+            for (var waited = false; ;)
             {
-                SetState(ContinuousTestingState.Waiting, reason);
+                var reason = Blocked();
+                if (reason is null && !waited)
+                {
+                    break;
+                }
+
+                waited = reason is not null;
+                if (waited)
+                {
+                    started = Stopwatch.GetTimestamp();
+                    SetState(ContinuousTestingState.Waiting, reason);
+                }
+
                 await Task.Delay(500, cancellationToken).ConfigureAwait(false);
             }
 
@@ -278,10 +298,30 @@ public sealed class ContinuousTesting : IDisposable
                 }
             }
 
+            if (Blocked() is not null)
+            {
+                // The projects began to load again meanwhile (a restore ended): without their packages no method is a
+                // test, and an edit said to reach none would never be tested. Or a build began, which a run waits for.
+                goto Analyze;
+            }
+
             var projects = unbounded.SelectMany(_testProjectsOf).Distinct(PathComparer).ToList();
             foreach (var key in ProjectKeys(projects))
             {
                 keys.Add(key);
+            }
+
+            if (keys.Count == 0 && projects.Count > 0)
+            {
+                // Tests to run that the Test Explorer doesn't list yet: its provider is still starting or reading them.
+                if (Stopwatch.GetElapsedTime(started) < ListingTime)
+                {
+                    await Task.Delay(1000, cancellationToken).ConfigureAwait(false);
+                    goto Analyze;
+                }
+
+                Finish([], ContinuousSkip.NoController); // not tested: the next save's run has these edits too
+                return;
             }
 
             if (keys.Count == 0)

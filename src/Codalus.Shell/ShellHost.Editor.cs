@@ -125,11 +125,29 @@ public sealed partial class ShellHost : IEditorServices
                 },
             };
 
+    /// <summary>
+    /// The C# host's launch with the Visual Basic workload's folder (<c>CODALUS_LSHOST_VB</c>, ADR 0140), when it is here:
+    /// next to the shell, or downloaded.
+    /// </summary>
+    internal static Rpc.ProcessLaunchInfo? WithVisualBasic(Rpc.ProcessLaunchInfo? launch) =>
+        launch is null || Codalus.Workbench.Components.Workloads.HostFolder("lshost-vb") is not { } folder || !Directory.Exists(folder)
+            ? launch
+            : launch with
+            {
+                Environment = new Dictionary<string, string>(launch.Environment ?? new Dictionary<string, string>(), StringComparer.Ordinal)
+                {
+                    [VisualBasicHostEnvironmentVariable] = folder,
+                },
+            };
+
+    /// <summary>Where the C# host finds Visual Basic's Roslyn (the host's <c>VisualBasicPart</c>).</summary>
+    internal const string VisualBasicHostEnvironmentVariable = "CODALUS_LSHOST_VB";
+
     private void InitializeEditor()
     {
         EditorOptions = new EditorOptions(Workbench.Settings);
         var registry = Workbench.LanguageServers;
-        registry.Register(new LanguageServiceDescriptor(CSharpLanguageId, "C#", [".cs", ".csx"], "C#", () => WithServerGc(HostLaunchInfo.Resolve(), Solutions.Solution?.Projects.Length ?? 0))
+        registry.Register(new LanguageServiceDescriptor(CSharpLanguageId, "C#", [".cs", ".csx"], "C#", () => WithVisualBasic(WithServerGc(HostLaunchInfo.Resolve(), Solutions.Solution?.Projects.Length ?? 0)))
         {
             // Razor files go to the C# host, which serves them through the Razor source generator (ADR 0023), and so
             // does Avalonia XAML, on the same projects' type information (ADR 0047).
@@ -137,6 +155,9 @@ public sealed partial class ShellHost : IEditorServices
 
             // Visual Basic's projects too (M35): one workspace, so C# and VB projects reference each other.
             MoreProjectLanguages = ["VB"],
+
+            // Visual Basic's Roslyn is the Visual Basic workload's (ADR 0140): asked for by a VB project or a .vb file.
+            Workloads = new Dictionary<string, string>(StringComparer.Ordinal) { ["VB"] = Codalus.Workbench.Components.Workloads.VisualBasic, [VisualBasicLanguageId] = Codalus.Workbench.Components.Workloads.VisualBasic },
         });
         registry.Register(new LanguageServiceDescriptor("markup", "JSON, XML and YAML", [], null, MarkupHostLaunch.Resolve)
         {
@@ -191,6 +212,7 @@ public sealed partial class ShellHost : IEditorServices
             ["schemaDownload"] = Workbench.Settings.GetBoolean(SchemaDownloadSetting, true),
             ["schemaCache"] = Path.Combine(Paths.Cache, "schemas"),
             ["xmlSchemas"] = associations,
+            ["kubernetesSchemas"] = KubernetesSchemaOptions(),
             [MessagesLanguageKey] = MessagesLocale,
         };
         using var document = System.Text.Json.JsonDocument.Parse(options.ToJsonString());
@@ -215,6 +237,11 @@ public sealed partial class ShellHost : IEditorServices
             if (GDScriptHostLaunch.IsGodotWorkspace(folder))
             {
                 await Languages.RestartAsync(GDScriptHostLaunch.LanguageId).ConfigureAwait(false);
+                RefreshGodotTests(TimeSpan.Zero); // the game's GdUnit4 and GUT suites in the Test Explorer (M77c)
+            }
+            else
+            {
+                RefreshGodotTests(TimeSpan.Zero); // another workspace: none
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -319,6 +346,7 @@ public sealed partial class ShellHost : IEditorServices
         TextMate.Changed += (_, _) => Ui.Post(() => Editor.CodeColors.LanguagesChanged(Languages.LanguageIdOf)); // a plugin's grammars
         Layout.DocumentClosed += (_, document) => OnDocumentClosed(document);
         Layout.DocumentClosed += (_, document) => OnDiffClosed(document);
+        InitializeKubernetesManifests();
         Layout.ActiveDocumentChanged += (_, _) => OnActiveEditorChanged();
         Layout.ActiveDocumentChanged += (_, _) => RememberActiveDocument();
         Layout.ActiveDocumentChanged += (_, _) => TrackTitleDocument();
@@ -341,9 +369,22 @@ public sealed partial class ShellHost : IEditorServices
                 ["analysisProject"] = _analysisProject ?? string.Empty,
                 ["sourceLink"] = Workbench.Settings.GetBoolean("navigation.sourceLink") ? "true" : "false",
                 [MessagesLanguageKey] = MessagesLocale,
+
+                // The editor's indentation, which the analyzers (IDE0055, "Fix formatting") follow where the
+                // .editorconfig doesn't set it (#830).
+                ["csharp.tabSize"] = TabSizeOf(CSharpLanguageId),
+                ["csharp.insertSpaces"] = InsertSpacesOf(CSharpLanguageId),
+                ["vb.tabSize"] = TabSizeOf(VisualBasicLanguageId),
+                ["vb.insertSpaces"] = InsertSpacesOf(VisualBasicLanguageId),
             },
             Docking.ShellJsonContext.Default.DictionaryStringString));
     }
+
+    private string TabSizeOf(string languageId) =>
+        Math.Clamp(Workbench.Settings.ForLanguage(languageId).GetInt32(Editor.EditorOptions.TabSizeKey, 4), 1, 16).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private string InsertSpacesOf(string languageId) =>
+        Workbench.Settings.ForLanguage(languageId).GetBoolean(Editor.EditorOptions.InsertSpacesKey, true) ? "true" : "false";
 
     /// <summary>The current project of the <c>currentProject</c> analysis scope: the active document's, else the startup project.</summary>
     public string? CurrentAnalysisProject() =>
@@ -389,6 +430,27 @@ public sealed partial class ShellHost : IEditorServices
         if (initialContent is null && !textEditor && !_models.ContainsKey(path) && File.Exists(path) && Views.HexDocument.LooksBinary(path))
         {
             OpenHex(path, preview, activate);
+            return null;
+        }
+
+        // A .dgml file opens as a code map (M78a), unless the text editor was asked for or has it open.
+        if (initialContent is null && !textEditor && at is null && Views.CodeMapDocument.IsDgml(path) && !_models.ContainsKey(path) && File.Exists(path))
+        {
+            OpenCodeMap(path, preview, activate);
+            return null;
+        }
+
+        // A .layerdiagram file opens as a layer diagram (M78b), unless the text editor was asked for or has it open.
+        if (initialContent is null && !textEditor && at is null && Views.LayerDiagramDocument.IsLayerDiagram(path) && !_models.ContainsKey(path) && File.Exists(path))
+        {
+            OpenLayerDiagram(path, preview, activate);
+            return null;
+        }
+
+        // A .cd file opens in the Class Designer (M78c), unless the text editor was asked for or has it open.
+        if (initialContent is null && !textEditor && at is null && Views.ClassDiagramDocument.IsClassDiagram(path) && !_models.ContainsKey(path) && File.Exists(path))
+        {
+            OpenClassDiagram(path, preview, activate);
             return null;
         }
 
@@ -611,6 +673,11 @@ public sealed partial class ShellHost : IEditorServices
                 return (FileOpening.Binary, false);
             }
 
+            if (at[i] is null && (Views.CodeMapDocument.IsDgml(path) || Views.LayerDiagramDocument.IsLayerDiagram(path) || Views.ClassDiagramDocument.IsClassDiagram(path)) && !tracked[i] && exists)
+            {
+                return (FileOpening.Other, false);
+            }
+
             if (at[i] is null && Views.ResxEditorDocument.IsResx(path) && !tracked[i] && exists)
             {
                 return (FileOpening.Resources, false);
@@ -685,7 +752,9 @@ public sealed partial class ShellHost : IEditorServices
             // A library's source the debugger kept (M68a): read-only, labeled with where it came from.
             var model = IsLibrarySource(path)
                 ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, LibrarySourceLabel(path))
-                : await CodeDocument.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
+                : IsKubernetesRender(path)
+                    ? CodeDocument.ReadOnly(path, DocumentUris.FromPath(path), (await TextFiles.ReadAsync(path, CancellationToken.None).ConfigureAwait(true)).Text, KubernetesRenderLabel(path))
+                    : await CodeDocument.OpenAsync(path, CancellationToken.None).ConfigureAwait(true);
             Track(model);
             return model;
         }
@@ -814,9 +883,13 @@ public sealed partial class ShellHost : IEditorServices
         model.Saved += (_, _) => Ui.Post(() => OnSavedForPreview(model.Path));
         model.Saved += (_, _) => Ui.Post(() => OnSavedForDebugEdits(model.Path));
         model.Saved += (_, _) => Ui.Post(() => OnSavedForXamlHotReload(model.Path));
+        model.Saved += (_, _) => Ui.Post(() => OnSavedForGodotHotReload(model.Path));
         model.Saved += (_, _) => OnSavedForPairedWatch(model.Path);
         model.Saved += (_, _) => Ui.Post(() => OnSavedForContinuousTesting(model));
+        model.Saved += (_, _) => OnSavedForGodotTests(model.Path);
         OnOpenedForContinuousTesting(model);
+        model.Saved += (_, _) => Ui.Post(() => OnSavedForScratch(model));
+        OnOpenedForScratch(model);
         model.ConflictDetected += (_, _) => _ = ResolveConflictAsync(model);
         TrackForDiffs(model);
         if (model.LanguageId is { } languageId && !model.IsLarge)
@@ -865,6 +938,11 @@ public sealed partial class ShellHost : IEditorServices
         // UI thread for 19 MB of XML just under the large-file limits, each '<' six bytes of JSON).
         if (await Languages.OpenAsync(new LanguageDocument(model.Path, languageId, Text, Snapshot)).ConfigureAwait(true))
         {
+            if (languageId == "yaml")
+            {
+                OnYamlOpened(model.Path, model.Text.Text);
+            }
+
             foreach (var editor in LanguageViews.Where(e => e.Model == model))
             {
                 editor.Controller?.RefreshAll();
@@ -898,6 +976,7 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         Forget(closed.Model); // the last view of the file
+        OnClosedForScratch(closed.Model.Path);
     }
 
     /// <summary>
@@ -1366,7 +1445,13 @@ public sealed partial class ShellHost : IEditorServices
         }
     }
 
-    public async Task SaveAllAsync()
+    public Task SaveAllAsync() => SaveAllAsync(includeUntitled: true);
+
+    /// <summary>
+    /// Saves every changed file and document; <paramref name="includeUntitled"/> false leaves a new document no file holds
+    /// yet (a build's save: the build reads only files on disk, and Save As would wait for an answer).
+    /// </summary>
+    internal async Task SaveAllAsync(bool includeUntitled)
     {
         // Read-only files first, so their source control is asked about them all at once (one check-out).
         foreach (var model in await PrepareReadOnlySavesAsync([.. _models.Values.Where(m => m.IsModified)]).ConfigureAwait(true))
@@ -1374,7 +1459,7 @@ public sealed partial class ShellHost : IEditorServices
             await SaveAsync(model, readOnlyChecked: true).ConfigureAwait(true);
         }
 
-        foreach (var document in Layout.Documents.Where(d => d.IsModified && d is Views.ISavableDocument).ToList())
+        foreach (var document in Layout.Documents.Where(d => d.IsModified && d is Views.ISavableDocument savable && (includeUntitled || !savable.IsUntitled)).ToList())
         {
             await SaveDocumentAsync(document, (Views.ISavableDocument)document).ConfigureAwait(true);
         }
@@ -1391,9 +1476,17 @@ public sealed partial class ShellHost : IEditorServices
             }
 
             await BeforeSaveAsync(model).ConfigureAwait(true);
+            var messages = StatusBar.MessageVersion;
             await model.SaveAsync(CancellationToken.None).ConfigureAwait(true);
             AfterSave(model);
-            StatusBar.ShowMessage(Localizer.Format("msg.editor.saved", "Saved {0}", model.Name), TimeSpan.FromSeconds(3));
+
+            // What the save started may have reported already (a running game's Hot Reload: "main.gd reloaded", or its
+            // errors): that says more than "Saved", which came after it and hid it (macOS nightly 50993491753).
+            if (StatusBar.MessageVersion == messages)
+            {
+                StatusBar.ShowMessage(Localizer.Format("msg.editor.saved", "Saved {0}", model.Name), TimeSpan.FromSeconds(3));
+            }
+
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1603,11 +1696,13 @@ public sealed partial class ShellHost : IEditorServices
         OnNavigationEditorChanged();
         TrackCopies(ActiveEditor?.Controller);
         Workbench.Context.Set("editorLanguageId", ActiveEditor?.Model.LanguageId);
+        Workbench.Context.Set("activeDocumentIsScratch", Scratches.Contains(ActiveEditor?.Model.Path)); // M85
         Workbench.Context.Set("editorExtension", ActiveEditor?.Model.Path is { } activePath ? Path.GetExtension(activePath).ToLowerInvariant() : null);
         UpdateGodotFileKeys(ActiveEditor?.Model.Path);
         FollowXamlEditor();
         OnHistoryDocumentChanged();
         UpdateActiveFileGitKeys();
+        UpdateEditorAgentContext();
         if (ActiveEditor is { Controller: { } controller } editor)
         {
             controller.CaretChanged -= OnCaretChanged;

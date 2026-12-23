@@ -71,7 +71,7 @@ public sealed partial class ShellHost
                 var purpose = Localizer.Format("msg.debugBundles.purpose", "Debugging {0}", programs);
                 if (!(await Downloads.EnsureAsync([id], purpose, progress, cancellationToken).ConfigureAwait(false)).ContainsKey(id))
                 {
-                    Workbench.Notifications.Info(Localizer.Format("msg.debugBundles.notDownloaded", "{0} needs the Codalus debugger for {1}, which isn't downloaded: Tools → Components downloads or imports it.", purpose, platform));
+                    Workbench.Notifications.Info(Localizer.Format("msg.debugBundles.notDownloaded", "{0} needs the Codalus debugger for {1}, which isn't downloaded: Tools → Workloads and Components downloads or imports it.", purpose, platform));
                     return null;
                 }
 

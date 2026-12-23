@@ -134,6 +134,15 @@ public sealed class LiveSession : IAsyncDisposable
     /// <summary>The loopback port the app's agent connects to (kept after the session ends).</summary>
     public int Port { get; }
 
+    /// <summary>
+    /// A session whose agent isn't loaded into the app but connects by itself (M77b: GDScript's debugger, for a Godot
+    /// game): it's given <see cref="Port"/> and <see cref="Token"/>.
+    /// </summary>
+    public static LiveSession Listen() => new(string.Empty);
+
+    /// <summary>What the agent says first, after <c>hello</c>, to be this session's.</summary>
+    public string Token => _token;
+
     /// <summary>A session for the next run, or null without the agent (<see cref="PreviewService.ResolveAgent"/>).</summary>
     public static LiveSession? Start(string? agent = null) =>
         (agent ?? PreviewService.ResolveAgent()) is { } path ? new LiveSession(path) : null;

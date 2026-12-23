@@ -387,6 +387,14 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             .Where(file => ProjectRootElement.TryOpen(file, _collection) is { } cached && cached.LastWriteTimeWhenRead != DateTime.MinValue
                            && File.Exists(file) && cached.LastWriteTimeWhenRead.ToUniversalTime() != File.GetLastWriteTimeUtc(file))];
 
+    /// <summary>
+    /// How many projects are evaluated (or looked up in the design-time cache) at a time: one for each processor. While a
+    /// solution's projects are evaluated nothing else has work yet (their design-time builds and the C# service wait for
+    /// them), so half the processors, as it was, left the other half idle: a 300-project solution opened again on four
+    /// processors had its projects in 5.6 s instead of 7.5 s, and its C# ready in 12.1 s instead of 14.4 (medians of three).
+    /// </summary>
+    internal static int EvaluationsAtATime => Math.Max(2, Environment.ProcessorCount);
+
     private async Task EvaluateLockedAsync(IReadOnlyList<string> projects, DesignTimeMode designTime, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
@@ -397,7 +405,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         await _events.ProgressAsync(new EvaluationProgressParams(0, projects.Count, projects.Count == 0)).ConfigureAwait(false);
         await Parallel.ForEachAsync(
             projects,
-            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2), CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = EvaluationsAtATime, CancellationToken = cancellationToken },
             async (project, token) =>
             {
                 var (configuration, platform) = ProjectConfiguration(project);
@@ -601,8 +609,8 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         }
 
         // SQL database projects (.sqlproj, ADR 0038) have no compiler command line: they build, but get no design-time build.
-        // Compose projects (.dcproj, ADR 0042) aren't MSBuild projects to us at all.
-        if (!_designTimeQueue.Add([.. projects.Where(p => !IsUnloaded(p) && !p.EndsWith(".sqlproj", StringComparison.OrdinalIgnoreCase) && !ComposeProject.Is(p))]))
+        // Compose projects (.dcproj, ADR 0042) and shared projects (.shproj) aren't MSBuild projects to us at all.
+        if (!_designTimeQueue.Add([.. projects.Where(p => !IsUnloaded(p) && !p.EndsWith(".sqlproj", StringComparison.OrdinalIgnoreCase) && !IsReadFromXml(p))]))
         {
             // Nothing to build: say so, or the shell would wait for design-time builds that never come (M34b).
             _ = _events.DesignTimeProgressAsync(new DesignTimeProgressParams(0, 0, true));
@@ -673,7 +681,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         var lookups = new Lookup[batch.Length];
         if (batch.Length > 4)
         {
-            Parallel.For(0, batch.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2), CancellationToken = cancellationToken }, i => lookups[i] = Decide(batch[i]));
+            Parallel.For(0, batch.Length, new ParallelOptions { MaxDegreeOfParallelism = EvaluationsAtATime, CancellationToken = cancellationToken }, i => lookups[i] = Decide(batch[i]));
         }
         else
         {
@@ -1002,7 +1010,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         using var gate = StringCacheGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
         using var collection = new ProjectCollection(properties);
-        var project = collection.LoadProject(path);
+        var project = ProjectLoading.Load(collection, path);
         string? Property(string name) => project.GetPropertyValue(name) is { Length: > 0 } value ? value : null;
         var directory = System.IO.Path.GetDirectoryName(path)!;
         var launchSettings = System.IO.Path.Combine(directory, "Properties", "launchSettings.json");
@@ -1104,11 +1112,15 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 }
             }
 
-            // Projects whose own folder changed, plus every project that imports a changed MSBuild file. TODO(issue): after an
-            // overflow (changes.Overflowed) the changed folders are the watched ones, so a project nested below one isn't
-            // evaluated again, and its globs miss what the dropped events added or deleted until its folder changes again.
+            // Projects whose own folder changed, every project below a folder whose .editorconfig came or went (the
+            // compiler's analyzer config files are those of the folders above a project's files: the language service
+            // knew none of a new one, and kept a deleted one's rules), plus every project that imports a changed MSBuild
+            // file. TODO(issue): after an overflow (changes.Overflowed) the changed folders are the watched ones, so a
+            // project nested below one isn't evaluated again, and its globs miss what the dropped events added or deleted
+            // until its folder changes again.
             var affected = ProjectPaths
                 .Where(p => changes.Directories.Any(d => ProjectFileEditor.IsSameOrUnder(d, System.IO.Path.GetDirectoryName(p)!))
+                            || changes.ConfigFolders.Any(f => ProjectFileEditor.IsSameOrUnder(System.IO.Path.GetDirectoryName(p)!, f))
                             || changes.MSBuildFiles.Any(f => s_pathComparer.Equals(f, p)
                                                              || (_evaluated.TryGetValue(p, out var e) && e.Imports.Contains(f, s_pathComparer))))
                 .ToList();
@@ -1142,9 +1154,9 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
             path = FolderBuildEntryPoint();
         }
-        else if (path is null && !IsFolder && ProjectPaths.Any(p => ComposeProject.Is(p) || CannotBuild(p)))
+        else if (path is null && !IsFolder && ProjectPaths.Any(p => IsReadFromXml(p) || CannotBuild(p)))
         {
-            path = BuildEntryPoint(); // without the compose projects and those that need the classic IDE's targets, which dotnet restore can't load
+            path = BuildEntryPoint(); // without the compose projects, the shared projects and those that need the classic IDE's targets, which dotnet restore can't load
         }
 
         lock (_restoreGate)
@@ -1174,7 +1186,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 // build and get their packages' completions. Not when a package source couldn't be reached: each project
                 // would wait for it in turn (minutes each off a VPN) and fail the same way.
                 var leftOut = WithDependents([.. failing]);
-                var others = ProjectPaths.Where(p => !IsUnloaded(p) && !ComposeProject.Is(p) && !CannotBuild(p) && !leftOut.Contains(p)).ToList();
+                var others = ProjectPaths.Where(p => !IsUnloaded(p) && !IsReadFromXml(p) && !CannotBuild(p) && !leftOut.Contains(p)).ToList();
                 if (failing.Count > 0 && others.Count > 1 && (await RunRestoreAsync(RestoreEntryPoint(others), force).ConfigureAwait(false)).Code == 0)
                 {
                     restoredWithout = others.Count; // (an up-to-date project's assets file isn't written again)
@@ -1337,7 +1349,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         var oldPath = System.IO.Path.GetFullPath(parameters.OldPath).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         var newPath = System.IO.Path.GetFullPath(parameters.NewPath).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         MovePath(oldPath, newPath, copy: false);
-        var updated = new List<string>(_editor.Renamed(ProjectPathsAfter(oldPath, newPath), oldPath, newPath));
+        var updated = new List<string>(_editor.Renamed(ProjectAndItemsFiles(ProjectPathsAfter(oldPath, newPath)), oldPath, newPath));
         updated.AddRange(await UpdateSolutionPathsAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false));
         return new FileOperationResult([.. updated.Distinct(s_pathComparer)], [newPath]);
     }
@@ -1365,7 +1377,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             updated.AddRange(CarryItems(source, destination, parameters.Copy));
             if (!parameters.Copy)
             {
-                updated.AddRange(_editor.Renamed(ProjectPathsAfter(source, destination), source, destination));
+                updated.AddRange(_editor.Renamed(ProjectAndItemsFiles(ProjectPathsAfter(source, destination)), source, destination));
                 updated.AddRange(await UpdateSolutionPathsAsync(source, destination, cancellationToken).ConfigureAwait(false));
             }
         }
@@ -1395,7 +1407,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         foreach (var path in parameters.Paths.Select(p => System.IO.Path.GetFullPath(p).TrimEnd(System.IO.Path.DirectorySeparatorChar)))
         {
             Trash.Move(path);
-            updated.AddRange(_editor.Deleted(ProjectPaths.Where(File.Exists), path));
+            updated.AddRange(_editor.Deleted(ProjectAndItemsFiles(ProjectPaths).Where(File.Exists), path));
             if (IsFolder && ProjectPaths.Any(p => ProjectFileEditor.IsSameOrUnder(p, path)))
             {
                 await ChangeFolderProjectsAsync([.. ProjectPaths.Where(p => !ProjectFileEditor.IsSameOrUnder(p, path))], cancellationToken).ConfigureAwait(false);
@@ -1594,6 +1606,24 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
     public Task AddFolderAsync(SolutionFolderParams parameters, CancellationToken cancellationToken) =>
         EditSolutionAsync(model => model.AddFolder($"{parameters.Parent?.TrimEnd('/') ?? string.Empty}/{parameters.Name}/"), cancellationToken);
+
+    /// <summary>Lists a file in a solution folder (created if missing), as the classic IDE does for a new code map; once.</summary>
+    public Task AddFileAsync(AddSolutionFileParams parameters, CancellationToken cancellationToken)
+    {
+        var added = false;
+        return EditSolutionAsync(model =>
+        {
+            var full = System.IO.Path.GetFullPath(parameters.Path);
+            if (model.SolutionFolders.Any(f => (f.Files ?? []).Any(file => s_pathComparer.Equals(Full(SolutionDirectory, file), full))))
+            {
+                return;
+            }
+
+            var folder = model.FindFolder(parameters.SolutionFolder) ?? model.AddFolder(parameters.SolutionFolder);
+            folder.AddFile(System.IO.Path.GetRelativePath(SolutionDirectory, full));
+            added = true;
+        }, cancellationToken, saveOnlyIf: () => added);
+    }
 
     public Task RenameFolderAsync(RenameSolutionFolderParams parameters, CancellationToken cancellationToken) =>
         EditSolutionAsync(model =>

@@ -313,21 +313,35 @@ public sealed partial class ShellHost
                 }
             });
 
-        public (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent)
+        public (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent) => StartMcpServer(agent, null);
+
+        public (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent, Func<string, string?, Task>? turns)
         {
             var token = McpBridge.NewSessionToken();
             var pipe = McpBridge.SessionPipeName(SingleInstance.PipeName(shell.Paths.State), token);
 
             // Open for this session only, whatever ai.mcpServer.enabled says (ADR 0079), for the current user only.
-            var bridge = McpBridge.Listen(pipe, (tool, args, ct) => Ui.RunAsync(() =>
+            var bridge = McpBridge.Listen(pipe, (tool, args, ct) => Ui.RunAsync(async () =>
             {
+                // An AI Console CLI's turn hook (M88): answered here, never an IDE tool.
+                if (tool.StartsWith(Codalus.Workbench.Ai.Turns.AgentTurnHook.CallPrefix, StringComparison.Ordinal))
+                {
+                    if (turns is not null)
+                    {
+                        var prompt = args.ValueKind == System.Text.Json.JsonValueKind.Object && args.TryGetProperty("prompt", out var p) && p.ValueKind == System.Text.Json.JsonValueKind.String ? p.GetString() : null;
+                        await turns(tool[Codalus.Workbench.Ai.Turns.AgentTurnHook.CallPrefix.Length..], prompt).ConfigureAwait(true);
+                    }
+
+                    return new Codalus.Workbench.Ai.Ide.IdeToolResult(string.Empty);
+                }
+
                 // An external agent's session pipe (M48, ADR 0079): only while it may run.
                 if (shell.ExternalAgents.WhyNot() is { } reason)
                 {
                     throw new McpException(reason);
                 }
 
-                return shell.IdeToolAsync(tool, args, agent, ct);
+                return await shell.IdeToolAsync(tool, args, agent, ct).ConfigureAwait(true);
             }).Unwrap());
             Interlocked.Increment(ref shell._agentPipes);
             var (path, assembly) = shell.McpExecutable;

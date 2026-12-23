@@ -423,10 +423,10 @@
   </Style>
 
   <!-- Type (M34d): body text is the window's 12 px; .small for secondary text, .subheading and .heading for titles. -->
-  <Style Selector="TextBlock.muted">
+  <Style Selector="TextBlock.muted, SelectableTextBlock.muted">
     <Setter Property="Foreground" Value="{DynamicResource Shell.MutedForeground}" />
   </Style>
-  <Style Selector="TextBlock.small">
+  <Style Selector="TextBlock.small, SelectableTextBlock.small">
     <Setter Property="FontSize" Value="{DynamicResource Shell.FontSize.Small}" />
   </Style>
   <Style Selector="TextBlock.heading">

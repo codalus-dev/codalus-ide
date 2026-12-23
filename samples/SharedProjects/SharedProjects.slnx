@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="App/App.csproj" />
+  <Project Path="Shared/Shared.shproj" Id="5b8e0c1a-3d4f-4e6a-9c2b-7a1d0f3e5c11" />
+</Solution>

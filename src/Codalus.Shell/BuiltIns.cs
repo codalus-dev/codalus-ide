@@ -45,7 +45,7 @@ internal static partial class BuiltIns
           { "key": "f6", "command": "build.buildSolution", "when": "keyboardScheme != vscode" },
           { "key": "alt+f6", "command": "workbench.focusNextPane", "when": "keyboardScheme != vscode" },
           { "key": "alt+shift+f6", "command": "workbench.focusPreviousPane", "when": "keyboardScheme != vscode" },
-          { "key": "primary+s", "command": "file.save", "when": "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/ || diffCanSave" },
+          { "key": "primary+s", "command": "file.save", "when": "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner|codeMap|layerDiagram|classDiagram)$/ || diffCanSave" },
           { "key": "primary+w", "command": "workbench.closeActiveDocument", "when": "activeDocumentKind && keyboardScheme == vscode" },
           { "win": "ctrl+f4", "linux": "ctrl+f4", "mac": "cmd+f4", "command": "workbench.closeActiveDocument", "when": "activeDocumentKind" },
           { "mac": "cmd+q", "command": "workbench.quit" },
@@ -339,7 +339,7 @@ internal static partial class BuiltIns
         Add("workbench.openPluginsFolder", "Open User Plugins Folder", "Plugins", Ui(shell.OpenPluginsFolder));
         // The documents SaveActiveDocumentAsync saves: the text editor and the ISavableDocuments (custom editors, .resx,
         // .editorconfig, the Windows Forms designer).
-        Add("file.save", "Save", "File", Ui(shell.SaveActiveDocumentAsync), enablement: "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/ || diffCanSave");
+        Add("file.save", "Save", "File", Ui(shell.SaveActiveDocumentAsync), enablement: "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner|codeMap|layerDiagram|classDiagram)$/ || diffCanSave");
         Add("workbench.closeActiveDocument", "Close Document", "File", Ui(shell.CloseActiveDocument), enablement: "activeDocumentKind");
         Add("workbench.quit", PlatformInfo.Current == PlatformKind.Windows ? Localizer.Get("command.workbench.quit.windows", "Exit") : Localizer.Get("command.workbench.quit.other", "Quit"), "File", Ui(() => shell.Window?.RequestClose()));
         Add("help.about", "About Codalus IDE", "Help", Ui(shell.ShowAbout));
@@ -398,7 +398,7 @@ internal static partial class BuiltIns
         ["solutionExplorer", "git.changes", "testExplorer", "bookmarks", "codeDefinition", "errorList", "output", "taskList", "terminal", "notifications", "properties", "toolbox"];
 
     /// <summary>Tool windows whose menu entry is contributed explicitly (with a command that does more than show them).</summary>
-    private static readonly HashSet<string> s_explicitViewEntries = new(StringComparer.Ordinal) { "interactive", "web.endpoints", "web.taskRunner", "containers", "aspire", AiChatViewModel.ToolWindowId, DiagnosticToolsViewModel.ToolWindowId, CountersViewModel.ToolWindowId, RequestsViewModel.ToolWindowId, XamlPreviewViewModel.ToolWindowId, ShellHost.CodeSearchToolWindowId, RemotePortsViewModel.ToolWindowId, AndroidDeviceManagerViewModel.ToolWindowId, AndroidSdkManagerViewModel.ToolWindowId, DeviceLogViewModel.ToolWindowId, ShellHost.DotnetSdksWindow };
+    private static readonly HashSet<string> s_explicitViewEntries = new(StringComparer.Ordinal) { "interactive", "web.endpoints", "web.taskRunner", "containers", KubernetesViewModel.ToolWindowId, "aspire", AiChatViewModel.ToolWindowId, AiConsoleViewModel.ToolWindowId, DiagnosticToolsViewModel.ToolWindowId, CountersViewModel.ToolWindowId, RequestsViewModel.ToolWindowId, XamlPreviewViewModel.ToolWindowId, ShellHost.CodeSearchToolWindowId, RemotePortsViewModel.ToolWindowId, AndroidDeviceManagerViewModel.ToolWindowId, AndroidSdkManagerViewModel.ToolWindowId, DeviceLogViewModel.ToolWindowId, ShellHost.DotnetSdksWindow };
 
     /// <summary>
     /// Where a tool window's <c>workbench.view.*</c> entry goes, or null when it has an explicit one (Code Search's window
@@ -461,9 +461,15 @@ internal static partial class BuiltIns
         {
             Title = "Download Components",
             Category = "Components",
-            Description = "Parts that only some features use (the remote server and hosts for other platforms, the Codalus debugger for remote machines, Android and iOS, its x64 and 32-bit builds) aren't in the package: a feature downloads them from this version's release the first time it needs them. Ask first, download without asking, or never download (Tools → Components still imports them).",
+            Description = "Parts that only some features use (the remote server and hosts for other platforms, the Codalus debugger for remote machines, Android and iOS, its x64 and 32-bit builds) aren't in the package: a feature downloads them from this version's release the first time it needs them. Ask first, download without asking, or never download (Tools → Workloads and Components still imports them).",
             Enum = ["ask", "always", "never"],
             EnumDescriptions = ["Ask before downloading", "Download without asking", "Never download"],
+        },
+        SettingDescriptor.Create(ShellHost.OfferNewWorkloadsSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
+        {
+            Title = "Offer New Workloads",
+            Category = "Components",
+            Description = "When a new version adds workloads, show Choose Workloads at its first start, with the new ones marked New. Off: a new workload is asked for only the first time a feature needs it.",
         },
     ];
 
@@ -483,6 +489,7 @@ internal static partial class BuiltIns
             .. KeybindingService.ParseRules(TemplatesKeybindings, KeybindingSource.Default, platform, null, diagnostics: null),
             .. KeybindingService.ParseRules(TerminalKeybindings, KeybindingSource.Default, platform, null, diagnostics: null),
             .. KeybindingService.ParseRules(InteractiveKeybindings, KeybindingSource.Default, platform, null, diagnostics: null),
+            .. KeybindingService.ParseRules(ScratchesKeybindings, KeybindingSource.Default, platform, null, diagnostics: null),
             .. KeybindingService.ParseRules(WebKeybindings, KeybindingSource.Default, platform, null, diagnostics: null),
         .. KeybindingService.ParseRules(DataKeybindings, KeybindingSource.Default, platform, null, diagnostics: null),
         .. KeybindingService.ParseRules(ProfilingKeybindings, KeybindingSource.Default, platform, null, diagnostics: null),

@@ -13,7 +13,8 @@ namespace Codalus.Shell.Controls;
 /// (a search or filter box) takes the width that is left, down to <see cref="MinStretchWidth"/>. When the pane is too
 /// narrow, the items that don't fit move into the overflow menu at the right end (»): buttons become entries with
 /// their names, toggle buttons checkable entries, combo boxes submenus of their choices. Text boxes and labels never
-/// overflow. Items at the row's end with <c>HorizontalAlignment="Right"</c> (a status such as "Docker · Linux", M34h)
+/// overflow on their own; a label just before an item that overflows ("Members:" before its box) is hidden with it.
+/// Items at the row's end with <c>HorizontalAlignment="Right"</c> (a status such as "Docker · Linux", M34h)
 /// sit at its right end when there is room and no stretching box.
 /// A spacer (a control with the <c>toolbarSpacer</c> class, M34h) takes the width that is left instead, down to
 /// nothing, so the items after it sit at the right end (AI Chat's Agent switch and its Request Log and Configure).
@@ -29,6 +30,9 @@ public sealed class ToolbarPanel : Panel
 
     private readonly Button _overflow;
     private readonly HashSet<Control> _hidden = [];
+
+    /// <summary>The trailing statuses that didn't fit this time: not drawn, and not in the overflow menu.</summary>
+    private readonly HashSet<Control> _dropped = [];
 
     /// <summary>Hidden items this panel took out of the keyboard's tab order (and gives back when they show).</summary>
     private readonly HashSet<Control> _untabbed = [];
@@ -73,6 +77,9 @@ public sealed class ToolbarPanel : Panel
     /// <summary>The items in the overflow menu (tests).</summary>
     public IReadOnlyCollection<Control> Overflowed => _hidden;
 
+    /// <summary>The trailing statuses left out because the row is too narrow for them (tests).</summary>
+    public IReadOnlyCollection<Control> Dropped => _dropped;
+
     private IEnumerable<Control> Items => Children.Where(c => c != _overflow && c.IsVisible);
 
     private static bool Stretches(Control child) => child is TextBox || child is AutoCompleteBox || IsSpacer(child);
@@ -110,7 +117,8 @@ public sealed class ToolbarPanel : Panel
 
         // A trailing status (right-aligned text at the row's end, M34h) is the first to go when the row is too narrow; it
         // never moves into the overflow menu.
-        var dropped = new HashSet<Control>();
+        var dropped = _dropped;
+        dropped.Clear();
         for (var i = items.Count - 1; i >= 0 && total > finalSize.Width + 0.5
              && items[i].HorizontalAlignment == HorizontalAlignment.Right && !CanOverflow(items[i]) && !Stretches(items[i]); i--)
         {
@@ -129,6 +137,12 @@ public sealed class ToolbarPanel : Panel
                 {
                     _hidden.Add(items[i]);
                     total -= widths[i] + Spacing;
+                    // The label just before it ("Members:" before its box) goes with it: left behind, it named nothing (M78c QA).
+                    if (i > 0 && IsLabelOf(items[i - 1]) && !dropped.Contains(items[i - 1]))
+                    {
+                        _hidden.Add(items[i - 1]);
+                        total -= widths[i - 1] + Spacing;
+                    }
                 }
             }
         }
@@ -203,6 +217,9 @@ public sealed class ToolbarPanel : Panel
 
     private static bool IsSeparator(Control child) => child is Separator || child.Classes.Contains("toolbarSeparator");
 
+    /// <summary>A label of the item after it: plain text, not a status at the row's end.</summary>
+    private static bool IsLabelOf(Control child) => child is TextBlock && child.HorizontalAlignment != HorizontalAlignment.Right;
+
     private void ShowOverflow()
     {
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
@@ -227,6 +244,7 @@ public sealed class ToolbarPanel : Panel
 
         // A button's own label before its tooltip (the control set's icon-and-text buttons: Modify Find, not its explanation).
         var name = AutomationProperties.GetName(child) ?? (child as ContentControl)?.Content as string ?? (ToolTip.GetTip(child) as string) ?? child.Name ?? string.Empty;
+        name = name.TrimEnd(':', '：', ' '); // a box named by its label's text ("Members:"): a menu entry has no colon
         switch (child)
         {
             case ToggleButton toggle:

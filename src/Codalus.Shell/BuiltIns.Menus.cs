@@ -63,6 +63,7 @@ internal static partial class BuiltIns
         menus.AddMenuBarMenu(new MenuBarMenu("build", "_Build", 50));
         menus.AddMenuBarMenu(new MenuBarMenu("debug", "_Debug", 60));
         menus.AddMenuBarMenu(new MenuBarMenu("test", "_Test", 65));
+        menus.AddMenuBarMenu(new MenuBarMenu("architecture", "Ar_chitecture", 66));
         menus.AddMenuBarMenu(new MenuBarMenu("analyze", "_Analyze", 67));
         menus.AddMenuBarMenu(new MenuBarMenu("tools", "_Tools", 70));
         menus.AddMenuBarMenu(new MenuBarMenu("window", "_Window", 80));
@@ -77,7 +78,7 @@ internal static partial class BuiltIns
         string File = MenuLocations.MenuBar("file"), Edit = MenuLocations.MenuBar("edit"), View = MenuLocations.MenuBar("view"),
             Git = MenuLocations.MenuBar("git"), Project = MenuLocations.MenuBar("project"), Build = MenuLocations.MenuBar("build"),
             Debug = MenuLocations.MenuBar("debug"), Test = MenuLocations.MenuBar("test"), Analyze = MenuLocations.MenuBar("analyze"),
-            Tools = MenuLocations.MenuBar("tools"), Window = MenuLocations.MenuBar("window"), Help = MenuLocations.MenuBar("help");
+            Architecture = MenuLocations.MenuBar("architecture"), Tools = MenuLocations.MenuBar("tools"), Window = MenuLocations.MenuBar("window"), Help = MenuLocations.MenuBar("help");
 
         // macOS apps start Edit with Undo, Redo and the clipboard; a classic IDE starts it with Go To and Find.
         string Undo = platform == Codalus.Platform.PlatformKind.MacOS ? "0a-undo" : "2-undo",
@@ -192,6 +193,7 @@ internal static partial class BuiltIns
 
             Item(EditRefactorMenu, "editor.action.rename", "1-refactor"),
             Item(EditRefactorMenu, "editor.action.quickFix", "1-refactor"),
+            Item(EditRefactorMenu, "editor.action.fixAll", "1-refactor"),
             Item(EditRefactorMenu, "editor.action.codeCleanup", "2-cleanup"),
 
             // View: the main tool windows come from ViewMenuEntry (group "view", orders 0–100).
@@ -337,6 +339,7 @@ internal static partial class BuiltIns
             Sub(Debug, DebugTargetsMenu, "Other Debug Targets", "3-attach"),
             Item(DebugTargetsMenu, "debug.attachRemote", "1-attach"),
             Item(DebugTargetsMenu, "containers.attach", "1-attach"),
+            Item(DebugTargetsMenu, "kubernetes.attachDebugger", "1-attach", title: "Attach to a Process in a Pod…"),
             Item(DebugTargetsMenu, "containers.composeDebug", "2-launch"),
             Item(DebugTargetsMenu, "containers.composeDebugService", "3-compose"),
             Item(DebugTargetsMenu, "containers.composeRestartService", "3-compose"),
@@ -416,6 +419,22 @@ internal static partial class BuiltIns
             Item(TestCoverageMenu, "testing.toggleCoverageColoring", "1-results"),
             Item(TestCoverageMenu, "testing.exportCoverage", "2-files"),
             Item(TestCoverageMenu, "testing.clearCoverage", "2-files"),
+
+            // Architecture (M78a): code maps.
+            Item(Architecture, "architecture.newCodeMap", "1-codeMap"),
+            Item(Architecture, "architecture.generateCodeMap", "1-codeMap"),
+            Item(Architecture, "architecture.showOnCodeMap", "1-codeMap"), // the editor's caret, Solution Explorer's file or Class View's item
+
+            // Architecture (M78b): layer diagrams.
+            Item(Architecture, "architecture.newLayerDiagram", "2-layers"),
+            Item(Architecture, "architecture.addToLayerDiagram", "2-layers"), // Solution Explorer's project or Class View's item
+            Item(Architecture, "architecture.validateLayerDiagram", "2-layers"),
+
+            // Architecture (M78c): class diagrams.
+            Item(Architecture, "architecture.newClassDiagram", "3-classes"),
+            Item(Architecture, "architecture.viewClassDiagram", "3-classes"), // Solution Explorer's project or file, or the editor's file
+            Item(Architecture, "architecture.addToClassDiagram", "3-classes"), // the editor's caret, Class View's type, or Solution Explorer's file or project
+            Item(Architecture, ViewCommandPrefix + ViewModels.ClassDetailsViewModel.ToolWindowId, "3-classes", "Class Details"),
 
             // Analyze.
             Sub(Analyze, AnalyzeMetricsMenu, "Calculate Code Metrics", "1-metrics"),
@@ -530,6 +549,8 @@ internal static partial class BuiltIns
             Item(Context, "editor.action.goToImplementation", "2-navigation"),
             Item(Context, "editor.action.referenceSearch", "2-navigation"),
             Item(Context, "editor.action.showCallHierarchy", "2-navigation", when: "editorLanguageId == csharp"),
+            Item(Context, "architecture.showOnCodeMap", "2-navigation", when: "editorLanguageId == csharp || editorLanguageId == vb"),
+            Item(Context, "architecture.addToClassDiagram", "2-navigation", when: "editorLanguageId == csharp || editorLanguageId == vb"),
             Item(Context, "testing.runAtCursor", "3-tests", "Run Tests"),
             Item(Context, "testing.debugAtCursor", "3-tests", "Debug Tests"),
             Item(Context, "testing.coverAtCursor", "3-tests", "Run Tests with Coverage"),

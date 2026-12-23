@@ -9,7 +9,7 @@ var _start := Vector2.ZERO
 
 
 func _ready() -> void:
-	_start = position
+	_start = position # [player-ready]
 
 
 func _process(delta: float) -> void:

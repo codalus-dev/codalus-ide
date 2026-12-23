@@ -1,0 +1,70 @@
+@page "/csharp-ide-linux"
+
+<PageMeta Title="Free, open-source C# IDE for Linux" Image="editor-dark.png"
+          Description="Write, run, debug and test C# and .NET on Ubuntu, Debian, Fedora, openSUSE and Arch with a free, open-source IDE. What works on Linux and how to install it."
+          Breadcrumbs="@s_crumbs" />
+
+<div class="container">
+    <section class="page-intro rise">
+        <p class="eyebrow">C# on Linux</p>
+        <h1 class="display display-l">A free, open-source C# IDE for Linux.</h1>
+        <p class="lead">Codalus IDE is a full .NET IDE that runs natively on Linux, x64 and arm64: a Roslyn-powered editor, a debugger, a Test Explorer, a profiler and Git in one window, under the MIT license.</p>
+        <div class="hero-actions">
+            <a class="button" href="download/#linux">
+                <Icon Name="download" Size="18" />
+                <span>Download for Linux</span>
+            </a>
+            <a class="button button-quiet" href="docs/getting-started/">Get started</a>
+        </div>
+    </section>
+
+    <section class="viewer rise rise-3" aria-label="Screenshot">
+        <figure class="shot">
+            <img src="assets/screenshots/debugging.png" width="1280" height="800" loading="lazy" alt="Codalus IDE stopped at a breakpoint in a C# program, with the Solution Explorer and the debugger's toolbar" />
+            <figcaption><strong>Debugging</strong><span>Stopped at a breakpoint in a C# program, with Hot Reload ready.</span></figcaption>
+        </figure>
+    </section>
+
+    <article class="article prose">
+        <h2 id="install">Install it on your distribution</h2>
+        <ul>
+            <li><strong>Ubuntu, Debian and Linux Mint</strong>: the <a href="download/#apt">apt repository</a>, so it updates with the system.</li>
+            <li><strong>Fedora and RHEL</strong>: the <a href="download/#dnf">dnf repository</a>.</li>
+            <li><strong>openSUSE</strong>: the <a href="download/#zypper">same packages with zypper</a>.</li>
+            <li><strong>Arch Linux, Manjaro and EndeavourOS</strong>: an <a href="download/#aur">install command</a> that builds the package with makepkg.</li>
+            <li><strong>Any other distribution</strong>: the <a href="download/#appimage">AppImage</a>, which updates itself.</li>
+        </ul>
+        <p>You also need the .NET 11 SDK, which Codalus offers to install if it's missing, and git. It runs on X11, and on Wayland through XWayland.</p>
+
+        <h2 id="what-works">What works on Linux</h2>
+        <ul>
+            <li><strong><a href="docs/editing/">C# editing</a></strong> with completion, live diagnostics, refactorings, and your own analyzers and source generators. <a href="docs/visual-basic/">Visual Basic</a> and <a href="docs/fsharp/">F#</a> too.</li>
+            <li><strong><a href="docs/debugging/">Debugging</a></strong> with breakpoints, logpoints, Hot Reload, Watch, and stepping back through earlier calls.</li>
+            <li><strong><a href="docs/web/">ASP.NET Core and Blazor</a></strong>, with Blazor debugged in the browser.</li>
+            <li><strong><a href="docs/avalonia/">Avalonia</a></strong> desktop apps, with a live XAML previewer.</li>
+            <li><strong><a href="docs/testing/">Tests</a></strong> for xUnit, NUnit, MSTest and TUnit, with code coverage.</li>
+            <li><strong><a href="docs/profiling/">Profiling</a></strong> of CPU and memory.</li>
+            <li><strong><a href="docs/containers/">Containers</a></strong> with Docker or Podman, and .NET Aspire.</li>
+            <li><strong><a href="docs/godot/">Godot 4 games</a></strong> in C# and GDScript.</li>
+            <li><strong><a href="docs/maui/">.NET MAUI for Android</a></strong>, on devices and emulators.</li>
+        </ul>
+
+        <h2 id="what-doesnt">What still needs Windows or a Mac</h2>
+        <ul>
+            <li><strong>WPF and Windows Forms</strong> projects open, edit and build on Linux, but run, debug and use the <a href="docs/windows-desktop/">designer and previewer</a> only on Windows.</li>
+            <li><strong>WinUI 3</strong> projects open and edit on Linux, but build and run only on Windows.</li>
+            <li><strong>.NET Framework</strong> projects <a href="docs/net-framework/">build on Linux</a>, but run only on Windows. Codalus doesn't run them on Mono.</li>
+            <li><strong>iOS apps</strong> need a Mac, which Codalus can <a href="docs/maui/#paired-machines">use over SSH</a>.</li>
+        </ul>
+
+        <h2 id="monodevelop">Looking for a MonoDevelop replacement?</h2>
+        <p>MonoDevelop was the open-source C# IDE for Linux for years, but its <a href="https://github.com/mono/monodevelop">repository</a> says it hasn't been maintained since January 2020. Codalus is an open-source IDE built for current .NET, and it opens older solutions too: <code>.sln</code> files, and old-style projects with <code>packages.config</code>. It has no GTK# designer.</p>
+
+        <h2 id="visual-studio">Is there Visual Studio for Linux?</h2>
+        <p>No. Visual Studio runs on Windows only. On Linux the main choices for C# are Codalus, JetBrains Rider and VS Code: <a href="compare/">see how they compare</a>.</p>
+    </article>
+</div>
+
+@code {
+    private static readonly IReadOnlyList<(string Name, string Url)> s_crumbs = [("Home", ""), ("C# IDE for Linux", "csharp-ide-linux/")];
+}

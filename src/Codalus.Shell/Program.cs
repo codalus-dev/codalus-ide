@@ -1,10 +1,9 @@
-using System.Runtime.InteropServices;
 using Avalonia;
 using Codalus.Diagnostics.BenchEvents;
 
 namespace Codalus.Shell;
 
-internal static partial class Program
+internal static class Program
 {
     [STAThread]
     public static int Main(string[] args)
@@ -30,22 +29,22 @@ internal static partial class Program
         Infrastructure.Installation.LeaveAppFolder();
         if (options.ShowVersion || options.ShowHelp)
         {
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
             Console.Out.WriteLine(options.ShowVersion ? ShellInfo.VersionText : ShellOptions.HelpText);
             return 0;
         }
 
         if (options.UpdateNow)
         {
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
             return Infrastructure.Updates.UpdateNow(Console.Out);
         }
 
         // codalus --list-plugins and --install-plugin: the user plugins folder, without a window.
         if (options.ListPlugins || options.InstallPlugins.Count > 0)
         {
-            AttachToParentConsole();
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            Infrastructure.ParentConsole.Attach();
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             using var http = new HttpClient();
             var plugins = new Codalus.Workbench.Plugins.PluginCommandLine(paths.PluginsDirectory, Codalus.Platform.PlatformInfo.Current, new Codalus.Workbench.Plugins.PluginGallery(http))
             {
@@ -68,10 +67,25 @@ internal static partial class Program
             return exitCode;
         }
 
+        // codalus agent-turn begin|end (M88): an AI Console CLI's hook. It never fails the CLI: it says nothing and exits 0,
+        // after the IDE has taken the checkpoint (a turn's edits come after its begin returns).
+        if (options.AgentTurn is { } turnEvent)
+        {
+            if (turnEvent.Length > 0 && options.AgentSession is { Length: > 0 } turnSession)
+            {
+                var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+                var pipe = Codalus.Workbench.Ai.Mcp.McpBridge.SessionPipeName(Infrastructure.SingleInstance.PipeName(paths.State), turnSession);
+                var prompt = turnEvent == "begin" && Console.IsInputRedirected ? Codalus.Workbench.Ai.Turns.AgentTurnHook.PromptOf(Console.In) : null;
+                Codalus.Workbench.Ai.Turns.AgentTurnHook.Send(pipe, turnEvent, prompt);
+            }
+
+            return 0;
+        }
+
         // codalus mcp (M28c): an MCP server on stdio for an AI agent, relaying each call to the running IDE.
         if (options.Mcp)
         {
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
 
             // codalus mcp --folder (M60b): an IDE with no window on that folder, serving the same tools on stdio.
             if (options.Headless)
@@ -79,7 +93,7 @@ internal static partial class Program
                 return Infrastructure.HeadlessIde.Run(options);
             }
 
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             var instance = Infrastructure.SingleInstance.PipeName(paths.State);
 
             // An external agent's session (M48): its own pipe, open only while that AI Chat session lives.
@@ -102,7 +116,7 @@ internal static partial class Program
         // codalus diff: hand it to the running shell of this user-data folder, if there is one.
         if (options.Diff is { } diff)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             if (Infrastructure.SingleInstance.TrySend(Infrastructure.SingleInstance.PipeName(paths.State), new Infrastructure.InstanceRequest("diff", [diff.Left, diff.Right])))
             {
                 return 0;
@@ -112,7 +126,7 @@ internal static partial class Program
         // codalus file[:line[:column]]: opens in the running window (unless --new-window), which comes to the front.
         if (options.OpenFile is { } open && !options.NewWindow && options.Bench is null && options.ExitOn is null && options.Remote is null && options.Path is null)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             string[] arguments = options.OpenAt is { } at
                 ? [open, at.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), at.Column.ToString(System.Globalization.CultureInfo.InvariantCulture)]
                 : [open];
@@ -127,7 +141,7 @@ internal static partial class Program
         if (options.Path is { } openPath && options.Remote is null && !options.NewWindow && options.Bench is null && options.ExitOn is null
             && options.Screenshot is null && options.SmokeTest is null && options.Diff is null && options.Merge is null && options.WaitFile is null)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             if (Infrastructure.SingleInstance.Send(Infrastructure.SingleInstance.PipeName(paths.State), new Infrastructure.InstanceRequest("openPath", [openPath], Wait: true)) == true)
             {
                 return 0;
@@ -137,7 +151,7 @@ internal static partial class Program
         // codalus merge and --wait: the running shell does the work and answers when it's done (git waits for us).
         if (options.Merge is { } merge || options.WaitFile is not null)
         {
-            var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+            var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
             var request = options.Merge is { } m
                 ? new Infrastructure.InstanceRequest("merge", [m.Local, m.Remote, m.Base, m.Merged], Wait: true)
                 : new Infrastructure.InstanceRequest("wait", [options.WaitFile!], Wait: true);
@@ -158,7 +172,7 @@ internal static partial class Program
 
         // workbench.uiScale and workbench.titleBar.merged (Linux): Avalonia's X11 backend reads its scale factor and
         // whether it draws the window's frame as it starts (UiScale, MergedTitleBar).
-        var settingsFile = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir).SettingsFile;
+        var settingsFile = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir).SettingsFile;
         App.UiScaleApplied = Infrastructure.UiScale.Apply(settingsFile);
         App.MergedTitleBar = Infrastructure.MergedTitleBar.Applies(settingsFile, OperatingSystem.IsLinux());
 
@@ -171,7 +185,7 @@ internal static partial class Program
         {
             // The windowing system couldn't start: no display (an SSH session, a Mac with its display asleep, Linux
             // without X or Wayland). Say so instead of crashing with a stack trace.
-            AttachToParentConsole();
+            Infrastructure.ParentConsole.Attach();
             Console.Error.WriteLine($"Codalus IDE needs a display and could not start its windowing system: {ex.Message}");
             Console.Error.WriteLine(OperatingSystem.IsLinux() ? "Set DISPLAY or WAYLAND_DISPLAY, or run it under xvfb-run." : "Run it in a desktop session with an active display.");
             return 3;
@@ -193,17 +207,4 @@ internal static partial class Program
                 ? Infrastructure.Rendering.Windows(Environment.GetEnvironmentVariable(Infrastructure.Rendering.Variable), Infrastructure.Rendering.FirstAdapterIsSoftware)
                 : new Win32PlatformOptions())
             .LogToTrace();
-
-    /// <summary>A GUI-subsystem process on Windows has no console; borrow the parent's for <c>--version</c> and <c>--help</c>.</summary>
-    private static void AttachToParentConsole()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            _ = AttachConsole(-1);
-        }
-    }
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool AttachConsole(int processId);
 }

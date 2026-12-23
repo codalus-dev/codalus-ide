@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Codalus.Data.Cloud</AssemblyName>
+    <RootNamespace>Codalus.Data.Host</RootNamespace>
+    <Description>The data host's part of the Cloud and NoSQL workload (ADR 0140): the NoSQL engines and the cloud warehouses, Azure and AWS sign-ins, and the cloud's databases. The data host loads it from datahost-cloud/ (Cloud/CloudPart.cs).</Description>
+    <!-- Its SDKs go to its folder with it (as a plugin's do): the host loads them from there by this deps.json. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host's engine model and protocol; its files aren't copied to datahost-cloud/ (Codalus.Shell.csproj leaves them out). -->
+    <ProjectReference Include="..\Codalus.Data.Host\Codalus.Data.Host.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Snowflake.Data" />
+    <PackageReference Include="CassandraCSharpDriver" />
+    <PackageReference Include="MongoDB.Driver" />
+    <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="Azure.Identity" />
+    <!-- Its native query-plan interop (Windows' ServiceInterop.dll with its C runtime, Linux's libQueryPlanInterop.so)
+         is closed: never shipped (D62). Without it the SDK asks the gateway for query plans. -->
+    <PackageReference Include="Microsoft.Azure.Cosmos" ExcludeAssets="native;build;buildTransitive" />
+    <PackageReference Include="AWSSDK.Core" />
+    <PackageReference Include="AWSSDK.DynamoDBv2" />
+    <PackageReference Include="AWSSDK.EC2" />
+    <PackageReference Include="AWSSDK.RDS" />
+    <PackageReference Include="AWSSDK.Redshift" />
+    <PackageReference Include="AWSSDK.RedshiftServerless" />
+    <!-- Loaded by the SDK itself for the AWS CLI's assumed-role and SSO profiles. -->
+    <PackageReference Include="AWSSDK.SecurityToken" />
+    <PackageReference Include="AWSSDK.SSO" />
+    <PackageReference Include="AWSSDK.SSOOIDC" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Codalus.Workbench.Tests" />
+  </ItemGroup>
+
+  <!--
+    IL, not ReadyToRun, as the host's drivers (Codalus.Data.Host.csproj): they load only once their engine is used, and
+    ReadyToRun about doubles an assembly. The first query on one of these engines is JIT-compiled.
+  -->
+  <Target Name="CodalusCloudJitOnly" BeforeTargets="_PrepareForReadyToRunCompilation">
+    <ItemGroup>
+      <PublishReadyToRunExclude Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')" Condition="'%(Extension)' == '.dll'" />
+    </ItemGroup>
+  </Target>
+  <!-- DuckDB's engine comes with the host's packages: this machine's only, and never published (the host's rules). -->
+  <Import Project="..\..\eng\duckdb-native.targets" />
+</Project>

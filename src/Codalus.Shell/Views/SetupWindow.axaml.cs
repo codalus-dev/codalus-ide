@@ -104,7 +104,7 @@ public sealed partial class SetupWindow : Window
 
     /// <summary>
     /// A page's first control: the chosen family, the chosen scheme, the suggested (else the first) import, the chosen AI
-    /// path; the Next button on the welcome page, Tools and the summary.
+    /// path, the first workload that isn't here; the Next button on the welcome page, Tools and the summary.
     /// </summary>
     private void FocusStep()
     {
@@ -116,6 +116,7 @@ public sealed partial class SetupWindow : Window
             { Current: SetupStep.Settings, SuggestsVsSettings: true } => ImportVsSettingsButton,
             { Current: SetupStep.Settings } => ImportVsCodeButton.IsEnabled ? ImportVsCodeButton : null,
             { Current: SetupStep.Ai } => Chosen(AiPathList),
+            { Current: SetupStep.Workloads } => WorkloadPicker.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(c => c.IsEffectivelyEnabled),
             _ => null,
         };
         (target ?? NextButton).Focus();

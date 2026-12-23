@@ -71,6 +71,8 @@ public sealed partial class ShellHost
         {
             JustMyCode = Workbench.Settings.GetBoolean(JustMyCodeSetting, true),
             AdapterSetting = () => Workbench.Settings.GetString(DebugAdapterSetting, DebugService.CodalusAdapter),
+            GDScriptHost = Codalus.Workbench.Languages.GDScriptHostLaunch.Resolve, // GDScript's debugger, the Godot workload's (M77a, ADR 0141)
+            GodotLive = StartGodotLive, // its live tools and Hot Reload (M77b)
         };
         // [DebuggerDisplay] and [DebuggerBrowsable] from the companion host (M14b); netcoredbg doesn't apply them.
         // A remote session's modules are read where they are, by the companion in the debugger's bundle there (M58b).
@@ -268,6 +270,11 @@ public sealed partial class ShellHost
         if (argument is null && await StartFolderLaunchAsync(debug: true).ConfigureAwait(true))
         {
             return; // a folder's launch configuration (ADR 0033)
+        }
+
+        if (argument is null && await StartActiveScratchAsync(debug: true).ConfigureAwait(true))
+        {
+            return; // a C# scratch with no solution open (M85)
         }
 
         if (argument is null && Runs.MultipleStartup)

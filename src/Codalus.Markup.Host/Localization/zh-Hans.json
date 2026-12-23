@@ -192,5 +192,9 @@
   "xml.serviceModel.diagnostic.schemaNotBundled": "未捆绑 system.serviceModel 架构。",
   "xml.serviceModel.hover.attribute": "**{0}**（特性）",
   "xml.serviceModel.hover.element": "**{0}**（元素）",
-  "xml.serviceModel.hover.values": "值：{0}"
+  "xml.serviceModel.hover.values": "值：{0}",
+  "yaml.kubernetes.otherVersion": "{0} 在 {2} 中没有 {1}：请使用 {3}。",
+  "yaml.kubernetes.snippet": "Kubernetes 清单",
+  "yaml.kubernetes.unknownKind": "{0} 在 {2} 中没有类型 {1}。",
+  "yaml.kubernetes.unknownValue": "Kubernetes 在此处不接受“{0}”：请使用以下值之一：{1}。"
 }

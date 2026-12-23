@@ -84,7 +84,7 @@
                     Command="{Binding ResetCommand}"
                     IsVisible="{Binding IsModified}"
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="{Binding Title, StringFormat='Reset {0}'}" />
+                    AutomationProperties.Name="{Binding Title, StringFormat={l:T settings.resetNamed}}" />
           </WrapPanel>
           <StackPanel Spacing="4" Classes.indented="{Binding IsBool}">
             <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Description}" IsVisible="{Binding HasDescription}" MaxWidth="640" HorizontalAlignment="Left" />

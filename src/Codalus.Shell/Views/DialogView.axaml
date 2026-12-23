@@ -115,8 +115,27 @@
 
       <!-- Body: 20 px at the sides. A preview of changes takes the height that is left and scrolls. -->
       <DockPanel Margin="20,12,20,18" ClipToBounds="True">
+        <!-- What the preview covers (Fix All's scopes, #829), first: the message under it says what the picked scope changes. -->
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasScope}">
+          <TextBlock x:Name="ScopeLabel" Text="{Binding ScopeLabel}" VerticalAlignment="Center" />
+          <ComboBox x:Name="Scope" MinWidth="200" ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}"
+                    AutomationProperties.Name="{Binding ScopeLabel}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DialogScopeItem">
+                <TextBlock Text="{Binding Label}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
         <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" Classes="message" Classes.label="{Binding HasChoices}" Text="{Binding Message}" TextWrapping="Wrap"
                    IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <!-- A scope's preview being computed: what it's doing and how far; the default button waits for it. -->
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8" Spacing="4" IsVisible="{Binding IsComputing}">
+          <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.LiveSetting="Polite" />
+          <ProgressBar x:Name="ScopeProgress" Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsIndeterminate="{Binding IsProgressIndeterminate}"
+                       AutomationProperties.Name="{l:T dialog.computingPreview}" />
+        </StackPanel>
         <!-- A path's input has the Browse button beside it, as every path field (Controls/PathBox.cs). -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding HasInput}">
           <Button x:Name="BrowseButton" DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Center" Classes="icon" controls:ButtonIcon.Kind="folder-open"

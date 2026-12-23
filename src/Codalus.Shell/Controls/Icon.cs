@@ -377,6 +377,7 @@ public static class IconSet
         ["breakpoint-outline"] = "record_16_regular",
         ["watch"] = "glasses_16_regular",
         ["gauge"] = "gauge_16_regular",
+        ["games"] = "games_16_regular", // the Godot workload (ADR 0140)
         ["globe"] = "globe_16_regular",
         ["shield"] = "shield_checkmark_16_regular",
         ["metrics"] = "data_bar_vertical_16_regular",

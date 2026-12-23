@@ -288,12 +288,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             var broken = builtIn.Where(p => p.State is PluginState.Invalid or PluginState.Incompatible or PluginState.Failed).ToList();
             Check(broken.Count == 0, $"no built-in plugin is broken ({string.Join(", ", broken.Select(p => $"{p.Id}: {p.State}"))})");
 
-            // The Start page is the shell's own tree view (M66), shown as a plugin's: no plugin activates at startup for it.
+            // The Start page is the shell's own (M66, a document since 1.5): no plugin activates at startup for it.
             Check(builtIn.All(p => !p.ActivationEvents.Contains("onStartup")), "no built-in plugin starts the plugin host at every launch");
-            await shell.RunAsync("welcome.show", []).ConfigureAwait(true);
-            await WaitAsync(() => shell.Layout.IsVisible("welcome.view"), "welcome.show shows the Start page", 60).ConfigureAwait(true);
-            var tree = (TreeToolViewModel)shell.Layout.OpenToolWindows.Single(t => t.Id == "welcome.view").Content!;
-            await WaitAsync(() => tree.Roots.Count > 0, "the Start page has items").ConfigureAwait(true);
         }).ConfigureAwait(true);
 
         // M49: the shipped hosts' runtime requirement, resolved by the check as hostfxr resolves it: the plugin host ran
@@ -311,12 +307,13 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M46: the first-run setup, as at a first start, to the start window (the website's screenshot of its appearance step).
         await StepAsync("shell.setup", "M46", "The first-run setup: the welcome page's origin preselects the keys, a theme family previewed live, VS Code's settings imported, the tools checked, the AI step's three ways compared and left as they were; the summary's Done opens the start window with them applied", SetupStepAsync).ConfigureAwait(true);
+        await StepAsync("shell.workloads", "M76", "Tools → Workloads and Components lists the workloads the package downloads as boxes; one checked and applied downloads in the background, and its host is found in the download", WorkloadsStepAsync).ConfigureAwait(true);
 
         // ADR 0113: Tools → .NET SDKs on this machine's own .NET, against the local copy of the release metadata (the website's picture).
         await StepAsync("setup.dotnetSdks", "ADR 0113", "Tools → .NET SDKs lists this machine's SDKs and runtimes by folder, the folder in use marked, with their updates and what's available; nothing is installed or removed", DotnetSdksStepAsync).ConfigureAwait(true);
 
         // M38: the start window, with the recent list the run has so far (the website's screenshot).
-        await StepAsync("shell.startWindow", "M38", "The start window lists recent solutions and closes on Continue without code", async () =>
+        await StepAsync("shell.startWindow", "M38", "The start window lists recent solutions, and Continue without code closes it for the Start page", async () =>
         {
             shell.Recent.Add(Path.Combine(samples, "BuildAndRun", "BuildAndRun.slnx"));
             shell.ShowStartWindow();
@@ -329,6 +326,14 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Screenshot("start-window.png", start);
             shell.StartWindowModel!.ContinueCommand.Execute(null);
             await WaitAsync(() => !shell.IsStartWindowOpen, "Continue without code closes it").ConfigureAwait(true);
+
+            // 1.5: the IDE is empty, so the Start page shows, with the recent list, the headlines and the rest.
+            await WaitAsync(() => shell.StartPage is { ViewModel: { HasRecent: true, HasNotes: true } }, "the Start page shows, with the recent list and What's new").ConfigureAwait(true);
+            shell.Layout.OpenDocument(shell.StartPage!);
+            await RenderedAsync().ConfigureAwait(true);
+            Screenshot("start-page.png");
+            shell.Layout.CloseDocument(shell.StartPage!);
+            await WaitAsync(() => shell.StartPage is null, "the Start page closes like any document").ConfigureAwait(true);
         }).ConfigureAwait(true);
 
         // M23: personalization in the shipped app; the screenshots are the website's.
@@ -910,6 +915,37 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M74a (ADR 0138): continuous testing in the shipped app, with the language host's impact analysis and the real build.
         await StepAsync("testing.continuous", "M74a", "With continuous testing on, saving an edit in one test's body runs that test alone; turned off, the status bar item goes", ContinuousTestingStepAsync, "testing.run").ConfigureAwait(true);
+
+        // M78a (ADR 0142): a code map in the shipped app, with MSAGL's layout in the language host (not trim-clean, so
+        // never in the Native AOT shell) and the .dgml saved and read back.
+        await StepAsync("architecture.codeMap", "M78a", "Architecture → Generate Code Map for Solution maps the Testing solution's assemblies, laid out by the language host; expanding one adds its namespaces, and the map saves as .dgml and opens again", CodeMapStepAsync, "testing.discover").ConfigureAwait(true);
+
+        // M78b (ADR 0142): a classic .layerdiagram checked against the Testing solution's code by the language host's
+        // Codalus.DependencyValidation, then given the dependency the code has, and saved with its layout.
+        await StepAsync("architecture.layerDiagram", "M78b", "A classic .layerdiagram with Calculator and the tests in two layers and no arrow: Validate lists the tests' uses of Calculator as DV0001 and draws them red; Generate Dependencies adds the arrow, the next Validate finds nothing, and the diagram saves with its .layout and opens again", LayerDiagramStepAsync, "testing.discover").ConfigureAwait(true);
+
+        // M78c (ADR 0142, D71): the Class Designer in the shipped app: a code file's types drawn by the language host, a
+        // member added from Class Details changes the code, one undo puts it back, and the diagram saves as a classic .cd.
+        await StepAsync("architecture.classDiagram", "M78c", "A class diagram of Calculator.cs: Arithmetic and its methods drawn from the code; a method added from Class Details is written into Calculator.cs, one undo puts the file back, and the diagram saves as a .cd and opens again", ClassDiagramStepAsync, "testing.discover").ConfigureAwait(true);
+
+        // M88 (ADR 0144): an agent turn's checkpoints, its review and its undo in the shipped app. Before the
+        // gallery, whose error states would be in its picture.
+        await StepAsync("ai.agentChanges", "M88", "Agent Changes lists a turn with its prompt and the files it changed; a file opens as a diff with Keep and Undo, and undoing the turn puts both files back", AgentChangesStepAsync, "testing.discover").ConfigureAwait(true);
+
+        // M79a (ADR 0143): the Kubernetes window on the stand-in kubectl: a context's pods with their health, a followed
+        // log, a deployment's YAML and a production context's banner. Before the gallery, which photographs it with data.
+        await StepAsync("kubernetes.window", "M79a", "The Kubernetes window on the stand-in kubectl: the current context's pods with a crashing one in red, a pod's log followed, a deployment's YAML without managedFields, and a production context's red banner", KubernetesStepAsync).ConfigureAwait(true);
+        await StepAsync("kubernetes.manifests", "M79b", "Kubernetes manifests: a custom resource checked against the stand-in cluster's own schemas, and a Helm chart rendered read-only with its problem at its template in the Error List", KubernetesManifestsStepAsync).ConfigureAwait(true);
+        // M79c (ADR 0143): Attach Debugger on a pod without a shell, through a debug container; the stand-in's exec needs sh.
+        const string kubernetesDebugTitle = "Attach Debugger on a pod whose image has no shell: the debug container's confirmation, kubectl debug sharing the app's processes, and those processes in the picker";
+        if (OperatingSystem.IsWindows())
+        {
+            Report("kubernetes.debug", "M79c", kubernetesDebugTitle, "skipped", 0, "The stand-in kubectl's exec runs the scripts with sh, which Windows hasn't (KubernetesDebugTests covers the rest there).");
+        }
+        else
+        {
+            await StepAsync("kubernetes.debug", "M79c", kubernetesDebugTitle, KubernetesDebugStepAsync).ConfigureAwait(true);
+        }
 
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);
@@ -1739,7 +1775,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Snapshots.Selected = shell.Snapshots.Rows[0];
             await WaitAsync(() => shell.Snapshots.Locals.Any(v => v.Name == "args") && window.GetVisualDescendants().OfType<SnapshotsView>().Any(v => v.IsEffectivelyVisible),
                 "selected, its frame's values show in the Snapshots window").ConfigureAwait(true);
-            Screenshot("smoke-test-debug-snapshots.png");
+            await WebsiteScreenshotAsync("smoke-test-debug-snapshots.png").ConfigureAwait(true);
         }
         finally
         {
@@ -2160,7 +2196,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Layout.ShowToolWindow(TimelineViewModel.ToolWindowId);
             await WaitAsync(() => window.GetVisualDescendants().OfType<TimelineView>().Any() && shell.Timeline.Rows.Any(r => r.Call.Name.EndsWith("Shout", StringComparison.Ordinal) && r.Result == "\"A-BB!\""),
                 "the Timeline lists Shout's call and what it returned: " + shell.Timeline.Problem, 60).ConfigureAwait(true);
-            Screenshot("smoke-test-debug-timeline.png");
+            await WebsiteScreenshotAsync("smoke-test-debug-timeline.png").ConfigureAwait(true);
             shell.Timeline.Selected = shell.Timeline.Rows.First(r => r.Call.Name.EndsWith("Shout", StringComparison.Ordinal));
             await WaitAsync(() => shell.Debugger.InRecordedHistory && shell.Debugger.SelectedFrame?.Name.Contains("Shout", StringComparison.Ordinal) == true, "selecting a call in the Timeline shows it", 60).ConfigureAwait(true);
             await RunWhenEnabledAsync("debug.returnToLive").ConfigureAwait(true);
@@ -4235,8 +4271,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await WaitAsync(() => table.Grid is { Rows.Count: 5 } && !table.IsBusy, "the table's rows are shown", 60).ConfigureAwait(true);
         var name = Array.FindIndex(table.Grid!.Columns, c => c.Name == "Name");
         table.Grid.Rows[1].Set(name, "Chang (smoke)");
-        await RenderedAsync().ConfigureAwait(true);
-        Screenshot("smoke-test-data-table.png");
+        // Query Results in the bottom pane, not the Output with the WCF step's stopped run (nor the Error List with its
+        // fixture's package warnings).
+        await WebsiteScreenshotAsync("smoke-test-data-table.png", QueryResultsViewModel.ToolWindowId).ConfigureAwait(true);
         Check(await table.CommitAsync().ConfigureAwait(true), "the edit commits: " + table.Message);
         Check(table.Grid!.Rows[1].Values[name] == "Chang (smoke)", "the committed value is read back");
 
@@ -4652,7 +4689,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var counter = Path.Combine(target, "BlazorHosted.Client", "Pages", "Counter.razor");
         int Line(string marker) => Array.FindIndex(File.ReadAllLines(counter), l => l.Contains($"// [{marker}]", StringComparison.Ordinal)) + 1;
         string Thread() => shell.Debugger.Threads.FirstOrDefault(t => t.Id == shell.Debugger.CurrentStop?.ThreadId)?.Name ?? string.Empty;
-        string Log() => "Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000);
+        string Log() => $"debugger: {shell.Debugger.State}{(shell.Debugger.CurrentStop is { } stop ? $", stopped: {stop.Reason} {stop.Description}" : "")}; Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000);
         string Status() => shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).FirstOrDefault(i => i.Id == "codalus.hotReload")?.Text ?? string.Empty;
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(counter, Line("initialized"));
@@ -4665,6 +4702,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Debugger.Breakpoints.Clear();
             await shell.Debugger.ContinueAsync().ConfigureAwait(true);
             await WaitAsync(() => shell.DebugEdits.IsActive && shell.DebugEdits.Browser?.Server is { Pages: > 0 }, () => "the page connects to the IDE for edits (" + Log() + ")", 300).ConfigureAwait(true);
+
+            // The page connects while it still loads, with the server rendering what it asks for (its favicon.ico, a 404 page).
+            // ASP.NET Core 10's renderer throws, unhandled, when an edit reaches it as its request ends (Intel Mac CI, run
+            // 51364643660), so the edit waits for the page to have started, which the page says.
+            await WaitAsync(() => shell.DebugLog.GetText().Contains("Debugging hotkey", StringComparison.Ordinal), () => "the page has started (" + Log() + ")", 300).ConfigureAwait(true);
 
             // A WebAssembly edit, from the editor: the server and the page take it, and the page runs it.
             editor = await shell.OpenFileAsync(counter, preview: false, null).ConfigureAwait(true) ?? throw new SmokeFailure("Counter.razor did not open.");
@@ -5586,12 +5628,208 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var last = shell.ContinuousTests.LastRun!;
         Check(last is { Passed: 1, Failed: 0, Projects.Count: 0 }, $"one test ran and passed, not a project's tests (passed {last.Passed}, failed {last.Failed}, projects {last.Projects.Count})");
         await WaitAsync(() => shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).Any(i => i.Id == "codalus.continuousTests" && i.Text.Contains("1 passed", StringComparison.Ordinal)), "the status bar says one test passed").ConfigureAwait(true);
-        Screenshot("smoke-test-continuous-testing.png");
+        await WebsiteScreenshotAsync("smoke-test-continuous-testing.png").ConfigureAwait(true);
 
         shell.Run("testing.toggleContinuous");
         await WaitAsync(() => !shell.ContinuousTests.IsEnabled && shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).All(i => i.Id != "codalus.continuousTests"), "turned off, the status bar item goes").ConfigureAwait(true);
         editor.Model.Text.Replace(0, editor.Model.Text.TextLength, original);
         await shell.SaveActiveDocumentAsync().ConfigureAwait(true);
+    }
+
+    private async Task CodeMapStepAsync()
+    {
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
+        await shell.Workbench.Commands.ExecuteAsync("architecture.generateCodeMap", [], CancellationToken.None).ConfigureAwait(true);
+        var map = shell.Layout.ActiveDocument as Views.CodeMapDocument ?? throw new SmokeFailure("Generate Code Map for Solution opened no code map.");
+        await WaitAsync(
+            () => !map.IsBusy && map.Map.Find("Calculator") is not null && map.NodeVisuals.Count > 0,
+            () => $"the map has the solution's assemblies, laid out (busy {map.IsBusy}, error {map.Error}, nodes {string.Join(", ", map.Map.Nodes.Select(n => n.Id))})",
+            120).ConfigureAwait(true);
+        Check(map.Error is null, $"the layout came from the language host, not the fallback ({map.Error})");
+        Check(map.LinkVisuals.Any(l => l.Source == "XunitV2Tests" && l.Target == "Calculator"), $"a test project references Calculator ({string.Join(", ", map.LinkVisuals.Select(l => l.Source + "→" + l.Target))})");
+
+        await map.ToggleAsync("Calculator").ConfigureAwait(true);
+        await WaitAsync(
+            () => !map.IsBusy && map.Map.Nodes.Any(n => n.Parent == "Calculator") && map.NodeVisuals.Any(v => v.Id != "Calculator" && map.Map.Find(v.Id)?.Parent == "Calculator"),
+            () => $"expanding Calculator shows its namespaces (error {map.Error})",
+            120).ConfigureAwait(true);
+        await WebsiteScreenshotAsync("smoke-test-code-map.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+
+        var path = Path.Combine(_testing, "Architecture.dgml");
+        File.WriteAllText(path, map.Map.ToDgml(map.Direction).Save()); // File → Save's text, without its file picker
+        Check(File.Exists(path) && File.ReadAllText(path).Contains("<DirectedGraph", StringComparison.Ordinal), "the map saved as DGML");
+        shell.Layout.CloseDocument(map);
+        var reopened = shell.OpenCodeMap(path);
+        await WaitAsync(() => !reopened.IsBusy && reopened.Map.Find("Calculator") is { Expanded: true } && reopened.NodeVisuals.Count > 0, () => $"the saved map opens with Calculator expanded (error {reopened.Error})", 60).ConfigureAwait(true);
+        shell.Layout.CloseDocument(reopened);
+    }
+
+    private async Task LayerDiagramStepAsync()
+    {
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
+        var path = Path.Combine(_testing, "Architecture.layerdiagram");
+        File.WriteAllText(path, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <layerModel xmlns:dm0="http://schemas.microsoft.com/VisualStudio/2008/DslTools/Core" dslVersion="1.0.0.0" Id="5d1a0c5e-3b0e-4f43-9d4c-2a8f0c6f7e11" xmlns="http://schemas.microsoft.com/VisualStudio/TeamArchitect/LayerDesigner">
+              <layers>
+                <layer Id="tests" name="Tests">
+                  <references>
+                    <reference Id="r1" name="XunitV2Tests">
+                      <ArtifactNode Label="XunitV2Tests" Category="CodeSchema_Project" Id="(Assembly=XunitV2Tests)" />
+                    </reference>
+                  </references>
+                </layer>
+                <layer Id="calculator" name="Calculator">
+                  <references>
+                    <reference Id="r2" name="Calculator">
+                      <ArtifactNode Label="Calculator" Category="CodeSchema_Project" Id="(Assembly=Calculator)" />
+                    </reference>
+                  </references>
+                </layer>
+              </layers>
+            </layerModel>
+            """);
+        var diagram = shell.OpenLayerDiagram(path);
+        await WaitAsync(() => !diagram.IsBusy && diagram.NodeVisuals.Count == 2, () => $"the diagram opens with its two layers (error {diagram.Error})", 60).ConfigureAwait(true);
+
+        await shell.ValidateLayerDiagramAsync().ConfigureAwait(true);
+        Check(diagram.Error is null, $"Validate ran ({diagram.Error})");
+        Check(diagram.Violations.Count > 0 && diagram.Violations.All(v => v.Rule == "DV0001"), $"the tests' uses of Calculator break the diagram ({diagram.Results}: {string.Join(" | ", diagram.Violations.Select(v => v.Rule + " " + v.Message))})");
+        Check(diagram.LinkVisuals.Any(l => l is { Category: "Violation", Source: "tests", Target: "calculator" }), "the uses are drawn as a red arrow from Tests to Calculator");
+        await WebsiteScreenshotAsync("smoke-test-layer-diagram.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+
+        await diagram.GenerateDependenciesAsync().ConfigureAwait(true);
+        Check(diagram.Diagram.Find("tests")?.Dependencies.Any(d => d.Target == "calculator") == true, $"Generate Dependencies added Tests → Calculator ({diagram.Status})");
+        await diagram.ValidateAsync().ConfigureAwait(true);
+        Check(diagram.Error is null && diagram.Violations.Count == 0, $"with the arrow, nothing breaks the diagram ({diagram.Results}, error {diagram.Error})");
+
+        await diagram.SaveAsync().ConfigureAwait(true);
+        Check(File.Exists(path + ".layout") && File.ReadAllText(path).Contains("dependencyFromLayerToLayer", StringComparison.Ordinal), "the diagram saved with its arrow and its .layout");
+        shell.Layout.CloseDocument(diagram);
+        var reopened = shell.OpenLayerDiagram(path);
+        await WaitAsync(() => !reopened.IsBusy && reopened.NodeVisuals.Count == 2 && reopened.LinkVisuals.Any(l => l is { Category: "Dependency", Source: "tests" }), () => $"the saved diagram opens with its arrow (error {reopened.Error})", 60).ConfigureAwait(true);
+        shell.Layout.CloseDocument(reopened);
+    }
+
+    private async Task ClassDiagramStepAsync()
+    {
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready }, "the C# host has loaded the test projects", 300).ConfigureAwait(true);
+        var calculator = Path.Combine(_testing, "src", "Calculator", "Calculator.cs");
+        // Calculator.cs is open from the coverage step, so the edit goes into its editor, unsaved: read it as the IDE holds it
+        // (Linux CI, run 50756707360: the step read the disk and failed).
+        var (before, _) = await shell.CurrentTextAsync(calculator).ConfigureAwait(true);
+        var diagram = shell.NewEmptyClassDiagram();
+        try
+        {
+            await ClassDiagramChecksAsync(diagram, calculator, before).ConfigureAwait(true);
+        }
+        finally
+        {
+            // Nothing left unsaved for the steps after this one, whether it passed or not (run 50756707360: the gallery's
+            // Save All waited on this diagram's Save As).
+            if (shell.Layout.Documents.Contains(diagram))
+            {
+                shell.Layout.CloseDocument(diagram);
+            }
+
+            shell.Layout.CloseToolWindow(ClassDetailsViewModel.ToolWindowId);
+        }
+    }
+
+    /// <summary>The website's picture: a few related types beside Arithmetic, from a file that's there only for it.</summary>
+    private async Task ClassDiagramPictureAsync(Views.ClassDiagramDocument diagram)
+    {
+        var path = Path.Combine(_testing, "src", "Calculator", "Shapes.cs");
+        File.WriteAllText(path, """
+            namespace Calculator;
+
+            public interface IShape
+            {
+                double Area { get; }
+            }
+
+            public abstract class Shape(string name) : IShape
+            {
+                public string Name { get; } = name;
+
+                public abstract double Area { get; }
+
+                public abstract void Scale(double factor);
+            }
+
+            public sealed class Circle(double radius) : Shape("Circle")
+            {
+                public double Radius { get; private set; } = radius;
+
+                public override double Area => Math.PI * Radius * Radius;
+
+                public override void Scale(double factor) => Radius *= factor;
+            }
+
+            public sealed class Rectangle(double width, double height) : Shape("Rectangle")
+            {
+                public double Width { get; private set; } = width;
+
+                public double Height { get; private set; } = height;
+
+                public override double Area => Width * Height;
+
+                public override void Scale(double factor) => (Width, Height) = (Width * factor, Height * factor);
+            }
+            """);
+        try
+        {
+            // The language host learns of the file from its watcher: asked again until it knows the types.
+            var symbol = new LanguageServices.Protocol.CodeMapSymbol(new LanguageServices.Protocol.TextDocumentIdentifier(LanguageServices.Protocol.DocumentUris.FromPath(path)), new LanguageServices.Protocol.Position(0, 0));
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (diagram.Diagram.Find("Calculator.Circle") is null && DateTime.UtcNow < deadline)
+            {
+                await diagram.AddSymbolsAsync([symbol]).ConfigureAwait(true);
+                await Task.Delay(250).ConfigureAwait(true);
+            }
+
+            Check(diagram.Diagram.Find("Calculator.Circle") is not null && diagram.Diagram.Find("Calculator.Shape") is not null, $"the shapes are on the diagram ({diagram.Error}; {string.Join(", ", diagram.Diagram.Shapes.Select(s => s.Name))})");
+            await WebsiteScreenshotAsync("smoke-test-class-diagram.png", ClassDetailsViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+        }
+        finally
+        {
+            foreach (var name in new[] { "Circle", "Rectangle", "Shape", "IShape" })
+            {
+                if (diagram.Diagram.Find("Calculator." + name) is not null)
+                {
+                    await diagram.UndoAsync().ConfigureAwait(true);
+                    break; // they were added together: one undo
+                }
+            }
+
+            File.Delete(path);
+        }
+    }
+
+    private async Task ClassDiagramChecksAsync(Views.ClassDiagramDocument diagram, string calculator, string? before)
+    {
+        await diagram.AddSymbolsAsync([new LanguageServices.Protocol.CodeMapSymbol(new LanguageServices.Protocol.TextDocumentIdentifier(LanguageServices.Protocol.DocumentUris.FromPath(calculator)), new LanguageServices.Protocol.Position(0, 0))]).ConfigureAwait(true);
+        Check(diagram.Error is null && diagram.Diagram.Find("Calculator.Arithmetic") is not null, $"Arithmetic is on the diagram ({diagram.Error}; {string.Join(", ", diagram.Diagram.Shapes.Select(s => s.Name))})");
+        Check(diagram.Types["Calculator.Arithmetic"].Members.Any(m => m.Name == "Divide"), "its methods were read from the code");
+
+        diagram.Select("Calculator.Arithmetic", null);
+        shell.ShowClassDetails();
+        await WaitAsync(() => shell.ClassDetails.HasType, "Class Details shows Arithmetic").ConfigureAwait(true);
+        shell.ClassDetails.Groups.Single(g => g.Id == "Methods").NewName = "Multiply";
+        await WaitAsync(() => !diagram.IsBusy && diagram.Types["Calculator.Arithmetic"].Members.Any(m => m.Name == "Multiply"), () => $"the new method is on the diagram (error {diagram.Error})", 60).ConfigureAwait(true);
+        Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text?.Contains("Multiply", StringComparison.Ordinal) == true, "Calculator.cs has the new method");
+        await ClassDiagramPictureAsync(diagram).ConfigureAwait(true);
+
+        await diagram.UndoAsync().ConfigureAwait(true);
+        Check((await shell.CurrentTextAsync(calculator).ConfigureAwait(true)).Text == before, "one undo put Calculator.cs back as it was");
+
+        var path = Path.Combine(_testing, "src", "Calculator", "ClassDiagram1.cd");
+        await diagram.SaveAsAsync(path).ConfigureAwait(true);
+        Check(File.ReadAllText(path).Contains("Calculator.Arithmetic", StringComparison.Ordinal), "the diagram saved as a .cd");
+        shell.Layout.CloseDocument(diagram);
+        var reopened = shell.OpenClassDiagram(path);
+        await WaitAsync(() => !reopened.IsBusy && reopened.Types.ContainsKey("Calculator.Arithmetic"), () => $"the saved diagram opens with Arithmetic (error {reopened.Error})", 60).ConfigureAwait(true);
+        shell.Layout.CloseDocument(reopened);
     }
 
     private string PrepareTestingFixture()
@@ -5732,6 +5970,64 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             _screenshotSuffix = string.Empty;
             await shell.Workbench.Settings.SetAsync(ShellHost.DebugAdapterSetting, Workbench.Debugging.DebugService.CodalusAdapter, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
         }
+    }
+
+    /// <summary>
+    /// A picture the website shows (website/screenshots.txt) of its step's feature, across the documents' width: earlier
+    /// steps' windows are closed first. web.http's HTTP Response, beside the documents, took half of it, and the
+    /// documents earlier steps opened (.NET SDKs, Build Timings, a binary log, Git Repository, a commit, Git Hosting
+    /// Accounts, a diff in a group of its own) were tabs before the step's own. The active document and the code editors
+    /// stay. <paramref name="bottom"/>, when given, is shown in the bottom pane in place of what an earlier step left there,
+    /// at <paramref name="bottomShare"/> of the height. <paramref name="wide"/> leaves out the Test Explorer and
+    /// Coverage Results for the picture: a diagram needs the room, and the steps after it the windows.
+    /// </summary>
+    private async Task WebsiteScreenshotAsync(string name, string? bottom = null, double? bottomShare = null, bool wide = false)
+    {
+        shell.Layout.CloseToolWindow(HttpResponseViewModel.ToolWindowId);
+        shell.Layout.CloseToolWindow(ShellHost.DotnetSdksWindow);
+        var active = shell.Layout.ActiveDocument;
+        shell.Layout.CloseDocuments([.. shell.Layout.Documents.Where(d => d != active && d is not CodeEditorDocument)]);
+        string[] away = wide ? [.. new[] { TestExplorerViewModel.ToolWindowId, CoverageResultsViewModel.ToolWindowId }.Where(shell.Layout.IsVisible)] : [];
+        foreach (var id in away)
+        {
+            shell.Layout.CloseToolWindow(id);
+        }
+
+        if (bottom is not null)
+        {
+            shell.Layout.ShowToolWindow(bottom, focus: false);
+        }
+
+        var shares = bottomShare is { } share && bottom is not null ? ShareHeight(bottom, share) : [];
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot(name);
+        foreach (var (pane, before) in shares)
+        {
+            pane.Proportion = before;
+        }
+
+        foreach (var id in away)
+        {
+            shell.Layout.ShowToolWindow(id, focus: false);
+        }
+    }
+
+    /// <summary>Gives a tool window's pane this share of the height it has with its neighbors; returns what each had.</summary>
+    private List<(Dock.Model.Core.IDockable Pane, double Before)> ShareHeight(string toolWindow, double share)
+    {
+        if (shell.Layout.ToolWindow(toolWindow)?.Owner is not { Owner: Dock.Model.Controls.IProportionalDock { VisibleDockables: { } all } } pane)
+        {
+            return [];
+        }
+
+        var panes = all.Where(d => d is not Dock.Model.Controls.IProportionalDockSplitter).ToList();
+        List<(Dock.Model.Core.IDockable, double)> before = [.. panes.Select(p => (p, p.Proportion))];
+        foreach (var other in panes)
+        {
+            other.Proportion = other == pane ? share : (1 - share) / (panes.Count - 1);
+        }
+
+        return before;
     }
 
     /// <summary>

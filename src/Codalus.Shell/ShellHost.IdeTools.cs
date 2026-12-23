@@ -157,6 +157,11 @@ public sealed partial class ShellHost
             {
                 result = IdeToolResult.Error(refusal); // codalus mcp --folder: nobody to ask (M60b)
             }
+            else if (definition.Kind == IdeToolKind.ClusterChange)
+            {
+                // A change to a Kubernetes cluster asks itself, with what it changes, whatever ai.agent.ideActions says (D72).
+                result = await KubernetesChangeToolAsync(tool, args, caller, cancellationToken).ConfigureAwait(true);
+            }
             else if (definition.Kind != IdeToolKind.Read && !await ApproveIdeToolAsync(definition, args, caller, cancellationToken).ConfigureAwait(true))
             {
                 result = IdeToolResult.Error("The user didn't allow it. Don't try again; ask what they want instead.");

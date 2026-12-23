@@ -283,7 +283,7 @@ jobs:
   # five macOS jobs at a time, which one run's four shards and smoke took, so a few pull requests queued their macOS jobs
   # for hours. One job takes about 75 minutes, the longest of a run. A job GitHub can't place for want of macOS arm64
   # capacity it abandons after 15 minutes (its annotations say so; ci reads "abandoned"), whatever the layout, and that
-  # fails ci (docs/ci-flakes.md).
+  # fails ci until retry-lost-runners.yml has run it again (docs/ci-flakes.md).
   test:
     name: test (${{ matrix.os }}, ${{ matrix.shard }})
     needs: gate
@@ -666,6 +666,8 @@ jobs:
   # .NET Framework programs on Windows on Arm, named by the win-arm64 package only) on Windows. Built in
   # each package instead, the osx-arm64 and osx-x64 (or win-x64 and win-arm64) packages would publish two different
   # assets under one name. Their indexes, components-<os>.jsonl, join the components job's in the packages' download.
+  # The Mac is an Intel one, which builds the same parts: GitHub's Apple silicon Macs are short, and a job that gets none
+  # holds back the whole nightly (run 51147334647; ADR 0028, 2026-12-23).
   components-native:
     needs: plan
     if: needs.plan.outputs.kind != ''
@@ -676,12 +678,15 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - os: macos-latest
+          # No recorder: the osx-x64 bundle is for x64 programs under Rosetta 2, and has never carried one.
+          - os: macos-15-intel
             name: macos
             components: debugger-osx-x64 debugger-ios-arm64
+            recorder: false
           - os: windows-latest
             name: windows
             components: debugger-win-x86 debugger-win-x64
+            recorder: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -690,7 +695,7 @@ jobs:
         with:
           nuget-cache: true
           # The Codalus debugger's bundles for this runner's own platform carry the call recorder (M67a).
-          recorder: true
+          recorder: ${{ matrix.recorder }}
       - name: Build the components
         shell: bash
         env:
@@ -830,11 +835,15 @@ jobs:
         env:
           CODALUS_SMOKE_MINUTES: ${{ matrix.rid == 'osx-x64' && 60 || 40 }}
         # The installed packages download the parts they name on first use (ADR 0119), from a release that isn't out yet:
-        # the components jobs' assets stand in for it, checked against the same SHA-256s.
+        # the components jobs' assets and this package's workloads (ADR 0140) stand in for it, checked against the same
+        # SHA-256s.
         run: |
           export CODALUS_COMPONENTS_SOURCE="$RUNNER_TEMP/codalus-components"
           mkdir -p "$CODALUS_COMPONENTS_SOURCE"
           cp components-shared/*.tar.gz "$CODALUS_COMPONENTS_SOURCE/"
+          for workload in artifacts/packages/codalus-workload-*.tar.gz; do
+            if [ -f "$workload" ]; then cp "$workload" "$CODALUS_COMPONENTS_SOURCE/"; fi
+          done
           bash eng/smoke-test.sh --packages artifacts/packages artifacts/smoke-test
       - name: Anything downloaded (Node.js, vscode-js-debug)
         id: downloaded
@@ -962,7 +971,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang zlib1g-dev libfontconfig1
-          curl -fsSL -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
+          # A cut-off response is fetched again rather than failing a release (1.4.0's run 50341603004: curl 18).
+          curl -fsSL --retry 3 --retry-all-errors -o /tmp/code.deb "https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
           sudo apt-get install -y /tmp/code.deb
       - name: macOS VS Code
         if: runner.os == 'macOS'
@@ -1021,7 +1031,9 @@ jobs:
         shell: bash
         run: dotnet run --project benchmarks/Codalus.Benchmarks.Harness -c Release -- check --results ci-results --scenarios recorder | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Download the baseline (the last 10 runs on master whose benchmarks passed on this OS)
-        if: github.ref == 'refs/heads/master'
+        # Also on a release branch's dispatched run, so a dry run with benchmarks sees what the release run will gate
+        # (1.4.0's macOS shell size was first compared in its second release run, 50394540256).
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1053,7 +1065,9 @@ jobs:
           done
           echo "Baseline: $found run(s) whose benchmarks passed on ${RUNNER_OS}"
       - name: Regression gate (ADR 0002)
-        if: github.ref == 'refs/heads/master'
+        # Also on a release branch's dispatched run, so a dry run with benchmarks sees what the release run will gate
+        # (1.4.0's macOS shell size was first compared in its second release run, 50394540256).
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')
         shell: bash
         run: |
           # The table goes to the job summary whether the gate passes or not; warnings are in it too.
@@ -1132,6 +1146,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash eng/publish-release.sh "${{ needs.plan.outputs.kind }}" "${{ needs.plan.outputs.version }}" "$GITHUB_SHA" downloaded
+      # Installed nightlies find the newest one through this file. The release is out by now, so a failure mustn't untag it:
+      # they stay on the nightly it names until the next one, or eng/nightly-pointer.sh is run by hand.
+      - name: Point installed nightlies at this one
+        if: needs.plan.outputs.kind == 'nightly'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+        run: |
+          tag="v${{ needs.plan.outputs.version }}"
+          for attempt in 1 2 3; do
+            if bash eng/nightly-pointer.sh "$tag"; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::Installed nightlies aren't told about $tag. Run: bash eng/nightly-pointer.sh $tag"
+          exit 1
       # Pages holds only the repositories' metadata and the packages come from their release, so the nightly the site's
       # nightly channel serves (packages.txt, eng/linux-repos.sh) stays until a stable release redeploys the site.
       - name: Keep the newest 14 nightlies, and the one the site serves
@@ -1251,7 +1281,9 @@ jobs:
   # architecture. WINGET_TOKEN is a classic token with the public_repo scope of the account whose fork of winget-pkgs the
   # pull request comes from (wingetcreate takes no fine-grained token), read from wingetcreate's variable rather than
   # --token, which it may log; without it nothing is submitted, with a notice. Update needs a version in winget-pkgs
-  # with both architectures: the first was submitted by hand (docs/release/releasing.md, "WinGet").
+  # with both architectures: the first was submitted by hand (docs/release/releasing.md, "WinGet"). Until that one is
+  # merged there's nothing to update, so the job checks winget-pkgs first and skips with a notice (1.4.0's release, while
+  # the first submission still waited for winget's moderators).
   winget:
     needs: [plan, publish]
     if: needs.plan.outputs.kind == 'stable'
@@ -1264,10 +1296,21 @@ jobs:
         env:
           WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
           RELEASE: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if (-not $env:WINGET_CREATE_GITHUB_TOKEN) {
             Write-Output "::notice::WINGET_TOKEN isn't set: Codalus IDE $env:RELEASE isn't submitted to winget."
             exit 0
+          }
+          $package = Invoke-WebRequest https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/c/Codalus/Codalus `
+            -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -SkipHttpErrorCheck
+          if ($package.StatusCode -eq 404) {
+            Write-Output "::notice::Codalus.Codalus isn't in winget-pkgs yet (the first version is submitted by hand and merged by winget's moderators): Codalus IDE $env:RELEASE isn't submitted to winget."
+            exit 0
+          }
+          if ($package.StatusCode -ne 200) {
+            Write-Output "::error::winget-pkgs answered $($package.StatusCode) when asked for Codalus.Codalus."
+            exit 1
           }
           $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:RELEASE/codalus-$env:RELEASE"
           Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
@@ -1275,7 +1318,8 @@ jobs:
           exit $LASTEXITCODE
 
   # The plugin SDK on nuget.org: Codalus.Plugins.Abstractions, Codalus.Plugins.Testing and Codalus.Templates, and
-  # Codalus.Testing.Avalonia, the pictures of failed UI tests (M74b) for users' test projects. Each has a
+  # Codalus.Testing.Avalonia, the pictures of failed UI tests (M74b) for users' test projects, and
+  # Codalus.DependencyValidation, the analyzer that checks code against a layer diagram (M78b). Each has a
   # version of its own, not the IDE's, and a version already on nuget.org is skipped, so a release pushes only the
   # packages whose version it changed. No API key is stored: nuget.org's trusted publishing trades the job's GitHub OIDC
   # token for a key valid for an hour, under a policy for this repository, pipeline.yml and the environment nuget
@@ -1295,7 +1339,7 @@ jobs:
       - name: Pack the plugin SDK
         shell: bash
         run: |
-          for project in Codalus.Plugins.Abstractions Codalus.Plugins.Testing Codalus.Templates Codalus.Testing.Avalonia; do
+          for project in Codalus.Plugins.Abstractions Codalus.Plugins.Testing Codalus.Templates Codalus.Testing.Avalonia Codalus.DependencyValidation; do
             dotnet pack "src/$project/$project.csproj" -c Release -o artifacts/nuget
           done
       - id: account

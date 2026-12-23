@@ -115,6 +115,10 @@ public sealed partial class ShellHost
             Layout.ShowToolWindow(ViewModels.DebugConsoleViewModel.ToolWindowId, focus: false);
             await Debugger.LaunchAsync([new DebugLaunch($"{project.Name} ({framework})", plan) { Console = ConsoleFor(info) }], CancellationToken.None, joinable: true).ConfigureAwait(true);
         }
+        catch (RunNotStartedException)
+        {
+            // Said already, with what to do (a runtime to install).
+        }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or Codalus.Rpc.JsonRpcRemoteException or Codalus.Rpc.JsonRpcConnectionLostException)
         {
             Workbench.Notifications.Error(Localizer.Format("msg.build.couldNotStart", "Could not start {0}: {1}", project.Name, ex.Message));
@@ -132,7 +136,7 @@ public sealed partial class ShellHost
 
         if (Workbench.Settings.GetBoolean(SaveAllBeforeBuildSetting, true))
         {
-            await SaveAllAsync().ConfigureAwait(true);
+            await SaveAllAsync(includeUntitled: false).ConfigureAwait(true);
         }
 
         Workbench.Output.Show(Builds.Channel);

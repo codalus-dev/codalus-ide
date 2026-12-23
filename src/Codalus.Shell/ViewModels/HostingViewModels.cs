@@ -219,6 +219,7 @@ public sealed class AccountProviderRow : ObservableObject
         Func<AccountProviderRow, Task> signOut,
         Action<AccountProviderRow> cancel,
         Action<AccountProviderRow> copyAndOpen,
+        Action<AccountProviderRow> copyUrl,
         Func<AccountProviderRow, Task>? signInIntegrated = null)
     {
         Id = id;
@@ -229,6 +230,7 @@ public sealed class AccountProviderRow : ObservableObject
         SignOutCommand = new RelayCommand(() => _ = signOut(this));
         CancelCommand = new RelayCommand(() => cancel(this));
         CopyAndOpenCommand = new RelayCommand(() => copyAndOpen(this));
+        CopyUrlCommand = new RelayCommand(() => copyUrl(this));
     }
 
     public string Id { get; }
@@ -400,6 +402,9 @@ public sealed class AccountProviderRow : ObservableObject
 
     public ICommand CopyAndOpenCommand { get; }
 
+    /// <summary>Copies <see cref="VerificationUri"/>, to open it in another browser or profile than the default one.</summary>
+    public ICommand CopyUrlCommand { get; }
+
     /// <summary>The cancellation of the sign-in in progress.</summary>
     internal CancellationTokenSource? SignInCancellation { get; set; }
 
@@ -550,6 +555,10 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
 
     // The pull request SelectAsync asked for, selected by the next reload that lists them.
     private string? _selectAfterLoad;
+
+    // The list's latest reload: a newer one supersedes it, and SelectAsync waits for the one that lands.
+    private Task? _listLoad;
+
     private string? _message;
     private bool _isLoading;
     private string _repositoryText = string.Empty;
@@ -752,13 +761,12 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
     public void OpenLink(string url) => _actions.OpenUrl(url);
 
     /// <summary>
-    /// Selects a pull request, with its details: read again when it isn't listed (just created, or outside the filter,
-    /// which goes back to All open).
-    /// </summary>
-    /// <summary>
-    /// Selects a pull request, reading the list again when it isn't in it. The reload that ends up filling the list
-    /// selects it, whichever that is: the window's first opening starts one of its own, which cancelled this one's, so
-    /// Show in Pull Requests selected nothing (HostingShellTests on Windows, PR #808's run 50245418367).
+    /// Selects a pull request, reading the list again when it isn't in it (just created, or outside the filter, which
+    /// goes back to All open). The reload that ends up filling the list selects it, whichever that is: the window's
+    /// first opening starts one of its own, which cancelled this one's, so Show in Pull Requests selected nothing
+    /// (HostingShellTests on Windows, PR #808's run 50245418367). It returns once that reload has, not when its own
+    /// was cancelled: under load the refresh after a push superseded it, and Create Pull Request returned with
+    /// nothing selected yet (HostingShellTests, a full local run of M78a).
     /// </summary>
     public async Task SelectAsync(string number)
     {
@@ -777,10 +785,25 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
         }
 
         await ReloadAsync().ConfigureAwait(true);
+        while (_listLoad is { IsCompleted: false } newer)
+        {
+            await newer.ConfigureAwait(true);
+        }
     }
 
     /// <summary>Reads the pull requests again (the repository, the account or the filter changed).</summary>
-    public async Task ReloadAsync()
+    public Task ReloadAsync()
+    {
+        var load = LoadListAsync();
+        if (!load.IsCompleted)
+        {
+            _listLoad = load;
+        }
+
+        return load;
+    }
+
+    private async Task LoadListAsync()
     {
         _listCts?.Cancel();
         var cts = _listCts = new CancellationTokenSource();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Codalus.Platform;
+using Codalus.Rpc;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Commands;
@@ -34,9 +35,15 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// What a prompt asked the manager for (ADR 0113): the exact SDK a solution's <c>global.json</c> pins, or the
-    /// newest SDK of a channel (no SDK at all, or the IDE's own runtime missing), with the reason the row shows.
+    /// newest SDK of a channel, or a project's missing runtime in the folder it will actually run from.
     /// </summary>
-    internal sealed record SdkRequest(ToolStatus Tool, string? Version, string? Channel, string Reason, bool ReloadSolution);
+    internal sealed record SdkRequest(string? Version, string? Channel, string Reason, bool ReloadSolution)
+    {
+        public (FrameworkReference Reference, string Root)? Runtime { get; init; }
+
+        /// <summary>What runs once the requested row is installed (the start that waited for a project's runtime), given its title.</summary>
+        public Func<string, Task>? AfterInstall { get; init; }
+    }
 
     public sealed class DotnetSdksContent
     {
@@ -108,10 +115,7 @@ public sealed partial class ShellHost
         }
 
         var request = RequestFor(tool);
-        _sdkRequest = request;
-        _selectRequest = true;
-        Layout.ShowToolWindow(DotnetSdksWindow, focus: true);
-        await RunSdkActionAsync(() => RefreshDotnetSdksAsync()).ConfigureAwait(true);
+        await ShowRequestedDotnetAsync(request).ConfigureAwait(true);
         if (_sdkRequest == request && RequestedRow(request) is null)
         {
             _sdkRequest = null;
@@ -121,19 +125,41 @@ public sealed partial class ShellHost
         }
     }
 
+    private async Task ShowRequestedDotnetAsync(SdkRequest request)
+    {
+        SdksMessage = null; // an earlier install's "is installed" isn't about this request
+        _sdkRequest = request;
+        _selectRequest = true;
+        Layout.ShowToolWindow(DotnetSdksWindow, focus: true);
+        await RunSdkActionAsync(() => RefreshDotnetSdksAsync()).ConfigureAwait(true);
+        if (_sdkRequest == request && request.Runtime is { } runtime && RequestedRow(request) is null)
+        {
+            _sdkRequest = null;
+            SdksMessage = Localizer.Format("msg.sdks.unmanagedRoot", "This launch uses {0}. Check the project's .NET location before installing a runtime.", runtime.Root);
+        }
+    }
+
     /// <summary>What a prompt's tool asks the manager for.</summary>
     internal static SdkRequest RequestFor(ToolStatus tool) => tool switch
     {
         { Id: "dotnet", State: ToolState.Mismatch, WantedVersion: { } pinned } =>
-            new(tool, pinned, null, Localizer.Get("msg.sdks.askedByGlobalJson", "The open solution's global.json asks for it"), ReloadSolution: true),
+            new(pinned, null, Localizer.Get("msg.sdks.askedByGlobalJson", "The open solution's global.json asks for it"), ReloadSolution: true),
         { Id: "dotnet-runtime" } =>
-            new(tool, null, tool.WantedChannel ?? InstallPlans.HostChannel, Localizer.Get("msg.sdks.neededByIde", "Codalus IDE's helper processes need its runtime"), ReloadSolution: false),
-        _ => new(tool, null, InstallPlans.DotnetChannel(tool), Localizer.Get("msg.sdks.neededSdk", "Codalus IDE needs a .NET SDK"), ReloadSolution: false),
+            new(null, tool.WantedChannel ?? InstallPlans.HostChannel, Localizer.Get("msg.sdks.neededByIde", "Codalus IDE's helper processes need its runtime"), ReloadSolution: false),
+        _ => new(null, InstallPlans.DotnetChannel(tool), Localizer.Get("msg.sdks.neededSdk", "Codalus IDE needs a .NET SDK"), ReloadSolution: false),
     };
 
     /// <summary>The row of a request, when the metadata names its version (a pinned one needs none) and it isn't installed yet.</summary>
     private AvailableDotnet? RequestedRow(SdkRequest request)
     {
+        if (request.Runtime is { } runtime)
+        {
+            // Never turn a project's environment variable into an installer destination. Match a known installation.
+            return _sdkFacts is { } current && current.Installations.FirstOrDefault(i => DotnetInstallations.SameFolder(i.Root, runtime.Root, current.Machine.Platform)) is { } into
+                ? DotnetSdkPlanner.RequestedRuntime(current, into, runtime.Reference, request.Reason)
+                : null;
+        }
+
         if (_sdkFacts is not { } facts || (request.Version ?? (request.Channel is { } channel ? facts.ChannelInfo(channel)?.LatestSdk : null)) is not { } version
             || facts.Installations.Any(i => i.Sdks.Contains(version, StringComparer.OrdinalIgnoreCase)))
         {
@@ -348,7 +374,7 @@ public sealed partial class ShellHost
         switch (item)
         {
             case AvailableDotnet available:
-                return new DotnetSdkPreview(DotnetSdkPlanner.InstallOptions(facts, available.Framework, available.Version), null);
+                return new DotnetSdkPreview(DotnetSdkPlanner.InstallOptions(facts, available.Framework, available.Version, available.Into), null);
             case InstalledSdk sdk:
             {
                 var owner = await OwnerPackageAsync(sdk.Installation, Path.Combine(sdk.Installation.Root, "sdk", sdk.Version)).ConfigureAwait(true);
@@ -378,7 +404,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        var request = _sdkRequest is { } asked && RequestedRow(asked) is { } row && row.Version == available.Version ? asked : null;
+        var request = _sdkRequest is { } asked && RequestedRow(asked) == available ? asked : null;
         if (request is not null)
         {
             _sdkRequest = null;
@@ -403,6 +429,11 @@ public sealed partial class ShellHost
         if (available.IsSdk)
         {
             OfferWorkloads(available.Version);
+        }
+
+        if (request?.AfterInstall is { } then)
+        {
+            await then(available.Title).ConfigureAwait(true);
         }
     }
 

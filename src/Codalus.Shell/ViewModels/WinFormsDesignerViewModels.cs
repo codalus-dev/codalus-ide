@@ -1947,12 +1947,17 @@ public sealed record ToolboxItemViewModel(string Name, string Type, string Categ
     /// <summary>The item's namespace (its type's, without the name), or empty.</summary>
     public string Namespace => Type.LastIndexOf('.') is var dot and > 0 ? Type[..dot] : string.Empty;
 
-    public string ToolTip => IsPointer ? Name : Description is { } description ? $"{Type}\n{description}" : Type;
+    public string ToolTip => IsPointer ? Name : IsClassDesigner ? Description ?? Name : Description is { } description ? $"{Type}\n{description}" : Type;
+
+    /// <summary>One of the Class Designer's items (M78c): its type is <c>classDesigner:</c> and the kind it makes.</summary>
+    public bool IsClassDesigner => Type.StartsWith(ToolboxViewModel.ClassDesignerPrefix, StringComparison.Ordinal);
 
     /// <summary>What the item does, for a screen reader (#66): the Pointer only cancels the armed item; the others are added, armed or dragged.</summary>
     public string HelpText => IsPointer
         ? Localizer.Get("msg.toolbox.pointerHelp", "Click it, or press Enter or Space, to cancel the armed item: a click on the form then selects.")
-        : Localizer.Get("msg.toolbox.itemHelp", "Double-click it or press Enter to add it to the form. Click it or press Space, then click or drag on the form. Or drag it onto the form.");
+        : IsClassDesigner
+            ? Localizer.Get("msg.toolbox.classDesignerItemHelp", "Double-click it or press Enter to add it to the class diagram. Click it or press Space, then click on the diagram. Or drag it onto the diagram.")
+            : Localizer.Get("msg.toolbox.itemHelp", "Double-click it or press Enter to add it to the form. Click it or press Space, then click or drag on the form. Or drag it onto the form.");
 }
 
 public sealed class ToolboxCategoryViewModel(string title, IReadOnlyList<ToolboxItemViewModel> items) : ObservableObject
@@ -1979,6 +1984,9 @@ public sealed class ToolboxCategoryViewModel(string title, IReadOnlyList<Toolbox
 public sealed class ToolboxViewModel : ObservableObject
 {
     public const string ToolWindowId = "toolbox";
+
+    /// <summary>The type of a Class Designer item: this, then the kind of type it makes, or the line it draws.</summary>
+    public const string ClassDesignerPrefix = "classDesigner:";
 
     /// <summary>The framework's items by category, as the classic IDE's Toolbox has them for Windows Forms on .NET.</summary>
     public static IReadOnlyList<(string Category, string[] Types)> Framework { get; } =
@@ -2100,6 +2108,7 @@ public sealed class ToolboxViewModel : ObservableObject
     private string _filter = string.Empty;
     private ToolboxItemViewModel? _armed;
     private bool _isAvailable;
+    private bool _classDesigner;
     private bool _sortAlphabetically;
     private bool _showAll;
     private IReadOnlySet<string> _hidden = new HashSet<string>(StringComparer.Ordinal);
@@ -2141,7 +2150,11 @@ public sealed class ToolboxViewModel : ObservableObject
     }
 
     /// <summary>What a click or a drag on the surface creates now.</summary>
-    public string? ArmedText => _armed is { } item ? Localizer.Format("msg.toolbox.armed", "Click or drag on the form to add a {0} (Esc cancels).", item.Name) : null;
+    public string? ArmedText => _armed is { } item
+        ? item.IsClassDesigner
+            ? Localizer.Format("msg.toolbox.armedClassDesigner", "Click on the class diagram to add {0} (Esc cancels).", item.Name)
+            : Localizer.Format("msg.toolbox.armed", "Click or drag on the form to add a {0} (Esc cancels).", item.Name)
+        : null;
 
     public bool HasArmed => _armed is not null;
 
@@ -2183,7 +2196,39 @@ public sealed class ToolboxViewModel : ObservableObject
         }
     }
 
-    public string? Message => _isAvailable ? null : Localizer.Get("msg.toolbox.noDesigner", "Open a form or user control in the Windows Forms designer to use the Toolbox.");
+    public string? Message => _isAvailable ? null : Localizer.Get("msg.toolbox.noDesignerOrDiagram", "Open a form or user control in the Windows Forms designer, or a class diagram, to use the Toolbox.");
+
+    /// <summary>
+    /// The Class Designer's items (M78c) instead of Windows Forms': a class diagram is the active document. Its kinds of
+    /// types are made where the diagram is clicked (or dropped); Inheritance and Association join two of its shapes.
+    /// </summary>
+    public bool ClassDesigner
+    {
+        get => _classDesigner;
+        set
+        {
+            if (SetField(ref _classDesigner, value))
+            {
+                Disarm();
+                Rebuild();
+            }
+        }
+    }
+
+    /// <summary>The Class Designer's items: the kind each makes (after <see cref="ClassDesignerPrefix"/>), its name and icon.</summary>
+    public static IReadOnlyList<(string Kind, string Name, string Icon)> ClassDesignerItems() =>
+    [
+        ("Class", Localizer.Get("classDiagram.new.class", "Class"), "symbol-class"),
+        ("Enum", Localizer.Get("classDiagram.new.enum", "Enum"), "symbol-enum"),
+        ("Interface", Localizer.Get("classDiagram.new.interface", "Interface"), "symbol-interface"),
+        ("AbstractClass", Localizer.Get("classDiagram.new.abstractClass", "Abstract Class"), "symbol-class"),
+        ("Struct", Localizer.Get("classDiagram.new.struct", "Struct"), "symbol-struct"),
+        ("Record", Localizer.Get("classDiagram.new.record", "Record"), "symbol-class"),
+        ("Delegate", Localizer.Get("classDiagram.new.delegate", "Delegate"), "symbol-delegate"),
+        ("Module", Localizer.Get("classDiagram.new.module", "Module"), "symbol-module"),
+        ("Inheritance", Localizer.Get("classDiagram.new.inheritance", "Inheritance"), "type-hierarchy"),
+        ("Association", Localizer.Get("classDiagram.new.association", "Association"), "link"),
+    ];
 
     public bool HasMessage => !_isAvailable;
 
@@ -2304,6 +2349,19 @@ public sealed class ToolboxViewModel : ObservableObject
         bool Matches(string name) => _filter.Length == 0 || name.Contains(_filter, StringComparison.OrdinalIgnoreCase);
         Categories.Clear();
         var pointer = Localizer.Get("msg.toolbox.pointer", "Pointer");
+        if (_classDesigner)
+        {
+            var designer = Localizer.Get("msg.toolbox.classDesigner", "Class Designer");
+            AddCategory(designer, [.. ClassDesignerItems().Where(i => Matches(i.Name)).Select(i => new ToolboxItemViewModel(i.Name, ClassDesignerPrefix + i.Kind, designer, false, i.Icon)
+            {
+                Description = i.Kind is "Inheritance" or "Association"
+                    ? Localizer.Get("msg.toolbox.classDesignerLineTip", "Click the shape it starts at, then the one it goes to.")
+                    : Localizer.Get("msg.toolbox.classDesignerTypeTip", "Click on the diagram to make a new type there."),
+            })]);
+            OnPropertyChanged(nameof(HasNoMatches));
+            OnPropertyChanged(nameof(NoMatchesText));
+            return;
+        }
 
         // #460: a component's [ToolboxTabName] is its group (a control library's tabs, "DX.26.1: Common Controls", across
         // its packages), else its project or package; groups in the order the C# host lists their first items (the

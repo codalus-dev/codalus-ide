@@ -27,8 +27,10 @@ public sealed class DiffPaneLayoutTests
     [AvaloniaFact]
     public async Task A_run_of_added_lines_has_no_gaps_between_its_rows()
     {
+        // The run near the top, in view at a line height of 1.6 in any code font (after line 10, Noto Sans Mono's rows
+        // ran past the bottom of the view, where the pixels are the window's).
         var original = string.Concat(Enumerable.Range(1, 20).Select(i => $"line {i}\n"));
-        var changed = original.Replace("line 10\n", "line 10\nadded A\nadded B\nadded C\n", StringComparison.Ordinal);
+        var changed = original.Replace("line 3\n", "line 3\nadded A\nadded B\nadded C\n", StringComparison.Ordinal);
         var (f, _, file) = await DiffDocumentTests.RepositoryAsync(original);
         await using var fixture = f;
         f.Window.Width = 1500;
@@ -58,6 +60,7 @@ public sealed class DiffPaneLayoutTests
 
             var textView = editor.TextArea.TextView;
             var bands = added.Select(row => view.RowBandOf(side, row)!.Value).ToList();
+            Assert.True(bands[^1].Top + bands[^1].Height <= textView.Bounds.Height, $"{side}: the run of added rows ends at {bands[^1].Top + bands[^1].Height}, below the view's {textView.Bounds.Height}.");
             for (var i = 0; i < bands.Count; i++)
             {
                 Assert.True(
@@ -159,8 +162,10 @@ public sealed class DiffPaneLayoutTests
     [AvaloniaFact]
     public async Task A_side_scrolls_further_right_than_the_other_can()
     {
+        // The long line near the top, in view in any code font: a text view is as wide as the lines it shows, and on
+        // row 20 Noto Sans Mono's line height put it below the view.
         var original = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i}\n"));
-        var changed = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('x', i == 20 ? 400 : 0)}\n"));
+        var changed = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('x', i == 3 ? 400 : 0)}\n"));
         var (f, _, file) = await DiffDocumentTests.RepositoryAsync(original);
         await using var fixture = f;
         f.Window.Width = 1500;
@@ -230,11 +235,14 @@ public sealed class DiffPaneLayoutTests
     public async Task A_side_stays_right_when_the_other_side_stops_short(string then)
     {
         // The old side's long line is row 5; the new side has one there and one further down.
-        var original = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('o', i == 5 ? 60 : 0)}\n"));
-        var changed = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('x', i is 5 or 35 ? 200 : 0)}\n"));
+        var original = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('o', i == 5 ? 70 : 0)}\n"));
+        var changed = string.Concat(Enumerable.Range(1, 40).Select(i => $"line {i} {new string('x', i is 5 or 35 ? 300 : 0)}\n"));
         var (f, _, file) = await DiffDocumentTests.RepositoryAsync(original);
         await using var fixture = f;
-        f.Window.Width = 1500;
+        // The old side's long line (77 columns) outgrows its pane at 1400 (about 483 wide) and fits it at 2000 (about
+        // 717) in any code font from 6.3 to 9.3 px a column: Ubuntu Mono's 7.3 to DejaVu Sans Mono's and Cascadia
+        // Mono's 7.8. At 1500 a 67-column line fit Windows's pane, 513 in 522 (run 50719788125).
+        f.Window.Width = 1400;
         await File.WriteAllTextAsync(file, changed, TestContext.Current.CancellationToken);
         await f.Shell.Git.RefreshAsync(TestContext.Current.CancellationToken);
         var document = await f.Shell.OpenDiffAsync(file, staged: false);
@@ -250,7 +258,14 @@ public sealed class DiffPaneLayoutTests
         {
             ShellFixture.RenderFrame(f.Window);
             return scroll.Extent.Width > scroll.Viewport.Width + 300 && oldScroll.Extent.Width > oldScroll.Viewport.Width;
-        });
+        }, describe: () =>
+            // It timed out in both cases on Windows (PR #860's runs 50708255462 and 50713843574, develop since 2026-12-20;
+            // the nightly of 379c7ca4 passed it there): what each side measured, and what could keep its lines short.
+            $"the new side's extent is {scroll.Extent.Width:0} wide in a viewport of {scroll.Viewport.Width:0}, the old side's {oldScroll.Extent.Width:0} in {oldScroll.Viewport.Width:0}; "
+            + $"word wrap {oldSide.WordWrap}/{newSide.WordWrap}; font {newSide.FontFamily} {newSide.FontSize}; "
+            + $"the window {f.Window.Bounds.Width:0} wide, the view {view.Bounds.Width:0} wide and {(view.IsEffectivelyVisible ? "visible" : "hidden")}; "
+            + $"the active document {f.Shell.Layout.ActiveDocument?.GetType().Name} of {f.Shell.Layout.Documents.Count()} ({string.Join(", ", f.Shell.Layout.Documents.Select(d => d.GetType().Name))}); "
+            + $"the diff's state {vm.State}, its rows {newSide.Document.LineCount}/{oldSide.Document.LineCount}");
 
         // Drag the new side's thumb right, past the old side's last column: the old side stops there.
         var bar = scroll.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Horizontal);
@@ -272,11 +287,15 @@ public sealed class DiffPaneLayoutTests
         if (then == "scroll down")
         {
             // Row 5 leaves both sides' view, row 35 comes in: the old side has no long line left, the new side has one.
-            scroll.Offset = new Vector(scroll.Offset.X, 600);
+            // Row 35's middle in the middle of the view, wherever the font's line height puts it (an offset of 600
+            // took DejaVu Sans Mono's row 35 into view and scrolled Liberation Mono's out over its top).
+            var textView = newSide.TextArea.TextView;
+            var row35 = textView.GetVisualTopByDocumentLine(35) + (textView.DefaultLineHeight / 2);
+            scroll.Offset = new Vector(scroll.Offset.X, row35 - (scroll.Viewport.Height / 2));
         }
         else
         {
-            f.Window.Width = 1800;
+            f.Window.Width = 2000;
         }
 
         for (var frame = 0; frame < 5; frame++)

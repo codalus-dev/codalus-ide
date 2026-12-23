@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\eng\Codalus.Release\Codalus.Release.csproj" />
+    <!-- Its SetupPayload is Codalus.Release's too (linked there): the tests use Setup's. -->
+    <ProjectReference Include="..\..\src\Codalus.Setup\Codalus.Setup.csproj" Aliases="setup" />
   </ItemGroup>
 
   <ItemGroup>

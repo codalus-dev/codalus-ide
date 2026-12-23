@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
@@ -30,6 +31,27 @@ public sealed class SymbolBrowserTests
         // The selection's declaration and summary.
         view.Selected = circle;
         await ShellFixture.PumpUntil(() => view.Declaration == "public sealed class Circle", seconds: 30);
+
+        // Architecture → Show on Code Map from the main menu puts Class View's item on a map: the menu holds the focus
+        // while it's open, so the pane focused before it says what to show (QA of M78a: it said to select something).
+        f.Window.GetVisualDescendants().OfType<SymbolBrowserView>().First(v => v.IsEffectivelyVisible).GetVisualDescendants().OfType<TreeView>().First().Focus();
+        ShellFixture.Pump();
+        Assert.Equal(SymbolBrowserViewModel.ClassViewId, f.Shell.Workbench.Context.GetValue("focusedView"));
+        // On macOS the menus are the global menu bar's, which takes no focus from the window, and the window's has no
+        // items (PR #860's run 50708255462: "Sequence contains no elements").
+        if (!OperatingSystem.IsMacOS())
+        {
+            f.Window.GetVisualDescendants().OfType<Menu>().First(m => m.Name == "MenuBar").Items.OfType<MenuItem>().First().Focus();
+            ShellFixture.Pump();
+            Assert.Null(f.Shell.Workbench.Context.GetValue("focusedView"));
+        }
+
+        await f.Shell.ShowOnCodeMapAsync();
+        var map = Assert.IsType<CodeMapDocument>(f.Shell.Layout.ActiveDocument);
+        await ShellFixture.PumpUntil(() => !map.IsBusy && map.Map.Find("Lib|T:Lib.Circle") is not null, seconds: 60,
+            describe: () => $"the map has {string.Join(", ", map.Map.Nodes.Select(n => n.Id))}; status {map.Status}, error {map.Error}; the status bar says {f.Shell.StatusBar.Message}");
+        map.IsModified = false;
+        f.Shell.Layout.CloseDocument(map);
 
         // The projects changing (a reload, the build host's evaluation after the language service is ready) lists the
         // same roots: the tree keeps its nodes, so the selection stays (the tree used to clear it, and Enter did nothing).

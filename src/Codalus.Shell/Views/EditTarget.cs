@@ -61,6 +61,12 @@ internal abstract class EditTarget
             return new DesignerTarget(designer.Document);
         }
 
+        // A class diagram (M78c): its own undo, which puts back the code it changed in every file too.
+        if (focused?.FindAncestorOfType<ClassDiagramView>(includeSelf: true) is { DataContext: ClassDiagramDocument diagram })
+        {
+            return new ClassDiagramTarget(diagram);
+        }
+
         if (focused is not null)
         {
             return null;
@@ -69,6 +75,11 @@ internal abstract class EditTarget
         if (shell.Layout.ActiveDocument is ViewModels.WinFormsDesignerDocument active)
         {
             return new DesignerTarget(active);
+        }
+
+        if (shell.Layout.ActiveDocument is ClassDiagramDocument activeDiagram)
+        {
+            return new ClassDiagramTarget(activeDiagram);
         }
 
         return shell.ActiveEditor?.Controller?.Editor is { } activeEditor ? new EditorTarget(activeEditor) : null;
@@ -127,5 +138,25 @@ internal abstract class EditTarget
         public override void Paste() => _ = designer.PasteAsync();
 
         public override void SelectAll() => designer.SelectAll();
+    }
+
+    /// <summary>A class diagram's undo and redo; it has no clipboard.</summary>
+    private sealed class ClassDiagramTarget(ClassDiagramDocument diagram) : EditTarget
+    {
+        public override void Undo() => _ = diagram.UndoAsync();
+
+        public override void Redo() => _ = diagram.RedoAsync();
+
+        public override void Cut()
+        {
+        }
+
+        public override void Copy()
+        {
+        }
+
+        public override void Paste()
+        {
+        }
     }
 }

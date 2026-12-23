@@ -1,0 +1,174 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             x:Class="Codalus.Shell.Views.KubernetesView"
+             x:DataType="vm:KubernetesViewModel">
+  <UserControl.Styles>
+    <Style Selector="Ellipse.health">
+      <Setter Property="Stroke" Value="{DynamicResource Shell.MutedForeground}" />
+    </Style>
+    <Style Selector="Ellipse.health.ok">
+      <Setter Property="Fill" Value="{DynamicResource Shell.Icon.Green}" />
+      <Setter Property="Stroke" Value="{DynamicResource Shell.Icon.Green}" />
+    </Style>
+    <Style Selector="Ellipse.health.pending">
+      <Setter Property="Stroke" Value="{DynamicResource Shell.Warning}" />
+    </Style>
+    <Style Selector="Ellipse.health.failed">
+      <Setter Property="Fill" Value="{DynamicResource Shell.Error}" />
+      <Setter Property="Stroke" Value="{DynamicResource Shell.Error}" />
+    </Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <!-- The control set's toolbar (M34h): where (context, namespace), then reading, then changes, then the production mark. -->
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <ComboBox x:Name="ContextBox" Classes="toolbar" ItemsSource="{Binding Contexts}" SelectedItem="{Binding Context}" MinWidth="160" MaxWidth="280"
+                PlaceholderText="{l:T kubernetes.noContext}" ToolTip.Tip="{l:T kubernetes.theContextEveryCommandNames}" AutomationProperties.Name="{l:T kubernetes.context}" />
+      <ComboBox x:Name="NamespaceBox" Classes="toolbar" ItemsSource="{Binding Namespaces}" SelectedItem="{Binding Namespace}" MinWidth="130" MaxWidth="240"
+                ToolTip.Tip="{l:T kubernetes.theNamespaceListed}" AutomationProperties.Name="{l:T kubernetes.namespace}" />
+      <Button x:Name="Refresh" Classes="toolbar icon" controls:ButtonIcon.Kind="refresh" ToolTip.Tip="{l:T kubernetes.refresh}" AutomationProperties.Name="{l:T kubernetes.refreshTheContextsAndResources}" />
+      <Border Classes="toolbarSeparator" />
+      <Button x:Name="Edit" Classes="toolbar icon" controls:ButtonIcon.Kind="edit" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T kubernetes.editYaml}" AutomationProperties.Name="{l:T kubernetes.editTheSelectedResourcesYaml}" />
+      <Button x:Name="Apply" Classes="toolbar icon" controls:ButtonIcon.Kind="upload" ToolTip.Tip="{l:T kubernetes.applyToCluster}" AutomationProperties.Name="{l:T kubernetes.applyTheActiveEditorsManifest}" />
+      <Border Classes="toolbarSeparator" />
+      <Button x:Name="Shell" Classes="toolbar icon" controls:ButtonIcon.Kind="terminal" IsEnabled="{Binding IsPod}" ToolTip.Tip="{l:T kubernetes.openShell}" AutomationProperties.Name="{l:T kubernetes.openAShellInTheSelectedPod}" />
+      <Button x:Name="Attach" Classes="toolbar icon" controls:ButtonIcon.Kind="debug" IsEnabled="{Binding IsPod}" ToolTip.Tip="{l:T kubernetes.attachDebugger}" AutomationProperties.Name="{l:T kubernetes.attachTheDebuggerInTheSelectedPod}" />
+      <Button x:Name="Forward" Classes="toolbar icon" controls:ButtonIcon.Kind="plug" IsEnabled="{Binding CanForward}" ToolTip.Tip="{l:T kubernetes.forwardAPort}" AutomationProperties.Name="{l:T kubernetes.forwardAPortOfTheSelected}" />
+      <Border Classes="toolbarSeparator" />
+      <Button x:Name="Scale" Classes="toolbar icon" controls:ButtonIcon.Kind="arrow-up-down" IsEnabled="{Binding CanScale}" ToolTip.Tip="{l:T kubernetes.scale}" AutomationProperties.Name="{l:T kubernetes.scaleTheSelectedWorkload}" />
+      <Button x:Name="Restart" Classes="toolbar icon" controls:ButtonIcon.Kind="restart" IsEnabled="{Binding CanRestart}" ToolTip.Tip="{l:T kubernetes.restart}" AutomationProperties.Name="{l:T kubernetes.restartTheSelectedWorkloadsPods}" />
+      <Button x:Name="Cordon" Classes="toolbar icon" controls:ButtonIcon.Kind="lock" IsEnabled="{Binding IsNode}" ToolTip.Tip="{l:T kubernetes.cordonOrUncordon}" AutomationProperties.Name="{l:T kubernetes.cordonOrUncordonTheSelectedNode}" />
+      <Button x:Name="Delete" Classes="toolbar icon" controls:ButtonIcon.Kind="trash" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T kubernetes.delete}" AutomationProperties.Name="{l:T kubernetes.deleteTheSelectedResource}" />
+      <Border Classes="toolbarSeparator" />
+      <ToggleButton x:Name="Production" Classes="toolbar icon" controls:ButtonIcon.Kind="shield" IsChecked="{Binding IsProduction, Mode=OneWay}" IsEnabled="{Binding !IsEmpty}"
+                    ToolTip.Tip="{l:T kubernetes.markAsProduction}" AutomationProperties.Name="{l:T kubernetes.markTheContextAsProduction}" />
+      <TextBlock Classes="muted small" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,4,0" Text="{l:T kubernetes.working}" IsVisible="{Binding IsBusy}" />
+    </controls:ToolbarPanel>
+    <!-- A production context: a red banner, as long as it is picked (D72). -->
+    <Panel DockPanel.Dock="Top" IsVisible="{Binding IsProduction}">
+      <Border Background="{DynamicResource Shell.Error}" Opacity="0.14" />
+      <Border BorderBrush="{DynamicResource Shell.Error}" BorderThickness="4,0,0,0" Padding="8,5">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <controls:Icon Kind="shield" VerticalAlignment="Center" />
+          <TextBlock x:Name="ProductionBanner" Classes="error" Text="{Binding ProductionBanner}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Assertive" />
+        </StackPanel>
+      </Border>
+    </Panel>
+    <!-- What failed: a context that doesn't answer, a change kubectl refused. -->
+    <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Classes="error" Margin="12,4" Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+      <TextBlock.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="HasStatus" />
+          <Binding Path="!IsEmpty" />
+        </MultiBinding>
+      </TextBlock.IsVisible>
+    </TextBlock>
+    <!-- No kubectl, no kubeconfig or no contexts: an icon, what to do, and Refresh (M34h). -->
+    <StackPanel x:Name="EmptyState" DockPanel.Dock="Top" Classes="emptyState" IsVisible="{Binding IsEmpty}">
+      <controls:Icon Kind="cube" />
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="460" Classes="muted" />
+      <Button x:Name="EmptyRefresh" Classes="iconText" controls:ButtonIcon.Kind="refresh" HorizontalAlignment="Center" Content="{l:T kubernetes.refresh}" AutomationProperties.Name="{l:T kubernetes.refreshTheContextsAndResources}" />
+    </StackPanel>
+    <!-- The port forwards, while any runs: each with Open in Browser and Stop. -->
+    <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding PortForwards}" IsVisible="{Binding HasPortForwards}" Margin="4,2">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:KubePortForwardRow">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <controls:Icon Kind="plug" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Display}" VerticalAlignment="Center" Margin="2,0,6,0" />
+            <Button Classes="toolbar icon" controls:ButtonIcon.Kind="globe" Click="OnOpenForward" ToolTip.Tip="{l:T kubernetes.openInBrowser}" AutomationProperties.Name="{l:T kubernetes.openTheForwardedPortInThe}" />
+            <Button Classes="toolbar icon" controls:ButtonIcon.Kind="stop" Click="OnStopForward" ToolTip.Tip="{l:T kubernetes.stopForwarding}" AutomationProperties.Name="{l:T kubernetes.stopForwarding}" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Grid ColumnDefinitions="170,4,2*,4,3*" IsVisible="{Binding !IsEmpty}">
+      <TreeView x:Name="KindTree" ItemsSource="{Binding Groups}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"  AutomationProperties.Name="{l:T kubernetes.resourceKinds}">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem">
+            <Setter Property="IsExpanded" Value="True" />
+            <Setter Property="MinHeight" Value="{DynamicResource Shell.Size.TreeRow}" />
+          </Style>
+        </TreeView.Styles>
+        <TreeView.DataTemplates>
+          <TreeDataTemplate DataType="vm:KubeKindGroup" ItemsSource="{Binding Kinds}">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          </TreeDataTemplate>
+          <DataTemplate DataType="vm:KubeKindRow">
+            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Kind.Resource}" />
+          </DataTemplate>
+        </TreeView.DataTemplates>
+      </TreeView>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+      <DockPanel Grid.Column="2">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,4,4,2">
+          <TextBlock Text="{Binding KindTitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding KindTitle}" />
+          <TextBox x:Name="FilterBox" Grid.Column="1" Width="150" Text="{Binding Filter}" PlaceholderText="{l:T kubernetes.filterByName}" AutomationProperties.Name="{l:T kubernetes.filterTheResourcesByName}" />
+        </Grid>
+        <Panel>
+        <!-- Why the list is empty: nothing of the kind here, or nothing matches the filter. -->
+        <TextBlock x:Name="ListMessage" Classes="muted" Text="{Binding ListMessage}" IsVisible="{Binding HasListMessage}" TextWrapping="Wrap" Margin="8,8" HorizontalAlignment="Left" VerticalAlignment="Top" />
+        <ListBox x:Name="ResourceList" ItemsSource="{Binding Resources}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="{l:T kubernetes.resources}">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem" x:DataType="vm:KubeResourceRow">
+              <Setter Property="Padding" Value="4,2" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            </Style>
+          </ListBox.Styles>
+          <ListBox.ContextMenu>
+            <ContextMenu x:Name="RowMenu">
+              <MenuItem x:Name="MenuEdit" controls:MenuEntry.Icon="edit" Header="{l:T kubernetes.editYamlMenu}" IsEnabled="{Binding HasSelection}" />
+              <MenuItem x:Name="MenuShell" controls:MenuEntry.Icon="terminal" Header="{l:T kubernetes.openShellMenu}" IsEnabled="{Binding IsPod}" />
+              <MenuItem x:Name="MenuAttach" controls:MenuEntry.Icon="debug" Header="{l:T kubernetes.attachDebuggerMenu}" IsEnabled="{Binding IsPod}" />
+              <MenuItem x:Name="MenuForward" controls:MenuEntry.Icon="plug" Header="{l:T kubernetes.forwardAPortMenu}" IsEnabled="{Binding CanForward}" />
+              <Separator />
+              <MenuItem x:Name="MenuScale" controls:MenuEntry.Icon="arrow-up-down" Header="{l:T kubernetes.scaleMenu}" IsEnabled="{Binding CanScale}" />
+              <MenuItem x:Name="MenuRestart" controls:MenuEntry.Icon="restart" Header="{l:T kubernetes.restartMenu}" IsEnabled="{Binding CanRestart}" />
+              <MenuItem x:Name="MenuCordon" controls:MenuEntry.Icon="lock" Header="{l:T kubernetes.cordonOrUncordonMenu}" IsEnabled="{Binding IsNode}" />
+              <Separator />
+              <MenuItem x:Name="MenuCopy" controls:MenuEntry.Icon="copy" Header="{l:T kubernetes.copyName}" IsEnabled="{Binding HasSelection}" />
+              <MenuItem x:Name="MenuDelete" controls:MenuEntry.Icon="trash" Header="{l:T kubernetes.deleteMenu}" IsEnabled="{Binding HasSelection}" />
+            </ContextMenu>
+          </ListBox.ContextMenu>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:KubeResourceRow">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <!-- The health as a dot: filled green when fine, a yellow ring on its way, filled red when failing. -->
+                <Ellipse Classes="health" Width="8" Height="8" Margin="2,0,8,0" VerticalAlignment="Center" StrokeThickness="1.5"
+                         Classes.ok="{Binding IsOk}" Classes.pending="{Binding IsPending}" Classes.failed="{Binding IsFailed}" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                  <TextBlock Text="{Binding Detail}" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Age}" Classes="muted small" VerticalAlignment="Top" Margin="8,2,2,0" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        </Panel>
+      </DockPanel>
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" />
+      <TabControl Grid.Column="4" Padding="0" SelectedIndex="{Binding Tab}">
+        <TabItem Header="{l:T kubernetes.describe}">
+          <TextBox x:Name="DescribeText" PlaceholderText="{Binding DetailsPlaceholder}" Text="{Binding Describe}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,Noto Sans Mono,Ubuntu Mono,Liberation Mono,Noto Mono,monospace" AutomationProperties.Name="{l:T kubernetes.description}" />
+        </TabItem>
+        <TabItem Header="{l:T kubernetes.yaml}">
+          <TextBox x:Name="YamlText" PlaceholderText="{Binding DetailsPlaceholder}" Text="{Binding Yaml}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,Noto Sans Mono,Ubuntu Mono,Liberation Mono,Noto Mono,monospace" AutomationProperties.Name="{l:T kubernetes.yaml}" />
+        </TabItem>
+        <TabItem Header="{l:T kubernetes.logs}">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="4,2">
+              <ComboBox Classes="toolbar" ItemsSource="{Binding PodContainers}" SelectedItem="{Binding Container}" MinWidth="120" IsVisible="{Binding HasManyContainers}"
+                        ToolTip.Tip="{l:T kubernetes.theContainerWhoseLogShows}" AutomationProperties.Name="{l:T kubernetes.container}" />
+              <CheckBox IsChecked="{Binding Previous}" Content="{l:T kubernetes.previousRun}" ToolTip.Tip="{l:T kubernetes.theLogOfTheContainersPrevious}" IsEnabled="{Binding IsPod}" />
+            </StackPanel>
+            <TextBox x:Name="LogText" PlaceholderText="{Binding DetailsPlaceholder}" Text="{Binding Logs}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,Noto Sans Mono,Ubuntu Mono,Liberation Mono,Noto Mono,monospace" AutomationProperties.Name="{l:T kubernetes.podLogs}" />
+          </DockPanel>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </DockPanel>
+</UserControl>

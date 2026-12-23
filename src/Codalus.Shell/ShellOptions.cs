@@ -18,6 +18,9 @@ public sealed record ShellOptions
                  --folder <path>                       With mcp: start a Codalus IDE with no window on a trusted folder,
                                                         serving the same tools until the agent's pipe closes; its actions
                                                         run only when ai.agent.ideActions is allow.
+               codalus agent-turn --agent-session <token> begin|end
+                                                        An AI Console agent's turn began or ended (its CLI's
+                                                        hooks run it; AI Console passes the token itself).
 
           --user-data-dir <dir>   Keep settings, state and plugins under <dir> instead of the OS defaults.
           --locale <name>         The display language for this run (qps-ploc: pseudo-language).
@@ -77,6 +80,12 @@ public sealed record ShellOptions
 
     /// <summary><c>codalus mcp</c> (M28c): serve MCP on stdio, relaying to the running IDE.</summary>
     public bool Mcp { get; init; }
+
+    /// <summary>
+    /// <c>agent-turn begin|end</c> (M88, ADR 0144): an AI Console CLI's hook says a turn began or ended, on the console's
+    /// pipe (<see cref="AgentSession"/>). Anything after it (Codex's notification, as JSON) is ignored.
+    /// </summary>
+    public string? AgentTurn { get; init; }
 
     /// <summary>
     /// <c>--agent-session &lt;token&gt;</c> with <c>mcp</c> (M48, ADR 0079): relay to the pipe AI Chat opened for one external
@@ -176,6 +185,11 @@ public sealed record ShellOptions
                 errors.Add("'merge' needs four files: codalus merge <local> <remote> <base> <merged>.");
                 start = args.Count;
             }
+        }
+        else if (args.Count > 0 && args[0] == "agent-turn")
+        {
+            options = options with { AgentTurn = string.Empty };
+            start = 1;
         }
         else if (args.Count > 0 && args[0] == "mcp")
         {
@@ -293,9 +307,22 @@ public sealed record ShellOptions
                     errors.Add($"Unknown option '{other}'.");
                     break;
                 default:
-                    options = OpenPath(options, arg);
+                    if (options.AgentTurn is null)
+                    {
+                        options = OpenPath(options, arg);
+                    }
+                    else if (options.AgentTurn.Length == 0 && arg is "begin" or "end")
+                    {
+                        options = options with { AgentTurn = arg };
+                    }
+
                     break;
             }
+        }
+
+        if (options.AgentTurn is { Length: 0 })
+        {
+            errors.Add("'agent-turn' needs begin or end: codalus agent-turn --agent-session <token> begin.");
         }
 
         if (options.McpFolder is not null && !options.Mcp)

@@ -119,7 +119,7 @@ public sealed partial class ShellHost
 
         var client = await LanguageClientAsync(path).ConfigureAwait(true);
         var diagnostics = Languages.Diagnostics.For(path).Where(d => d.Range.Start.Line <= range.End.Line && d.Range.End.Line >= range.Start.Line).ToArray();
-        var actions = await client.CodeActionsAsync(DocumentUris.FromPath(path), range, diagnostics, cancellationToken).ConfigureAwait(true);
+        var actions = await client.CodeActionsAsync(DocumentUris.FromPath(path), range, diagnostics, FormattingOptionsFor(path), cancellationToken).ConfigureAwait(true);
         return (client, path, [.. actions.OrderBy(a => CodeActionKind.IsQuickFix(a.Kind) ? 0 : 1).ThenBy(a => a.IsPreferred == true ? 0 : 1)]);
     }
 

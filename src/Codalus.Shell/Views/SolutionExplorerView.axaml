@@ -37,8 +37,9 @@
     <TextBox x:Name="SearchBox" Text="{Binding Filter}" Margin="4,0,4,4" PlaceholderText="{l:T solutionExplorer.searchSolutionExplorerCtrl}"
              AutomationProperties.Name="{l:T solutionExplorer.searchSolutionExplorer}" />
   </StackPanel>
-  <Grid>
-    <StackPanel Margin="{DynamicResource Shell.Padding.EmptyState}" Spacing="10" IsVisible="{Binding !HasSolution}">
+  <!-- With no solution the empty state stays on top, and the user's scratches (M85) are listed below it. -->
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="{DynamicResource Shell.Padding.EmptyState}" Spacing="10" IsVisible="{Binding !HasSolution}">
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:T solutionExplorer.noSolutionIsOpen}" />
       <Button Classes="iconText" controls:ButtonIcon.Kind="folder-open" Content="{l:T solutionExplorer.openSolution}" HorizontalAlignment="Left" Command="{Binding OpenSolutionCommand}" />
     </StackPanel>
@@ -47,7 +48,7 @@
                         ItemsSource="{Binding Rows}"
                         SelectedItem="{Binding Selected}"
                         AutoScrollToSelectedItem="False"
-                        IsVisible="{Binding HasSolution}"
+                        IsVisible="{Binding ShowsTree}"
                         Background="Transparent"
                         DragDrop.AllowDrop="True"
                         AutomationProperties.Name="{l:T solutionExplorer.solutionExplorer}">
@@ -96,6 +97,6 @@
         </DataTemplate>
       </views:TreeRowsList.ItemTemplate>
     </views:TreeRowsList>
-  </Grid>
+  </DockPanel>
   </DockPanel>
 </UserControl>

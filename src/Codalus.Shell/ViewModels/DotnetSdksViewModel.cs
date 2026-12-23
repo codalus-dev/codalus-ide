@@ -211,7 +211,7 @@ public sealed class DotnetSdksViewModel : ObservableObject, IDisposable
     public bool HasReleaseInfoProblem => !string.IsNullOrEmpty(ReleaseInfoProblem);
 
     /// <summary>Where Available's installs go.</summary>
-    public string InstallsInto => _data?.Facts.Target is { } target
+    public string InstallsInto => ((Selected?.Item as AvailableDotnet)?.Into ?? _data?.Facts.Target) is { } target
         ? Localizer.Format("msg.sdks.installsIntoShort", "Installs go into {0}, managed by {1}.", target.Root, OwnerText(target.Owner))
         : _data is { } d ? Localizer.Format("msg.sdks.installsIntoNew", "Installs go into {0}.", DotnetSdkPlanner.UserRoot(d.Facts)) : string.Empty;
 
@@ -492,6 +492,7 @@ public sealed class DotnetSdksViewModel : ObservableObject, IDisposable
 
     private void ShowDetails()
     {
+        OnPropertyChanged(nameof(InstallsInto));
         Dispose();
         if (_selected is not { } row || _data is not { } data)
         {
@@ -849,10 +850,10 @@ public sealed class DotnetSdkDetailsViewModel : ObservableObject
                 }
 
                 list.Add(new(Localizer.Get("msg.sdks.factSupport", "Support"), DotnetSdkRowViewModel.ChannelLine(available.Channel, support)));
-                list.Add(facts.Target is { } target
+                list.Add((available.Into ?? facts.Target) is { } target
                     ? FolderFact(target) with { Label = Localizer.Get("msg.sdks.factInto", "Installs into") }
                     : new(Localizer.Get("msg.sdks.factInto", "Installs into"), DotnetSdkPlanner.UserRoot(facts)));
-                if (!available.IsSdk)
+                if (!available.IsSdk && available != data.Requested)
                 {
                     list.Add(new(Localizer.Get("msg.sdks.factWhy", "Why"), Localizer.Get("msg.sdks.runtimeAloneWhy", "A runtime alone runs projects that target this .NET without its SDK.")));
                 }

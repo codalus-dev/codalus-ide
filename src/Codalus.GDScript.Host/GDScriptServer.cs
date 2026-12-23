@@ -27,6 +27,9 @@ internal sealed class GDScriptServer
 
     /// <summary>The open scenes and resources, outlined but never analyzed (<see cref="SceneOutlineFeature"/>).</summary>
     private readonly OpenDocuments _scenes = new();
+
+    /// <summary>The open shaders and shader includes (<see cref="ShaderFeature"/>).</summary>
+    private readonly OpenDocuments _shaders = new();
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _completionGate = new();
@@ -82,6 +85,16 @@ internal sealed class GDScriptServer
                 return;
             }
 
+            if (ShaderFeature.Serves(p.TextDocument.Uri))
+            {
+                if (_shaders.Open(p.TextDocument) is { } shader)
+                {
+                    ScheduleShader(shader, TimeSpan.Zero);
+                }
+
+                return;
+            }
+
             if (_workspace.Documents.Open(p.TextDocument) is { } document)
             {
                 _workspace.ProjectFor(document.Path).DocumentChanged();
@@ -93,6 +106,18 @@ internal sealed class GDScriptServer
             if (_scenes.Get(p.TextDocument.Uri) is { } scene)
             {
                 scene.Apply(p.TextDocument.Version, p.ContentChanges);
+                return;
+            }
+
+            if (_shaders.Get(p.TextDocument.Uri) is { } shader)
+            {
+                shader.Apply(p.TextDocument.Version, p.ContentChanges);
+                ScheduleShader(shader, s_debounce);
+                if (shader.Path.EndsWith(".gdshaderinc", StringComparison.OrdinalIgnoreCase))
+                {
+                    RecheckShaders(except: shader); // the shaders that include it
+                }
+
                 return;
             }
 
@@ -108,6 +133,11 @@ internal sealed class GDScriptServer
             if (_scenes.Close(p.TextDocument.Uri) is not null)
             {
                 return;
+            }
+
+            if (_shaders.Close(p.TextDocument.Uri) is { } closed && closed.Path.EndsWith(".gdshaderinc", StringComparison.OrdinalIgnoreCase))
+            {
+                RecheckShaders(except: null); // its text on disk again
             }
 
             if (_workspace.Documents.Close(p.TextDocument.Uri) is { } document)
@@ -133,6 +163,11 @@ internal sealed class GDScriptServer
 
         _connection.OnRequest(Methods.Completion, json.CompletionParams, json.CompletionList, (p, ct) => Run(() =>
         {
+            if (ShaderFeature.Serves(p.TextDocument.Uri))
+            {
+                return Shader(p.TextDocument.Uri) is { } shader ? ShaderFeature.Complete(shader, shader.Text.OffsetAt(p.Position)) : new CompletionList(false, []);
+            }
+
             if (Document(p.TextDocument.Uri) is not { } d)
             {
                 return new CompletionList(false, []);
@@ -168,11 +203,14 @@ internal sealed class GDScriptServer
             return item;
         }, ct));
         _connection.OnRequest(Methods.Hover, (raw, ct) => Raw(raw, json.TextDocumentPositionParams, json.Hover, p =>
-            Script(p.TextDocument.Uri) is { } s ? HoverFeature.Hover(s, s.Text.OffsetAt(p.Position)) : null, ct));
+            ShaderFeature.Serves(p.TextDocument.Uri) ? (Shader(p.TextDocument.Uri) is { } shader ? ShaderFeature.Hover(shader, shader.Text.OffsetAt(p.Position)) : null)
+                : Script(p.TextDocument.Uri) is { } s ? HoverFeature.Hover(s, s.Text.OffsetAt(p.Position)) : null, ct));
         _connection.OnRequest(Methods.SignatureHelp, (raw, ct) => Raw(raw, json.SignatureHelpParams, json.SignatureHelp, p =>
-            Document(p.TextDocument.Uri) is { } d ? SignatureHelpFeature.Help(d.Project, d.Path, d.Text, d.Text.OffsetAt(p.Position)) : null, ct));
+            ShaderFeature.Serves(p.TextDocument.Uri) ? (Shader(p.TextDocument.Uri) is { } shader ? ShaderFeature.Help(shader, shader.Text.OffsetAt(p.Position)) : null)
+                : Document(p.TextDocument.Uri) is { } d ? SignatureHelpFeature.Help(d.Project, d.Path, d.Text, d.Text.OffsetAt(p.Position)) : null, ct));
         _connection.OnRequest(Methods.Definition, json.TextDocumentPositionParams, json.LocationArray, (p, ct) => Run(() =>
-            SceneOutlineFeature.Serves(p.TextDocument.Uri)
+            ShaderFeature.Serves(p.TextDocument.Uri) ? (Shader(p.TextDocument.Uri) is { } shader ? ShaderFeature.Definition(shader, p.TextDocument.Uri, shader.Text.OffsetAt(p.Position)) : [])
+            : SceneOutlineFeature.Serves(p.TextDocument.Uri)
                 ? Scene(p.TextDocument.Uri) is { } scene && DocumentUris.ToPath(p.TextDocument.Uri) is { } scenePath
                     ? SceneOutlineFeature.Definition(scene, scene.OffsetAt(p.Position), _workspace.ProjectFor(Path.GetFullPath(scenePath))) : []
                 : Script(p.TextDocument.Uri) is { } s ? NavigationFeature.Definition(s, s.Text.OffsetAt(p.Position)) : [], ct));
@@ -202,15 +240,19 @@ internal sealed class GDScriptServer
             return NavigationFeature.Rename(s, target, p.NewName, _workspace.Documents, ct);
         }, ct));
         _connection.OnRequest(Methods.DocumentSymbol, json.DocumentSymbolParams, json.DocumentSymbolArray, (p, ct) => Run(() =>
-            SceneOutlineFeature.Serves(p.TextDocument.Uri) ? (Scene(p.TextDocument.Uri) is { } scene ? SceneOutlineFeature.Symbols(scene) : [])
+            ShaderFeature.Serves(p.TextDocument.Uri) ? (Shader(p.TextDocument.Uri) is { } shader ? ShaderFeature.Symbols(shader) : [])
+            : SceneOutlineFeature.Serves(p.TextDocument.Uri) ? (Scene(p.TextDocument.Uri) is { } scene ? SceneOutlineFeature.Symbols(scene) : [])
                 : Script(p.TextDocument.Uri) is { } s ? SymbolsFeature.Document(s) : [], ct));
         _connection.OnRequest(Methods.WorkspaceSymbol, json.WorkspaceSymbolParams, json.SymbolInformationArray, (p, ct) => Run(() =>
             SymbolsFeature.Workspace(Projects(), p.Query, ct), ct));
         _connection.OnRequest(Methods.FoldingRange, json.FoldingRangeParams, json.FoldingRangeArray, (p, ct) => Run(() =>
-            SceneOutlineFeature.Serves(p.TextDocument.Uri) ? (Scene(p.TextDocument.Uri) is { } scene ? SceneOutlineFeature.Folding(scene) : [])
+            ShaderFeature.Serves(p.TextDocument.Uri) ? (Shader(p.TextDocument.Uri) is { } shader ? ShaderFeature.Folding(shader.Text) : [])
+            : SceneOutlineFeature.Serves(p.TextDocument.Uri) ? (Scene(p.TextDocument.Uri) is { } scene ? SceneOutlineFeature.Folding(scene) : [])
                 : Document(p.TextDocument.Uri) is { } d ? FoldingFeature.Ranges(d.Text) : [], ct));
         _connection.OnRequest(Methods.Formatting, json.DocumentFormattingParams, json.TextEditArray, (p, ct) => Run(() =>
             Document(p.TextDocument.Uri) is { } d ? FormattingFeature.Format(d.Text, p.Options) : [], ct));
+        _connection.OnRequest(Methods.GodotTests, json.JsonElement, json.GodotTestsResult, (_, ct) => Run(() =>
+            TestsFeature.Find(Projects(), ct), ct));
     }
 
     /// <summary>The projects of the workspace folder and of the open documents.</summary>
@@ -246,7 +288,7 @@ internal sealed class GDScriptServer
 
     private DocumentState? Document(string uri)
     {
-        if (SceneOutlineFeature.Serves(uri))
+        if (SceneOutlineFeature.Serves(uri) || ShaderFeature.Serves(uri))
         {
             return null; // not a script: no completion, formatting or analysis
         }
@@ -274,7 +316,7 @@ internal sealed class GDScriptServer
 
     private ScriptAnalysis? Script(string uri)
     {
-        if (SceneOutlineFeature.Serves(uri))
+        if (SceneOutlineFeature.Serves(uri) || ShaderFeature.Serves(uri))
         {
             return null;
         }
@@ -296,6 +338,10 @@ internal sealed class GDScriptServer
             if (change.TryGetProperty("uri", out var uri) && uri.GetString() is { } u && DocumentUris.ToPath(u) is { } path)
             {
                 _workspace.Invalidate(Path.GetFullPath(path));
+                if (path.EndsWith(".gdshaderinc", StringComparison.OrdinalIgnoreCase))
+                {
+                    RecheckShaders(except: null);
+                }
             }
         }
     }
@@ -309,6 +355,8 @@ internal sealed class GDScriptServer
             {
                 Schedule(document, TimeSpan.Zero);
             }
+
+            RecheckShaders(except: null); // an include's problem is worded in the IDE's language
         }
     }
 
@@ -345,6 +393,88 @@ internal sealed class GDScriptServer
                 Log($"{document.Uri}: {e}");
             }
         }, CancellationToken.None);
+    }
+
+    /// <summary>A shader, open or on disk, with its project; its includes are read from the open documents first.</summary>
+    private ShaderFeature.Context? Shader(string uri)
+    {
+        string path;
+        SourceText text;
+        if (_shaders.Get(uri) is { } open)
+        {
+            (path, text) = (open.Path, open.Snapshot.Text);
+        }
+        else
+        {
+            if (DocumentUris.ToPath(uri) is not { } p || !File.Exists(p))
+            {
+                return null;
+            }
+
+            path = Path.GetFullPath(p);
+            try
+            {
+                text = new SourceText(File.ReadAllText(path));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        var project = _workspace.ProjectFor(path);
+        return new ShaderFeature.Context(project, path, text, res =>
+            project.FromResPath(res) is not { } full ? null : _shaders.ByPath(full) is { } include ? include.Snapshot.Text.Text : project.ReadText(full));
+    }
+
+    private void ScheduleShader(OpenDocument document, TimeSpan delay)
+    {
+        var cancellation = new CancellationTokenSource();
+        if (_pending.TryGetValue(document.Uri, out var previous))
+        {
+            previous.Cancel();
+        }
+
+        _pending[document.Uri] = cancellation;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, cancellation.Token).ConfigureAwait(false);
+                }
+
+                var version = document.Snapshot.Version;
+                if (Shader(document.Uri) is { } shader && !cancellation.IsCancellationRequested)
+                {
+                    var diagnostics = ShaderFeature.Diagnostics(shader);
+                    if (!cancellation.IsCancellationRequested)
+                    {
+                        await Publish(document.Uri, version, diagnostics).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                Log($"{document.Uri}: {e}");
+            }
+        }, CancellationToken.None);
+    }
+
+    /// <summary>Checks the open shaders again (an include changed), after the usual pause.</summary>
+    private void RecheckShaders(OpenDocument? except)
+    {
+        foreach (var shader in _shaders.All)
+        {
+            if (!ReferenceEquals(shader, except))
+            {
+                ScheduleShader(shader, s_debounce);
+            }
+        }
     }
 
     private Task Publish(string uri, int? version, Diagnostic[] diagnostics) =>

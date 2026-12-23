@@ -42,6 +42,20 @@ internal sealed partial class SolutionSession
             properties["Configuration"] = configuration;
         }
 
+        if (SharedProject.Is(path))
+        {
+            // Its properties are its .projitems file's, which evaluates by itself; its root namespace is Import_RootNamespace there.
+            if (SharedProject.ItemsFile(path) is not { } itemsFile || !File.Exists(itemsFile))
+            {
+                throw new InvalidOperationException($"{System.IO.Path.GetFileName(path)} has no .projitems file to read properties from.");
+            }
+
+            const string RootNamespace = "RootNamespace", ImportRootNamespace = "Import_RootNamespace";
+            string[] names = [.. parameters.Names.Select(n => n.Equals(RootNamespace, StringComparison.OrdinalIgnoreCase) ? ImportRootNamespace : n)];
+            var shared = ProjectManagement.ProjectProperties.Get(itemsFile, properties, names, parameters.Configuration);
+            return shared with { Project = path, Properties = [.. shared.Properties.Select(p => p.Name == ImportRootNamespace ? p with { Name = RootNamespace } : p)] };
+        }
+
         return ProjectManagement.ProjectProperties.Get(path, properties, parameters.Names, parameters.Configuration);
     }
 
@@ -138,7 +152,7 @@ internal sealed partial class SolutionSession
         {
             using var gate = StringCacheGate.Enter();
             using var collection = new Microsoft.Build.Evaluation.ProjectCollection(SolutionProperties());
-            var project = collection.LoadProject(path);
+            var project = ProjectLoading.Load(collection, path);
             static string[] Split(string value, string[] fallback) =>
                 value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } values ? values : fallback;
             return (Split(project.GetPropertyValue("Configurations"), ["Debug", "Release"]), Split(project.GetPropertyValue("Platforms"), ["AnyCPU"]));
@@ -427,15 +441,16 @@ internal sealed partial class SolutionSession
     /// </summary>
     private string BuildEntryPoint()
     {
-        // Unloaded projects, compose projects (.dcproj, whose SDK only the classic IDE has: ADR 0042) and projects that
-        // import the classic IDE's own targets (M43a, ADR 0075) aren't built.
-        if (IsSingleProject || !ProjectPaths.Any(p => IsUnloaded(p) || ComposeProject.Is(p) || CannotBuild(p)))
+        // Unloaded projects, compose projects (.dcproj, whose SDK only the classic IDE has: ADR 0042), shared projects
+        // (.shproj, whose targets only it has) and projects that import the classic IDE's own targets (M43a, ADR 0075)
+        // aren't built.
+        if (IsSingleProject || !ProjectPaths.Any(p => IsUnloaded(p) || IsReadFromXml(p) || CannotBuild(p)))
         {
             return Path;
         }
 
         var filter = SolutionStateLayout.GeneratedFile(Path, IsFolder, "build.slnf");
-        WriteFilter(filter, [.. ProjectPaths.Where(p => !IsUnloaded(p) && !ComposeProject.Is(p) && !CannotBuild(p))]);
+        WriteFilter(filter, [.. ProjectPaths.Where(p => !IsUnloaded(p) && !IsReadFromXml(p) && !CannotBuild(p))]);
         return filter;
     }
 

@@ -10,7 +10,7 @@
 | Build, Rebuild or Clean a project | Solution Explorer context menu, or the Build menu (acts on the selected project or the active document's project) |
 | Cancel the build | `Ctrl+Break`, or click the build item in the status bar |
 
-- Builds use the active configuration, restore packages first, and save modified documents before they start (setting **Build and Run → Save All Before Build**).
+- Builds use the active configuration, restore packages first, and save modified documents before they start (setting **Build and Run → Save All Before Build**). A new code map or diagram that isn't saved to a file yet is left as it is: the build reads only files on disk, and **File → Save All** asks where to save it.
 - The output is in View → Output → Build. Errors (`error CS1002:`, *Build failed*, an exception and its stack trace) show in red, warnings (`warning CS0168:`, `warning NU1603:`) in amber, and a build that succeeded in green, in each theme's colors.
 - Errors and warnings go to the **Error List**, which opens when a build fails. A problem that both the build and the language service report is listed once. While a build runs, the list updates at most four times a second, a selected row staying selected, and at once when the build ends.
 - Only one build runs at a time.
@@ -86,3 +86,4 @@ A `.resx` file opens in the **resource editor**, a table of its resources:
 - **Stop**: Debug → Stop Running Programs (`Shift+F5`), the toolbar's Stop, or the status bar item. This ends the program and the processes it started. Closing the IDE ends them too.
 - **Godot games**: a Godot game's C# project is a startup project, and a game in GDScript only is listed by its name; Godot runs them, after a first run's import ([Godot games](godot.md#running-and-debugging)).
 - **The runtime**: a program runs on the runtimes of the SDK the solution builds with, as with `dotnet run`: its apphost gets that SDK's folder in `DOTNET_ROOT` unless you set it. On Apple silicon, .NET 5 and earlier run as x64 programs on the x64 runtime; on Linux, .NET Core 2.x and 3.x get the system's ICU. The output says when Codalus changed something, and [Older .NET versions](dotnet-versions.md) says why.
+- **A missing runtime**: when the .NET folder the program runs from doesn't have the runtime its `runtimeconfig.json` asks for, it doesn't start: a notification names what's missing, and **Install runtime…** opens the .NET SDK manager with that runtime selected for that folder. Once it's installed, the program starts again ([A project's missing runtime](solutions.md#managing-the-installed-sdks)).

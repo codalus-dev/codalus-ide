@@ -151,6 +151,11 @@ internal sealed partial class SmokeTest
         ["containers.composeStopService"] = "stops a service of the user's compose app through the user's engine",
         ["containers.composeDebugService"] = "recreates a service of the user's compose app, which can build its image and pull more than mcr.microsoft.com/dotnet",
         ["containers.composeDetachService"] = "recreates a service of the user's compose app, which can build its image and pull more than mcr.microsoft.com/dotnet",
+        ["kubernetes.show"] = "lists the user's Kubernetes clusters through their kubectl (the kubernetes.window step covers it with the stand-in)",
+        ["workbench.view.kubernetes"] = "lists the user's Kubernetes clusters through their kubectl (the kubernetes.window step covers it with the stand-in)",
+        ["kubernetes.apply"] = "applies the editor's manifest to the user's Kubernetes cluster (KubernetesShellTests covers it with the stand-in)",
+        ["kubernetes.attachDebugger"] = "lists the pods of the user's Kubernetes cluster through their kubectl (KubernetesDebugShellTests covers it with the stand-in)",
+        ["kubernetes.render"] = "runs the user's helm or kubectl kustomize on a chart (KubernetesManifestShellTests covers it with the stand-ins)",
         ["remote.reopenInContainer"] = "builds or pulls a dev container's image from any registry",
         ["remote.open"] = "installs codalus-server on another machine (the remote.session step covers --remote local)",
         ["mobile.pairMachine"] = "installs codalus-server on another machine to run apps on its devices (PairedMachinesTests covers it with the local server)",
@@ -1488,6 +1493,36 @@ internal sealed partial class SmokeTest
 
     // ------------------------------------------------------------------ what a command opens
 
+    /// <summary>
+    /// Closes a document a command opened, its unsaved changes dropped first, so the save-changes dialog (which the sweep
+    /// cancels) doesn't keep it open: a code file's edits undone, and any other document (a generated code map, a new layer
+    /// diagram: unsaved and right to ask) closed without asking (PR 856, run 50699129567: Generate Code Map's map stayed).
+    /// False when it is still open.
+    /// </summary>
+    internal async Task<bool> CloseSweptDocumentAsync(ShellDocument document, List<string> saw)
+    {
+        if (document is CodeEditorDocument { Controller: { } controller } && controller.Model.IsModified)
+        {
+            while (controller.Editor.CanUndo)
+            {
+                controller.Editor.Undo();
+            }
+        }
+        else if (document is not CodeEditorDocument)
+        {
+            document.SkipSavePrompt();
+        }
+
+        shell.Layout.CloseDocument(document);
+        for (var i = 0; i < 10 && shell.Layout.Documents.Contains(document); i++)
+        {
+            CloseSweepOverlays(saw);
+            await Task.Delay(30).ConfigureAwait(true);
+        }
+
+        return !shell.Layout.Documents.Contains(document);
+    }
+
     /// <summary>Cancels the dialogs, pickers and other windows a command opened, noting each.</summary>
     private void CloseSweepOverlays(List<string> saw)
     {
@@ -1587,22 +1622,7 @@ internal sealed partial class SmokeTest
                 saw.Add($"document: {document.Title}");
             }
 
-            if (document is CodeEditorDocument { Controller: { } controller } && controller.Model.IsModified)
-            {
-                while (controller.Editor.CanUndo)
-                {
-                    controller.Editor.Undo();
-                }
-            }
-
-            shell.Layout.CloseDocument(document);
-            for (var i = 0; i < 10 && shell.Layout.Documents.Contains(document); i++)
-            {
-                CloseSweepOverlays(saw);
-                await Task.Delay(30).ConfigureAwait(true);
-            }
-
-            if (shell.Layout.Documents.Contains(document))
+            if (!await CloseSweptDocumentAsync(document, saw).ConfigureAwait(true))
             {
                 problem ??= $"the document {document.Title} it opened didn't close";
             }

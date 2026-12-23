@@ -6,6 +6,7 @@ using Codalus.Workbench.Commands;
 using Codalus.Workbench.Context;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.Settings;
+using Codalus.Workbench.ToolWindows;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
@@ -249,6 +250,10 @@ internal static partial class BuiltIns
         ];
     }
 
+    /// <summary>The Class Designer's Class Details window (M78c), docked under the diagram as in the classic IDE.</summary>
+    public static ToolWindowDescriptor ClassDetailsToolWindow() =>
+        new(ViewModels.ClassDetailsViewModel.ToolWindowId, "Class Details", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "properties" };
+
     public static void RegisterEditorCommands(ShellHost shell)
     {
         var commands = shell.Workbench.Commands;
@@ -375,6 +380,7 @@ internal static partial class BuiltIns
         }, Editor, palette: false);
         Add("editor.action.rename", "Rename…", "Editor", Ui(shell.RenameSymbolAsync), Editor);
         Add("editor.action.quickFix", "Quick Actions and Refactorings…", "Editor", Ui(shell.ShowCodeActionsAsync), Editor);
+        Add("editor.action.fixAll", "Fix All Occurrences…", "Editor", Ui(shell.FixAllOccurrencesAsync), Editor);
         Add("editor.action.formatDocument", "Format Document", "Editor", Ui(() => shell.FormatAsync(selectionOnly: false)), Editor);
         Add("editor.action.commentLine", "Toggle Line Comment", "Editor", OnEditor(c => c.Comment(CommentAction.Toggle)), Editor);
         Add("markdown.showPreviewToSide", "Open Preview to the Side", "Markdown", Ui(() => shell.ShowMarkdownPreview()), Editor);
@@ -421,6 +427,15 @@ internal static partial class BuiltIns
         Add("analysis.syntaxVisualizer", "Syntax Visualizer", "View", Ui(shell.ShowSyntaxVisualizer));
         Add("analysis.codeMetrics.solution", "Calculate Code Metrics for Solution", "Analyze", Ui(() => shell.CalculateCodeMetricsAsync(projectOnly: false)));
         Add("analysis.codeMetrics.project", "Calculate Code Metrics for Project", "Analyze", Ui(() => shell.CalculateCodeMetricsAsync(projectOnly: true)), Editor);
+        Add("architecture.newCodeMap", "New Code Map", "Architecture", Ui(shell.NewEmptyCodeMap));
+        Add("architecture.generateCodeMap", "Generate Code Map for Solution", "Architecture", Ui(shell.GenerateCodeMapForSolutionAsync));
+        Add("architecture.showOnCodeMap", "Show on Code Map", "Architecture", Ui(shell.ShowOnCodeMapAsync));
+        Add("architecture.newLayerDiagram", "New Layer Diagram", "Architecture", Ui(() => shell.NewEmptyLayerDiagram()));
+        Add("architecture.addToLayerDiagram", "Add to Layer Diagram", "Architecture", Ui(shell.AddToLayerDiagram));
+        Add("architecture.validateLayerDiagram", "Validate Layer Diagram", "Architecture", Ui(shell.ValidateLayerDiagramAsync));
+        Add("architecture.newClassDiagram", "New Class Diagram", "Architecture", Ui(() => shell.NewEmptyClassDiagram()));
+        Add("architecture.viewClassDiagram", "View Class Diagram", "Architecture", Ui(shell.ViewClassDiagramAsync));
+        Add("architecture.addToClassDiagram", "Add to Class Diagram", "Architecture", Ui(shell.AddToClassDiagramAsync));
         Add("workbench.splitEditorRight", "Split Editor Right", "Window", Ui(() => shell.SplitActiveEditor(below: false)), Editor);
         Add("workbench.splitEditorDown", "Split Editor Down", "Window", Ui(() => shell.SplitActiveEditor(below: true)), Editor);
         Add("workbench.toggleEditorSplit", "Split", "Window", Ui(shell.ToggleEditorSplit), Editor);

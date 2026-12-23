@@ -75,10 +75,10 @@
                   <TextBlock VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                 </DockPanel>
                 <ComboBox controls:ColumnsPanel.Column="1" Margin="4,0" HorizontalAlignment="Stretch" MinHeight="{DynamicResource Shell.Size.Input}" Height="{DynamicResource Shell.Size.Input}" Padding="6,0"
-                          ItemsSource="{Binding Configurations}" SelectedItem="{Binding Configuration}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} configuration'}" />
+                          ItemsSource="{Binding Configurations}" SelectedItem="{Binding Configuration}" AutomationProperties.Name="{Binding Name, StringFormat={l:T configurationManager.configurationOf}}" />
                 <ComboBox controls:ColumnsPanel.Column="2" Margin="4,0" HorizontalAlignment="Stretch" MinHeight="{DynamicResource Shell.Size.Input}" Height="{DynamicResource Shell.Size.Input}" Padding="6,0"
-                          ItemsSource="{Binding Platforms}" SelectedItem="{Binding Platform}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} platform'}" />
-                <CheckBox controls:ColumnsPanel.Column="3" Margin="4,0" IsChecked="{Binding Build}" AutomationProperties.Name="{Binding Name, StringFormat='Build {0}'}" />
+                          ItemsSource="{Binding Platforms}" SelectedItem="{Binding Platform}" AutomationProperties.Name="{Binding Name, StringFormat={l:T configurationManager.platformOf}}" />
+                <CheckBox controls:ColumnsPanel.Column="3" Margin="4,0" IsChecked="{Binding Build}" AutomationProperties.Name="{Binding Name, StringFormat={l:T configurationManager.buildNamed}}" />
               </controls:ColumnsPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>

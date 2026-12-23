@@ -31,24 +31,6 @@
     <PackageReference Include="MySqlConnector" />
     <PackageReference Include="DuckDB.NET.Data.Full" />
     <PackageReference Include="ClickHouse.Driver" />
-    <PackageReference Include="Snowflake.Data" />
-    <PackageReference Include="CassandraCSharpDriver" />
-    <PackageReference Include="MongoDB.Driver" />
-    <PackageReference Include="StackExchange.Redis" />
-    <PackageReference Include="Azure.Identity" />
-    <!-- Its native query-plan interop (Windows' ServiceInterop.dll with its C runtime, Linux's libQueryPlanInterop.so)
-         is closed: never shipped (D62). Without it the SDK asks the gateway for query plans. -->
-    <PackageReference Include="Microsoft.Azure.Cosmos" ExcludeAssets="native;build;buildTransitive" />
-    <PackageReference Include="AWSSDK.Core" />
-    <PackageReference Include="AWSSDK.DynamoDBv2" />
-    <PackageReference Include="AWSSDK.EC2" />
-    <PackageReference Include="AWSSDK.RDS" />
-    <PackageReference Include="AWSSDK.Redshift" />
-    <PackageReference Include="AWSSDK.RedshiftServerless" />
-    <!-- Loaded by the SDK itself for the AWS CLI's assumed-role and SSO profiles. -->
-    <PackageReference Include="AWSSDK.SecurityToken" />
-    <PackageReference Include="AWSSDK.SSO" />
-    <PackageReference Include="AWSSDK.SSOOIDC" />
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
   </ItemGroup>
 
@@ -63,6 +45,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Codalus.Workbench.Tests" />
+    <!-- The Cloud and NoSQL workload's part (ADR 0140), loaded from datahost-cloud/ (Cloud/CloudPart.cs). -->
+    <InternalsVisibleTo Include="Codalus.Data.Cloud" />
   </ItemGroup>
   <!--
     The M70a drivers (ADR 0130) and what they bring load only once their engine is used, in this process of its own: IL,

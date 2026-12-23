@@ -30,6 +30,21 @@ public sealed class HeadlessMcpTests
         Assert.Contains("--folder <path>", ShellOptions.HelpText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_command_line_takes_an_agent_turn_from_a_hook_and_ignores_what_codex_adds()
+    {
+        // Claude's hook: the event last; Codex's notify: its JSON after the event.
+        var begin = ShellOptions.Parse(["agent-turn", "--user-data-dir", "data", "--agent-session", "abc", "begin"]);
+        Assert.Equal(("begin", "abc"), (begin.AgentTurn, begin.AgentSession));
+        Assert.Empty(begin.Errors);
+        var end = ShellOptions.Parse(["agent-turn", "--agent-session", "abc", "end", "{\"type\":\"agent-turn-complete\"}"]);
+        Assert.Equal("end", end.AgentTurn);
+        Assert.Empty(end.Errors);
+        Assert.Null(end.Path);
+        Assert.Contains(ShellOptions.Parse(["agent-turn", "--agent-session", "abc"]).Errors, e => e.Contains("needs begin or end", StringComparison.Ordinal));
+        Assert.Null(ShellOptions.Parse(["begin"]).AgentTurn);
+    }
+
     [AvaloniaFact]
     public async Task A_trusted_folder_is_served_without_a_window_and_the_ide_ends_with_the_agents_pipe()
     {

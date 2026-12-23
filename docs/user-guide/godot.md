@@ -20,7 +20,7 @@ As for any project, the folder must be trusted to load and build its project and
 
 **Paths that follow a rename.** After you rename or move a file or folder of a game in Solution Explorer, the Properties window or Open Folder, Codalus looks for the `res://` paths that named its old place, in the game's scenes, resources, `project.godot`, GDScript, shaders and C#, and shows them in the preview of changes. **Apply** changes them all (open files are changed in their editor, unsaved, so `Ctrl+Z` undoes it); **Cancel** leaves them as they are. A path to a subresource (`res://Level.tscn::Mesh_1`) is changed too. A path built at run time, or written in another case, isn't found.
 
-**Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text. A scene has an outline in **Document Outline** and the navigation bar: its nodes as the tree Godot's Scene dock shows, each with its type or the scene it instances, after its external and internal resources and before its signal connections. Resources, `.import` files and `project.godot` are outlined by their sections, and each section of these files folds. A `res://` path is a link in scenes, resources, GDScript and C#: `Ctrl+click` it (`Cmd+click` on macOS), or **Go to Definition** (`F12`) on it, to open its file. GDScript also has a language service of its own, built on Godot's parser and analyzer: Godot's errors and warnings as you type, completion, Quick Info, navigation, rename and formatting ([GDScript](gdscript.md)).
+**Files.** GDScript (`.gd`), Godot shaders (`.gdshader`, `.gdshaderinc`), scenes (`.tscn`, `.escn`) and resources (`.tres`, `.import`, `project.godot`) are colored by the grammars of the Godot Tools extension (MIT), with their comments (`Ctrl+K, Ctrl+C`), brackets, folding and indentation, and have Godot's file icons. `.uid` files are plain text. A scene has an outline in **Document Outline** and the navigation bar: its nodes as the tree Godot's Scene dock shows, each with its type or the scene it instances, after its external and internal resources and before its signal connections. Resources, `.import` files and `project.godot` are outlined by their sections, and each section of these files folds. A `res://` path is a link in scenes, resources, GDScript and C#: `Ctrl+click` it (`Cmd+click` on macOS), or **Go to Definition** (`F12`) on it, to open its file. GDScript also has a language service of its own, built on Godot's parser and analyzer: Godot's errors and warnings as you type, completion, Quick Info, navigation, rename and formatting ([GDScript](gdscript.md)). Shaders are checked by Godot's shader compiler front end as you type, with completion ([Shaders](#shaders)).
 
 **Opening scripts from Godot's editor.** Godot's editor can open a script in Codalus at its line, when you double-click it or an error. Run **Godot: Use Codalus as Godot's External Editor…** from the command palette (`Ctrl+Shift+P`): it shows the values to set in Godot's **Editor → Editor Settings…** (with **Advanced Settings** on), with buttons that copy them:
 - for GDScript, under **Text Editor → External**: **Use External Editor** on, **Exec Path** the path of Codalus, **Exec Flags** `{file}:{line}:{col}`;
@@ -43,15 +43,77 @@ Of the ones found on the `PATH` and in the usual places, Godot's **.NET build** 
 
 ## Running and debugging
 
-**A game with C#.** Its project is offered as a startup project, though it's a library. `F5` and `Ctrl+F5` build it, then start Godot with the game's folder (`godot --path <game>`), which runs its main scene; `F5` runs it under the Codalus debugger, which attaches as Godot loads .NET, so breakpoints, stepping, Locals, the Call Stack and the Debug Console work in the game's C#. What the game prints goes to the Debug Console (`F5`) or its Output pane (`Ctrl+F5`); on Windows with netcoredbg as the debugger (`debug.adapter`), `F5` shows only the debugger's own messages there, as netcoredbg starts Godot without the IDE's output.
+**A game with C#.** Its project is offered as a startup project, though it's a library. `F5` and `Ctrl+F5` build it, then start Godot with the game's folder (`godot --path <game>`), which runs its main scene; `F5` runs it under the Codalus debugger, which attaches as Godot loads .NET, so breakpoints, stepping, Locals, the Call Stack and the Debug Console work in the game's C#, and in its GDScript in the same session ([Debugging GDScript](#debugging-gdscript)). What the game prints goes to the Debug Console (`F5`) or its Output pane (`Ctrl+F5`); on Windows with netcoredbg as the debugger (`debug.adapter`), `F5` shows only the debugger's own messages there, as netcoredbg starts Godot without the IDE's output.
 
-**A game in GDScript only** has no project: the startup list names the game (its `config/name`), and `F5` and `Ctrl+F5` run it with Godot. GDScript isn't debugged yet: `F5` says so in the game's output and runs it without the debugger.
+**A game in GDScript only** has no project: the startup list names the game (its `config/name`), and `F5` and `Ctrl+F5` run it with Godot; `F5` runs it under GDScript's debugger ([Debugging GDScript](#debugging-gdscript)).
 
 **Run Current Scene** and **Debug Current Scene** (the Debug menu, and the editor's context menu) run the scene open in the editor, or the scene the open script is attached to (a list to pick from when it's attached to several), rather than the game's main scene: Godot gets the scene's `res://` path after the game's.
 
 **The first run of a game Godot's editor never opened** (a fresh clone, whose `.godot` folder isn't there or has only the C# build's output) imports its assets first, as Godot's editor does when it opens a game (`godot --headless --import`): without the import its textures don't load. The output says when it did, or why it couldn't.
 
 **Launch profiles.** A profile of the game's project in `Properties/launchSettings.json` with `commandName: Project` adds its `commandLineArgs` after Godot's own (`--headless`, `--quit-after 300`, your game's own arguments) and its `environmentVariables`; one with `commandName: Executable` runs exactly what it names, as for any project ([launch profiles](build-and-run.md#running)).
+
+## Debugging GDScript
+
+`F5` (and **Debug Current Scene**) debugs a game's GDScript with Godot's own debugger, which the GDScript service's host speaks for the IDE: Godot starts with `--remote-debug` pointing at Codalus, as Godot's editor starts it. A game with C# is debugged in both languages in one session: a breakpoint in a `.gd` file and one in a `.cs` file stop the same game, and the Call Stack, Threads, Locals and Watch windows show whichever language stopped.
+
+- **Breakpoints** in the game's `.gd` files are set before the game's first frame, so those in `_ready` stop; you can add, remove and disable them while it runs. Conditions, hit counts and log points work as in C#, their expressions in GDScript. A function breakpoint isn't GDScript's.
+- **Stepping**: Step Into, Step Over and Step Out go line by line through GDScript; Break All (`Ctrl+Alt+Break`) stops the game at its next line of GDScript.
+- **Locals** has three groups for each frame: **Locals**, **Members** (the script's variables, with `self`) and **Globals** (autoloads and global classes). An object, a node or `self`, expands into its script's members, then its constants and its properties, as Godot's Inspector lists them.
+- **Changing a value**: a member or an object's property changes in the running game (double-click its value in Locals, or `F2`). A local variable can't be changed, as in Godot's editor.
+- **Watch, Immediate and hovering** evaluate GDScript expressions in the stopped frame (`speed * 2`, `get_node("Player").position`).
+- **A script error** (a call on a null instance, a wrong type) stops the game where it happened, with Godot's message, as an exception does; it can't go on from there, so Continue and the steps end the frame's function.
+
+GDScript's debugger is the Godot workload's ([workloads](settings.md#workloads)): `F5` on a GDScript-only game asks for the workload when it isn't here. Without it, a game with C# is debugged in its C# only, and the Debug Console says so.
+
+## The running game's scene tree
+
+While you debug a game (`F5`), open Debug → Windows → **Live Visual Tree** and **Live Property Explorer**. They show the game as Godot's editor's Remote tab and Inspector do, through GDScript's debugger, so a game in C#, in GDScript or in both has them.
+
+- **Live Visual Tree** shows the game's nodes, from its root window down: the autoloads and the current scene. A node shows its name and its type: its script's file (`player.gd`, `Main.cs`) or its Godot class.
+- **Live Property Explorer** shows the selected node's properties as Godot's Inspector lists them: its script's variables and constants first (their source is the script's file), then each of its classes' properties, and its path in the tree (read-only). Change a value and leave the cell (`Tab`) to set it in the running game. Write values as GDScript does: `Vector2(10, 20)`, `Color(1, 0, 0)`, `true`; text can be written without quotes.
+- **Selecting** a node shows it in the game with Godot's selection box. **Select Element in the Running App** (the tree's first button), then a click in the game, selects the node under the pointer.
+- **Go to Scene** opens the scene file that declares the selected node and selects its `[node]` line. A node the game's code made at run time isn't in any scene, and the status bar says so.
+
+The tree is the game's own, read from Godot's scene debugger: it needs GDScript's debugger (the Godot workload) and doesn't show while the game runs without the debugger (`Ctrl+F5`). **Live Visual Tree for running apps** (`debug.liveVisualTree`) turns it off, and with it Hot Reload of scripts and scenes.
+
+## Hot Reload into the running game
+
+While you debug a game, saving a file of the game applies it to the running game:
+- **A GDScript file** is reloaded with Godot's own script reload: functions run their new code from their next call, and the nodes keep their state. A script with errors isn't sent: the status bar says on which line, and the game keeps its old code.
+- **A scene** (`.tscn`) changes the instances of it that run now: nodes added or removed, properties changed. The scene's later instances load the saved file. What Godot can't change in a running scene (a signal connection, a node's type, a property set back to its default, a resource embedded in the scene) is listed in the Error List as a warning, with an offer to restart the game.
+- **A resource or a shader** (`.tres`, `.gdshader`) is loaded again by the game.
+- **C#** is .NET's [Hot Reload while debugging](debugging.md#hot-reload-while-debugging), as in any program: on save, with **Apply Code Changes** (`Alt+F10`), or on Continue.
+
+**Hot Reload while debugging** (`debug.hotReload`) turns it off. **Start with Hot Reload** isn't available for a Godot game: Godot runs it, not `dotnet watch`.
+
+## Testing GDScript
+
+A game's **GdUnit4** and **GUT** tests show in the Test Explorer when its folder opens, run in headless Godot with the
+framework's own runner, and debug under GDScript's debugger, with their outcomes, failure messages and lines in the
+Test Explorer ([Godot games' tests](testing.md#godot-games-tests)). The framework is the one in the game's `addons`
+folder.
+
+## Shaders
+
+A game's shaders (`.gdshader`) and shader includes (`.gdshaderinc`) are checked as you type by Godot's own shader
+compiler front end, ported into the GDScript language service: the error Godot's shader editor shows, worded as Godot
+words it and underlined where it is, and Godot's warnings (an unused uniform, varying or function, a float compared with
+`==`), with their names as codes. A problem in an included file stands on the `#include` line, and says which file and
+line it's in; an include you edit is read as you type, so the shaders that include it are checked again. The lines an
+`#if` or `#ifdef` leaves out are faded.
+
+Completion offers what Godot's shader editor offers, where it offers it: the shader type's built-ins in each function
+(`ALBEDO` in `fragment()`, not in `vertex()`), the shader's and its includes' uniforms, varyings, functions and structs,
+render modes after `render_mode`, hints after a uniform's `:`, a vector's components, the preprocessor's directives and
+macros, and the game's include files in `#include "…"`. Inside a call, **Parameter Info** shows each of the function's
+signatures with the argument you're on. **Quick Info** shows a name's type, a built-in function's signatures and where
+something is declared, and **Go to Definition** (`F12`) opens the declaration, in an include too. Document Outline lists
+the shader's uniforms, varyings, constants, structs and functions, and braces, block comments and `#if` blocks fold.
+
+Godot stops at a shader's first error, so that's the one error shown; while it's there, Godot's warnings about
+something unused are left out, since what comes after the error wasn't read. Completion, Parameter Info, Quick Info and
+Go to Definition still work below it. Like GDScript's, the shaders' checks run in local folders, not in a remote window ([GDScript's limits](gdscript.md#limits)).
 
 ## C# checked against your scenes
 
@@ -96,7 +158,8 @@ The checks run again when you save a scene, a resource, `project.godot` or a `.u
 
 ## Not available yet
 
-- Debugging GDScript (Godot's own debugger protocol): `F5` runs a GDScript game without the debugger.
-- Hot Reload into a running game: `dotnet watch` doesn't run Godot games, so Hot Reload says it isn't available for them.
-- Godot's shader compiler's checks, Godot's test frameworks (GdUnit4, GUT), and the running game's scene tree.
+- Hot Reload and the running game's scene tree in a game run without the debugger (`Ctrl+F5`): `dotnet watch` doesn't run Godot games, so Start with Hot Reload isn't available for them.
+- A shader's checks don't know the project's global uniforms (Project Settings → Shader Globals): they aren't type-checked, and a global uniform is taken as declared.
+- Shaders have no Find All References, Rename or formatting, and visual shaders (a `VisualShader` resource) aren't checked.
+- GDScript's debugger, and with it the scene tree and Hot Reload of scripts and scenes, doesn't attach to a game Godot's editor started, and doesn't debug a game in a remote window (WSL, SSH, a container) or on a device.
 - In a remote window, the companion files aren't renamed, moved or deleted with their file, and `res://` paths aren't updated after a rename.

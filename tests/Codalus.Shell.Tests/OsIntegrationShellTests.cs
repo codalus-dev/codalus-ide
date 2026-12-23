@@ -137,6 +137,43 @@ public sealed class OsIntegrationShellTests
         await ShellFixture.PumpUntil(() => f.Shell.Workbench.Notifications.Items.Any(n => n.Message.Contains("Missing.slnx", StringComparison.Ordinal)));
     }
 
+    [AvaloniaFact]
+    public async Task A_solution_named_again_while_it_opens_asks_about_trust_once()
+    {
+        // macOS hands a path given on the command line to the app a second time, as the Finder's open-documents event:
+        // that came while the first open waited at its trust question, and asked it again.
+        await using var f = ShellFixture.Create();
+        var solution = f.CopyFixture();
+        var asked = 0;
+        f.Shell.Dialogs.Opened += (_, _) => asked += f.Shell.Dialogs.Title == "Do you trust the authors of this folder?" ? 1 : 0;
+
+        var opening = f.Shell.OpenPathAsync(solution); // the command line's
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.True(f.Shell.TakeOpenPath(solution)); // the OS's, the same path
+        if (!OperatingSystem.IsWindows())
+        {
+            // Spelled through a link, as macOS's /tmp and /var are.
+            var link = Path.Combine(f.UserData, "link");
+            Directory.CreateSymbolicLink(link, Path.GetDirectoryName(solution)!);
+            Assert.True(f.Shell.TakeOpenPath(Path.Combine(link, Path.GetFileName(solution))));
+        }
+
+        f.Shell.Dialogs.Buttons.Single(b => b.Label == "Open Without Trusting").Command.Execute(null);
+        await opening;
+        Assert.True(f.Shell.Solutions.IsOpen);
+        for (var i = 0; i < 20; i++)
+        {
+            ShellFixture.Pump(); // a second open's question would come now, after the first closed
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
+
+        Assert.False(f.Shell.Dialogs.IsOpen, f.Shell.Dialogs.Title);
+        Assert.Equal(1, asked);
+
+        // A different solution named meanwhile isn't this window's: another one opens it.
+        Assert.False(f.Shell.TakeOpenPath(Path.Combine(f.UserData, "Other.slnx")));
+    }
+
     [Fact]
     public void Explorers_quoted_drive_root_reads_as_the_root()
     {

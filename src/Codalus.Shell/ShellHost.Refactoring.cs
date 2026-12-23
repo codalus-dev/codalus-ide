@@ -195,7 +195,7 @@ public sealed partial class ShellHost
         var line = range.Start.Line;
         var diagnostics = Languages.Diagnostics.For(model.Path).Where(d => d.Range.Start.Line <= line && d.Range.End.Line >= line).ToArray();
         StatusBar.ShowMessage(Localizer.Get("msg.refactoring.lookingForCodeActions", "Looking for code actions…"));
-        var actions = (await client.CodeActionsAsync(model.Uri, range, diagnostics, CancellationToken.None).ConfigureAwait(true)).Select(a => (Action: a, Client: client)).ToList();
+        var actions = (await client.CodeActionsAsync(model.Uri, range, diagnostics, FormattingOptionsFor(model.Path), CancellationToken.None).ConfigureAwait(true)).Select(a => (Action: a, Client: client)).ToList();
 
         // A linter's quick fixes (ESLint, ADR 0027): its edits come with the action.
         foreach (var linter in Languages.RunningLinters(model.Path))
@@ -274,13 +274,179 @@ public sealed partial class ShellHost
         }
 
         var resolved = await client.ResolveCodeActionAsync(picked, CancellationToken.None).ConfigureAwait(true);
-        if (resolved.Edit is not { } edit || edit.DocumentChanges.Length == 0 && edit.ResourceOperations.Length == 0)
+        if (resolved.Edit is not { } edit || IsEmpty(edit))
         {
             ShowMessage(Localizer.Get("msg.refactoring.theActionMadeNoChanges", "The action made no changes (it may need an editor feature Codalus doesn't have yet)."));
             return;
         }
 
+        // A fix that can fix every occurrence too (#829): the preview offers its scopes, from this occurrence.
+        var scopes = picked.Kind == CodeActionKind.QuickFix ? await client.FixAllScopesAsync(picked, CancellationToken.None).ConfigureAwait(true) : [];
+        if (scopes.Length > 0)
+        {
+            await PreviewAndApplyFixAllAsync(client, picked, scopes, FixAllOccurrence, edit).ConfigureAwait(true);
+            return;
+        }
+
         await PreviewAndApplyAsync(picked.Title, edit).ConfigureAwait(true);
+    }
+
+    // ------------------------------------------------------------------ Fix All (#829)
+
+    /// <summary>The scope of Fix All's preview that is the listed fix itself, resolved as it is.</summary>
+    internal const string FixAllOccurrence = "occurrence";
+
+    private static bool IsEmpty(WorkspaceEdit edit) => edit.DocumentChanges.Length == 0 && edit.ResourceOperations.Length == 0;
+
+    /// <summary>
+    /// Fix All Occurrences: the language's fixes at the caret that can fix every occurrence, one picked if there are
+    /// several, previewed in the document (its scope can be changed before Apply, as in the quick actions' preview).
+    /// </summary>
+    public async Task FixAllOccurrencesAsync()
+    {
+        if (ActiveLanguageEditor() is not var (editor, controller, client) || editor.Model.IsReadOnly)
+        {
+            return;
+        }
+
+        var model = editor.Model;
+        var caret = model.PositionAt(controller.Editor.CaretOffset);
+        var range = new LanguageServices.Protocol.Range(caret, caret);
+        var diagnostics = Languages.Diagnostics.For(model.Path).Where(d => d.Range.Start.Line <= caret.Line && d.Range.End.Line >= caret.Line).ToArray();
+        StatusBar.ShowMessage(Localizer.Get("msg.refactoring.lookingForCodeActions", "Looking for code actions…"));
+        var fixes = new List<(CodeAction Action, string[] Scopes)>();
+        try
+        {
+            // The list is the host's last: every scope is asked of it before another list replaces it.
+            foreach (var action in (await client.CodeActionsAsync(model.Uri, range, diagnostics, CancellationToken.None).ConfigureAwait(true)).Where(a => a.Kind == CodeActionKind.QuickFix))
+            {
+                if (await client.FixAllScopesAsync(action, CancellationToken.None).ConfigureAwait(true) is { Length: > 0 } scopes)
+                {
+                    fixes.Add((action, scopes));
+                }
+            }
+        }
+        finally
+        {
+            StatusBar.ClearMessage();
+        }
+
+        if (fixes.Count == 0)
+        {
+            ShowMessage(Localizer.Get("msg.refactoring.noFixAllHere", "No fix here can be applied to every occurrence."));
+            return;
+        }
+
+        var (picked, pickedScopes) = fixes[0];
+        if (fixes.Count > 1)
+        {
+            var chosen = await Palette.ShowAsync([.. fixes.Select(f => new QuickPickItem(f.Action.Title) { Tag = f })],
+                Localizer.Get("msg.refactoring.fixAllOccurrencesOf", "Fix all occurrences of")).ConfigureAwait(true);
+            if (chosen?.Tag is not ValueTuple<CodeAction, string[]> tag)
+            {
+                return;
+            }
+
+            (picked, pickedScopes) = tag;
+        }
+
+        var initial = pickedScopes.Contains(FixAllScopes.Document) ? FixAllScopes.Document : pickedScopes[^1];
+        await PreviewAndApplyFixAllAsync(client, picked, pickedScopes, initial, null).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// The preview of a fix with its scopes to pick (this occurrence, then the host's, narrowest first), opening on
+    /// <paramref name="initial"/> (computed as it opens, unless it is this occurrence and <paramref name="occurrence"/> is
+    /// its edit); each scope's edit is computed once, with the files checked as progress, and Apply applies the picked one's.
+    /// </summary>
+    private async Task<bool> PreviewAndApplyFixAllAsync(LanguageServices.Client.LanguageHostClient client, CodeAction picked, string[] scopes, string initial, WorkspaceEdit? occurrence)
+    {
+        var edits = new Dictionary<string, WorkspaceEdit>(StringComparer.Ordinal);
+        if (occurrence is not null)
+        {
+            edits[FixAllOccurrence] = occurrence;
+        }
+
+        async Task<DialogPreview> PreviewAsync(string scope, IProgress<DialogProgress> progress, CancellationToken cancellationToken)
+        {
+            if (!edits.TryGetValue(scope, out var edit))
+            {
+                var computed = scope == FixAllOccurrence
+                    ? (await client.ResolveCodeActionAsync(picked, cancellationToken).ConfigureAwait(true)).Edit
+                    : await client.FixAllAsync(picked, scope, new FixAllProgress(progress), cancellationToken).ConfigureAwait(true);
+                if (computed is null)
+                {
+                    // The host no longer has the fix (newer quick actions replaced its list, or it restarted): not
+                    // "nothing to fix", which would be wrong.
+                    return new DialogPreview(Localizer.Get("msg.refactoring.fixOutOfDate",
+                        "This fix is out of date: the code changed or the language service restarted. Cancel, then open the quick actions again."), []) { CanApply = false };
+                }
+
+                edits[scope] = edit = computed;
+            }
+
+            return await FixAllPreviewAsync(edit).ConfigureAwait(true);
+        }
+
+        DialogScopeItem Item(string scope) => new(scope, scope switch
+        {
+            FixAllOccurrence => Localizer.Get("msg.refactoring.scopeOccurrence", "This occurrence"),
+            FixAllScopes.ContainingMember => Localizer.Get("msg.refactoring.scopeContainingMember", "Containing member"),
+            FixAllScopes.ContainingType => Localizer.Get("msg.refactoring.scopeContainingType", "Containing type"),
+            FixAllScopes.Document => Localizer.Get("msg.refactoring.scopeDocument", "Document"),
+            FixAllScopes.Project => Localizer.Get("msg.refactoring.scopeProject", "Project"),
+            FixAllScopes.Solution => Localizer.Get("msg.refactoring.scopeSolution", "Solution"),
+            _ => scope,
+        });
+
+        var first = occurrence is not null && initial == FixAllOccurrence ? await FixAllPreviewAsync(occurrence).ConfigureAwait(true) : null;
+        var apply = Localizer.Get("msg.refactoring.apply", "Apply");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(picked.Title, first?.Message ?? string.Empty, [apply, Localizer.Get("msg.refactoring.cancel", "Cancel")])
+        {
+            Details = first?.Details,
+            Icon = "lightbulb",
+            Context = ActiveEditor?.Model is { } active ? System.IO.Path.GetFileName(active.Path) : null,
+            Scope = new DialogScope(Localizer.Get("msg.refactoring.applyTo", "Apply to:"), [Item(FixAllOccurrence), .. scopes.Select(Item)], initial, PreviewAsync),
+        }).ConfigureAwait(true);
+        return choice.Button == apply && choice.Scope is { } scope && edits.TryGetValue(scope, out var chosen) && !IsEmpty(chosen)
+            && await ApplyWorkspaceEditAsync(chosen).ConfigureAwait(true);
+    }
+
+    /// <summary>A Fix All scope's message and changes, with a note when files that aren't open change on disk.</summary>
+    private async Task<DialogPreview> FixAllPreviewAsync(WorkspaceEdit edit)
+    {
+        if (IsEmpty(edit))
+        {
+            return new DialogPreview(Localizer.Get("msg.refactoring.nothingToFixInScope", "No occurrence of this problem to fix in this scope."), []) { CanApply = false };
+        }
+
+        var paths = edit.DocumentChanges.Select(c => c.TextDocument.Uri).Concat(edit.ResourceOperations.Select(o => o.Uri)).Distinct(StringComparer.Ordinal)
+            .Select(DocumentUris.ToPath).OfType<string>().ToList();
+        var closed = paths.Count(p => !_models.ContainsKey(p));
+        List<DetailLine> details = closed == 0 ? [] : [new DetailLine(closed == 1
+            ? Localizer.Get("msg.refactoring.oneFileNotOpen", "1 of these files isn't open: it is changed on disk, where Undo can't take it back.")
+            : Localizer.Format("msg.refactoring.filesNotOpen", "{0} of these files aren't open: they are changed on disk, where Undo can't take them back.", closed), "note")];
+        details.AddRange(await PreviewAsync(edit).ConfigureAwait(true));
+        return new DialogPreview(ChangesIn(paths.Count), details);
+    }
+
+    private static string ChangesIn(int files) =>
+        files == 1 ? Localizer.Get("msg.refactoring.changesInOneFile", "Changes in 1 file:") : Localizer.Format("msg.refactoring.changesInFiles", "Changes in {0} files:", files);
+
+    /// <summary>The language host's progress (files checked, of how many) in the preview's words.</summary>
+    private sealed class FixAllProgress(IProgress<DialogProgress> dialog) : IProgress<WorkDoneProgress>
+    {
+        public void Report(WorkDoneProgress value)
+        {
+            if (value is { Done: { } done, Total: { } total } && done < total)
+            {
+                dialog.Report(new DialogProgress(Localizer.Format("msg.refactoring.checkingFiles", "Looking for occurrences: {0} of {1} files", done, total), total == 0 ? null : (double)done / total));
+            }
+            else
+            {
+                dialog.Report(new DialogProgress(Localizer.Get("msg.refactoring.fixingOccurrences", "Fixing the occurrences…"), null));
+            }
+        }
     }
 
     /// <summary>A checklist row's icon from the member kind the language server names (M34h's checklist dialog).</summary>
@@ -404,7 +570,7 @@ public sealed partial class ShellHost
         var details = await PreviewAsync(edit).ConfigureAwait(true);
         var files = edit.DocumentChanges.Select(c => c.TextDocument.Uri).Concat(edit.ResourceOperations.Select(o => o.Uri)).Distinct(StringComparer.Ordinal).Count();
         var apply = Localizer.Get("msg.refactoring.apply", "Apply");
-        var choice = await Dialogs.ShowAsync(new DialogRequest(title, files == 1 ? Localizer.Get("msg.refactoring.changesInOneFile", "Changes in 1 file:") : Localizer.Format("msg.refactoring.changesInFiles", "Changes in {0} files:", files), [apply, Localizer.Get("msg.refactoring.cancel", "Cancel")])
+        var choice = await Dialogs.ShowAsync(new DialogRequest(title, ChangesIn(files), [apply, Localizer.Get("msg.refactoring.cancel", "Cancel")])
         {
             Details = details,
         }).ConfigureAwait(true);
@@ -550,8 +716,9 @@ public sealed partial class ShellHost
     private async Task<IReadOnlyList<DetailLine>> PreviewAsync(WorkspaceEdit edit)
     {
         var lines = new List<DetailLine>();
-        foreach (var change in edit.DocumentChanges)
+        for (var index = 0; index < edit.DocumentChanges.Length; index++)
         {
+            var change = edit.DocumentChanges[index];
             if (DocumentUris.ToPath(change.TextDocument.Uri) is not { } path)
             {
                 continue;
@@ -563,7 +730,11 @@ public sealed partial class ShellHost
             lines.AddRange(DiffLines(text, change.Edits));
             if (lines.Count > MaxPreviewLines)
             {
-                lines.Add(new DetailLine("…"));
+                // A Fix All over a solution: the files after the cap are counted, not shown.
+                var more = edit.DocumentChanges.Skip(index + 1).Select(c => c.TextDocument.Uri).Distinct(StringComparer.Ordinal).Count();
+                lines.Add(new DetailLine(more == 0 ? "…" : more == 1
+                    ? Localizer.Get("msg.refactoring.oneMoreFile", "… and 1 more file")
+                    : Localizer.Format("msg.refactoring.moreFiles", "… and {0} more files", more)));
                 break;
             }
         }

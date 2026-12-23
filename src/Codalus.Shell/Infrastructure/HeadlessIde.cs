@@ -41,7 +41,7 @@ internal static partial class HeadlessIde
             return RefusedExitCode;
         }
 
-        var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
+        var paths = Codalus.Platform.AppPaths.ForThisApp(options.UserDataDir);
         if (Refusal(folder, paths.State) is { } refusal)
         {
             Console.Error.WriteLine(refusal);

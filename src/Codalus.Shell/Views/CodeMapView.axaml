@@ -1,0 +1,79 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Codalus.Shell.Views"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.CodeMapView"
+             x:DataType="views:CodeMapDocument">
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T codeMap.askForTheMapSDependencies}" AutomationProperties.Name="{l:T codeMap.refresh}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="refresh" />
+          <TextBlock Text="{l:T codeMap.refresh}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="toolbar" Command="{Binding RelayoutCommand}" ToolTip.Tip="{l:T codeMap.layOutTheWholeMapAgain}" AutomationProperties.Name="{l:T codeMap.layout}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="layout" />
+          <TextBlock Text="{l:T codeMap.layout}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="toolbar" Command="{Binding ToggleDirectionCommand}" ToolTip.Tip="{l:T codeMap.changeTheLayoutSDirection}" AutomationProperties.Name="{Binding DirectionLabel}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="arrow-up-down" />
+          <TextBlock Text="{Binding DirectionLabel}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="fit" Click="OnZoomToFit" ToolTip.Tip="{l:T codeMap.zoomToFitCtrl0}" AutomationProperties.Name="{l:T codeMap.zoomToFit}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="add" Click="OnZoomIn" ToolTip.Tip="{l:T codeMap.zoomInCtrlPlus}" AutomationProperties.Name="{l:T codeMap.zoomIn}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="subtract" Click="OnZoomOut" ToolTip.Tip="{l:T codeMap.zoomOutCtrlMinus}" AutomationProperties.Name="{l:T codeMap.zoomOut}" />
+      <TextBlock Classes="muted" Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" Margin="8,0" />
+    </controls:ToolbarPanel>
+    <TextBlock Classes="error" DockPanel.Dock="Top" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" Margin="8,4" />
+    <!-- The legend: each link category's color, shown or hidden. -->
+    <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Legend}" Margin="8,4" AutomationProperties.Name="{l:T codeMap.legend}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="views:CodeMapLegendItem">
+          <CheckBox IsChecked="{Binding IsVisible}" Margin="0,0,16,0" AutomationProperties.Name="{Binding Label}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Line StartPoint="0,2" EndPoint="30,2" Width="30" Height="4" StrokeThickness="2" VerticalAlignment="Center" Stroke="{DynamicResource Shell.Foreground}" Tag="{Binding Category}" Loaded="OnSwatchLoaded" />
+              <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+            </StackPanel>
+          </CheckBox>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Panel>
+      <controls:GraphCanvas x:Name="Canvas">
+        <controls:GraphCanvas.ContextMenu>
+          <ContextMenu x:Name="Menu">
+            <MenuItem controls:MenuEntry.Icon="go-to" Header="{l:T codeMap.goToCode}" Command="{Binding GoToCodeCommand}" InputGesture="Enter" />
+            <Separator />
+            <MenuItem controls:MenuEntry.Icon="add" Header="{l:T codeMap.expand}" Command="{Binding ExpandCommand}" InputGesture="Add" />
+            <MenuItem controls:MenuEntry.Icon="subtract" Header="{l:T codeMap.collapse}" Command="{Binding CollapseCommand}" InputGesture="Subtract" />
+            <Separator />
+            <MenuItem controls:MenuEntry.Icon="link" Header="{l:T codeMap.showRelated}" IsEnabled="{Binding CanShowRelated}">
+              <MenuItem controls:MenuEntry.Icon="call-hierarchy" Header="{l:T codeMap.whatItCalls}" Command="{Binding RelatedCommand}" CommandParameter="calls" />
+              <MenuItem controls:MenuEntry.Icon="call-hierarchy" Header="{l:T codeMap.whatCallsIt}" Command="{Binding RelatedCommand}" CommandParameter="callers" />
+              <MenuItem controls:MenuEntry.Icon="symbol-class" Header="{l:T codeMap.baseTypes}" Command="{Binding RelatedCommand}" CommandParameter="base" />
+              <MenuItem controls:MenuEntry.Icon="symbol-class" Header="{l:T codeMap.derivedTypes}" Command="{Binding RelatedCommand}" CommandParameter="derived" />
+              <MenuItem controls:MenuEntry.Icon="references" Header="{l:T codeMap.referencesToIt}" Command="{Binding RelatedCommand}" CommandParameter="references" />
+              <MenuItem controls:MenuEntry.Icon="symbol-field" Header="{l:T codeMap.fields}" Command="{Binding RelatedCommand}" CommandParameter="fields" />
+              <MenuItem controls:MenuEntry.Icon="symbol-method" Header="{l:T codeMap.members}" Command="{Binding RelatedCommand}" CommandParameter="members" />
+              <MenuItem controls:MenuEntry.Icon="symbol-class" Header="{l:T codeMap.containingType}" Command="{Binding RelatedCommand}" CommandParameter="containingType" />
+            </MenuItem>
+            <Separator />
+            <MenuItem controls:MenuEntry.Icon="trash" Header="{l:T codeMap.reMoveFromMap}" Command="{Binding RemoveCommand}" InputGesture="Delete" />
+          </ContextMenu>
+        </controls:GraphCanvas.ContextMenu>
+      </controls:GraphCanvas>
+      <TextBlock Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsMapEmpty}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+    </Panel>
+  </DockPanel>
+</UserControl>

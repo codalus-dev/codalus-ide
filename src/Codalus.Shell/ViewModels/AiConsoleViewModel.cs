@@ -72,6 +72,15 @@ public sealed class AiConsoleTabViewModel(string agent, string displayName, Agen
     /// <summary>The console's pipe for the IDE's tools and its config file: disposed when its CLI ends.</summary>
     internal IDisposable? Resources { get; set; }
 
+    /// <summary>Its turns' source in Agent Changes (M88): the same across restarts of this console.</summary>
+    internal string TurnSource { get; } = "console:" + Guid.NewGuid().ToString("N")[..12];
+
+    /// <summary>How its CLI's turns are seen (M88): its hooks, or the prompts typed in it.</summary>
+    internal Codalus.Workbench.Ai.Cli.AgentCliTurns Turns { get; set; }
+
+    /// <summary>The prompts typed in it, for a CLI that doesn't say when a turn begins (M88).</summary>
+    internal Codalus.Workbench.Ai.Turns.ConsolePrompts? Prompts { get; set; }
+
     /// <summary>Which of the agent's consoles this is (the second shows "Claude 2").</summary>
     internal int Number
     {

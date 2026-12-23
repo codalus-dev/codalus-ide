@@ -157,7 +157,7 @@ public sealed class PreviewService : IAsyncDisposable
             candidates.Add(fromEnv);
         }
 
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "wpfpreviewer", WpfPreviewerFileName));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("wpfpreviewer"), WpfPreviewerFileName));
         return candidates.FirstOrDefault(File.Exists);
     }
 
@@ -170,7 +170,7 @@ public sealed class PreviewService : IAsyncDisposable
             candidates.Add(fromEnv);
         }
 
-        candidates.Add(Path.Combine(AppContext.BaseDirectory, "mauipreviewer", MauiPreviewerFileName));
+        candidates.Add(Path.Combine(Components.Workloads.HostFolder("mauipreviewer"), MauiPreviewerFileName));
         return candidates.FirstOrDefault(File.Exists);
     }
 
@@ -290,7 +290,7 @@ public sealed class PreviewService : IAsyncDisposable
         }
 
         var projects = _solutions.Projects.Values.ToList();
-        var owner = projects.FirstOrDefault(p => p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, xamlPath)))
+        var owner = projects.FirstOrDefault(p => !p.IsSharedProject && p.Items.Any(i => SolutionService.PathComparer.Equals(i.Path, xamlPath)))
             ?? projects.Where(p => xamlPath.StartsWith(Path.GetDirectoryName(p.Path) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(p => p.Path.Length).FirstOrDefault()
             ?? throw new PreviewerException($"{Path.GetFileName(xamlPath)} isn't in a project of the solution.");
@@ -374,8 +374,14 @@ public sealed class PreviewService : IAsyncDisposable
             throw new PreviewerException("The previewer runs the project's code: trust this folder to preview its XAML.");
         }
 
+        if (MauiPreviewer() is null)
+        {
+            // The .NET MAUI workload isn't here (ADR 0140): asked for and downloaded first.
+            await Components.Workloads.EnsureAsync(Components.Workloads.Maui, cancellationToken).ConfigureAwait(false);
+        }
+
         var designer = MauiPreviewer()
-            ?? throw new PreviewerException($"The .NET MAUI previewer (mauipreviewer/{MauiPreviewerFileName}) isn't installed with this build of Codalus IDE.");
+            ?? throw new PreviewerException(Components.Workloads.MissingMessage(Components.Workloads.Maui, $"The .NET MAUI previewer (mauipreviewer/{MauiPreviewerFileName}) isn't installed with this build of Codalus IDE."));
         var assembly = string.Empty;
         if (owner.TargetFrameworks.Any(f => !f.Contains('-', StringComparison.Ordinal) && DotNetMajor(f) is not null))
         {

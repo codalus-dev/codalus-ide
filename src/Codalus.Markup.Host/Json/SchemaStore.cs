@@ -28,6 +28,8 @@ internal sealed class SchemaStore(string? cacheDirectory, bool allowDownloads, A
         (new Regex(@"^codalus-plugin\.json$", RegexOptions.IgnoreCase), "codalus-plugin.json"),
         (new Regex(@"^runtimeconfig\.template\.json$", RegexOptions.IgnoreCase), "runtimeconfig.template.json"),
         (new Regex(@"^(docker-)?compose(\.[^.]+)*\.ya?ml$", RegexOptions.IgnoreCase), "compose-spec.json"), // the Compose Specification's schema (M17a)
+        (new Regex(@"^Chart\.ya?ml$"), "helm-chart.json"), // SchemaStore's Helm Chart.yaml schema (M79b)
+        (new Regex(@"^(kustomization\.ya?ml|Kustomization)$"), "kustomization.json"), // SchemaStore's kustomization.yaml schema (M79b)
     ];
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
@@ -61,9 +63,9 @@ internal sealed class SchemaStore(string? cacheDirectory, bool allowDownloads, A
         }
 
         var name = Path.GetFileName(path);
-        if (s_bundled.FirstOrDefault(b => b.Name.IsMatch(name)) is { Resource: { } resource })
+        if (BundledFor(path) is { } bundled)
         {
-            return await _schemas.GetOrAdd("bundled:" + resource, _ => Task.FromResult<JsonSchema?>(Bundled(resource))).ConfigureAwait(false);
+            return await bundled.ConfigureAwait(false);
         }
 
         if (!AllowDownloads && CacheDirectory is null)
@@ -86,6 +88,16 @@ internal sealed class SchemaStore(string? cacheDirectory, bool allowDownloads, A
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> _matched = new(StringComparer.Ordinal);
+
+    /// <summary>The schema bundled for a file by its name (Compose, Chart.yaml, kustomization.yaml…), or null when none is.</summary>
+    public Task<JsonSchema?>? BundledFor(string path) =>
+        s_bundled.FirstOrDefault(b => b.Name.IsMatch(Path.GetFileName(path))) is { Resource: { } resource }
+            ? _schemas.GetOrAdd("bundled:" + resource, _ => Task.FromResult<JsonSchema?>(Bundled(resource)))
+            : null;
+
+    /// <summary>A schema file on disk (a chart's <c>values.schema.json</c>), read once.</summary>
+    public Task<JsonSchema?> FileAsync(string file) =>
+        _schemas.GetOrAdd("file:" + file, _ => Task.Run(() => LoadFile(file), CancellationToken.None));
 
     /// <summary>A bundled schema by resource name (tests and hover links).</summary>
     public static JsonSchema? Bundled(string resource)

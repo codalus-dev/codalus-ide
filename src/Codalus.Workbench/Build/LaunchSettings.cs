@@ -189,9 +189,18 @@ public sealed record LaunchPlan(
     /// <summary>The program in a WSL distribution, for the <c>WSL2</c> launch profile (M14c); null otherwise.</summary>
     public WslLaunch? Wsl { get; init; }
 
+    /// <summary>
+    /// The Godot game the plan starts (ADR 0121, M77a): under the debugger, GDScript's debugger (Godot's remote debugger,
+    /// served by codalus-gdscripthost) is in the session; null for other programs.
+    /// </summary>
+    public GodotGameLaunch? Godot { get; init; }
+
     /// <summary>The arguments as the program receives them.</summary>
     public IReadOnlyList<string> SplitArguments() => ArgumentList ?? Debugging.CommandLine.Split(Arguments);
 }
+
+/// <summary>A Godot game's run (<see cref="LaunchPlan.Godot"/>): the game's folder, and whether it has C# (the .NET debugger's too).</summary>
+public sealed record GodotGameLaunch(string GameDirectory, bool CSharp);
 
 /// <summary>
 /// A program in a WSL distribution (the <c>WSL2</c> launch profile, M14c): the Linux <c>dotnet</c> runs the Windows

@@ -28,7 +28,7 @@
     <!-- Tests only: the previewer's hand-written codec is checked against Avalonia's own transport (M19a). -->
     <PackageVersion Include="Avalonia.Remote.Protocol" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <!-- TextMate grammars and themes (ADR 0016): the tokenizer, VS Code's grammars and themes. -->
     <PackageVersion Include="Tint" Version="0.3.0" />
     <PackageVersion Include="Tint.Grammars" Version="0.3.0" />
@@ -46,6 +46,8 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.VisualBasic.Features" Version="$(RoslynVersion)" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="$(RoslynVersion)" />
     <PackageVersion Include="ICSharpCode.Decompiler" Version="11.3.0.10298" />
+    <!-- The layout of code maps, layer diagrams and class diagrams (M78a): MSAGL, in the language host (it is not trim-safe, so not in the shell). -->
+    <PackageVersion Include="AutomaticGraphLayout" Version="1.1.12" />
     <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
     <PackageVersion Include="Microsoft.Build" Version="17.11.48" />
     <PackageVersion Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
@@ -73,20 +75,20 @@
     <PackageVersion Include="ClickHouse.Driver" Version="1.7.0" />
     <PackageVersion Include="Snowflake.Data" Version="6.6.0" />
     <PackageVersion Include="CassandraCSharpDriver" Version="3.23.0" />
-    <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.15" />
+    <PackageVersion Include="MongoDB.Driver" Version="3.14.2" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <!-- Cloud sign-in, Cosmos DB and DynamoDB (M70c, D62). Cosmos DB's closed native parts are excluded in the host. -->
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
-    <PackageVersion Include="AWSSDK.Core" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.EC2" Version="4.1.101" />
-    <PackageVersion Include="AWSSDK.RDS" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.Redshift" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.RedshiftServerless" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.SSO" Version="4.1.100" />
-    <PackageVersion Include="AWSSDK.SSOOIDC" Version="4.1.100" />
+    <PackageVersion Include="AWSSDK.Core" Version="4.1.100.3" />
+    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.EC2" Version="4.1.101.1" />
+    <PackageVersion Include="AWSSDK.RDS" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.Redshift" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.RedshiftServerless" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.SecurityToken" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.SSO" Version="4.1.100.1" />
+    <PackageVersion Include="AWSSDK.SSOOIDC" Version="4.1.100.1" />
     <PackageVersion Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.154.0" />
   </ItemGroup>
   <ItemGroup Label="Installers and self-update (M31, M32; keep in step with the vpk version in eng/package.sh)">
@@ -118,6 +120,8 @@
     <PackageVersion Include="Mono.TextTemplating" Version="3.0.0" />
     <PackageVersion Include="Mono.TextTemplating.Roslyn" Version="3.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(RoslynVersion)" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="$(RoslynVersion)" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.VisualBasic" Version="$(RoslynVersion)" />
   </ItemGroup>
   <ItemGroup Label="Benchmarks">
     <PackageVersion Include="Vortice.Direct3D11" Version="3.9.0" />
@@ -125,7 +129,7 @@
     <PackageVersion Include="System.Drawing.Common" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Website (website/, the Blazor app GitHub Pages serves an export of; not shipped)">
-    <PackageVersion Include="Markdig" Version="1.6.0" />
+    <PackageVersion Include="Markdig" Version="1.8.0" />
   </ItemGroup>
   <ItemGroup Label="Testing (the .NET test plugin, ADR 0010 and 0011)">
     <PackageVersion Include="Microsoft.TestPlatform.TranslationLayer" Version="18.13.0" />

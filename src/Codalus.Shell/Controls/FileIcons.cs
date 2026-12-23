@@ -35,7 +35,7 @@ public static class FileIcons
         [".cs"] = "csharp", [".csx"] = "csharp",
         [".razor"] = "razor", [".cshtml"] = "razor",
         [".xaml"] = "xaml", [".axaml"] = "xaml",
-        [".xml"] = "xml", [".resx"] = "xml", [".xsd"] = "xml", [".nuspec"] = "xml", [".manifest"] = "xml", [".xlf"] = "xml",
+        [".xml"] = "xml", [".resx"] = "xml", [".xsd"] = "xml", [".nuspec"] = "xml", [".manifest"] = "xml", [".xlf"] = "xml", [".dgml"] = "xml", [".layerdiagram"] = "xml", [".cd"] = "xml",
         [".props"] = "tune", [".targets"] = "tune",
         [".json"] = "json", [".jsonc"] = "json",
         [".yml"] = "yaml", [".yaml"] = "yaml",

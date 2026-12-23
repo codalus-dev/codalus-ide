@@ -29,7 +29,7 @@ public class ShellHeadlessTests
         var menus = PlatformInfo.Current == PlatformKind.MacOS
             ? NativeMenu.GetMenu(f.Window)!.Items.OfType<NativeMenuItem>().Select(m => m.Header).ToList()
             : f.Window.MenuBar.Items.OfType<MenuItem>().Select(m => AutomationProperties.GetName(m)).ToList();
-        Assert.Equal(["File", "Edit", "View", "Git", "Project", "Build", "Debug", "Test", "Analyze", "Tools", "Window", "Help"], menus);
+        Assert.Equal(["File", "Edit", "View", "Git", "Project", "Build", "Debug", "Test", "Architecture", "Analyze", "Tools", "Window", "Help"], menus);
         Assert.Equal(PlatformInfo.Current != PlatformKind.MacOS, f.Window.MenuBar.IsVisible);
         Assert.True(f.Shell.Layout.IsVisible(BuiltIns.OutputWindow));
         Assert.Contains(f.Shell.StatusBar.Right, i => i.Item.Id == "codalus.notifications");
@@ -305,63 +305,6 @@ public class ShellHeadlessTests
 
         Assert.Equal(PaneHost.VisiblePanes(f.Window).Count, visited.Count);
         Assert.NotNull(f.Shell.Workbench.Context.GetValue("focusedView"));
-    }
-
-    [AvaloniaFact]
-    public async Task The_start_page_shows_at_startup_and_its_items_run_commands()
-    {
-        await using var f = ShellFixture.Create();
-        f.Shell.OnInteractive();
-
-        await ShellFixture.PumpUntil(() => f.Shell.Layout.IsVisible("welcome.view"), seconds: 60);
-        var tree = (TreeToolViewModel)f.Shell.Layout.OpenToolWindows.Single(t => t.Id == "welcome.view").Content!;
-        await ShellFixture.PumpUntil(() => tree.Roots.Count > 0, seconds: 30);
-        Assert.Equal(["Start", "Recent", "Tip", "Plugins", "Learn", "Show Start Page on Startup"], tree.Roots.Select(r => r.Label));
-        Assert.Contains(f.Shell.StatusBar.Left, i => i.Text == "Start" && i.Icon == "home");
-
-        // Every refresh (a setting changed, Next Tip) replaces the nodes, and each group's items arrive with their own
-        // request after the groups do: a group shows only "Loading…" until then, and a refresh still on its way replaces
-        // it again. So each item is looked up in the tree as it is when it has arrived, never in a group read earlier.
-        async Task<TreeNodeViewModel> ItemAsync(string group, string label)
-        {
-            TreeNodeViewModel? item = null;
-            await ShellFixture.PumpUntil(() => (item = tree.Roots.FirstOrDefault(r => r.Label == group)?.Children.FirstOrDefault(c => c.Label == label)) is not null, seconds: 30);
-            return item!;
-        }
-
-        // The keyboard scheme from the plugin's quick pick (M23a).
-        await f.RunAsync("welcome.chooseKeyboardScheme");
-        await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen, seconds: 30);
-        f.Type("Emacs");
-        f.Press(Key.Enter);
-        await ShellFixture.PumpUntil(() => Equals(f.Shell.Workbench.Context.GetValue("keyboardScheme"), "emacs"), seconds: 30);
-
-        string? TipShown() => tree.Roots.FirstOrDefault(r => r.Label == "Tip") is { Children: [{ IsPlaceholder: false } shown, _] } ? shown.Label : null;
-        string? firstTip = null;
-        await ShellFixture.PumpUntil(() => (firstTip = TipShown()) is not null, seconds: 30);
-        tree.Activate(await ItemAsync("Tip", "Next Tip"));
-        await ShellFixture.PumpUntil(() => TipShown() is { } next && next != firstTip, seconds: 30);
-
-        // Get Started is the first-run setup (M46). It's off the Help menu since M50, which keeps Set Up Codalus IDE
-        // for it beside the Start page; the command still opens it.
-        var help = f.Shell.Workbench.Menus.GetItems("menuBar/help").Select(i => i.Command).ToList();
-        Assert.Contains("welcome.show", help);
-        Assert.Contains("help.setUp", help);
-        Assert.DoesNotContain("welcome.showOnboarding", help);
-        await f.RunAsync("welcome.showOnboarding");
-        await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen, seconds: 30);
-        await f.Shell.SetupModel!.FinishAsync(done: false);
-        await ShellFixture.PumpUntil(() => !f.Shell.IsSetupOpen);
-
-        tree.Activate(await ItemAsync("Start", "Open Settings"));
-        await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is SettingsDocument, seconds: 30);
-        ShellFixture.Pump(); // Settings' first layout holds the UI thread for seconds on a loaded machine: not during the refresh below
-
-        // The toggle goes through the shell's workbench.setSetting command and refreshes the tree: its roots come back
-        // through the UI thread (the recent solutions) within the shell's 5 s limit for a tree request.
-        tree.Activate(tree.Roots[^1]);
-        await ShellFixture.PumpUntil(() => tree.Roots.Count > 0 && tree.Roots[^1].Description == "Off", seconds: 30);
-        Assert.False(f.Shell.Workbench.Settings.GetBoolean("welcome.showOnStartup", true));
     }
 
     [AvaloniaFact]

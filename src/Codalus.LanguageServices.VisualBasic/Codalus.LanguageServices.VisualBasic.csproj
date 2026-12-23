@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Codalus.LanguageServices.VisualBasic</AssemblyName>
+    <RootNamespace>Codalus.LanguageServices.VisualBasic</RootNamespace>
+    <Description>The Visual Basic workload (ADR 0140): Roslyn's Visual Basic compiler, workspace and features, which the C# language host loads from lshost-vb/ when a solution has Visual Basic (VisualBasicPart.cs in the host). It has no code of its own.</Description>
+    <!-- Roslyn's Visual Basic assemblies go to its folder: the host finds them there by name. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- As the host's (HostLocalizationTests keeps them the shell's catalogues). -->
+    <SatelliteResourceLanguages>en;de;el;es;fr;it;ja;pt-BR;zh-Hans</SatelliteResourceLanguages>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The same Roslyn as the host's C# (Directory.Packages.props' RoslynVersion): SharedLibrariesTests checks it. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Features" />
+  </ItemGroup>
+</Project>

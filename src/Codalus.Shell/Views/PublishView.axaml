@@ -8,7 +8,7 @@
                    x:DataType="vm:PublishViewModel">
   <ScrollViewer>
     <StackPanel Margin="16,12" Spacing="8" MaxWidth="760" HorizontalAlignment="Left">
-      <TextBlock Classes="heading" Text="{Binding ProjectName, StringFormat='Publish {0}'}" />
+      <TextBlock Classes="heading" Text="{Binding ProjectName, StringFormat={l:T publish.publishNamed}}" />
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:T publish.publishProfilesAreSavedInProperties}" />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <ComboBox x:Name="ProfileBox" MinWidth="240" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedName}" AutomationProperties.Name="{l:T publish.publishProfile}" />

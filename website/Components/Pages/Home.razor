@@ -3,8 +3,8 @@
 @inject ReleaseNotes Notes
 @inject SiteOptions Site
 
-<PageMeta Exact="true" Software="true" Title="Codalus IDE: the open-source .NET IDE for Windows, macOS and Linux"
-          Description="Codalus IDE is a free, open-source IDE for .NET, native on Windows, macOS and Linux: the classic IDE's look and feel everywhere, remote development over SSH, in WSL and in containers, and an MCP server that gives your coding agents the IDE's compiler, tests and debugger." />
+<PageMeta Exact="true" Software="true" Title="Codalus IDE: open-source, cross-platform C# and .NET IDE"
+          Description="A free, open-source IDE for C# and .NET on Windows, macOS and Linux: Roslyn editor, debugger, tests, profiler, Git and designers. MIT licensed, no telemetry." />
 
 <div class="container">
     <section class="hero">
@@ -18,7 +18,7 @@
                 <a class="pill rise" href="@Releases.ReleaseUrl(Releases.Nightly)"><span class="pill-tag">PREVIEW</span>Nightly builds are available while 0.x takes shape <Icon Name="arrow" Size="14" /></a>
             }
             <h1 class="display display-xl rise rise-1">A real .NET IDE.<br /><span class="accent">Native on every platform.</span></h1>
-            <p class="lead rise rise-2">An open-source IDE for .NET, free, MIT-licensed and without telemetry: editing, debugging, Hot Reload, tests, Git and profiling for every .NET app, from web to mobile.</p>
+            <p class="lead rise rise-2">A free, open-source, cross-platform IDE for C# and .NET, MIT-licensed and without telemetry: editing, debugging, Hot Reload, tests, Git and profiling for every .NET app, from web to mobile.</p>
             <div class="hero-actions rise rise-3">
                 <a class="button" href="download/" data-download-os @attributes="DownloadFiles">
                     <Icon Name="download" Size="18" />
@@ -43,7 +43,7 @@
         </figure>
     </section>
 
-    @if (Notes.Latest is { Highlights.Count: > 0 } note)
+    @if (Showcases.For(Releases.Stable) is null && Notes.Latest is { Highlights.Count: > 0 } note)
     {
         <section class="section" aria-labelledby="new">
             <div class="head-row">
@@ -105,6 +105,52 @@
         </div>
     </section>
 
+    @* A release's showcase (Showcase.cs) under the app models, not above them: its first picture so close to the top was
+       fetched as the page loaded, and Lighthouse's mobile performance fell to 94 (eng/lighthouse.sh needs 95). *@
+    @if (Showcases.For(Releases.Stable) is { } showcase)
+    {
+        <section class="spotlight reveal" aria-labelledby="new">
+            <div class="head-row">
+                <div class="section-head">
+                    <p class="eyebrow">New in @showcase.Version</p>
+                    <h2 class="heading" id="new">Codalus IDE @showcase.Version is out.</h2>
+                </div>
+                <a class="link-arrow" href="@ReleaseNotes.Url">Everything in @(Releases.Stable) <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="viewer tour" data-tabs>
+                <div class="tabs tabs-rail" role="tablist" aria-label="New in @showcase.Version" aria-orientation="vertical" hidden>
+                    @foreach (var feature in showcase.Features)
+                    {
+                        <button class="tab" type="button" role="tab" id="newtab-@feature.Key" aria-controls="new-@feature.Key" data-key="new-@feature.Key"><span>@feature.Title</span><span class="tab-ext">@feature.Tag</span></button>
+                    }
+                </div>
+                <div class="tour-shots">
+                    @foreach (var (feature, i) in showcase.Features.Select((f, i) => (f, i)))
+                    {
+                        <div class="shot model" role="tabpanel" id="new-@feature.Key" aria-labelledby="newtab-@feature.Key" hidden="@(i != 0)">
+                            <figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" data-video="@feature.VideoUrl" alt="@feature.Alt" /></figure>
+                            <div class="model-text">
+                                <div class="model-what">
+                                    <h3>@feature.Title</h3>
+                                    <ul>
+                                        @foreach (var point in feature.Points)
+                                        {
+                                            <li>@point</li>
+                                        }
+                                    </ul>
+                                </div>
+                                <div class="model-where">
+                                    <p class="model-where-label">What it's for</p>
+                                    <p>@feature.Summary</p>
+                                    <a class="link-arrow" href="@feature.Guide">@feature.Title in the guide <Icon Name="arrow" Size="16" /></a>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    }
     <section class="spotlight reveal" aria-labelledby="ai">
         <div class="head-row">
             <div class="section-head">
@@ -197,6 +243,25 @@
                         <li><span>@name</span><span>@role</span></li>
                     }
                 </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="section" aria-labelledby="switching">
+        <div class="section-head" style="margin-bottom: 28px">
+            <p class="eyebrow">Coming from another IDE?</p>
+            <h2 class="heading" id="switching">See how it fits before you switch.</h2>
+        </div>
+        <div class="groups">
+            <div class="card card-outline lift reveal">
+                <h3>Codalus, Visual Studio, Rider and VS Code</h3>
+                <p>What each costs, where it runs and what it's better at, including when one of the others is the right choice.</p>
+                <a class="link-arrow" href="compare/">Compare the .NET IDEs <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="card card-outline lift reveal">
+                <h3>C# development on Linux</h3>
+                <p>What works on Ubuntu, Fedora, Arch and the others, how to install it, and what still needs Windows or a Mac.</p>
+                <a class="link-arrow" href="csharp-ide-linux/">The C# IDE for Linux <Icon Name="arrow" Size="16" /></a>
             </div>
         </div>
     </section>

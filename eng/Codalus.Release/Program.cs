@@ -9,6 +9,8 @@ using Codalus.Release;
 //   codalus-release notes stable|nightly <version> [--repo owner/name] [--to REF] [--since TAG] [--changelog FILE]
 //   codalus-release feed-runtime <releases.<channel>.json> <version> <published app folder>
 //                                                                            the hosts' .NET runtime into the feed (M49)
+//   codalus-release setup-bundle <setup program> <installer> <output> <Velopack id> <version> <published app folder>
+//                                                                            Windows' Setup.exe (M101): asks for the folder, then runs the installer
 string? Option(string name) => Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
 
 if (args is ["feed-runtime", var feedPath, var feedVersion, var appFolder])
@@ -28,6 +30,23 @@ if (args is ["feed-runtime", var feedPath, var feedVersion, var appFolder])
         return count > 0 ? 0 : 1;
     }
     catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
+
+if (args is ["setup-bundle", var program, var installer, var output, var id, var setupVersion, var published])
+{
+    // No repository needed: eng/package.sh runs it on the installer Velopack just built.
+    try
+    {
+        var size = new DirectoryInfo(published).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        Codalus.Setup.SetupPayload.Append(program, installer, output, id, setupVersion, size);
+        Console.WriteLine($"{Path.GetFileName(output)}: {new FileInfo(output).Length >> 20} MB, installs {size >> 20} MB");
+        return 0;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
         Console.Error.WriteLine(ex.Message);
         return 1;

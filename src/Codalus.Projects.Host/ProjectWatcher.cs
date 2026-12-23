@@ -13,8 +13,20 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly Lock _gate = new();
+
+    /// <summary>
+    /// Whether each analyzer config file the watcher reported was there when it was reported (read and written by
+    /// <see cref="Flush"/> only): one is reported in <see cref="Changes.ConfigFolders"/> when that changes, or the first
+    /// time it's seen. The events alone don't say it: Windows reports a file renamed onto one (an editor's atomic save)
+    /// as that one deleted first (nightly 50696418829), and macOS reports one written over soon after it was made as
+    /// created again (FSEvents merges the flags, PR #860's run 50723818590).
+    /// </summary>
+    private readonly Dictionary<string, bool> _configsThere = new(s_pathComparer);
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(s_pathComparer);
     private readonly Dictionary<string, DateTime> _suppressed = new(s_pathComparer);
+
+    /// <summary>When each watched folder's watcher started.</summary>
+    private readonly Dictionary<string, DateTime> _watchedSince = new(s_pathComparer);
     private HashSet<string> _imports = new(s_pathComparer);
     private string _solution = string.Empty;
     private Pending _pending = new();
@@ -26,6 +38,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
     {
         /// <summary>The OS dropped events: anything under the watched folders (then in <see cref="Directories"/>) may have changed.</summary>
         public bool Overflowed { get; init; }
+
+        /// <summary>
+        /// Folders where an analyzer config file (<c>.editorconfig</c>, <c>.globalconfig</c>) was added, deleted or renamed
+        /// away: every project below them compiles with another set of them, not only one in the folder itself.
+        /// </summary>
+        public IReadOnlyList<string> ConfigFolders { get; init; } = [];
     }
 
     private sealed class Pending
@@ -37,6 +55,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         public HashSet<string> MSBuildFiles { get; } = new(s_pathComparer);
 
         public HashSet<string> Directories { get; } = new(s_pathComparer);
+
+        /// <summary>Analyzer config files reported added or gone: <see cref="Flush"/> says which really were.</summary>
+        public HashSet<string> Configs { get; } = new(s_pathComparer);
+
+        /// <summary>Analyzer config files something was renamed onto: there now, whether they replaced one or not.</summary>
+        public HashSet<string> RenamedOnto { get; } = new(s_pathComparer);
 
         public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0;
     }
@@ -63,6 +87,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             {
                 _watchers[stale].Dispose();
                 _watchers.Remove(stale);
+                _watchedSince.Remove(stale);
             }
 
             foreach (var root in roots.Where(r => !_watchers.ContainsKey(r) && Directory.Exists(r)))
@@ -73,15 +98,17 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
                     InternalBufferSize = 64 * 1024,
                 };
-                watcher.Created += (_, e) => OnEvent(e.FullPath, structural: true);
-                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true);
+                watcher.Created += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
+                watcher.Deleted += (_, e) => OnEvent(e.FullPath, structural: true, added: true);
                 watcher.Changed += (_, e) => OnEvent(e.FullPath, structural: false);
+                // A file renamed onto a name may have replaced one there (an editor's atomic save): not a file added.
                 watcher.Renamed += (_, e) =>
                 {
-                    OnEvent(e.OldFullPath, structural: true);
+                    OnEvent(e.OldFullPath, structural: true, added: true);
                     OnEvent(e.FullPath, structural: true);
                 };
                 watcher.Error += (_, _) => OnOverflow();
+                _watchedSince[root] = DateTime.UtcNow;
                 watcher.EnableRaisingEvents = true;
                 _watchers[root] = watcher;
             }
@@ -152,7 +179,8 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         }
     }
 
-    private void OnEvent(string path, bool structural)
+    /// <param name="added">The file is new there, or gone (created, deleted or renamed away), not written over.</param>
+    internal void OnEvent(string path, bool structural, bool added = false)
     {
         lock (_gate)
         {
@@ -188,6 +216,10 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             else if (structural && !IsBuildOutput(path))
             {
                 _pending.Directories.Add(Path.GetDirectoryName(path)!);
+                if (IsAnalyzerConfig(path))
+                {
+                    (added ? _pending.Configs : _pending.RenamedOnto).Add(path);
+                }
             }
             else
             {
@@ -227,13 +259,62 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
 
         if (!pending.IsEmpty)
         {
-            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed });
+            // One there as it was before was written over or replaced: a change to its text, which the language service reads
+            // itself, not one added or deleted.
+            var configFolders = new List<string>();
+            lock (_configsThere)
+            {
+                foreach (var config in pending.RenamedOnto)
+                {
+                    // Seen for the first time as a rename's new name (macOS adds Created for it too): there as it was.
+                    _configsThere.TryAdd(config, File.Exists(config));
+                }
+
+                foreach (var config in pending.Configs)
+                {
+                    var there = File.Exists(config);
+                    if (_configsThere.TryGetValue(config, out var was) ? was != there : !there || CreatedSinceWatched(config))
+                    {
+                        configFolders.Add(Path.GetDirectoryName(config)!);
+                    }
+
+                    _configsThere[config] = there;
+                }
+            }
+
+            configFolders = [.. configFolders.Distinct(s_pathComparer)];
+            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = configFolders });
         }
     }
 
+    /// <summary>
+    /// Whether an analyzer config file seen for the first time, and there, is new rather than one that was there before
+    /// the watch. On Windows and Linux the event says so; on macOS FSEvents keeps a file's "created" flag in the events of
+    /// later writes, also for one made before the watch started, so .NET's watcher raises Created for it written over.
+    /// </summary>
+    private bool CreatedSinceWatched(string config)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return true;
+        }
+
+        DateTime since;
+        lock (_gate)
+        {
+            since = _watchedSince.Where(w => IsSameOrUnder(config, w.Key)).Select(w => w.Value).DefaultIfEmpty(DateTime.MinValue).Min();
+        }
+
+        return File.GetCreationTimeUtc(config) >= since;
+    }
+
     private static bool IsMSBuildFile(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".csproj" or ".fsproj" or ".vbproj" or ".sqlproj" or ".dcproj" or ".props" or ".targets"
+        Path.GetExtension(path).ToLowerInvariant() is ".csproj" or ".fsproj" or ".vbproj" or ".sqlproj" or ".dcproj" or ".shproj" or ".projitems" or ".props" or ".targets"
         || Path.GetFileName(path).Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A file the SDK passes to the compiler as an analyzer config: an <c>.editorconfig</c> of a folder above the project's files, or a <c>.globalconfig</c>.</summary>
+    private static bool IsAnalyzerConfig(string path) =>
+        Path.GetFileName(path).Equals(".editorconfig", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".globalconfig", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsRestoreOutput(string path) =>
         Path.GetFileName(path).Equals("project.assets.json", StringComparison.OrdinalIgnoreCase);

@@ -38,6 +38,12 @@ internal sealed partial class SolutionSession
     {
         RequireTrusted("Item properties");
         var project = System.IO.Path.GetFullPath(parameters.Project);
+        if (SharedProject.Is(project))
+        {
+            using var shared = SharedProjectItems.Open(project);
+            return shared.Describe(parameters.Path);
+        }
+
         using var items = ProjectItems.Open(project, ItemGlobals(project));
         return items.Describe(parameters.Path);
     }
@@ -112,11 +118,30 @@ internal sealed partial class SolutionSession
         return new FileOperationResult(result.UpdatedFiles, [.. created]);
     }
 
-    private async Task<ItemEditResult> EditItemsAsync(string projectPath, Action<ProjectItems> edit)
+    private async Task<ItemEditResult> EditItemsAsync(string projectPath, Action<IProjectItemEdits> edit)
     {
         RequireTrusted("Project item edits");
         var project = System.IO.Path.GetFullPath(projectPath);
         bool changed;
+        if (SharedProject.Is(project))
+        {
+            // Its items are in its .projitems file, which the projects that import it read too.
+            string itemsFile;
+            using (var items = SharedProjectItems.Open(project))
+            {
+                edit(items);
+                changed = items.Save();
+                itemsFile = items.Path;
+            }
+
+            if (changed)
+            {
+                await ReevaluateAsync(ImportersOf(itemsFile)).ConfigureAwait(false);
+            }
+
+            return new ItemEditResult(changed, changed ? [itemsFile] : []);
+        }
+
         using (var items = ProjectItems.Open(project, ItemGlobals(project)))
         {
             edit(items);
@@ -136,9 +161,10 @@ internal sealed partial class SolutionSession
     /// folder workspace lists its folders from disk). Returns the project files that changed. A project file MSBuild
     /// can't read is left alone: the file operation itself is done.
     /// </summary>
-    private async Task<string[]> EditOwningProjectAsync(string path, Action<ProjectItems> edit, Func<string, bool>? worthOpening = null)
+    private async Task<string[]> EditOwningProjectAsync(string path, Action<IProjectItemEdits> edit, Func<string, bool>? worthOpening = null)
     {
-        if (IsFolder || !Trusted || OwningProject(path) is not { } project || !File.Exists(project) || (worthOpening is not null && !worthOpening(project)))
+        // (A shared project lists every file, so what arrives in its folder always changes its items file.)
+        if (IsFolder || !Trusted || OwningProject(path) is not { } project || !File.Exists(project) || (worthOpening is not null && !SharedProject.Is(project) && !worthOpening(project)))
         {
             return [];
         }
@@ -147,11 +173,25 @@ internal sealed partial class SolutionSession
         {
             return (await EditItemsAsync(project, edit).ConfigureAwait(false)).UpdatedFiles;
         }
-        catch (Microsoft.Build.Exceptions.InvalidProjectFileException)
+        catch (Exception ex) when (ex is Microsoft.Build.Exceptions.InvalidProjectFileException || (ex is InvalidOperationException && SharedProject.Is(project)))
         {
-            return [];
+            return []; // (a shared project without its .projitems file has nowhere to list the file)
         }
     }
+
+    /// <summary>The loaded projects that read <paramref name="itemsFile"/> (a <c>.projitems</c>): its shared project and those that import it.</summary>
+    private List<string> ImportersOf(string itemsFile) =>
+        [.. ProjectPaths.Where(p => !IsUnloaded(p) && _evaluated.TryGetValue(p, out var evaluated) && evaluated.Imports.Contains(itemsFile, s_pathComparer))];
+
+    /// <summary>
+    /// The <c>.projitems</c> files the loaded projects read (shared projects' and plain imports'): their items name files
+    /// explicitly, so file operations keep them in step as they do project files.
+    /// </summary>
+    private List<string> ItemsFiles() =>
+        [.. _evaluated.Values.SelectMany(e => e.Imports).Where(SharedProject.IsItemsFile).Distinct(s_pathComparer)];
+
+    /// <summary>The project files and <c>.projitems</c> files that may name a file explicitly.</summary>
+    private IEnumerable<string> ProjectAndItemsFiles(IEnumerable<string> projects) => projects.Concat(ItemsFiles()).Distinct(s_pathComparer);
 
     /// <summary>Whether the project file names a <c>Folder</c> item (a created file may take one away), without evaluating it.</summary>
     private static bool HasFolderItems(string project) =>
@@ -182,13 +222,27 @@ internal sealed partial class SolutionSession
                 continue;
             }
 
-            if (_editor.TakeItems(project, source, copy, carried))
+            // (A shared project's items are in its .projitems file.)
+            var file = SharedProject.Is(project) ? SharedProject.ItemsFile(project) ?? project : project;
+            if (_editor.TakeItems(file, source, copy, carried))
             {
-                updated.Add(project);
+                updated.Add(file);
             }
         }
 
-        if (target is not null && carried.Count > 0 && Trusted)
+        if (target is not null && carried.Count > 0 && Trusted && SharedProject.Is(target))
+        {
+            if (SharedProject.ItemsFile(target) is { } itemsFile && File.Exists(itemsFile))
+            {
+                using var items = SharedProjectItems.Open(target);
+                items.Receive(destination, carried);
+                if (items.Save())
+                {
+                    updated.Add(itemsFile);
+                }
+            }
+        }
+        else if (target is not null && carried.Count > 0 && Trusted)
         {
             using var items = ProjectItems.Open(target, ItemGlobals(target));
             items.Receive(destination, carried);
@@ -346,13 +400,26 @@ internal sealed partial class SolutionSession
             throw new ArgumentException("A template and a name are required.");
         }
 
+        // A shared project can't be evaluated for a template's constraints (and dotnet new, finding it in the folder,
+        // refuses): a project that imports its files stands in, since that is where they compile. With none, dotnet new
+        // has nothing to run for, so it isn't run.
+        var project = parameters.Project is { Length: > 0 } named ? System.IO.Path.GetFullPath(named) : null;
+        if (project is not null && SharedProject.Is(project))
+        {
+            var sharedItems = SharedProject.ItemsFile(project);
+            project = (sharedItems is null ? null : ImportersOf(sharedItems).FirstOrDefault(p => !SharedProject.Is(p)))
+                ?? throw new InvalidOperationException(
+                    $"No project imports {System.IO.Path.GetFileName(project)} yet, and a dotnet new template runs in the project that compiles its files: "
+                    + $"add <Import Project=\"...\\{System.IO.Path.GetFileName(sharedItems ?? System.IO.Path.ChangeExtension(project, ".projitems"))}\" Label=\"Shared\" /> to one, or pick one of Codalus's own templates.");
+        }
+
         var output = System.IO.Path.GetFullPath(parameters.OutputDirectory);
         Directory.CreateDirectory(output);
         var before = Snapshot(output);
         var args = new List<string> { "new", parameters.Template, "--name", parameters.Name, "--output", output };
-        if (parameters.Project is { Length: > 0 } project)
+        if (project is not null)
         {
-            args.AddRange(["--project", System.IO.Path.GetFullPath(project)]);
+            args.AddRange(["--project", project]);
         }
 
         if (parameters.Language is { Length: > 0 } language)
@@ -367,10 +434,10 @@ internal sealed partial class SolutionSession
         }
 
         var (exitCode, text) = await RunCliAsync(output, args, cancellationToken).ConfigureAwait(false);
-        if (exitCode != 0 && text.Contains("is not restored", StringComparison.Ordinal) && parameters.Project is { Length: > 0 } unrestored)
+        if (exitCode != 0 && text.Contains("is not restored", StringComparison.Ordinal) && project is not null)
         {
             // A project-capability constraint evaluates the project's assets: restore it, then try again.
-            await RunCliAsync(SolutionDirectory, ["restore", System.IO.Path.GetFullPath(unrestored), "--nologo"], cancellationToken).ConfigureAwait(false);
+            await RunCliAsync(SolutionDirectory, ["restore", project, "--nologo"], cancellationToken).ConfigureAwait(false);
             (exitCode, text) = await RunCliAsync(output, args, cancellationToken).ConfigureAwait(false);
         }
 
@@ -384,6 +451,18 @@ internal sealed partial class SolutionSession
         }
 
         var created = Snapshot(output).Where(f => !before.Contains(f)).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (created.Length > 0 && parameters.Project is { Length: > 0 } shared && SharedProject.Is(shared) && File.Exists(SharedProject.ItemsFile(shared)))
+        {
+            // A shared project lists every file: the new ones go into its .projitems file, as a created file does.
+            await EditItemsAsync(shared, items =>
+            {
+                foreach (var file in created)
+                {
+                    items.Arrived(file);
+                }
+            }).ConfigureAwait(false);
+        }
+
         return new InstantiateTemplateResult(created, text);
     }
 

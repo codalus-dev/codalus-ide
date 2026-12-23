@@ -53,6 +53,7 @@ public sealed class App : Application
         // editor's and the compare view's colors read 15% dimmer (#83). The classic IDE has no fade either; zero turns it off.
         Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.RevealDuration = TimeSpan.Zero;
         Controls.ResizeEdges.Install(); // every resize edge grabbable across 8 px (#574)
+        Editor.AvaloniaEditBoxSelection.Configure();
 
         // Shift+F10 opens the focused control's menu, as the Menu key does: the classic IDE's key, which the user guide
         // names, where the platform's own keys lack it (Avalonia's X11 has the Menu key alone). On its press: a gesture

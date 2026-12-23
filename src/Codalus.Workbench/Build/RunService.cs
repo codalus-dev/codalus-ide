@@ -678,7 +678,7 @@ public sealed class RunService : IDisposable
             throw new InvalidOperationException(Localizer.Format("msg.godot.notDotnet", "The Godot at {0} is its standard build, which can't run C# games. Install Godot's .NET build and set it in Options (godot.executablePath).", godot.Executable));
         }
 
-        var plan = GodotLaunch.Plan(godot.Executable, gameDirectory, scene, profile);
+        var plan = GodotLaunch.Plan(godot.Executable, gameDirectory, scene, profile) with { Godot = new GodotGameLaunch(Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameDirectory)), csharp) };
         return godot.Version is { } version ? plan with { Notes = [Localizer.Format("msg.godot.version", "Godot {0}", version)] } : plan;
     }
 
@@ -735,10 +735,18 @@ public sealed class RunService : IDisposable
         {
             plan = await ImportGodotGameAsync(plan, info.GodotProjectDir!, cancellationToken).ConfigureAwait(false);
         }
+        else if (profile is null or { CommandName: "Project" } && CheckProjectRuntime is { } check)
+        {
+            // Only an actual local start, before ProgramPlan creates a live session for the new process.
+            await check(info, plan, cancellationToken).ConfigureAwait(false);
+        }
 
         plan = profile is not { CommandName: LaunchProfile.RoslynComponent } && ProgramPlan is { } hook ? hook(info, plan) : plan;
         return plan.Wsl is not null && PrepareWsl is { } prepare ? await prepare(info, plan, cancellationToken).ConfigureAwait(false) : plan;
     }
+
+    /// <summary>Checks the local project's runtime for Run and Debug. Throws <see cref="RunNotStartedException"/> after offering an install.</summary>
+    public Func<RunInfo, LaunchPlan, CancellationToken, Task>? CheckProjectRuntime { get; set; }
 
     /// <summary>
     /// Readies the plan of a <c>WSL2</c> profile's run in its distribution, once per start (<see cref="LaunchPlanAsync(RunInfo, LaunchProfile?, CancellationToken)"/>):

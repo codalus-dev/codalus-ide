@@ -124,7 +124,7 @@ Tools → Options → Environment → **System Integration** has two choices, bo
 
 On Linux, either choice also puts the Codalus IDE logo in your icon theme (`~/.local/share/icons/hicolor`), so the menus, the file managers and a taskbar entry pinned from the window show it when you run the AppImage or the tarball, which install no icon of their own. It goes when both choices are off.
 
-What it starts is this copy of Codalus IDE (the installed app, the AppImage file, or a development build), with your `--user-data-dir` if you started it with one. The folder or solution opens in a running window that has nothing open; otherwise in a new window. When a check box is neither on nor off, the entries are partly there (one was removed by hand, or a file manager was installed since) or start another copy of Codalus IDE: clicking it removes them, and clicking again registers them all for this copy.
+What it starts is this copy of Codalus IDE (the installed app, the AppImage file, or a development build), with your `--user-data-dir` if you started it with one. The folder or solution opens in a running window that has nothing open; otherwise in a new window. A window that has it open already, or is opening it, comes to the front instead. When a check box is neither on nor off, the entries are partly there (one was removed by hand, or a file manager was installed since) or start another copy of Codalus IDE: clicking it removes them, and clicking again registers them all for this copy.
 
 ## Window layouts
 
@@ -200,7 +200,7 @@ Language Services → **Compiler Messages Language** (`languageServices.messages
 
 ## Components
 
-Some tools are downloaded the first time a feature needs them: Node.js, the web language servers, the F# language service (FsAutoComplete and Fantomas), the browser debugger, netcoredbg for remote machines, and converted icon themes. **Tools → Components…** lists them with their version, size and licence. **Download Now** gets one ahead of time, and **Remove** frees its space; it comes back when a feature needs it.
+Some tools are downloaded the first time a feature needs them: Node.js, the web language servers, the F# language service (FsAutoComplete and Fantomas), the browser debugger, netcoredbg for remote machines, and converted icon themes. **Tools → Workloads and Components…** lists them on its **Individual components** tab, with their version, size and licence. **Download Now** gets one ahead of time, and **Remove** frees its space; it comes back when a feature needs it.
 
 The parts of Codalus IDE that only some features use aren't in the package either. They come from the release of your version, checked against the checksum your package lists:
 - the **remote server** for Linux x64 and Arm64, and the build, C#, markup and plugin **hosts for other platforms**, for a [remote window](remote.md#the-server);
@@ -212,7 +212,26 @@ The first feature that needs some of them asks once for all of them, with their 
 
 **Offline layout**: on a machine with internet access, **Export Offline Layout…** copies the downloaded components to a folder. On a machine without it, **Import Offline Layout…** copies them in, so no feature tries to download anything. The .NET SDK has its own offline installer, and the layout doesn't include it.
 
-**Import Downloaded Component…** installs one of the parts above from a file downloaded by hand from your version's release page (`codalus-server-…`, `codalus-hosts-…`, `codalus-debugger-…`, `codalus-duckdb-…`): it's recognized by its checksum, whatever the file is called, and another version's is refused. An administrator can also point `CODALUS_COMPONENTS_SOURCE` at a shared folder of them.
+**Import Downloaded Component…** installs one of the parts above from a file downloaded by hand from your version's release page (`codalus-server-…`, `codalus-hosts-…`, `codalus-debugger-…`, `codalus-duckdb-…`, `codalus-workload-…`): it's recognized by its checksum, whatever the file is called, and another version's is refused. An administrator can also point `CODALUS_COMPONENTS_SOURCE` at a shared folder of them.
+
+### Workloads
+
+From 1.5, the parts of Codalus IDE that only some developers use are **workloads**, downloaded when you need them instead of coming with the package:
+
+| Workload | What it brings |
+|---|---|
+| **Data** | The [Database Explorer](data.md), query editors, table data and schema compare, for SQL Server, PostgreSQL, MySQL and MariaDB, SQLite, DuckDB and ClickHouse |
+| **Cloud and NoSQL databases** | MongoDB, Redis, Cassandra, Cosmos DB, DynamoDB, Snowflake and Redshift in the Database Explorer, signing in with Azure (Entra ID) or AWS, and the explorer's Azure and AWS nodes. It works with **Data** |
+| **.NET MAUI** | The [MAUI XAML Previewer](maui.md), and the Live Visual Tree in MAUI apps |
+| **Profiling and diagnostics** | The [Performance Profiler](profiling.md), Diagnostic Tools, counters, memory snapshots, dumps and the Requests window |
+| **Visual Basic** | [Visual Basic](visual-basic.md) projects: completion, errors, refactorings, the Windows Forms designer and debugging expressions in `.vb` files. Without it, C# works as before and a Visual Basic project isn't loaded; opening one asks for it, and its projects load once it's downloaded, without reopening the solution |
+| **Godot** | [GDScript](gdscript.md) editing and [shaders](godot.md#shaders) checked as you type, [debugging GDScript](godot.md#debugging-gdscript) and its tests, and the running game's [scene tree and Hot Reload](godot.md#the-running-games-scene-tree) |
+
+**Pick them at setup**: the first-run setup has a **Workloads** step. Each workload is a card with its icon, size and what it brings, in two groups (**Apps and games**: .NET MAUI, Godot, Visual Basic; **Data and tools**: Data, Cloud and NoSQL databases, Profiling and diagnostics), and none is checked. Click a card (or `Space` on it) to check it: it gets an accent bar at its left, and the **Details** pane at the right lists what you checked, with the total download under it. The ones you check are downloaded in the background when the setup is done; skip the step and nothing is downloaded.
+
+**Later**: **Tools → Workloads and Components…** shows the same cards on its **Workloads** tab, each saying whether it's downloaded. Check one to download it, clear one to remove it (it frees its space and isn't downloaded again without asking): **Details** lists each change (*To download*, *To remove*) with the total download and the space it frees, and **Apply Changes** makes them; removing asks first. The other components are on the **Individual components** tab.
+
+Every feature stays in the menus. The first time you use one whose workload isn't downloaded, it asks, as for the parts above (**Download**, **Always Download**, **Cancel**): the workload comes from your version's release, checked against the checksum your package lists, and stays for the next versions, which update it before their restart. **Cancel** isn't asked again until the IDE restarts. An IDE updated from 1.4, which had every workload, asks at its first start which to keep: **Choose Workloads** shows them all checked, **Download** downloads the checked ones in the background, and **Skip** downloads none. When a later version adds workloads, its first start shows **Choose Workloads** again, with the ones you have checked and the new ones marked **New**, unchecked: check the ones you'll use and press **Download**, or **Skip**. Each new workload is offered once. **Don't show this again** turns off the setting **Offer New Workloads** (`workloads.offerNew`, Environment → Components), and a new workload is then asked for only when a feature first needs it. Workloads go to an air-gapped machine as the other parts do: an offline layout, **Import Downloaded Component…** with the release's `codalus-workload-…` file, or `CODALUS_COMPONENTS_SOURCE`. A build from source carries every workload, and its setup has no Workloads step.
 
 ## Keyboard shortcuts
 
@@ -243,13 +262,13 @@ Tools → Open Keyboard Shortcuts lists every command with its shortcut.
 - **Update Channel** (`update.channel`): stable releases or nightly builds. Empty follows the channel the build came from. Switching from nightly builds to stable releases installs the newest stable release, even when it is older, after you confirm. For the `.deb`, `.rpm` and Arch packages it only chooses which releases you're told about: it doesn't change the repository your package manager reads.
 - **Other installs**: the `.deb` and `.rpm` update with the system (`apt upgrade`, `dnf upgrade`, `zypper update`) from the repository you added. The notice that a release is out gives the command to run, and **Copy Command** copies it: your package manager's own upgrade when its stable repository has the release; otherwise (a nightly build, an older stable release, or no stable repository) one that downloads the release's package and installs it ([Nightly builds](getting-started.md#nightly-builds-on-linux)). On Arch Linux, the install command run again updates `codalus-bin` to the newest stable release ([Getting started](getting-started.md#arch-linux)); the zip, `.app` zip and tar.gz say that a release is out and link to it. The Homebrew cask installs the `.app` zip, so it says the same: `brew upgrade` updates it once the tap has the release. Development builds never check.
 - **A release that needs another .NET runtime**: each release's signed update feed says which .NET runtime its helper processes need. When that runtime isn't installed, the release isn't downloaded; a warning says "Codalus IDE X is available, but it needs the .NET … runtime, which isn't installed", with **Install .NET …** (which then checks again and downloads it) and **Update Anyway**.
-- **What's New** (Help → What's New): the release notes of the versions you skipped, shown once after an update.
+- **What's New** (Help → What's New): the release notes of the versions you skipped, shown once after an update; before any update, the notes of the version you have, which Codalus IDE carries (the Start page shows their headlines).
 
 **Network access.** Codalus IDE connects to these places, and each can be turned off:
 
 | What | Where | When | Off |
 |---|---|---|---|
-| Update checks and downloads | `api.github.com`, GitHub's release downloads | after startup, then every 4 hours | Updates → off |
+| Update checks and downloads | `github.com` and its release downloads; `api.github.com` when they don't have the answer | after startup, then every 4 hours | Updates → off |
 | NuGet | your NuGet feeds (nuget.org by default) | restore, the package manager | your `NuGet.Config` |
 | Node.js and the web language servers | `nodejs.org`, the npm registry | the first web file, after asking | Web → Web Language Servers → off |
 | The browser debugger (vscode-js-debug) | GitHub's release downloads | the first browser debug session | don't debug in the browser |

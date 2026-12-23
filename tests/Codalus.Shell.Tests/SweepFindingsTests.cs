@@ -256,6 +256,34 @@ public sealed class SweepFindingsTests
         Assert.Contains("Hello, world", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Every_document_that_saves_has_File_Save_and_Ctrl_S()
+    {
+        // The class diagram saved through ISavableDocument, but its kind wasn't in file.save's enablement: File → Save was
+        // grayed and Ctrl+S did nothing (M78c QA). Every such document's kind must be there, for the menu and the key.
+        var builtIns = File.ReadAllText(Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "BuiltIns.cs"));
+        var kinds = System.Text.RegularExpressions.Regex.Matches(builtIns, @"activeDocumentKind =~ /\^\(([a-zA-Z|]+)\)\$/ \|\| diffCanSave")
+            .Select(m => m.Groups[1].Value.Split('|').ToHashSet(StringComparer.Ordinal))
+            .ToList();
+        Assert.Equal(2, kinds.Count); // the key binding and the command
+        var sources = Directory.EnumerateFiles(Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell"), "*.cs", SearchOption.AllDirectories)
+            .Select(File.ReadAllText)
+            .ToList();
+        var savable = typeof(ShellHost).Assembly.GetTypes()
+            .Where(t => typeof(ISavableDocument).IsAssignableFrom(t) && !t.IsAbstract && t != typeof(DiffDocument))
+            .ToList();
+        Assert.Contains(typeof(ClassDiagramDocument), savable);
+        foreach (var type in savable)
+        {
+            var source = sources.Single(text => text.Contains($"class {type.Name} ", StringComparison.Ordinal));
+            var start = source.IndexOf($"class {type.Name} ", StringComparison.Ordinal);
+            var kind = System.Text.RegularExpressions.Regex.Match(source[start..], @"override string Kind => ""(\w+)""") is { Success: true } literal
+                ? literal.Groups[1].Value
+                : System.Text.RegularExpressions.Regex.Match(source[start..], @"string DocumentKind = ""(\w+)""").Groups[1].Value; // a constant
+            Assert.All(kinds, k => Assert.True(k.Contains(kind), $"{type.Name} ({kind}) isn't in file.save's enablement"));
+        }
+    }
+
     [AvaloniaFact]
     public async Task Git_history_from_the_Solution_Explorer_shows_the_item_right_clicked()
     {

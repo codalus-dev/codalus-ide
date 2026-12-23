@@ -2,6 +2,7 @@ using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Shell.Views;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 using Codalus.Workbench.WinForms;
@@ -84,7 +85,7 @@ public sealed partial class ShellHost
     {
         Layout.ActiveDocumentChanged += (_, document) =>
         {
-            Toolbox.IsAvailable = document is WinFormsDesignerDocument;
+            Toolbox.IsAvailable = document is WinFormsDesignerDocument or ClassDiagramDocument; // the Class Designer's items for a class diagram (M78c)
             if (document is WinFormsDesignerDocument designer)
             {
                 PropertySource = designer;
