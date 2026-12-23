@@ -92,6 +92,26 @@ public sealed class AgentRulesShellTests
     }
 
     [AvaloniaFact]
+    public async Task Import_with_nothing_to_import_offers_to_generate_it_and_takes_an_open_offer_away()
+    {
+        // QA: it said so in the status bar only, and an offer it had answered stayed open.
+        await using var f = ShellFixture.Create();
+        var folder = await OpenAsync(f);
+        var notifications = f.Shell.Workbench.Notifications;
+        f.Shell.Run("ai.rules.import");
+        await ShellFixture.PumpUntil(() => notifications.Items.Any(n => n.Actions.Contains("Generate It")));
+        notifications.Choose(notifications.Items.Single(n => n.Actions.Contains("Generate It")), "Generate It");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model is { IsModified: true } model && model.Path == Path.Combine(folder, "AGENTS.md"));
+
+        File.WriteAllText(Path.Combine(folder, "GEMINI.md"), "Ours.\n");
+        await f.RunAsync("file.save");
+        await ShellFixture.PumpUntil(() => notifications.Items.Any(n => n.Actions.Contains("Import It")));
+        await f.ExecuteAsync("ai.rules.import");
+        Assert.DoesNotContain(notifications.Items, n => n.Actions.Contains("Import It"));
+        Assert.Equal("@AGENTS.md\n\nOurs.\n", File.ReadAllText(Path.Combine(folder, "GEMINI.md")));
+    }
+
+    [AvaloniaFact]
     public async Task Agents_ask_for_the_rules_that_hold_for_a_file()
     {
         await using var f = ShellFixture.Create();

@@ -38,6 +38,7 @@ public sealed partial class ShellHost
 
     // An AGENTS.md made here and not saved yet: what comes next is offered once it is.
     private string? _generatedRules;
+    private Notification? _agentRulesOffer;
 
     /// <summary>The folder the rules are of: the repository's root, or the solution's folder outside one; null in a remote window.</summary>
     public string? AgentRulesRoot { get; private set; }
@@ -311,9 +312,11 @@ public sealed partial class ShellHost
         }
 
         var add = Localizer.Get("msg.agentRules.addImport", "Import It");
-        if (await Workbench.Notifications.Show(NotificationSeverity.Info,
-            Localizer.Format("msg.agentRules.pointersMissing", "{0} doesn't bring in AGENTS.md, so its agent doesn't follow it. Add a line that imports it?", string.Join(", ", missing.Select(m => Path.GetFileName(m.Path)))),
-            [add, Localizer.Get("msg.agentRules.notNow", "Not Now")]).Result.ConfigureAwait(true) == add)
+        _agentRulesOffer = Workbench.Notifications.Show(NotificationSeverity.Info,
+            missing.All(m => m.Creates) ? Localizer.Get("msg.agentRules.geminiMissing", "Gemini CLI reads GEMINI.md, not AGENTS.md. Add a GEMINI.md that imports it?")
+                : Localizer.Format("msg.agentRules.pointersMissing", "{0} doesn't bring in AGENTS.md, so its agent doesn't follow it. Add a line that imports it?", string.Join(", ", missing.Select(m => Path.GetFileName(m.Path)))),
+            [add, Localizer.Get("msg.agentRules.notNow", "Not Now")]);
+        if (await _agentRulesOffer.Result.ConfigureAwait(true) == add)
         {
             await AddAgentRulesPointersAsync().ConfigureAwait(true);
         }
@@ -329,8 +332,20 @@ public sealed partial class ShellHost
 
         if (!File.Exists(Path.Combine(await Task.Run(() => AgentRulesFiles.RootOf(solution.Directory)).ConfigureAwait(true), AgentRulesFiles.AgentsFile)))
         {
-            ShowMessage(Localizer.Get("msg.agentRules.noAgentsFile", "There's no AGENTS.md yet: Tools › AI › Generate Agent Rules makes one."));
+            var generate = Localizer.Get("msg.agentRules.generateIt", "Generate It");
+            if (await Workbench.Notifications.Show(NotificationSeverity.Info, Localizer.Get("msg.agentRules.noAgentsFile", "There's no AGENTS.md to import yet. Generate one from the solution?"),
+                [generate, Localizer.Get("msg.agentRules.notNow", "Not Now")]).Result.ConfigureAwait(true) == generate)
+            {
+                await GenerateAgentRulesAsync().ConfigureAwait(true);
+            }
+
             return;
+        }
+
+        if (_agentRulesOffer is { } offer)
+        {
+            _agentRulesOffer = null;
+            Workbench.Notifications.Dismiss(offer); // answered by the command itself
         }
 
         var missing = await MissingAgentRulesPointersAsync().ConfigureAwait(true);
