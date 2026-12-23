@@ -121,7 +121,7 @@ public sealed class TunnelService : IDisposable
             if (ex is System.ComponentModel.Win32Exception)
             {
                 throw new TunnelException(
-                    Localizer.Format("msg.tunnels.toolNotFound", "cloudflared, Cloudflare's tunnel tool, wasn't found ({0}). Install it, or set '{1}'.", ex.Message, Cloudflared.ToolSetting), ex) { ToolMissing = true };
+                    Localizer.Format("msg.tunnels.toolNotFound", "cloudflared, Cloudflare's tunnel tool, wasn't found ({0}). Install it, or set '{1}'.", start.FileName, Cloudflared.ToolSetting), ex) { ToolMissing = true };
             }
 
             throw;

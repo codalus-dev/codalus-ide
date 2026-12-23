@@ -30,6 +30,7 @@ public sealed partial class DialogView : UserControl
     /// <summary>A preview's smallest size where the window has room (a document's minimum width, ui-guidelines.md).</summary>
     public static readonly Size PreviewMinSize = new(640, 400);
 
+    private TopLevel? _enterWindow;
     private DialogViewModel? _viewModel;
 
     public DialogView()
@@ -189,6 +190,11 @@ public sealed partial class DialogView : UserControl
             return;
         }
 
+        if (e.Key == Key.Enter)
+        {
+            SwallowEnterUp();
+        }
+
         switch (e.Key)
         {
             case Key.Escape:
@@ -207,6 +213,27 @@ public sealed partial class DialogView : UserControl
                 vm.ToggleSelectedChoice();
                 e.Handled = true;
                 break;
+        }
+    }
+
+    /// <summary>
+    /// The Enter that closes a dialog is over when it comes up: by then the focus is back where it was, and a split button
+    /// (the toolbar's Start) clicks on Enter's release, so accepting a dialog opened from its menu also started the app.
+    /// </summary>
+    private void SwallowEnterUp()
+    {
+        _enterWindow?.RemoveHandler(KeyUpEvent, OnEnterUp); // a held key repeats
+        _enterWindow = TopLevel.GetTopLevel(this);
+        _enterWindow?.AddHandler(KeyUpEvent, OnEnterUp, RoutingStrategies.Tunnel);
+    }
+
+    private void OnEnterUp(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            _enterWindow?.RemoveHandler(KeyUpEvent, OnEnterUp);
+            _enterWindow = null;
+            e.Handled |= _viewModel is not { IsOpen: true };
         }
     }
 }

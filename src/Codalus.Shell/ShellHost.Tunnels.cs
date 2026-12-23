@@ -20,6 +20,7 @@ public sealed partial class ShellHost
     private readonly Lock _tunnelGate = new();
     private IReadOnlyList<TunnelDefinition> _tunnelDefinitions = [];
     private string? _activeTunnel;
+    private string? _openingMessage;
 
     public TunnelService Tunnels { get; } = new();
 
@@ -396,7 +397,12 @@ public sealed partial class ShellHost
         TunnelsWindow.Refresh();
         if (name is not null)
         {
-            StatusBar.ShowMessage(Localizer.Format("msg.tunnels.opening", "Opening a tunnel to {0}…", name), TimeSpan.FromSeconds(8));
+            _openingMessage = Localizer.Format("msg.tunnels.opening", "Opening a tunnel to {0}…", name);
+            StatusBar.ShowMessage(_openingMessage);
+        }
+        else if (StatusBar.Message == _openingMessage)
+        {
+            StatusBar.ClearMessage();
         }
     });
 
