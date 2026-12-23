@@ -193,7 +193,7 @@ A tunnel (from 1.6) gives the app on your machine a public URL while it runs, to
 2. Name it and choose who can open its URL. Nothing is picked for you:
    - **Only people I list**: the email addresses you enter next, or everyone of a domain (`*@contoso.com`). Visitors enter their address and the one-time PIN Cloudflare emails them. Webhooks and other programs can't get in.
    - **Anyone with the URL**: your app is open to the internet, with its test data and error pages.
-3. Start the app (`F5` or `Ctrl+F5`). Its launch profile's page opens at the public URL. The program has the URL in the environment variable `CODALUS_TUNNEL_URL`, and in `VS_TUNNEL_URL` for projects written for the classic IDE.
+3. Start the app (`F5` or `Ctrl+F5`). Its launch profile's page opens at the public URL, which the run's output names too. The program has the URL in the environment variable `CODALUS_TUNNEL_URL`, and in `VS_TUNNEL_URL` for projects written for the classic IDE.
 
 If `cloudflared` isn't installed, a notification offers to install it. The setting **Tunnels → cloudflared** (`tunnels.cloudflared`) names another one.
 

@@ -120,7 +120,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
 | M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
 | M101 | Choose the install folder in Windows setup | done (at checkpoint, [m101](checkpoints/m101.md), [ADR 0145](adr/0145-windows-setup-folder.md)), 2026-12-22, from issue #876: Setup.exe asks for the folder, the downloads, caches and logs go there with the app, and installing over the app keeps the user's files |
-| M102 | Public tunnels | planned 2026-12-23, the maintainer's request ([D95](#decision-register), settled by the maintainer 2026-12-23; [ADR 0148](adr/0148-public-tunnels.md)): a public URL for a running app through the user's `cloudflared`, then `ngrok`; in 1.6 |
+| M102 | Public tunnels | in progress ([M102a](checkpoints/m102a.md) built 2026-12-23: Cloudflare), the maintainer's request ([D95](#decision-register), settled by the maintainer 2026-12-23; [ADR 0148](adr/0148-public-tunnels.md)): a public URL for a running app through the user's `cloudflared`, then `ngrok`; in 1.6 |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 

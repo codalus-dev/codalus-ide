@@ -18,6 +18,7 @@ View → Output (`Ctrl+Shift+U`) has a channel per component:
 | Run: *project* | A program started with Ctrl+F5. |
 | Debug | The debug session (also in the Debug Console). |
 | Git | Every git command Codalus IDE ran, and its errors. |
+| Tunnels | What `cloudflared` said, and which address each public URL leads to. |
 | Plugins | Plugin activation and plugin logs. |
 
 Help → Show Logs opens the Codalus IDE channel. Crash reports are saved in the logs folder:
@@ -56,6 +57,7 @@ Help → Show Logs opens the Codalus IDE channel. Crash reports are saved in the
 | "Godot wasn't found", or "The Godot at … is its standard build, which can't run C# games" | Install Godot's .NET build and set **Godot Executable** (`godot.executablePath`, Options → Godot), or put it on the `PATH`; Help → Check Environment shows the Godot found ([Godot games](godot.md#finding-godot)). |
 | A Godot game's textures don't load | Godot's editor never imported the game: a first run imports it, and the game's output says when that failed. Open the game once in Godot's editor, or run `godot --headless --import --path <game>` ([Godot games](godot.md#running-and-debugging)). |
 | The browser doesn't open after Run | No program opens URLs here (on Linux, `xdg-open`): Output → Run says so, with the address to open yourself. |
+| "The tunnel to … couldn't be opened" | The app runs on its local address meanwhile. The message ends with what `cloudflared` said, and Output → Tunnels has all of it. "flag provided but not defined: -allowed-mail": this `cloudflared` is too old for **Only people I list**, so update it. "connection refused" or a timeout: a firewall or proxy keeps it from Cloudflare ([public tunnels](web.md#public-tunnels)). |
 | "… couldn't be opened: xdg-open isn't installed" (or "couldn't be shown") | On Linux, links, folders, the Aspire dashboard and Reveal in File Manager open through `xdg-open`, which a minimal distribution, a container or WSL may lack. Install your distribution's `xdg-utils` package (`sudo apt install xdg-utils`, `sudo dnf install xdg-utils`), or choose **Copy Address** (**Copy Path**) in the notification and open it yourself. |
 | Help → Check for Updates says GitHub's limit on requests is reached, or, up to 1.4, "403 (rate limit exceeded)" | GitHub's API allows 60 requests an hour without sign-in, shared by every tool and machine behind your network's address. Nothing is wrong with the install: check again after the time it says, or within the hour. From 1.5, update checks use that API only when GitHub's plain downloads don't have the answer |
 | On Windows, **Restart to update** starts the same version again | A program still running holds a file or folder of the install, so the update can't replace it: `%LOCALAPPDATA%\velopack\velopack_Codalus.log` ends with "one or more running processes prevented it". Before 0.7.0 it was usually adb's server, started when the IDE listed Android devices: run `adb kill-server` (or restart Windows), then **Restart to update**. |
