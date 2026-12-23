@@ -219,6 +219,7 @@ public sealed class AccountProviderRow : ObservableObject
         Func<AccountProviderRow, Task> signOut,
         Action<AccountProviderRow> cancel,
         Action<AccountProviderRow> copyAndOpen,
+        Action<AccountProviderRow> copyUrl,
         Func<AccountProviderRow, Task>? signInIntegrated = null)
     {
         Id = id;
@@ -229,6 +230,7 @@ public sealed class AccountProviderRow : ObservableObject
         SignOutCommand = new RelayCommand(() => _ = signOut(this));
         CancelCommand = new RelayCommand(() => cancel(this));
         CopyAndOpenCommand = new RelayCommand(() => copyAndOpen(this));
+        CopyUrlCommand = new RelayCommand(() => copyUrl(this));
     }
 
     public string Id { get; }
@@ -399,6 +401,9 @@ public sealed class AccountProviderRow : ObservableObject
     public ICommand CancelCommand { get; }
 
     public ICommand CopyAndOpenCommand { get; }
+
+    /// <summary>Copies <see cref="VerificationUri"/>, to open it in another browser or profile than the default one.</summary>
+    public ICommand CopyUrlCommand { get; }
 
     /// <summary>The cancellation of the sign-in in progress.</summary>
     internal CancellationTokenSource? SignInCancellation { get; set; }
