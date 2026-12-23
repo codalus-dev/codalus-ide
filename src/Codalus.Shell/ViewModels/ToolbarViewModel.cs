@@ -425,6 +425,36 @@ public sealed class ToolbarViewModel : ObservableObject
     /// <summary>Opens the startup project's properties on its Debug page.</summary>
     public Action? OpenDebugProperties { get; set; }
 
+    // ------------------------------------------------------------------ the Start drop-down: tunnels (M102)
+
+    /// <summary>The solution's public tunnels, for the drop-down; null where they can't be used.</summary>
+    public TunnelChoices? Tunnels { get; private set; }
+
+    /// <summary>Makes a tunnel (the parameter, its name; null: None) the one runs use.</summary>
+    public Action<string?>? SelectTunnel { get; set; }
+
+    public Action? CreateTunnel { get; set; }
+
+    public Action? ShowTunnels { get; set; }
+
+    public ICommand SelectTunnelCommand => field ??= new RelayCommand(p => SelectTunnel?.Invoke(p as string));
+
+    public ICommand CreateTunnelCommand => field ??= new RelayCommand(() => CreateTunnel?.Invoke());
+
+    public ICommand ShowTunnelsCommand => field ??= new RelayCommand(() => ShowTunnels?.Invoke());
+
+    public void SetTunnels(TunnelChoices? tunnels)
+    {
+        if (ReferenceEquals(Tunnels, tunnels) || (Tunnels is { } a && tunnels is { } b && a.Active == b.Active && a.Names.SequenceEqual(b.Names)))
+        {
+            return;
+        }
+
+        Tunnels = tunnels;
+        OnPropertyChanged(nameof(Tunnels));
+        LaunchMenuChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public ICommand SelectLaunchProfileCommand => field ??= new RelayCommand(p =>
     {
         if (p is string name)
@@ -520,6 +550,9 @@ public sealed record WebLaunchChoices(string Browser, string? BrowserName, IRead
 
 /// <summary>A <c>debug.browser</c> value; <paramref name="Installed"/> is false for a browser this machine doesn't have.</summary>
 public sealed record BrowserChoice(string Setting, string Label, bool Installed);
+
+/// <summary>The solution's tunnels by name, and the one runs use (null: None).</summary>
+public sealed record TunnelChoices(IReadOnlyList<string> Names, string? Active);
 
 /// <summary>A command the user put on a toolbar (M23b).</summary>
 public sealed record ToolbarCommandItem(string Command, string Title, System.Windows.Input.ICommand Run);
