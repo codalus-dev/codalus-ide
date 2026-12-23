@@ -517,7 +517,7 @@ class Codalus.Plugins.ParameterOutline
   Type { get; init; } : System.String
 static class Codalus.Plugins.PluginApi
   DeprecationDiagnostic : System.String = CODALUS0001
-  Version : System.String = 1.7.0
+  Version : System.String = 1.8.0
 class Codalus.Plugins.PluginInfo
   .ctor(System.String Id, System.String Version, System.String InstallPath)
   Deconstruct(out System.String Id, out System.String Version, out System.String InstallPath) -> System.Void
@@ -894,6 +894,7 @@ class Codalus.Plugins.TestCandidate
   SelectionRange { get; init; } : Codalus.Plugins.TestRange
   ToString() -> System.String
   Type { get; init; } : System.String
+  Uri { get; init; } : System.String?
 class Codalus.Plugins.TestItem
   .ctor(System.String id, System.String label)
   Changed event System.EventHandler?

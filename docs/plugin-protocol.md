@@ -67,7 +67,7 @@ Since protocol 0.2 (API 0.2.1). Only plugins loaded with `enableProposedApi` use
 | `workspace/projectOutput` | host → shell | request | `{path, targetFramework?}` → `{path, targetFramework?, targetPath?, runCommand?, runArguments?, runWorkingDirectory?}` |
 | `workspace/packages` | host → shell | request | `{path}` → `{packages: [{id, requestedVersion?, resolvedVersion?, isTransitive, targetFrameworks}]}` (API 0.2.2) |
 | `workspace/properties` | host → shell | request | `{path, names}` → `{values: {name: value}}`, evaluated with the active configuration (API 0.2.2) |
-| `workspace/testCandidates` | host → shell | request | `{uris}` → `{documents: [{uri, candidates: [{kind: class\|method, name, type, namespace?, range, selectionRange, parameterized}]}]}` |
+| `workspace/testCandidates` | host → shell | request | `{uris}` → `{documents: [{uri, candidates: [{kind: class\|method, name, type, namespace?, range, selectionRange, parameterized, uri?}]}]}` (`uri`: the file that declares an inherited test, API 1.8.0) |
 | `workspace/typeOutline` | host → shell | request | `{uri, line, character}` → `{outline?: {name, namespace?, nestedName, isStatic, hasParameterlessConstructor, methods: [{name, returnType, parameters: [{name, type}], isStatic, isAsync, line}], selectedMethod?}}` |
 | `workspace/solutionChanged` | shell → host | notification | `{}` (coalesced) |
 | `workspace/documentsChanged` | shell → host | notification | `{uris}` (edited or saved, batched) |
