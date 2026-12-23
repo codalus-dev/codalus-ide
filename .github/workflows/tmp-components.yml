@@ -1,0 +1,42 @@
+name: Temporary components comparison
+on:
+  pull_request:
+    branches: [develop]
+permissions:
+  contents: read
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+  DOTNET_SVCUTIL_TELEMETRY_OPTOUT: "1"
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          nuget-cache: true
+          recorder: ${{ matrix.os == 'macos-latest' }}
+      - shell: bash
+        run: |
+          xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version
+          bash eng/package-components.sh 1.5.0-test artifacts/components debugger-osx-x64 debugger-ios-arm64
+          cat artifacts/components/components.jsonl
+          for f in artifacts/components/*.tar.gz; do echo "== $f"; mkdir -p "x/$(basename "$f")"; tar -xzf "$f" -C "x/$(basename "$f")"; done
+          (cd x && find . -type f | sort | while read -r f; do echo "FILE $f $(wc -c < "$f" | tr -d ' ') $(shasum -a 256 "$f" | cut -c1-16) $(file -b "$f" | head -1 | cut -c1-60)"; done)
+          lib="$(find x -name CodalusDebugger -type f)"
+          lipo -info "$lib"; vtool -show-build "$lib"; otool -L "$lib"; nm -gU "$lib" | head -40
+          host="$(find x -name codalus-debughost -type f)"; [ -n "$host" ] && lipo -info "$host" && vtool -show-build "$host"
+      - name: The osx-x64 bundle starts
+        if: matrix.os == 'macos-15-intel'
+        shell: bash
+        run: |
+          host="$(find x -name codalus-debughost -type f)"; chmod +x "$host"
+          (sleep 5) | "$host" & pid=$!; sleep 3; ps -p "$pid" -o pid=,args= && echo "still running: it started"; wait "$pid"; echo "exit $?"
