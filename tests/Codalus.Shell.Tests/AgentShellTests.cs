@@ -54,7 +54,10 @@ public sealed class AgentShellTests
         await asking;
         var turn = f.Shell.AiChat.Chat.Turns[^1];
         Assert.Null(turn.Error);
-        Assert.Equal(("edit_file", "applied"), (turn.Steps[0].Tool, turn.Steps[0].Outcome));
+
+        // "rejected" is also what an accepted edit that couldn't be written says: a notification has why (Windows CI, run 51332803969).
+        Assert.True((turn.Steps[0].Tool, turn.Steps[0].Outcome) == ("edit_file", "applied"),
+            $"{turn.Steps[0].Tool}: {turn.Steps[0].Outcome}. Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => n.Message))}");
         Assert.Contains("Howdy from", File.ReadAllText(greeter), StringComparison.Ordinal);
 
         // A command asks first, and Enter refuses it (Reject is the default).

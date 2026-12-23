@@ -171,7 +171,7 @@ public sealed class LocalFileSystem : IFileSystemProvider
         var temporary = Path.Combine(folder, "." + Path.GetFileName(path) + "." + Environment.ProcessId + ".tmp");
         await File.WriteAllBytesAsync(temporary, content, cancellationToken).ConfigureAwait(false);
         FileSystems.KeepUnixMode(temporary, path);
-        File.Move(temporary, path, overwrite: true);
+        await SharedFile.ReplaceAsync(temporary, path, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<IReadOnlyList<FileSystemEntry>> ReadDirectoryAsync(string path, CancellationToken cancellationToken) =>

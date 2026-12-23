@@ -222,6 +222,10 @@ public sealed class ClassDiagramCanvas : Control
         return height + BottomPadding;
     }
 
+    /// <summary>The shape's box where it is: at least the smallest width, and as high as its compartments (<see cref="HeightOf"/>).</summary>
+    public static Rect BoxOf(ClassShapeVisual shape) =>
+        new(shape.Box.X, shape.Box.Y, Math.Max(MinShapeWidth, shape.Box.Width), HeightOf(shape));
+
     public static FormattedText Text(string text, IBrush brush, bool bold = false, bool italic = false, double size = 12) =>
         new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal), size, brush)
         {
@@ -239,7 +243,7 @@ public sealed class ClassDiagramCanvas : Control
         _byId.Clear();
         foreach (var shape in shapes)
         {
-            shape.Box = new Rect(shape.Box.X, shape.Box.Y, Math.Max(MinShapeWidth, shape.Box.Width), HeightOf(shape));
+            shape.Box = BoxOf(shape);
             _shapes.Add(shape);
             _byId[shape.Id] = shape;
         }
