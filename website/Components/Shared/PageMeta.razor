@@ -17,6 +17,10 @@
     {
         @((MarkupString)$"<script type=\"application/ld+json\">{SoftwareJson()}</script>")
     }
+    @if (Canonical == Site.BaseUrl)
+    {
+        @((MarkupString)$"<script type=\"application/ld+json\">{WebSiteJson()}</script>")
+    }
     @if (Breadcrumbs is { Count: > 0 })
     {
         @((MarkupString)$"<script type=\"application/ld+json\">{BreadcrumbJson()}</script>")
@@ -77,6 +81,16 @@
 
         return app.ToJsonString();
     }
+
+    /// <summary>The site's name for search results, on the home page: schema.org's <c>WebSite</c>.</summary>
+    private string WebSiteJson() => new JsonObject
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = "WebSite",
+        ["name"] = "Codalus IDE",
+        ["alternateName"] = "Codalus",
+        ["url"] = Site.BaseUrl,
+    }.ToJsonString();
 
     private string BreadcrumbJson()
     {

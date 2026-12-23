@@ -6,7 +6,8 @@
 
 @if (_page is { } current)
 {
-    <PageMeta Title="@(current.Slug.Length == 0 ? "Documentation" : $"{current.Title} · Docs")" Description="@current.Description"
+    var meta = GuideMeta.Of(current);
+    <PageMeta Title="@meta.Title" Description="@meta.Description"
               Image="@ImageFor(current.Slug)" ImageAlt="@($"Codalus IDE: {(current.Slug.Length == 0 ? "the user guide" : current.Title)}")"
               Breadcrumbs="@Crumbs(current)" />
 

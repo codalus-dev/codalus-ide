@@ -563,7 +563,7 @@ public sealed class AiConsoleTests
         changes.Selected = changes.Roots[0].Children[0];
         Assert.True(changes.UndoCommand.CanExecute(null));
         changes.UndoCommand.Execute(null);
-        await ShellFixture.PumpUntil(() => File.ReadAllText(file) == before && turn.IsReviewed);
+        await ShellFixture.PumpUntil(() => ShellFixture.ReadText(file) == before && turn.IsReviewed);
         Assert.False(tab.Exited);
 
         // Clear forgets the turns, and their open reviews close with them (found in QA: one stayed, with buttons that

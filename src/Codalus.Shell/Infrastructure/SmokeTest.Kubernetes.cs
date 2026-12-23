@@ -41,6 +41,14 @@ internal sealed partial class SmokeTest
             await WaitAsync(() => vm.Logs.Contains("follow line", StringComparison.Ordinal), () => $"the pod's log is followed ({vm.Logs.Length} characters)", 30).ConfigureAwait(true);
             Screenshot("smoke-test-kubernetes.png");
 
+            // The website's picture: the pods with the crashing one, picked in the tree, and what Describe says of it.
+            var tree = window.GetVisualDescendants().OfType<KubernetesView>().First().GetVisualDescendants().OfType<Avalonia.Controls.TreeView>().First();
+            tree.SelectedItem = vm.Kind;
+            vm.Selected = vm.Resources.First(r => r.IsFailed);
+            vm.Tab = 0;
+            await WaitAsync(() => vm.Describe.Length > 0, "the crashing pod is described", 30).ConfigureAwait(true);
+            await WebsiteScreenshotAsync("smoke-test-kubernetes-pods.png", Codalus.Shell.ViewModels.KubernetesViewModel.ToolWindowId, 0.7, wide: true).ConfigureAwait(true);
+
             // A resource's YAML, written by the IDE from kubectl's JSON (no managedFields).
             vm.Kind = vm.Groups.SelectMany(g => g.Kinds).Single(k => k.Kind.Resource == "deployments");
             await WaitAsync(() => !vm.IsBusy && vm.Resources.Any(r => r.Name == "web"), "the deployments are listed").ConfigureAwait(true);
