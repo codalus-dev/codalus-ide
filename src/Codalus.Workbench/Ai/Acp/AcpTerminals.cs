@@ -218,6 +218,10 @@ public sealed class AcpTerminal : IAsyncDisposable
         }
     }
 
+    /// <summary>What its end is waiting for: the process, or its output's end (a test's failure message).</summary>
+    internal string Progress => string.Create(CultureInfo.InvariantCulture,
+        $"process {_process.Id}: exited {_process.Exited.IsCompleted}, standard output read {_reading.IsCompleted}, standard error read {_process.ErrorCompleted.IsCompleted}");
+
     internal void Start()
     {
         try
