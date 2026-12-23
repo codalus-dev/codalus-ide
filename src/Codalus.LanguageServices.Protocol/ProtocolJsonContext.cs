@@ -43,6 +43,7 @@ namespace Codalus.LanguageServices.Protocol;
 [JsonSerializable(typeof(BrowseDescribeParams))]
 [JsonSerializable(typeof(BrowseDescription))]
 [JsonSerializable(typeof(WorkspaceStatusParams))]
+[JsonSerializable(typeof(FilesReloadedParams))]
 [JsonSerializable(typeof(ReferenceParams))]
 [JsonSerializable(typeof(PrepareRenameResult))]
 [JsonSerializable(typeof(RenameParams))]

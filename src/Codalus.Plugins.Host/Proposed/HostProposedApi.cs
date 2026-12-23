@@ -372,7 +372,7 @@ internal sealed class PluginProposedApi : IProposedApi, ITests, IWorkspace, IBui
     {
         var result = await _host.RequestAsync(ProposedMethods.WorkspaceTestCandidates, new DocumentUrisParams([.. documentUris]), PluginJsonContext.Default.DocumentUrisParams, PluginJsonContext.Default.TestCandidatesResultDto, cancellationToken).ConfigureAwait(false);
         return [.. result.Documents.Select(d => new DocumentTestCandidates(d.Uri, [.. d.Candidates.Select(c =>
-            new TestCandidate(c.Kind, c.Name, c.Type, c.Namespace, HostTestRegistry.ToRange(c.Range), HostTestRegistry.ToRange(c.SelectionRange), c.Parameterized))]))];
+            new TestCandidate(c.Kind, c.Name, c.Type, c.Namespace, HostTestRegistry.ToRange(c.Range), HostTestRegistry.ToRange(c.SelectionRange), c.Parameterized) { Uri = c.Uri })]))];
     }
 
     public async Task<TypeOutline?> GetTypeOutlineAsync(string documentUri, int line, int character, CancellationToken cancellationToken)

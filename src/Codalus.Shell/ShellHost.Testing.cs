@@ -256,32 +256,32 @@ public sealed partial class ShellHost
         }
     }
 
-    /// <summary>The test item at the active editor's caret (the innermost test or class around it).</summary>
-    private TestNode? TestAtCursor()
+    /// <summary>The test items at the active editor's caret: the innermost test (in each class that inherits it) or class around it.</summary>
+    private IReadOnlyList<TestNode> TestsAtCursor()
     {
         if (ActiveEditor is not { Controller: { } controller } editor)
         {
-            return null;
+            return [];
         }
 
         var line = controller.Editor.TextArea.Caret.Line - 1;
-        return Tests.FindAt(DocumentUris.FromPath(editor.Model.Path), line);
+        return Tests.FindAllAt(DocumentUris.FromPath(editor.Model.Path), line);
     }
 
     public Task RunTestsAtCursorAsync(TestRunKind kind)
     {
-        if (TestAtCursor() is not { } node)
+        if (TestsAtCursor() is not { Count: > 0 } nodes)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.testing.thereIsNoTestAtThe", "There is no test at the cursor."), TimeSpan.FromSeconds(4));
             return Task.CompletedTask;
         }
 
-        return RunTestsAsync(kind, [node.Key]);
+        return RunTestsAsync(kind, [.. nodes.Select(n => n.Key)]);
     }
 
     public Task ShowTestAtCursorInExplorer()
     {
-        if (TestAtCursor() is { } node)
+        if (TestsAtCursor() is [var node, ..])
         {
             ShowInTestExplorer(node);
         }
@@ -333,9 +333,9 @@ public sealed partial class ShellHost
 
     // ------------------------------------------------------------------ editor
 
-    void IEditorServices.ShowTestMenu(TestNode test, Control anchor)
+    void IEditorServices.ShowTestMenu(IReadOnlyList<TestNode> tests, Control anchor)
     {
-        var key = test.Key;
+        string[] keys = [.. tests.Select(t => t.Key)];
         var menu = new ContextMenu();
         MenuItem Item(string header, string icon, Action action, bool whileRunning = false)
         {
@@ -344,13 +344,13 @@ public sealed partial class ShellHost
             return item;
         }
 
-        menu.Items.Add(Item(Localizer.Get("msg.testing.run", "Run"), "play", () => _ = RunTestsAsync(TestRunKind.Run, [key])));
-        menu.Items.Add(Item(Localizer.Get("msg.testing.debug", "Debug"), "debug", () => _ = RunTestsAsync(TestRunKind.Debug, [key])));
-        menu.Items.Add(Item(Localizer.Get("msg.testing.runWithCoverage", "Run with Coverage"), "coverage", () => _ = RunTestsAsync(TestRunKind.Coverage, [key])));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.run", "Run"), "play", () => _ = RunTestsAsync(TestRunKind.Run, keys)));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.debug", "Debug"), "debug", () => _ = RunTestsAsync(TestRunKind.Debug, keys)));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.runWithCoverage", "Run with Coverage"), "coverage", () => _ = RunTestsAsync(TestRunKind.Coverage, keys)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item(Localizer.Get("msg.testing.showInTestExplorer", "Show in Test Explorer"), "beaker", () =>
         {
-            if (Tests.Find(key) is { } node)
+            if (Tests.Find(keys[0]) is { } node)
             {
                 ShowInTestExplorer(node);
             }

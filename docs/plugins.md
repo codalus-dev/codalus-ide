@@ -2,7 +2,7 @@
 
 Plugins extend Codalus IDE with commands, menus, key bindings, settings, tool windows, notifications, output channels and status bar items. This guide walks through the sample in [`samples/plugins/HelloWorld`](../samples/plugins/HelloWorld). The design and its reasons are in [ADR 0003](adr/0003-plugin-api.md), and the wire protocol is in [plugin-protocol.md](plugin-protocol.md).
 
-**API version 1.7.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0`, `^1.5.0`, `^1.6.0` or `^1.7.0` when you use what that version added. See the [changelog](#changelog).
+**API version 1.8.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0`, `^1.5.0`, `^1.6.0`, `^1.7.0` or `^1.8.0` when you use what that version added. See the [changelog](#changelog).
 
 ## How plugins run
 
@@ -353,7 +353,7 @@ The file maps names to `{ "prefix", "body", "description" }`; `prefix` and `body
 These were proposed APIs in 0.2.x, proved by the built-in plugins, and are stable members of `IPluginContext` since 1.0:
 
 - **`Tests`: test controllers** (ADR 0010, since 0.2.1), modelled on VS Code's testing API. `CreateController(id, label)` returns a controller whose `Items` (a tree of `TestItem`: id, label, URI, range, traits, children) appear in the Test Explorer, with editor glyphs on the items' ranges. `CreateRunProfile(label, Run|Debug|Coverage, handler)` adds a way to run tests: the handler gets a `TestRunRequest` (included and excluded items; `Include` null means all) and a token that the user's Cancel cancels. `CreateRun(request)` reports progress: `Enqueued`, `Started`, `Passed`, `Failed`/`Errored` with `TestMessage`s (message, expected, actual, stack trace, location), `Skipped`, `AppendOutput`, `AddAttachment` (a file of the run, or since 1.7.0 with `TestAttachment.Item` a file of one test, which the Test Explorer shows with its result, pictures inline), `AddCoverage` (ADR 0011), then `Complete`. Item ids are unique within a controller; changes are sent to the shell in batches.
-- **`Workspace`:** the open solution (`GetSolutionAsync`: projects with target frameworks, test project and test platform, compile files and project references), `GetProjectOutputAsync` (the build output per target framework), `FindTestCandidatesAsync` (test classes and methods found in source by the language service, before any build), `GetTypeOutlineAsync` (the type at a position and its methods), `GetProjectPropertiesAsync` (evaluated MSBuild properties), and the events `SolutionChanged` and `DocumentsChanged`.
+- **`Workspace`:** the open solution (`GetSolutionAsync`: projects with target frameworks, test project and test platform, compile files and project references), `GetProjectOutputAsync` (the build output per target framework), `FindTestCandidatesAsync` (test classes and methods found in source by the language service, before any build; since 1.8.0 also inherited ones, whose `Uri` is the file that declares them), `GetTypeOutlineAsync` (the type at a position and its methods), `GetProjectPropertiesAsync` (evaluated MSBuild properties), and the events `SolutionChanged` and `DocumentsChanged`.
   - Property values are MSBuild's evaluated text, as the build host gets it: not normalized. A relative path such as `OutDir` or `IntermediateOutputPath` (`obj\Debug/net10.0/`) can keep the SDK's backslashes on Linux and macOS, where `\` is an ordinary file-name character; the `dotnet` CLI gives the same before a project's first restore. Replace `\` with `/` there before combining it with the project's folder; absolute paths (`TargetPath`, `ProjectAssetsFile`) come normalized.
 - **`Build`:** `BuildAsync(projects)` builds through the shell (after a build in progress; output in the Build channel and the Error List), and the `Finished` event.
 - **`Debug`:** `LaunchAsync` and `AttachAsync` start a debug session (netcoredbg, ADR 0007) and return its process id and an `Ended` task.
@@ -493,6 +493,10 @@ Plugins are NuGet packages of type `CodalusPlugin` ([ADR 0060](adr/0060-plugin-d
 - An update is a new version: installed copies update at their next start.
 
 ## Changelog
+
+### 1.8.0 (Codalus IDE 1.6)
+
+Added: `TestCandidate.Uri`, the document that declares an inherited test. Once the solution has loaded, `IWorkspace.FindTestCandidatesAsync` also finds the tests classes inherit and those whose attribute derives from a test framework's under another name, and `DocumentsChanged` is raised for a test project's documents then, for documents changed on disk, and for those whose tests come from a changed one. The Test Explorer now sorts siblings by `TestItem.SortText` where one is set, as its documentation says. `PublicAPI.txt` adds the property. Plugins built for 1.0 to 1.7 keep working.
 
 ### 1.7.0 (Codalus IDE 1.4)
 

@@ -2,6 +2,12 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.6.0
+
+**Fixed and changed since 1.5.0:**
+- **More tests before a build** ([user guide](docs/user-guide/testing.md#the-test-explorer)): the Test Explorer lists tests a class inherits from a base class, tests whose attribute derives from a framework's under another name (`[AvaloniaTest]`, your own), those inside `#if DEBUG`, and Visual Basic's, as soon as the solution has loaded, without a build. Tests added outside the editor (a branch switched, an agent's edit) show too, and a theory says that its cases are listed after a build.
+- **Fixed: the editor showed an inherited test's result from one class only** ([user guide](docs/user-guide/testing.md#running-tests)): its glyph and CodeLens could say "Not run" or passed when it failed in another class. They now show the result of all the classes that inherit it, and running it there, or by continuous testing, runs it in each.
+
 ## 1.5.0
 
 **New since 1.4.0:**

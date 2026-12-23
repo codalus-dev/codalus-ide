@@ -1,6 +1,6 @@
 # Plugin API reference
 
-The plugin API, version 1.7.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
+The plugin API, version 1.8.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
 
 ## Codalus.Plugins
 
@@ -886,9 +886,9 @@ The open solution as the build host evaluated it, plus test discovery from sourc
 
 | Member | Description |
 |---|---|
-| `event EventHandler<DocumentsChangedEventArgs>? DocumentsChanged` | Documents were edited or saved (debounced), as `file:` URIs. |
+| `event EventHandler<DocumentsChangedEventArgs>? DocumentsChanged` | Documents were edited or saved (debounced), as `file:` URIs. Since API 1.8.0 also those changed on disk, a test project's once the language service has loaded it, and those whose tests come from a changed one (a base class's). |
 | `event EventHandler? SolutionChanged` | A solution was opened or closed, or a project was (re)evaluated. Call `IWorkspace.GetSolutionAsync`. |
-| `Task<IReadOnlyList<DocumentTestCandidates>> FindTestCandidatesAsync(IReadOnlyList<string> documentUris, CancellationToken cancellationToken)` | Test methods and classes found in the documents' syntax (open documents use their unsaved text). Works before design-time builds and builds. |
+| `Task<IReadOnlyList<DocumentTestCandidates>> FindTestCandidatesAsync(IReadOnlyList<string> documentUris, CancellationToken cancellationToken)` | Test methods and classes found in the documents' syntax (open documents use their unsaved text). Works before design-time builds and builds. Since API 1.8.0, once the solution has loaded, also the tests classes inherit and those whose attribute derives from a test framework's; `IWorkspace.DocumentsChanged` says when to ask again. |
 | `Task<IReadOnlyList<WorkspacePackage>> GetPackagesAsync(string projectPath, CancellationToken cancellationToken)` | The NuGet packages of a project: top-level references (with the requested and restored versions) and transitive packages from its last restore. Read only. Since API 0.2.2. |
 | `Task<ProjectOutput> GetProjectOutputAsync(string projectPath, string? targetFramework, CancellationToken cancellationToken)` | The project's build output for `targetFramework` (default: the active framework). |
 | `Task<IReadOnlyDictionary<string, string>> GetProjectPropertiesAsync(string projectPath, IReadOnlyList<string> names, CancellationToken cancellationToken)` | Evaluated MSBuild properties of a project (with the active configuration); unset properties are empty. Read only. Values are MSBuild's evaluated text, not normalized: on Linux and macOS a relative path (`OutDir`, `IntermediateOutputPath`) can keep backslashes, so replace them with slashes before combining it with a folder. Since API 0.2.2. |
@@ -1049,7 +1049,7 @@ Constants of this version of the plugin API.
 | Member | Description |
 |---|---|
 | `const string DeprecationDiagnostic = "CODALUS0001"` | The diagnostic id of deprecated API members (`[Obsolete(..., DiagnosticId = "CODALUS0001")]`). |
-| `const string Version = "1.7.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
+| `const string Version = "1.8.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
 
 ### `PluginInfo`
 
@@ -1417,6 +1417,7 @@ A test class or method found in source. `TestCandidate.Type` is the managed type
 | `TestRange Range { get; init; }` | The declaration's range. |
 | `TestRange SelectionRange { get; init; }` | The name's range, where the editor's glyph goes. |
 | `string Type { get; init; }` | The managed type name runners report (`Namespace.Outer+Inner`). |
+| `string? Uri { get; init; }` | The document that declares the test, when it isn't the one asked about: a test inherited from a class there (since API 1.8.0). The ranges are in it. One inherited from an assembly has none, and its class's range. |
 
 ### `TestItem`
 
