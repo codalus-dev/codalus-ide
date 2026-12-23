@@ -128,7 +128,10 @@ commit, and `v<VERSION>` is published only if all of them pass. Otherwise nothin
 (ADR 0028). Then:
 
 - **A failure that needs a code fix:** step 4, then a new release pull request from the branch.
-- **A failure that needs no change** (a flaky test, a runner that never started): re-run the master run with
+- **A job that got no runner** (GitHub's Apple silicon Macs are short; its annotation says "not acquired by Runner"), when
+  every other job passed: nothing to do. `retry-lost-runners.yml` runs those jobs again within about an hour, up to five
+  times, and the release is published when they pass.
+- **A failure that needs no change** (a flaky test): re-run the master run with
   **Re-run all jobs**, not *Re-run failed jobs*: `plan` tags the commit again (the failed run removed the tag) and every
   gate runs again.
 - **A fix that touches only `docs/` or Markdown** (a broken link in the user guide): such a push to `master` starts no
