@@ -122,7 +122,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Workbench.Context.Set("isDevelopment", options.Development || IsDebugBuild);
         LoadLocalization();
         UseEnvironment();
-        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.ComponentSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.KubernetesSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.GodotSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
+        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.ComponentSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.KubernetesSettings(), .. BuiltIns.TunnelSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.GodotSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
         InitializeTerminalProfiles();
         Theme = new ThemeService(app, Workbench, () => Plugins?.Themes ?? []);
         UiFont = new UiFont(app, Workbench.Settings);
@@ -138,7 +138,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             return log.Length > 8000 ? log[^8000..] : log;
         });
 
-        foreach (var window in BuiltIns.ToolWindows().Append(BuiltIns.CodeSearchToolWindow()).Concat(BuiltIns.DebugToolWindows()).Append(BuiltIns.GitToolWindow()).Append(BuiltIns.TestToolWindow()).Append(BuiltIns.CoverageToolWindow()).Append(BuiltIns.TerminalToolWindow()).Append(BuiltIns.InteractiveToolWindow()).Concat(BuiltIns.WebToolWindows()).Concat(BuiltIns.DataToolWindows()).Concat(BuiltIns.ContainerToolWindows()).Append(BuiltIns.KubernetesToolWindow()).Concat(BuiltIns.ProfilingToolWindows()).Concat(BuiltIns.XamlToolWindows()).Concat(BuiltIns.WinFormsToolWindows()).Append(BuiltIns.ClassDetailsToolWindow()).Concat(BuiltIns.RemoteToolWindows()).Concat(BuiltIns.AiToolWindows()).Concat(BuiltIns.MobileToolWindows()))
+        foreach (var window in BuiltIns.ToolWindows().Append(BuiltIns.CodeSearchToolWindow()).Concat(BuiltIns.DebugToolWindows()).Append(BuiltIns.GitToolWindow()).Append(BuiltIns.TestToolWindow()).Append(BuiltIns.CoverageToolWindow()).Append(BuiltIns.TerminalToolWindow()).Append(BuiltIns.InteractiveToolWindow()).Concat(BuiltIns.WebToolWindows()).Concat(BuiltIns.DataToolWindows()).Concat(BuiltIns.ContainerToolWindows()).Append(BuiltIns.KubernetesToolWindow()).Append(BuiltIns.TunnelsToolWindow()).Concat(BuiltIns.ProfilingToolWindows()).Concat(BuiltIns.XamlToolWindows()).Concat(BuiltIns.WinFormsToolWindows()).Append(BuiltIns.ClassDetailsToolWindow()).Concat(BuiltIns.RemoteToolWindows()).Concat(BuiltIns.AiToolWindows()).Concat(BuiltIns.MobileToolWindows()))
         {
             Workbench.ToolWindows.Register(window);
         }
@@ -191,6 +191,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializeData();
         InitializeContainers();
         InitializeKubernetes();
+        InitializeTunnels();
         InitializeCompose();
         InitializeAspire();
         InitializeProfiling();
@@ -240,6 +241,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterDataCommands(this);
         BuiltIns.RegisterContainerCommands(this);
         BuiltIns.RegisterKubernetesCommands(this);
+        BuiltIns.RegisterTunnelCommands(this);
         BuiltIns.RegisterProfilingCommands(this);
         BuiltIns.RegisterXamlCommands(this);
         BuiltIns.RegisterWinFormsCommands(this);
@@ -267,6 +269,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         BuiltIns.RegisterDataMenus(Workbench.Menus);
         BuiltIns.RegisterContainerMenus(Workbench.Menus);
         BuiltIns.RegisterKubernetesMenus(Workbench.Menus);
+        BuiltIns.RegisterTunnelMenus(Workbench.Menus);
         BuiltIns.RegisterProfilingMenus(Workbench.Menus);
         BuiltIns.RegisterXamlMenus(Workbench.Menus);
         BuiltIns.RegisterWinFormsMenus(Workbench.Menus);
@@ -777,6 +780,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             QueryResultsViewModel.ToolWindowId => QueryResults,
             ContainersViewModel.ToolWindowId => ContainersWindow,
             KubernetesViewModel.ToolWindowId => KubernetesWindow,
+            TunnelsViewModel.ToolWindowId => TunnelsWindow,
             AiChatViewModel.ToolWindowId => AiChat,
             AiConsoleViewModel.ToolWindowId => AiConsole,
             AgentChangesViewModel.ToolWindowId => AgentChanges,
@@ -1345,6 +1349,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         CloseEditors();
         KubernetesWindow.StopFollowing();
         KubernetesForwards.Dispose(); // kubectl port-forward processes end with the IDE
+        Tunnels.Dispose(); // so do the tunnels: nothing stays on the internet after the IDE
         Workbench.Settings.Changed -= OnKubernetesSettingsChanged;
         SyntaxVisualizer.Dispose();
         CodeMetrics.Dispose();

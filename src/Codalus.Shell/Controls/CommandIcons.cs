@@ -605,6 +605,8 @@ public static class CommandIcons
         ["kubernetes.attachDebugger"] = new("debug"),
         ["containers.composeDebug"] = new("container"),
         ["debug.webPage"] = new("globe"),
+        ["tunnels.show"] = new("globe"),
+        ["tunnels.create"] = new("add"),
         ["debug.stepInto"] = new("step-into", Navigate),
         ["debug.stepIntoNewInstance"] = new("step-into", Navigate),
         ["debug.stepOver"] = new("step-over", Navigate),

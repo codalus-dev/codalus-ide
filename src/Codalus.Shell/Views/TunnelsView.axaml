@@ -1,0 +1,61 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.TunnelsView"
+             x:DataType="vm:TunnelsViewModel">
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button x:Name="New" Classes="toolbar" IsEnabled="{Binding CanCreate}" ToolTip.Tip="{l:T tunnels.newTunnel}" AutomationProperties.Name="{l:T tunnels.newTunnel}">
+        <controls:Icon Kind="add" />
+      </Button>
+      <ToggleButton x:Name="Use" Classes="toolbar" IsChecked="{Binding IsUsed, Mode=OneWay}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T tunnels.useWhenStarting}" AutomationProperties.Name="{l:T tunnels.useWhenStarting}">
+        <controls:Icon Kind="check" />
+      </ToggleButton>
+      <Button x:Name="Services" Classes="toolbar" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T tunnels.chooseProjects}" AutomationProperties.Name="{l:T tunnels.chooseProjects}">
+        <controls:Icon Kind="gear" />
+      </Button>
+      <Button x:Name="Expose" Classes="toolbar" IsEnabled="{Binding CanExpose}" ToolTip.Tip="{l:T tunnels.exposePort}" AutomationProperties.Name="{l:T tunnels.exposePort}">
+        <controls:Icon Kind="link-add" />
+      </Button>
+      <Border Classes="toolbarSeparator" />
+      <Button x:Name="Copy" Classes="toolbar" IsEnabled="{Binding HasOpen}" ToolTip.Tip="{l:T tunnels.copyUrl}" AutomationProperties.Name="{l:T tunnels.copyUrl}">
+        <controls:Icon Kind="copy" />
+      </Button>
+      <Button x:Name="Browse" Classes="toolbar" IsEnabled="{Binding HasOpen}" ToolTip.Tip="{l:T tunnels.openInBrowser}" AutomationProperties.Name="{l:T tunnels.openInBrowser}">
+        <controls:Icon Kind="globe" />
+      </Button>
+      <Button x:Name="Stop" Classes="toolbar" IsEnabled="{Binding HasOpen}" ToolTip.Tip="{l:T tunnels.close}" AutomationProperties.Name="{l:T tunnels.close}">
+        <controls:Icon Kind="stop" />
+      </Button>
+      <Border Classes="toolbarSeparator" />
+      <Button x:Name="Delete" Classes="toolbar" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T tunnels.delete}" AutomationProperties.Name="{l:T tunnels.delete}">
+        <controls:Icon Kind="trash" />
+      </Button>
+    </controls:ToolbarPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="emptyState" Text="{Binding Status}" IsVisible="{Binding HasStatus}" AutomationProperties.LiveSetting="Polite" />
+    <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" IsVisible="{Binding !IsEmpty}" Background="Transparent" AutomationProperties.Name="{l:T tunnels.tunnels}">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem" x:DataType="vm:TunnelRow">
+          <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:TunnelRow">
+          <Grid ColumnDefinitions="20,2*,3*,2*">
+            <controls:Icon Kind="check" IsVisible="{Binding IsActiveDefinition}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <controls:Icon Kind="globe" IsVisible="{Binding IsOpen}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" IsVisible="{Binding IsDefinition}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Name}" IsVisible="{Binding IsOpen}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
+            <DockPanel Grid.Column="2" Margin="8,0,0,0">
+              <controls:Icon DockPanel.Dock="Left" Kind="warning" Width="12" Height="12" Margin="0,0,4,0" IsVisible="{Binding WarnsOfAnyone}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Grid.Column="3" Margin="8,0,0,0" Text="{Binding State}" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding State}" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>
