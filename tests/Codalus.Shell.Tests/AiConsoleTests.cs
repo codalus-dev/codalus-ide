@@ -1,3 +1,4 @@
+using Codalus.Workbench.Ai.Activity;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -551,9 +552,21 @@ public sealed class AiConsoleTests
         var turns = f.Shell.CurrentAgentTurns!;
         var turn = Assert.Single(turns.Turns);
         Assert.Equal(("Add a greeting", true, "Claude"), (turn.Prompt, turn.IsRunning, turn.Agent));
+
+        // What it does in between (M91): its tools' hooks mark the files it reads and changes, until the turn ends.
+        string Tool(string hook, string tool) => $$"""{ "hook_event_name": "{{hook}}", "tool_name": "{{tool}}", "tool_input": { "file_path": {{JsonSerializer.Serialize(file)}} } }""";
+        var activity = f.Shell.AgentActivity;
+        Assert.Equal("Claude", Assert.Single(activity.Running).Title);
+        await RunHookAsync(Hook("PreToolUse"), Tool("PreToolUse", "Read"));
+        Assert.Equal((AgentDoing.Reading, file), (activity.Running[0].Doing, activity.Running[0].Target));
+        Assert.Equal(AgentFileMark.Read, activity.MarkOf(file));
         File.WriteAllText(file, before + "Hello\n");
+        await RunHookAsync(Hook("PostToolUse"), Tool("PostToolUse", "Edit"));
+        Assert.Equal(AgentFileMark.Changed, activity.MarkOf(file));
         await RunHookAsync(Hook("Stop"), "{}");
         Assert.False(turn.IsRunning);
+        Assert.Empty(activity.Running);
+        Assert.Null(activity.MarkOf(file));
         Assert.Equal("README.md", Assert.Single(turn.Files).Path);
 
         // Agent Changes lists it, newest first, and Undo puts the file back.
