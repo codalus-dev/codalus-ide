@@ -249,7 +249,7 @@ public sealed class AndroidToolsShellTests : IDisposable
         manager.Keyboard = true;
         manager.SaveCommand.Execute(null);
         var config = Path.Combine(avdHome, "Pixel_7_API_35.avd", "config.ini");
-        await ShellFixture.PumpUntil(() => File.ReadAllText(config).Contains("hw.ramSize=4096M", StringComparison.Ordinal));
+        await ShellFixture.PumpUntil(() => ShellFixture.ReadText(config).Contains("hw.ramSize=4096M", StringComparison.Ordinal));
         Assert.Equal(
             "abi.type=x86_64\nhw.device.name=pixel_7\nhw.ramSize=4096M\ndisk.dataPartition.size=6144M\nhw.gpu.mode=host\nimage.sysdir.1=system-images/android-35/google_apis/x86_64/\ntag.id=google_apis\nhw.keyboard=yes\nsdcard.size=512M\n",
             File.ReadAllText(config));

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Runs pipeline jobs again that GitHub never gave a runner (the maintainer's decision, 2026-12-23, ADR 0028): GitHub is
 # short of Apple silicon Macs, cancels a job that waited about 15 minutes for one, and one such job holds back a nightly
-# or a pull request whose every other job passed. .github/workflows/retry-lost-runners.yml runs this every hour.
+# or a pull request whose every other job passed. .github/workflows/retry-lost-runners.yml runs this after a pipeline run
+# that didn't pass, and every 20 minutes while there is something to wait for.
 # A run is retried only when all of this holds; anything else is a failure to investigate (skill ci-failure):
 #   - every job of it that didn't pass got no runner and ran no step, and GitHub's annotation says so;
 #   - it is the newest run of its branch (an older one would replace the newer run in progress, or publish an older
 #     nightly over a newer one), and a pull request's is still open;
 #   - it ended between 45 minutes and 12 hours ago, so tries are about an hour apart;
 #   - it has had fewer than 6 attempts.
+# In a workflow it sets the output pending=true while a run waits for its next try, or is on a later attempt.
 # Usage: eng/retry-lost-runners.sh [--dry-run]
 # Needs: gh (GH_TOKEN; actions: write, checks: read, pull-requests: read), jq.
 set -euo pipefail
@@ -57,17 +59,24 @@ candidates="$(jq -r --argjson now "$now" --argjson max "$max_attempts" '
   | map(max_by([.created_at, .id])) | .[]
   | select(.status == "completed" and (.conclusion | IN("failure", "cancelled")) and .run_attempt < $max)
   | ($now - (.updated_at | fromdateiso8601)) as $ago
-  | select($ago >= 45 * 60 and $ago <= 12 * 3600)
-  | [.id, .run_attempt, .event, .head_repository.owner.login, .head_branch] | @tsv' <<< "$runs")"
+  | select($ago <= 12 * 3600)
+  | [.id, .run_attempt, .event, .head_repository.owner.login, .head_branch, ($ago >= 45 * 60)] | @tsv' <<< "$runs")"
+# A later attempt that is still going: when it ends, nothing says so (the workflow token's re-runs raise no event).
+pending="$(jq '[.workflow_runs[] | select(.status != "completed" and .run_attempt > 1)] | length > 0' <<< "$runs")"
 
 retried=0
-while IFS=$'\t' read -r run attempt event owner branch; do
+while IFS=$'\t' read -r run attempt event owner branch due; do
   [[ -n "$run" ]] || continue
   if [[ "$event" == pull_request ]]; then
     open="$(api -X GET "repos/$repo/pulls" -f state=open -f head="$owner:$branch" --jq length < /dev/null)" || continue
     [[ "$open" -gt 0 ]] || continue
   fi
   only_lost_runners "$run" < /dev/null || continue
+  pending=true
+  if [[ "$due" != true ]]; then
+    say "Run $run ($branch) had no runner for its failed jobs: they run again 45 minutes after it ended."
+    continue
+  fi
   if [[ "$dry_run" == true ]]; then
     say "Would re-run run $run ($branch): GitHub had no runner for its failed jobs (attempt $attempt of $max_attempts)."
   elif api -X POST "repos/$repo/actions/runs/$run/rerun-failed-jobs" < /dev/null > /dev/null; then
@@ -78,4 +87,5 @@ while IFS=$'\t' read -r run attempt event owner branch; do
   fi
   retried=$((retried + 1))
 done <<< "$candidates"
-[[ "$retried" -gt 0 ]] || say "No run is waiting for a runner GitHub didn't have."
+[[ "$retried" -gt 0 || "$pending" == true ]] || say "No run is waiting for a runner GitHub didn't have."
+[[ -z "${GITHUB_OUTPUT:-}" ]] || echo "pending=$pending" >> "$GITHUB_OUTPUT"
