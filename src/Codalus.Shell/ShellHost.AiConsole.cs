@@ -212,12 +212,14 @@ public sealed partial class ShellHost : IAiConsoleHost
         }
 
         EndAiConsole(tab);
+        AgentActivity.Forget(tab.TurnSource); // a new conversation has no plan yet
         await StartAiConsoleAsync(tab.Agent, AgentConsoleStart.Fresh, null, tab).ConfigureAwait(true);
     }
 
     public void KillAiConsole(AiConsoleTabViewModel tab)
     {
         EndAiConsole(tab);
+        AgentActivity.Forget(tab.TurnSource);
         AiConsole.Remove(tab);
         SaveAiConsoles();
     }
@@ -294,7 +296,7 @@ public sealed partial class ShellHost : IAiConsoleHost
             Func<string, string?, Task>? turns = (turnEvent, prompt) => turnSource is null ? Task.CompletedTask : ConsoleTurnAsync(turnSource, turnTitle, name, turnEvent, prompt);
             var mcp = cli.Mcp == AgentCliMcp.None && cli.Turns == AgentCliTurns.Prompts ? null : AcpHost.StartMcpServer(caller, turns);
             var configFile = Path.Combine(Paths.State, "ai-console", Guid.NewGuid().ToString("N")[..12] + ".json");
-            var turnHook = mcp?.Server is { } server && AgentTurnsWhyNot is null ? AgentTurnHookCommand(server) : null;
+            var turnHook = mcp?.Server is { } server ? AgentTurnHookCommand(server) : null;
             var launch = AgentConsoleLauncher.Build(cli, program, config, cli.Mcp == AgentCliMcp.None ? null : mcp?.Server, start, sessionId, configFile, inherited, turnHook);
             var files = new ConsoleResources(mcp?.Lifetime, [.. launch.Files.Select(f => f.Path)]);
             resources = files;

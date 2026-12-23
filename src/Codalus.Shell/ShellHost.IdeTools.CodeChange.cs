@@ -392,9 +392,15 @@ public sealed partial class ShellHost
             _agentWrites.Add(path);
         }
 
-        if (!await ApplyWorkspaceEditAsync(edit, quiet: true).ConfigureAwait(true))
+        if (!await AsAgentEditAsync(() => ApplyWorkspaceEditAsync(edit, quiet: true)).ConfigureAwait(true))
         {
             return IdeToolResult.Error("The change couldn't be applied in full: a file changed meanwhile, or couldn't be written or renamed (see the IDE's notifications). Read the files again before retrying.");
+        }
+
+        // The tool doesn't know which agent called it: with several running, the first one's.
+        if (AgentActivity.Running is [var agent, ..])
+        {
+            AgentActivity.Report(agent.Source, new Codalus.Workbench.Ai.Activity.AgentReport(null) { Files = [.. files.Select(f => (f.Path, Codalus.Workbench.Ai.Activity.AgentFileMark.Changed, (int?)null))] });
         }
 
         var sb = new StringBuilder();

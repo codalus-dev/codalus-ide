@@ -29,6 +29,9 @@
         <Button x:Name="NewButton" Classes="toolbar" Command="{Binding NewCommand}" ToolTip.Tip="{l:T aiConsole.newConsole}" AutomationProperties.Name="{l:T aiConsole.newConsole}">
           <TextBlock VerticalAlignment="Center" Text="+" FontWeight="Bold" />
         </Button>
+        <ToggleButton x:Name="FollowButton" Classes="toolbar" IsChecked="{Binding FollowsAgent, Mode=OneWay}" Command="{Binding FollowCommand}" ToolTip.Tip="{l:T aiConsole.followAgent}" AutomationProperties.Name="{l:T aiConsole.followAgentName}">
+          <controls:Icon Kind="follow-agent" />
+        </ToggleButton>
         <Button x:Name="RestartButton" Classes="toolbar" Command="{Binding RestartCommand}" ToolTip.Tip="{l:T aiConsole.restart}" AutomationProperties.Name="{l:T aiConsole.restart}">
           <controls:Icon Kind="restart" />
         </Button>
@@ -55,13 +58,22 @@
                    Foreground="{DynamicResource Shell.Status.Warning.Foreground}" AutomationProperties.LiveSetting="Polite" />
       </DockPanel>
     </Border>
-    <Grid ColumnDefinitions="*,Auto">
+    <Grid x:Name="Body" ColumnDefinitions="*,Auto,Auto">
       <DockPanel x:Name="Pane" DragDrop.AllowDrop="True">
         <ScrollBar x:Name="ConsoleScroll" DockPanel.Dock="Right" Orientation="Vertical" AllowAutoHide="True" />
         <terminal:TerminalControl x:Name="Console" />
       </DockPanel>
       <TextBlock Classes="emptyState" Text="{l:T aiConsole.noConsoleIsOpen}" IsVisible="{Binding ShowEmptyState}" />
-      <ListBox Grid.Column="1" x:Name="TabList" Width="160" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T aiConsole.consoles}"
+      <!-- The CLI's to-do list (M91), beside its terminal; not in a narrow window, where the terminal needs the room. -->
+      <Border x:Name="PlanPane" Grid.Column="1" Width="220" Padding="10,6" IsVisible="False" BorderBrush="{DynamicResource Shell.Grid.Rule}" BorderThickness="1,0,0,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="small" FontWeight="SemiBold" Margin="0,0,0,4" Text="{Binding Selected.PlanTitle}" />
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <controls:AgentPlanView x:Name="PlanList" Plan="{Binding Selected.Plan}" AutomationProperties.Name="{l:T aiConsole.plan}" />
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+      <ListBox Grid.Column="2" x:Name="TabList" Width="160" ItemsSource="{Binding Tabs}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T aiConsole.consoles}"
                IsVisible="{Binding Tabs.Count, Converter={x:Static vm:TerminalViewConverters.MoreThanOne}}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:AiConsoleTabViewModel">

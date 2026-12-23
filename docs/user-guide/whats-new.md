@@ -42,6 +42,7 @@ Codalus IDE 1.0 is the first stable release. Since the first preview, 0.1.0, it 
 - **AI Chat** with the provider you choose, inline and next edit suggestions, and AI actions ([ai.md](ai.md#ai-chat)).
 - **Coding agents**: Claude, Codex, Gemini CLI, GitHub Copilot and others in AI Chat over ACP, connected from one dialog, or in **AI Console** with their own CLI ([external agents](ai.md#external-agents-acp), [AI Console](ai.md#ai-console)).
 - **Agent Changes** (from 1.5): every agent turn, in AI Console or AI Chat, is checkpointed outside your repository; review its changes in a diff or right in the editor, where purple marks show them, keep or undo each one (your own edits since are merged, not lost), or rewind to before any turn ([Agent Changes](ai.md#agent-changes)).
+- **See what an agent is doing** (from 1.6): while an agent works, the files it reads and changes are marked in Solution Explorer and on their tabs, the lines it changes light up, **Follow Agent** opens the file it's on, its plan shows beside its console or chat, and the status bar says what it does and when it waits for you ([See what an agent is doing](ai.md#see-what-an-agent-is-doing)).
 - **The IDE's tools for agents** (`codalus mcp`): the compiler's symbols and references, builds, tests, running and debugging, the web app's browser and the desktop app's windows, Git, packages and migrations, each action under your approval rules ([the IDE's tools](ai.md#the-ides-tools)).
 
 **The IDE around them**
