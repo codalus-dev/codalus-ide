@@ -123,7 +123,7 @@ Tell the agent to skip any of this when you don't want it.
 
 | What | Tools |
 |---|---|
-| The solution and the editor | `get_solution`, `get_open_files`, `get_diagnostics`, `get_build_output` |
+| The solution and the editor | `get_solution`, `get_open_files`, `get_diagnostics`, `get_build_output`, `get_project_rules` (the [agent rules](#agent-rules) that hold for a file) |
 | Finding code | `find_symbols` (types, members and files by name, fuzzy: `OrdSvc` finds `OrderService`), `search_code` (Find in Files), `get_document_outline` |
 | Following code | `get_symbol_info` (signature and docs), `go_to_definition` (also into referenced assemblies), `find_references` (with read, write and declaration), `find_implementations`, `call_hierarchy` (callers or callees), `type_hierarchy` (base types or subtypes) |
 | Building and testing | `build` (the solution or a project), `run_tests` (all, a project's, by name, or the ones that failed) and `get_test_results` (failures with their messages and stacks) |
@@ -346,6 +346,54 @@ AI Console runs a connected agent's own command-line interface (Claude's, Codex'
 
 Not supported yet: find in a console, the IDE's tools and resuming for pi and OpenCode, and AI Console in remote windows.
 
+**While it works**, the IDE shows which files it's on, its plan and when it waits for you: [See what an agent is doing](#see-what-an-agent-is-doing).
+
+## See what an agent is doing
+
+While an agent works, in [AI Console](#ai-console) or in AI Chat, the IDE shows what it does:
+
+- **Its files.** In Solution Explorer and on the document tabs, an eye marks a file the agent has read in this turn and a pencil one it has changed. A collapsed folder or project has the mark of what's inside it. The marks go when the turn ends; what it changed is then in [Agent Changes](#agent-changes).
+- **The lines it changes** light up for a moment in the editors you have open.
+- **Follow Agent** (the eye button in AI Console and AI Chat, **Tools > AI > Follow Agent**, or `ai.followAgent`; off by default) opens the file the agent reads or changes in the preview tab, at the line it's on. Your keyboard stays in the console. While you type or click in an editor it leaves the editors alone, until five seconds after.
+- **Its plan**: the agent's plan or to-do list, with what's done and what it's on, beside the terminal in AI Console (when the window is wide enough) and above the prompt in AI Chat. It shows when the agent keeps one; Claude's newer models often work without a to-do list.
+- **The status bar** names each running agent and what it does (*Claude: reading Program.cs*), and says *Claude is waiting for you* when it asks for a permission or an answer. Click it, or use **AI: Show the Running Agent** in the Command Palette, to go to its console or chat.
+
+How much is known depends on the agent. Claude in AI Console says each step through hooks that Codalus gives it for that run only: they send the IDE paths, commands (with secrets replaced) and the to-do list, never a file's text, and Claude doesn't wait for them. Agents in AI Chat report their steps themselves. The other CLIs in AI Console report nothing: the files they change are marked a moment later, in a Git repository with Agent Changes on, and the files they read only when they use [the IDE's tools](#the-ides-tools).
+
+## Agent rules
+
+Agents read a project's rules from files in the repository: `AGENTS.md` (Codex, GitHub Copilot, OpenCode, goose, and Claude where it has no file of its own), `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules` (Claude), `GEMINI.md` (Gemini CLI), and `.github/copilot-instructions.md` and `.github/instructions` (GitHub Copilot). Codalus lists them, checks them and writes the first one. None of this needs AI assistance to be on, and nothing is sent anywhere.
+
+**The Agent Rules node** in Solution Explorer, after the solution, lists every such file of the repository (or of the solution's folder, outside one), nested ones too. It shows while there are any.
+
+**Generate Agent Rules (AGENTS.md)** (**Tools > AI**, the solution's and the node's context menus, or the palette) writes an `AGENTS.md` from what the IDE knows of the solution and opens it for you to check, not saved yet:
+
+- the commands to build, test, run and format, and `package.json`'s scripts;
+- the projects, with what each is;
+- the conventions of `.editorconfig`, `Directory.Build.props` and `Directory.Packages.props`: indentation, namespaces, nullable, warnings as errors, analyzers, central package versions.
+
+Write what the code doesn't show under **Rules**, and save it. An `AGENTS.md` that's there already is only opened, never changed.
+
+**One source for every agent.** Once `AGENTS.md` is saved, Codalus offers to import it where an agent wouldn't read it by itself: a line `@AGENTS.md` at the top of your `CLAUDE.md`, and a `GEMINI.md` when you have connected Gemini CLI. **Tools > AI > Import AGENTS.md Where Needed** does the same at any time.
+
+**Refine Agent Rules with an Agent** (offered after saving, with a CLI connected to [AI Console](#ai-console)) types a request about `AGENTS.md` into the console, for you to change and send with `Enter`. The agent then reads the code and adds what the solution doesn't say; its changes are in [Agent Changes](#agent-changes) like any others.
+
+**Problems in the rules** show in the editor and the Error List as you type, since an agent believes what it's told:
+
+| Code | What it says |
+|---|---|
+| `AGR001` | A link's file doesn't exist |
+| `AGR002` | An `@path` import's file doesn't exist |
+| `AGR003` | A path in backticks doesn't exist, though its first folder does (a message: it may be one to make) |
+| `AGR004` | A command names a project, solution, script or npm script that doesn't exist |
+| `AGR005` | Claude reads this file instead of the `AGENTS.md` beside it |
+
+What isn't clearly a path of the repository (a branch, a pattern, a placeholder) is left alone. `ai.rules.check` turns the checks off.
+
+An agent reads the rules that hold for a file through the IDE's tool `get_project_rules`, without the files you [exclude from AI](#what-is-never-sent).
+
+Not supported yet: Agent Rules in remote windows. Other tools' rules files (Cursor's, Windsurf's) aren't listed.
+
 ## Agent Changes
 
 Agent Changes records what each agent turn changed, so you can review it change by change, keep or undo each one, and go back to before any turn. A turn is one prompt and the work the agent does to answer it: in [AI Console](#ai-console), and in AI Chat with an external agent or in [agent mode](#agent-mode). **View > Other Windows > Agent Changes** (also **Tools > AI**) lists the turns, newest first, each with its agent, prompt, time and the files it changed; a turn still running says *working…*.
@@ -407,6 +455,8 @@ AI assistance has one gate that every request goes through:
 | `ai.agents` | `{}` | External ACP agents AI Chat can run: `{ "name": { "command", "args", "env", "secretEnv", "unsetEnv", "choices", "suggestions", "console" } }` (user settings only; **AI: Connect to an Agent…** writes it, AI Chat's pickers write `choices` and `suggestions.model`, and `console` names the agent's own CLI for AI Console) |
 | `ai.chat.agent` | `""` | Who answers in AI Chat, and in the AI features: empty for the built-in assistant (your provider), or an agent of `ai.agents` (the picker writes it) |
 | `ai.console.agent` | `""` | The agent whose CLI a new AI Console starts (AI Console writes it) |
+| `ai.followAgent` | `false` | [Follow Agent](#see-what-an-agent-is-doing): open the file a running agent reads or changes (user settings only) |
+| `ai.rules.check` | `true` | [Agent rules](#agent-rules): show what they name and isn't there in the editor and the Error List |
 | `ai.turns.enabled` | `true` | [Agent Changes](#agent-changes): a checkpoint before and after each agent turn |
 | `ai.turns.keepDays` | `30` | How many days a turn and its checkpoints are kept (user settings only) |
 | `ai.turns.maxSizeMB` | `1024` | The most disk space a workspace's checkpoints take; past it the oldest turns go first (user settings only) |

@@ -109,9 +109,9 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b built 2026-12-22 ([m88b](checkpoints/m88b.md)): the changes still to review marked purple in the editor, the change peek with Keep Lines and Undo Lines, and a bar with Keep All, Undo All, Review and the next and previous change |
 | M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
 | M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
-| M91 | See what the agent is doing | planned 2026-12-21, the maintainer's agentic improvements; [D84](#decision-register) open, settled at its plan |
+| M91 | See what the agent is doing | built 2026-12-23 ([m91](checkpoints/m91.md)), [D84](#decision-register) settled |
 | M92 | Agent sessions as history | planned 2026-12-21, the maintainer's agentic improvements; [D85](#decision-register) open, settled at its plan |
-| M93 | Agent rules and project memory | planned 2026-12-21, the maintainer's agentic improvements; [D86](#decision-register) open, settled at its plan |
+| M93 | Agent rules and project memory | built 2026-12-23 ([m93](checkpoints/m93.md)), [D86](#decision-register) settled |
 | M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
 | M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
 | M96 | F#, round 2 | planned 2026-12-21, the maintainer's request; [D89](#decision-register) open, settled at its plan |
@@ -120,6 +120,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
 | M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
 | M101 | Choose the install folder in Windows setup | done (at checkpoint, [m101](checkpoints/m101.md), [ADR 0145](adr/0145-windows-setup-folder.md)), 2026-12-22, from issue #876: Setup.exe asks for the folder, the downloads, caches and logs go there with the app, and installing over the app keeps the user's files |
+| M102 | Public tunnels | done ([M102a](checkpoints/m102a.md): Cloudflare, [M102b](checkpoints/m102b.md): compose, Aspire and containers, [M102c](checkpoints/m102c.md): ngrok, built 2026-12-23), the maintainer's request ([D95](#decision-register), settled by the maintainer 2026-12-23; [ADR 0148](adr/0148-public-tunnels.md)): a public URL for a running app through the user's `cloudflared`, then `ngrok`; in 1.6 |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -132,7 +133,7 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 | Release | Theme | Milestones |
 |---|---|---|
 | 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22), M101 choose the install folder in Windows setup, and M85 (scratch files, moved up from 1.6 by the maintainer on 2026-12-22); ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M96 F#, round 2 |
+| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M96 F#, round 2, M102 public tunnels |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests, M97 F# expressions in the debugger |
@@ -178,7 +179,7 @@ These come up repeatedly in post-MVP areas. They are **off limits** unless a lat
 - **UI designers:** the .NET MAUI extension for VS Code and the classic IDE's XAML designer and XAML Hot Reload, and its Windows Forms designer.
 - **Windows desktop and .NET Framework:** the classic IDE's WCF Test Client and Service Configuration Editor, and the classic IDE's MSBuild and targets (Build Tools): only ever the user's own install, and only if its licence allows it (M43).
 - **The classic IDE's packages:** most `Microsoft.VisualStudio.*` packages, which ship under the classic IDE's licence terms. Check each one. Some, such as `Microsoft.VisualStudio.Threading`, are MIT.
-- **Hosted services:** Dev Tunnels and other Microsoft-hosted services. Don't depend on them by default. If one is ever offered, it is an opt-in plugin.
+- **Hosted services:** Dev Tunnels and other Microsoft-hosted services. Don't depend on them by default. If one is ever offered, it is an opt-in plugin. (M102's tunnels are the one exception, ADR 0148: built in, over the user's own tool, and nothing connects until the user picks a tunnel.)
 
 ## Foundational decisions to settle early
 
@@ -208,7 +209,7 @@ All seven are settled:
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
 | 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74, M78, M81, M82, M84, M85, M86, M87 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
 | 4. Platform and release | M30, M31, M32, M33, M59, M76, M101 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
-| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70, M83 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
+| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70, M83, M102 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
 | 6. Diagnostics | M18, M69, M73, M80 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
 | 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
 | 8. Remote | M21 | SSH, WSL, Dev Containers. |
@@ -334,6 +335,7 @@ graph LR
   M8 & M98 & M99 --> M100
   M18 & M77 -.-> M100
   M31 & M32 & M76 --> M101
+  M15 & M17 & M63 --> M102
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -2864,7 +2866,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M60 (the IDE's tools and their log), M88 (turns), ADR 0095.
 
-**Decisions.** [D84](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D84](#decision-register), settled (ADR 0150).
 
 **Scope.**
 1. **Live marks:** the files an agent reads and changes marked in Solution Explorer and on their tabs, the lines it changes flashed in open editors.
@@ -2875,7 +2877,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Exit criteria.** On every OS, a running agent's files are marked live and Follow Agent opens each as it changes.
 
-**Risks.** A CLI reports what it reads only through the IDE's tools; files it reads itself are seen only when it writes them.
+**Risks.** A CLI without hooks (all but Claude's) reports what it reads only through the IDE's tools; files it reads itself are seen only when it writes them.
 
 ---
 
@@ -2905,7 +2907,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M48 and ADR 0095 (the agents), M60 (the IDE's tools), M26 (the project system).
 
-**Decisions.** [D86](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D86](#decision-register), settled (ADR 0151).
 
 **Scope.**
 1. **The rules files** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, nested ones) recognized, listed in an Agent Rules node, and checked (broken links and paths, commands that don't exist).
@@ -3444,6 +3446,27 @@ M79b's three questions, the maintainer's answers of 2026-12-21: (1) completion o
 **Exit criteria.** On Windows, Linux and macOS, with a kind or minikube cluster: a deployment's pods listed, a pod's log followed, a manifest applied after its diff, a production context's change refused until its name is typed; a manifest checked against the cluster's CRDs; a .NET process in a pod debugged.
 
 **Risks.** Every list is a kubectl process (a second on a remote cluster), so the window lists on demand rather than watching. Debugging in a distroless pod needs ephemeral containers (Kubernetes 1.25+) and the right to create them.
+
+### M102 — Public tunnels
+
+**Why.** The maintainer's request of 2026-12-23: the classic IDE gives a running web app a public URL, to try it on a phone, receive a webhook or show it to someone. Its Dev Tunnels are licensed for Microsoft's own products only.
+
+**Depends on.** M15 (the ASP.NET Core loop), M17 (containers and Aspire), M63 (their services under the debugger).
+
+**Decisions** (D95, the maintainer's answers of 2026-12-23; [ADR 0148](adr/0148-public-tunnels.md)): Cloudflare's quick tunnels, then ngrok, over the user's own tools and built in; who may open a tunnel is asked each time one is created; web projects, a local port, compose and Aspire services; only the services ticked.
+
+**Scope**, in three parts, merged once 1.5 is cut:
+- **M102a:** Cloudflare: creating a tunnel, picking it in the Start button's drop-down, the URL in the browser and the program's variables, several startup projects, a typed port, the Tunnels window, installing `cloudflared`.
+- **M102b:** compose services, Aspire resources and projects in a container of their own.
+- **M102c:** ngrok, with the user's account and its stable domain; people listed sign in with Google.
+
+**Tests.** Against a stand-in tool that writes recorded output: a tunnel that opens, is refused, ends by itself, and is stopped; the command line for each kind of access and address; the variables; the browser's address; nothing opened in an untrusted folder or after a restart; a smoke step.
+
+**Exit criteria.** On Windows, Linux and macOS, with the real tools: a web app opened on a phone, a visitor whose email isn't listed kept out, a webhook received at a breakpoint, an Aspire app with one service ticked and the others not reachable.
+
+**Out of scope.** Microsoft's Dev Tunnels; Cloudflare's named tunnels; remote windows; agents opening tunnels.
+
+**Risks.** A development app on the internet: hence no default for who may open it, and None after a restart. Free services change their limits and terms.
 
 ---
 
@@ -4607,7 +4630,7 @@ The "Codalus" column uses these terms:
 | Docker files, compose, container debugging, Containers window | M17a (done: fast mode, Docker and Podman; HTTPS in containers and Windows containers are gaps); every .NET service of a compose file under the debugger, Hot Reload and the profiler, run from the IDE's build: M63 (planned) |
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
-| Dev Tunnels | Trap |
+| Dev Tunnels | Trap (its terms allow only Microsoft's own products); public tunnels over Cloudflare and ngrok: M102 (built, ADR 0148) |
 | Kubernetes | M79 (ADR 0143): the Kubernetes window, Apply to Cluster and changes with guards, port forwards and the agents' tools (M79a, done); manifests checked against the bundled and the cluster's schemas, Helm and Kustomize rendered (M79b, done); debugging in a pod, with a debug container for distroless images (M79c, done); databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121 |
 
 ### Data
@@ -4865,9 +4888,9 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | (1) AI Console's CLIs and AI Chat's agents, agent mode included; (2) from the prompt to the answer: the CLI's hooks (Claude, Codex) or ACP's prompt and response, else Enter in the console; (3) a Git folder of Codalus's own in the user's state; (4) both: an Agent Changes window with a diff, and Keep and Undo inline in editors; (5) a three-way merge that keeps your edits, the merge editor on a conflict; (6) 30 days, 1 GB per workspace, both settings; two pull requests (M88a, M88b) | settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)) |
 | D82 | [M89](#m89--parallel-agents-in-worktrees)'s questions: (1) where worktrees go; (2) how many at once; (3) a window per worktree or one window; (4) how a task ends | M89's plan | (1) beside the repository, outside its folder; (2) a setting, 3 by default; (3) the Agents window, a window per worktree on request; (4) merge, pull request or discard | open |
 | D83 | [M90](#m90--send-to-agent-from-every-window)'s questions: (1) a reference the agent resolves or the content pasted; (2) which windows first; (3) the prompts | M90's plan | (1) a reference, through `get_context`; (2) the Error List, Test Explorer, the exception helper, Requests; (3) one per kind, editable | open |
-| D84 | [M91](#m91--see-what-the-agent-is-doing)'s questions: (1) what's marked; (2) Follow Agent on by default; (3) where the plan shows | M91's plan | (1) files read and changed; (2) off; (3) beside the console or chat | open |
+| D84 | [M91](#m91--see-what-the-agent-is-doing)'s questions: (1) what's marked; (2) Follow Agent on by default; (3) where the plan shows | M91's plan | (1) files read and changed; (2) off; (3) beside the console or chat | **decided 2026-12-23** by the maintainer, as recommended (ADR 0150) |
 | D85 | [M92](#m92--agent-sessions-as-history)'s questions: (1) what's kept; (2) for how long; (3) how a commit links to its session | M92's plan | (1) prompts, tool calls, turns, redacted; (2) 90 days, a setting; (3) the IDE's own note, a trailer only when turned on | open |
-| D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | open |
+| D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | **decided 2026-12-23** by the maintainer: (1) every agent's rules files, nested ones too, not skills or commands; (2) from the solution, an agent's pass optional; (3) `AGENTS.md`, with an import only where an agent wouldn't read it (ADR 0151) |
 | D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | open |
 | D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | open |
 | D89 | [M96](#m96--f-round-2)'s questions: (1) who gets the new tools: everyone at once, or an update offered; (2) a C# project F# needs that isn't built: built by itself or offered; (3) where F# tests are read from source: FsAutoComplete's `fsharp/testDetected` or a scanner of our own | M96's plan | (1) offered, as the first install was, with the installed version kept working until then; (2) built by itself in a trusted folder, with a setting; (3) FsAutoComplete's, once it's shown to cover files that aren't open | open |
@@ -4876,6 +4899,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D92 | [M99](#m99--unity-debugging-on-coreclr)'s questions: (1) what `F5` does: attach to the open Editor, and enter Play mode or not; (2) an Editor in Release code optimization; (3) which players; (4) IL2CPP players | M99's plan | (1) attach and enter Play mode, with Attach to Unity Editor beside it; (2) offer to switch it to Debug through the Editor's package; (3) CoreCLR desktop players on this machine; (4) left out, a candidate of its own | open |
 | D93 | [M100](#m100--unity-tests-assets-and-profiling)'s questions: (1) where tests run: the open Editor, a batch-mode Editor or both; (2) which C# checks against assets; (3) the running game's Hierarchy in the Live Visual Tree; (4) shaders; (5) the pull requests | M100's plan | (1) the open Editor, batch mode when none is open; (2) uses in scenes and prefabs, tags, layers, scene names and input actions; (3) yes; (4) highlighting only; (5) three | open |
 | D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6, then 1.5 (2026-12-22), as it also keeps the plugins and state that an install over the app deleted |
+| D95 | [M102](#m102--public-tunnels)'s questions: (1) which services; (2) who may open a tunnel by default; (3) what it exposes; (4) which services when several start; (5) the release | M102's plan | (1) Cloudflare, then ngrok; (2) only emails listed; (3) web projects and any local port; (4) the ones ticked; (5) 1.6 | decided 2026-12-23 by the maintainer: (1), (4) and (5) as recommended; (2) asked each time, nothing preselected; (3) containers and Aspire in `F5` too |
 
 ## Change log
 
@@ -5215,4 +5239,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.
 - 2026-12-22: D78 settled by the maintainer (ADR 0146); M85 built ([m85](checkpoints/m85.md)) and moved up to 1.5 by the maintainer: scratch files in the user data folder, the Scratches node in Solution Explorer, C# scratches as file-based apps in the language service, run and debugged, SQL scratches keeping their connection. The start window's recent list is left for a 1.x update.
 - 2026-12-23: the Test Explorer finds more tests before a build, in 1.6, the maintainer's request (ADR 0010, amended): inherited tests, attributes of any name, and rescans once a project has loaded and after changes on disk. F# tests stay in M96.
+- 2026-12-23: M102 added, the maintainer's request (D95 settled, [ADR 0148](adr/0148-public-tunnels.md)): public tunnels through Cloudflare, then ngrok, in 1.6.
 - 2026-12-23: the maintainer put M96 (F#, round 2) in 1.6 and M97 (F# expressions in the debugger) in 1.9.
+- 2026-12-23: M91 built ([m91](checkpoints/m91.md), [ADR 0150](adr/0150-agent-activity.md)): running agents' files marked, Follow Agent, their plans and the status bar; D84 settled by the maintainer.
+- 2026-12-23: M93 built ([m93](checkpoints/m93.md), [ADR 0151](adr/0151-agent-rules.md)): the Agent Rules node and its checks, Generate Agent Rules, the imports other agents need and `get_project_rules`; D86 settled by the maintainer.
