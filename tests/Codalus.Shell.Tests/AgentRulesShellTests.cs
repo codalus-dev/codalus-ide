@@ -52,6 +52,10 @@ public sealed class AgentRulesShellTests
         f.Shell.ActiveEditor!.Model.Text.Text = "Fine.\n\n@none.md\n";
         await ShellFixture.PumpUntil(() => Problems(f, claude) is ["AGR002 3"], describe: () => string.Join(", ", Problems(f, claude)));
 
+        // Another program's new file, seen by the watcher.
+        File.WriteAllText(Path.Combine(folder, "src", "GEMINI.md"), "Theirs.\n");
+        await ShellFixture.PumpUntil(() => Rows(f).Contains("src/GEMINI.md"));
+
         // Off: none.
         await f.Shell.Workbench.Settings.SetAsync(ShellHost.CheckAgentRulesSetting, false, Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken);
         await ShellFixture.PumpUntil(() => Problems(f, claude).Length == 0);

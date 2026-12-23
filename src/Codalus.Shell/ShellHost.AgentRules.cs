@@ -36,6 +36,10 @@ public sealed partial class ShellHost
     private bool _readingAgentRules;
     private bool _agentRulesListed;
 
+    // The folders changed on the disk since the last reading: the files are listed again only when one's own rules files
+    // aren't those listed, as a build changes many folders.
+    private readonly HashSet<string> _agentRulesFolders = new(SolutionPaths.Comparer);
+
     // An AGENTS.md made here and not saved yet: what comes next is offered once it is.
     private string? _generatedRules;
     private Notification? _agentRulesOffer;
@@ -56,8 +60,8 @@ public sealed partial class ShellHost
         });
         Solutions.FilesChanged += (_, changes) => Ui.Post(() =>
         {
-            // The files are listed again only when a folder's own rules files changed: a build changes many folders.
-            _agentRulesListed &= !changes.Rescan && !changes.Directories.Any(HasOtherAgentRules);
+            _agentRulesListed &= !changes.Rescan;
+            _agentRulesFolders.UnionWith(changes.Directories);
             _agentRulesChanged.Request(); // a path a rule names may have come or gone
         });
         AgentActivity.FileTouched += (_, e) => OnAgentRulesFile(e.Path); // the watcher doesn't look above the solution, nor in .claude
@@ -71,17 +75,12 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Whether the rules files of a changed folder aren't the ones listed.</summary>
-    private bool HasOtherAgentRules(string directory)
+    private static bool HasOtherAgentRules(string root, IReadOnlyList<AgentRulesFile> known, string directory)
     {
-        if (AgentRulesRoot is not { } root)
-        {
-            return false;
-        }
-
         try
         {
             var there = Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*.md").Where(f => AgentRulesFiles.KindOf(root, f) is not null).ToHashSet(SolutionPaths.Comparer) : [];
-            return !there.SetEquals(AgentRules.Select(f => f.Path).Where(p => SolutionPaths.Comparer.Equals(Path.GetDirectoryName(p), Path.TrimEndingDirectorySeparator(directory))));
+            return !there.SetEquals(known.Select(f => f.Path).Where(p => SolutionPaths.Comparer.Equals(Path.GetDirectoryName(p), Path.TrimEndingDirectorySeparator(directory))));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -92,7 +91,7 @@ public sealed partial class ShellHost
     /// <summary>A file was edited, saved or touched by an agent: the rules are read again when it's one of them.</summary>
     private void OnAgentRulesFile(string path)
     {
-        if (AgentRulesRoot is { } root && AgentRulesFiles.KindOf(root, path) is not null)
+        if (AgentRulesRoot is { } root && path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && AgentRulesFiles.KindOf(root, path) is not null)
         {
             Ui.Post(() =>
             {
@@ -122,7 +121,9 @@ public sealed partial class ShellHost
             var folder = Workbench.Context.GetValue("remoteConnected") is true ? null : Solutions.Solution?.Directory;
             var list = !_agentRulesListed;
             _agentRulesListed = true;
-            var known = AgentRules;
+            var (known, knownRoot) = (AgentRules, AgentRulesRoot);
+            string[] changedFolders = [.. _agentRulesFolders];
+            _agentRulesFolders.Clear();
             var checks = Workbench.Settings.GetBoolean(CheckAgentRulesSetting, true);
             var edited = EditedAgentRules();
             var (root, files, problems) = await Task.Run(() =>
@@ -133,7 +134,7 @@ public sealed partial class ShellHost
                 }
 
                 var root = AgentRulesFiles.RootOf(folder);
-                var files = list ? AgentRulesFiles.Find(root, _lifetime.Token) : known;
+                var files = list || !SolutionPaths.Comparer.Equals(root, knownRoot) || changedFolders.Any(d => HasOtherAgentRules(root, known, d)) ? AgentRulesFiles.Find(root, _lifetime.Token) : known;
                 var problems = new List<(string Path, Diagnostic[] Items)>();
                 foreach (var file in checks ? files : [])
                 {
