@@ -162,7 +162,7 @@ public sealed partial class ShellHost
                 p.Profile ?? session.LaunchProfiles?.GetValueOrDefault(p.Path)))]);
         Runs.LoadActiveLaunchSet(session.MultipleStartupProjects == true ? session.LaunchSet : null);
         // A tunnel for listed people whose list didn't come back isn't one for anyone.
-        LoadTunnels([.. (session.Tunnels ?? []).Where(t => t.Anyone || t.Emails is { Count: > 0 }).Select(t => new TunnelDefinition(t.Name, t.Anyone ? [] : t.Emails ?? []) { Provider = t.Provider ?? Cloudflared.ProviderId, Services = t.Services })]);
+        LoadTunnels([.. (session.Tunnels ?? []).Where(t => t.Anyone || t.Emails is { Count: > 0 }).Select(t => new TunnelDefinition(t.Name, t.Anyone ? [] : t.Emails ?? []) { Provider = t.Provider ?? Cloudflared.ProviderId, Services = t.Services ?? [] })]);
         Mobile.LoadSelections(session.MobileDevices);
         Debugger.Breakpoints.Load((session.Breakpoints ?? []).Select(FromSession), (session.FunctionBreakpoints ?? []).Select(FromSession));
         Debugger.ExceptionSettings.Load(session.BreakOnOtherExceptions ?? false, session.ExceptionTypes, session.ExceptionConditions);

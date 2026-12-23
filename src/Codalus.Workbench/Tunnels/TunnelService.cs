@@ -65,6 +65,12 @@ public sealed class TunnelService : IDisposable
                 Close(open.Id);
             }
 
+            // The program moved to another port: what its old tunnel leads to may be anything's by now.
+            foreach (var moved in Open.Where(t => project is not null && t.Project == project))
+            {
+                Close(moved.Id);
+            }
+
             return await StartAsync(definition, name, local, project, cancellationToken).ConfigureAwait(false);
         }
         finally

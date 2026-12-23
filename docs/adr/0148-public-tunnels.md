@@ -31,6 +31,8 @@ A phone, a webhook or a colleague can't reach an app on `localhost`. The classic
 
 **When it opens and closes.** It opens before the program starts, because the program is told its URL. It stays up between runs, so a quick tunnel's URL survives `F5`, and ends when it's stopped, the active tunnel changes, the solution closes or the IDE exits. One that ends by itself is reported with the tool's last words; the program keeps running.
 
+**Compose services and Aspire resources (M102b)** get theirs once they run, as their ports are often known only then: a compose service's published ports from the engine's list, an Aspire resource's web endpoint from the AppHost's resource service, a few seconds after the list stops changing. So they aren't told their URLs. Each compose file and each AppHost asks once which services, and the answer is kept with the tunnel. The Aspire dashboard is never offered. Compose Down closes its tunnels. When an AppHost or a single container ends, a tunnel to a port from 32768 up closes: the system hands those out, and the next program to get it would be on the internet. A tunnel whose service comes back on another port is replaced. A project in a container of its own knows its port before it starts, so it is told its URL.
+
 **What the program gets:** `CODALUS_TUNNEL_URL`, and for projects written for the classic IDE `VS_TUNNEL_URL`; for each program started before it, the same names with `_<project>`.
 
 **The browser** opens the public URL. The run's own `BrowserUrl` stays the local one, since the IDE waits for that address to listen (a tunnel answers at once, with an error page, whether the app is up or not); it is replaced only when the page is opened. Browser debugging keeps the local address.

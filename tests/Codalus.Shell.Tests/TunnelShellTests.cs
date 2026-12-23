@@ -4,7 +4,9 @@ using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Tests;
+using Codalus.Workbench.Aspire;
 using Codalus.Workbench.Build;
+using Codalus.Workbench.Containers;
 using Codalus.Workbench.Settings;
 using Codalus.Workbench.Tunnels;
 
@@ -195,7 +197,7 @@ public sealed class TunnelShellTests
 
         // The first start asks, with nothing ticked; cancelled, nothing is exposed.
         var first = f.Shell.Runs.LaunchPlanAsync(hello, CancellationToken.None);
-        await Asked(f, "Projects behind 'Tunnel'");
+        await Asked(f, "Services behind 'Tunnel'");
         Assert.False(Assert.Single(f.Shell.Dialogs.Choices).IsChecked);
         f.Shell.Dialogs.Cancel();
         await ShellFixture.PumpUntil(() => first.IsCompleted);
@@ -203,14 +205,14 @@ public sealed class TunnelShellTests
 
         // OK with none ticked is an answer: not asked again, still nothing exposed.
         var second = f.Shell.Runs.LaunchPlanAsync(hello, CancellationToken.None);
-        await Asked(f, "Projects behind 'Tunnel'");
+        await Asked(f, "Services behind 'Tunnel'");
         Button(f, "OK").Command.Execute(null);
         await ShellFixture.PumpUntil(() => second.IsCompleted);
         await PlanAsync(f, hello);
         Assert.Empty(fake.Commands);
 
         var choosing = f.Shell.ChooseTunnelServicesAsync(f.Shell.ActiveTunnel!);
-        await Asked(f, "Projects behind 'Tunnel'");
+        await Asked(f, "Services behind 'Tunnel'");
         f.Shell.Dialogs.Choices[0].IsChecked = true;
         Button(f, "OK").Command.Execute(null);
         await ShellFixture.PumpUntil(() => choosing.IsCompleted);
@@ -254,6 +256,164 @@ public sealed class TunnelShellTests
         await CreateAsync(f, null);
         Assert.DoesNotContain("CODALUS_TUNNEL_URL", (await PlanAsync(f, hello)).Environment.Keys);
         Assert.Empty(fake.Commands);
+    }
+
+    /// <summary>A stand-in for docker whose compose app has a web front on the port in <paramref name="port"/> and a database.</summary>
+    private static string StandInEngine(string folder, string port)
+    {
+        var script = Path.Combine(folder, "docker-stand-in");
+        StandInScript.Write(script, $$"""
+            #!/bin/sh
+            printf '%s\n' "$*" >> '{{port}}.log'
+            case "$1" in
+              version) echo linux ;;
+              ps)
+                case "$*" in
+                  *service=front*) printf '1\tshop-front-1\tfront\trunning\tUp\t0.0.0.0:%s->8080/tcp, [::]:%s->8080/tcp\n' "$(cat '{{port}}')" "$(cat '{{port}}')" ;;
+                  *service=db*) printf '2\tshop-db-1\tdb\trunning\tUp\t127.0.0.1:5432->5432/tcp\n' ;;
+                esac ;;
+              compose)
+                case "$*" in
+                  *" config "*) echo "unknown flag: --format" >&2; exit 1 ;;
+                esac ;;
+            esac
+            exit 0
+            """);
+        return script;
+    }
+
+    [AvaloniaFact]
+    public async Task Compose_services_that_are_ticked_get_tunnels_once_they_run()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The stand-in engine is a shell script (Linux and macOS).");
+        var (f, fake, _) = await OpenAsync();
+        await using var _1 = f;
+        using var _2 = fake;
+        var port = Path.Combine(f.UserData, "port");
+        await File.WriteAllTextAsync(port, "5001", TestContext.Current.CancellationToken);
+        await f.Shell.Workbench.Settings.SetAsync(ContainerEngine.ToolSetting, StandInEngine(f.UserData, port), SettingScope.User, CancellationToken.None);
+        var file = Path.Combine(f.Shell.Solutions.Solution!.Directory, "compose.yaml");
+        await File.WriteAllTextAsync(file, "services:\n  front:\n    image: contoso/front\n  db:\n    image: contoso/db\n", TestContext.Current.CancellationToken);
+
+        Assert.True(await f.Shell.ComposeUpAsync(file)); // no tunnel is used: nothing asked
+        await CreateAsync(f, null); // the services run already: which of them?
+        await Asked(f, "Services behind 'Tunnel'");
+        Assert.Equal(["db http://localhost:5432", "front http://localhost:5001"], f.Shell.Dialogs.Choices.Select(c => $"{c.Label} {c.Detail}"));
+        Assert.DoesNotContain(f.Shell.Dialogs.Choices, c => c.IsChecked);
+        Assert.Empty(fake.Commands);
+        f.Shell.Dialogs.Choices[1].IsChecked = true;
+        Button(f, "OK").Command.Execute(null);
+        await ShellFixture.PumpUntil(() => f.Shell.Tunnels.Open.Count == 1, seconds: 60);
+        Assert.Equal(("front", new Uri("http://localhost:5001")), (f.Shell.Tunnels.Open[0].Name, f.Shell.Tunnels.Open[0].Local));
+        await ShellFixture.PumpUntil(() => f.Shell.ContainerLog.GetText().Contains("[front] Public URL: https://quiet-river-sample-1.trycloudflare.com/ (", StringComparison.Ordinal));
+
+        // The next Compose Up doesn't ask again: the same port keeps its URL, another one gets a new tunnel in its place.
+        Assert.True(await f.Shell.ComposeUpAsync(file));
+        await ShellFixture.PumpUntil(() => f.Shell.ContainerLog.GetText().Split("[front] Public URL:").Length == 3, seconds: 60);
+        Assert.Single(fake.Commands);
+        await File.WriteAllTextAsync(port, "5002", TestContext.Current.CancellationToken);
+        Assert.True(await f.Shell.ComposeUpAsync(file));
+        await ShellFixture.PumpUntil(() => f.Shell.Tunnels.Open is [{ Local.Port: 5002 }], seconds: 60);
+        Assert.False(f.Shell.Dialogs.IsOpen);
+
+        // Unticked while it runs, its tunnel closes; ticked again, it opens.
+        foreach (var ticked in new[] { false, true })
+        {
+            var choosing = f.Shell.ChooseTunnelServicesAsync(f.Shell.ActiveTunnel!);
+            await Asked(f, "Services behind 'Tunnel'");
+            Assert.Equal(!ticked, f.Shell.Dialogs.Choices.Single(c => c.Label == "front").IsChecked);
+            f.Shell.Dialogs.Choices.Single(c => c.Label == "front").IsChecked = ticked;
+            Button(f, "OK").Command.Execute(null);
+            await ShellFixture.PumpUntil(() => choosing.IsCompleted, seconds: 60);
+            Assert.Equal(ticked ? 1 : 0, f.Shell.Tunnels.Open.Count);
+        }
+
+        Assert.True(await f.Shell.ComposeDownAsync(file));
+        Assert.Empty(f.Shell.Tunnels.Open);
+    }
+
+    [AvaloniaFact]
+    public async Task A_project_in_a_container_of_its_own_is_told_its_public_address()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The stand-in engine is a shell script (Linux and macOS).");
+        var (f, fake, hello) = await OpenAsync();
+        await using var _1 = f;
+        using var _2 = fake;
+        var port = Path.Combine(f.UserData, "port");
+        await f.Shell.Workbench.Settings.SetAsync(ContainerEngine.ToolSetting, StandInEngine(f.UserData, port), SettingScope.User, CancellationToken.None);
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(hello)!, "Dockerfile"), "FROM contoso/aspnet AS base\nEXPOSE 8080\nFROM base AS final\n", TestContext.Current.CancellationToken);
+        await CreateAsync(f, null);
+        var (info, _, _) = await f.Shell.Runs.GetProfilesAsync(hello, TestContext.Current.CancellationToken);
+        var profile = new LaunchProfile("Container (Dockerfile)", LaunchProfile.Docker);
+
+        // The port is one the system handed out: the tunnel to it closes with the container.
+        Assert.True(await f.Shell.StartInContainerAsync(hello, info, profile, debug: false));
+        await ShellFixture.PumpUntil(() => f.Shell.Tunnels.Open.Count == 0, seconds: 60);
+        var run = Assert.Single(await File.ReadAllLinesAsync(port + ".log", TestContext.Current.CancellationToken), c => c.StartsWith("run ", StringComparison.Ordinal));
+        Assert.Contains("CODALUS_TUNNEL_URL=https://quiet-river-sample-1.trycloudflare.com/", run, StringComparison.Ordinal);
+
+        // One the profile names keeps its URL for the next run.
+        Assert.True(await f.Shell.StartInContainerAsync(hello, info, profile with { HttpPort = 5099 }, debug: false));
+        await ShellFixture.PumpUntil(() => f.Shell.Runs.Running.Count == 0, seconds: 60);
+        Assert.Equal(new Uri("http://localhost:5099"), Assert.Single(f.Shell.Tunnels.Open).Local);
+        Assert.Contains("--url http://localhost:5099", fake.Commands[1], StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task Aspire_resources_that_are_ticked_get_tunnels_and_the_dashboard_isnt_offered()
+    {
+        var (f, fake, hello) = await OpenAsync(appHost: true);
+        await using var _1 = f;
+        using var _2 = fake;
+        await CreateAsync(f, null);
+        f.Shell.TunnelSettleTime = TimeSpan.FromMilliseconds(50);
+        using var client = new AspireResourceClient(new Uri("http://localhost:1"), "key");
+        f.Shell.AspireWindow.Attach("AppHost", client);
+
+        static AspireResource Resource(string name, string state, string url) =>
+            new(name + "-abc", "Project", name, state, null, [new AspireUrl("http", url, false)], [], [], [], false);
+        Task Apply(params AspireResource[] resources)
+        {
+            f.Shell.AspireWindow.Apply(new AspireResourceChange(resources, null, null));
+            return f.Shell.TunnelAspireAsync(hello, CancellationToken.None);
+        }
+
+        // The question waits for the list to be still, and is asked once however often the resources change.
+        var dashboard = Resource("aspire-dashboard", "Running", "https://localhost:17001");
+        _ = Apply(dashboard, Resource("api", "Starting", "http://localhost:5101"));
+        _ = Apply(dashboard, Resource("api", "Running", "http://localhost:5101"));
+        _ = Apply(dashboard, Resource("api", "Running", "http://localhost:5101"), Resource("web", "Running", "http://web.dev.localhost:41000"));
+        await Asked(f, "Services behind 'Tunnel'");
+        Assert.Equal(["api", "web"], f.Shell.Dialogs.Choices.Select(c => c.Label));
+        f.Shell.Dialogs.Cancel();
+        await Apply(dashboard, Resource("api", "Running", "http://localhost:5101"));
+        Assert.False(f.Shell.Dialogs.IsOpen); // cancelled: not asked again in this run
+        Assert.Empty(fake.Commands);
+
+        var all = new[] { dashboard, Resource("api", "Running", "http://localhost:5101"), Resource("web", "Running", "http://web.dev.localhost:41000") };
+        await Apply(all);
+        var choosing = f.Shell.ChooseTunnelServicesAsync(f.Shell.ActiveTunnel!);
+        await Asked(f, "Services behind 'Tunnel'");
+        foreach (var choice in f.Shell.Dialogs.Choices)
+        {
+            choice.IsChecked = true;
+        }
+
+        Button(f, "OK").Command.Execute(null);
+        await ShellFixture.PumpUntil(() => choosing.IsCompleted, seconds: 60);
+        Assert.Equal([new Uri("http://localhost:5101"), new Uri("http://localhost:41000")], f.Shell.Tunnels.Open.Select(t => t.Local));
+
+        // One the user closes stays closed while the others change.
+        f.Shell.Tunnels.Close(f.Shell.Tunnels.Open[0].Id);
+        await Apply(dashboard, all[1]);
+        await Apply(all);
+        Assert.Equal("web", Assert.Single(f.Shell.Tunnels.Open).Name);
+
+        // The AppHost stops: a port the system handed out is anyone's now, one of the project's own keeps its URL.
+        await Apply(dashboard, all[2], Resource("api", "Running", "http://localhost:5102"));
+        Assert.Equal(["web", "api"], f.Shell.Tunnels.Open.Select(t => t.Name));
+        f.Shell.EndTunnelTargets(hello, closeAll: false);
+        Assert.Equal("api", Assert.Single(f.Shell.Tunnels.Open).Name);
     }
 
     [AvaloniaFact]

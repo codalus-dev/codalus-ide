@@ -92,7 +92,7 @@ Right-click a project → **Publish…** (also on the Build menu) opens its Publ
 
 - Linux containers only.
 - HTTPS inside the container (the development certificate) isn't set up; use HTTP ports.
-- A container or compose service gets no [public tunnel](web.md#public-tunnels) by itself: expose its published port in the Tunnels window.
+- With a [public tunnel](web.md#public-tunnels) in use, a compose service needs a published port to get a URL, and neither it nor an Aspire resource is told the URL in a variable.
 - Compose: profiling a service works on Linux engines only (Unix sockets don't cross Docker Desktop's file sharing), attached while it runs (not from its start), without File I/O (the service's process isn't one of this machine's) and without a full dump; a service run without the debugger takes a code change by a build and a restart (no Hot Reload); with fast mode off, Debug Compose debugs one service, attached after it started.
 - A single project run with the **Container (Dockerfile)** launch profile isn't profiled in its container yet.
 - Blazor WebAssembly components aren't debugged in the browser when their server runs in a compose service or under Aspire.

@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
+using System.Globalization;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Build;
+using Codalus.Workbench.Containers;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 using Codalus.Projects.Protocol;
@@ -21,6 +24,17 @@ public sealed partial class ShellHost
     private IReadOnlyList<TunnelDefinition> _tunnelDefinitions = [];
     private string? _activeTunnel;
     private string? _openingMessage;
+
+    /// <summary>The services that run now, by what started them (a compose file, an AppHost's project).</summary>
+    private readonly Dictionary<string, IReadOnlyList<TunnelTarget>> _tunnelTargets = new(SolutionService.PathComparer);
+
+    /// <summary>The services a tunnel was opened to (or tried) since they started: one the user closes stays closed.</summary>
+    private readonly HashSet<TunnelTarget> _tunnelsOffered = [];
+
+    /// <summary>The groups whose question was cancelled since they started: not asked again until the next start.</summary>
+    private readonly HashSet<string> _tunnelsDeclined = new(SolutionService.PathComparer);
+
+    private readonly SemaphoreSlim _tunnelServices = new(1, 1);
 
     public TunnelService Tunnels { get; } = new();
 
@@ -104,6 +118,9 @@ public sealed partial class ShellHost
         {
             _tunnelDefinitions = definitions ?? [];
             _activeTunnel = null;
+            _tunnelTargets.Clear();
+            _tunnelsOffered.Clear();
+            _tunnelsDeclined.Clear();
         }
 
         Tunnels.CloseAll();
@@ -137,7 +154,18 @@ public sealed partial class ShellHost
         }
 
         RefreshTunnels();
-        if (name is not null && (Runs.Running.Count > 0 || Debugger.IsActive))
+        if (name is null)
+        {
+            return;
+        }
+
+        var running = RunningTunnelGroups();
+        foreach (var group in running)
+        {
+            _ = OpenServiceTunnelsAsync(group, again: true); // its services run already, and aren't told their URLs
+        }
+
+        if (running.Count == 0 && (Runs.Running.Count > 0 || Debugger.IsActive))
         {
             ShowMessage(Localizer.Format("msg.tunnels.fromNextStart", "{0} is used from the next start on.", name));
         }
@@ -276,15 +304,9 @@ public sealed partial class ShellHost
             return plan; // not a web program, or one whose address isn't known before it runs
         }
 
-        OpenTunnel? own = null;
-        if (await IsTunneledAsync(tunnel, info.Path).ConfigureAwait(false))
-        {
-            own = await TryOpenTunnelAsync(ActiveTunnel ?? tunnel, Path.GetFileNameWithoutExtension(info.Path), local, info.Path, cancellationToken).ConfigureAwait(false);
-        }
-
-        var before = Tunnels.Open.Where(t => t.Project is not null && t.Definition.Name == tunnel.Name && !SolutionService.PathComparer.Equals(t.Project, info.Path));
+        var (own, tunnelVariables) = await OpenProjectTunnelAsync(tunnel, info.Path, local, cancellationToken).ConfigureAwait(false);
         var variables = new Dictionary<string, string>(plan.Environment, StringComparer.Ordinal);
-        foreach (var (name, value) in TunnelAddresses.Variables(own, before))
+        foreach (var (name, value) in tunnelVariables)
         {
             variables[name] = value;
         }
@@ -292,8 +314,55 @@ public sealed partial class ShellHost
         return plan with
         {
             Environment = variables,
-            Notes = own is null ? plan.Notes : [.. plan.Notes, Localizer.Format("msg.tunnels.publicUrl", "Public URL: {0} ({1})", own.Public, TunnelRow.Access(own.Definition))],
+            Notes = own is null ? plan.Notes : [.. plan.Notes, PublicUrlNote(own)],
         };
+    }
+
+    private static string PublicUrlNote(OpenTunnel tunnel) => Localizer.Format("msg.tunnels.publicUrl", "Public URL: {0} ({1})", tunnel.Public, TunnelRow.Access(tunnel.Definition));
+
+    /// <summary>A project's tunnel, when it gets one, and the variables that tell it its URL and those of the ones before it.</summary>
+    private async Task<(OpenTunnel? Own, IReadOnlyDictionary<string, string> Variables)> OpenProjectTunnelAsync(TunnelDefinition tunnel, string project, Uri local, CancellationToken cancellationToken)
+    {
+        OpenTunnel? own = null;
+        if (await IsTunneledAsync(tunnel, project).ConfigureAwait(false))
+        {
+            own = await TryOpenTunnelAsync(ActiveTunnel ?? tunnel, Path.GetFileNameWithoutExtension(project), local, project, cancellationToken).ConfigureAwait(false);
+        }
+
+        var before = Tunnels.Open.Where(t => t.Project is not null && t.Definition.Name == tunnel.Name && !SolutionService.PathComparer.Equals(t.Project, project));
+        return (own, TunnelAddresses.Variables(own, before));
+    }
+
+    /// <summary>
+    /// The tunnel of a project that runs in a container of its own, opened to the port it's published on before the
+    /// container starts, as its program is told its URL.
+    /// </summary>
+    private async Task<(ContainerLaunch Launch, OpenTunnel? Tunnel)> OpenContainerTunnelAsync(ContainerLaunch launch)
+    {
+        if (ActiveTunnel is not { } tunnel || !CanUseTunnels || launch.HttpHostPort is not { } port)
+        {
+            return (launch, null);
+        }
+
+        var local = TunnelAddresses.Parse(port.ToString(CultureInfo.InvariantCulture))!;
+        var (own, variables) = await OpenProjectTunnelAsync(tunnel, launch.Project, local, CancellationToken.None).ConfigureAwait(true);
+        if (own is not null && TunnelAddresses.IsHandedOut(local))
+        {
+            _containerTunnels[launch.Name] = own.Id;
+        }
+
+        return (launch.With(variables), own);
+    }
+
+    /// <summary>The tunnels that close with their container, by its name: its port is free for any program after it.</summary>
+    private readonly ConcurrentDictionary<string, string> _containerTunnels = new(StringComparer.Ordinal);
+
+    private void CloseContainerTunnel(string container)
+    {
+        if (_containerTunnels.TryRemove(container, out var id))
+        {
+            Tunnels.Close(id);
+        }
     }
 
     /// <summary>
@@ -306,47 +375,302 @@ public sealed partial class ShellHost
             return true;
         }
 
-        if (tunnel.Services is null && Runs.MultipleStartup)
+        if (Runs.MultipleStartup && !tunnel.IsAnswered(TunnelTargets.StartupGroup))
         {
-            await ChooseTunnelServicesAsync(tunnel).ConfigureAwait(false);
+            await AskTunnelServicesAsync(tunnel, StartupChoices(), [TunnelTargets.StartupGroup]).ConfigureAwait(false);
             tunnel = ActiveTunnel ?? tunnel;
-            if (tunnel.Services is null)
+            if (!tunnel.IsAnswered(TunnelTargets.StartupGroup))
             {
                 return false; // cancelled: nothing is exposed, and the next start asks again
             }
         }
 
-        return tunnel.Services?.Contains(project, SolutionService.PathComparer) == true;
+        return tunnel.Services.Contains(project, SolutionService.PathComparer);
     }
 
-    /// <summary>Which projects get the tunnel when several start together: none ticked until the user does.</summary>
-    public async Task ChooseTunnelServicesAsync(TunnelDefinition definition)
+    /// <summary>The projects a tunnel can lead to: the startup projects when there are several, else every one that runs.</summary>
+    private IReadOnlyList<(string Key, string Name, string? Detail)> StartupChoices()
     {
         var projects = Runs.MultipleStartup
             ? Runs.StartupEntries.Where(e => e.Action != StartupAction.None).Select(e => e.Project)
             : Solutions.Projects.Values.Where(p => Runs.IsExecutable(p.Path)).Select(p => p.Path);
-        projects = projects.Where(p => !IsAspireHost(p));
-        var use = Localizer.Get("msg.tunnels.useTunnel", "OK");
-        var answer = await Dialogs.ShowAsync(new DialogRequest(
-            Localizer.Format("msg.tunnels.chooseProjects", "Projects behind '{0}'", definition.Name),
-            Localizer.Get("msg.tunnels.chooseProjectsMessage", "When several projects start together, only the ones ticked get a public URL. A single startup project always does."),
-            [use, Localizer.Get("msg.tunnels.cancel", "Cancel")])
+        return [.. projects.Where(p => !IsAspireHost(p)).Order(StringComparer.OrdinalIgnoreCase).Select(p => (p, Path.GetFileNameWithoutExtension(p), (string?)null))];
+    }
+
+    private static IEnumerable<(string Key, string Name, string? Detail)> ServiceChoices(IEnumerable<TunnelTarget> targets) =>
+        targets.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).Select(t => (t.Key, t.Name, (string?)t.Local.GetLeftPart(UriPartial.Authority)));
+
+    /// <summary>
+    /// Choose Services: which projects, compose services and Aspire resources get the tunnel when several start together.
+    /// Of those running, the ones ticked get it at once and the others' closes.
+    /// </summary>
+    public async Task ChooseTunnelServicesAsync(TunnelDefinition definition)
+    {
+        var running = RunningTunnelGroups();
+        List<string> groups = [.. running];
+        List<(string Key, string Name, string? Detail)> choices = [];
+        if (Runs.MultipleStartup || running.Count == 0)
         {
-            Icon = "cloud",
-            Choices = [.. projects.Order(StringComparer.OrdinalIgnoreCase).Select(p => new DialogChoice(p, Path.GetFileNameWithoutExtension(p), definition.Services?.Contains(p, SolutionService.PathComparer) == true) { IsCode = false })],
-        }).ConfigureAwait(false);
-        if (answer.Button != use || !TunnelDefinitions.Any(t => t.Name == definition.Name))
+            groups.Add(TunnelTargets.StartupGroup);
+            choices.AddRange(StartupChoices());
+        }
+
+        choices.AddRange(running.SelectMany(g => ServiceChoices(TunnelTargetsOf(g))));
+        if (choices.Count == 0)
         {
+            ShowMessage(Localizer.Get("msg.tunnels.noServices", "No project here runs a program. Start the compose app or the AppHost to choose among its services."));
             return;
         }
 
-        SetTunnel(definition with { Services = answer.Checked });
+        if (await AskTunnelServicesAsync(definition, choices, groups).ConfigureAwait(true) && ActiveTunnel?.Name == definition.Name)
+        {
+            foreach (var group in running)
+            {
+                await OpenServiceTunnelsAsync(group, again: true).ConfigureAwait(true);
+            }
+        }
+    }
+
+    /// <summary>Asks which services get the tunnel, none ticked until the user does. False: cancelled.</summary>
+    private async Task<bool> AskTunnelServicesAsync(TunnelDefinition definition, IReadOnlyList<(string Key, string Name, string? Detail)> choices, IReadOnlyList<string> groups)
+    {
+        var use = Localizer.Get("msg.tunnels.useTunnel", "OK");
+        var answer = await Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Format("msg.tunnels.chooseServices", "Services behind '{0}'", definition.Name),
+            Localizer.Get("msg.tunnels.chooseServicesMessage", "When several services start together, only the ones ticked get a public URL. A single startup project always does."),
+            [use, Localizer.Get("msg.tunnels.cancel", "Cancel")])
+        {
+            Icon = "cloud",
+            Choices = [.. choices.Select(c => new DialogChoice(c.Key, c.Name, definition.Services.Contains(c.Key, SolutionService.PathComparer), c.Detail) { IsCode = false })],
+        }).ConfigureAwait(false);
+        if (answer.Button != use || TunnelDefinitions.FirstOrDefault(t => t.Name == definition.Name) is not { } current)
+        {
+            return false;
+        }
+
+        // What wasn't in the list (another compose file's services) keeps its answer.
+        var shown = choices.Select(c => c.Key).Concat(groups.Select(TunnelTargets.Answered)).ToHashSet(SolutionService.PathComparer);
+        SetTunnel(current with { Services = [.. current.Services.Where(s => !shown.Contains(s)), .. groups.Select(TunnelTargets.Answered), .. answer.Checked] });
         foreach (var open in Tunnels.Open.Where(t => t.Definition.Name == definition.Name && t.Project is { } project
-            && Runs.MultipleStartup && !answer.Checked.Contains(project, SolutionService.PathComparer)))
+            && shown.Contains(project) && !answer.Checked.Contains(project, SolutionService.PathComparer)
+            && (Runs.MultipleStartup || !SolutionService.PathComparer.Equals(project, Runs.StartupProject))))
+        {
+            Tunnels.Close(open.Id);
+        }
+
+        return true;
+    }
+
+    // ------------------------------------------------------------------ compose services and Aspire resources
+
+    private IReadOnlyList<string> RunningTunnelGroups()
+    {
+        lock (_tunnelGate)
+        {
+            return [.. _tunnelTargets.Where(g => g.Value.Count > 0).Select(g => g.Key)];
+        }
+    }
+
+    private IReadOnlyList<TunnelTarget> TunnelTargetsOf(string group)
+    {
+        lock (_tunnelGate)
+        {
+            return _tunnelTargets.GetValueOrDefault(group) ?? [];
+        }
+    }
+
+    /// <summary>What a compose file or an AppHost runs now. False: nothing changed.</summary>
+    private bool SetTunnelTargets(string group, IReadOnlyList<TunnelTarget> targets)
+    {
+        lock (_tunnelGate)
+        {
+            if ((_tunnelTargets.GetValueOrDefault(group) ?? []).SequenceEqual(targets))
+            {
+                return false;
+            }
+
+            _tunnelTargets[group] = targets;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// A compose app was taken down or an AppHost stopped. Its tunnels to ports of the user's choice stay, so that the
+    /// next run has the same URLs; those to ports the system handed out close, and all of them with
+    /// <paramref name="closeAll"/>.
+    /// </summary>
+    internal void EndTunnelTargets(string group, bool closeAll)
+    {
+        lock (_tunnelGate)
+        {
+            _tunnelTargets.Remove(group);
+            _tunnelsDeclined.Remove(group);
+            _tunnelsOffered.RemoveWhere(t => IsOf(group, t.Key));
+        }
+
+        foreach (var open in Tunnels.Open.Where(t => t.Project is { } key && IsOf(group, key) && (closeAll || TunnelAddresses.IsHandedOut(t.Local))))
         {
             Tunnels.Close(open.Id);
         }
     }
+
+    private static bool IsOf(string group, string key) => key.Length > group.Length && key[group.Length] == '#' && SolutionService.PathComparer.Equals(key[..group.Length], group);
+
+    /// <summary>
+    /// Opens the active tunnel to the services of a group that the user ticked, asked the first time. They run already:
+    /// their ports aren't known before, so they aren't told their URLs. <paramref name="again"/>: also to those whose
+    /// tunnel the user closed since they started.
+    /// </summary>
+    private async Task OpenServiceTunnelsAsync(string group, bool again)
+    {
+        if (ActiveTunnel is null || !CanUseTunnels)
+        {
+            return;
+        }
+
+        try
+        {
+            await _tunnelServices.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (again)
+            {
+                lock (_tunnelGate)
+                {
+                    _tunnelsDeclined.Remove(group);
+                    _tunnelsOffered.RemoveWhere(t => IsOf(group, t.Key));
+                }
+            }
+
+            if (ActiveTunnel is not { } tunnel || TunnelTargetsOf(group) is not { Count: > 0 } targets)
+            {
+                return;
+            }
+
+            if (!tunnel.IsAnswered(group))
+            {
+                lock (_tunnelGate)
+                {
+                    if (!_tunnelsDeclined.Add(group))
+                    {
+                        return;
+                    }
+                }
+
+                if (!await AskTunnelServicesAsync(tunnel, [.. ServiceChoices(targets)], [group]).ConfigureAwait(false) || ActiveTunnel is not { } answered || answered.Name != tunnel.Name)
+                {
+                    return;
+                }
+
+                tunnel = answered;
+            }
+
+            foreach (var target in TunnelTargetsOf(group).Where(t => tunnel.Services.Contains(t.Key, SolutionService.PathComparer)))
+            {
+                lock (_tunnelGate)
+                {
+                    if (!_tunnelsOffered.Add(target))
+                    {
+                        continue;
+                    }
+                }
+
+                if (await TryOpenTunnelAsync(tunnel, target.Name, target.Local, target.Key, CancellationToken.None).ConfigureAwait(false) is not { } open)
+                {
+                    continue;
+                }
+
+                if (!TunnelTargetsOf(group).Contains(target) || ActiveTunnel?.Name != tunnel.Name)
+                {
+                    Tunnels.Close(open.Id); // it ended, or another tunnel was picked, while this one connected
+                    continue;
+                }
+
+                (IsComposeFile(group) ? ContainerLog : AspireLog).AppendLine($"[{target.Name}] {PublicUrlNote(open)}");
+            }
+        }
+        finally
+        {
+            _tunnelServices.Release();
+        }
+    }
+
+    /// <summary>After Compose Up (or a restart, which can move a service to another port): its services' published ports.</summary>
+    private async Task TunnelComposeAsync(string file, bool started)
+    {
+        if (!CanUseTunnels)
+        {
+            return;
+        }
+
+        var engine = ContainerEngine;
+        var project = ContainerEngine.ComposeProjectName(file);
+        var targets = new List<TunnelTarget>();
+        try
+        {
+            var model = _compose is { } run && string.Equals(run.File, file, StringComparison.OrdinalIgnoreCase)
+                ? run.Model
+                : await engine.ComposeModelAsync(ComposeFiles(file), project, _lifetime.Token).ConfigureAwait(false);
+            foreach (var service in model.Services)
+            {
+                if (await engine.ComposeServiceContainerAsync(project, service.Name, service.ContainerName, _lifetime.Token).ConfigureAwait(false) is { IsRunning: true } container)
+                {
+                    targets.AddRange(TunnelTargets.Compose(file, service.Name, container.Ports));
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (InvalidOperationException ex)
+        {
+            TunnelLog.AppendLine(ex.Message);
+            return;
+        }
+
+        SetTunnelTargets(file, targets);
+        await OpenServiceTunnelsAsync(file, again: started).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The AppHost's resources changed. Their endpoints come one by one as they start, so the tunnels (and the question)
+    /// wait until the list has been still for a moment.
+    /// </summary>
+    internal async Task TunnelAspireAsync(string appHost, CancellationToken lifetime)
+    {
+        if (!SetTunnelTargets(appHost, [.. AspireWindow.Resources.Select(r => TunnelTargets.Aspire(appHost, r.Resource)).OfType<TunnelTarget>().DistinctBy(t => t.Key)]))
+        {
+            return;
+        }
+
+        var check = ++_tunnelCheck;
+        try
+        {
+            await Task.Delay(TunnelSettleTime, lifetime).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (check == _tunnelCheck)
+        {
+            await OpenServiceTunnelsAsync(appHost, again: false).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Counts the changes of the AppHost's resources (UI thread): the last one opens the tunnels.</summary>
+    private int _tunnelCheck;
+
+    /// <summary>How long the AppHost's resources must stay as they are before their tunnels open.</summary>
+    internal TimeSpan TunnelSettleTime { get; set; } = TimeSpan.FromSeconds(3);
 
     private async Task<OpenTunnel?> TryOpenTunnelAsync(TunnelDefinition definition, string name, Uri local, string? project, CancellationToken cancellationToken)
     {

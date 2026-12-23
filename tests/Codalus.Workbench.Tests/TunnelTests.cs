@@ -1,4 +1,5 @@
 using Codalus.Tests;
+using Codalus.Workbench.Aspire;
 using Codalus.Workbench.Tunnels;
 
 namespace Codalus.Workbench.Tests;
@@ -46,6 +47,44 @@ public sealed class TunnelTests
         Assert.Same(listed, Assert.Single(service.Open));
         Assert.DoesNotContain("--allowed-mail", fake.Commands[0], StringComparison.Ordinal);
         Assert.Contains("--allowed-mail ada@contoso.com --allowed-mail *@fabrikam.com", fake.Commands[1], StringComparison.Ordinal);
+    }
+
+    /// <summary>A program on another port than last time: the tunnel to the port it left closes, as anything may listen there now.</summary>
+    [Fact]
+    public async Task A_service_that_moved_to_another_port_leaves_no_tunnel_behind()
+    {
+        using var fake = new FakeCloudflared();
+        using var service = Service(fake);
+        await service.OpenAsync(s_anyone, "front", new Uri("http://localhost:32768"), "compose.yaml#front", TestContext.Current.CancellationToken);
+        var typed = await service.OpenAsync(s_anyone, "localhost:9000", new Uri("http://localhost:9000"), null, TestContext.Current.CancellationToken);
+        var moved = await service.OpenAsync(s_anyone, "front", new Uri("http://localhost:32770"), "compose.yaml#front", TestContext.Current.CancellationToken);
+
+        Assert.Equal([typed, moved], service.Open);
+    }
+
+    [Theory]
+    [InlineData("0.0.0.0:32768->8080/tcp, [::]:32768->8080/tcp", "front=http://localhost:32768/")]
+    [InlineData("127.0.0.1:5000->8080/tcp, 127.0.0.1:5001->8443/tcp", "front:8080=http://localhost:5000/ front:8443=https://localhost:5001/")]
+    [InlineData("192.0.2.7:5000->8080/tcp, 5353->53/udp, 8080/tcp", "")]
+    [InlineData("", "")]
+    public void A_compose_service_is_reached_at_its_published_ports(string ports, string expected)
+    {
+        var targets = TunnelTargets.Compose("/src/compose.yaml", "front", ports);
+        Assert.Equal(expected, string.Join(' ', targets.Select(t => $"{t.Name}={t.Local}")));
+        Assert.All(targets, t => Assert.Equal("/src/compose.yaml#" + t.Name, t.Key));
+    }
+
+    [Fact]
+    public void An_Aspire_resource_is_reached_at_its_own_web_endpoint_and_the_dashboard_never()
+    {
+        static AspireResource Resource(string name, string state, bool hidden, params AspireUrl[] urls) => new(name + "-abc", "Project", name, state, null, urls, [], [], [], hidden);
+        AspireUrl http = new("http", "http://localhost:5101", false), https = new("https", "https://api.dev.localhost:7101/scalar", false);
+
+        Assert.Equal(new TunnelTarget("App.csproj#api", "api", new Uri("https://localhost:7101")), TunnelTargets.Aspire("App.csproj", Resource("api", "Running", false, http, https)));
+        Assert.Null(TunnelTargets.Aspire("App.csproj", Resource("api", "Starting", false, http)));
+        Assert.Null(TunnelTargets.Aspire("App.csproj", Resource("api", "Running", true, http)));
+        Assert.Null(TunnelTargets.Aspire("App.csproj", Resource("cache", "Running", false, new AspireUrl("tcp", "tcp://localhost:6379", false), http with { IsInternal = true })));
+        Assert.Null(TunnelTargets.Aspire("App.csproj", Resource(AspireDashboard.ResourceName, "Running", false, https)));
     }
 
     /// <summary>A cloudflared from before <c>--allowed-mail</c> refuses it: the tunnel must not open to anyone instead.</summary>

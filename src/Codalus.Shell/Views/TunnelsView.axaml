@@ -13,7 +13,7 @@
       <ToggleButton x:Name="Use" Classes="toolbar" IsChecked="{Binding IsUsed, Mode=OneWay}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T tunnels.useWhenStarting}" AutomationProperties.Name="{l:T tunnels.useWhenStarting}">
         <controls:Icon Kind="check" />
       </ToggleButton>
-      <Button x:Name="Services" Classes="toolbar" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T tunnels.chooseProjects}" AutomationProperties.Name="{l:T tunnels.chooseProjects}">
+      <Button x:Name="Services" Classes="toolbar" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T tunnels.chooseServices}" AutomationProperties.Name="{l:T tunnels.chooseServices}">
         <controls:Icon Kind="gear" />
       </Button>
       <Button x:Name="Expose" Classes="toolbar" IsEnabled="{Binding CanExpose}" ToolTip.Tip="{l:T tunnels.exposePort}" AutomationProperties.Name="{l:T tunnels.exposePort}">
@@ -41,7 +41,7 @@
       <ListBox.ContextMenu>
         <ContextMenu>
           <MenuItem x:Name="UseItem" controls:MenuEntry.Icon="check" Header="{l:T tunnels.useWhenStarting}" IsEnabled="{Binding HasSelection}" />
-          <MenuItem x:Name="ServicesItem" controls:MenuEntry.Icon="gear" Header="{l:T tunnels.chooseProjects}" IsEnabled="{Binding HasSelection}" />
+          <MenuItem x:Name="ServicesItem" controls:MenuEntry.Icon="gear" Header="{l:T tunnels.chooseServices}" IsEnabled="{Binding HasSelection}" />
           <MenuItem x:Name="ExposeItem" controls:MenuEntry.Icon="link-add" Header="{l:T tunnels.exposePort}" IsEnabled="{Binding CanExpose}" />
           <Separator />
           <MenuItem x:Name="CopyItem" controls:MenuEntry.Icon="copy" Header="{l:T tunnels.copyUrl}" IsEnabled="{Binding HasOpen}" />

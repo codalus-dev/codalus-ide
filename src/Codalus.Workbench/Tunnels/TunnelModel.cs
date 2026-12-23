@@ -13,8 +13,14 @@ public sealed record TunnelDefinition(string Name, IReadOnlyList<string> Emails)
     /// <summary>The service: <see cref="Cloudflared.ProviderId"/>.</summary>
     public string Provider { get; init; } = Cloudflared.ProviderId;
 
-    /// <summary>Of several programs started together, the ones that get a tunnel (project paths); null: the user hasn't been asked.</summary>
-    public IReadOnlyList<string>? Services { get; init; }
+    /// <summary>
+    /// Of several programs started together, the ones that get a tunnel: project paths, compose services and Aspire
+    /// resources (<see cref="TunnelTargets.Key"/>), and the groups the user answered for (<see cref="TunnelTargets.Answered"/>).
+    /// </summary>
+    public IReadOnlyList<string> Services { get; init; } = [];
+
+    /// <summary>Whether the user has said which services of a group (several startup projects, a compose file, an AppHost) get a tunnel.</summary>
+    public bool IsAnswered(string group) => Services.Contains(TunnelTargets.Answered(group), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Anyone with the URL reaches the program: no sign-in.</summary>
     public bool IsOpenToAnyone => Emails.Count == 0;
@@ -48,7 +54,7 @@ public sealed record TunnelDefinition(string Name, IReadOnlyList<string> Emails)
 /// <param name="Local">The local address it leads to (scheme, host and port).</param>
 public sealed record OpenTunnel(string Id, TunnelDefinition Definition, string Name, Uri Local, Uri Public)
 {
-    /// <summary>The project it was opened for; null for a port typed in the Tunnels window.</summary>
+    /// <summary>The project, compose service or Aspire resource (its key) it was opened for; null for a port typed in the Tunnels window.</summary>
     public string? Project { get; init; }
 
     /// <summary><paramref name="page"/> of the local address at the public one; null when it's another address's page.</summary>
@@ -110,6 +116,12 @@ public static class TunnelAddresses
 
         return first;
     }
+
+    /// <summary>
+    /// Whether an address's port is one the system hands out (32768 and up) rather than one the user chose: once what
+    /// listened there ends, any other program may get it, so a tunnel to it must not stay open.
+    /// </summary>
+    public static bool IsHandedOut(Uri local) => local.Port >= 32768;
 
     /// <summary>A port typed by the user (<c>8080</c>, <c>localhost:8080</c> or <c>https://localhost:8443</c>), or null: only this machine's.</summary>
     public static Uri? Parse(string text)
