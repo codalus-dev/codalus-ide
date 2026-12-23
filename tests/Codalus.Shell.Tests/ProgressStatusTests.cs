@@ -104,11 +104,31 @@ public sealed class ProgressStatusTests
         var folder = f.CopySample("BuildAndRun");
         var solution = Directory.EnumerateFiles(folder, "*.sln*").First();
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+
+        // What the build host said and which files it kept, for a wait that ends without what it waits for.
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        f.Shell.Solutions.Log += (_, line) => log.Enqueue($"{DateTime.UtcNow:HH:mm:ss.fff} {line}");
+        var kept = Path.Combine(Codalus.Projects.Protocol.SolutionStateLayout.Directory(solution, isFolder: false), "evaluation");
+        DateTime[] Assets() => [.. Directory.EnumerateFiles(folder, "project.assets.json", SearchOption.AllDirectories).Select(File.GetLastWriteTimeUtc)];
+        DateTime[] Kept() => Directory.Exists(kept) ? [.. Directory.EnumerateFiles(kept, "*.json", SearchOption.AllDirectories).Select(File.GetLastWriteTimeUtc)] : [];
+        string Describe() => $"progress {f.Shell.Solutions.Progress}, check {f.Shell.Solutions.CheckProgress}, design-time {f.Shell.Solutions.DesignTimeProgress}, "
+                             + $"restore {f.Shell.Solutions.RestoreState}; assets files of {string.Join(", ", Assets().Select(t => $"{t:HH:mm:ss.fff}"))}, "
+                             + $"kept evaluations of {string.Join(", ", Kept().Select(t => $"{t:HH:mm:ss.fff}"))}; "
+                             + $"the build host said:{Environment.NewLine}{string.Join(Environment.NewLine, log.TakeLast(40))}";
+
         await f.Shell.OpenSolutionAsync(solution);
         await ShellFixture.PumpUntil(() => f.Shell.Solutions.Progress is { Completed: true } && f.Shell.Solutions.Projects.Count == 2
                                            && f.Shell.Solutions.DesignTimeProgress is { Completed: true } && f.Shell.Solutions.RestoreState is "succeeded", seconds: 240);
         Assert.Null(f.Shell.Solutions.CheckProgress); // nothing kept yet: evaluated
         await ShellFixture.PumpUntil(() => f.Shell.Workbench.Progress.Running.Count == 0, seconds: 120);
+
+        // The restore says it succeeded before the projects it restored are evaluated again, and only that evaluation keeps
+        // them as they are with their packages. Opened again in between, nothing kept stands (each project's assets file
+        // is newer than the one its kept evaluation knows), the solution loads by evaluating and no check ever starts:
+        // that was this test's four-minute timeout, and 3 of 11 runs here (Linux CI, run 51372673268). So it waits
+        // for what the second open needs: an evaluation kept for each project, written after the last assets file.
+        await ShellFixture.PumpUntil(() => Assets() is { Length: 2 } assets && Kept() is { Length: 2 } entries && entries.Min() >= assets.Max(), seconds: 120, Describe);
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.DesignTimeProgress is { Completed: true } && f.Shell.Workbench.Progress.Running.Count == 0, seconds: 120, Describe);
         var first = f.Shell.Solutions.Projects.ToDictionary(p => p.Key, p => p.Value.Items.Length);
 
         // Opened again (which closes it first): a new session of the build host, as after a restart.
@@ -118,7 +138,7 @@ public sealed class ProgressStatusTests
         }
 
         await f.Shell.OpenSolutionAsync(solution);
-        await ShellFixture.PumpUntil(() => f.Shell.Solutions.CheckProgress is { Completed: true }, seconds: 240);
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.CheckProgress is { Completed: true }, seconds: 240, Describe);
         Assert.True(f.Shell.Solutions.Progress is { Completed: true, Kept: true });
         Assert.False(checkingWhileLoading);
         Assert.Equal(first, f.Shell.Solutions.Projects.ToDictionary(p => p.Key, p => p.Value.Items.Length));

@@ -102,12 +102,13 @@ internal sealed partial class SolutionSession
             }
         }
 
-        if (shown == 0)
+        // (Also when none stands, with why: a solution closed between its restore and the evaluation that follows it kept
+        // entries from before the restore, and said nothing about it on the next open: Linux CI, run 51372673268.)
+        if (shown > 0)
         {
-            return false;
+            _watcher?.SetImports(_evaluated.Values.SelectMany(e => e.Imports));
         }
 
-        _watcher?.SetImports(_evaluated.Values.SelectMany(e => e.Imports));
         var all = shown == projects.Count;
         var why = all ? string.Empty
             : ": " + string.Join("; ", Enumerable.Range(0, projects.Count).Where(i => kept[i] is null).Take(5).Select(i => $"{System.IO.Path.GetFileName(projects[i])}: {misses[i]}"))

@@ -482,6 +482,39 @@ public sealed class EvaluationCacheIntegrationTests : IAsyncLifetime
         Assert.Equal("WinExe", _service.Projects[AppProject].OutputType);
     }
 
+    /// <summary>
+    /// A solution closed between its restore and the evaluation that follows it keeps evaluations from before the
+    /// restore. The next session shows none of them, loads by evaluating, and says why: it said nothing, so a shell test
+    /// that opened the solution again in that moment waited four minutes for a check that never started, with nothing
+    /// in the log to explain it (Linux CI, run 51372673268).
+    /// </summary>
+    [Fact]
+    public async Task Projects_restored_after_they_were_kept_are_evaluated_and_the_log_says_why()
+    {
+        await OpenFirstAsync();
+        await _service.CloseAsync();
+
+        // As a restore's last write: each assets file is newer than the one its project's kept evaluation knows.
+        string[] projects = [AppProject, CoreProject, TestsProject];
+        foreach (var project in projects)
+        {
+            var assets = Path.Combine(Path.GetDirectoryName(project)!, "obj", "project.assets.json");
+            Assert.True(File.Exists(assets), assets);
+            File.SetLastWriteTimeUtc(assets, File.GetLastWriteTimeUtc(assets).AddSeconds(5));
+        }
+
+        await OpenAsync();
+        var log = Log();
+        Assert.Contains("Showing 0 of 3 project(s) as evaluated in the last session", log, StringComparison.Ordinal);
+        Assert.Contains("App.csproj: changed: " + Path.Combine(Path.GetDirectoryName(AppProject)!, "obj", "project.assets.json"), log, StringComparison.Ordinal);
+        Assert.Null(_service.CheckProgress);
+        Assert.Equal(3, _service.Projects.Count);
+
+        // And they are kept as they are now.
+        await OpenAsync();
+        Assert.Contains("Showing 3 of 3 project(s)", Log(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Another_configuration_has_its_own_evaluations()
     {
