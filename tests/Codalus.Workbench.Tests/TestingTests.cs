@@ -169,6 +169,47 @@ public sealed class TestingTests : IDisposable
     }
 
     [Fact]
+    public void A_test_several_classes_inherit_is_one_line_with_an_item_in_each()
+    {
+        // The editor's glyph and CodeLens showed the first class's outcome alone: a failure in another was "Not run".
+        var contract = "file:///c:/src/Contract.cs";
+        _service.ItemsUpdated(new TestItemsUpdateParams(Controller,
+        [
+            Item("P|c:Tests.A", "P|n:Tests", "A"),
+            Item("P|m:A.Saves", "P|c:Tests.A", "Saves", uri: contract, line: 7),
+            Item("P|c:Tests.B", "P|n:Tests", "B"),
+            Item("P|m:B.Saves", "P|c:Tests.B", "Saves", uri: contract, line: 7),
+            Item("P|t:B.Saves(1)", "P|m:B.Saves", "Saves(1)", uri: contract, line: 7),
+        ], []));
+
+        var both = _service.FindAllAt(contract, 8);
+        Assert.Equal(["A", "B"], both.Select(n => n.Parent!.Label)); // B's case is under its method, not a third
+        Assert.Equal([7], TestService.ByLine(_service.InDocument(contract)).Keys);
+        Assert.Equal(TestOutcome.None, TestNode.AggregateOutcome(both));
+
+        _service.RunStarted(new TestRunStartedParams(Controller, "r1", "Run", null, "run"));
+        Report("r1", ("P|m:A.Saves", TestStates.Passed, 1), ("P|t:B.Saves(1)", TestStates.Failed, 1));
+        _service.RunEnded("r1");
+        Assert.Equal(TestOutcome.Failed, TestNode.AggregateOutcome(both));
+    }
+
+    [Fact]
+    public void Items_found_later_take_their_place_among_their_siblings()
+    {
+        _service.ItemsUpdated(new TestItemsUpdateParams(Controller,
+        [
+            Item("R", null, "Later"),
+            Item("R|c:B", "R", "B") with { SortText = "B" },
+            Item("R|m:B", "R|c:B", "InB"),
+            Item("R|c:A", "R", "A") with { SortText = "A" },
+            Item("R|m:A", "R|c:A", "InA"),
+        ], []));
+
+        var later = _service.Read(roots => TestProjection.Build(roots, TestGrouping.Hierarchy, TestFilter.Parse(string.Empty))).Single(g => g.Label == "Later");
+        Assert.Equal(["A", "B"], later.Children.Select(c => c.Label));
+    }
+
+    [Fact]
     public void The_document_index_finds_what_a_walk_of_the_trees_finds()
     {
         // Editors ask for a document's items: from the controllers' indexes, not a walk of every test (M56). After random

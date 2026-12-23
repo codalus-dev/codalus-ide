@@ -163,15 +163,46 @@ public sealed class TestService : ITestSink, IDisposable
     }
 
     /// <summary>The innermost test item declared at <paramref name="line"/> (zero-based) of a document.</summary>
-    public TestNode? FindAt(string uri, int line)
+    public TestNode? FindAt(string uri, int line) => FindAllAt(uri, line) is [var first, ..] ? first : null;
+
+    /// <summary>
+    /// The innermost test items declared at <paramref name="line"/> (zero-based) of a document: more than one for a test
+    /// that several classes inherit, each with an item of its own at the base class's method.
+    /// </summary>
+    public IReadOnlyList<TestNode> FindAllAt(string uri, int line)
     {
         lock (_gate)
         {
-            return Declared(uri)
-                .Where(n => n.Range!.StartLine <= line && line <= n.Range.EndLine)
-                .OrderBy(n => n.Range!.EndLine - n.Range.StartLine)
-                .FirstOrDefault();
+            return Innermost(Declared(uri).Where(n => n.Range!.StartLine <= line && line <= n.Range.EndLine));
         }
+    }
+
+    /// <summary>
+    /// What an editor shows on each line (zero-based) where <paramref name="nodes"/> start: the innermost item (a method
+    /// over its class when both start there), with the others of the same declaration (<see cref="FindAllAt"/>).
+    /// </summary>
+    public static Dictionary<int, IReadOnlyList<TestNode>> ByLine(IReadOnlyList<TestNode> nodes) =>
+        nodes.GroupBy(n => n.Range!.StartLine).ToDictionary(g => g.Key, Innermost);
+
+    private static IReadOnlyList<TestNode> Innermost(IEnumerable<TestNode> nodes)
+    {
+        var ordered = nodes.OrderBy(n => n.Range!.EndLine - n.Range.StartLine).ToList();
+        var found = new List<TestNode>();
+        foreach (var node in ordered.Where(n => n.Range == ordered[0].Range))
+        {
+            var under = false;
+            for (var parent = node.Parent; parent is not null && !under; parent = parent.Parent)
+            {
+                under = found.Contains(parent); // a theory's case, declared where its method is
+            }
+
+            if (!under)
+            {
+                found.Add(node);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Items declared in a document, for editor glyphs, as a walk of the tree meets them.</summary>

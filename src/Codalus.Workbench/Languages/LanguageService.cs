@@ -458,6 +458,7 @@ public sealed class LanguageService : IAsyncDisposable
             _status[languageId] = status;
             StatusChanged?.Invoke(this, (languageId, status));
         };
+        client.FilesReloaded += (_, p) => FilesReloaded?.Invoke(this, [.. p.Uris.Select(DocumentUris.ToPath).OfType<string>()]);
         client.Log += (_, line) => Log?.Invoke(this, $"[{languageId}] {line}");
         client.Crashed += (_, e) =>
         {
@@ -692,6 +693,16 @@ public sealed class LanguageService : IAsyncDisposable
     /// <summary>An open document was edited or saved (for consumers that follow source, like test discovery).</summary>
     public event EventHandler<string>? DocumentChanged;
 
+    /// <summary>Closed files of loaded projects changed on disk, and their language host has read them again (paths, in batches).</summary>
+    public event EventHandler<IReadOnlyList<string>>? FilesReloaded;
+
+    /// <summary>
+    /// The language hosts have these projects as they are now, and the solution isn't loading: raised once a load ends,
+    /// with every project it brought, and after each later change to one (a restore, an edited project file). What was
+    /// read from the projects' files before then (test discovery) may differ now.
+    /// </summary>
+    public event EventHandler<IReadOnlyList<string>>? ProjectsLoaded;
+
     /// <summary>
     /// An open document was edited to <paramref name="version"/>. <paramref name="text"/> makes that version's whole text
     /// (the editor passes its snapshot of this change, M57), read on the writer loop for a server that syncs whole
@@ -779,6 +790,9 @@ public sealed class LanguageService : IAsyncDisposable
     private readonly SemaphoreSlim _flushGate = new(1, 1);
     private int _flushScheduled;
     private bool? _sentLoading;
+
+    /// <summary>The projects sent since <see cref="ProjectsLoaded"/> was last raised (flushes only, one at a time).</summary>
+    private readonly HashSet<string> _sentProjects = new(SolutionService.PathComparer);
 
     /// <summary>The solution changed: the next flush drops the projects it no longer has.</summary>
     private int _removeProjects;
@@ -962,6 +976,8 @@ public sealed class LanguageService : IAsyncDisposable
             }
         }
 
+        _sentProjects.UnionWith(batch.Where(b => b.State == CompilerInputStates.Ok).Select(b => b.Path));
+        _sentProjects.ExceptWith(gone.Select(p => p.Path));
         var loading = IsLoading;
         _sentLoading = loading;
         foreach (var descriptor in _registry.All.Where(d => d.ProjectLanguage is not null))
@@ -1025,6 +1041,13 @@ public sealed class LanguageService : IAsyncDisposable
             {
                 Record($"flush {descriptor.LanguageId}: {ex.GetType().Name}: {ex.Message}");
             }
+        }
+
+        if (!loading && _sentProjects.Count > 0)
+        {
+            string[] loaded = [.. _sentProjects];
+            _sentProjects.Clear();
+            ProjectsLoaded?.Invoke(this, loaded);
         }
     }
 

@@ -26,6 +26,9 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
     private readonly Func<CancellationToken, Task>? _beforeBuild;
     private readonly Lock _gate = new();
     private readonly HashSet<string> _changedDocuments = new(StringComparer.Ordinal);
+
+    /// <summary>The other files each document's tests came from at its last scan (base classes, attribute classes), by URI.</summary>
+    private readonly Dictionary<string, HashSet<string>> _testSources = new(StringComparer.Ordinal);
     private readonly Timer _solutionTimer;
     private readonly Timer _documentTimer;
     private (string Id, Action<DebugEndedParams> Ended)? _session;
@@ -44,6 +47,8 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
         _solutions.SolutionChanged += OnSolutionChanged;
         _solutions.ProjectChanged += OnProjectChanged;
         _languages.DocumentChanged += OnDocumentChanged;
+        _languages.FilesReloaded += OnFilesReloaded;
+        _languages.ProjectsLoaded += OnProjectsLoaded;
         _builds.Finished += OnBuildFinished;
         _debug.Ended += OnDebugEnded;
     }
@@ -59,15 +64,41 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
     /// <summary>Where plugin terminals start by default.</summary>
     public Func<string>? DefaultTerminalDirectory { get; set; }
 
-    private void OnSolutionChanged(object? sender, EventArgs e) => _solutionTimer.Change(SolutionDebounce, Timeout.InfiniteTimeSpan);
+    private void OnSolutionChanged(object? sender, EventArgs e)
+    {
+        if (_solutions.Solution is null)
+        {
+            lock (_gate)
+            {
+                _testSources.Clear();
+            }
+        }
+
+        _solutionTimer.Change(SolutionDebounce, Timeout.InfiniteTimeSpan);
+    }
 
     private void OnProjectChanged(object? sender, ProjectInfo e) => _solutionTimer.Change(SolutionDebounce, Timeout.InfiniteTimeSpan);
 
-    private void OnDocumentChanged(object? sender, string path)
+    private void OnDocumentChanged(object? sender, string path) => DocumentsChanged([path]);
+
+    private void OnFilesReloaded(object? sender, IReadOnlyList<string> paths) => DocumentsChanged(paths);
+
+    /// <summary>
+    /// The language service knows the projects now: their tests in source can be other than the ones their files' syntax
+    /// gave before (inherited ones, the build's <c>#if</c> symbols, Visual Basic's, whose root namespace is the project's).
+    /// </summary>
+    private void OnProjectsLoaded(object? sender, IReadOnlyList<string> projects) =>
+        DocumentsChanged([.. projects.Select(p => _solutions.Projects.GetValueOrDefault(p)).Where(p => p is { IsTestProject: true })
+            .SelectMany(p => p!.Items.Where(i => i.Kind == "Compile").Select(i => i.Path))]);
+
+    private void DocumentsChanged(IReadOnlyList<string> paths)
     {
         lock (_gate)
         {
-            _changedDocuments.Add(DocumentUris.FromPath(path));
+            foreach (var path in paths)
+            {
+                _changedDocuments.Add(DocumentUris.FromPath(path));
+            }
         }
 
         _documentTimer.Change(DocumentDebounce, Timeout.InfiniteTimeSpan);
@@ -78,6 +109,8 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
         string[] uris;
         lock (_gate)
         {
+            // With the documents whose tests come from a changed one: a base class's edit changes its derived classes' tests.
+            _changedDocuments.UnionWith(_testSources.Where(s => s.Value.Overlaps(_changedDocuments)).Select(s => s.Key).ToList());
             uris = [.. _changedDocuments];
             _changedDocuments.Clear();
         }
@@ -167,8 +200,20 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
 
                 foreach (var document in found.Documents)
                 {
+                    lock (_gate)
+                    {
+                        if (document.DependsOn is { Length: > 0 } sources)
+                        {
+                            _testSources[document.Uri] = [.. sources];
+                        }
+                        else
+                        {
+                            _testSources.Remove(document.Uri);
+                        }
+                    }
+
                     results[document.Uri] = new DocumentTestCandidatesDto(document.Uri, [.. document.Candidates.Select(c =>
-                        new TestCandidateDto(c.Kind, c.Name, c.Type, c.Namespace, ToDto(c.Range), ToDto(c.SelectionRange), c.Parameterized))]);
+                        new TestCandidateDto(c.Kind, c.Name, c.Type, c.Namespace, ToDto(c.Range), ToDto(c.SelectionRange), c.Parameterized) { Uri = c.Uri })]);
                 }
             }
         }
@@ -439,6 +484,8 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
         _solutions.SolutionChanged -= OnSolutionChanged;
         _solutions.ProjectChanged -= OnProjectChanged;
         _languages.DocumentChanged -= OnDocumentChanged;
+        _languages.FilesReloaded -= OnFilesReloaded;
+        _languages.ProjectsLoaded -= OnProjectsLoaded;
         _builds.Finished -= OnBuildFinished;
         _debug.Ended -= OnDebugEnded;
         _solutionTimer.Dispose();

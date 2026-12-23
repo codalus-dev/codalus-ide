@@ -74,6 +74,12 @@ Item and result updates are batched on the wire (`tests/*`, documented in `docs/
 2. **Runner-based, after a build.** The runner's tests are authoritative: theories, data rows and generated tests. They are merged with the source items by fully qualified name; parameterized cases become children of their method. Runner items keep the source location when the runner gives none.
 3. **Rescans** happen when a test project's file changes (debounced) and after builds.
 
+**Amended 2026-12-23 (1.6): the loaded project adds what syntax doesn't say.** Whole test methods were missing until a build: those inherited from an abstract class (a derived class with no test of its own didn't show at all), those with an attribute of another name (`[AvaloniaTest]`), and those the first scan read before the project was known (`#if` symbols, Visual Basic's root namespace), as a scanned document was read again only after an edit in the editor.
+- The syntax scan stays first and is all there is while the solution loads. After it, `codalus/testCandidates` also asks the project's symbols (`TestSymbols`): what an attribute derives from or implements, and the tests of a class's bases, by each framework's own rule (MSTest: the class has `[TestClass]`; TUnit: `[InheritsTests]`; xUnit and NUnit: always; none for generic classes). Only a file with a base class or an attribute not known by name asks, so a test project with neither isn't compiled for it.
+- The shell says when to ask again through `DocumentsChanged`: a test project's files once the language host has it and the load has ended, files the host read again from disk (`codalus/filesReloaded`), and files whose tests come from a changed one (`dependsOn`: base classes, attribute classes).
+- An inherited test is located where its base class declares it, as the runners do (`TestCandidate.Uri`, plugin API 1.8.0).
+- Rejected: building in the background when a solution opens (minutes on a large one, and nothing for code that doesn't compile), and listing `[InlineData]` rows from source (each runner names its cases its own way, so they would show twice or lose their results). A theory without its cases says that they come after a build.
+
 ### Runs
 - A run builds the affected test projects first (one solution build, or one project build), unless the build is up to date.
 - It then runs per project, in parallel up to `testing.maxParallelProjects`.

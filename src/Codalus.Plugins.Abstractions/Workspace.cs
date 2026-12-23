@@ -9,7 +9,10 @@ public interface IWorkspace
     /// <summary>A solution was opened or closed, or a project was (re)evaluated. Call <see cref="GetSolutionAsync"/>.</summary>
     event EventHandler? SolutionChanged;
 
-    /// <summary>Documents were edited or saved (debounced), as <c>file:</c> URIs.</summary>
+    /// <summary>
+    /// Documents were edited or saved (debounced), as <c>file:</c> URIs. Since API 1.8.0 also those changed on disk, a test
+    /// project's once the language service has loaded it, and those whose tests come from a changed one (a base class's).
+    /// </summary>
     event EventHandler<DocumentsChangedEventArgs>? DocumentsChanged;
 
     /// <summary>The project's build output for <paramref name="targetFramework"/> (default: the active framework).</summary>
@@ -17,7 +20,8 @@ public interface IWorkspace
 
     /// <summary>
     /// Test methods and classes found in the documents' syntax (open documents use their unsaved text). Works before
-    /// design-time builds and builds.
+    /// design-time builds and builds. Since API 1.8.0, once the solution has loaded, also the tests classes inherit and
+    /// those whose attribute derives from a test framework's; <see cref="DocumentsChanged"/> says when to ask again.
     /// </summary>
     Task<IReadOnlyList<DocumentTestCandidates>> FindTestCandidatesAsync(IReadOnlyList<string> documentUris, CancellationToken cancellationToken);
 
@@ -169,6 +173,12 @@ public sealed record TestCandidate(
 
     /// <summary><see cref="Kind"/> of a test method.</summary>
     public const string MethodKind = "method";
+
+    /// <summary>
+    /// The document that declares the test, when it isn't the one asked about: a test inherited from a class there (since
+    /// API 1.8.0). The ranges are in it. One inherited from an assembly has none, and its class's range.
+    /// </summary>
+    public string? Uri { get; init; }
 }
 
 /// <summary>The test candidates of one document.</summary>
