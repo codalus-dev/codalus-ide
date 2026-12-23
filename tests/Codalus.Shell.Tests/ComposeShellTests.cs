@@ -261,6 +261,18 @@ public sealed class ComposeShellTests
             Assert.Equal("back", run.Target);
             Assert.Null(run.CreateDump); // a dump is of a process of this machine
             await Task.Delay(2500, TestContext.Current.CancellationToken);
+
+            // The first counters come a second after the program's runtime has started its counter group, and a program
+            // that starts slowly (sampled a thousand times a second on a busy runner) isn't there yet after 2.5 s: in run
+            // 51398091610 it hadn't said that it listens after 3 s, though its counter thread existed. So the profile stops
+            // once a counter has come; when none does, the message below says why.
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (waited.Elapsed < TimeSpan.FromSeconds(30) && !back.HasExited
+                && !f.Shell.Profiling.Monitors.Any(m => m.Find("System.Runtime", "cpu-usage") is { Points.Count: > 0 }))
+            {
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+
             var profiled = DateTimeOffset.Now - run.StartedAt;
             var session = await run.StopAsync();
             Assert.NotNull(session);
