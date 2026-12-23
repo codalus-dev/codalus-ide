@@ -42,6 +42,7 @@ public sealed partial class ShellHost
             ContributedIcon = ContributedIcon,
         };
         InitializeLaunchMenu();
+        InitializeTunnelMenu();
     }
 
     private ShellDocument? _titleDocument;

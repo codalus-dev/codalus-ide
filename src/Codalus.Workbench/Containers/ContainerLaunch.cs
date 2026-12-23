@@ -35,6 +35,21 @@ public sealed record ContainerLaunch(
     string? BrowserUrl,
     bool FastMode)
 {
+    /// <summary>The port of this machine the app's HTTP port is published on, or null when it has none.</summary>
+    public int? HttpHostPort { get; init; }
+
+    /// <summary>The same run with more variables, in the container and for a program started in it.</summary>
+    public ContainerLaunch With(IReadOnlyDictionary<string, string> variables)
+    {
+        var environment = new Dictionary<string, string>(Environment, StringComparer.Ordinal);
+        foreach (var (name, value) in variables)
+        {
+            environment[name] = value;
+        }
+
+        return this with { Environment = environment, Run = Run with { Environment = [.. environment] } };
+    }
+
     public const string FastModeSetting = "containers.fastMode";
 
     /// <summary>Where the build output is mounted in a fast-mode container.</summary>
@@ -146,7 +161,7 @@ public sealed record ContainerLaunch(
                 Command = ["-f", "/dev/null"],
                 ExtraArguments = extra,
             };
-            return new ContainerLaunch(info.Path, name, dockerfile, context, image, dockerfileInfo.BaseStage!.Name, spec, "dotnet", [AppFolder + "/" + program, .. arguments], AppFolder, variables, browser, FastMode: true);
+            return new ContainerLaunch(info.Path, name, dockerfile, context, image, dockerfileInfo.BaseStage!.Name, spec, "dotnet", [AppFolder + "/" + program, .. arguments], AppFolder, variables, browser, FastMode: true) { HttpHostPort = httpHostPort };
         }
 
         var full = Path.GetFileNameWithoutExtension(info.Path).ToLowerInvariant() + ":latest";
@@ -158,7 +173,7 @@ public sealed record ContainerLaunch(
             Command = arguments,
             ExtraArguments = extra,
         };
-        return new ContainerLaunch(info.Path, name, dockerfile, context, full, null, regular, string.Empty, arguments, string.Empty, variables, browser, FastMode: false);
+        return new ContainerLaunch(info.Path, name, dockerfile, context, full, null, regular, string.Empty, arguments, string.Empty, variables, browser, FastMode: false) { HttpHostPort = httpHostPort };
     }
 
     /// <summary>

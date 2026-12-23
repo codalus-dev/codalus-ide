@@ -185,6 +185,45 @@ GET {{host}}/api/todos/{{create.response.body.$.id}}
 
 Debug → **Select the ASP.NET Core Environment** sets `ASPNETCORE_ENVIRONMENT` (and `DOTNET_ENVIRONMENT`) for every run and debug session, over the launch profile's: Development, Staging, Production or another name. "Use the launch profile's" turns it off. The choice is saved with the solution.
 
+## Public tunnels
+
+A tunnel (from 1.6) gives the app on your machine a public URL while it runs, to try it on a phone, receive a webhook or show it to someone. It goes through a service you choose, with your own copy of its tool: Cloudflare (`cloudflared`, no account) or ngrok (`ngrok`, your account). Nothing connects until you create a tunnel and use it.
+
+1. Choose **Tunnel → New Tunnel…** in the Start button's drop-down, or **Debug → Windows → Tunnels** and **New Tunnel…**.
+2. Name it and choose the service:
+
+   | | Cloudflare | ngrok |
+   |---|---|---|
+   | Account | none | yours, free or paid; run `ngrok config add-authtoken <token>` once |
+   | URL | a new one each time a tunnel opens | your account's domain, the same each time |
+   | People you list | a one-time PIN by email | sign in with a Google account |
+   | Limits | 200 requests at once, no Server-Sent Events | on the free plan one service at a time, a monthly allowance of requests and visitors who sign in, and ngrok's warning page before yours in a browser |
+3. Choose who can open its URLs. Nothing is picked for you:
+   - **Only people I list**: the email addresses you enter next, or everyone of a domain (`*@contoso.com`). Webhooks and other programs can't get in.
+   - **Anyone with the URL**: your app is open to the internet, with its test data and error pages.
+4. Start the app (`F5` or `Ctrl+F5`). Its launch profile's page opens at the public URL, which the run's output names too. The program has the URL in the environment variable `CODALUS_TUNNEL_URL`, and in `VS_TUNNEL_URL` for projects written for the classic IDE.
+
+If the tool isn't installed, a notification offers to install it. The settings **Tunnels → cloudflared** (`tunnels.cloudflared`) and **Tunnels → ngrok** (`tunnels.ngrok`) name another one. Codalus IDE never asks for your ngrok authtoken or reads it: ngrok keeps it.
+
+**The Tunnels window** lists the solution's tunnels, and under each the addresses open through it, with their public URLs. Its toolbar creates and deletes tunnels, picks the one your runs use, copies a URL, opens it and closes it. **Expose a Port…** gives a public URL to anything else on this machine: a container's published port, or an app that Codalus IDE didn't start.
+
+**How long it lasts.** A tunnel stays open between runs, so its URL stays the same until you close it, use another tunnel or none, close the solution or close Codalus IDE. The next time it opens, a Cloudflare URL is a new one, and an ngrok URL the same. A solution always opens with no tunnel in use: pick one again in the Start button's drop-down.
+
+**Several startup projects.** The first time several projects start with a tunnel, Codalus IDE asks which of them get a public URL, with none ticked. **Choose Services…** in the Tunnels window changes it. Each program also has the URLs of the ones that started before it, as `CODALUS_TUNNEL_URL_<project>`.
+
+**Compose services, Aspire resources and containers.** With a tunnel in use, Compose Up, Debug Compose or an Aspire AppHost asks once which of its services get a public URL, with none ticked: a compose service is offered with each port it publishes, an Aspire resource with its web endpoint. The tunnels open once the services run, and their URLs are in the **Container Tools** or **Aspire** output and in the Tunnels window. **Choose Services…** changes the choice while they run too. A project that runs in a [container of its own](containers.md) gets a tunnel as any startup project does, and is told its URL.
+
+Compose Down closes its services' tunnels. When an AppHost or a container stops, tunnels to a port the system had picked for it (32768 and up) close, as another program may get that port next; the others stay for the next run.
+
+### Limits of tunnels
+
+- Through Cloudflare, Server-Sent Events don't work, a tunnel serves at most 200 requests at once, and there's no uptime guarantee. The URL changes with each new tunnel, so for a webhook with a fixed address use ngrok.
+- Through ngrok's free plan, a second service at the same time fails with "is already online", as the account has one domain. What the plan allows a month is on [ngrok's site](https://ngrok.com/docs/pricing-limits/free-plan-limits/).
+- When Codalus IDE debugs the page's scripts, its browser opens the local address; the public URL is in the Tunnels window.
+- Tunnels need a trusted folder, and aren't available in a remote window. Compose services and Aspire resources aren't told their URLs in a variable, as their ports are known only once they run. An Aspire AppHost's dashboard never gets one, as it shows its apps' settings and logs.
+- AI features and agents can't create or open a tunnel.
+- **Only people I list** needs a `cloudflared` or `ngrok` that has it; an older one refuses to start, and Codalus IDE says so rather than opening the tunnel to everyone.
+
 ## HTTPS development certificate
 
 Before the first run of a project with an `https` URL, Codalus IDE checks the ASP.NET Core development certificate and offers to trust it if needed. Debug → **Check the HTTPS Development Certificate** and **Trust the HTTPS Development Certificate** do it at any time. They use `dotnet dev-certs https`:
