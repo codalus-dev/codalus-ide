@@ -30,10 +30,14 @@ internal sealed class GodotDebugPeer : IAsyncDisposable
     private GodotDebugPeer(TcpListener listener)
     {
         _listener = listener;
+        Port = ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    /// <summary>The port games connect to.</summary>
-    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    /// <summary>
+    /// The port games connect to, read once: the listener stops when the game connects, and a launch that named the port
+    /// in the log just then failed with "Cannot access a disposed object" (Windows CI, run 51207509098).
+    /// </summary>
+    public int Port { get; }
 
     /// <summary>Completes once the game connected.</summary>
     public Task Connected => _connected.Task;
