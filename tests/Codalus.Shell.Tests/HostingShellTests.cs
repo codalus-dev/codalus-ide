@@ -123,6 +123,10 @@ public sealed class HostingShellTests
         Assert.Contains("memory", f.Shell.Accounts.StoreText, StringComparison.Ordinal);
         NavigationDepthTests.Screenshot(f, "m13b-accounts-device-code");
 
+        // The page to enter it on can be read, selected and copied, for a browser that isn't the default one (#898).
+        await AssertUrlCanBeCopiedAsync<AccountsView>(f, github.ServerUrl + "/login/device");
+        Assert.True(row.HasCode); // copying leaves the sign-in waiting
+
         github.PendingPolls = 0;
         await ShellFixture.PumpUntil(() => row.IsSignedIn, seconds: 60);
         Assert.Equal("Signed in as ada on " + new Uri(github.ServerUrl).Authority, row.StatusText);
@@ -604,6 +608,15 @@ public sealed class HostingShellTests
         Assert.Null(f.Shell.Layout.FindDocument<AccountsDocument>(AccountsDocument.DocumentId));
         Assert.False(panel.Row.IsSigningIn); // no device sign-in started by itself
 
+        // Signing in with the browser: the code, its page, and a button that copies the page's URL (#898).
+        github.PendingPolls = int.MaxValue;
+        panel.Row.SignInCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => panel.Row.HasCode, seconds: 60);
+        await AssertUrlCanBeCopiedAsync<GitChangesView>(f, github.ServerUrl + "/login/device");
+        NavigationDepthTests.Screenshot(f, "hosting-sign-in-code");
+        panel.Row.CancelCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => !panel.Row.IsSigningIn);
+
         // github.com's own app (the default) is no use on another server, here the mock: no browser sign-in.
         Assert.Equal("Ov23lieq6uB5CAp48llO", f.Shell.Workbench.Settings.Find("github.oauthClientId")?.Default.GetString());
         await f.Shell.Workbench.Settings.SetAsync("github.oauthClientId", "Ov23lieq6uB5CAp48llO", SettingScope.User, CancellationToken.None);
@@ -621,5 +634,31 @@ public sealed class HostingShellTests
         panel.Row.Token = MockGitHub.Token;
         panel.Row.SignInWithTokenCommand.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.Match is not null && !panel.IsVisible, seconds: 60);
+    }
+
+    /// <summary>The sign-in page's URL is selectable text in <typeparamref name="TView"/>, and Copy URL puts it on the clipboard.</summary>
+    private static async Task AssertUrlCanBeCopiedAsync<TView>(ShellFixture f, string url)
+        where TView : Avalonia.Controls.Control
+    {
+        Avalonia.Controls.Button? copy = null;
+        Avalonia.Controls.SelectableTextBlock? text = null;
+        await ShellFixture.PumpUntil(() =>
+        {
+            var view = f.Window.GetVisualDescendants().OfType<TView>().FirstOrDefault(v => v.IsEffectivelyVisible);
+            copy = view?.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Content as string == "Copy URL");
+            text = view?.GetVisualDescendants().OfType<Avalonia.Controls.SelectableTextBlock>().FirstOrDefault(t => t.IsEffectivelyVisible && t.Text == url);
+            return copy is not null && text is not null;
+        });
+
+        // Selectable text takes the shell's text classes as plain text does.
+        var plain = new Avalonia.Controls.TextBlock();
+        plain.Classes.AddRange(text!.Classes.Where(c => !c.StartsWith(':')));
+        ((Avalonia.Controls.Panel)text.Parent!).Children.Add(plain);
+        Assert.NotEmpty(plain.Classes);
+        Assert.Equal((plain.FontSize, plain.Foreground?.ToString()), (text.FontSize, text.Foreground?.ToString()));
+        ((Avalonia.Controls.Panel)text.Parent!).Children.Remove(plain);
+
+        copy!.Command!.Execute(null);
+        await ShellFixture.PumpUntil(() => Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(f.Window.Clipboard!).Result == url);
     }
 }
