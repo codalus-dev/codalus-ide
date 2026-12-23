@@ -31,6 +31,22 @@ public sealed class RetryLostRunnersTests : IDisposable
         Annotation(11, NoRunner);
 
         Assert.Equal(["1"], await RetriedAsync());
+        Assert.True(Pending());
+    }
+
+    [Theory]
+    [InlineData(20, "completed", 1, true)] // too early for its next try
+    [InlineData(20, "in_progress", 2, true)] // on a later attempt, whose end raises no event
+    [InlineData(20, "in_progress", 1, false)] // a first attempt's end starts the workflow itself
+    [InlineData(60, "completed", 6, false)] // its attempts are used up
+    public async Task The_workflow_looks_again_while_a_run_waits_for_a_runner(int endedMinutesAgo, string status, int attempt, bool pending)
+    {
+        Runs(Run(1, status: status, endedMinutesAgo: endedMinutesAgo, attempt: attempt));
+        Jobs(1, Lost(11));
+        Annotation(11, NoRunner);
+
+        Assert.Empty(await RetriedAsync());
+        Assert.Equal(pending, Pending());
     }
 
     [Fact]
@@ -54,6 +70,7 @@ public sealed class RetryLostRunnersTests : IDisposable
         Annotation(11, NoRunner);
 
         Assert.Empty(await RetriedAsync());
+        Assert.False(Pending());
     }
 
     [Fact]
@@ -138,6 +155,14 @@ public sealed class RetryLostRunnersTests : IDisposable
     private void Annotation(int job, string message) =>
         File.WriteAllText(Path.Combine(_dir, $"annotations-{job}"), $$"""[{ "message": "{{message}}" }]""");
 
+    /// <summary>What the last run of the script told the workflow.</summary>
+    private bool Pending() => File.ReadAllLines(Path.Combine(_dir, "output"))[^1] switch
+    {
+        "pending=true" => true,
+        "pending=false" => false,
+        var other => throw new InvalidOperationException(other),
+    };
+
     private async Task<string[]> RetriedAsync() => (await RunAsync()).Retried;
 
     private async Task<(string Output, string[] Retried)> RunAsync(params string[] arguments)
@@ -173,6 +198,7 @@ public sealed class RetryLostRunnersTests : IDisposable
                 ["CODALUS_RETRY_NOW"] = s_now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
                 ["CODALUS_RETRY_PAUSE"] = "0",
                 ["GITHUB_STEP_SUMMARY"] = "",
+                ["GITHUB_OUTPUT"] = Path.Combine(_dir, "output"),
             },
         };
         using var process = Process.Start(start)!;

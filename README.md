@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-**The free, open-source .NET IDE for Windows, macOS and Linux.** A Roslyn-powered editor, a real project system, a debugger with Hot Reload, a profiler, designers, Git, databases, containers and remote development: the tools .NET developers usually pay for, in one IDE, under MIT, with no account, no license key and no telemetry.
+**The free, open-source .NET IDE for Windows, macOS and Linux, made for people who know Visual Studio.** A layout and shortcuts you already know, the same on every system, with its own debugger, Hot Reload, a profiler, designers, Git, databases, containers and remote development. It opens the old solutions as well as the new ones: .NET Framework, Windows Forms, WPF and WCF next to ASP.NET Core, Blazor, MAUI and Aspire. MIT-licensed, with no account, no license key and no telemetry.
 
 <p align="center">
   <a href="https://codalus.dev/">Website</a> •
@@ -16,13 +16,15 @@
   <a href="docs/roadmap.md#status">Roadmap</a>
 </p>
 
-<img src="website/wwwroot/assets/screenshots/debugging.png" alt="Codalus IDE stopped at a breakpoint in a C# program: the current line highlighted, Hot Reload ready in the status bar, the Solution Explorer on the right and the debugger's toolbar with Continue, Stop and Restart">
+<!-- Cut from website/wwwroot/assets/screenshots/editor.mp4 (eng/showcase/editor.sh), as GitHub plays no video files from a repository. -->
+<img src="assets/readme/debugging.gif" width="1100" alt="Codalus IDE debugging a C# program: F5 builds it and stops at a breakpoint, a data tip shows a variable, Locals marks what changed at the next stop, and the program runs to its end">
 
+- **Coming from Visual Studio? You'll know your way around.** Solution Explorer on the right, the Error List below, F5, F10 and F12 where you expect them, and your `.vssettings` imported in the first-run setup. VS Code's, ReSharper's (as in Rider) and Emacs's keys are there too ([getting started](docs/user-guide/getting-started.md#the-first-run-setup)).
+- **Your existing solutions.** .NET Framework projects, old-style ones included, open and build on every system and debug on Windows; classic ASP.NET web applications open but don't build yet ([.NET Framework](docs/user-guide/net-framework.md)). There's a Windows Forms designer and a WPF previewer on Windows ([desktop apps](docs/user-guide/windows-desktop.md)), WCF references and a test client everywhere ([WCF](docs/user-guide/wcf.md)), and Visual Basic and F# beside C#.
 - **Work anywhere: remote development built in.** Open a folder over SSH, in WSL or in a Dev Container, and the build, C# language service, terminals, tests and debugger run on the far side, with ports forwarded and reconnecting after a drop ([remote](docs/user-guide/remote.md)).
 - **Debug and fix without restarting.** Codalus IDE's own debugger: conditional and dependent breakpoints, logpoints, Hot Reload while paused or running, Step Back through the calls before a stop, Set Next Statement, Step Into Specific, return values, data tips, visualizers, and every service of a compose file or an Aspire app debugged at once ([debugging](docs/user-guide/debugging.md)).
 - **See where time and memory go.** CPU call trees and flame graphs, allocations, memory snapshots compared object by object, what each object keeps alive and why, async, threads and counters, from your first run ([profiling](docs/user-guide/profiling.md)).
 - **Your coding agent uses the IDE too.** `codalus mcp` gives Claude Code, Codex, Copilot or any MCP agent the compiler, tests, debugger, profiler and Git: it builds, steps through code, reads variables, and clicks through the app it builds ([AI](docs/user-guide/ai.md#codalus-as-an-mcp-server)). Every turn it takes is checkpointed outside your repository: review its changes, keep or undo each one, or rewind ([Agent Changes](docs/user-guide/ai.md#agent-changes)).
-- **Feels like home.** The classic IDE's layout, themes and keyboard scheme on every system, or VS Code's, ReSharper's and Emacs's keys; your settings imported in the first-run setup ([getting started](docs/user-guide/getting-started.md#the-first-run-setup)).
 - **Fast.** A Native AOT shell with the heavy work in supervised processes, held to start-up, memory and typing-latency budgets in CI ([ADR 0002](docs/adr/0002-performance-budgets.md)).
 
 **Install:** `brew install --cask codalus-dev/tap/codalus` on macOS, `winget install Codalus.Codalus` on Windows (once the package is published in winget), the apt and dnf repositories on Linux, or an installer from the [download page](https://codalus.dev/download/) for Windows (x64, Arm64), macOS (Apple silicon, Intel) and Linux (x64, Arm64) ([installing](docs/user-guide/getting-started.md)). Codalus IDE speaks English, German, Greek, French, Italian, Spanish, Brazilian Portuguese, Simplified Chinese and Japanese.
@@ -74,6 +76,7 @@
 - **Avalonia**: `.axaml` editing with completion and diagnostics from your types, a XAML Previewer, and the Live Visual Tree and Live Property Explorer for running apps.
 - **Remote development**: remote windows over SSH, in WSL and in containers (Dev Containers), with the build, language services, terminals and the debugger on the far side, port forwarding and reconnecting.
 - **Godot games**: Godot 4 games in C# and GDScript open, run and debug with the Godot you installed: New Project makes a C# game, F5 debugs the game's C# and GDScript in one session, with the running game's scene tree in the Live Visual Tree and Live Property Explorer and its scripts, scenes and resources applied to it when you save, GdUnit4 and GUT tests in the Test Explorer run and debugged in headless Godot, shaders checked as you type by Godot's own shader compiler front end, with completion, Run Current Scene runs the open scene, C# is checked against the game's scenes (`res://` paths, node paths and types, signals, scene connections, input actions) and completes them in strings, a fresh clone is imported on its first run, Godot's files are colored and scenes outlined, a file's `.uid` and `.import` companions move with it and the `res://` paths that named it follow through the preview of changes ([Godot games](docs/user-guide/godot.md)).
+- **.NET Framework and WCF**: `net48` and the other 4.x projects, SDK-style or old-style with `packages.config`, open and build on every system without a targeting pack (classic ASP.NET web applications open but don't build), and run, debug and test on Windows ([.NET Framework](docs/user-guide/net-framework.md)); WCF service references, CoreWCF services and a WCF Test Client on every system ([WCF](docs/user-guide/wcf.md)).
 - **.NET versions**: Codalus runs on .NET 11; .NET 11 projects with C# 15, every target framework from .NET Core 2.0 to .NET 10, and older SDKs pinned in `global.json`.
 - **Other languages**: highlighting for about forty languages from TextMate grammars; MSBuild editing with evaluated values on hover; JSON and YAML with schemas; `.editorconfig`; a Markdown preview; GDScript for Godot projects, with Godot's errors and warnings, completion, navigation, rename and the Godot 4.8 class reference ([GDScript](docs/user-guide/gdscript.md)); and any LSP language server through a plugin, without code.
 - **Extensible**: a versioned, out-of-process plugin API, 1.0 since 0.2.0 ([docs/plugins.md](docs/plugins.md)), a Plugin Gallery of NuGet packages, and `dotnet new codalus-plugin`.
@@ -92,6 +95,8 @@ Every change is checked by:
 - performance budgets ([ADR 0002](docs/adr/0002-performance-budgets.md)) measured in CI.
 
 The other IDEs named in the benchmarks are performance comparisons, measured from the outside; none of their code is in Codalus. Third-party code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Codalus is an independent project, not affiliated with or endorsed by Microsoft or JetBrains. Visual Studio is a trademark of Microsoft; ReSharper and Rider are trademarks of JetBrains.
 
 ## Documentation
 
