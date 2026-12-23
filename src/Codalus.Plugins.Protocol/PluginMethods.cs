@@ -47,6 +47,9 @@ public static class PluginMethods
     /// <summary>Host → shell (request, API 1.6.0): the OS's folder picker.</summary>
     public const string PickFolder = "window/pickFolder";
 
+    /// <summary>Host → shell (request, API 1.8.0): the merge editor on a file's versions; the merged text, or null when closed without it.</summary>
+    public const string ShowMergeEditor = "window/showMergeEditor";
+
     /// <summary>Host → shell: a plugin's task starts (API 1.0); <c>window/progressReport</c> and <c>window/progressEnd</c> follow.</summary>
     public const string ProgressStart = "window/progressStart";
     public const string ProgressReport = "window/progressReport";

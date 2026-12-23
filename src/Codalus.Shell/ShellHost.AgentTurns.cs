@@ -476,36 +476,13 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
             return choice.Button == restore ? string.Empty : null;
         }
 
-        var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        MergeEditorDocument? document = null;
         if (Layout.FindDocument<MergeEditorDocument>(MergeEditorDocument.IdFor(full)) is { } old)
         {
             Layout.CloseDocument(old);
         }
 
-        var viewModel = new MergeEditorViewModel(full, conflict.Merged, conflict.Current, conflict.Target, conflict.Base, text =>
-        {
-            done.TrySetResult(text);
-            if (document is not null)
-            {
-                Layout.CloseDocument(document);
-            }
-
-            return Task.CompletedTask;
-        }, Localizer.Get("agentChanges.yours", "Yours"), Localizer.Get("agentChanges.putBack", "Before the turn"));
-        document = new MergeEditorDocument(SetUpMergeEditor(viewModel), EditorFont);
-        void OnClosed(object? sender, Docking.ShellDocument closed)
-        {
-            if (closed == document)
-            {
-                Layout.DocumentClosed -= OnClosed;
-                done.TrySetResult(null);
-            }
-        }
-
-        Layout.DocumentClosed += OnClosed;
-        using var registration = cancellationToken.Register(() => done.TrySetCanceled(cancellationToken));
-        Layout.OpenDocument(document, focus: true);
-        return await done.Task.ConfigureAwait(true);
+        return await MergeInEditorAsync(
+            accept => new MergeEditorViewModel(full, conflict.Merged, conflict.Current, conflict.Target, conflict.Base, accept, Localizer.Get("agentChanges.yours", "Yours"), Localizer.Get("agentChanges.putBack", "Before the turn")),
+            cancellationToken).ConfigureAwait(true);
     }).Unwrap();
 }

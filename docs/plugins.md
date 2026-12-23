@@ -228,6 +228,31 @@ if (result.Button == "ok") { var name = result.Value("name"); var local = result
 
 `samples/plugins/HelloWorld`'s **Greet Someone in a Dialog** checks its name with `OnButton`, has a tree with check boxes, and asks a question after it.
 
+### The merge editor
+
+Since 1.8.0 a plugin can have the user resolve a conflict in the [merge editor](user-guide/git.md) the IDE uses for Git's, as a source control provider does. Give it the file's versions:
+
+```csharp
+var merged = await context.Window.ShowMergeEditorAsync(new MergeEditorOptions(path, Current: mine, Incoming: theirs)
+{
+    Base = original,
+    CurrentName = "your version",      // "Current: your version"
+    IncomingName = "changeset 57",     // "Incoming: changeset 57"
+}, ct);
+if (merged is not null)
+{
+    await File.WriteAllTextAsync(path, merged, encoding, ct); // the IDE writes nothing
+}
+```
+
+- Changes that don't overlap are merged already, and the user decides the conflicts. The task completes with the text when they press **Accept Merge**, or with null when they close the tab without it.
+- Without a `Base` (a file added on both sides), every difference is a conflict.
+- Versions that differ only in their line endings don't conflict; the merged text has `Current`'s.
+- When the file's merge editor is open already, it comes to the front with what the user did in it, and the call completes with null at once.
+- `Codalus.Plugins.Testing` answers it with `TestWindow.MergeResponder`, and `Merges` lists what was shown.
+
+`samples/plugins/HelloWorld`'s **Merge Two Greetings** opens one.
+
 ### Toolbar and status bar controls
 
 Since 1.5.0 a plugin puts controls next to the IDE's own: on the standard toolbar, on toolbars of its own (shown after the standard toolbar's buttons and the user's, a separator before each, the toolbar's title on the separator's hover), and at either end of the status bar. Declare them in the manifest, so they show before the plugin loads:
@@ -497,6 +522,8 @@ Plugins are NuGet packages of type `CodalusPlugin` ([ADR 0060](adr/0060-plugin-d
 ### 1.8.0 (Codalus IDE 1.6)
 
 Added: `TestCandidate.Uri`, the document that declares an inherited test. Once the solution has loaded, `IWorkspace.FindTestCandidatesAsync` also finds the tests classes inherit and those whose attribute derives from a test framework's under another name, and `DocumentsChanged` is raised for a test project's documents then, for documents changed on disk, and for those whose tests come from a changed one. The Test Explorer now sorts siblings by `TestItem.SortText` where one is set, as its documentation says. `PublicAPI.txt` adds the property. Plugins built for 1.0 to 1.7 keep working.
+
+Also added: [the merge editor](#the-merge-editor). `IWindow.ShowMergeEditorAsync` (`MergeEditorOptions`) opens it on a file's three versions and gives the text the user accepts. `Codalus.Plugins.Testing` answers it (`TestWindow.MergeResponder`, `Merges`). `samples/plugins/HelloWorld` uses it.
 
 ### 1.7.0 (Codalus IDE 1.4)
 
