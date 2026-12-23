@@ -120,6 +120,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M99 | Unity: debugging on CoreCLR | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D92](#decision-register) open, settled at its plan |
 | M100 | Unity: tests, assets and profiling | planned 2026-12-21, the maintainer's request, after M98 and M99; [D93](#decision-register) open, settled at its plan |
 | M101 | Choose the install folder in Windows setup | done (at checkpoint, [m101](checkpoints/m101.md), [ADR 0145](adr/0145-windows-setup-folder.md)), 2026-12-22, from issue #876: Setup.exe asks for the folder, the downloads, caches and logs go there with the app, and installing over the app keeps the user's files |
+| M102 | Public tunnels | planned 2026-12-23, the maintainer's request ([D95](#decision-register), settled by the maintainer 2026-12-23; [ADR 0148](adr/0148-public-tunnels.md)): a public URL for a running app through the user's `cloudflared`, then `ngrok`; in 1.6 |
 
 New milestones get the next free number and join the phase they belong to, so the numbers stay stable. The phase tables give the order.
 
@@ -132,7 +133,7 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 | Release | Theme | Milestones |
 |---|---|---|
 | 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22), M101 choose the install folder in Windows setup, and M85 (scratch files, moved up from 1.6 by the maintainer on 2026-12-22); ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory |
+| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M102 public tunnels |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
@@ -180,7 +181,7 @@ These come up repeatedly in post-MVP areas. They are **off limits** unless a lat
 - **UI designers:** the .NET MAUI extension for VS Code and the classic IDE's XAML designer and XAML Hot Reload, and its Windows Forms designer.
 - **Windows desktop and .NET Framework:** the classic IDE's WCF Test Client and Service Configuration Editor, and the classic IDE's MSBuild and targets (Build Tools): only ever the user's own install, and only if its licence allows it (M43).
 - **The classic IDE's packages:** most `Microsoft.VisualStudio.*` packages, which ship under the classic IDE's licence terms. Check each one. Some, such as `Microsoft.VisualStudio.Threading`, are MIT.
-- **Hosted services:** Dev Tunnels and other Microsoft-hosted services. Don't depend on them by default. If one is ever offered, it is an opt-in plugin.
+- **Hosted services:** Dev Tunnels and other Microsoft-hosted services. Don't depend on them by default. If one is ever offered, it is an opt-in plugin. (M102's tunnels are the one exception, ADR 0148: built in, over the user's own tool, and nothing connects until the user picks a tunnel.)
 
 ## Foundational decisions to settle early
 
@@ -210,7 +211,7 @@ All seven are settled:
 | 2. Language platform | M11 | Pluggable languages (LSP bridge, grammars) and editing for the non-C# files every .NET repository has. |
 | 3. Depth | M12, M29, M13, M14, M26, M54, M55, M61, M62, M67, M68, M74, M78, M81, M82, M84, M85, M86, M87 | Bringing the editor, Git, the debugger, testing and the build and project tooling from "MVP" to the classic IDE's class, and the look and feel from VS Code's to the classic IDE's (M29); recorded calls with Step Back (M67). |
 | 4. Platform and release | M30, M31, M32, M33, M59, M76, M101 | The newest .NET (11, then each new release), automated nightly and stable releases with setup installers, self-update, and proof that .NET Core 2.0 to .NET 10 projects work. |
-| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70, M83 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
+| 5. Web, data and cloud-native | M15, M16, M27, M17, M63, M70, M83, M102 | ASP.NET Core, Blazor, Hot Reload, EF Core and databases, containers, Aspire, publishing. |
 | 6. Diagnostics | M18, M69, M73, M80 | Profiling, counters, memory analysis, dumps, benchmarks, and a web app's requests live (M73). |
 | 7. UI frameworks | M19, M64, M72 | Avalonia XAML with a live previewer; previewers and live trees for MAUI and WinUI (M72). |
 | 8. Remote | M21 | SSH, WSL, Dev Containers. |
@@ -336,6 +337,7 @@ graph LR
   M8 & M98 & M99 --> M100
   M18 & M77 -.-> M100
   M31 & M32 & M76 --> M101
+  M15 & M17 & M63 --> M102
 ```
 
 A dashed edge means "better with", not "blocked by".
@@ -3447,6 +3449,27 @@ M79b's three questions, the maintainer's answers of 2026-12-21: (1) completion o
 
 **Risks.** Every list is a kubectl process (a second on a remote cluster), so the window lists on demand rather than watching. Debugging in a distroless pod needs ephemeral containers (Kubernetes 1.25+) and the right to create them.
 
+### M102 — Public tunnels
+
+**Why.** The maintainer's request of 2026-12-23: the classic IDE gives a running web app a public URL, to try it on a phone, receive a webhook or show it to someone. Its Dev Tunnels are licensed for Microsoft's own products only.
+
+**Depends on.** M15 (the ASP.NET Core loop), M17 (containers and Aspire), M63 (their services under the debugger).
+
+**Decisions** (D95, the maintainer's answers of 2026-12-23; [ADR 0148](adr/0148-public-tunnels.md)): Cloudflare's quick tunnels, then ngrok, over the user's own tools and built in; who may open a tunnel is asked each time one is created; web projects, a local port, compose and Aspire services; only the services ticked.
+
+**Scope**, in three pull requests, merged once 1.5 is cut:
+- **M102a:** Cloudflare: creating a tunnel, picking it in the Start button's drop-down, the URL in the browser and the program's variables, several startup projects, a typed port, the Tunnels window, installing `cloudflared`.
+- **M102b:** compose services and Aspire resources.
+- **M102c:** ngrok, with the user's account and its stable domain.
+
+**Tests.** Against a stand-in tool that writes recorded output: a tunnel that opens, is refused, ends by itself, and is stopped; the command line for each kind of access and address; the variables; the browser's address; nothing opened in an untrusted folder or after a restart; a smoke step.
+
+**Exit criteria.** On Windows, Linux and macOS, with the real tools: a web app opened on a phone, a visitor whose email isn't listed kept out, a webhook received at a breakpoint, an Aspire app with one service ticked and the others not reachable.
+
+**Out of scope.** Microsoft's Dev Tunnels; Cloudflare's named tunnels; remote windows; agents opening tunnels.
+
+**Risks.** A development app on the internet: hence no default for who may open it, and None after a restart. Free services change their limits and terms.
+
 ---
 
 ## Phase 11: Polish
@@ -4609,7 +4632,7 @@ The "Codalus" column uses these terms:
 | Docker files, compose, container debugging, Containers window | M17a (done: fast mode, Docker and Podman; HTTPS in containers and Windows containers are gaps); every .NET service of a compose file under the debugger, Hot Reload and the profiler, run from the IDE's build: M63 (planned) |
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
-| Dev Tunnels | Trap |
+| Dev Tunnels | Trap (its terms allow only Microsoft's own products); public tunnels over Cloudflare and ngrok: M102 (planned, ADR 0148) |
 | Kubernetes | M79 (ADR 0143): the Kubernetes window, Apply to Cluster and changes with guards, port forwards and the agents' tools (M79a, done); manifests checked against the bundled and the cluster's schemas, Helm and Kustomize rendered (M79b, done); debugging in a pod, with a debug container for distroless images (M79c, done); databases in a cluster through `kubectl port-forward`: done in 1.4, ADR 0121 |
 
 ### Data
@@ -4878,6 +4901,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D92 | [M99](#m99--unity-debugging-on-coreclr)'s questions: (1) what `F5` does: attach to the open Editor, and enter Play mode or not; (2) an Editor in Release code optimization; (3) which players; (4) IL2CPP players | M99's plan | (1) attach and enter Play mode, with Attach to Unity Editor beside it; (2) offer to switch it to Debug through the Editor's package; (3) CoreCLR desktop players on this machine; (4) left out, a candidate of its own | open |
 | D93 | [M100](#m100--unity-tests-assets-and-profiling)'s questions: (1) where tests run: the open Editor, a batch-mode Editor or both; (2) which C# checks against assets; (3) the running game's Hierarchy in the Live Visual Tree; (4) shaders; (5) the pull requests | M100's plan | (1) the open Editor, batch mode when none is open; (2) uses in scenes and prefabs, tags, layers, scene names and input actions; (3) yes; (4) highlighting only; (5) three | open |
 | D94 | [M101](#m101--choose-the-install-folder-in-windows-setup)'s questions: (1) the setup window's look; (2) what the chosen folder takes; (3) the release | M101's plan | (1) a window in the IDE's style; (2) the app, downloads, caches and logs; (3) 1.6 | decided 2026-12-21 by the maintainer: (1) a plain Windows dialog; (2) as recommended, settings stay in the profile; (3) 1.6, then 1.5 (2026-12-22), as it also keeps the plugins and state that an install over the app deleted |
+| D95 | [M102](#m102--public-tunnels)'s questions: (1) which services; (2) who may open a tunnel by default; (3) what it exposes; (4) which services when several start; (5) the release | M102's plan | (1) Cloudflare, then ngrok; (2) only emails listed; (3) web projects and any local port; (4) the ones ticked; (5) 1.6 | decided 2026-12-23 by the maintainer: (1), (4) and (5) as recommended; (2) asked each time, nothing preselected; (3) containers and Aspire in `F5` too |
 
 ## Change log
 
@@ -5216,3 +5240,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-22: M101 built ([m101](checkpoints/m101.md)) and moved from 1.6 to 1.5, the maintainer's choice.
 - 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.
 - 2026-12-22: D78 settled by the maintainer (ADR 0146); M85 built ([m85](checkpoints/m85.md)) and moved up to 1.5 by the maintainer: scratch files in the user data folder, the Scratches node in Solution Explorer, C# scratches as file-based apps in the language service, run and debugged, SQL scratches keeping their connection. The start window's recent list is left for a 1.x update.
+- 2026-12-23: M102 added, the maintainer's request (D95 settled, [ADR 0148](adr/0148-public-tunnels.md)): public tunnels through Cloudflare, then ngrok, in 1.6.
