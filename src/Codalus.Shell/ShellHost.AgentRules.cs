@@ -226,6 +226,7 @@ public sealed partial class ShellHost
             return;
         }
 
+        DismissAgentRulesOffer();
         var facts = AgentRulesFactsOf(solution);
         var (root, text) = await Task.Run(() =>
         {
@@ -237,7 +238,7 @@ public sealed partial class ShellHost
         {
             await OpenFileAsync(path).ConfigureAwait(true);
             ShowMessage(Localizer.Get("msg.agentRules.alreadyThere", "AGENTS.md is there already: it's opened as it is."));
-            await OfferAgentRulesPointersAsync().ConfigureAwait(true);
+            _ = OfferAgentRulesPointersAsync(); // the command has ended: it doesn't wait for an answer
             return;
         }
 
@@ -281,9 +282,10 @@ public sealed partial class ShellHost
         }
 
         var refine = Localizer.Get("msg.agentRules.refine", "Refine with an Agent");
-        if (await Workbench.Notifications.Show(NotificationSeverity.Info,
+        _agentRulesOffer = Workbench.Notifications.Show(NotificationSeverity.Info,
             Localizer.Get("msg.agentRules.saved", "AGENTS.md is saved. An agent in AI Console can read the code and add what the solution doesn't say."),
-            [refine, Localizer.Get("msg.agentRules.notNow", "Not Now")]).Result.ConfigureAwait(true) == refine)
+            [refine, Localizer.Get("msg.agentRules.notNow", "Not Now")]);
+        if (await _agentRulesOffer.Result.ConfigureAwait(true) == refine)
         {
             await RefineAgentRulesAsync().ConfigureAwait(true);
         }
@@ -311,6 +313,7 @@ public sealed partial class ShellHost
             return;
         }
 
+        DismissAgentRulesOffer();
         var add = Localizer.Get("msg.agentRules.addImport", "Import It");
         _agentRulesOffer = Workbench.Notifications.Show(NotificationSeverity.Info,
             missing.All(m => m.Creates) ? Localizer.Get("msg.agentRules.geminiMissing", "Gemini CLI reads GEMINI.md, not AGENTS.md. Add a GEMINI.md that imports it?")
@@ -319,6 +322,28 @@ public sealed partial class ShellHost
         if (await _agentRulesOffer.Result.ConfigureAwait(true) == add)
         {
             await AddAgentRulesPointersAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task OfferToGenerateAsync()
+    {
+        DismissAgentRulesOffer();
+        var generate = Localizer.Get("msg.agentRules.generateIt", "Generate It");
+        _agentRulesOffer = Workbench.Notifications.Show(NotificationSeverity.Info, Localizer.Get("msg.agentRules.noAgentsFile", "There's no AGENTS.md to import yet. Generate one from the solution?"),
+            [generate, Localizer.Get("msg.agentRules.notNow", "Not Now")]);
+        if (await _agentRulesOffer.Result.ConfigureAwait(true) == generate)
+        {
+            await GenerateAgentRulesAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>The offer still open is answered by its command, run from a menu.</summary>
+    private void DismissAgentRulesOffer()
+    {
+        if (_agentRulesOffer is { } offer)
+        {
+            _agentRulesOffer = null;
+            Workbench.Notifications.Dismiss(offer);
         }
     }
 
@@ -332,22 +357,11 @@ public sealed partial class ShellHost
 
         if (!File.Exists(Path.Combine(await Task.Run(() => AgentRulesFiles.RootOf(solution.Directory)).ConfigureAwait(true), AgentRulesFiles.AgentsFile)))
         {
-            var generate = Localizer.Get("msg.agentRules.generateIt", "Generate It");
-            if (await Workbench.Notifications.Show(NotificationSeverity.Info, Localizer.Get("msg.agentRules.noAgentsFile", "There's no AGENTS.md to import yet. Generate one from the solution?"),
-                [generate, Localizer.Get("msg.agentRules.notNow", "Not Now")]).Result.ConfigureAwait(true) == generate)
-            {
-                await GenerateAgentRulesAsync().ConfigureAwait(true);
-            }
-
+            _ = OfferToGenerateAsync();
             return;
         }
 
-        if (_agentRulesOffer is { } offer)
-        {
-            _agentRulesOffer = null;
-            Workbench.Notifications.Dismiss(offer); // answered by the command itself
-        }
-
+        DismissAgentRulesOffer();
         var missing = await MissingAgentRulesPointersAsync().ConfigureAwait(true);
         if (missing.Count == 0)
         {
@@ -402,6 +416,8 @@ public sealed partial class ShellHost
             await GenerateAgentRulesAsync().ConfigureAwait(true);
             return;
         }
+
+        DismissAgentRulesOffer();
 
         // In English, as the rules are; on one line, since a new line would send it.
         await AddToAiConsoleAsync(path, null, null, reference =>

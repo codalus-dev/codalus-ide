@@ -245,8 +245,8 @@ public static partial class AgentRulesCheck
     /// <summary>A link's file without its anchor, unescaped; null for a web address, an anchor or a mail address.</summary>
     private static string? LocalTarget(string target)
     {
-        var path = target.Split('#', '?')[0];
-        return path.Length == 0 || path.Contains(':', StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal) || NotAPath().IsMatch(path) ? null : Uri.UnescapeDataString(path);
+        var path = Uri.UnescapeDataString(target.Split('#', '?')[0]);
+        return path.Length == 0 || path.Contains(':', StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal) || NotAPath().IsMatch(path) ? null : path;
     }
 
     /// <summary>Whether <c>@text</c> is an import: Claude's and Gemini's, of a Markdown file or a path; not a person or a package.</summary>

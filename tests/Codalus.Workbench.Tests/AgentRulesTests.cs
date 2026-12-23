@@ -54,14 +54,14 @@ public sealed class AgentRulesTests : IDisposable
         Write("docs/guide.md");
         Write("src/App/Program.cs");
         Assert.Equal(
-            ["Link docs/gone.md#part @ 1:33", "Import @docs/no.md @ 2:22", "Path src/App/Gone.cs @ 3:28", "Link /docs/none.md @ 6:5"],
+            ["Link docs/gone.md#part @ 1:33", "Import @docs/no.md @ 2:22", "Path src/App/Gone.cs @ 3:28", "Link /docs/none.md @ 6:5", "Link no%20such.md @ 6:24"],
             Check("AGENTS.md", """
                 See [it](docs/guide.md), [this](docs/gone.md#part), [web](https://contoso.com/x.md) and [below](#rules).
                 @docs/guide.md and   @docs/no.md, but not @contoso, me@contoso.com or `@docs/none.md`.
                 The app is `src/App`, not `src/App/Gone.cs:12`; `src/App/Program.cs:3` is.
                 Not paths: `origin/main`, `text/html`, `src/**/*.cs`, `src/<Name>/X.cs`, `src/App/bin/x.dll`, `and/or`, `src/{a,b}`, `src/App/#part`.
                 <!-- [old](docs/old.md) -->
-                [r](/docs/none.md)
+                [r](/docs/none.md) [s](no%20such.md)
                 """));
     }
 
@@ -171,6 +171,18 @@ public sealed class AgentRulesTests : IDisposable
 
             """.ReplaceLineEndings("\n"), text[..text.IndexOf("<!--", StringComparison.Ordinal)].TrimEnd('\n') + "\n\n".Replace("\n\n", "\n", StringComparison.Ordinal), ignoreAllWhiteSpace: true);
         Assert.Empty(Check("AGENTS.md", text)); // what it says is so
+    }
+
+    [Fact]
+    public void An_open_folders_only_solution_is_the_one_to_build()
+    {
+        // QA: a folder with its solution one level down got a file without a command.
+        Write("code/Contoso.sln");
+        Write("code/Contoso.slnx");
+        string Text() => AgentRulesGenerator.Generate(new AgentRulesFacts("folder", _root, null, []).WithFiles());
+        Assert.Contains("dotnet build code/Contoso.slnx\n", Text(), StringComparison.Ordinal);
+        Write("Other.slnx");
+        Assert.DoesNotContain("dotnet build", Text(), StringComparison.Ordinal);
     }
 
     [Fact]

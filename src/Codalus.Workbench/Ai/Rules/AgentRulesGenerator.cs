@@ -71,6 +71,8 @@ public sealed record AgentRulesFacts(string Name, string Root, string? SolutionP
         var editorConfig = Path.Combine(Root, ".editorconfig");
         return this with
         {
+            // An open folder: its solution, when there's one.
+            SolutionPath = SolutionPath ?? (Projects.Count == 0 ? OnlySolution(Root) : null),
             Sdk = sdk,
             TestingPlatform = platform,
             Tools = [.. ToolsOf(Path.Combine(Root, ".config", "dotnet-tools.json")).Union(ToolsOf(Path.Combine(Root, "dotnet-tools.json")), StringComparer.Ordinal)],
@@ -88,6 +90,22 @@ public sealed record AgentRulesFacts(string Name, string Root, string? SolutionP
                 .Where(n => n.Contains("Analyzer", StringComparison.OrdinalIgnoreCase) || n is "StyleCop.Analyzers" or "Roslynator" or "Meziantou.Analyzer").Distinct(StringComparer.OrdinalIgnoreCase)],
             Documents = [.. s_documents.Where(d => File.Exists(Path.Combine(Root, d)))],
         };
+    }
+
+    /// <summary>The one solution in a folder or the folders in it; null for none, or more than one.</summary>
+    private static string? OnlySolution(string root)
+    {
+        try
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 1, IgnoreInaccessible = true };
+            var found = Directory.EnumerateFiles(root, "*.sln*", options).Where(f => Path.GetExtension(f) is ".sln" or ".slnx").Take(3).ToList();
+            return found is [var one] ? one
+                : found is [var a, var b] && Path.ChangeExtension(a, null) == Path.ChangeExtension(b, null) ? (a.EndsWith('x') ? a : b) : null; // in both formats
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static bool Is(string value, string other) => value.Trim().Equals(other, StringComparison.OrdinalIgnoreCase);
@@ -200,7 +218,7 @@ public static class AgentRulesGenerator
             commands.Add(("dotnet tool restore", "the local tools: " + string.Join(", ", facts.Tools)));
         }
 
-        if (facts.Projects.Count > 0)
+        if (facts.Projects.Count > 0 || solution is not null)
         {
             var one = facts.Projects.Count == 1 ? " " + Relative(facts.Projects[0].Path) : null;
             commands.Add(("dotnet build" + (solution ?? one), solution is null && one is null ? "in a project's folder" : ""));
