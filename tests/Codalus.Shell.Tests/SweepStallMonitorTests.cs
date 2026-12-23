@@ -188,7 +188,7 @@ public sealed class SweepStallMonitorTests
             }
 
             Assert.Matches(@"^system call \d+ at \S+; on its stack .*\.so[.\d]*\+0x[0-9a-f]+", stall.StackOfMax ?? $"nothing (a stall of {stall.MaxMilliseconds:0} ms: {stall.JobOfMax})");
-            Assert.Contains(" in futex", stall.ThreadsOfMax ?? "nothing", StringComparison.Ordinal);
+            Assert.Matches(@" in _*futex", stall.ThreadsOfMax ?? "nothing"); // the kernel's own function: futex_wait_queue, __futex_wait since 6.18
             Assert.Contains("; on its stack ", stall.ThreadsOfMax, StringComparison.Ordinal);
         }
         finally
