@@ -4,13 +4,27 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Codalus.Projects.Protocol;
 
 namespace Codalus.Workbench.Ai.Rules;
 
 /// <summary>A project as the generated rules describe it.</summary>
 /// <param name="Path">Its full path.</param>
 /// <param name="Kind">What it is, in a few words: "library", "tests".</param>
-public sealed record AgentRulesProject(string Name, string Path, string Kind, IReadOnlyList<string> Frameworks, bool IsTest = false, bool Runs = false);
+public sealed record AgentRulesProject(string Name, string Path, string Kind, IReadOnlyList<string> Frameworks, bool IsTest = false, bool Runs = false)
+{
+    /// <summary>What an evaluated project is, in a few words.</summary>
+    public static string KindOf(ProjectInfo project) =>
+        project.IsTestProject ? "tests"
+        : project.IsAspireHost ? "the Aspire AppHost, which starts the app's services"
+        : project.UsesMaui ? "a .NET MAUI app"
+        : project.OutputType switch
+        {
+            "Exe" => project.Items.Any(i => System.IO.Path.GetFileName(i.Path) is "appsettings.json" or "launchSettings.json") ? "a web app or service" : "a program",
+            "WinExe" or "AppContainerExe" => "a desktop app",
+            _ => "a library",
+        };
+}
 
 /// <summary>What the generated rules say, read from the solution and the files beside it (M93).</summary>
 public sealed record AgentRulesFacts(string Name, string Root, string? SolutionPath, IReadOnlyList<AgentRulesProject> Projects)

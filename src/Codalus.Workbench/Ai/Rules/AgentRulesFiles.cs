@@ -59,6 +59,25 @@ public static class AgentRulesFiles
     private static readonly HashSet<string> s_skipped = new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", "TestResults", "artifacts", "packages" };
 
     /// <summary>
+    /// The folder whose rules hold for <paramref name="folder"/>: its repository's root, or itself outside one. A home
+    /// folder kept in a repository (dotfiles) isn't a project's.
+    /// </summary>
+    public static string RootOf(string folder)
+    {
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        for (var at = folder; at is not null && !AgentRulesCheck.AgentPaths.Equals(at, home); at = Path.GetDirectoryName(at))
+        {
+            if (Path.Exists(Path.Combine(at, ".git")))
+            {
+                return at;
+            }
+        }
+
+        return folder;
+    }
+
+    /// <summary>
     /// The rules files under <paramref name="root"/>, the nearest to it first. Folders whose name starts with a dot are
     /// left out (but <c>.claude</c> and <c>.github</c>), and so are links, build output, packages and other repositories'
     /// checkouts (worktrees and submodules have rules of their own).
