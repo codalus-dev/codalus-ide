@@ -81,6 +81,20 @@ public sealed class GodotDebuggerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_peers_port_stays_known_once_the_game_connected()
+    {
+        // The launch names the port in the log after it started the game; a game that connected first had stopped the
+        // listener, and reading its port failed the launch (Windows CI, run 51207509098).
+        await using var peer = GodotDebugPeer.Listen(0);
+        var port = peer.Port;
+        Assert.NotEqual(0, port);
+        using var game = new System.Net.Sockets.TcpClient();
+        await game.ConnectAsync(System.Net.IPAddress.Loopback, port, Ct);
+        await peer.Connected.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.Equal(port, peer.Port);
+    }
+
+    [Fact]
     public void Godots_own_bytes_decode()
     {
         // Bytes written by Godot 4.8's encode_variant: an Int, a 32-bit Vector2, a String padded to 4 bytes, a NodePath.

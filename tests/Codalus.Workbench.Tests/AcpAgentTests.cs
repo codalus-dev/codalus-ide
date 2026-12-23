@@ -450,7 +450,20 @@ public sealed partial class AcpAgentTests : IAsyncDisposable
         {
             var (display, launch) = AcpTerminals.CommandLine(script, [], _root, null);
             var terminal = await terminals.StartAsync(display, launch, null, Ct);
-            var status = await terminal.Exited.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+            AcpTerminalExitStatus status;
+            try
+            {
+                status = await terminal.Exited.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+            }
+            catch (TimeoutException)
+            {
+                // Windows CI, run 51207509098, for a reason its log couldn't tell: what it waits for (docs/ci-flakes.md).
+                var soFar = terminal.Output.Text;
+                Assert.Fail($"run {run}: the command didn't end in 60 s. {terminal.Progress}; {ThreadPool.PendingWorkItemCount} work items wait for {ThreadPool.ThreadCount} pool threads; "
+                    + $"{soFar.Length} characters of output, which end: {soFar[^Math.Min(200, soFar.Length)..]}");
+                throw;
+            }
+
             var text = terminal.Output.Text;
             Assert.Equal(0, status.ExitCode);
             Assert.Contains("out done", text, StringComparison.Ordinal);

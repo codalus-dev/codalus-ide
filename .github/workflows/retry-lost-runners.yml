@@ -1,12 +1,19 @@
 name: Retry lost runners
 
-# Every hour: pipeline runs whose only failure is that GitHub had no runner for a job (its Apple silicon Macs are short,
-# and it cancels a job after about 15 minutes without one) get those jobs run again, up to 5 times. A job that ran and
-# failed is never re-run. The rules are eng/retry-lost-runners.sh's (ADR 0028, 2026-12-23).
-# A schedule, not workflow_run: a re-run that the workflow token starts raises no event, so only the first try would come.
+# Pipeline runs whose only failure is that GitHub had no runner for a job (its Apple silicon Macs are short, and it
+# cancels a job after about 15 minutes without one) get those jobs run again about an hour later, up to 5 times. A job
+# that ran and failed is never re-run. The rules are eng/retry-lost-runners.sh's (ADR 0028, 2026-12-23).
+# A pipeline run that ends without passing starts it, and while a run waits for its next try, or is on it, it starts
+# itself again every 20 minutes. Not a schedule alone: GitHub starts this repository's scheduled runs 5 to 19 hours late,
+# and the first hourly one hadn't come 4 hours after it was merged. Not each re-run's own end either: the workflow token's
+# actions start no workflow, except a workflow_dispatch.
 on:
+  workflow_run:
+    workflows: [Pipeline]
+    types: [completed]
+  # In case a link of that chain is lost (a GitHub outage).
   schedule:
-    - cron: "41 * * * *"
+    - cron: "41 */3 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -15,24 +22,26 @@ on:
         default: false
 
 permissions:
-  actions: write # the re-run
+  actions: write # the re-run, and starting itself again
   checks: read # why a job didn't run (its annotations)
   contents: read
   pull-requests: read
 
+# One at a time: a pipeline run that ends meanwhile waits for the next look, which covers it too.
 concurrency:
   group: retry-lost-runners
 
 jobs:
   retry:
-    if: github.repository == 'codalus-dev/codalus-ide'
+    if: github.repository == 'codalus-dev/codalus-ide' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: eng
-      - shell: bash
+      - id: retry
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -40,3 +49,11 @@ jobs:
           options=()
           [[ "$DRY_RUN" == true ]] && options=(--dry-run)
           bash eng/retry-lost-runners.sh ${options[@]+"${options[@]}"}
+      - name: Look again in 20 minutes
+        if: steps.retry.outputs.pending == 'true' && !inputs.dry_run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 1200
+          gh workflow run retry-lost-runners.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
