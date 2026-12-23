@@ -5,6 +5,7 @@
 # eng/showcase/record.sh <name>, or eng/showcase/<name>.ps1, recorded on Windows by eng/showcase/record.ps1 <name>.
 #
 # <picture on the site>   <runner: Linux, Windows or macOS>   <the smoke test's picture, or the video's story>
+agent-changes.png         Linux     smoke-test-agent-changes.png
 agent-connect.png         Linux     agent-connect.png
 ai-agent.mp4              Linux     eng/showcase/ai-agent.sh
 ai-chat-agent.png         Linux     ai-chat-agent.png
@@ -18,6 +19,8 @@ aspnet.mp4                Linux     eng/showcase/aspnet.sh
 avalonia.mp4              Linux     eng/showcase/avalonia.sh
 blazor.mp4                Linux     eng/showcase/blazor.sh
 blazor.png                Linux     smoke-test-blazor-compound-debug.png
+class-diagram.png         Linux     smoke-test-class-diagram.png
+code-map.png              Linux     smoke-test-code-map.png
 code-search.png           Linux     smoke-test-code-search.png
 connect.mp4               Linux     eng/showcase/connect.sh
 console.mp4               Linux     eng/showcase/console.sh
@@ -32,6 +35,8 @@ git-commit.png            Linux     smoke-test-git-commit.png
 git-repository.png        Linux     smoke-test-git-repository.png
 godot.png                 Linux     smoke-test-godot-debug.png
 intellisense.png          Linux     smoke-test-intellisense.png
+kubernetes.png            Linux     smoke-test-kubernetes-pods.png
+layer-diagram.png         Linux     smoke-test-layer-diagram.png
 maui.png                  Linux     maui-devices.png
 netfx.mp4                 Windows   eng/showcase/netfx.ps1
 netfx.png                 Windows   netfx-debugging.png
