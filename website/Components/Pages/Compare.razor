@@ -1,0 +1,64 @@
+@page "/compare"
+
+@* The facts about the other IDEs were checked on their makers' pages, linked below, on the date the page gives: check them again when changing it. *@
+<PageMeta Title="Visual Studio and Rider alternative for .NET" Image="debugging.png" ImageAlt="Codalus IDE stopped at a breakpoint in a C# program"
+          Description="An honest comparison of Codalus IDE, Visual Studio, JetBrains Rider and VS Code for C# and .NET: price, license, platforms, and when to choose each."
+          Breadcrumbs="@s_crumbs" />
+
+<div class="container">
+    <section class="page-intro rise">
+        <p class="eyebrow">Compare .NET IDEs</p>
+        <h1 class="display display-l">Codalus, Visual Studio, Rider or VS Code?</h1>
+        <p class="lead">Codalus IDE is a free, open-source alternative to Visual Studio and JetBrains Rider that runs on Windows, macOS and Linux. Here's how they differ, and when one of the others is the better choice.</p>
+        <div class="hero-actions">
+            <a class="button" href="download/" data-download-os>
+                <Icon Name="download" Size="18" />
+                <span data-label>Download</span>
+            </a>
+            <a class="button button-quiet" href="features/">See every feature</a>
+        </div>
+    </section>
+
+    <article class="article prose">
+        <h2 id="at-a-glance">At a glance</h2>
+        <table>
+            <thead>
+                <tr><th scope="col"><span class="visually-hidden">What</span></th><th scope="col">Codalus IDE</th><th scope="col">Visual Studio</th><th scope="col">JetBrains Rider</th><th scope="col">VS Code with C# Dev Kit</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">Runs on</th><td>Windows, macOS, Linux</td><td>Windows</td><td>Windows, macOS, Linux</td><td>Windows, macOS, Linux</td></tr>
+                <tr><th scope="row">Free for</th><td>Everyone, commercial work included</td><td>Community: individuals, open source, teaching, and up to five users in a smaller company</td><td>Non-commercial use</td><td>Personal, academic and open-source work, and teams of up to five</td></tr>
+                <tr><th scope="row">Source</th><td>Open, under the MIT license</td><td>Closed</td><td>Closed</td><td>VS Code and the C# extension are open; C# Dev Kit is closed</td></tr>
+                <tr><th scope="row">.NET Framework</th><td>Edit and build everywhere; run and debug on Windows</td><td>Yes</td><td>Yes</td><td>Not in C# Dev Kit</td></tr>
+                <tr><th scope="row">Windows Forms designer</th><td>Yes, on Windows, for modern .NET; .NET Framework forms open as code</td><td>Yes</td><td>Yes</td><td>Not included</td></tr>
+                <tr><th scope="row">C++</th><td>No</td><td>Yes</td><td>Yes, for game development</td><td>With another extension</td></tr>
+                <tr><th scope="row">Age</th><td>New: 1.0 came out in 2026</td><td>Decades</td><td>Since 2017</td><td>C# Dev Kit since 2023</td></tr>
+            </tbody>
+        </table>
+        <p class="fineprint">Checked in December 2026 on the makers' own pages: <a href="https://visualstudio.microsoft.com/vs/community/">Visual Studio Community</a>, <a href="https://learn.microsoft.com/en-us/visualstudio/releases/2026/vs-system-requirements">Visual Studio's system requirements</a>, <a href="https://www.jetbrains.com/rider/">JetBrains Rider</a> and <a href="https://code.visualstudio.com/docs/csharp/cs-dev-kit-faq">C# Dev Kit's FAQ</a>. Their license terms decide, not this table.</p>
+
+        <h2 id="visual-studio">Codalus and Visual Studio</h2>
+        <p>Codalus will feel familiar if you know Visual Studio: the same layout, keyboard shortcuts and window names, and your exported <code>.vssettings</code> file imported in the <a href="docs/getting-started/#the-first-run-setup">first-run setup</a>. It opens the same <code>.sln</code> and <code>.slnx</code> files, so a team can use both on one repository.</p>
+        <p><strong>Choose Codalus</strong> if you want that way of working on macOS or Linux, where Visual Studio doesn't run (<a href="https://learn.microsoft.com/en-us/lifecycle/announcements/visual-studio-mac-end-of-servicing">Visual Studio for Mac was retired in August 2024</a>), or a free IDE at a company that Community's license leaves out.</p>
+        <p><strong>Choose Visual Studio</strong> if you need C++, ASP.NET on .NET Framework (Web Forms and MVC 5), Office add-ins (VSTO), ClickOnce publishing, a visual designer for WPF, or debugging that crosses from .NET into native code. Codalus has none of these (<a href="docs/net-framework/#not-supported">what it doesn't support for .NET Framework</a>).</p>
+
+        <h2 id="rider">Codalus and JetBrains Rider</h2>
+        <p>Both are full .NET IDEs on all three systems. Rider needs a paid license for commercial work; Codalus is free for any use, and you can read, change and build its source. If ReSharper's shortcuts are in your fingers, Codalus has them as a <a href="docs/settings/">keyboard scheme</a>.</p>
+        <p><strong>Choose Codalus</strong> if you want an open-source IDE, or one that costs nothing at work.</p>
+        <p><strong>Choose Rider</strong> if you make Unity or Unreal Engine games, rely on ReSharper's own inspections and refactorings, or want a product with years of use and a company's support behind it.</p>
+
+        <h2 id="vs-code">Codalus and VS Code</h2>
+        <p>VS Code is an editor for every language that you extend for C#. Codalus is an IDE for .NET, with the project system, debugger, Test Explorer, profiler, database tools and designers already in it.</p>
+        <p><strong>Choose Codalus</strong> if .NET is most of what you do, you have <a href="docs/net-framework/">.NET Framework</a> projects, or you'd rather not put an IDE together from extensions. VS Code's key bindings are one of its keyboard schemes.</p>
+        <p><strong>Choose VS Code</strong> if you move between many languages, or depend on its extensions.</p>
+
+        <h2 id="limits">What to know before you switch</h2>
+        <p>Codalus is much younger than the others. It has far fewer plugins, and you may meet bugs they fixed years ago. It needs the .NET 11 SDK installed, though your projects can target <a href="docs/dotnet-versions/">older versions</a>. The Windows installer isn't code-signed yet, so Windows shows a warning the first time. The guide lists the <a href="docs/whats-new/#known-limits">known limits</a> of each area.</p>
+        <p>You can try it beside the IDE you have: it opens the same solutions, and doesn't convert them.</p>
+        <p>On Linux? See <a href="csharp-ide-linux/">what works there</a>.</p>
+    </article>
+</div>
+
+@code {
+    private static readonly IReadOnlyList<(string Name, string Url)> s_crumbs = [("Home", ""), ("Compare .NET IDEs", "compare/")];
+}
