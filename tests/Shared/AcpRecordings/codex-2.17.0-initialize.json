@@ -1,10 +1,10 @@
 {
-  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-17",
+  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-23",
   "protocolVersion": 1,
   "agentInfo": {
     "name": "@agentclientprotocol/codex-acp",
     "title": "Codex",
-    "version": "2.16.1"
+    "version": "2.17.0"
   },
   "agentCapabilities": {
     "auth": {
@@ -27,7 +27,10 @@
       "options": {},
       "title": {},
       "additionalDirectories": {},
-      "systemPrompt": {}
+      "systemPrompt": {},
+      "_meta": {
+        "ephemeral": {}
+      }
     },
     "mcpCapabilities": {
       "acp": true,
