@@ -199,11 +199,11 @@ public sealed partial class ShellHost
     {
         var (code, message) = problem.Kind switch
         {
-            AgentRulesProblemKind.Link => ("rules-link", Localizer.Format("msg.agentRules.link", "This link's file doesn't exist: {0}", problem.Name)),
-            AgentRulesProblemKind.Import => ("rules-import", Localizer.Format("msg.agentRules.import", "This import's file doesn't exist, so the agent reads nothing for it: {0}", problem.Name)),
-            AgentRulesProblemKind.Path => ("rules-path", Localizer.Format("msg.agentRules.path", "Agents are told about a path that doesn't exist: {0}", problem.Name)),
-            AgentRulesProblemKind.Command => ("rules-command", Localizer.Format("msg.agentRules.command", "This command names something that doesn't exist: {0}", problem.Name)),
-            _ => ("rules-hidden", Localizer.Format("msg.agentRules.hidden", "Claude reads this file instead of {0}. To have it read both, import it with a line that says @{0}, or use Tools › AI › Import AGENTS.md Where Needed.", problem.Name)),
+            AgentRulesProblemKind.Link => ("AGR001", Localizer.Format("msg.agentRules.link", "This link's file doesn't exist: {0}", problem.Name)),
+            AgentRulesProblemKind.Import => ("AGR002", Localizer.Format("msg.agentRules.import", "This import's file doesn't exist, so the agent reads nothing for it: {0}", problem.Name)),
+            AgentRulesProblemKind.Path => ("AGR003", Localizer.Format("msg.agentRules.path", "Agents are told about a path that doesn't exist: {0}", problem.Name)),
+            AgentRulesProblemKind.Command => ("AGR004", Localizer.Format("msg.agentRules.command", "This command names something that doesn't exist: {0}", problem.Name)),
+            _ => ("AGR005", Localizer.Format("msg.agentRules.hidden", "Claude reads this file instead of {0}. To have it read both, import it with a line that says @{0}, or use Tools › AI › Import AGENTS.md Where Needed.", problem.Name)),
         };
 
         // A path in the text may be one to make: less sure than what a link, an import or a command needs.
@@ -273,7 +273,8 @@ public sealed partial class ShellHost
     /// <summary>A generated <c>AGENTS.md</c> was saved: the imports other agents need first, then the agent that could go on with it.</summary>
     private async Task OfferAfterGeneratingAsync()
     {
-        if (await OfferAgentRulesPointersAsync().ConfigureAwait(true) || Workbench.Context.GetValue("aiConsoleAvailable") is not true)
+        await OfferAgentRulesPointersAsync().ConfigureAwait(true);
+        if (Workbench.Context.GetValue("aiConsoleAvailable") is not true)
         {
             return;
         }
@@ -300,13 +301,13 @@ public sealed partial class ShellHost
         }, _lifetime.Token);
     }
 
-    /// <summary>Offers the imports that are missing. False when there are none.</summary>
-    private async Task<bool> OfferAgentRulesPointersAsync()
+    /// <summary>Offers the imports that are missing, and waits for the answer.</summary>
+    private async Task OfferAgentRulesPointersAsync()
     {
         var missing = await MissingAgentRulesPointersAsync().ConfigureAwait(true);
         if (missing.Count == 0)
         {
-            return false;
+            return;
         }
 
         var add = Localizer.Get("msg.agentRules.addImport", "Import It");
@@ -316,8 +317,6 @@ public sealed partial class ShellHost
         {
             await AddAgentRulesPointersAsync().ConfigureAwait(true);
         }
-
-        return true;
     }
 
     /// <summary>Import AGENTS.md Where Needed: a line in <c>CLAUDE.md</c> or <c>GEMINI.md</c>, through the editor, saved unless it had changes of the user's.</summary>

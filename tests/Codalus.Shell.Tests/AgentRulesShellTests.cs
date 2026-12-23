@@ -38,18 +38,19 @@ public sealed class AgentRulesShellTests
         var claude = Path.Combine(folder, "CLAUDE.md");
         await ShellFixture.PumpUntil(() => Rows(f).Length > 0 && Problems(f, claude).Length > 0);
         Assert.Equal(["Agent Rules"], Rows(f)); // closed, after the solution
-        Assert.Equal(["rules-link 1"], Problems(f, claude));
+        Assert.Equal(["AGR001 1"], Problems(f, claude));
 
         f.Shell.Explorer.Toggle(f.Shell.Explorer.Rows.Single(r => r.Id == SolutionTree.AgentRulesId));
         await ShellFixture.PumpUntil(() => Rows(f).Length == 2);
         var row = f.Shell.Explorer.Rows.Single(r => r.Node.Kind == ExplorerNodeKind.AgentRule);
         Assert.Equal("CLAUDE.md", row.Node.Name);
+        Assert.Equal(Controls.FileIcons.ForFile("CLAUDE.md"), row.Icon); // as anywhere else, not a plain file's
         await f.Shell.Explorer.ActivateAsync(row);
         Assert.Equal(claude, f.Shell.ActiveEditor?.Model.Path);
 
         // As edited, before it's saved.
         f.Shell.ActiveEditor!.Model.Text.Text = "Fine.\n\n@none.md\n";
-        await ShellFixture.PumpUntil(() => Problems(f, claude) is ["rules-import 3"], describe: () => string.Join(", ", Problems(f, claude)));
+        await ShellFixture.PumpUntil(() => Problems(f, claude) is ["AGR002 3"], describe: () => string.Join(", ", Problems(f, claude)));
 
         // Off: none.
         await f.Shell.Workbench.Settings.SetAsync(ShellHost.CheckAgentRulesSetting, false, Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken);
@@ -71,11 +72,12 @@ public sealed class AgentRulesShellTests
         Assert.Contains("dotnet build " + Path.GetFileName(f.Shell.Solutions.Solution!.Path), model.Text.Text, StringComparison.Ordinal);
         foreach (var project in f.Shell.Solutions.Projects.Values)
         {
-            Assert.Contains($": {project.Name}, ", model.Text.Text, StringComparison.Ordinal);
+            // QA: a console app with launch profiles was called a web app.
+            Assert.Contains($": {project.Name}, {(project.OutputType == "Exe" ? "a program" : "a library")}", model.Text.Text, StringComparison.Ordinal);
         }
 
         await f.RunAsync("file.save");
-        await ShellFixture.PumpUntil(() => File.Exists(agents) && Problems(f, claude) is ["rules-hidden 1"], describe: () => string.Join(", ", Problems(f, claude)));
+        await ShellFixture.PumpUntil(() => File.Exists(agents) && Problems(f, claude) is ["AGR005 1"], describe: () => string.Join(", ", Problems(f, claude)));
         Assert.Empty(Problems(f, agents)); // what it says is so
         await ShellFixture.PumpUntil(() => f.Shell.Workbench.Notifications.Items.Any(n => n.Actions.Contains("Import It")));
         f.Shell.Workbench.Notifications.Choose(f.Shell.Workbench.Notifications.Items.Single(n => n.Actions.Contains("Import It")), "Import It");

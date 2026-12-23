@@ -123,7 +123,7 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
     private string? AgentMarkTip => Controls.AgentMarks.Describe(_agentMark);
 
     private static GitFileState GitStateOf(ExplorerNode node, Func<string, GitFileState>? git) =>
-        git is not null && node is { Path: { } path, Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Project or ExplorerNodeKind.Solution }
+        git is not null && node is { Path: { } path, Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.AgentRule or ExplorerNodeKind.Project or ExplorerNodeKind.Solution }
             && !(node.Kind == ExplorerNodeKind.Solution && !IsSolutionFile(path))
             ? git(path)
             : GitFileState.None;

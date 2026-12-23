@@ -681,7 +681,7 @@
   "command.ai.generateCommitMessage": "Write the Commit Message with AI",
   "command.ai.generateTests": "Generate Tests with AI",
   "command.ai.mcpServer.setup": "Set Up Agents Outside the IDE…",
-  "command.ai.rules.generate": "Generate Agent Rules",
+  "command.ai.rules.generate": "Generate Agent Rules (AGENTS.md)",
   "command.ai.rules.import": "Import AGENTS.md Where Needed",
   "command.ai.rules.refine": "Refine Agent Rules with an Agent",
   "command.ai.showLog": "Show AI Request Log",

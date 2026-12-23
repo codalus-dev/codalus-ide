@@ -20,7 +20,7 @@ public sealed record AgentRulesProject(string Name, string Path, string Kind, IR
         : project.UsesMaui ? "a .NET MAUI app"
         : project.OutputType switch
         {
-            "Exe" => project.Items.Any(i => System.IO.Path.GetFileName(i.Path) is "appsettings.json" or "launchSettings.json") ? "a web app or service" : "a program",
+            "Exe" => project.References.Any(r => r.Kind == ReferenceKinds.Framework && r.Name.Equals("Microsoft.AspNetCore.App", StringComparison.OrdinalIgnoreCase)) ? "a web app or service" : "a program",
             "WinExe" or "AppContainerExe" => "a desktop app",
             _ => "a library",
         };

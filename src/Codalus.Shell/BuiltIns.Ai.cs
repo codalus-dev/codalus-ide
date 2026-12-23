@@ -72,7 +72,7 @@ internal static partial class BuiltIns
             });
         // The rules agents read (M93, ADR 0151).
         const string Local = "solutionOpen && !remoteConnected";
-        Add("ai.rules.generate", "Generate Agent Rules", shell.GenerateAgentRulesAsync, Local);
+        Add("ai.rules.generate", "Generate Agent Rules (AGENTS.md)", shell.GenerateAgentRulesAsync, Local);
         Add("ai.rules.import", "Import AGENTS.md Where Needed", shell.AddAgentRulesPointersAsync, Local);
         Add("ai.rules.refine", "Refine Agent Rules with an Agent", shell.RefineAgentRulesAsync, Local + " && aiConsoleAvailable");
         // Agent Changes (M88, ADR 0144): each agent turn's files, reviewed in a diff with Keep and Undo.
