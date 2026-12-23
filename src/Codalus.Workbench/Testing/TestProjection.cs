@@ -207,7 +207,7 @@ public static class TestProjection
 
         if (grouping == TestGrouping.Hierarchy)
         {
-            return [.. roots.Select(r => Mirror(r, Included)).OfType<TestGroup>()];
+            return [.. InOrder(roots).Select(r => Mirror(r, Included)).OfType<TestGroup>()];
         }
 
         var leaves = roots.SelectMany(r => r.Leaves()).Where(Included).ToList();
@@ -239,6 +239,13 @@ public static class TestProjection
         return sorted;
     }
 
+    /// <summary>
+    /// Siblings in the order their provider gives (<c>TestItem.SortText</c>), else as they came: a class found once the
+    /// projects had loaded was listed after the others.
+    /// </summary>
+    private static IEnumerable<TestNode> InOrder(IReadOnlyList<TestNode> siblings) =>
+        siblings.Any(n => n.SortText is not null) ? siblings.OrderBy(n => n.SortText ?? n.Label, StringComparer.OrdinalIgnoreCase) : siblings;
+
     private static TestGroup? Mirror(TestNode node, Func<TestNode, bool> included)
     {
         if (node.IsLeaf)
@@ -247,7 +254,7 @@ public static class TestProjection
         }
 
         var group = new TestGroup(node.Key, node.Label, node);
-        foreach (var child in node.Children)
+        foreach (var child in InOrder(node.Children))
         {
             if (Mirror(child, included) is { } mirrored)
             {

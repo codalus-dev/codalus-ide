@@ -68,6 +68,9 @@ public static class Methods
     public const string WorkspaceStatus = "codalus/workspaceStatus";
     public const string TestCandidates = "codalus/testCandidates";
 
+    /// <summary>Server → client: closed files changed on disk and were read again (<see cref="FilesReloadedParams"/>).</summary>
+    public const string FilesReloaded = "codalus/filesReloaded";
+
     /// <summary>A Godot workspace's GdUnit4 and GUT test suites, from the GDScript host (M77c).</summary>
     public const string GodotTests = "codalus/godotTests";
     public const string TypeOutline = "codalus/typeOutline";

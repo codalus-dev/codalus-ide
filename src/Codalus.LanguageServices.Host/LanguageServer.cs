@@ -57,7 +57,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         // A notification that fails (a projects/update among them) left the workspace as it was without a word: said
         // now, in the Language Services channel.
         _connection.HandlerFailed += (_, ex) => Log(MessageType.Error, "A notification failed: " + ex);
-        _workspace.FilesReloaded += (_, _) => FilesReloaded();
+        _workspace.FilesReloaded += (_, paths) => FilesReloaded(paths);
     }
 
     /// <summary>
@@ -65,8 +65,9 @@ internal sealed class LanguageServer : IAsyncDisposable
     /// show can change what they report (an <c>.editorconfig</c>'s severities and options, an additional file, a type in
     /// another file); until now they waited for an edit.
     /// </summary>
-    private void FilesReloaded()
+    private void FilesReloaded(IReadOnlyList<string> paths)
     {
+        _ = Notify(Methods.FilesReloaded, new FilesReloadedParams([.. paths.Select(DocumentUris.FromPath)]), ProtocolJsonContext.Default.FilesReloadedParams);
         foreach (var path in _workspace.OpenPaths)
         {
             _diagnostics.DocumentChanged(path);
@@ -281,7 +282,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         _connection.OnRequest(Methods.BrowseDescribe, json.BrowseDescribeParams, json.BrowseDescription, async (p, ct) =>
             ProjectOf(p.Project) is { } project ? await ObjectBrowserFeature.DescribeAsync(project, p.Id, ct).ConfigureAwait(false) : null);
         _connection.OnRequest(Methods.TestCandidates, json.TestCandidatesParams, json.TestCandidatesResult, (p, ct) =>
-            TestCandidatesFeature.FindAsync(_workspace.CurrentSolution, p.TextDocuments, ct));
+            TestCandidatesFeature.FindAsync(_workspace.CurrentSolution, p.TextDocuments, _workspace.Loading, ct));
         _connection.OnRequest(Methods.TypeOutline, json.TypeOutlineParams, json.TypeOutline, async (p, ct) =>
             (await TypeOutlineFeature.OutlineAsync(_workspace.CurrentSolution, p.TextDocument.Uri, p.Position, ct).ConfigureAwait(false))!);
 

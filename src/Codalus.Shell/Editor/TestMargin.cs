@@ -14,7 +14,7 @@ namespace Codalus.Shell.Editor;
 /// <summary>
 /// The test margin (ADR 0010): a glyph on the first line of each test and test class in the document, showing its last
 /// outcome (shape and color: passed ✓, failed ✗, skipped –, running, not run ○). Clicking a glyph offers Run, Debug,
-/// Run with Coverage and Show in Test Explorer. Tests that only a runner knows (no source location) have no glyph.
+/// Run with Coverage and Show in Test Explorer. A test that several classes inherit has one glyph, for all of them. Tests that only a runner knows (no source location) have no glyph.
 /// </summary>
 public sealed class TestMargin : AbstractMargin
 {
@@ -22,13 +22,13 @@ public sealed class TestMargin : AbstractMargin
 
     private readonly Func<string> _path;
     private readonly TestService _tests;
-    private readonly Action<TestNode, Control> _onClick;
-    private Dictionary<int, TestNode> _byLine = [];
+    private readonly Action<IReadOnlyList<TestNode>, Control> _onClick;
+    private Dictionary<int, IReadOnlyList<TestNode>> _byLine = [];
     private bool _refreshQueued;
     private long _version = -1; // the document's version (TestService.DocumentVersion) the glyphs show
     private bool _changedWhileHidden;
 
-    public TestMargin(Func<string> path, TestService tests, Action<TestNode, Control> onClick)
+    public TestMargin(Func<string> path, TestService tests, Action<IReadOnlyList<TestNode>, Control> onClick)
     {
         _path = path;
         _tests = tests;
@@ -38,8 +38,11 @@ public sealed class TestMargin : AbstractMargin
         Refresh();
     }
 
-    /// <summary>The glyphs by one-based line (tests).</summary>
-    internal IReadOnlyDictionary<int, TestNode> Glyphs => _byLine;
+    /// <summary>The glyphs' items by one-based line, the first of each (tests).</summary>
+    internal IReadOnlyDictionary<int, TestNode> Glyphs => _byLine.ToDictionary(g => g.Key, g => g.Value[0]);
+
+    /// <summary>The outcome a line's glyph shows: the worst of the classes that inherit its test (tests).</summary>
+    internal TestOutcome OutcomeAt(int line) => _tests.Read(_ => TestNode.AggregateOutcome(_byLine[line]));
 
     /// <summary>How many times the glyphs were found again (tests).</summary>
     internal int Refreshes { get; private set; }
@@ -87,17 +90,7 @@ public sealed class TestMargin : AbstractMargin
         var uri = DocumentUris.FromPath(_path());
         _version = _tests.DocumentVersion(uri);
         Refreshes++;
-        _byLine = _tests.InDocument(uri, nodes =>
-        {
-            var byLine = new Dictionary<int, TestNode>();
-            foreach (var node in nodes.OrderBy(n => n.Range!.EndLine - n.Range.StartLine))
-            {
-                // The innermost item wins a line (a method over its class when both start there).
-                byLine.TryAdd(node.Range!.StartLine + 1, node);
-            }
-
-            return byLine;
-        });
+        _byLine = _tests.InDocument(uri, nodes => TestService.ByLine(nodes).ToDictionary(l => l.Key + 1, l => l.Value));
         InvalidateMeasure();
         InvalidateVisual();
     }
@@ -142,12 +135,12 @@ public sealed class TestMargin : AbstractMargin
 
         foreach (var line in view.VisualLines)
         {
-            if (!_byLine.TryGetValue(line.FirstDocumentLine.LineNumber, out var node))
+            if (!_byLine.ContainsKey(line.FirstDocumentLine.LineNumber))
             {
                 continue;
             }
 
-            var outcome = _tests.Read(_ => node.IsLeaf ? node.Outcome : node.AggregateOutcome());
+            var outcome = OutcomeAt(line.FirstDocumentLine.LineNumber);
             if (IconSet.Get(ViewModels.TestRowViewModel.Icons(outcome)) is not { } geometry)
             {
                 continue;
@@ -187,10 +180,10 @@ public sealed class TestMargin : AbstractMargin
 
         var position = e.GetPosition(view);
         if (view.GetVisualLineFromVisualTop(position.Y + view.VerticalOffset) is { } line
-            && _byLine.TryGetValue(line.FirstDocumentLine.LineNumber, out var node))
+            && _byLine.TryGetValue(line.FirstDocumentLine.LineNumber, out var nodes))
         {
             e.Handled = true;
-            _onClick(node, this);
+            _onClick(nodes, this);
         }
     }
 }

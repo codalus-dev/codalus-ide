@@ -25,5 +25,6 @@
   "setting.coverage.include.title": "Φίλτρα συμπερίληψης κάλυψης",
   "setting.coverage.include.description": "Φίλτρα συμπερίληψης του Coverlet, όπως [MyApp]* (κενό: τα δικά της έργα της λύσης που δεν είναι έλεγχοι).",
   "setting.coverage.exclude.title": "Φίλτρα εξαίρεσης κάλυψης",
-  "setting.coverage.exclude.description": "Φίλτρα εξαίρεσης του Coverlet, όπως [*]MyApp.Generated.*."
+  "setting.coverage.exclude.description": "Φίλτρα εξαίρεσης του Coverlet, όπως [*]MyApp.Generated.*.",
+  "tests.casesAfterBuild": "οι περιπτώσεις εμφανίζονται μετά από δόμηση"
 }
