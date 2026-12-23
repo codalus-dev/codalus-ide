@@ -123,7 +123,7 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
     private string? AgentMarkTip => Controls.AgentMarks.Describe(_agentMark);
 
     private static GitFileState GitStateOf(ExplorerNode node, Func<string, GitFileState>? git) =>
-        git is not null && node is { Path: { } path, Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Project or ExplorerNodeKind.Solution }
+        git is not null && node is { Path: { } path, Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.AgentRule or ExplorerNodeKind.Project or ExplorerNodeKind.Solution }
             && !(node.Kind == ExplorerNodeKind.Solution && !IsSolutionFile(path))
             ? git(path)
             : GitFileState.None;
@@ -1723,6 +1723,15 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         return SolutionTree.Scratches(Localizer.Get("msg.solutionExplorerViewModel.scratches", "Scratches"), _shell.Scratches.Folder, scratches.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(f => (f.Path, f.Name)));
     }
 
+    /// <summary>The Agent Rules node (M93), or null while there are no rules files (or no solution).</summary>
+    private ExplorerNode? AgentRulesRoot() =>
+        HasSolution && _shell.AgentRules is { Count: > 0 } rules && _shell.AgentRulesRoot is { } root
+            ? SolutionTree.AgentRules(Localizer.Get("msg.solutionExplorerViewModel.agentRules", "Agent Rules"), root, rules.Select(f => (f.Path, f.RelativePath)))
+            : null;
+
+    /// <summary>The rules files changed (M93): the tree is built again.</summary>
+    internal void OnAgentRulesChanged() => QueueRefresh();
+
     /// <summary>The scratches changed (M85): the tree is built again.</summary>
     internal void OnScratchesChanged() => QueueRefresh();
 
@@ -1929,6 +1938,12 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         if (_root is not null)
         {
             Flatten(_root, 0, rows);
+        }
+
+        // The rules agents read (M93), then the user's own scratches.
+        if (AgentRulesRoot() is { } rules)
+        {
+            Flatten(rules, 0, rows);
         }
 
         // The user's scratches (M85): a root of their own after the solution's, there with or without a solution.
@@ -2794,7 +2809,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>A single click on a file shows it in the preview tab, keeping focus here.</summary>
     public async Task PreviewAsync(ExplorerRowViewModel row)
     {
-        if (row.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch, Path: { } path } && File.Exists(path))
+        if (row.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch or ExplorerNodeKind.AgentRule, Path: { } path } && File.Exists(path))
         {
             await _shell.OpenFileAsync(path, preview: true).ConfigureAwait(true);
         }
@@ -2824,7 +2839,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 && info is { State: ProjectStates.Loaded, IsNonSdkStyle: false } && File.Exists(project):
                 await _shell.OpenFileAsync(project).ConfigureAwait(true);
                 break;
-            case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch, Path: { } path }:
+            case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch or ExplorerNodeKind.AgentRule, Path: { } path }:
                 await _shell.OpenFileAsync(path).ConfigureAwait(true);
                 break;
             case { Kind: ExplorerNodeKind.GeneratedFile, Path: { } generated }:

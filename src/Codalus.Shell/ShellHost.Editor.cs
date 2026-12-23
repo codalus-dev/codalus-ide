@@ -876,8 +876,10 @@ public sealed partial class ShellHost : IEditorServices
             // writer loop, and an update's changes are encoded there too.
             _ = Languages.ChangeAsync(model.Path, e.Version, e.Changes, () => snapshot.Text);
             ClearXamlBuildDiagnostics(model.Path);
+            OnAgentRulesFile(model.Path);
         };
         model.Saved += (_, _) => _ = Languages.SavedAsync(model.Path);
+        model.Saved += (_, _) => OnAgentRulesFile(model.Path);
         model.Saved += (_, _) => Ui.Post(() => OnWebDocumentSaved(model.Path));
         model.Saved += (_, _) => Ui.Post(() => RunCustomToolOnSave(model.Path));
         model.Saved += (_, _) => Ui.Post(() => OnSavedForPreview(model.Path));

@@ -70,6 +70,11 @@ internal static partial class BuiltIns
                 await Infrastructure.Ui.RunAsync(() => shell.AddFileToAiConsoleAsync(path)).ConfigureAwait(false);
                 return null;
             });
+        // The rules agents read (M93, ADR 0151).
+        const string Local = "solutionOpen && !remoteConnected";
+        Add("ai.rules.generate", "Generate Agent Rules (AGENTS.md)", shell.GenerateAgentRulesAsync, Local);
+        Add("ai.rules.import", "Import AGENTS.md Where Needed", shell.AddAgentRulesPointersAsync, Local);
+        Add("ai.rules.refine", "Refine Agent Rules with an Agent", shell.RefineAgentRulesAsync, Local + " && aiConsoleAvailable");
         // Agent Changes (M88, ADR 0144): each agent turn's files, reviewed in a diff with Keep and Undo.
         Add("ai.turns.show", "Agent Changes", () => Sync(shell.ShowAgentChanges));
         Add("ai.turns.clear", "Clear Agent Changes…", shell.ClearAgentTurnsAsync, "aiEnabled");
@@ -160,6 +165,12 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.followAgent", "1-chat") with { Checked = WhenClause.Parse("followAgent") },
             Item(ToolsAiMenu, "ai.generateCommitMessage", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.explainTest", "1-chat", "aiEnabled"),
+            Item(ToolsAiMenu, "ai.rules.generate", "1-rules", "solutionOpen"),
+            Item(ToolsAiMenu, "ai.rules.import", "1-rules", "solutionOpen"),
+            Item(ToolsAiMenu, "ai.rules.refine", "1-rules", "aiConsoleAvailable && solutionOpen"),
+            Item(Views.SolutionExplorerView.ContextMenuLocation, "ai.rules.generate", "4-solution", "explorerItemKind == solution || explorerItemKind == agentrules") with { Order = 50 },
+            Item(Views.SolutionExplorerView.ContextMenuLocation, "ai.rules.import", "4-solution", "explorerItemKind == agentrules") with { Order = 51 },
+            Item(Views.SolutionExplorerView.ContextMenuLocation, "ai.rules.refine", "4-solution", "explorerItemKind == agentrules && aiConsoleAvailable") with { Order = 52 },
             Item(ToolsAiMenu, "ai.enable", "2-setup", "!aiEnabled"),
             Item(ToolsAiMenu, "ai.chooseProvider", "2-setup", "aiEnabled"),
             Item(ToolsAiMenu, "ai.configureProvider", "2-setup", "aiEnabled"),
