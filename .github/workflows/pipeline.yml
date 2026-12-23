@@ -283,7 +283,7 @@ jobs:
   # five macOS jobs at a time, which one run's four shards and smoke took, so a few pull requests queued their macOS jobs
   # for hours. One job takes about 75 minutes, the longest of a run. A job GitHub can't place for want of macOS arm64
   # capacity it abandons after 15 minutes (its annotations say so; ci reads "abandoned"), whatever the layout, and that
-  # fails ci (docs/ci-flakes.md).
+  # fails ci until retry-lost-runners.yml has run it again (docs/ci-flakes.md).
   test:
     name: test (${{ matrix.os }}, ${{ matrix.shard }})
     needs: gate
@@ -666,6 +666,8 @@ jobs:
   # .NET Framework programs on Windows on Arm, named by the win-arm64 package only) on Windows. Built in
   # each package instead, the osx-arm64 and osx-x64 (or win-x64 and win-arm64) packages would publish two different
   # assets under one name. Their indexes, components-<os>.jsonl, join the components job's in the packages' download.
+  # The Mac is an Intel one, which builds the same parts: GitHub's Apple silicon Macs are short, and a job that gets none
+  # holds back the whole nightly (run 51147334647; ADR 0028, 2026-12-23).
   components-native:
     needs: plan
     if: needs.plan.outputs.kind != ''
@@ -676,12 +678,15 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - os: macos-latest
+          # No recorder: the osx-x64 bundle is for x64 programs under Rosetta 2, and has never carried one.
+          - os: macos-15-intel
             name: macos
             components: debugger-osx-x64 debugger-ios-arm64
+            recorder: false
           - os: windows-latest
             name: windows
             components: debugger-win-x86 debugger-win-x64
+            recorder: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -690,7 +695,7 @@ jobs:
         with:
           nuget-cache: true
           # The Codalus debugger's bundles for this runner's own platform carry the call recorder (M67a).
-          recorder: true
+          recorder: ${{ matrix.recorder }}
       - name: Build the components
         shell: bash
         env:

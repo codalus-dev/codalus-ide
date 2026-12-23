@@ -42,11 +42,12 @@
                   <StackPanel Spacing="6">
                     <TextBlock Text="{l:T accounts.enterThisCodeInYourBrowser}" TextWrapping="Wrap" />
                     <SelectableTextBlock Text="{Binding UserCode}" FontSize="24" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" AutomationProperties.Name="{l:T accounts.deviceCode}" />
-                    <TextBlock Text="{Binding VerificationUri}" Classes="muted" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <SelectableTextBlock Text="{Binding VerificationUri}" Classes="muted" TextWrapping="Wrap" AutomationProperties.Name="{l:T accounts.signInPage}" />
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
                       <Button Classes="accent" Content="{l:T accounts.copyCodeAndOpenBrowser}" Command="{Binding CopyAndOpenCommand}" />
+                      <Button Content="{l:T accounts.copyUrl}" Command="{Binding CopyUrlCommand}" ToolTip.Tip="{l:T accounts.copyUrlTip}" />
                       <TextBlock Text="{l:T accounts.waitingForApproval}" Classes="muted" VerticalAlignment="Center" />
-                    </StackPanel>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
                 <StackPanel IsVisible="{Binding CanSignIn}" Spacing="4">
