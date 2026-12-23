@@ -102,6 +102,9 @@ public sealed class LanguageHostClient : IAsyncDisposable
 
     public event EventHandler<WorkspaceStatusParams>? WorkspaceStatus;
 
+    /// <summary>Closed files changed on disk and the host read them again.</summary>
+    public event EventHandler<FilesReloadedParams>? FilesReloaded;
+
     /// <summary>Server log messages and process output.</summary>
     public event EventHandler<string>? Log;
 
@@ -280,6 +283,7 @@ public sealed class LanguageHostClient : IAsyncDisposable
         });
         connection.OnNotification("telemetry/event", json.JsonElement, _ => { });
         connection.OnNotification(Methods.WorkspaceStatus, json.WorkspaceStatusParams, p => WorkspaceStatus?.Invoke(this, p));
+        connection.OnNotification(Methods.FilesReloaded, json.FilesReloadedParams, p => FilesReloaded?.Invoke(this, p));
         connection.OnNotification(Methods.LogMessage, json.LogMessageParams, p => Log?.Invoke(this, p.Message));
     }
 

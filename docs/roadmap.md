@@ -5238,6 +5238,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-22: M101 built ([m101](checkpoints/m101.md)) and moved from 1.6 to 1.5, the maintainer's choice.
 - 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.
 - 2026-12-22: D78 settled by the maintainer (ADR 0146); M85 built ([m85](checkpoints/m85.md)) and moved up to 1.5 by the maintainer: scratch files in the user data folder, the Scratches node in Solution Explorer, C# scratches as file-based apps in the language service, run and debugged, SQL scratches keeping their connection. The start window's recent list is left for a 1.x update.
+- 2026-12-23: the Test Explorer finds more tests before a build, in 1.6, the maintainer's request (ADR 0010, amended): inherited tests, attributes of any name, and rescans once a project has loaded and after changes on disk. F# tests stay in M96.
 - 2026-12-23: M102 added, the maintainer's request (D95 settled, [ADR 0148](adr/0148-public-tunnels.md)): public tunnels through Cloudflare, then ngrok, in 1.6.
 - 2026-12-23: the maintainer put M96 (F#, round 2) in 1.6 and M97 (F# expressions in the debugger) in 1.9.
 - 2026-12-23: M91 built ([m91](checkpoints/m91.md), [ADR 0150](adr/0150-agent-activity.md)): running agents' files marked, Follow Agent, their plans and the status bar; D84 settled by the maintainer.

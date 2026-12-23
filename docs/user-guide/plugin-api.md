@@ -1,6 +1,6 @@
 # Plugin API reference
 
-The plugin API, version 1.7.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
+The plugin API, version 1.8.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
 
 ## Codalus.Plugins
 
@@ -62,6 +62,7 @@ The plugin API, version 1.7.0: every public type and member of `Codalus.Plugins.
 - [`InputBoxBrowse`](#inputboxbrowse)
 - [`InputBoxOptions`](#inputboxoptions)
 - [`LineCoverage`](#linecoverage)
+- [`MergeEditorOptions`](#mergeeditoroptions)
 - [`MessageOptions`](#messageoptions)
 - [`MethodCoverage`](#methodcoverage)
 - [`MethodOutline`](#methodoutline)
@@ -872,6 +873,7 @@ The parts of the workbench UI a plugin can contribute to.
 | `void SetView(string viewId, ViewNode root)` | Sets a declarative view's content (since 1.0): a tool window of kind `view`, or a custom editor's document. Setting it again replaces it; the user's input in elements that stay (by `ViewNode.Id`) is kept. |
 | `Task<DialogResult> ShowDialogAsync(DialogOptions options, CancellationToken cancellationToken = default)` | Shows a modal dialog (since API 1.6.0) and completes when it closes, with the button and the values of its elements. While it's open, `IWindow.OnViewEvent` and `IWindow.SetView` with the dialog's id hear and change it, and the plugin can show another dialog over it. Cancelling the token closes it as cancelled. |
 | `Task<string?> ShowInputBoxAsync(InputBoxOptions options, CancellationToken cancellationToken = default)` | Asks the user for a line of text. Completes with the text, or null when cancelled. Since API 0.1.1. |
+| `Task<string?> ShowMergeEditorAsync(MergeEditorOptions options, CancellationToken cancellationToken = default)` | Opens the IDE's merge editor on two versions of a file and the one both come from (since API 1.8.0), as a source control provider does for a conflict: changes that don't overlap are merged already, and the user decides the rest. Completes with the merged text when the user accepts the merge, or null when they close the tab without it. The IDE writes nothing: the plugin saves the text. When the file's merge editor is open already, it comes to the front and the call completes with null at once. Cancelling the token closes the tab. |
 | `Task<string?> ShowMessageAsync(MessageOptions options, CancellationToken cancellationToken = default)` | Asks a question in a modal dialog (since API 1.6.0): a confirmation before something that can't be undone, a choice between ways to go on. Completes with the button chosen, or null when cancelled (Escape). Use `IWindow.ShowNotificationAsync` for what needs no answer now. |
 | `Task<string?> ShowNotificationAsync(NotificationSeverity severity, string message, IReadOnlyList<string>? actions = null, CancellationToken cancellationToken = default)` | Shows a notification. Completes with the chosen action, or null when the user dismissed it. |
 | `Task<QuickPickItem?> ShowQuickPickAsync(IReadOnlyList<QuickPickItem> items, string? placeholder = null, CancellationToken cancellationToken = default)` | Lets the user pick one of `items` in the command palette (fuzzy filtering, keyboard). Completes with the chosen item, or null when cancelled. Since API 0.1.1. |
@@ -886,9 +888,9 @@ The open solution as the build host evaluated it, plus test discovery from sourc
 
 | Member | Description |
 |---|---|
-| `event EventHandler<DocumentsChangedEventArgs>? DocumentsChanged` | Documents were edited or saved (debounced), as `file:` URIs. |
+| `event EventHandler<DocumentsChangedEventArgs>? DocumentsChanged` | Documents were edited or saved (debounced), as `file:` URIs. Since API 1.8.0 also those changed on disk, a test project's once the language service has loaded it, and those whose tests come from a changed one (a base class's). |
 | `event EventHandler? SolutionChanged` | A solution was opened or closed, or a project was (re)evaluated. Call `IWorkspace.GetSolutionAsync`. |
-| `Task<IReadOnlyList<DocumentTestCandidates>> FindTestCandidatesAsync(IReadOnlyList<string> documentUris, CancellationToken cancellationToken)` | Test methods and classes found in the documents' syntax (open documents use their unsaved text). Works before design-time builds and builds. |
+| `Task<IReadOnlyList<DocumentTestCandidates>> FindTestCandidatesAsync(IReadOnlyList<string> documentUris, CancellationToken cancellationToken)` | Test methods and classes found in the documents' syntax (open documents use their unsaved text). Works before design-time builds and builds. Since API 1.8.0, once the solution has loaded, also the tests classes inherit and those whose attribute derives from a test framework's; `IWorkspace.DocumentsChanged` says when to ask again. |
 | `Task<IReadOnlyList<WorkspacePackage>> GetPackagesAsync(string projectPath, CancellationToken cancellationToken)` | The NuGet packages of a project: top-level references (with the requested and restored versions) and transitive packages from its last restore. Read only. Since API 0.2.2. |
 | `Task<ProjectOutput> GetProjectOutputAsync(string projectPath, string? targetFramework, CancellationToken cancellationToken)` | The project's build output for `targetFramework` (default: the active framework). |
 | `Task<IReadOnlyDictionary<string, string>> GetProjectPropertiesAsync(string projectPath, IReadOnlyList<string> names, CancellationToken cancellationToken)` | Evaluated MSBuild properties of a project (with the active configuration); unset properties are empty. Read only. Values are MSBuild's evaluated text, not normalized: on Linux and macOS a relative path (`OutDir`, `IntermediateOutputPath`) can keep backslashes, so replace them with slashes before combining it with a folder. Since API 0.2.2. |
@@ -934,6 +936,22 @@ Coverage of one line (zero-based). `LineCoverage.BranchesTotal` is 0 for lines w
 | `int BranchesTotal { get; init; }` | Its branches; 0 when it has none. |
 | `int Hits { get; init; }` | How many times it ran. |
 | `int Line { get; init; }` | The line (zero-based). |
+
+### `MergeEditorOptions`
+
+`record Codalus.Plugins.MergeEditorOptions`
+
+The versions `IWindow.ShowMergeEditorAsync` merges (since API 1.8.0).
+
+| Member | Description |
+|---|---|
+| `MergeEditorOptions(string Path, string Current, string Incoming)` | The versions `IWindow.ShowMergeEditorAsync` merges (since API 1.8.0). |
+| `string Base { get; init; }` | The version both come from; empty when they have none (a file added on both sides), and then every difference is a conflict. |
+| `string Current { get; init; }` | The user's version. The merged text has its line endings. |
+| `string? CurrentName { get; init; }` | What the current version is, after "Current: " in its header (`your version`, a branch); null for "Current" alone. |
+| `string Incoming { get; init; }` | The other version: the server's, another branch's. |
+| `string? IncomingName { get; init; }` | What the incoming version is, after "Incoming: " in its header (`changeset 57`, a branch); null for "Incoming" alone. |
+| `string Path { get; init; }` | The file's full path: the tab's name, the language its text is colored in, and the encoding the editor's status bar shows. The file doesn't have to exist. |
 
 ### `MessageOptions`
 
@@ -1049,7 +1067,7 @@ Constants of this version of the plugin API.
 | Member | Description |
 |---|---|
 | `const string DeprecationDiagnostic = "CODALUS0001"` | The diagnostic id of deprecated API members (`[Obsolete(..., DiagnosticId = "CODALUS0001")]`). |
-| `const string Version = "1.7.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
+| `const string Version = "1.8.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
 
 ### `PluginInfo`
 
@@ -1417,6 +1435,7 @@ A test class or method found in source. `TestCandidate.Type` is the managed type
 | `TestRange Range { get; init; }` | The declaration's range. |
 | `TestRange SelectionRange { get; init; }` | The name's range, where the editor's glyph goes. |
 | `string Type { get; init; }` | The managed type name runners report (`Namespace.Outer+Inner`). |
+| `string? Uri { get; init; }` | The document that declares the test, when it isn't the one asked about: a test inherited from a class there (since API 1.8.0). The ranges are in it. One inherited from an assembly has none, and its class's range. |
 
 ### `TestItem`
 

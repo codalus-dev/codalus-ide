@@ -7,7 +7,7 @@ public static class PluginMethods
     public const string ProtocolVersion = "0.2";
 
     /// <summary>The plugin API version that <c>engines.codalus</c> ranges are checked against.</summary>
-    public const string ApiVersion = "1.7.0";
+    public const string ApiVersion = "1.8.0";
 
     // shell → host
     public const string Initialize = "initialize";
@@ -46,6 +46,9 @@ public static class PluginMethods
 
     /// <summary>Host → shell (request, API 1.6.0): the OS's folder picker.</summary>
     public const string PickFolder = "window/pickFolder";
+
+    /// <summary>Host → shell (request, API 1.8.0): the merge editor on a file's versions; the merged text, or null when closed without it.</summary>
+    public const string ShowMergeEditor = "window/showMergeEditor";
 
     /// <summary>Host → shell: a plugin's task starts (API 1.0); <c>window/progressReport</c> and <c>window/progressEnd</c> follow.</summary>
     public const string ProgressStart = "window/progressStart";

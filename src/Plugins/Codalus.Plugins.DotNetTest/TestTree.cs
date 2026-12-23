@@ -45,6 +45,22 @@ internal sealed class ProjectTests(string path, string name)
     /// <summary>Source candidates per document URI.</summary>
     public Dictionary<string, IReadOnlyList<TestCandidate>> Candidates { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The project's source files (URIs), scanned or not yet.</summary>
+    public IReadOnlySet<string> Files { get; set; } = new HashSet<string>();
+
+    /// <summary>The scan each document's candidates came from: a slower, earlier one doesn't replace a later one's.</summary>
+    private readonly Dictionary<string, long> _scans = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Takes a scan's answer for a document, unless the project no longer has the document or a later scan answered first.</summary>
+    public void SetCandidates(string uri, IReadOnlyList<TestCandidate> candidates, long scan)
+    {
+        if (Files.Contains(uri) && _scans.GetValueOrDefault(uri) <= scan)
+        {
+            Candidates[uri] = candidates;
+            _scans[uri] = scan;
+        }
+    }
+
     /// <summary>Runner tests per framework ("" when the project has one).</summary>
     public Dictionary<string, IReadOnlyList<RunnerTest>> RunnerTests { get; } = new(StringComparer.Ordinal);
 
@@ -65,7 +81,8 @@ internal sealed class ProjectTests(string path, string name)
 /// theory cases, data rows and per-framework results under their method. Items keep their identity across rebuilds
 /// (ids are stable), so only real changes reach the shell.
 /// </summary>
-internal sealed class TestTree(ITestController controller)
+/// <param name="casesAfterBuild">What a theory or data-driven test says while its cases aren't known, which only the runner lists.</param>
+internal sealed class TestTree(ITestController controller, string? casesAfterBuild = null)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, ItemInfo> _info = new(StringComparer.Ordinal);
@@ -156,6 +173,7 @@ internal sealed class TestTree(ITestController controller)
         var id = project.Path;
         var item = Item(id, project.Name, new ItemInfo(ItemKind.Project, project.Path));
         item.Description = project.Platform switch { "mtp" => "Microsoft.Testing.Platform", "vstest" => "VSTest", _ => null };
+        item.SortText = project.Name;
         item.Error = project.Error;
         item.Uri = new Uri(project.Path).AbsoluteUri;
 
@@ -166,17 +184,25 @@ internal sealed class TestTree(ITestController controller)
         var types = new Dictionary<string, (string? Uri, TestRange? Range)>(StringComparer.Ordinal);
         foreach (var (uri, candidates) in project.Candidates)
         {
+            TestRange? classRange = null;
             foreach (var candidate in candidates)
             {
                 if (candidate.Kind == TestCandidate.ClassKind)
                 {
+                    classRange = candidate.Range;
                     types.TryAdd(candidate.Type, (uri, candidate.Range));
                 }
                 else
                 {
                     var entry = methods.TryGetValue((candidate.Type, candidate.Name), out var existing) ? existing : methods[(candidate.Type, candidate.Name)] = new MethodEntry();
-                    entry.Uri ??= uri;
-                    entry.Range ??= candidate.Range;
+                    if (entry.Uri is null)
+                    {
+                        // An inherited test is where its base class declares it; one from an assembly is nowhere, and a
+                        // place of its own on the class would put another test's glyph there.
+                        entry.Uri = candidate.Uri ?? uri;
+                        entry.Range = candidate.Range == classRange ? null : candidate.Range;
+                    }
+
                     entry.Parameterized |= candidate.Parameterized;
                     types.TryAdd(candidate.Type, (uri, null));
                 }
@@ -213,11 +239,13 @@ internal sealed class TestTree(ITestController controller)
         {
             var nsId = $"{project.Path}|n:{nsGroup.Key}";
             var ns = Item(nsId, nsGroup.Key.Length == 0 ? "(global namespace)" : nsGroup.Key, new ItemInfo(ItemKind.Namespace, project.Path, Namespace: nsGroup.Key));
+            ns.SortText = nsGroup.Key;
             var classes = new List<TestItem>();
             foreach (var typeGroup in nsGroup.GroupBy(m => m.Key.Type).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 var typeId = $"{project.Path}|c:{typeGroup.Key}";
                 var type = Item(typeId, ManagedNames.TypeLabel(typeGroup.Key), new ItemInfo(ItemKind.Type, project.Path, Type: typeGroup.Key));
+                type.SortText = typeGroup.Key;
                 if (types.TryGetValue(typeGroup.Key, out var location))
                 {
                     type.Uri = location.Uri;
@@ -241,6 +269,7 @@ internal sealed class TestTree(ITestController controller)
         if (unknown.Count > 0)
         {
             var other = Item($"{project.Path}|other", "Other tests", new ItemInfo(ItemKind.Unknown, project.Path));
+            other.SortText = "~";
             other.Children.Replace(unknown.Select(t => Leaf(project, t, t.DisplayName, multiFramework)));
             namespaces.Add(other);
         }
@@ -257,7 +286,9 @@ internal sealed class TestTree(ITestController controller)
         var method = Item(id, methodName, new ItemInfo(ItemKind.Method, project.Path, Type: typeName, Method: methodName));
         method.Uri = entry.Uri;
         method.Range = entry.Range;
+        method.SortText = SortKey(entry) + methodName; // in the source's order
         var tests = entry.Tests;
+        method.Description = entry.Parameterized && tests.Count == 0 ? casesAfterBuild : null;
         // A new list each time was a change: every method told the shell so after each update.
         var traits = tests.SelectMany(t => t.Traits).Distinct().ToList();
         if (!method.Traits.SequenceEqual(traits))
