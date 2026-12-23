@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.6.0
+
+**Fixed and changed since 1.5.0:**
+- **Fixed: the NuGet Package Manager's source list was blank, and Browse could show every source's packages** ([user guide](docs/user-guide/packages.md#package-sources), [#914](https://github.com/codalus-dev/codalus-ide/pull/914)): the list now shows **All sources** when the window opens. After you change the package sources, it keeps the source you picked, or goes back to **All sources** when that one is gone, and Browse searches again in the source it shows.
+
 ## 1.5.0
 
 **New since 1.4.0:**
