@@ -8,7 +8,7 @@ using Codalus.Workbench.Tunnels;
 
 namespace Codalus.Shell;
 
-/// <summary>Public tunnels (M102, ADR 0148): the Tunnels window, New Tunnel and the tool's setting.</summary>
+/// <summary>Public tunnels (M102, ADR 0148): the Tunnels window, New Tunnel and the tools' settings.</summary>
 internal static partial class BuiltIns
 {
     public static IReadOnlyList<SettingDescriptor> TunnelSettings() =>
@@ -18,6 +18,12 @@ internal static partial class BuiltIns
             Title = "cloudflared",
             Category = "Tunnels",
             Description = "The cloudflared that opens tunnels through Cloudflare, with its arguments if it needs any. Empty: cloudflared on the search path. It needs no account.",
+        },
+        SettingDescriptor.Create(Ngrok.ToolSetting, "\"\"", SettingType.String, ContributionSource.Shell) with
+        {
+            Title = "ngrok",
+            Category = "Tunnels",
+            Description = "The ngrok that opens tunnels through ngrok, with its arguments if it needs any. Empty: ngrok on the search path. It uses the account its own configuration has.",
         },
     ];
 

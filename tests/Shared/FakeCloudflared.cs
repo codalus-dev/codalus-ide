@@ -1,6 +1,6 @@
 namespace Codalus.Tests;
 
-/// <summary>The stand-in cloudflared (tests/Codalus.Cloudflared.Fake, M102) with a folder of its own, which says what it does and logs its command lines.</summary>
+/// <summary>The stand-in cloudflared, and ngrok when it's given ngrok's command line (tests/Codalus.Cloudflared.Fake, M102) with a folder of its own, which says what it does and logs its command lines.</summary>
 internal sealed class FakeCloudflared : IDisposable
 {
     public FakeCloudflared()

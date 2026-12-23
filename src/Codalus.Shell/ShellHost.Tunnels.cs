@@ -81,7 +81,7 @@ public sealed partial class ShellHost
     private void InitializeTunnels()
     {
         TunnelsWindow = new TunnelsViewModel(this);
-        Tunnels.Tool = () => Workbench.Settings.GetString(Cloudflared.ToolSetting);
+        Tunnels.Tool = provider => Workbench.Settings.GetString(provider.ToolSetting);
         Tunnels.Log += (_, line) => TunnelLog.AppendLine(line);
         Tunnels.Changed += (_, _) => Ui.Post(TunnelsWindow.Refresh);
         Tunnels.Ended += (_, e) => Workbench.Notifications.Warning(Localizer.Format("msg.tunnels.ended", "The tunnel to {0} ended: {1}", e.Tunnel.Name, e.Message));
@@ -172,8 +172,8 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
-    /// New Tunnel: its name and who may open it, with nothing picked (the maintainer's, D95), then the addresses when it's
-    /// for listed people. The new tunnel is the one the next run uses.
+    /// New Tunnel: its name and service, who may open it, with nothing picked (the maintainer's, D95), then the addresses
+    /// when it's for listed people. The new tunnel is the one the next run uses.
     /// </summary>
     public async Task CreateTunnelAsync()
     {
@@ -191,12 +191,13 @@ public sealed partial class ShellHost
             suggested = Localizer.Format("msg.tunnels.defaultNameNumbered", "Tunnel {0}", i);
         }
 
-        var next = Localizer.Get("msg.tunnels.create", "Create");
+        var next = Localizer.Get("msg.tunnels.next", "Next");
+        var create = Localizer.Get("msg.tunnels.create", "Create");
         var cancel = Localizer.Get("msg.tunnels.cancel", "Cancel");
         var title = Localizer.Get("msg.tunnels.newTunnel", "New Tunnel");
-        var answer = await Dialogs.ShowAsync(new DialogRequest(
+        var service = await Dialogs.ShowAsync(new DialogRequest(
             title,
-            Localizer.Get("msg.tunnels.newTunnelMessage", "A tunnel gives your running app a public URL through Cloudflare, with no account. The URL changes each time a tunnel opens. Name it, and choose who can open the URL."),
+            Localizer.Get("msg.tunnels.nameAndService", "A tunnel gives your running app a public URL. Name it, and choose the service it goes through."),
             [next, cancel])
         {
             Icon = "cloud",
@@ -207,9 +208,30 @@ public sealed partial class ShellHost
                 : null,
             Alternatives =
             [
+                new DialogAlternative(Cloudflared.ProviderId, "Cloudflare", true) { Description = Localizer.Get("msg.tunnels.cloudflareDetail", "Free, with no account. The URL changes each time a tunnel opens.") },
+                new DialogAlternative(Ngrok.ProviderId, "ngrok", false) { Description = Localizer.Get("msg.tunnels.ngrokDetail", "With your ngrok account. The URL stays the same. On the free plan, one service at a time, and browsers show ngrok's warning page first.") },
+            ],
+        }).ConfigureAwait(true);
+        if (service.Button != next || service.Checked.Count == 0)
+        {
+            return;
+        }
+
+        var name = service.Input!.Trim();
+        var provider = service.Checked[0];
+        var answer = await Dialogs.ShowAsync(new DialogRequest(
+            title,
+            Localizer.Format("msg.tunnels.whoCanOpen", "Who can open the URLs of '{0}'?", name),
+            [create, cancel])
+        {
+            Icon = "cloud",
+            Alternatives =
+            [
                 new DialogAlternative("listed", Localizer.Get("msg.tunnels.listedPeople", "Only people I list"), false)
                 {
-                    Description = Localizer.Get("msg.tunnels.listedPeopleDetail", "Visitors enter their email address and the one-time PIN Cloudflare sends them. Webhooks and other programs can't get in."),
+                    Description = provider == Ngrok.ProviderId
+                        ? Localizer.Get("msg.tunnels.listedPeopleNgrok", "Visitors sign in with their Google account. Webhooks and other programs can't get in. ngrok's free plan allows a few visitors a month.")
+                        : Localizer.Get("msg.tunnels.listedPeopleDetail", "Visitors enter their email address and the one-time PIN Cloudflare sends them. Webhooks and other programs can't get in."),
                 },
                 new DialogAlternative("anyone", Localizer.Get("msg.tunnels.anyone", "Anyone with the URL"), false)
                 {
@@ -219,7 +241,7 @@ public sealed partial class ShellHost
             ],
             AlternativeRequired = true,
         }).ConfigureAwait(true);
-        if (answer.Button != next || answer.Checked.Count == 0)
+        if (answer.Button != create || answer.Checked.Count == 0)
         {
             return;
         }
@@ -230,7 +252,7 @@ public sealed partial class ShellHost
             var people = await Dialogs.ShowAsync(new DialogRequest(
                 title,
                 Localizer.Get("msg.tunnels.emails", "Email addresses that can open the tunnel, separated by commas. *@contoso.com lets in everyone at contoso.com."),
-                [next, cancel])
+                [create, cancel])
             {
                 Icon = "cloud",
                 Input = string.Empty,
@@ -238,7 +260,7 @@ public sealed partial class ShellHost
                     : invalid is not null ? Localizer.Format("msg.tunnels.notAnEmail", "'{0}' isn't an email address.", invalid)
                     : null,
             }).ConfigureAwait(true);
-            if (people.Button != next || people.Input is null)
+            if (people.Button != create || people.Input is null)
             {
                 return;
             }
@@ -251,8 +273,7 @@ public sealed partial class ShellHost
             return; // another solution opened meanwhile: the tunnel isn't its
         }
 
-        var name = answer.Input!.Trim();
-        SetTunnel(new TunnelDefinition(name, emails));
+        SetTunnel(new TunnelDefinition(name, emails) { Provider = provider });
         UseTunnel(name);
         ShowTunnels();
         TunnelsWindow.Select(name);
@@ -687,16 +708,17 @@ public sealed partial class ShellHost
         {
             return null;
         }
-        catch (TunnelException ex) when (ex.ToolMissing)
+        catch (TunnelException ex) when (ex.ToolMissing && TunnelProvider.Find(definition.Provider) is not null)
         {
-            var install = Localizer.Get("msg.tunnels.install", "Install cloudflared…");
+            var provider = TunnelProvider.Find(definition.Provider)!;
+            var install = Localizer.Format("msg.tunnels.install", "Install {0}…", provider.Tool);
             var notification = Workbench.Notifications.Error(ex.Message, install);
             _ = notification.Result.ContinueWith(
                 t =>
                 {
                     if (t.Result == install)
                     {
-                        Ui.Post(() => _ = InstallToolAsync(new ToolStatus("cloudflared", "cloudflared", false, ToolState.Missing, Localizer.Get("msg.tunnels.neededFor", "Tunnels through Cloudflare"))));
+                        Ui.Post(() => _ = InstallToolAsync(new ToolStatus(provider.Tool, provider.Tool, false, ToolState.Missing, Localizer.Format("msg.tunnels.neededFor", "Tunnels through {0}", provider.Name))));
                     }
                 },
                 TaskScheduler.Default);

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Codalus.Tests;
 using Codalus.Workbench.Aspire;
 using Codalus.Workbench.Tunnels;
@@ -13,7 +14,7 @@ public sealed class TunnelTests
 
     private static TunnelService Service(FakeCloudflared fake)
     {
-        var service = new TunnelService { Tool = () => FakeCloudflared.Setting };
+        var service = new TunnelService { Tool = _ => FakeCloudflared.Setting };
         service.Environment[fake.Variable.Key] = fake.Variable.Value;
         return service;
     }
@@ -47,6 +48,46 @@ public sealed class TunnelTests
         Assert.Same(listed, Assert.Single(service.Open));
         Assert.DoesNotContain("--allowed-mail", fake.Commands[0], StringComparison.Ordinal);
         Assert.Contains("--allowed-mail ada@contoso.com --allowed-mail *@fabrikam.com", fake.Commands[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_ngrok_tunnel_has_the_accounts_address_and_lets_in_only_the_people_listed()
+    {
+        using var fake = new FakeCloudflared();
+        using var service = Service(fake);
+        var tunnel = await service.OpenAsync(s_listed with { Provider = Ngrok.ProviderId, Emails = ["Ada@contoso.com", "*@fabrikam.com", "o'neil@contoso.com"] }, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new Uri("https://quiet-river-sample.ngrok-free.app/"), tunnel.Public);
+        Assert.StartsWith("http https://localhost:7032 --log stdout --log-format json --log-level info --traffic-policy-file ", fake.Commands[0], StringComparison.Ordinal);
+        var policy = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(fake.Folder, "policy.json"), TestContext.Current.CancellationToken))!["on_http_request"]!.AsArray();
+        Assert.Equal(["oauth", "deny"], policy.Select(rule => (string?)rule!["actions"]![0]!["type"]));
+        const string Email = "actions.ngrok.oauth.identity.email";
+        Assert.Equal(
+            $"!({Email} == 'Ada@contoso.com' || {Email} == 'ada@contoso.com' || {Email}.endsWith('@fabrikam.com') || {Email} == 'o\\'neil@contoso.com')",
+            (string?)policy[1]!["expressions"]![0]);
+
+        // Open to anyone: no policy.
+        Assert.DoesNotContain("--traffic-policy-file", Ngrok.Arguments(s_local, [], "policy.json"));
+    }
+
+    [Fact]
+    public async Task An_ngrok_without_an_account_or_access_rules_opens_nothing_and_says_what_to_do()
+    {
+        using var fake = new FakeCloudflared { Mode = "signedout" };
+        using var service = Service(fake);
+        var anyone = s_anyone with { Provider = Ngrok.ProviderId };
+        async Task<string> FailAsync(TunnelDefinition definition) =>
+            (await Assert.ThrowsAsync<TunnelException>(() => service.OpenAsync(definition, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken))).Message;
+
+        Assert.Contains("ngrok config add-authtoken", await FailAsync(anyone), StringComparison.Ordinal);
+        fake.Mode = "refuse";
+        Assert.Contains("is already online. ERR_NGROK_334", await FailAsync(anyone), StringComparison.Ordinal);
+        fake.Mode = "old";
+        Assert.Contains("unknown flag: --traffic-policy-file", await FailAsync(s_listed with { Provider = Ngrok.ProviderId }), StringComparison.Ordinal);
+        Assert.Empty(service.Open);
+
+        service.Tool = _ => "codalus-no-such-tool";
+        Assert.Equal("ngrok, the tool for tunnels through ngrok, wasn't found (codalus-no-such-tool). Install it, or set 'tunnels.ngrok'.", await FailAsync(anyone));
     }
 
     /// <summary>A program on another port than last time: the tunnel to the port it left closes, as anything may listen there now.</summary>
@@ -113,7 +154,7 @@ public sealed class TunnelTests
         var silent = await Assert.ThrowsAsync<TunnelException>(() => service.OpenAsync(s_anyone, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken));
         Assert.Contains("3 seconds", silent.Message, StringComparison.Ordinal);
 
-        service.Tool = () => "codalus-no-such-tool";
+        service.Tool = _ => "codalus-no-such-tool";
         var missing = await Assert.ThrowsAsync<TunnelException>(() => service.OpenAsync(s_anyone, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken));
         Assert.True(missing.ToolMissing);
         Assert.Empty(service.Open);

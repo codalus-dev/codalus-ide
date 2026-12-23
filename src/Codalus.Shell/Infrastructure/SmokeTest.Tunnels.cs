@@ -31,7 +31,9 @@ internal sealed partial class SmokeTest
 
             // Nobody is let in by default: Create waits for a choice.
             shell.Run("tunnels.create");
-            await WaitAsync(() => shell.Dialogs.IsOpen && shell.Dialogs.HasAlternatives, "New Tunnel asks who can open it").ConfigureAwait(true);
+            await WaitAsync(() => shell.Dialogs.IsOpen && shell.Dialogs.HasAlternatives, "New Tunnel asks for a name and the service").ConfigureAwait(true);
+            shell.Dialogs.Buttons[0].Command.Execute(null);
+            await WaitAsync(() => shell.Dialogs.IsOpen && shell.Dialogs.Alternatives.Any(a => a.Id == "anyone"), "New Tunnel asks who can open it").ConfigureAwait(true);
             var create = shell.Dialogs.Buttons[0];
             Check(shell.Dialogs.Alternatives.All(a => !a.IsSelected) && !create.Command.CanExecute(null), "nothing is picked, and Create waits for it");
             await SettleAsync().ConfigureAwait(true);

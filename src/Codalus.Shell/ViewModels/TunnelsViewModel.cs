@@ -23,8 +23,8 @@ public sealed class TunnelRow(TunnelDefinition definition, OpenTunnel? open, boo
 
     public string Name => Open?.Name ?? Definition.Name;
 
-    /// <summary>The public URL of an open one; who may open it, of a tunnel.</summary>
-    public string Detail => Open?.Public.ToString() ?? Access(Definition);
+    /// <summary>The public URL of an open one; who may open it and its service, of a tunnel.</summary>
+    public string Detail => Open?.Public.ToString() ?? Localizer.Format("msg.tunnels.accessThrough", "{0}, through {1}", Access(Definition), TunnelProvider.Find(Definition.Provider)?.Name);
 
     /// <summary>The local address of an open one; whether runs use it, of a tunnel.</summary>
     public string State => Open is { } open

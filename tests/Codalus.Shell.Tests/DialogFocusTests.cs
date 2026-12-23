@@ -81,6 +81,42 @@ public sealed class DialogFocusTests
     }
 
     [AvaloniaFact]
+    public async Task A_dialog_of_alternatives_with_none_picked_is_answered_with_the_keyboard()
+    {
+        // With nothing picked the focus went nowhere: no arrow, Tab or Escape reached the dialog (M102c's QA).
+        await using var f = ShellFixture.Create();
+        DialogRequest Request(bool picked) => new("New Tunnel", "Who can open it?", ["Create", "Cancel"])
+        {
+            Alternatives = [new DialogAlternative("listed", "Only people I list", picked), new DialogAlternative("anyone", "Anyone", false)],
+            AlternativeRequired = true,
+        };
+        string? Picked() => f.Shell.Dialogs.Alternatives.SingleOrDefault(a => a.IsSelected)?.Id;
+
+        var asking = f.Shell.Dialogs.ShowAsync(Request(picked: false));
+        await DialogFocusedAsync(f);
+        Assert.Null(Picked()); // the focus alone picks nothing
+        f.Press(Key.Escape);
+        Assert.Equal("Cancel", (await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Button ?? "Cancel");
+
+        asking = f.Shell.Dialogs.ShowAsync(Request(picked: false));
+        await DialogFocusedAsync(f);
+        f.Press(Key.Down);
+        Assert.Equal("listed", Picked());
+        f.Press(Key.Down);
+        Assert.Equal("anyone", Picked());
+        f.Press(Key.Enter);
+        Assert.Equal(["anyone"], (await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Checked);
+
+        // One picked already: the arrows go on from it, round the ends.
+        asking = f.Shell.Dialogs.ShowAsync(Request(picked: true));
+        await DialogFocusedAsync(f);
+        f.Press(Key.Up);
+        Assert.Equal("anyone", Picked());
+        f.Press(Key.Enter);
+        Assert.Equal(["anyone"], (await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Checked);
+    }
+
+    [AvaloniaFact]
     public async Task The_Enter_that_accepts_a_dialog_presses_nothing_behind_it()
     {
         // New Tunnel, opened from the Start button's menu and accepted with Enter, also started the app: the focus was back

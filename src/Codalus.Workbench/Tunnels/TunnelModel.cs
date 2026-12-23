@@ -10,7 +10,7 @@ namespace Codalus.Workbench.Tunnels;
 /// <param name="Emails">Who may open it, by email address or <c>*@domain</c>; empty: anyone with the URL.</param>
 public sealed record TunnelDefinition(string Name, IReadOnlyList<string> Emails)
 {
-    /// <summary>The service: <see cref="Cloudflared.ProviderId"/>.</summary>
+    /// <summary>The service: <see cref="Cloudflared.ProviderId"/> or <see cref="Ngrok.ProviderId"/>.</summary>
     public string Provider { get; init; } = Cloudflared.ProviderId;
 
     /// <summary>

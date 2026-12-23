@@ -20,8 +20,8 @@ public sealed class TunnelService : IDisposable
     private int _generation;
     private volatile bool _disposed;
 
-    /// <summary>cloudflared's command line (<see cref="Cloudflared.ToolSetting"/>), asked at each start.</summary>
-    public Func<string?> Tool { get; set; } = () => null;
+    /// <summary>A provider's command line (<see cref="TunnelProvider.ToolSetting"/>), asked at each start; empty: its tool on the search path.</summary>
+    public Func<TunnelProvider, string?> Tool { get; set; } = _ => null;
 
     /// <summary>Variables for the tool (tests point the stand-in's script elsewhere).</summary>
     public Dictionary<string, string> Environment { get; } = new(StringComparer.Ordinal);
@@ -82,14 +82,15 @@ public sealed class TunnelService : IDisposable
     private static bool SameAccess(TunnelDefinition a, TunnelDefinition b) =>
         a.Name == b.Name && a.Provider == b.Provider && a.Emails.SequenceEqual(b.Emails, StringComparer.OrdinalIgnoreCase);
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "cloudflared, the user's CLI (ADR 0148)")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "cloudflared or ngrok, the user's CLI (ADR 0148)")]
     private async Task<OpenTunnel> StartAsync(TunnelDefinition definition, string name, Uri local, string? project, CancellationToken cancellationToken)
     {
         await Codalus.Rpc.ProcessEnvironment.WhenReadyAsync(cancellationToken).ConfigureAwait(false);
+        var provider = TunnelProvider.Find(definition.Provider) ?? throw new InvalidOperationException($"No tunnel provider '{definition.Provider}'.");
         var generation = Volatile.Read(ref _generation);
-        var tool = Debugging.CommandLine.Split(Tool() ?? string.Empty) is { Count: > 0 } set ? set : ["cloudflared"];
+        var tool = Debugging.CommandLine.Split(Tool(provider) ?? string.Empty) is { Count: > 0 } set ? set : [provider.Tool];
         var config = Path.Combine(Path.GetTempPath(), "codalus-tunnel-" + Guid.NewGuid().ToString("N") + ".yml");
-        await File.WriteAllTextAsync(config, string.Empty, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(config, provider.FileContent(definition.Emails), cancellationToken).ConfigureAwait(false);
         var start = new ProcessStartInfo(tool[0])
         {
             UseShellExecute = false,
@@ -100,13 +101,12 @@ public sealed class TunnelService : IDisposable
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in tool.Skip(1).Concat(Cloudflared.Arguments(local, definition.Emails, config)))
+        foreach (var argument in tool.Skip(1).Concat(provider.Arguments(local, definition.Emails, config)))
         {
             start.ArgumentList.Add(argument);
         }
 
-        // cloudflared reads its options from these too: a token or an address of the user's own tunnel would win here.
-        foreach (var inherited in start.Environment.Keys.Where(k => k.StartsWith("TUNNEL_", StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (var inherited in start.Environment.Keys.Where(k => provider.OverridingVariables is { } prefix && k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
         {
             start.Environment.Remove(inherited);
         }
@@ -119,7 +119,7 @@ public sealed class TunnelService : IDisposable
         Process process;
         try
         {
-            process = Process.Start(start) ?? throw new TunnelException(Localizer.Get("msg.tunnels.toolDidNotStart", "cloudflared didn't start."));
+            process = Process.Start(start) ?? throw new TunnelException(Localizer.Format("msg.tunnels.toolDidNotStart", "{0} didn't start.", provider.Tool));
         }
         catch (Exception ex)
         {
@@ -127,14 +127,14 @@ public sealed class TunnelService : IDisposable
             if (ex is System.ComponentModel.Win32Exception)
             {
                 throw new TunnelException(
-                    Localizer.Format("msg.tunnels.toolNotFound", "cloudflared, Cloudflare's tunnel tool, wasn't found ({0}). Install it, or set '{1}'.", start.FileName, Cloudflared.ToolSetting), ex) { ToolMissing = true };
+                    Localizer.Format("msg.tunnels.toolNotFound", "{0}, the tool for tunnels through {1}, wasn't found ({2}). Install it, or set '{3}'.", provider.Tool, provider.Name, start.FileName, provider.ToolSetting), ex) { ToolMissing = true };
             }
 
             throw;
         }
 
         process.StandardInput.Close();
-        var running = new Running(process, () => Delete(config), line => Log?.Invoke(this, line));
+        var running = new Running(process, provider, () => Delete(config), line => Log?.Invoke(this, line));
         running.Read();
         Uri address;
         try
@@ -144,7 +144,7 @@ public sealed class TunnelService : IDisposable
         catch (TimeoutException)
         {
             running.Stop();
-            throw new TunnelException(Localizer.Format("msg.tunnels.timedOut", "Cloudflare didn't connect the tunnel in {0} seconds. {1}", Timeout.TotalSeconds.ToString("0", CultureInfo.CurrentCulture), running.LastWords()).TrimEnd());
+            throw new TunnelException(Localizer.Format("msg.tunnels.timedOut", "{0} didn't connect the tunnel in {1} seconds. {2}", provider.Name, Timeout.TotalSeconds.ToString("0", CultureInfo.CurrentCulture), running.LastWords()).TrimEnd());
         }
         catch (Exception)
         {
@@ -211,7 +211,7 @@ public sealed class TunnelService : IDisposable
         }
     }
 
-    private sealed class Running(Process process, Action cleanUp, Action<string> log)
+    private sealed class Running(Process process, TunnelProvider provider, Action cleanUp, Action<string> log)
     {
         private readonly TaskCompletionSource<Uri> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Lock _gate = new();
@@ -246,7 +246,7 @@ public sealed class TunnelService : IDisposable
         {
             while (await reader.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) is { } line)
             {
-                var (message, isError) = Cloudflared.Read(line);
+                var (message, isError, address, isConnected) = provider.Read(line);
                 if (message.Trim().Length == 0)
                 {
                     continue;
@@ -267,8 +267,8 @@ public sealed class TunnelService : IDisposable
                     }
                     else
                     {
-                        _address ??= Cloudflared.PublicUrl(message);
-                        if (Cloudflared.IsConnected(message))
+                        _address ??= address;
+                        if (isConnected)
                         {
                             ready = _address;
                             _errors.Clear(); // what a retry got over isn't why it ends later
@@ -307,7 +307,7 @@ public sealed class TunnelService : IDisposable
         {
             lock (_gate)
             {
-                return _errors.Count > 0 ? string.Join('\n', _errors) : _last ?? Localizer.Get("msg.tunnels.toolEnded", "cloudflared ended without saying why.");
+                return _errors.Count > 0 ? provider.Explain(string.Join('\n', _errors.Distinct())) : _last ?? Localizer.Format("msg.tunnels.toolEnded", "{0} ended without saying why.", provider.Tool);
             }
         }
 

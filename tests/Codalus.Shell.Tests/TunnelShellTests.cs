@@ -62,10 +62,20 @@ public sealed class TunnelShellTests
 
     private static DialogButtonViewModel Button(ShellFixture f, string label) => Assert.Single(f.Shell.Dialogs.Buttons, b => b.Label == label);
 
-    private static async Task CreateAsync(ShellFixture f, string? emails)
+    /// <summary>New Tunnel's first question (its name and service) answered; the second is who may open it.</summary>
+    private static async Task NextAsync(ShellFixture f, string provider = "cloudflare")
+    {
+        await Asked(f, "New Tunnel");
+        Assert.Equal("cloudflare", Assert.Single(f.Shell.Dialogs.Alternatives, a => a.IsSelected).Id);
+        f.Shell.Dialogs.Alternatives.Single(a => a.Id == provider).IsSelected = true;
+        Button(f, "Next").Command.Execute(null);
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen && f.Shell.Dialogs.Alternatives.Any(a => a.Id == "anyone"));
+    }
+
+    private static async Task CreateAsync(ShellFixture f, string? emails, string provider = "cloudflare")
     {
         var creating = f.Shell.CreateTunnelAsync();
-        await Asked(f, "New Tunnel");
+        await NextAsync(f, provider);
         f.Shell.Dialogs.Alternatives.Single(a => a.Id == (emails is null ? "anyone" : "listed")).IsSelected = true;
         Button(f, "Create").Command.Execute(null);
         if (emails is not null)
@@ -92,7 +102,7 @@ public sealed class TunnelShellTests
         await using var _1 = f;
         using var _2 = fake;
         var creating = f.Shell.CreateTunnelAsync();
-        await Asked(f, "New Tunnel");
+        await NextAsync(f);
         Assert.DoesNotContain(f.Shell.Dialogs.Alternatives, a => a.IsSelected);
         Assert.False(Button(f, "Create").Command.CanExecute(null));
         f.Shell.Dialogs.Accept(); // Enter
@@ -156,6 +166,24 @@ public sealed class TunnelShellTests
         f.Shell.UseTunnel(null);
         Assert.Empty(f.Shell.Tunnels.Open);
         Assert.DoesNotContain("CODALUS_TUNNEL_URL", (await PlanAsync(f, hello)).Environment.Keys);
+    }
+
+    [AvaloniaFact]
+    public async Task An_ngrok_tunnel_goes_through_the_users_ngrok_and_is_kept_as_one()
+    {
+        var (f, fake, hello) = await OpenAsync();
+        await using var _1 = f;
+        using var _2 = fake;
+        await f.Shell.Workbench.Settings.SetAsync(Ngrok.ToolSetting, FakeCloudflared.Setting, SettingScope.User, CancellationToken.None);
+        await CreateAsync(f, "ada@contoso.com", "ngrok");
+        Assert.Equal("ada@contoso.com, through ngrok", f.Shell.TunnelsWindow.Rows[0].Detail);
+        Assert.Equal("https://quiet-river-sample.ngrok-free.app/", (await PlanAsync(f, hello)).Environment["CODALUS_TUNNEL_URL"]);
+
+        var solution = f.Shell.Solutions.Solution!.Path;
+        await f.Shell.CloseSolutionAsync();
+        await f.Shell.OpenSolutionAsync(solution);
+        await ShellFixture.PumpUntil(() => f.Shell.TunnelDefinitions.Count == 1, seconds: 60);
+        Assert.Equal(Ngrok.ProviderId, f.Shell.TunnelDefinitions[0].Provider);
     }
 
     [AvaloniaFact]
