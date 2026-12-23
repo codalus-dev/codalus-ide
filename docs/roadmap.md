@@ -132,12 +132,10 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 | Release | Theme | Milestones |
 |---|---|---|
 | 1.5 | Kubernetes, architecture and workloads (in nightly) | M76, M77, M78, M79 (M79c, debugging in a pod, built 2026-12-21), M88 (Agent Changes: M88a moved up from 1.6 by the maintainer on 2026-12-21, M88b on 2026-12-22), M101 choose the install folder in Windows setup, and M85 (scratch files, moved up from 1.6 by the maintainer on 2026-12-22); ready to cut on the maintainer's go-ahead |
-| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory |
+| 1.6 | Review what agents do | M91 see what the agent is doing, M93 agent rules and project memory, M96 F#, round 2 |
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
-| 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests |
-
-F#'s two milestones came after this plan and have no release yet. Suggested, for the maintainer to confirm: [M96](#m96--f-round-2) in 1.6 (it's small, depends on nothing open, and its pinned tools are already behind) and [M97](#m97--f-expressions-in-the-debugger) in 1.9 (quality).
+| 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests, M97 F# expressions in the debugger |
 
 Unity's three milestones ([M98–M100](#unity-on-coreclr)) are outside this plan on purpose: they wait for Unity 7.0, the first Unity on CoreCLR, and get a release once it has shipped.
 
@@ -5217,3 +5215,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-22: M88b built ([m88b](checkpoints/m88b.md)): agent changes in the editor, as gutter marks, the change peek and a bar (rather than an inline diff in the text). M88 is done.
 - 2026-12-22: D78 settled by the maintainer (ADR 0146); M85 built ([m85](checkpoints/m85.md)) and moved up to 1.5 by the maintainer: scratch files in the user data folder, the Scratches node in Solution Explorer, C# scratches as file-based apps in the language service, run and debugged, SQL scratches keeping their connection. The start window's recent list is left for a 1.x update.
 - 2026-12-23: the Test Explorer finds more tests before a build, in 1.6, the maintainer's request (ADR 0010, amended): inherited tests, attributes of any name, and rescans once a project has loaded and after changes on disk. F# tests stay in M96.
+- 2026-12-23: the maintainer put M96 (F#, round 2) in 1.6 and M97 (F# expressions in the debugger) in 1.9.
