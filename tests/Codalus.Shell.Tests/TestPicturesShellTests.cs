@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Headless.XUnit;
 using Codalus.Shell.ViewModels;
+using Codalus.Tests;
 using Codalus.Workbench.Testing;
 
 namespace Codalus.Shell.Tests;
@@ -42,8 +43,13 @@ public sealed class TestPicturesShellTests
 
         // The offer adds the package at the version the IDE ships; the test then takes this build's instead.
         explorer.AddPicturesOfFailedTestsCommand.Execute(null);
-        await ShellFixture.PumpUntil(() => File.ReadAllText(project).Contains("\"Codalus.Testing.Avalonia\" Version=\"" + ShellHost.PicturesPackageVersion + "\"", StringComparison.Ordinal), seconds: 60, describe: () => File.ReadAllText(project));
-        File.WriteAllText(project, File.ReadAllText(project).Replace("Version=\"" + ShellHost.PicturesPackageVersion + "\"", "Version=\"" + version + "\"", StringComparison.Ordinal));
+        await ShellFixture.PumpUntil(() => ShellFixture.ReadText(project).Contains("\"Codalus.Testing.Avalonia\" Version=\"" + ShellHost.PicturesPackageVersion + "\"", StringComparison.Ordinal), seconds: 60, describe: () => ShellFixture.ReadText(project));
+        // The build host reads the project again for the package it just added: on Windows a write waits for that.
+        await EditorSave.SaveAsync(
+            project,
+            File.ReadAllText(project).Replace("Version=\"" + ShellHost.PicturesPackageVersion + "\"", "Version=\"" + version + "\"", StringComparison.Ordinal),
+            line => TestContext.Current.TestOutputHelper?.WriteLine(line),
+            TestContext.Current.CancellationToken);
         await ShellFixture.PumpUntil(() => f.Shell.HeadlessProjectWithoutPictures(Total().Uri) is null, seconds: 240);
 
         // With it: the window's picture with the failed result, shown inline; the offer goes.
