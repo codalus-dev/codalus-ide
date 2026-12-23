@@ -4689,7 +4689,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var counter = Path.Combine(target, "BlazorHosted.Client", "Pages", "Counter.razor");
         int Line(string marker) => Array.FindIndex(File.ReadAllLines(counter), l => l.Contains($"// [{marker}]", StringComparison.Ordinal)) + 1;
         string Thread() => shell.Debugger.Threads.FirstOrDefault(t => t.Id == shell.Debugger.CurrentStop?.ThreadId)?.Name ?? string.Empty;
-        string Log() => "Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000);
+        string Log() => $"debugger: {shell.Debugger.State}{(shell.Debugger.CurrentStop is { } stop ? $", stopped: {stop.Reason} {stop.Description}" : "")}; Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000);
         string Status() => shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).FirstOrDefault(i => i.Id == "codalus.hotReload")?.Text ?? string.Empty;
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(counter, Line("initialized"));
@@ -4702,6 +4702,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Debugger.Breakpoints.Clear();
             await shell.Debugger.ContinueAsync().ConfigureAwait(true);
             await WaitAsync(() => shell.DebugEdits.IsActive && shell.DebugEdits.Browser?.Server is { Pages: > 0 }, () => "the page connects to the IDE for edits (" + Log() + ")", 300).ConfigureAwait(true);
+
+            // The page connects while it still loads, with the server rendering what it asks for (its favicon.ico, a 404 page).
+            // ASP.NET Core 10's renderer throws, unhandled, when an edit reaches it as its request ends (Intel Mac CI, run
+            // 51364643660), so the edit waits for the page to have started, which the page says.
+            await WaitAsync(() => shell.DebugLog.GetText().Contains("Debugging hotkey", StringComparison.Ordinal), () => "the page has started (" + Log() + ")", 300).ConfigureAwait(true);
 
             // A WebAssembly edit, from the editor: the server and the page take it, and the page runs it.
             editor = await shell.OpenFileAsync(counter, preview: false, null).ConfigureAwait(true) ?? throw new SmokeFailure("Counter.razor did not open.");
