@@ -1001,6 +1001,13 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
+        // The color picker (or its open list) takes Esc before Hide Notifications while a toast shows (the offer of
+        // the web language servers, the first time a style sheet opens).
+        if (e.Key == Key.Escape && _shell.ActiveEditor?.View?.ColorPicker is { IsOpen: true })
+        {
+            return;
+        }
+
         // A code map or layer diagram takes its zoom keys before key bindings.
         if (e.Source is GraphCanvas canvas && canvas.TakesKey(e))
         {

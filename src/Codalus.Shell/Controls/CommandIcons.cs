@@ -459,6 +459,7 @@ public static class CommandIcons
         ["workbench.view.bookmarks"] = new("bookmarks"),
         ["editor.action.triggerSuggest"] = new("list"),
         ["editor.action.showHover"] = new("info"),
+        ["editor.action.editColor"] = new("color"),
         ["editor.action.insertSnippet"] = new("snippet"),
         ["editor.action.surroundWithSnippet"] = new("snippet"),
         ["editor.action.insertCursorBelow"] = new("caret"),
