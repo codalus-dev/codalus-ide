@@ -119,7 +119,15 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
 
             var frameworks = TargetFrameworks(outer);
             var diagnostics = new List<string>();
-            var assets = AssetsFile.TryLoad(outer.GetPropertyValue("ProjectAssetsFile"), diagnostics);
+            var intermediate = NullIfEmpty(outer.GetPropertyValue("BaseIntermediateOutputPath")) is { } obj
+                ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(outer.DirectoryPath, FixSeparators(obj))))
+                : null;
+
+            // A multi-targeted project learns its assets file only from the imports its first restore writes. Without
+            // the path, opening a fresh clone of only such projects took them for ones NuGet doesn't restore.
+            var assetsFile = NullIfEmpty(outer.GetPropertyValue("ProjectAssetsFile"))
+                ?? (intermediate is not null && IsCrossTargeting(outer) ? Path.Combine(intermediate, "project.assets.json") : null);
+            var assets = AssetsFile.TryLoad(assetsFile, diagnostics);
             var references = new List<ReferenceInfo>();
             var imports = outer.Imports.Select(i => i.ImportedProject.FullPath).ToList();
             var items = new List<ProjectItemInfo>();
@@ -213,7 +221,6 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 Packages = assets is null ? [] : [.. frameworks.SelectMany(assets.Graph)],
             };
             var distinctImports = imports.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var assetsFile = NullIfEmpty(outer.GetPropertyValue("ProjectAssetsFile"));
             var assetsStamp = assetsFile is not null && File.Exists(assetsFile) ? File.GetLastWriteTimeUtc(assetsFile) : DateTime.MinValue;
             return new EvaluatedProject(info, distinctImports, assetsFile)
             {
@@ -222,9 +229,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 Fingerprint = fingerprint.Finish(distinctImports, assetsFile),
                 StaleImports = fingerprint.Stale,
                 Stamps = fingerprint.Stamped,
-                IntermediateDirectory = NullIfEmpty(outer.GetPropertyValue("BaseIntermediateOutputPath")) is { } obj
-                    ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(outer.DirectoryPath, FixSeparators(obj))))
-                    : null,
+                IntermediateDirectory = intermediate,
             };
         }
         catch (InvalidProjectFileException ex)
