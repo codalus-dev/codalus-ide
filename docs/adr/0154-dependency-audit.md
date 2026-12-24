@@ -29,6 +29,8 @@ Projects are planned in the order of their references, and a project that gets t
 
 **Licences are checked against a list the solution keeps.** `nuget.allowedLicenses` has the allowed SPDX identifiers, in the solution's settings, and without it nothing is marked. The expression is evaluated (`OR` needs one side, `AND` both). A package with a licence file, only a link, or no licence at all is marked for somebody to read it: `nuget.acceptedLicensePackages` records that it was, by version, because a package's licence can change with one. The window writes both.
 
+**The bill of materials is CycloneDX 1.6 or SPDX 2.3**, both JSON, picked in the Save dialog and written by our own code from the audit: SPDX 2.3 rather than 3.0, since it's the version other tools read. It has no vulnerabilities, which change after it's written.
+
 **NuGet's own warnings lead there.** The Error List's `NU1901` to `NU1904` have **Show in Dependency Audit** in their menu.
 
 **Agents get `audit_packages`** (Read): the same findings as text, without the projects excluded from AI. They fix with `update_package`, which asks as before.
@@ -39,6 +41,8 @@ Projects are planned in the order of their references, and a project that gets t
 |---|---|---|
 | Where the data comes from | `dotnet list package`, one process per question; the build host's NuGet | **The build host**: one pass, and it says what brings a package in |
 | A vulnerable transitive package | Update its parent, else pin it; always pin it; only show who brings it in | **Update its parent, else pin** (the maintainer): a pin stays behind when the parent moves on |
+| Licences | A list per solution; one list per user; only show them | **Per solution** (the maintainer): what's allowed depends on the product, and the team shares it |
+| The bill of materials | CycloneDX and SPDX; CycloneDX only | **Both** (the maintainer) |
 | To which version | The lowest safe one; the latest | **The lowest safe one**; the latest on request |
 
 ## Consequences

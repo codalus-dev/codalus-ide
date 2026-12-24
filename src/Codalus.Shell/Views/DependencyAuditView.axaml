@@ -102,8 +102,8 @@
           <SplitButton x:Name="UpdateButton" Content="{l:T dependencyAudit.updateSelected}" Command="{Binding UpdateSelectedCommand}" ToolTip.Tip="{l:T dependencyAudit.updateSelectedTip}" AutomationProperties.Name="{l:T dependencyAudit.updateSelected}">
             <SplitButton.Flyout>
               <MenuFlyout>
-                <MenuItem Header="{l:T dependencyAudit.toLatest}" Command="{Binding UpdateSelectedCommand}" />
-                <MenuItem Header="{l:T dependencyAudit.toSafe}" Command="{Binding FixSelectedCommand}" />
+                <MenuItem controls:MenuEntry.Icon="update" Header="{l:T dependencyAudit.toLatest}" Command="{Binding UpdateSelectedCommand}" />
+                <MenuItem controls:MenuEntry.Icon="shield" Header="{l:T dependencyAudit.toSafe}" Command="{Binding FixSelectedCommand}" />
               </MenuFlyout>
             </SplitButton.Flyout>
           </SplitButton>

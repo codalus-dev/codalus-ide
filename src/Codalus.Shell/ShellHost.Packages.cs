@@ -116,9 +116,11 @@ public sealed partial class ShellHost
             name => Window?.SaveFileAsync(
                 Localizer.Get("msg.packages.exportSbom", "Export Bill of Materials"),
                 name,
-                Localizer.Get("msg.packages.cycloneDx", "CycloneDX JSON"),
-                ["*.cdx.json", "*.json"],
-                Path.GetDirectoryName(Solutions.Solution?.Path)) ?? Task.FromResult<string?>(null),
+                [
+                    (Localizer.Get("msg.packages.cycloneDx", "CycloneDX JSON"), ["*.cdx.json", "*.json"]),
+                    (Localizer.Get("msg.packages.spdx", "SPDX JSON"), ["*.spdx.json", "*.json"]),
+                ],
+                Path.GetDirectoryName(Solutions.Solution?.Path)) ?? Task.FromResult<(string Path, int Type)?>(null),
             path => _ = OpenFileAsync(path)));
         Layout.OpenDocument(new DependencyAuditDocument(viewModel), focus: true);
         return viewModel;

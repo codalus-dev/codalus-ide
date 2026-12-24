@@ -119,6 +119,7 @@ internal sealed partial class SmokeTest
             }),
             ("project-properties", () => shell.OpenProjectProperties(shell.Solutions.Projects.Keys.FirstOrDefault()) is null ? null : shell.Layout.ActiveDocument),
             ("nuget", () => shell.OpenPackageManager(shell.Solutions.Projects.Keys.FirstOrDefault()) is null ? null : shell.Layout.ActiveDocument),
+            ("dependency-audit", () => shell.OpenDependencyAudit() is null ? null : shell.Layout.ActiveDocument),
             ("configuration-manager", () => shell.OpenConfigurationManager() is null ? null : shell.Layout.ActiveDocument),
             ("add-new-item", () => shell.OpenAddNewItem(shell.Solutions.Projects.Keys.FirstOrDefault()) is null ? null : shell.Layout.ActiveDocument), // M34's final pass
             ("templates", () => { shell.OpenTemplateManager(); return shell.Layout.ActiveDocument; }),

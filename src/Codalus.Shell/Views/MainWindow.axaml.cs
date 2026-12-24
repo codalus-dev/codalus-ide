@@ -807,6 +807,20 @@ public sealed partial class MainWindow : Window, IShellWindow
         return file?.TryGetLocalPath();
     }
 
+    public async Task<(string Path, int Type)?> SaveFileAsync(string title, string suggestedName, IReadOnlyList<(string Name, string[] Patterns)> types, string? folder)
+    {
+        using var start = folder is not null && Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(folder).ConfigureAwait(true) : null;
+        var choices = types.Select(t => new Avalonia.Platform.Storage.FilePickerFileType(t.Name) { Patterns = t.Patterns }).ToList();
+        var result = await StorageProvider.SaveFilePickerWithResultAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedStartLocation = start,
+            SuggestedFileName = suggestedName,
+            FileTypeChoices = choices,
+        }).ConfigureAwait(true);
+        return result.File?.TryGetLocalPath() is { } path ? (path, Math.Max(0, choices.FindIndex(c => c.Name == result.SelectedFileType?.Name))) : null;
+    }
+
     public async Task<IReadOnlyList<string>> PickFilesAsync(string title)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = title, AllowMultiple = true }).ConfigureAwait(true);

@@ -45,7 +45,7 @@ public sealed record DependencyAuditContext(
     NotificationService Notifications,
     Action<string> OpenUrl,
     Action ShowRestoreOutput,
-    Func<string, Task<string?>> PickExportFile,
+    Func<string, Task<(string Path, int Type)?>> PickExportFile,
     Action<string> OpenFile);
 
 /// <summary>
@@ -657,9 +657,23 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         }
 
         var name = Path.GetFileNameWithoutExtension(solution.Path);
-        if (await _context.PickExportFile(name + ".cdx.json").ConfigureAwait(true) is not { } path)
+        if (await _context.PickExportFile(name + ".cdx.json").ConfigureAwait(true) is not { } picked)
         {
             return;
+        }
+
+        var (path, spdx) = ExportTarget(picked.Path, picked.Type);
+        if (path != picked.Path && File.Exists(path))
+        {
+            var replace = Localizer.Get("msg.dependencyAudit.replace", "Replace");
+            var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
+                Localizer.Get("msg.dependencyAudit.replaceTitle", "Replace the File?"),
+                Localizer.Format("msg.dependencyAudit.replaceMessage", "{0} is there already.", Path.GetFileName(path)),
+                [replace, Localizer.Get("msg.dependencyAudit.cancel", "Cancel")])).ConfigureAwait(true);
+            if (answer.Button != replace)
+            {
+                return;
+            }
         }
 
         try
@@ -667,7 +681,14 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
             await Task.Run(() =>
             {
                 using var stream = File.Create(path);
-                CycloneDxWriter.Write(stream, audit.Result, name, ShellInfo.Version, DateTimeOffset.UtcNow, Guid.NewGuid());
+                if (spdx)
+                {
+                    SpdxWriter.Write(stream, audit.Result, name, ShellInfo.Version, DateTimeOffset.UtcNow, Guid.NewGuid());
+                }
+                else
+                {
+                    CycloneDxWriter.Write(stream, audit.Result, name, ShellInfo.Version, DateTimeOffset.UtcNow, Guid.NewGuid());
+                }
             }).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -682,6 +703,19 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         {
             _context.OpenFile(path);
         }
+    }
+
+    /// <summary>
+    /// The file and the format, from what the Save dialog said: a name that ends in <c>.spdx.json</c> is SPDX, and with
+    /// SPDX picked, the suggested <c>.cdx.json</c>, which not every OS's dialog changes, becomes <c>.spdx.json</c>.
+    /// </summary>
+    internal static (string Path, bool Spdx) ExportTarget(string path, int type)
+    {
+        const string cycloneDx = ".cdx.json";
+        const string spdx = ".spdx.json";
+        return path.EndsWith(spdx, StringComparison.OrdinalIgnoreCase) ? (path, true)
+            : type != 1 ? (path, false)
+            : (path.EndsWith(cycloneDx, StringComparison.OrdinalIgnoreCase) ? path[..^cycloneDx.Length] + spdx : path, true);
     }
 
     public void Dispose()

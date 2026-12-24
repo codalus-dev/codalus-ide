@@ -100,7 +100,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M79 | Kubernetes tooling | done (M79a–M79c); planned 2026-12-21 ([D72](#decision-register), settled by the maintainer 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)); M79a built 2026-12-21 ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards (production contexts ask for their name), port forwards and shells, and the agents' `kubernetes_*` tools; M79b built 2026-12-21 ([m79b](checkpoints/m79b.md)): manifests checked and completed against Kubernetes 1.38's schemas and the cluster's own, snippets, and Render for Helm charts and kustomizations; M79c built 2026-12-21 ([m79c](checkpoints/m79c.md)): Attach Debugger in a pod over `kubectl exec`, and a debug container (`kubectl debug --target`) for an image without a shell |
 | M80 | The OpenTelemetry window | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D73](#decision-register) open, settled at its plan |
 | M81 | Mutation testing | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D74](#decision-register) open, settled at its plan |
-| M82 | Dependency audit | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D75](#decision-register) open, settled at its plan |
+| M82 | Dependency audit | built 2026-12-24 ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)), [D75](#decision-register) |
 | M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
 | M84 | Public API compatibility | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D77](#decision-register) open, settled at its plan |
 | M85 | Scratch files | done 2026-12-22 ([m85](checkpoints/m85.md), ADR 0146); the start window's recent list left for a 1.x update |
@@ -1393,17 +1393,17 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 **Depends on.** M9 (NuGet, the package sources and their vulnerability data); better with M60 (tools for agents).
 
-**Decisions.** [D75](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D75](#decision-register), settled ([ADR 0154](adr/0154-dependency-audit.md)).
 
 **Scope.**
 1. **Project → Audit Dependencies** (and the solution's context menu): one window with every package of the solution, direct and transitive, with its versions per project, the vulnerabilities (severity, advisory link), deprecation and its alternative, the latest version, and the licence (an expression, a file or a URL).
 2. **Filters and fixes:** vulnerable, deprecated, outdated, inconsistent versions across projects, licences outside an allow list (a setting, per solution); update one, a selection or all to the latest or the lowest fixed version, through M9's edits (and `Directory.Packages.props` with central package management), with a preview.
 3. **An SBOM:** Export as CycloneDX JSON (or SPDX), from the restored assets.
 4. **In the build:** NuGet's own audit warnings (`NuGetAudit`) linked to the window.
-5. **A tool for agents:** `packages_audit` (Read).
+5. **A tool for agents:** `audit_packages` (Read).
 6. **Docs:** the packages page, the Features page.
 
-**Architecture.** `dotnet list package --vulnerable|--deprecated|--outdated --include-transitive --format json`, one process per question, and the assets file; licences from the packages' `.nuspec`s in the global packages folder. The SBOM is written by our own code from that data.
+**Architecture.** The build host's NuGet client and the assets files ([ADR 0154](adr/0154-dependency-audit.md) says why not `dotnet list package`); licences from the packages' `.nuspec`s in the package folders. The SBOM is written by our own code from that data.
 
 **Tests.** Against the mock NuGet V3 server (`tests/Shared`) with vulnerable, deprecated and outdated packages and licences of each kind; updates with and without central package management; the SBOM checked against CycloneDX's schema.
 
@@ -4879,7 +4879,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D72 | [M79](#m79--kubernetes-tooling)'s questions: (1) the scope; (2) how a pod is debugged; (3) whether the IDE deploys; (4) where manifest schemas come from; (5) Helm and Kustomize; (6) which changes to a cluster, and their guards; (7) what agents may do | the maintainer's pick of 2026-12-21 | (1) all three, in pull requests; (2) attach in the pod: the debugger copied in, or in an ephemeral container; (3) attach only, deploying stays the user's; (4) bundled schemas and the connected cluster's own; (5) rendered and checked, values against `values.schema.json`; (6) apply after a dry-run diff, delete, scale, restart, cordon, destructive ones as D38, production contexts asking for their name; (7) agents read with secrets redacted, their changes approved, production always asked | settled by the maintainer 2026-12-21 ([ADR 0143](adr/0143-kubernetes.md)) |
 | D73 | [M80](#m80--the-opentelemetry-window)'s questions: (1) which signals: traces, logs, metrics; (2) when the receiver runs; (3) how much is kept | M80's plan | (1) all three; (2) while the window is open, for apps the IDE runs and debugs; (3) the latest 10,000 spans and logs within 200 MB | open |
 | D74 | [M81](#m81--mutation-testing)'s questions: (1) Stryker.NET or our own engine; (2) where the results show; (3) whole runs or changed code | M81's plan | (1) Stryker.NET, the user's tool; (2) a window and the editor's gutter; (3) both, changed code by default | open |
-| D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | open |
+| D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | settled 2026-12-24 by the maintainer ([ADR 0154](adr/0154-dependency-audit.md)): (1) both, picked when saving; (2) yes, per solution; (3) yes; and a vulnerable transitive package is fixed by updating the package that brings it in, else by pinning it |
 | D76 | [M83](#m83--grpc-requests)'s questions: (1) requests in `.http` files or a format of their own; (2) streaming calls in the editor; (3) descriptors from `.proto` files, reflection or both | M83's plan | (1) `.http` files, as the classic IDE's REST requests; (2) yes; (3) both | open |
 | D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | open |
 | D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution; (4) New Scratch File's key | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | decided 2026-12-22 by the maintainer: (1) and (3) per user, in the user data folder's `scratches`; (2) C# as file-based apps, SQL on a Database Explorer connection, HTTP sends, the others edit only; (4) `Ctrl+Alt+Shift+Insert` (ADR 0146) |
@@ -5244,3 +5244,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-23: M91 built ([m91](checkpoints/m91.md), [ADR 0150](adr/0150-agent-activity.md)): running agents' files marked, Follow Agent, their plans and the status bar; D84 settled by the maintainer.
 - 2026-12-23: M93 built ([m93](checkpoints/m93.md), [ADR 0151](adr/0151-agent-rules.md)): the Agent Rules node and its checks, Generate Agent Rules, the imports other agents need and `get_project_rules`; D86 settled by the maintainer.
 - 2026-12-24: M96 built ([m96](checkpoints/m96.md), [ADR 0153](adr/0153-fsharp-round-2.md)): the current F# tools with updates of their own, C# projects built when F# needs them, and F# tests read from the source; D89 settled by the maintainer. 1.6's milestones are all built.
+- 2026-12-24: M82 built ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)): Dependency Audit, the first of 1.7. It reads NuGet in the build host rather than `dotnet list package`, and its agents' tool is `audit_packages`.

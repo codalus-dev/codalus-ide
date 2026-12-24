@@ -125,5 +125,33 @@ public sealed class DependencyAuditTests
         Assert.All(dependencies.Values.SelectMany(v => v.Split(' ', StringSplitOptions.RemoveEmptyEntries)), r => Assert.Contains(r, references));
     }
 
+    [Fact]
+    public void The_spdx_bill_of_materials_has_the_same_packages_and_dependencies()
+    {
+        var result = Result(
+            Package("Contoso.Json", "1.0.0-beta+1", [(App, PackageUse.Transitive)], license: null),
+            Package("Contoso.Web", "1.0.0", [(App, "direct"), (Lib, "direct")], dependencies: ["contoso.json/1.0.0-beta+1"]));
+        result.Packages[0] = result.Packages[0] with { License = new PackageLicense(null, "LICENSE.txt", null) };
+        using var stream = new MemoryStream();
+        SpdxWriter.Write(stream, result, "Contoso Shop", "1.7.0", new DateTimeOffset(2027, 1, 2, 5, 4, 5, TimeSpan.FromHours(2)), Guid.Parse("3e671687-395b-41f5-a30f-a58921a69b79"));
+        using var document = JsonDocument.Parse(stream.ToArray());
+        var bom = document.RootElement;
+        Assert.Equal(("SPDX-2.3", "CC0-1.0", "https://spdx.org/spdxdocs/Contoso%20Shop-3e671687-395b-41f5-a30f-a58921a69b79"), (Text(bom, "spdxVersion"), Text(bom, "dataLicense"), Text(bom, "documentNamespace")));
+        Assert.Equal("2027-01-02T03:04:05Z", Text(bom.GetProperty("creationInfo"), "created"));
+
+        var packages = bom.GetProperty("packages").EnumerateArray().ToList();
+        Assert.Equal(["Contoso Shop", "App", "Lib", "Contoso.Json", "Contoso.Web"], packages.Select(p => Text(p, "name")));
+        Assert.Equal(("NOASSERTION", "The package has a file: LICENSE.txt"), (Text(packages[3], "licenseDeclared"), Text(packages[3], "licenseComments")));
+        Assert.Equal("pkg:nuget/Contoso.Json@1.0.0-beta%2B1", Text(packages[3].GetProperty("externalRefs")[0], "referenceLocator"));
+        Assert.Equal(("MIT", "1.0.0", new string('a', 128)), (Text(packages[4], "licenseDeclared"), Text(packages[4], "versionInfo"), Text(packages[4].GetProperty("checksums")[0], "checksumValue")));
+
+        var names = packages.ToDictionary(p => Text(p, "SPDXID"), p => Text(p, "name"));
+        Assert.All(names.Keys, k => Assert.Matches("^SPDXRef-[A-Za-z0-9.-]+$", k));
+        names["SPDXRef-DOCUMENT"] = "document";
+        Assert.Equal(
+            ["document DESCRIBES Contoso Shop", "Contoso Shop CONTAINS App", "App DEPENDS_ON Contoso.Web", "Contoso Shop CONTAINS Lib", "Lib DEPENDS_ON Contoso.Web", "Contoso.Web DEPENDS_ON Contoso.Json"],
+            bom.GetProperty("relationships").EnumerateArray().Select(r => $"{names[Text(r, "spdxElementId")]} {Text(r, "relationshipType")} {names[Text(r, "relatedSpdxElement")]}"));
+    }
+
     private static string Text(JsonElement element, string property) => element.GetProperty(property).GetString()!;
 }

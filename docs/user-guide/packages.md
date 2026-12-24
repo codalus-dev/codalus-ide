@@ -73,6 +73,10 @@ Known vulnerabilities come from the sources that publish them, as nuget.org does
 
 You see the changes first, with the files they're written to (`Directory.Packages.props` under [Central Package Management](#central-package-management)), and can untick any. What can't be updated is listed with the reason. Then the solution is restored and checked again.
 
+### Bill of materials
+
+**Export SBOM…** writes a software bill of materials of the solution, as CycloneDX 1.6 JSON or SPDX 2.3 JSON, whichever type you pick in the Save dialog: its projects and every restored package, with its version, licence, hash, and what depends on what. It holds no vulnerabilities: they change after the file is written, and the tools that read it look them up.
+
 ### Allowed licences
 
 On the **License** tab, **Allowed Licenses…** lists the licences your packages have, to tick the ones the solution may use. From then on, packages with any other licence are marked. With an expression such as `MIT OR GPL-3.0-only`, one allowed side is enough; with `AND`, both must be allowed.

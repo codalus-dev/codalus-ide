@@ -184,6 +184,15 @@ public sealed class DependencyAuditShellTests
         Assert.Equal("Every package has a license you allowed.", audit.EmptyText);
     }
 
+    [Theory]
+    [InlineData("/a/Contoso.cdx.json", 0, "/a/Contoso.cdx.json", false)]
+    [InlineData("/a/Contoso.cdx.json", 1, "/a/Contoso.spdx.json", true)] // the type changed, the suggested name didn't
+    [InlineData("/a/Contoso.spdx.json", 0, "/a/Contoso.spdx.json", true)] // the name says it
+    [InlineData("/a/bom.json", 1, "/a/bom.json", true)]
+    [InlineData("/a/bom.json", 0, "/a/bom.json", false)]
+    public void The_bill_of_materials_has_the_format_picked_or_named(string path, int type, string expected, bool spdx) =>
+        Assert.Equal((expected, spdx), DependencyAuditViewModel.ExportTarget(path, type));
+
     [AvaloniaFact]
     public async Task Agents_audit_the_packages_without_the_projects_excluded_from_AI()
     {

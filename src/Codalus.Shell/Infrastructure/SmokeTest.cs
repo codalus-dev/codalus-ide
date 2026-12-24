@@ -1002,6 +1002,30 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => vm.Rows.Any(r => r is { Id: "Codalus.Sample.Text", IsTransitive: true }), "the new transitive dependency is listed", 120).ConfigureAwait(true);
         }, "projects.open").ConfigureAwait(true);
 
+        await StepAsync("packages.audit", "M82", "Audit Dependencies lists the solution's packages with what brings each in, plans an update, and writes the bill of materials", async () =>
+        {
+            var offline = shell.Packages.Offline;
+            shell.Packages.Offline = true; // the fixture's local feed only
+            try
+            {
+                var vm = shell.OpenDependencyAudit() ?? throw new SmokeFailure("Dependency Audit did not open.");
+                await WaitAsync(() => vm is { IsLoading: false, Rows.Count: > 0 }, "the audit lists the packages", 120).ConfigureAwait(true);
+                vm.Selected = vm.Rows.FirstOrDefault(r => r.Id == "Codalus.Sample.Text" && r.Entry.BroughtBy.Count > 0)
+                              ?? throw new SmokeFailure($"No Codalus.Sample.Text that another package brings in; rows: {string.Join(", ", vm.Rows.Select(r => $"{r.Id} {r.Version} ({r.UsedBy})"))}; error: {vm.Error ?? "none"}.");
+                Check(vm.Selected.Entry.BroughtBy.Any(b => b.StartsWith("Codalus.Sample.Greeting/", StringComparison.Ordinal)), "Codalus.Sample.Greeting brings in Codalus.Sample.Text");
+                var greeting = vm.Rows.First(r => r.Id == "Codalus.Sample.Greeting");
+                var plan = await shell.Packages.PlanFixesAsync([new Projects.Protocol.PackageFixRequest(greeting.Id, greeting.Version, Latest: true)], prerelease: false, pinTransitive: false, CancellationToken.None).ConfigureAwait(true);
+                Check(plan.Fixes.Length + plan.Blocked.Length > 0, "the update is planned, or said why not");
+                using var bom = new MemoryStream();
+                Workbench.Packages.CycloneDxWriter.Write(bom, await shell.Packages.AuditAsync(prerelease: false, CancellationToken.None).ConfigureAwait(true), "Packages", ShellInfo.Version, DateTimeOffset.UtcNow, Guid.NewGuid());
+                Check(System.Text.Encoding.UTF8.GetString(bom.ToArray()).Contains("pkg:nuget/Codalus.Sample.Text@", StringComparison.Ordinal), "the bill of materials names the packages");
+            }
+            finally
+            {
+                shell.Packages.Offline = offline;
+            }
+        }, "packages.manage").ConfigureAwait(true);
+
         await StepAsync("packages.pack", "M9", "Pack writes the project's NuGet package", async () =>
         {
             var created = await shell.PackAsync(PlainProject).ConfigureAwait(true);
