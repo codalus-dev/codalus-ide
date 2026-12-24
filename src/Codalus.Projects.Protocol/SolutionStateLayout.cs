@@ -39,7 +39,14 @@ public static class SolutionStateLayout
         var gitignore = Path.Combine(root, ".gitignore");
         if (!File.Exists(gitignore))
         {
-            WriteAllTextAtomic(gitignore, "# Codalus IDE's per-user state for the solutions in this folder: never committed.\n*\n");
+            try
+            {
+                WriteAllTextAtomic(gitignore, "# Codalus IDE's per-user state for the solutions in this folder: never committed.\n*\n");
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && File.Exists(gitignore))
+            {
+                // Another writer made it at the same time (Windows refuses the second move while the first file is open).
+            }
         }
 
         if (created && OperatingSystem.IsWindows())
@@ -77,10 +84,13 @@ public static class SolutionStateLayout
         return Path.Combine(EnsureDirectory(solutionPath, isFolder), name);
     }
 
-    /// <summary>Writes through a temporary file and a rename, so a crash or a full disk never leaves half a file.</summary>
+    /// <summary>
+    /// Writes through a temporary file and a rename, so a crash or a full disk never leaves half a file. Each write has a
+    /// temporary file of its own: two threads of a process can write the same file at once.
+    /// </summary>
     public static void WriteAllTextAtomic(string path, string text)
     {
-        var temp = path + "." + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".tmp";
+        var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
             File.WriteAllText(temp, text);
