@@ -104,6 +104,25 @@ internal sealed partial class SmokeTest
             : (SweepStallLimit(firstRun), firstRun ? "its first run" : "a later run");
 
     /// <summary>
+    /// CI's Intel Mac stretches the garbage collector's short pauses: in one sweep, gen1 collections that kept 6 to 14 MB
+    /// paused the app for anything from 18 to 965 ms, where the same sweep's longest was 52 ms on Windows and 48 ms on
+    /// Linux with twice as much kept (run 51602879695, docs/ci-flakes.md).
+    /// </summary>
+    private static readonly bool s_sweepStretchesShortCollections =
+        Environment.GetEnvironmentVariable("CI") == "true" && OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+
+    /// <summary>
+    /// Whether a run's longest wait for the UI thread fails it. A garbage collector's pause in it counts, as users feel
+    /// it too, except where the machine stretches short ones (<paramref name="stretchesShortCollections"/>): there a wait
+    /// with no gen2 collection in the run is judged without its pause, and may still not pass a first run's limit in all.
+    /// </summary>
+    internal static bool SweepStalledTooLong(double stallMilliseconds, double gcPauseOfStall, int gen2Collections, TimeSpan limit, bool stretchesShortCollections) =>
+        stallMilliseconds > limit.TotalMilliseconds
+        && !(stretchesShortCollections && gen2Collections == 0
+             && stallMilliseconds - gcPauseOfStall <= limit.TotalMilliseconds
+             && stallMilliseconds <= 2000);
+
+    /// <summary>
     /// A run whose GC pauses add up to this much says which collections they were (<see cref="GcReport"/>): a 1.4 s pause
     /// on Windows (2026-11-02, docs/ci-flakes.md) came with only its length, and the sweep's other pauses stay under 200 ms.
     /// </summary>
@@ -1167,7 +1186,7 @@ internal sealed partial class SmokeTest
 
         var firstRun = _sweepRan.Add(command.Id);
         var (stallLimit, limitFor) = SweepStallLimit(command.Id, firstRun);
-        if (problem is null && stall > stallLimit.TotalMilliseconds)
+        if (problem is null && SweepStalledTooLong(stall, _sweepStall.GcPauseOfMaxMilliseconds, GC.CollectionCount(2) - gcMark.Gen2, stallLimit, s_sweepStretchesShortCollections))
         {
             problem = $"the UI thread stalled for {stall:0} ms (over {stallLimit.TotalMilliseconds:0} ms for {limitFor}; the GC paused {gcPause:0} ms of the run{(gc is null ? string.Empty : ": " + gc)}; it ran {_sweepStall.JobOfMax ?? "unsampled"}{(_sweepStall.CpuOfMax is { } cpu ? "; " + cpu : string.Empty)}{SweepStallStacks(command.Id, entry)}{(shell.Terminals.TakeSlowCalls() is { Count: > 0 } slow ? "; the terminals' slow calls: " + string.Join(", ", slow) : string.Empty)})";
 

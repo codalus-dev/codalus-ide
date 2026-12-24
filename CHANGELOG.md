@@ -2,6 +2,10 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.5.1
+
+- **Fixed: a .NET MAUI app that references a class library built, but didn't start on Windows Machine** ([user guide](docs/user-guide/maui.md#running-on-windows), [#920](https://github.com/codalus-dev/codalus-ide/issues/920), [#934](https://github.com/codalus-dev/codalus-ide/issues/934)): `F5` failed with NETSDK1005 ("Assets file … doesn't have a target for 'net11.0'"), because the build of the app's Windows target restored the library for the app's framework instead of its own. Archiving such an app did the same. A solution the old build left that way starts again without cleaning anything.
+
 ## 1.5.0
 
 **New since 1.4.0:**
