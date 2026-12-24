@@ -52,7 +52,7 @@ internal sealed partial class SmokeTest
             await exposing.WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(true);
             await WaitAsync(() => vm.Rows.Any(r => r.IsOpen && r.Detail.StartsWith("https://", StringComparison.Ordinal)), () => $"the port has a public URL ({vm.Status})").ConfigureAwait(true);
             await SettleAsync().ConfigureAwait(true);
-            Screenshot("smoke-test-tunnels.png");
+            await WebsiteScreenshotAsync("smoke-test-tunnels.png", TunnelsViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
 
             shell.Tunnels.CloseAll();
             await WaitAsync(() => vm.Rows.Count == 1, "a closed tunnel leaves the window").ConfigureAwait(true);

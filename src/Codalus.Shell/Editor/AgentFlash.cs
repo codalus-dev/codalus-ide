@@ -63,7 +63,7 @@ public sealed class AgentFlash : IBackgroundRenderer
         return shown;
     }
 
-    private static IEnumerable<(int From, int To)> Changed(DocumentChangeEventArgs change, DocumentLine first, DocumentLine last)
+    private IEnumerable<(int From, int To)> Changed(DocumentChangeEventArgs change, DocumentLine first, DocumentLine last)
     {
         if (change.InsertionLength == 0)
         {
@@ -72,8 +72,12 @@ public sealed class AgentFlash : IBackgroundRenderer
 
         if (change.RemovalLength == 0 || first == last || change.InsertionLength > MaxCompared || change.RemovalLength > MaxCompared)
         {
-            // Text that ends with its line break doesn't write the line after it.
-            var to = last.LineNumber > first.LineNumber && last.Offset == change.Offset + change.InsertionLength ? last.LineNumber - 1 : last.LineNumber;
+            // Whole lines put in before a line don't write that one. A file read again changes from the first letter that
+            // differs, so they can start after the indentation they share with it, and end with its.
+            var end = change.Offset + change.InsertionLength;
+            var whole = change.RemovalLength == 0 && last.LineNumber > first.LineNumber
+                && _editor.Document.GetText(last.Offset, end - last.Offset) == _editor.Document.GetText(first.Offset, change.Offset - first.Offset);
+            var to = whole || (last.LineNumber > first.LineNumber && last.Offset == end) ? last.LineNumber - 1 : last.LineNumber;
             yield return (first.LineNumber, to);
             yield break;
         }

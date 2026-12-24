@@ -636,6 +636,17 @@ public sealed class AiConsoleTests
         await ShellFixture.PumpUntil(() => document.Model.Text.LineCount > before && document.Controller!.AgentFlash.Lit.Count > 0);
         Assert.Equal([(1, 1)], document.Controller!.AgentFlash.Lit);
 
+        // A method added before another lights its own lines, not the next one's, whose indentation it shares.
+        var code = Path.Combine(setup.Folder, "Lit.cs");
+        const string Next = "    public int Next() => 2;\n}\n";
+        File.WriteAllText(code, "class Lit\n{\n" + Next);
+        await f.Shell.OpenFileAsync(code);
+        var lit = f.Shell.Editors.Single(e => e.Model.Path == code);
+        await ShellFixture.PumpUntil(() => lit.Controller is not null);
+        File.WriteAllText(code, "class Lit\n{\n    public int Added() => 1;\n\n" + Next);
+        await ShellFixture.PumpUntil(() => lit.Controller!.AgentFlash.Lit.Count > 0);
+        Assert.Equal([(3, 4)], lit.Controller!.AgentFlash.Lit);
+
         // Waiting: the item says so, and its click shows the console.
         activity.Report(tab.TurnSource, new AgentReport(AgentDoing.Waiting, "Allow it?"));
         await ShellFixture.PumpUntil(() => Agents() is [{ Text: "$(warning) Claude is waiting for you" }]);
