@@ -53,7 +53,7 @@ public sealed partial class ShellHost
         }
 
         var container = profile.Target == PublishTarget.Container;
-        var properties = PublishProfiles.Properties(profile, container ? ContainerEngine.Name : null);
+        var properties = PublishProfiles.Properties(profile, container ? ContainerEngine.Name : null, Solutions.Projects.TryGetValue(project, out var info) ? info.TargetFrameworks : null);
         Workbench.Output.Show(Builds.Channel);
         var result = await Builds.BuildAsync(container ? BuildTargets.PublishContainer : BuildTargets.Publish, project, properties, CancellationToken.None).ConfigureAwait(true);
         var name = Path.GetFileNameWithoutExtension(project);

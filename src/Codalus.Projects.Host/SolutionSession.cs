@@ -431,6 +431,9 @@ internal sealed partial class SolutionSession : IAsyncDisposable
     private async Task EvaluateLockedAsync(IReadOnlyList<string> projects, DesignTimeMode designTime, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
+        // One configuration for the whole evaluation: a switch meanwhile changes Active before this one ends, and its
+        // results would be kept as the other configuration's.
+        var active = Active;
         var context = EvaluationContext.Create(EvaluationContext.SharingPolicy.Shared);
         var done = 0;
         var progressGate = new Lock();
@@ -443,7 +446,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             new ParallelOptions { MaxDegreeOfParallelism = checking ? ChecksAtATime : EvaluationsAtATime, CancellationToken = cancellationToken },
             async (project, token) =>
             {
-                var (configuration, platform) = ProjectConfiguration(project);
+                var (configuration, platform) = ProjectConfiguration(project, null, active);
                 var result = IsUnloaded(project)
                     ? new EvaluatedProject(UnloadedInfo(project), [])
                     : EvaluateWithRetry(project, configuration, platform, context);
@@ -480,7 +483,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 }
             }).ConfigureAwait(false);
         _watcher?.SetImports(_evaluated.Values.SelectMany(e => e.Imports));
-        await _events.LogAsync("info", $"Evaluated {projects.Count} project(s) in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({Active.Name}).").ConfigureAwait(false);
+        await _events.LogAsync("info", $"Evaluated {projects.Count} project(s) in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({active.Name}).").ConfigureAwait(false);
 
         // An import that changed on disk while it was evaluated, or one the check before couldn't know of (a project's new
         // import, read before by another project): its key says so, and the next evaluation reads it again.
@@ -522,7 +525,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             ScheduleDesignTimeBuilds(build);
         }
 
-        KeepEvaluations(projects, [.. different.Distinct(s_pathComparer)]);
+        KeepEvaluations(projects, [.. different.Distinct(s_pathComparer)], active);
     }
 
     /// <summary>The loaded projects that reference <paramref name="projects"/>, directly or not (a project among them that references another one included).</summary>
@@ -598,16 +601,17 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
     private (string Configuration, string Platform) ProjectConfiguration(string projectPath) => ProjectConfiguration(projectPath, null);
 
-    /// <summary>As <see cref="ProjectConfiguration(string)"/>, the solution's projects looked up in <paramref name="solutionProjects"/> (<see cref="SolutionProjectsByPath"/>).</summary>
-    private (string Configuration, string Platform) ProjectConfiguration(string projectPath, IReadOnlyDictionary<string, SolutionProjectModel>? solutionProjects)
+    /// <summary>As <see cref="ProjectConfiguration(string)"/>, the solution's projects looked up in <paramref name="solutionProjects"/> (<see cref="SolutionProjectsByPath"/>), for <paramref name="active"/> (null: the active configuration).</summary>
+    private (string Configuration, string Platform) ProjectConfiguration(string projectPath, IReadOnlyDictionary<string, SolutionProjectModel>? solutionProjects, SolutionConfigurationInfo? active = null)
     {
-        var (configuration, platform) = (Active.Configuration, Active.Platform);
+        active ??= Active;
+        var (configuration, platform) = (active.Configuration, active.Platform);
         var project = solutionProjects is not null
             ? solutionProjects.GetValueOrDefault(projectPath)
             : _model?.SolutionProjects.FirstOrDefault(p => s_pathComparer.Equals(Full(System.IO.Path.GetDirectoryName(Path)!, p.FilePath), projectPath));
         if (project is not null)
         {
-            var mapped = project.GetProjectConfiguration(Active.Configuration, Active.Platform);
+            var mapped = project.GetProjectConfiguration(active.Configuration, active.Platform);
             configuration = mapped.Item1 ?? configuration;
             platform = mapped.Item2 ?? platform;
         }

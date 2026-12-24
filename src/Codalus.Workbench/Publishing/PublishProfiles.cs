@@ -190,8 +190,9 @@ public static class PublishProfiles
     /// The global properties of a publish with <paramref name="profile"/> (saved as a file first): the profile by name
     /// (the SDK imports it early enough for restore), <c>_IsPublishing</c> as <c>dotnet publish</c> sets it, and the
     /// configuration. A container publish to the local engine names it (<c>LocalRegistry</c>).
+    /// <paramref name="frameworks"/> are the project's target frameworks.
     /// </summary>
-    public static Dictionary<string, string> Properties(PublishProfile profile, string? localEngine = null)
+    public static Dictionary<string, string> Properties(PublishProfile profile, string? localEngine = null, IReadOnlyList<string>? frameworks = null)
     {
         var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -205,6 +206,13 @@ public static class PublishProfiles
         {
             properties["RuntimeIdentifier"] = rid;
             properties["SelfContained"] = profile.SelfContained || profile.NativeAot ? "true" : "false";
+        }
+
+        // A project with several frameworks publishes one, named as 'dotnet publish -f' does: the profile's own property
+        // comes too late to choose it (NETSDK1129). One with a single framework publishes that, whatever an old profile says.
+        if (frameworks is { Count: > 1 } && profile.TargetFramework is { Length: > 0 } framework && frameworks.Contains(framework, StringComparer.OrdinalIgnoreCase))
+        {
+            properties["TargetFramework"] = framework;
         }
 
         if (profile.Target == PublishTarget.Container && string.IsNullOrEmpty(profile.ContainerRegistry) && localEngine is not null)

@@ -23,7 +23,7 @@ internal sealed partial class SolutionSession
 
     private string EvaluationCacheIdentity => EvaluationCache.Identity(SdkPath);
 
-    private string EvaluationCacheDirectory => EvaluationCache.Directory(SolutionStateLayout.Directory(Path, IsFolder), Active.Name);
+    private string EvaluationCacheDirectory(SolutionConfigurationInfo active) => EvaluationCache.Directory(SolutionStateLayout.Directory(Path, IsFolder), active.Name);
 
     /// <summary>
     /// Shows <paramref name="projects"/> as the evaluation cache kept them, under <see cref="_evaluationLock"/>, before
@@ -46,7 +46,8 @@ internal sealed partial class SolutionSession
             return false;
         }
 
-        var directory = EvaluationCacheDirectory;
+        var active = Active;
+        var directory = EvaluationCacheDirectory(active);
         if (!Directory.Exists(directory))
         {
             return false;
@@ -62,7 +63,7 @@ internal sealed partial class SolutionSession
         Parallel.For(0, projects.Count, new ParallelOptions { MaxDegreeOfParallelism = EvaluationsAtATime, CancellationToken = cancellationToken }, i =>
         {
             var project = projects[i];
-            var (configuration, platform) = ProjectConfiguration(project, solutionProjects);
+            var (configuration, platform) = ProjectConfiguration(project, solutionProjects, active);
             if (IsUnloaded(project))
             {
                 kept[i] = new EvaluatedProject(UnloadedInfo(project), []);
@@ -113,7 +114,7 @@ internal sealed partial class SolutionSession
         var why = all ? string.Empty
             : ": " + string.Join("; ", Enumerable.Range(0, projects.Count).Where(i => kept[i] is null).Take(5).Select(i => $"{System.IO.Path.GetFileName(projects[i])}: {misses[i]}"))
                    + (projects.Count - shown > 5 ? $"; and {projects.Count - shown - 5} more" : string.Empty);
-        await _events.LogAsync("info", $"Showing {shown} of {projects.Count} project(s) as evaluated in the last session, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({Active.Name})"
+        await _events.LogAsync("info", $"Showing {shown} of {projects.Count} project(s) as evaluated in the last session, in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({active.Name})"
                                        + (all ? "; checking them now." : why + ".")).ConfigureAwait(false);
         if (!all)
         {
@@ -133,9 +134,10 @@ internal sealed partial class SolutionSession
     /// <summary>
     /// Keeps the evaluations of <paramref name="different"/> (those of <paramref name="evaluated"/> that aren't as they
     /// were before: new, changed, or no longer loading) for the next session, under <see cref="_evaluationLock"/>. After an
-    /// evaluation of every project, the entries of projects the solution no longer has go.
+    /// evaluation of every project, the entries of projects the solution no longer has go. They are kept for
+    /// <paramref name="active"/>, the configuration they were evaluated with, which a switch may have replaced since.
     /// </summary>
-    private void KeepEvaluations(IReadOnlyList<string> evaluated, IReadOnlyCollection<string> different)
+    private void KeepEvaluations(IReadOnlyList<string> evaluated, IReadOnlyCollection<string> different, SolutionConfigurationInfo active)
     {
         if (!EvaluationCache.Enabled || _evaluationCacheUnwritable || (different.Count == 0 && evaluated.Count == 0))
         {
@@ -146,7 +148,7 @@ internal sealed partial class SolutionSession
         try
         {
             SolutionStateLayout.EnsureDirectory(Path, IsFolder);
-            directory = EvaluationCacheDirectory;
+            directory = EvaluationCacheDirectory(active);
             Directory.CreateDirectory(directory);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -168,7 +170,7 @@ internal sealed partial class SolutionSession
 
             // Kept: a loaded project, read from the files as they are (an import MSBuild had read before it changed on
             // disk isn't what the next session finds there).
-            var (configuration, platform) = ProjectConfiguration(project, solutionProjects);
+            var (configuration, platform) = ProjectConfiguration(project, solutionProjects, active);
             var written = evaluation.Info.State == ProjectStates.Loaded && evaluation.Fingerprint is not null && evaluation.StaleImports.Count == 0 && evaluation.Stamps.Count > 0
                 ? EvaluationCache.Write(directory, new EvaluationCacheEntry(EvaluationCache.Schema, identity, configuration, platform, evaluation.Info, [.. evaluation.Imports],
                     evaluation.AssetsFile, evaluation.AssetsStamp, evaluation.Fingerprint, evaluation.IntermediateDirectory, evaluation.NetFrameworkRestore, evaluation.PerFramework,

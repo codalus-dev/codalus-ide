@@ -502,6 +502,60 @@ public sealed class DebugStartAgainTests : IDisposable
         AssertNoProgramLeft();
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(DebugService.StartupAttempts)]
+    public async Task A_start_netcoredbg_gets_stuck_on_starts_again(int stuck)
+    {
+        // Linux CI (run 51558380180): netcoredbg said the launch worked and reported the process and its first thread,
+        // then nothing: the session stayed Running for good, and the program ran none of its code.
+        await using var debug = new DebugService(() => null);
+        var output = new System.Text.StringBuilder();
+        var ended = new List<int?>();
+        var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
+        debug.Ended += (_, code) => { lock (ended) { ended.Add(code); } done.TrySetResult(code); };
+        var launch = JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["failStarts"] = stuck, ["startsFile"] = _starts, ["startSticks"] = true });
+
+        var start = debug.StartAsync(
+            async ct =>
+            {
+                var adapter = await DebugAdapter.StartAsync(DebugAdapterStartInfo.Local(NetcoredbgStandIn), ct);
+                adapter.StuckRuntimeWait = TimeSpan.FromSeconds(1);
+                return adapter;
+            },
+            a => a.LaunchAsync(launch, DapJsonContext.Default.JsonElement, Timeout()),
+            attached: false,
+            [new DebugProcess("Program", null, DebugProcess.Launched, null)],
+            Timeout());
+
+        if (stuck == DebugService.StartupAttempts)
+        {
+            // Every start got stuck: it fails and says so, where the session would have stayed on.
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => start);
+            Assert.Contains("The debugger got stuck starting the program", error.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            await start;
+            Assert.Equal(7, await done.Task.WaitAsync(Timeout()));
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+            Assert.Equal([7], ended);
+        }
+
+        string text;
+        lock (output)
+        {
+            text = output.ToString();
+        }
+
+        Assert.Contains("the program's runtime loaded nothing in 1 seconds", text, StringComparison.Ordinal);
+        Assert.Contains("starting again (2 of 3)", text, StringComparison.Ordinal);
+        Assert.Equal(stuck, ProgramIds().Length);
+        Assert.Equal(DebugState.Idle, debug.State);
+        AssertNoProgramLeft();
+    }
+
     [Fact]
     public async Task A_start_whose_program_ended_before_its_runtime_started_starts_again_and_the_session_ends_once()
     {

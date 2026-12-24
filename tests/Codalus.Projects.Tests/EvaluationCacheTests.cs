@@ -515,6 +515,34 @@ public sealed class EvaluationCacheIntegrationTests : IAsyncLifetime
         Assert.Contains("Showing 3 of 3 project(s)", Log(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A switch back while the evaluations of the configuration switched to are being kept: they were written into its
+    /// folder as the other configuration's, so it had none on the next switch (Linux CI, run 51547941206).
+    /// </summary>
+    [Fact]
+    public async Task Evaluations_are_kept_for_the_configuration_they_were_evaluated_with()
+    {
+        await OpenFirstAsync();
+        lock (_log)
+        {
+            _log.Clear();
+        }
+
+        await _service.SetConfigurationAsync(new SolutionConfigurationInfo("Release", "Any CPU"), Timeout());
+        await WaitUntilAsync(() => Logged("Evaluated 3 project(s)"), "the evaluation for Release");
+        await _service.SetConfigurationAsync(new SolutionConfigurationInfo("Debug", "Any CPU"), Timeout());
+        await WaitUntilAsync(() => Logged("Checked 3 project(s)"), "the check of Debug");
+
+        lock (_log)
+        {
+            _log.Clear();
+        }
+
+        await _service.SetConfigurationAsync(new SolutionConfigurationInfo("Release", "Any CPU"), Timeout());
+        await WaitUntilAsync(() => Logged("as evaluated in the last session"), "Release shown again");
+        Assert.Contains("Showing 3 of 3 project(s)", Log(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Another_configuration_has_its_own_evaluations()
     {

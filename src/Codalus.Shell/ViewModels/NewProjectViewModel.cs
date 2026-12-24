@@ -162,6 +162,7 @@ public sealed class NewProjectViewModel : ObservableObject, ILoadable, IDisposab
     private bool _docker;
     private bool _aspire;
     private string? _globalJsonWarning;
+    private string? _enclosingProject;
     private CancellationTokenSource? _warning;
 
     private bool _isCreating;
@@ -956,6 +957,30 @@ public sealed class NewProjectViewModel : ObservableObject, ILoadable, IDisposab
         private set => SetField(ref _targetError, value);
     }
 
+    /// <summary>The new project's folder is inside another project's, which would compile its files too (#920): a warning, not an error.</summary>
+    public string? NestedWarning => _enclosingProject is null ? null
+        : Localizer.Format("msg.newProject.insideProject", "This folder is inside the project {0}, which would compile the new project's files as its own and fail to build.", Path.GetFileNameWithoutExtension(_enclosingProject));
+
+    /// <summary>The folder beside the enclosing project's, which <see cref="UseFolderBeside"/> makes the location; null when there is none.</summary>
+    public string? FolderBeside => _enclosingProject is null ? null : Path.GetDirectoryName(Path.GetDirectoryName(_enclosingProject));
+
+    /// <summary>Moves the location out of the enclosing project's folder.</summary>
+    public void UseFolderBeside()
+    {
+        if (FolderBeside is { } folder)
+        {
+            Location = folder;
+        }
+    }
+
+    private void SetEnclosingProject(string? project)
+    {
+        if (SetField(ref _enclosingProject, project, nameof(NestedWarning)))
+        {
+            OnPropertyChanged(nameof(FolderBeside));
+        }
+    }
+
     public bool IsValidating
     {
         get => _isValidating;
@@ -1103,8 +1128,8 @@ public sealed class NewProjectViewModel : ObservableObject, ILoadable, IDisposab
 
             var rules = _services.Rules;
             var namesOk = _nameError is null || IsBlankSolution;
-            var (target, trusted) = await Task.Run(
-                () => (plan.Location is null || !namesOk ? null : plan.ValidateTarget(rules), plan.Location is not null && _services.IsTrusted(plan.Location)),
+            var (target, trusted, enclosing) = await Task.Run(
+                () => (plan.Location is null || !namesOk ? null : plan.ValidateTarget(rules), plan.Location is not null && _services.IsTrusted(plan.Location), plan.Location is null || !namesOk ? null : plan.EnclosingProject()),
                 token).ConfigureAwait(true);
             if (token.IsCancellationRequested)
             {
@@ -1112,6 +1137,7 @@ public sealed class NewProjectViewModel : ObservableObject, ILoadable, IDisposab
             }
 
             TargetError = target;
+            SetEnclosingProject(target is null ? enclosing : null);
             LocationTrusted = trusted;
             IsValidating = false;
         }
