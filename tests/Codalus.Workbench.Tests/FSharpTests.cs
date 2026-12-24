@@ -227,6 +227,35 @@ public sealed class FSharpTests : IDisposable
         Assert.False(unknown.IsInstalled);
     }
 
+    [Theory]
+    [InlineData("net10.0")]
+    [InlineData("net8.0")]
+    public async Task Of_the_packages_builds_on_disk_the_one_the_install_chose_is_the_tool(string chosen)
+    {
+        // dotnet tool install extracts the whole package, the net8.0 placeholder too: taking the first build the file
+        // system listed refused the tool with the .NET 10 SDK there, or took one the SDK can't run (Linux CI, run 51566646141).
+        using var tools = new FSharpTools(Path.Combine(_root, "cache"), "dotnet", async (_, arguments, _, _) =>
+        {
+            await InstallAsync(arguments, "net8.0");
+            var result = await InstallAsync(arguments, "net10.0");
+            var (tool, version) = (arguments[2], arguments[4]);
+            await File.WriteAllTextAsync(Path.Combine(arguments[^1], ".store", tool, version, "project.assets.json"),
+                $$"""{"version": 3, "targets": {"net11.0/linux-x64": {"{{tool}}/{{version}}": {"type": "package", "tools": {"tools/{{chosen}}/any/{{tool}}.dll": {} } } } } }""", TestContext.Current.CancellationToken);
+            return result;
+        });
+        if (chosen == "net10.0")
+        {
+            await tools.EnsureAsync(null, TestContext.Current.CancellationToken);
+            Assert.Equal(10, FSharpTools.ToolMajor(Assert.Single(tools.Launch()!.Arguments)));
+        }
+        else
+        {
+            var placeholder = await Assert.ThrowsAsync<InvalidOperationException>(() => tools.EnsureAsync(null, TestContext.Current.CancellationToken));
+            Assert.Contains("needs the .NET 10 SDK", placeholder.Message, StringComparison.Ordinal);
+            Assert.False(tools.IsInstalled);
+        }
+    }
+
     [Fact]
     public async Task A_failed_install_says_why_and_leaves_nothing_half_installed()
     {
