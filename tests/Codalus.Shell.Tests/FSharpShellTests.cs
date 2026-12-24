@@ -349,7 +349,7 @@ public sealed class FSharpTestingTests
         List<Workbench.Testing.TestNode> Leaves() => f.Shell.Tests.Read(_ => project.Leaves().Where(l => l != project).ToList());
         await ShellFixture.PumpUntil(() => Leaves().Select(l => l.Label).SequenceEqual(expected), seconds: 60, describe: () => "the tests were: " + string.Join(", ", Leaves().Select(l => l.Label)));
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(folder, "FsTests"), "FsTests.dll", SearchOption.AllDirectories)); // not built
-        Assert.False(f.Shell.FSharp.IsInstalled);
+        Assert.DoesNotContain(f.Shell.Languages.Describe(), s => s.StartsWith(ShellHost.FSharpLanguageId + ":", StringComparison.Ordinal)); // no F# server started for it
         var before = Leaves();
         Assert.All(before, l => Assert.EndsWith("ShapesTests.fs", l.Uri, StringComparison.Ordinal));
 
