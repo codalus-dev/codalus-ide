@@ -340,11 +340,28 @@ public sealed class FSharpTestingTests
         Assert.Contains(expecto.Children, c => c.Name == "Mono.Cecil");
 
         // The project shows before it's built; running it builds, discovers and runs its tests.
-        // The project shows before its sources are read (the F# server starts for that read): it waited 120 s on a loaded
-        // Windows runner (stress run 44992968217).
         await ShellFixture.PumpUntil(() => f.Shell.Tests.Read(roots => roots.Any(r => r.Label == "FsTests")), seconds: 120,
             describe: () => "the Test Explorer had: " + f.Shell.Tests.Read(roots => string.Join(", ", roots.Select(r => r.Label))));
         var project = f.Shell.Tests.Read(roots => roots.Single(r => r.Label == "FsTests"));
+
+        // Its tests too, read from the source without FsAutoComplete (M96, ADR 0153), each at its line for the run icons.
+        string[] expected = ["a rectangle's area is width times height", "the total area adds the areas"];
+        List<Workbench.Testing.TestNode> Leaves() => f.Shell.Tests.Read(_ => project.Leaves().Where(l => l != project).ToList());
+        await ShellFixture.PumpUntil(() => Leaves().Select(l => l.Label).SequenceEqual(expected), seconds: 60, describe: () => "the tests were: " + string.Join(", ", Leaves().Select(l => l.Label)));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(folder, "FsTests"), "FsTests.dll", SearchOption.AllDirectories)); // not built
+        Assert.False(f.Shell.FSharp.IsInstalled);
+        var before = Leaves();
+        Assert.All(before, l => Assert.EndsWith("ShapesTests.fs", l.Uri, StringComparison.Ordinal));
+
+        // A file written outside the IDE is read again.
+        var source = Path.Combine(folder, "FsTests", "ShapesTests.fs");
+        var original = await File.ReadAllTextAsync(source);
+        await File.WriteAllTextAsync(source, original.Replace("adds the areas", "was renamed", StringComparison.Ordinal));
+        await ShellFixture.PumpUntil(() => Leaves().Any(l => l.Label == "the total area was renamed"), seconds: 60);
+        await File.WriteAllTextAsync(source, original);
+        await ShellFixture.PumpUntil(() => Leaves().Select(l => l.Label).SequenceEqual(expected), seconds: 60);
+        before = Leaves();
+
         await f.Shell.RunTestsAsync(Workbench.Testing.TestRunKind.Run, [project.Key]);
         try
         {
@@ -354,6 +371,9 @@ public sealed class FSharpTestingTests
         {
             Assert.Fail("Tests: " + f.Shell.Tests.Read(_ => string.Join(", ", project.Leaves().Select(l => $"{l.Label}={l.Outcome}"))) + "\n" + string.Join("\n", f.Shell.Workbench.Output.Channels.Select(c => $"== {c.Name}\n{c.GetText()}")));
         }
+
+        // The results are of the tests listed before the build, not of others beside them.
+        Assert.Equal(before.Select(l => l.Key), Leaves().Select(l => l.Key));
 
         // Expecto's names: the test list is the class, each test a method.
         var leaves = f.Shell.Tests.Read(_ => project.Leaves().Select(l => l.Label).ToList());

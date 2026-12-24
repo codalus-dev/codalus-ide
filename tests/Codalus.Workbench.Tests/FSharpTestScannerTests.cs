@@ -164,6 +164,12 @@ public sealed class FSharpTestScannerTests
                 "Shapes.adds 1 / 5 ", "Shapes / holds", "Shapes / configured", "P / t", "S / in order",
             ],
             Methods(code));
+
+        // A list's place is its own, not its first test's: the two are run from their own lines.
+        var found = FSharpDeclarationScanner.Tests(code, "/src/Tests.fs");
+        Assert.Equal(8, found.Single(t => t is { Kind: TestCandidateKinds.Class, Type: "Shapes" }).Range.Start.Line);
+        Assert.Equal(14, found.Single(t => t is { Kind: TestCandidateKinds.Class, Type: "Shapes.Inner list" }).Range.Start.Line);
+        Assert.Equal(15, found.Single(t => t.Name == "deep").Range.Start.Line);
     }
 
     [Fact]

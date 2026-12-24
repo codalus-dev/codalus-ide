@@ -217,10 +217,9 @@ public static partial class FSharpDeclarationScanner
             }
         }
 
-        var lists = new List<(int Depth, string? Name)>();
+        var lists = new List<(int Depth, string? Name, Token Keyword, Token Title)>();
         var classes = new HashSet<string>(StringComparer.Ordinal);
-        string? opening = null; // a list named, whose bracket is next
-        var named = false;
+        (string? Name, Token Keyword, Token Title)? opening = null; // a list, whose bracket is next
         var depth = 0;
         for (var i = start; i < end; i++)
         {
@@ -228,10 +227,10 @@ public static partial class FSharpDeclarationScanner
             if (IsPunct(text, token, '['))
             {
                 depth++;
-                if (named)
+                if (opening is { } list)
                 {
-                    lists.Add((depth, opening));
-                    named = false;
+                    lists.Add((depth, list.Name, list.Keyword, list.Title));
+                    opening = null;
                 }
             }
             else if (IsPunct(text, token, ']'))
@@ -249,8 +248,7 @@ public static partial class FSharpDeclarationScanner
                 var plain = word.Length > 1 && word[0] is 'p' or 'f' && word.AsSpan(1).StartsWith("test") ? word[1..] : word;
                 if (plain == "testList")
                 {
-                    opening = i + 1 < end ? StringValue(text, tokens[i + 1]) : null;
-                    named = true;
+                    opening = i + 1 < end ? (StringValue(text, tokens[i + 1]), token, tokens[i + 1]) : null;
                 }
                 else if (s_expectoTests.Contains(plain))
                 {
@@ -278,7 +276,7 @@ public static partial class FSharpDeclarationScanner
             var (type, method) = (split[..dot], split[(dot + 1)..]);
             if (classes.Add(type))
             {
-                found.Add(new TestCandidate(TestCandidateKinds.Class, type[(type.LastIndexOf('.') + 1)..], type, NamespaceOf(type), lines.Range(keyword, keyword), lines.Range(keyword, keyword), false));
+                found.Add(new TestCandidate(TestCandidateKinds.Class, type[(type.LastIndexOf('.') + 1)..], type, NamespaceOf(type), lines.Range(lists[^1].Keyword, lists[^1].Title), lines.Range(lists[^1].Title, lists[^1].Title), false));
             }
 
             found.Add(new TestCandidate(TestCandidateKinds.Method, method, type, NamespaceOf(type), lines.Range(keyword, name), lines.Range(name, name), false));
