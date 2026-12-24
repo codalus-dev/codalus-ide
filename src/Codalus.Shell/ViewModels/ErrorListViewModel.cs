@@ -144,6 +144,12 @@ public sealed class ErrorListViewModel : ObservableObject
     /// <summary>Fix with AI for a row (M51): opens it, then fixes the diagnostic at the caret through the preview.</summary>
     public Func<ErrorListRow, Task>? FixWithAi { get; set; }
 
+    /// <summary>Opens the dependency audit at the package that one of NuGet's audit warnings names (M82).</summary>
+    public Action<ErrorListRow>? ShowInDependencyAudit { get; set; }
+
+    /// <summary>NuGet's audit warnings: a package with a known vulnerability, low (NU1901) to critical (NU1904).</summary>
+    public static bool IsPackageVulnerability(ErrorListRow row) => row.Code is "NU1901" or "NU1902" or "NU1903" or "NU1904";
+
     /// <summary>Explain with AI for a row (M51): asks AI Chat about it with the code around it.</summary>
     public Func<ErrorListRow, Task>? ExplainWithAi { get; set; }
 

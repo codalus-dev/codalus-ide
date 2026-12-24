@@ -188,6 +188,42 @@ public sealed class TableHeaderTests
     }
 
     [AvaloniaFact]
+    public void Selecting_a_row_of_a_table_wider_than_its_pane_doesnt_scroll_it_sideways()
+    {
+        TableStates.Restore(null);
+        var rows = Enumerable.Range(0, 100).Select(i => new Row("row " + i, i)).ToList();
+        var list = new ListBox();
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+        var header = new TableHeader { Id = "test.wide", Target = list, ItemsSource = rows, Columns = { new TableColumn { Header = "Name", Width = 300 }, new TableColumn { Header = "Size", Width = 300 } } };
+        DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
+        var pane = new ScrollViewer
+        {
+            Width = 300,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = new DockPanel { Width = 600, Children = { header, list } },
+        };
+        var window = new Window { Width = 400, Height = 300, Content = pane };
+        window.Show();
+        ShellFixture.Pump();
+
+        list.SelectedIndex = 60;
+        list.ScrollIntoView(60);
+        ShellFixture.Pump();
+        list.ContainerFromIndex(60)!.Focus();
+        ShellFixture.Pump();
+        Assert.Equal(0, pane.Offset.X);
+        Assert.True(list.Scroll!.Offset.Y > 0);
+
+        // Where it was scrolled to stays, too.
+        pane.Offset = new Avalonia.Vector(50, 0);
+        list.ContainerFromIndex(60)!.BringIntoView();
+        ShellFixture.Pump();
+        Assert.Equal(50, pane.Offset.X);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_header_with_the_rows_sorts_them_itself_and_follows_their_changes()
     {
         TableStates.Restore(null);

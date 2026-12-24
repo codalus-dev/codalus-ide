@@ -49,6 +49,33 @@ When a project manages versions centrally (`ManagePackageVersionsCentrally` in `
 
 Setting **NuGet → Offline** limits the package manager to local sources (folders) and the global packages folder. Restore is not affected.
 
+## Dependency Audit
+
+**Project → Audit Dependencies** (also in the solution's context menu) checks every package of the solution at once, those that other packages bring in too:
+
+| Tab | Shows |
+|---|---|
+| **All** | Every package and version the projects were restored with. |
+| **Vulnerable** | Packages with a **known vulnerability**, and how severe it is. |
+| **Deprecated** | Versions their owners deprecated, with the package to use instead when they name one. |
+| **Outdated** | Packages your projects ask for that have a newer version supporting the projects' frameworks. |
+| **Different versions** | Packages that projects use at different versions. |
+
+Each row has the package's licence and who uses it: the projects that ask for it, or *through* the package that brings it in. Select one for its advisories, the lowest newer version without a known vulnerability, and each project's use of it. The search box looks in packages, licences and projects; a click on a column's header sorts by it.
+
+Known vulnerabilities come from the sources that publish them, as nuget.org does (`auditSources` in `NuGet.Config`, or your package sources). When none does, or you're [offline](#offline), the window says that they weren't checked. A project that hasn't been restored is named, with **Restore Packages**.
+
+### Fixing what it finds
+
+- **Fix Vulnerable Packages…** moves every vulnerable package to the lowest version without a known vulnerability. For one that another package brings in, it updates **the package that brings it in**, to the lowest version that brings in a safe one. When there's no such version, it adds a reference of its own for the vulnerable package.
+- **Update Selected…** moves the ticked packages to their latest version, or, from its arrow, **To the Lowest Safe Version…**.
+
+You see the changes first, with the files they're written to (`Directory.Packages.props` under [Central Package Management](#central-package-management)), and can untick any. What can't be updated is listed with the reason. Then the solution is restored and checked again.
+
+NuGet's own warnings about vulnerable packages (`NU1901` to `NU1904`) have **Show in Dependency Audit** in their menu in the Error List.
+
+Agents can ask for the same findings ([tools for agents](ai.md#the-ides-tools)). Projects with a `packages.config` aren't checked, and the window names them ([Convert to SDK-style](net-framework.md#convert-to-sdk-style) moves their packages into the project file, where they are); nor are npm packages.
+
 ## Package sources
 
 **Package Sources…** (Project menu, or the gear in the package manager) lists the sources of the solution's `NuGet.Config` files in priority order. You can:

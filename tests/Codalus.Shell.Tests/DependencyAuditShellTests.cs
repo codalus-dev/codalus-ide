@@ -124,6 +124,32 @@ public sealed class DependencyAuditShellTests
     }
 
     [AvaloniaFact]
+    public async Task NuGets_audit_warning_opens_the_audit_at_its_package()
+    {
+        await using var feed = MockAuditFeed.Sample();
+        await using var f = ShellFixture.Create();
+        var (audit, root) = await OpenAsync(f, feed);
+        audit.Search = "nothing";
+        var project = Path.Combine(root, "App", "App.csproj");
+        ErrorListRow Row(string code, string message) => new("warning", code, message, "App", "App.csproj", 1, 1, project, new Codalus.LanguageServices.Protocol.Position(0, 0));
+        static List<string?> Headers(List<Control> items) => [.. items.OfType<MenuItem>().Select(i => i.Header as string)];
+        var view = new ErrorListView { DataContext = f.Shell.ErrorList };
+        var warning = Row("NU1903", $"Package 'Contoso.Json' 1.0.0 has a known high severity vulnerability, {MockAuditFeed.Advisory}");
+
+        Assert.DoesNotContain("Show in Dependency Audit", Headers(view.MenuItems(f.Shell.ErrorList, Row("NU1603", "Contoso.Json 1.0.0 was not found"))));
+        Assert.Contains("Show in Dependency Audit", Headers(view.MenuItems(f.Shell.ErrorList, warning)));
+        f.Shell.ErrorList.ShowInDependencyAudit!(warning);
+        Assert.Equal(("Contoso.Json", "1.0.0", string.Empty), (audit.Selected?.Id, audit.Selected?.Version, audit.Search));
+
+        // Closed before: it opens, and selects the package once it's read.
+        f.Shell.Layout.CloseDocument(f.Shell.Layout.ActiveDocument!);
+        f.Shell.ErrorList.ShowInDependencyAudit!(warning);
+        var opened = Assert.IsType<DependencyAuditDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
+        Assert.NotSame(audit, opened);
+        await ShellFixture.PumpUntil(() => opened.Selected?.Id == "Contoso.Json", seconds: 60);
+    }
+
+    [AvaloniaFact]
     public async Task Agents_audit_the_packages_without_the_projects_excluded_from_AI()
     {
         await using var feed = MockAuditFeed.Sample();

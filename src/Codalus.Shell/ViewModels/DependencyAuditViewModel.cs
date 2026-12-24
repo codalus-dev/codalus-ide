@@ -69,6 +69,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
     private bool _rebuilding;
     private string? _error;
     private string? _restoreStatus;
+    private string? _reveal;
     private bool _disposed;
 
     public DependencyAuditViewModel(PackageService packages, SolutionService solutions, DependencyAuditContext context)
@@ -244,7 +245,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
                 return _isLoading ? Localizer.Get("msg.dependencyAudit.reading", "Reading the solution's packages and asking the package sources about them…") : string.Empty;
             }
 
-            var counts = Localizer.Format("msg.dependencyAudit.summary", "Packages: {0}. Projects: {1}.", audit.Entries.Count, audit.Result.Projects.Count(p => p.Restored));
+            var counts = Localizer.Format("msg.dependencyAudit.summary", "Packages: {0}. Projects: {1}.", audit.Entries.Count, audit.Result.Projects.Count(p => p is { Restored: true, PackagesConfig: false }));
             return audit.Result.AdvisorySources.Length > 0
                 ? counts + " " + Localizer.Format("msg.dependencyAudit.advisoriesFrom", "Known vulnerabilities from {0}.", string.Join(", ", audit.Result.AdvisorySources))
                 : counts;
@@ -269,6 +270,11 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
             else if (audit.Result.AdvisorySources.Length == 0)
             {
                 warnings.Add(Localizer.Get("msg.dependencyAudit.noAdvisories", "No package source publishes known vulnerabilities, so they weren't checked. Add one, such as nuget.org, to auditSources in NuGet.Config."));
+            }
+
+            if (audit.Result.Projects.Where(p => p.PackagesConfig).Select(p => p.Name).ToList() is { Count: > 0 } old)
+            {
+                warnings.Add(Localizer.Format("msg.dependencyAudit.packagesConfig", "Projects with a packages.config aren't checked: {0}. Convert to SDK-Style, in a project's context menu, moves its packages into the project file, and they're checked from there.", string.Join(", ", old)));
             }
 
             warnings.AddRange(audit.Result.Errors.Select(e => $"{e.Source}: {e.Message}"));
@@ -299,6 +305,39 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
             AuditFindings.Outdated => Localizer.Get("msg.dependencyAudit.noneOutdated", "Every package the projects ask for is at its latest version."),
             _ => Localizer.Get("msg.dependencyAudit.noneInconsistent", "Every project uses the same version of each package."),
         };
+
+    /// <summary>
+    /// Selects the package that NuGet's audit warning names (<c>Package 'Contoso.Json' 1.0.0 has a known high severity
+    /// vulnerability, …</c>; translated SDKs keep the name in quotes), once the audit is there.
+    /// </summary>
+    public void Reveal(string warning)
+    {
+        _reveal = warning;
+        if (_audit is not null)
+        {
+            RevealPackage();
+        }
+    }
+
+    private void RevealPackage()
+    {
+        if (_reveal is not { } warning)
+        {
+            return;
+        }
+
+        _reveal = null;
+        if (_all.Where(r => warning.Contains(r.Id, StringComparison.OrdinalIgnoreCase) && warning.Contains(r.Version, StringComparison.OrdinalIgnoreCase))
+                .MaxBy(r => (r.IsVulnerable, r.Id.Length)) is not { } row)
+        {
+            return;
+        }
+
+        _search = string.Empty;
+        OnPropertyChanged(nameof(Search));
+        Select(row.IsVulnerable ? Filters.Single(f => f.Finding == AuditFindings.Vulnerable) : Filters[0]);
+        Selected = row;
+    }
 
     public async Task LoadAsync(bool refresh = false)
     {
@@ -353,6 +392,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         }
 
         ShowRows();
+        RevealPackage();
     }
 
     private void Select(AuditFilterViewModel filter)

@@ -213,8 +213,11 @@ public sealed record PackageAuditParams(bool Prerelease, bool Offline = false, b
 /// </summary>
 public sealed record PackageAuditResult(AuditedPackage[] Packages, AuditedProject[] Projects, string[] AdvisorySources, PackageSourceError[] Errors);
 
-/// <summary>A project that isn't <see cref="Restored"/> has no packages in the audit: its graph isn't known.</summary>
-public sealed record AuditedProject(string Project, string Name, bool Restored, bool CentralPackageManagement, string? CentralPackagesFile);
+/// <summary>
+/// A project that isn't <see cref="Restored"/> has no packages in the audit: its graph isn't known. Neither has one with
+/// <see cref="PackagesConfig"/>, whose restore writes no graph.
+/// </summary>
+public sealed record AuditedProject(string Project, string Name, bool Restored, bool CentralPackageManagement, string? CentralPackagesFile, bool PackagesConfig = false);
 
 /// <summary>
 /// One version of a package. <see cref="Latest"/> is the newest version that supports the frameworks that use it, and

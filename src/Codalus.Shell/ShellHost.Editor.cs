@@ -181,6 +181,7 @@ public sealed partial class ShellHost : IEditorServices
         ErrorList = new ErrorListViewModel(Languages.Diagnostics, Builds, Solutions, () => Layout is null ? null : ActiveEditor?.Model.Path, (path, position) => OpenFileAsync(path, preview: false, position), Workbench.Settings)
         {
             FixWithAi = FixErrorWithAiAsync,
+            ShowInDependencyAudit = row => OpenDependencyAudit()?.Reveal(row.Description),
             ExplainWithAi = row => AskAiAboutDiagnosticAsync(row.Path, row.Position.Line + 1, row.Code, row.Description),
             CanUseAi = () => Ai.IsEnabled,
         };

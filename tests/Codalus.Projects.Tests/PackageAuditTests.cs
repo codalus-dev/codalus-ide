@@ -121,6 +121,21 @@ public sealed class PackageAuditTests : IAsyncLifetime
     {
         await using var feed = MockAuditFeed.Sample(advisories: false);
         Write(feed);
+
+        // Two non-SDK-style projects: Legacy has a packages.config, which no graph is written for, and Plain asks for nothing.
+        foreach (var name in new[] { "Legacy", "Plain" })
+        {
+            Directory.CreateDirectory(Path.Combine(_root, name));
+            File.WriteAllText(Path.Combine(_root, name, name + ".csproj"), """
+                <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+                  <PropertyGroup><TargetFrameworkVersion>v4.8</TargetFrameworkVersion><OutputType>Library</OutputType></PropertyGroup>
+                  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+                </Project>
+                """);
+        }
+
+        File.WriteAllText(Path.Combine(_root, "Legacy", "packages.config"), """<packages><package id="Contoso.Json" version="1.0.0" targetFramework="net48" /></packages>""");
+        File.WriteAllText(Path.Combine(_root, "Contoso.slnx"), """<Solution><Project Path="App/App.csproj" /><Project Path="Lib/Lib.csproj" /><Project Path="Legacy/Legacy.csproj" /><Project Path="Plain/Plain.csproj" /></Solution>""");
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _service.ProgressChanged += (_, _) =>
         {
@@ -134,8 +149,9 @@ public sealed class PackageAuditTests : IAsyncLifetime
         var audit = await _packages.AuditAsync(prerelease: false, Timeout());
         Assert.Empty(audit.Packages);
         Assert.Empty(audit.AdvisorySources);
-        Assert.All(audit.Projects, p => Assert.False(p.Restored));
-        Assert.Equal(2, audit.Projects.Length);
+        Assert.Equal(
+            [("App", false, false), ("Legacy", true, true), ("Lib", false, false), ("Plain", true, false)],
+            audit.Projects.Select(p => (p.Name, p.Restored, p.PackagesConfig)).Order());
     }
 
     private static readonly PackageFixRequest s_vulnerable = new("Contoso.Json", "1.0.0", Latest: false);

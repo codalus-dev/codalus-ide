@@ -29,7 +29,11 @@ internal static class PackageAudit
     public static ProjectGraph Read(PackageReferences.Evaluation evaluation)
     {
         var installed = PackageReferences.Read(evaluation);
-        var project = new AuditedProject(installed.Project, installed.Name, installed.Restored, installed.CentralPackageManagement, installed.CentralPackagesFile);
+        var packagesConfig = NetFramework.PackagesConfigOf(installed.Project) is not null;
+
+        // A non-SDK-style project that asks for no package gets no assets file: there's nothing to restore.
+        var needsRestore = !packagesConfig && (installed.Packages.Length > 0 || evaluation.Outer.GetPropertyValue("UsingMicrosoftNETSdk").Equals("true", StringComparison.OrdinalIgnoreCase));
+        var project = new AuditedProject(installed.Project, installed.Name, installed.Restored || !needsRestore, installed.CentralPackageManagement, installed.CentralPackagesFile, packagesConfig);
         var graph = PackageGraph.TryLoad(evaluation.Outer.GetPropertyValue("ProjectAssetsFile"));
         if (graph is null)
         {
