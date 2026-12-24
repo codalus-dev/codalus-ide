@@ -76,7 +76,7 @@ internal sealed class ContainerDatabase : IAsyncDisposable
     /// the runner's pull of SQL Server's image from mcr.microsoft.com was reset mid-download twice (runs 43498568208
     /// and 49610969092, docs/ci-flakes.md) before any of the test's code ran. Any other error is the first attempt's.
     /// </summary>
-    private static async Task<string?> PullAsync(string image)
+    internal static async Task<string?> PullAsync(string image)
     {
         if (Run("image", "inspect", "--format", "{{.Id}}", image) is (0, _))
         {
@@ -102,6 +102,22 @@ internal sealed class ContainerDatabase : IAsyncDisposable
         }
 
         return error;
+    }
+
+    /// <summary>The image that samples/Containers' projects run on, which fast mode and compose build from.</summary>
+    private const string FixtureBaseImage = "mcr.microsoft.com/dotnet/aspnet:10.0";
+
+    /// <summary>
+    /// Has docker pull <see cref="FixtureBaseImage"/> before a test builds on it, as <see cref="PullAsync"/> does: a
+    /// build asks the registry for a base image that isn't here, and one reset of that request failed the build (run
+    /// 51623801037, docs/ci-flakes.md). What a pull that failed said goes to the test's output; the build then says why.
+    /// </summary>
+    internal static async Task PullFixtureBaseImageAsync(string engine)
+    {
+        if (engine == "docker" && await PullAsync(FixtureBaseImage) is { } error)
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine($"{FixtureBaseImage} couldn't be pulled: {error}");
+        }
     }
 
     /// <summary>Whether a pull's output is a network failure that another attempt may not meet (a reset, a timeout, a dropped TLS session, a registry's 5xx).</summary>
