@@ -191,9 +191,8 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                     }
                 }
 
-                // The projects show before their sources are read, which waits for the language servers: an F# project's
-                // server is started for the read (only to say it can't), and on a loaded Windows runner the Test Explorer
-                // showed nothing for 120 s (stress run 44992968217).
+                // The projects show before their sources are read, which waits for the language servers: on a
+                // loaded Windows runner the Test Explorer showed nothing for 120 s (stress run 44992968217).
                 if (uris.Count > 0)
                 {
                     _tree.Update(_projects.Values.ToList());
@@ -452,7 +451,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                 project.Error = error;
                 if (tests is not null)
                 {
-                    project.RunnerTests[target.TargetFramework ?? string.Empty] = tests;
+                    project.RunnerTests[target.TargetFramework ?? string.Empty] = project.NamedAsInSource(tests);
 
                     // Only a complete discovery is the build's: an aborted one, kept as the assembly's tests, left the
                     // project with none to run until the assembly changed (run 39979261891).
@@ -643,7 +642,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                     var existing = project.RunnerTests.GetValueOrDefault(key) ?? [];
                     if (existing.All(t => t.Key != test.Key))
                     {
-                        project.RunnerTests[key] = [.. existing, test];
+                        project.RunnerTests[key] = [.. existing, .. project.NamedAsInSource([test])];
                         plugin._tree.Update(plugin._projects.Values.ToList());
                     }
                 }

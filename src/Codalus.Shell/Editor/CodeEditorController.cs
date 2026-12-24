@@ -864,6 +864,9 @@ public sealed partial class CodeEditorController : IDisposable
     /// <summary>Semantic tokens requests sent to the language service (tests: redraws while one is answered add none).</summary>
     internal int TokenRequests { get; private set; }
 
+    /// <summary>Whether the last of <see cref="TokenRequests"/> still waits for its answer (tests).</summary>
+    internal bool TokensPending => _tokensInFlight is not null;
+
     private void ScheduleTokens(TimeSpan delay)
     {
         _tokensInFlight = null;

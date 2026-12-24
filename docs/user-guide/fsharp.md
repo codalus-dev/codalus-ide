@@ -4,8 +4,9 @@ Codalus IDE edits F# with [FsAutoComplete](https://github.com/ionide/FsAutoCompl
 
 ## Installing the F# language service
 
-The first time an F# file opens, Codalus IDE offers to install FsAutoComplete and Fantomas. It installs them once, into its cache folder, with `dotnet tool install`, so your NuGet sources and proxy apply. They take about 100 MB.
-- **Settings:** **F# Language Service** (Tools → Options → F#, `fsharp.languageService`) asks first (`ask`), installs without asking (`install`), or never installs (`off`).
+The first time an F# file opens, Codalus IDE offers to install FsAutoComplete and Fantomas. It installs them once, into its cache folder, with `dotnet tool install`, so your NuGet sources and proxy apply. They take about 100 MB, and need the .NET 10 SDK or later; your projects can still target older .NET versions.
+- **Settings:** **F# Language Service** (Tools → Options → F#, `fsharp.languageService`) asks first (`ask`), installs without asking (`install`), or doesn't use them (`off`, which also stops the ones that are installed).
+- **Updates:** when a new version of Codalus IDE brings newer ones, they're installed in the background the next time an F# file opens, and the ones you have work until then. Without the .NET 10 SDK, or when the update can't be downloaded, you keep the ones you have; the **Language Service** output says so.
 - **Installing later:** you can also install from the command palette (**Install the F# Language Service**) or Tools → Workloads and Components….
 
 FsAutoComplete loads the projects with MSBuild, so it runs only in trusted folders.
@@ -24,7 +25,9 @@ FsAutoComplete loads the projects with MSBuild, so it runs only in trusted folde
 - **CodeLens:** each function's signature, and the number of references (settings: **Signature CodeLens**, **References CodeLens**). Their rows are there from the moment a file opens, empty until FsAutoComplete fills them in, so the code doesn't move down.
 - **Formatting:** Format Document with Fantomas, which reads the formatting settings from `.editorconfig` (`fsharp_*`, `max_line_length`, `indent_size`). A Fantomas the project has as a local tool (`dotnet tool install fantomas`), or that you've installed as a global tool, is used instead of Codalus IDE's.
 
-**References to C# projects:** FsAutoComplete compiles only F#, so it reads a C# project an F# project references from its built assembly. Until you build the solution once, the C# project's types are reported as not defined.
+**References to C# projects:** FsAutoComplete compiles only F#, so it reads a C# project an F# project references from its built assembly. When that assembly isn't there, as after a fresh clone, Codalus IDE builds the C# (or Visual Basic) project in the background, once while the solution is open and only in trusted folders, and the F# language service starts again to read it. If it doesn't build, its errors are in the Error List and its types stay not defined until it does. After you change the C# code, build it for F# to see the change. Setting: **Build Missing References** (`fsharp.buildReferences`).
+
+**Older F#:** the language service supports F# 8 and later. A project that sets an earlier `LangVersion` can show errors or miss some features in the editor; it still builds and runs.
 
 ## Compile order
 
@@ -86,13 +89,14 @@ Type providers work as you type: FsAutoComplete runs the provider (once the proj
 
 ## Analyzers
 
-F# analyzers (built with [FSharp.Analyzers.SDK](https://github.com/ionide/FSharp.Analyzers.SDK)) report their findings as you type when **F# Analyzers** (`fsharp.analyzers`) is on. They're loaded from the folders in **F# Analyzers Path** (`fsharp.analyzersPath`, relative to the solution's folder; `packages/analyzers` and `analyzers` by default). Like type providers, they run only in trusted folders.
+F# analyzers (built with [FSharp.Analyzers.SDK](https://github.com/ionide/FSharp.Analyzers.SDK)) report their findings as you type when **F# Analyzers** (`fsharp.analyzers`) is on. They're loaded from the folders in **F# Analyzers Path** (`fsharp.analyzersPath`, relative to the solution's folder; `packages/analyzers` and `analyzers` by default). Like type providers, they run only in trusted folders. FsAutoComplete loads only analyzers built with version 0.43 of FSharp.Analyzers.SDK: update a package built with another one.
 
 ## Tests
 
 The Test Explorer runs F# tests of xUnit, NUnit, MSTest and [Expecto](https://github.com/haf/expecto). Expecto needs its test adapter in the project (`YoloDev.Expecto.TestSdk` with `Microsoft.NET.Test.Sdk`).
+- **When they appear:** as soon as the solution opens, without a build and without the F# language service, with their run icons in the editor. The list follows your edits, and files changed outside the editor.
 - **Names:** an Expecto test list shows as a class, and each test in it as a method.
-- **When they appear:** F# tests appear after the project is built (Run All builds it). They aren't found from the source beforehand.
+- **After a build only:** a theory's cases, tests inherited from a base class, tests whose attribute is your own under an unrelated name, and the Expecto tests whose names aren't written out in the code: one in no `testList`, a name that is computed or interpolated, a list made with `testLabel`, `testParam` or `testFixture`, and one put together from other values.
 
 ## Debugging
 

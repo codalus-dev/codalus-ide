@@ -561,6 +561,9 @@ public sealed class LanguageService : IAsyncDisposable
 
     // ------------------------------------------------------------------ documents
 
+    /// <summary>An open document's text as it is now, unsaved edits included; null when no editor has it.</summary>
+    public string? OpenText(string path) => _documents.TryGetValue(path, out var document) ? document.Text().Text : null;
+
     /// <summary>An editor opened a document of a registered language. Returns false when no service owns it.</summary>
     public async Task<bool> OpenAsync(LanguageDocument document)
     {
