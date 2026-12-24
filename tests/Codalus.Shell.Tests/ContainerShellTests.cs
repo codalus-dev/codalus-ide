@@ -41,6 +41,7 @@ public sealed class ContainerShellTests
             Assert.Skip(reason);
         }
 
+        await Codalus.Tests.ContainerDatabase.PullFixtureBaseImageAsync(engine.Name);
         return engine;
     }
 
