@@ -124,7 +124,7 @@ public static class TextFiles
         var temp = Path.Combine(Path.GetDirectoryName(path)!, "." + Path.GetFileName(path) + "." + Environment.ProcessId + ".tmp");
         await File.WriteAllBytesAsync(temp, Encode(text, format), cancellationToken).ConfigureAwait(false);
         Workbench.FileSystem.FileSystems.KeepUnixMode(temp, path);
-        File.Move(temp, path, overwrite: true);
+        await Workbench.FileSystem.SharedFile.ReplaceAsync(temp, path, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool IsUtf8(ReadOnlySpan<byte> bytes)

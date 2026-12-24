@@ -1069,6 +1069,13 @@ public sealed class ClassDiagramDocument : ShellDocument, ISavableDocument
             }
         }
 
+        // Sized here, not by the canvas alone: it draws on the UI thread's next turn, and until then the shapes had no height
+        // (Linux CI, run 51348105229).
+        foreach (var visual in _shapeVisuals)
+        {
+            visual.Box = ClassDiagramCanvas.BoxOf(visual);
+        }
+
         OnPropertyChanged(nameof(IsDiagramEmpty));
         Drawn?.Invoke(this, fit);
     }

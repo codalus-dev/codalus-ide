@@ -152,6 +152,10 @@ public sealed class ClassDiagramDocumentTests
         Assert.Contains("<ShowAsAssociation>", text, StringComparison.Ordinal);
         var reopened = new ClassDiagramDocument(savedAs, host, _ => Task.FromResult<string?>(null));
         await reopened.LoadAsync();
+
+        // Its shapes have their size with no view drawing it: they had no height until one did, and were compared with ones
+        // that had been drawn or not, as the save's timing had it (Linux CI, run 51348105229).
+        Assert.All(reopened.ShapeVisuals, s => Assert.Equal(ClassDiagramCanvas.HeightOf(s), s.Box.Height));
         Assert.Equal(document.ShapeVisuals.Select(s => (s.Id, s.Box)), reopened.ShapeVisuals.Select(s => (s.Id, s.Box)));
         Assert.True(reopened.ShapeVisuals.Single(s => s.Id == "App.Shape").Collapsed);
     }
