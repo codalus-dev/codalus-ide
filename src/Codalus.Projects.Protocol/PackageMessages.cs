@@ -23,6 +23,12 @@ public static class PackageMethods
     /// <summary>Host → shell during <see cref="SignIn"/>: what the credential provider says (a device code to enter).</summary>
     public const string SignInMessage = "packages/signInMessage";
 
+    /// <summary>Every package of the solution, transitive ones too, with what is known of each version (M82, ADR 0154).</summary>
+    public const string Audit = "packages/audit";
+
+    /// <summary>What would fix audited packages: which references change, to which versions (M82). Changes nothing.</summary>
+    public const string PlanFixes = "packages/planFixes";
+
     public const string Tools = "tools/list";
     public const string ToolCommand = "tools/run";
 }
@@ -195,6 +201,101 @@ public sealed record PackageStatusResult(PackageStatus[] Packages, PackageSource
 /// <summary><see cref="Latest"/> is null when no source has the package.</summary>
 public sealed record PackageStatus(string Id, string? Latest, bool Deprecated, int VulnerabilitySeverity, string? IconUrl);
 
+// ------------------------------------------------------------------ audit (M82)
+
+/// <summary><see cref="Refresh"/> asks the sources again instead of NuGet's HTTP cache.</summary>
+public sealed record PackageAuditParams(bool Prerelease, bool Offline = false, bool Refresh = false);
+
+/// <summary>
+/// The solution's restored packages, one entry per id and version, and its loaded projects.
+/// <see cref="AdvisorySources"/> names the sources that publish known vulnerabilities and answered; when it is empty,
+/// a package without vulnerabilities is one nobody was asked about.
+/// </summary>
+public sealed record PackageAuditResult(AuditedPackage[] Packages, AuditedProject[] Projects, string[] AdvisorySources, PackageSourceError[] Errors);
+
+/// <summary>A project that isn't <see cref="Restored"/> has no packages in the audit: its graph isn't known.</summary>
+public sealed record AuditedProject(string Project, string Name, bool Restored, bool CentralPackageManagement, string? CentralPackagesFile);
+
+/// <summary>
+/// One version of a package. <see cref="Latest"/> is the newest version that supports the frameworks that use it, and
+/// <see cref="SafeVersion"/> the lowest newer one without a known vulnerability (null when this one has none, or there is
+/// no such version). <see cref="Dependencies"/> are the packages it brings in, as <c>id/version</c>.
+/// <see cref="Sha512"/> is the package file's hash in hexadecimal, as the bill of materials writes it.
+/// </summary>
+public sealed record AuditedPackage(
+    string Id,
+    string Version,
+    PackageUse[] Uses,
+    string? Latest,
+    string? SafeVersion,
+    PackageVulnerability[] Vulnerabilities,
+    PackageDeprecation? Deprecation,
+    PackageLicense License,
+    string? Authors,
+    string? Description,
+    string? ProjectUrl,
+    string? RepositoryUrl,
+    string? Sha512,
+    string[] Dependencies);
+
+/// <summary>
+/// A project's use of a package in one target framework. <see cref="Kind"/> is one of
+/// <see cref="InstalledPackageKinds"/> or <see cref="Transitive"/>.
+/// </summary>
+public sealed record PackageUse(string Project, string Framework, string Kind, string? Requested)
+{
+    public const string Transitive = "transitive";
+}
+
+/// <summary>An SPDX expression, the path of a file in the package, or only a link; all null when the package names no licence.</summary>
+public sealed record PackageLicense(string? Expression, string? File, string? Url);
+
+/// <summary>
+/// Asks what would move each package to its safe or its latest version. With <see cref="PinTransitive"/> a package that
+/// another one brings in is always asked for directly; without it, the package that brings it in is updated when one of
+/// its versions does the job.
+/// </summary>
+public sealed record PackageFixParams(PackageFixRequest[] Packages, bool Prerelease, bool PinTransitive = false, bool Offline = false);
+
+/// <summary>One audited version, in every project that uses it or only in <see cref="Projects"/>.</summary>
+public sealed record PackageFixRequest(string Id, string Version, bool Latest, string[]? Projects = null);
+
+/// <summary><see cref="Fixes"/> has one entry per package and kind of change, by id.</summary>
+public sealed record PackageFixPlan(PackageFix[] Fixes, PackageFixBlock[] Blocked, PackageSourceError[] Errors);
+
+/// <summary>
+/// One change: <see cref="Id"/> to <see cref="To"/> in each project. <see cref="Resolves"/> lists the requested packages
+/// it moves, as <c>id/version</c>.
+/// </summary>
+public sealed record PackageFix(string Id, string To, string Kind, PackageFixProject[] Projects, string[] Resolves);
+
+/// <summary><see cref="From"/> is the version restored now; <see cref="File"/> the file the version is written to.</summary>
+public sealed record PackageFixProject(string Project, string From, string File);
+
+public static class PackageFixKinds
+{
+    /// <summary>A reference that's there gets a new version.</summary>
+    public const string Update = "update";
+
+    /// <summary>A package that others bring in gets a reference of its own.</summary>
+    public const string Pin = "pin";
+}
+
+/// <summary>A requested package that no change of a reference moves, and why.</summary>
+public sealed record PackageFixBlock(string Id, string Version, string Reason);
+
+public static class PackageFixBlocks
+{
+    /// <summary>No newer version is safe and supports the projects' frameworks.</summary>
+    public const string NoVersion = "noVersion";
+
+    /// <summary>The SDK adds the package, at the version it chooses.</summary>
+    public const string Sdk = "sdk";
+
+    /// <summary>It comes with a referenced project that isn't among the requested ones.</summary>
+    public const string ProjectReference = "projectReference";
+}
+
 // ------------------------------------------------------------------ edits
 
 /// <summary>
@@ -264,6 +365,10 @@ public sealed record ToolCommandResult(bool Succeeded, string Output);
 [JsonSerializable(typeof(PackageWhyResult))]
 [JsonSerializable(typeof(PackageStatusParams))]
 [JsonSerializable(typeof(PackageStatusResult))]
+[JsonSerializable(typeof(PackageAuditParams))]
+[JsonSerializable(typeof(PackageAuditResult))]
+[JsonSerializable(typeof(PackageFixParams))]
+[JsonSerializable(typeof(PackageFixPlan))]
 [JsonSerializable(typeof(PackageInstallParams))]
 [JsonSerializable(typeof(PackageUninstallParams))]
 [JsonSerializable(typeof(PackageEditResult))]

@@ -11,7 +11,14 @@ internal sealed class PackageGraph
 {
     private readonly Dictionary<string, FrameworkGraph> _frameworks;
 
-    private PackageGraph(Dictionary<string, FrameworkGraph> frameworks) => _frameworks = frameworks;
+    private PackageGraph(Dictionary<string, FrameworkGraph> frameworks, string[] packageFolders, string? projectName) =>
+        (_frameworks, PackageFolders, ProjectName) = (frameworks, packageFolders, projectName);
+
+    /// <summary>The name other projects' graphs have this project's library under.</summary>
+    public string? ProjectName { get; }
+
+    /// <summary>Where the restore found the packages: the global packages folder, then the fallback folders.</summary>
+    public IReadOnlyList<string> PackageFolders { get; }
 
     public sealed record Library(string Id, string Version, string Type, string[] Dependencies);
 
@@ -31,8 +38,14 @@ internal sealed class PackageGraph
             using var stream = File.OpenRead(path);
             using var document = JsonDocument.Parse(stream);
             var root = document.RootElement;
+            string? projectName = null;
             var topLevel = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-            if (root.TryGetProperty("project", out var project) && project.TryGetProperty("frameworks", out var projectFrameworks))
+            if (root.TryGetProperty("project", out var project) && project.TryGetProperty("restore", out var restore) && restore.TryGetProperty("projectName", out var name))
+            {
+                projectName = name.GetString();
+            }
+
+            if (project.ValueKind == JsonValueKind.Object && project.TryGetProperty("frameworks", out var projectFrameworks))
             {
                 foreach (var framework in projectFrameworks.EnumerateObject())
                 {
@@ -69,12 +82,12 @@ internal sealed class PackageGraph
                         libraries[id] = new Library(id, version, type, dependencies);
                     }
 
-                    var name = topLevel.Keys.FirstOrDefault(k => FrameworkMatches(target.Name, k)) ?? target.Name;
-                    frameworks[name] = new FrameworkGraph(name, libraries, topLevel.GetValueOrDefault(name) ?? []);
+                    var alias = topLevel.Keys.FirstOrDefault(k => FrameworkMatches(target.Name, k)) ?? target.Name;
+                    frameworks[alias] = new FrameworkGraph(alias, libraries, topLevel.GetValueOrDefault(alias) ?? []);
                 }
             }
 
-            return new PackageGraph(frameworks);
+            return new PackageGraph(frameworks, root.TryGetProperty("packageFolders", out var folders) ? [.. folders.EnumerateObject().Select(f => f.Name)] : [], projectName);
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {

@@ -558,6 +558,7 @@ public static class CommandIcons
         ["project.references"] = new("link"),
         ["packages.manage"] = new("package"),
         ["packages.manageSolution"] = new("package"),
+        ["packages.audit"] = new("shield"),
         ["solution.restore"] = new("download"),
         ["containers.addDockerSupport"] = new("container"),
         ["web.manageUserSecrets"] = new("key"),

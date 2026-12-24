@@ -29,7 +29,7 @@ public sealed partial class ShellHost
         {
             if (!Solutions.IsOpen)
             {
-                foreach (var document in Layout.Documents.Where(d => d is PackageManagerDocument or PackageSourcesDocument or DotnetToolsDocument).ToList())
+                foreach (var document in Layout.Documents.Where(d => d is PackageManagerDocument or DependencyAuditDocument or PackageSourcesDocument or DotnetToolsDocument).ToList())
                 {
                     Layout.CloseDocument(document);
                 }
@@ -91,6 +91,36 @@ public sealed partial class ShellHost
         };
         var viewModel = new PackageManagerViewModel(Packages, Solutions, project, context);
         Layout.OpenDocument(new PackageManagerDocument(viewModel), focus: true);
+        return viewModel;
+    }
+
+    /// <summary>Opens the dependency audit of the solution (M82).</summary>
+    public DependencyAuditViewModel? OpenDependencyAudit()
+    {
+        if (!RequireTrustedSolution(Localizer.Get("msg.packages.dependencyAuditFeature", "the dependency audit")))
+        {
+            return null;
+        }
+
+        if (Layout.FindDocument<DependencyAuditDocument>(DependencyAuditDocument.DocumentId) is { } open)
+        {
+            Layout.OpenDocument(open, focus: true);
+            return open.ViewModel;
+        }
+
+        var viewModel = new DependencyAuditViewModel(Packages, Solutions, new DependencyAuditContext(
+            Dialogs,
+            Workbench.Notifications,
+            url => OpenExternalUrl(new Uri(url)),
+            () => Workbench.Output.Show(RestoreLog),
+            name => Window?.SaveFileAsync(
+                Localizer.Get("msg.packages.exportSbom", "Export Bill of Materials"),
+                name,
+                Localizer.Get("msg.packages.cycloneDx", "CycloneDX JSON"),
+                ["*.cdx.json", "*.json"],
+                Path.GetDirectoryName(Solutions.Solution?.Path)) ?? Task.FromResult<string?>(null),
+            path => _ = OpenFileAsync(path)));
+        Layout.OpenDocument(new DependencyAuditDocument(viewModel), focus: true);
         return viewModel;
     }
 

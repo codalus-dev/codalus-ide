@@ -51,6 +51,11 @@ internal static partial class BuiltIns
             shell.OpenPackageManager(null, solution: true);
             return Task.CompletedTask;
         }, Trusted);
+        Add("packages.audit", "Audit Dependencies", _ =>
+        {
+            shell.OpenDependencyAudit();
+            return Task.CompletedTask;
+        }, Trusted);
         Add("packages.sources", "Package Sources…", _ =>
         {
             shell.OpenPackageSources();
@@ -77,6 +82,7 @@ internal static partial class BuiltIns
         [
             Item(Context, "packages.manage", "2-references", 2, ProjectLevel),
             Item(Context, "packages.manageSolution", "2-references", 2, "explorerItemKind == solution"),
+            Item(Context, "packages.audit", "2-references", 3, "explorerItemKind == solution"),
             Item(Context, "project.pack", "0-build", 4, "explorerItemKind == project && !explorerProjectShared"),
         ]);
     }

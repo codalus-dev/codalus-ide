@@ -386,13 +386,7 @@ internal sealed partial class NuGetClient(string root, Func<string, string, Task
             [.. m.DependencySets.Select(set => new WirePackageDependencyGroup(
                 set.TargetFramework.IsAny ? "any" : set.TargetFramework.GetShortFolderName(),
                 [.. set.Packages.Select(d => new WirePackageDependency(d.Id, d.VersionRange.PrettyPrint()))]))],
-            deprecation is null
-                ? null
-                : new PackageDeprecation(
-                    [.. deprecation.Reasons ?? []],
-                    NullIfEmpty(deprecation.Message),
-                    deprecation.AlternatePackage?.PackageId,
-                    deprecation.AlternatePackage?.Range?.PrettyPrint()),
+            deprecation is null ? null : Wire(deprecation),
             [.. (m.Vulnerabilities ?? []).Select(v => new PackageVulnerability(v.Severity, v.AdvisoryUrl.AbsoluteUri))],
             chosen.Source.Name,
             ReferenceEquals(chosen.Source, nugetOrg) && await verified.ConfigureAwait(false));
