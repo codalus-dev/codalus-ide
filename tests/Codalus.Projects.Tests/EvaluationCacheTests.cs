@@ -330,6 +330,14 @@ public sealed class EvaluationCacheIntegrationTests : IAsyncLifetime
 
     private bool HasInputs => Ok(AppProject) && Ok(CoreProject) && Ok(TestsProject) && _service.DesignTimeProgress is { Completed: true };
 
+    /// <summary>
+    /// The compiler inputs of <paramref name="configuration"/>. After a switch, the service still has the configuration
+    /// before's, and its design-time builds as done, until the new ones start: <see cref="HasInputs"/> alone took those
+    /// for the new ones (a contributor's Mac, PR #928).
+    /// </summary>
+    private bool HasInputsOf(string configuration) =>
+        HasInputs && new[] { AppProject, CoreProject, TestsProject }.All(p => _service.CompilerInputs[p].Arguments.Any(a => a.Contains(configuration, StringComparison.Ordinal)));
+
     /// <summary>Opens the solution in a new session, as after a restart, and returns once nothing more is to come.</summary>
     private async Task OpenAsync(bool restore = false)
     {
@@ -555,7 +563,7 @@ public sealed class EvaluationCacheIntegrationTests : IAsyncLifetime
         }
 
         await _service.SetConfigurationAsync(new SolutionConfigurationInfo("Release", "Any CPU"), Timeout());
-        await WaitUntilAsync(() => Logged("Evaluated 3 project(s)") && Logged("(Release|Any CPU)") && HasInputs, "Release");
+        await WaitUntilAsync(() => Logged("Evaluated 3 project(s)") && Logged("(Release|Any CPU)") && HasInputsOf("Release"), "Release");
         Assert.DoesNotContain("as evaluated in the last session", Log(), StringComparison.Ordinal);
         Assert.Equal(2, Directory.GetDirectories(CacheFolder).Length);
 
@@ -568,10 +576,9 @@ public sealed class EvaluationCacheIntegrationTests : IAsyncLifetime
             }
 
             await _service.SetConfigurationAsync(new SolutionConfigurationInfo(configuration, "Any CPU"), Timeout());
-            await WaitUntilAsync(() => Logged("Checked 3 project(s)") && HasInputs, configuration);
+            await WaitUntilAsync(() => Logged("Checked 3 project(s)") && HasInputsOf(configuration), configuration);
             Assert.Contains($"Showing 3 of 3 project(s) as evaluated in the last session, in", Log(), StringComparison.Ordinal);
             Assert.Contains($"({configuration}|Any CPU); checking them now.", Log(), StringComparison.Ordinal);
-            Assert.Contains(_service.CompilerInputs[AppProject].Arguments, a => a.Contains(configuration, StringComparison.Ordinal));
         }
     }
 }

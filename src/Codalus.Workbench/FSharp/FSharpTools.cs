@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Codalus.Platform;
 using Codalus.Rpc;
@@ -74,10 +75,52 @@ public sealed class FSharpTools(string cacheFolder, string dotnet, ProcessRunner
 
     private string FantomasFolderOf(Pair pair) => Path.Combine(Folder, "fantomas", pair.Fantomas);
 
+    /// <summary>
+    /// The build <c>dotnet tool install</c> chose: the package's others are on disk too (0.88.3 has <c>net10.0</c>'s and,
+    /// for older SDKs, a <c>net8.0</c> placeholder), in whatever order the file system lists them, and the choice is in the
+    /// install's <c>project.assets.json</c>. Taking the first one listed refused the tool as a placeholder on a machine
+    /// with the .NET 10 SDK (Linux CI, run 51566646141).
+    /// </summary>
     private string? DllOf(Pair pair)
     {
         var store = Path.Combine(FsAutoCompleteFolderOf(pair), ".store");
-        return Directory.Exists(store) ? Directory.EnumerateFiles(store, "fsautocomplete.dll", SearchOption.AllDirectories).FirstOrDefault() : null;
+        if (!Directory.Exists(store))
+        {
+            return null;
+        }
+
+        var builds = Directory.GetFiles(store, "fsautocomplete.dll", SearchOption.AllDirectories);
+        return builds.Length <= 1
+            ? builds.FirstOrDefault()
+            : builds.FirstOrDefault(ChosenBuilds(store).Contains) ?? builds.MaxBy(ToolMajor);
+    }
+
+    /// <summary>The tools' files an install uses, from its <c>project.assets.json</c>; none when there is none to read.</summary>
+    private static HashSet<string> ChosenBuilds(string store)
+    {
+        var chosen = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        foreach (var assets in Directory.EnumerateFiles(store, "project.assets.json", SearchOption.AllDirectories))
+        {
+            try
+            {
+                // {"targets": {"net11.0/linux-x64": {"fsautocomplete/0.88.3": {"tools": {"tools/net10.0/any/fsautocomplete.dll": {}}}}}}
+                using var stream = File.OpenRead(assets);
+                using var document = JsonDocument.Parse(stream);
+                foreach (var package in document.RootElement.GetProperty("targets").EnumerateObject().SelectMany(t => t.Value.EnumerateObject()))
+                {
+                    if (package.Value.TryGetProperty("tools", out var tools))
+                    {
+                        chosen.UnionWith(tools.EnumerateObject().Select(f => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(assets)!, package.Name, f.Name))));
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+                // Not one NuGet wrote: the newest build it is.
+            }
+        }
+
+        return chosen;
     }
 
     /// <summary>Whether the <c>dotnet</c> that installs the tools has the SDK they need (yes when its folder isn't known: the install says it then).</summary>

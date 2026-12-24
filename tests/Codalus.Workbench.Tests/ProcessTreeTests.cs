@@ -124,6 +124,37 @@ public sealed class ProcessTreeTests
         }
     }
 
+    [Fact]
+    public async Task Kill_ends_the_tree_though_the_process_is_disposed_as_soon_as_it_ends()
+    {
+        // Whoever waits for the process's exit disposes it while Windows' walk still looks for its children: the walk threw
+        // a NullReferenceException (Windows CI, run 51524193893, a database tunnel's fixed port), and the child stayed.
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var start = OperatingSystem.IsWindows()
+                ? new ProcessStartInfo("cmd.exe", "/c echo started& ping -n 60 127.0.0.1 >nul")
+                : new ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", "echo started; sleep 60" } };
+            start.UseShellExecute = false;
+            start.RedirectStandardOutput = true;
+            var shell = Process.Start(start)!;
+            var output = shell.StandardOutput;
+            Assert.Equal("started", (await output.ReadLineAsync(TestContext.Current.CancellationToken))?.Trim());
+            var disposed = Task.Run(
+                async () =>
+                {
+                    await shell.WaitForExitAsync(TestContext.Current.CancellationToken);
+                    shell.Dispose();
+                },
+                TestContext.Current.CancellationToken);
+
+            ProcessTree.Kill(shell);
+
+            await disposed;
+            var rest = output.ReadToEndAsync(TestContext.Current.CancellationToken);
+            Assert.True(await Task.WhenAny(rest, Task.Delay(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken)) == rest, $"Attempt {attempt + 1}: the shell's child still holds its output.");
+        }
+    }
+
     /// <summary>Whether the process runs: on Linux a zombie (one no init reaps, in a container) has ended.</summary>
     private static bool Running(int processId)
     {

@@ -82,7 +82,7 @@
     <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
     <PackageVersion Include="AWSSDK.Core" Version="4.1.100.3" />
     <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.100.1" />
-    <PackageVersion Include="AWSSDK.EC2" Version="4.1.102" />
+    <PackageVersion Include="AWSSDK.EC2" Version="4.1.103" />
     <PackageVersion Include="AWSSDK.RDS" Version="4.1.100.1" />
     <PackageVersion Include="AWSSDK.Redshift" Version="4.1.100.1" />
     <PackageVersion Include="AWSSDK.RedshiftServerless" Version="4.1.100.1" />

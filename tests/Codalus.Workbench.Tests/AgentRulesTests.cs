@@ -11,7 +11,7 @@ public sealed class AgentRulesTests : IDisposable
 
     private string Write(string path, string text = "")
     {
-        var full = Path.Combine(_root, path);
+        var full = Path.GetFullPath(Path.Combine(_root, path)); // with Windows' separators, as the product's paths are
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, text);
         return full;
