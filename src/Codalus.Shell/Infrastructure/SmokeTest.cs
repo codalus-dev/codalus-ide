@@ -947,6 +947,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // gallery, whose error states would be in its picture.
         await StepAsync("ai.agentChanges", "M88", "Agent Changes lists a turn with its prompt and the files it changed; a file opens as a diff with Keep and Undo, and undoing the turn puts both files back", AgentChangesStepAsync, "testing.discover").ConfigureAwait(true);
 
+        // M91 (ADR 0150) and M93 (ADR 0151), before the gallery as well.
+        await StepAsync("ai.agentActivity", "M91", "A running agent's files are marked on the tabs and in Solution Explorer, an open file shows what it wrote, its plan is beside AI Console and the status bar says what it does (a stand-in CLI, its turn played by the step)", AgentActivityStepAsync, "testing.discover").ConfigureAwait(true);
+        await StepAsync("ai.agentRules", "M93", "Generate Agent Rules writes AGENTS.md from the solution; Solution Explorer lists it under Agent Rules, and a link to a file that isn't there is in the Error List", AgentRulesStepAsync, "testing.discover").ConfigureAwait(true);
+
         // M79a (ADR 0143): the Kubernetes window on the stand-in kubectl: a context's pods with their health, a followed
         // log, a deployment's YAML and a production context's banner. Before the gallery, which photographs it with data.
         await StepAsync("kubernetes.window", "M79a", "The Kubernetes window on the stand-in kubectl: the current context's pods with a crashing one in red, a pod's log followed, a deployment's YAML without managedFields, and a production context's red banner", KubernetesStepAsync).ConfigureAwait(true);
@@ -1241,8 +1245,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("web.languages", "M16", "Node.js and the web language servers install on demand and serve TypeScript and HTML", WebLanguagesStepAsync).ConfigureAwait(true);
         await StepAsync("web.razorHtml", "M16", "HTML and CSS inside a Razor file come from the HTML server", RazorHtmlStepAsync, "web.languages").ConfigureAwait(true);
+        await StepAsync("web.cssColors", "ADR 0152", "A stylesheet's colors have their squares, and Edit Color opens the color picker on the caret's", CssColorsStepAsync, "blazor.razor").ConfigureAwait(true);
         await StepAsync("web.npm", "M16", "The Task Runner Explorer restores npm packages, runs a script, and a build runs its Before Build script", NpmStepAsync).ConfigureAwait(true);
         await StepAsync("web.eslint", "M16", "The project's ESLint lints a script and its Prettier formats it", EslintStepAsync, "web.languages").ConfigureAwait(true);
+
+        await StepAsync("fsharp.tests", "M96", "samples/FSharp opened and not built: its Expecto tests are in the Test Explorer and have run icons in the editor", FSharpTestsStepAsync).ConfigureAwait(true);
 
         await StepAsync("dotnet.net11", "M30", "A .NET 11 solution opens with the .NET 11 SDK, builds, and runs on .NET 11", async () =>
         {
