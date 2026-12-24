@@ -15,7 +15,7 @@ public sealed class DotNetTestTreeTests
     [Theory]
     [InlineData("Contoso.XTests+Dup", "two (parens) and. dots", "Contoso.XTests+Dup.two (parens) and. dots", true)]
     [InlineData("Shapes.Inner", "rounds 1.5", "rounds 1.5", true)] // Expecto's
-    [InlineData("Contoso.XTests", "two (parens)", "Contoso.XTests.two (parens)(x: 1)", false)] // a theory's case
+    [InlineData("Contoso.XTests+Dup", "two (parens)", "Contoso.XTests+Dup.two (parens)(x: 1)", false)] // a theory's case
     public void A_name_with_dots_and_parentheses_is_the_sources_test(string type, string method, string display, bool isTheMethod)
     {
         var controller = new Controller();
@@ -33,6 +33,7 @@ public sealed class DotNetTestTreeTests
         var test = Assert.Single(project.AllRunnerTests);
         Assert.True(tree.Info(id)!.Contains(test)); // run from the source's item
         Assert.Equal(isTheMethod ? id : $"{project.Path}|t:|1", tree.ItemFor(test)?.Id);
+        Assert.Equal(isTheMethod ? method : method + "(x: 1)", tree.ItemFor(test)?.Label);
         Assert.Single(controller.Items.SelectMany(Descendants), i => tree.Info(i.Id) is { Kind: ItemKind.Method });
     }
 

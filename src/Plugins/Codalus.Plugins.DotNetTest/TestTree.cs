@@ -381,8 +381,9 @@ internal sealed class TestTree(ITestController controller, string? casesAfterBui
     private static string CaseLabel(RunnerTest test, string typeName)
     {
         var display = test.DisplayName;
-        var dotted = typeName.Replace('+', '.') + ".";
-        return display.StartsWith(dotted, StringComparison.Ordinal) ? display[dotted.Length..] : display;
+        return new[] { typeName + ".", typeName.Replace('+', '.') + "." }.FirstOrDefault(p => display.StartsWith(p, StringComparison.Ordinal)) is { } prefix
+            ? display[prefix.Length..] // xUnit names a nested type with its +
+            : display;
     }
 
     private void Map(RunnerTest test, string itemId)
