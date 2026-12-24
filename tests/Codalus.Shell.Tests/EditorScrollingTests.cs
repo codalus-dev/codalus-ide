@@ -89,8 +89,12 @@ public class EditorScrollingTests
         var sent = controller.TokenRequests;
         Scroll(430); // Outside coverage: bypass the pending delay.
         Assert.Equal(sent + 1, controller.TokenRequests);
-        Scroll(0); // The pending answer is now entirely off screen.
-        Assert.Equal(sent + 1, controller.TokenRequests);
+
+        // The answer can be there before the request's await looks (this thread held up on a loaded machine): it was
+        // applied then, and the jump asks for its own lines. Pending, it is entirely off screen after the jump.
+        var pending = controller.TokensPending;
+        Scroll(0);
+        Assert.Equal(sent + (pending ? 1 : 2), controller.TokenRequests);
         await ShellFixture.PumpUntil(() => view.VisualLinesValid && controller.Colorizer.Covers(controller.VisibleLines()));
         Assert.True(controller.TokenRequests >= sent + 2);
     }

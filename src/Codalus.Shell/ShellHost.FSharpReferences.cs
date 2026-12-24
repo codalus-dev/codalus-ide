@@ -56,7 +56,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (Builds.IsBuilding || !FSharp.HasInstallMarkers || Solutions is not { Solution: { Trusted: true } solution, Progress.Completed: true })
+        if (Builds.IsBuilding || IsFSharpOff || !FSharp.HasInstallMarkers || Solutions is not { Solution: { Trusted: true } solution, Progress.Completed: true })
         {
             return; // a build that ends, or a project that changes, asks again
         }

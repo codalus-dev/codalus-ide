@@ -5,8 +5,8 @@ Codalus IDE edits F# with [FsAutoComplete](https://github.com/ionide/FsAutoCompl
 ## Installing the F# language service
 
 The first time an F# file opens, Codalus IDE offers to install FsAutoComplete and Fantomas. It installs them once, into its cache folder, with `dotnet tool install`, so your NuGet sources and proxy apply. They take about 100 MB, and need the .NET 10 SDK or later; your projects can still target older .NET versions.
-- **Settings:** **F# Language Service** (Tools → Options → F#, `fsharp.languageService`) asks first (`ask`), installs without asking (`install`), or never installs (`off`).
-- **Updates:** when a new version of Codalus IDE brings newer ones, they're installed in the background the next time an F# file opens, and the ones you have work until then. Without the .NET 10 SDK, or when the update can't be downloaded, you keep the ones you have; the **Language Service** output says so. `off` stops updates too.
+- **Settings:** **F# Language Service** (Tools → Options → F#, `fsharp.languageService`) asks first (`ask`), installs without asking (`install`), or doesn't use them (`off`, which also stops the ones that are installed).
+- **Updates:** when a new version of Codalus IDE brings newer ones, they're installed in the background the next time an F# file opens, and the ones you have work until then. Without the .NET 10 SDK, or when the update can't be downloaded, you keep the ones you have; the **Language Service** output says so.
 - **Installing later:** you can also install from the command palette (**Install the F# Language Service**) or Tools → Workloads and Components….
 
 FsAutoComplete loads the projects with MSBuild, so it runs only in trusted folders.

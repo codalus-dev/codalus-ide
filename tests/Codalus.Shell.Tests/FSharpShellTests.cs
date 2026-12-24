@@ -227,6 +227,13 @@ public sealed class FSharpShellTests
         Assert.Contains("Tailcalls", names);
         Assert.DoesNotContain("AllowUnsafeBlocks", names);
         Assert.DoesNotContain("ImplicitUsings", names);
+
+        // "Don't use them" stops the installed service too, and the install command turns it on again.
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.FSharpLanguageServiceSetting, "off", Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.HostProcessId(ShellHost.FSharpLanguageId) is null, seconds: 60);
+        await f.Shell.InstallFSharpAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.HostProcessId(ShellHost.FSharpLanguageId) is not null, seconds: 60);
+        Assert.Equal("ask", f.Shell.Workbench.Settings.GetString(ShellHost.FSharpLanguageServiceSetting, string.Empty));
     }
 }
 
@@ -325,6 +332,7 @@ public sealed class FSharpTestingTests
     public async Task Expecto_tests_run_in_the_test_explorer()
     {
         await using var f = ShellFixture.Create(builtInPlugins: ShellFixture.PluginBin("Codalus.Plugins.DotNetTest"));
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.FSharpLanguageServiceSetting, "off", Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken); // an earlier test may have installed the tools
         var folder = f.CopySample("FSharp");
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "FSharp.slnx"));
@@ -349,7 +357,7 @@ public sealed class FSharpTestingTests
         List<Workbench.Testing.TestNode> Leaves() => f.Shell.Tests.Read(_ => project.Leaves().Where(l => l != project).ToList());
         await ShellFixture.PumpUntil(() => Leaves().Select(l => l.Label).SequenceEqual(expected), seconds: 60, describe: () => "the tests were: " + string.Join(", ", Leaves().Select(l => l.Label)));
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(folder, "FsTests"), "FsTests.dll", SearchOption.AllDirectories)); // not built
-        Assert.DoesNotContain(f.Shell.Languages.Describe(), s => s.StartsWith(ShellHost.FSharpLanguageId + ":", StringComparison.Ordinal)); // no F# server started for it
+        Assert.Null(f.Shell.Languages.HostProcessId(ShellHost.FSharpLanguageId));
         var before = Leaves();
         Assert.All(before, l => Assert.EndsWith("ShapesTests.fs", l.Uri, StringComparison.Ordinal));
 

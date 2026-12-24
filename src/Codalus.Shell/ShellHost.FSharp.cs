@@ -42,6 +42,11 @@ public sealed partial class ShellHost
         });
         Workbench.Settings.Changed += (_, e) =>
         {
+            if (e.Affects(FSharpLanguageServiceSetting) && FSharp.IsInstalled)
+            {
+                _ = Languages.RestartAsync(FSharpLanguageId); // "off" stops it, anything else starts it
+            }
+
             if (e.Keys.Any(k => k.StartsWith("fsharp.", StringComparison.Ordinal)))
             {
                 _ = ConfigureLanguagesAsync();
@@ -51,8 +56,10 @@ public sealed partial class ShellHost
         InitializeFSharpReferences();
     }
 
-    /// <summary>FsAutoComplete, or null: not installed yet, or the solution isn't trusted (it evaluates projects with MSBuild).</summary>
-    private ProcessLaunchInfo? FSharpLaunch() => Solutions.Solution is { Trusted: false } ? null : FSharp.Launch();
+    /// <summary>FsAutoComplete, or null: turned off, not installed yet, or the solution isn't trusted (it evaluates projects with MSBuild).</summary>
+    private ProcessLaunchInfo? FSharpLaunch() => IsFSharpOff || Solutions.Solution is { Trusted: false } ? null : FSharp.Launch();
+
+    private bool IsFSharpOff => Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") == "off";
 
     private static System.Text.Json.JsonElement Json(JsonNode node)
     {
@@ -170,13 +177,12 @@ public sealed partial class ShellHost
             return;
         }
 
-        var mode = Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask");
-        if (mode == "off")
+        if (IsFSharpOff)
         {
             return;
         }
 
-        if (mode != "install")
+        if (Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") != "install")
         {
             if (_fsharpOffered)
             {
@@ -211,8 +217,7 @@ public sealed partial class ShellHost
     /// </summary>
     private async Task UpdateFSharpAsync(string languageId)
     {
-        if (languageId != FSharpLanguageId || _fsharpUpdateTried || _fsharpInstall is not null || FSharp.IsCurrent || !FSharp.IsInstalled
-            || Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") == "off")
+        if (languageId != FSharpLanguageId || _fsharpUpdateTried || _fsharpInstall is not null || FSharp.IsCurrent || !FSharp.IsInstalled || IsFSharpOff)
         {
             return;
         }
@@ -228,7 +233,16 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Installs FsAutoComplete and Fantomas, then starts the language service for the open F# files.</summary>
-    public Task InstallFSharpAsync() => InstallFSharpAsync(background: false);
+    public async Task InstallFSharpAsync()
+    {
+        if (IsFSharpOff)
+        {
+            // Asked for by name: "off" (the offer's Never) no longer holds.
+            await Workbench.Settings.SetAsync(FSharpLanguageServiceSetting, "ask", Codalus.Workbench.Settings.SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        }
+
+        await InstallFSharpAsync(background: false).ConfigureAwait(true);
+    }
 
     private Task InstallFSharpAsync(bool background) => _fsharpInstall ??= InstallFSharpCoreAsync(background);
 
