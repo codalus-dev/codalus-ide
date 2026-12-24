@@ -151,6 +151,9 @@ public sealed class SolutionService : IAsyncDisposable
     /// <see cref="FilesChangedParams.Rescan"/>, anything under the folders the build host watches.
     /// </summary>
     public event EventHandler<FilesChangedParams>? FilesChanged;
+
+    /// <summary>F# source files written, created or deleted on disk, whose tests the IDE reads itself (ADR 0153).</summary>
+    public event EventHandler<IReadOnlyList<string>>? SourceFilesChanged;
     /// <summary>A message of a <c>dotnet ef</c> command the build host runs (ADR 0036).</summary>
     public event EventHandler<EfOutputParams>? EfOutput;
 
@@ -353,7 +356,22 @@ public sealed class SolutionService : IAsyncDisposable
         connection.OnNotification(ProjectMethods.Log, json.LogParams, p => Log?.Invoke(this, $"[{p.Level}] {p.Message}"));
         connection.OnNotification(ProjectMethods.BuildOutput, json.BuildOutputParams, p => BuildOutput?.Invoke(this, p.Line));
         connection.OnNotification(ProjectMethods.BuildDiagnostic, json.BuildDiagnosticInfo, d => BuildDiagnostic?.Invoke(this, d));
-        connection.OnNotification(ItemMethods.FilesChanged, ItemJsonContext.Default.FilesChangedParams, p => FilesChanged?.Invoke(this, p));
+        connection.OnNotification(ItemMethods.FilesChanged, ItemJsonContext.Default.FilesChangedParams, p =>
+        {
+            if (p.Directories.Length > 0 || p.Rescan)
+            {
+                FilesChanged?.Invoke(this, p);
+            }
+
+            // Dropped events may have been any file's.
+            var sources = p.Rescan
+                ? [.. Projects.Values.SelectMany(x => x.Items.Where(i => i.Kind == "Compile" && i.Path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase)).Select(i => i.Path))]
+                : p.SourceFiles ?? [];
+            if (sources.Length > 0)
+            {
+                SourceFilesChanged?.Invoke(this, sources);
+            }
+        });
         connection.OnNotification(EfMethods.Output, EntityFrameworkJsonContext.Default.EfOutputParams, o => EfOutput?.Invoke(this, o));
         connection.OnNotification(ScaffoldMethods.Output, WebToolsJsonContext.Default.ScaffoldOutputParams, o => ScaffoldOutput?.Invoke(this, o));
         connection.OnNotification(WcfReferenceMethods.Output, WcfJsonContext.Default.ScaffoldOutputParams, o => WcfOutput?.Invoke(this, o));
