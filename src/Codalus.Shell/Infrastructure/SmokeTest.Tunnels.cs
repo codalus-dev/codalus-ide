@@ -32,9 +32,9 @@ internal sealed partial class SmokeTest
             // Nobody is let in by default: Create waits for a choice.
             shell.Run("tunnels.create");
             await WaitAsync(() => shell.Dialogs.IsOpen && shell.Dialogs.HasAlternatives, "New Tunnel asks for a name and the service").ConfigureAwait(true);
-            shell.Dialogs.Buttons[0].Command.Execute(null);
+            DialogButton("Next").Command.Execute(null);
             await WaitAsync(() => shell.Dialogs.IsOpen && shell.Dialogs.Alternatives.Any(a => a.Id == "anyone"), "New Tunnel asks who can open it").ConfigureAwait(true);
-            var create = shell.Dialogs.Buttons[0];
+            var create = DialogButton("Create");
             Check(shell.Dialogs.Alternatives.All(a => !a.IsSelected) && !create.Command.CanExecute(null), "nothing is picked, and Create waits for it");
             await SettleAsync().ConfigureAwait(true);
             Screenshot("smoke-test-tunnels-new.png");
@@ -48,7 +48,7 @@ internal sealed partial class SmokeTest
             var exposing = vm.ExposeAsync();
             await WaitAsync(() => shell.Dialogs.IsOpen, "Expose a Port asks for the port").ConfigureAwait(true);
             shell.Dialogs.InputText = "8080";
-            shell.Dialogs.Buttons[0].Command.Execute(null);
+            DialogButton("Expose").Command.Execute(null);
             await exposing.WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(true);
             await WaitAsync(() => vm.Rows.Any(r => r.IsOpen && r.Detail.StartsWith("https://", StringComparison.Ordinal)), () => $"the port has a public URL ({vm.Status})").ConfigureAwait(true);
             await SettleAsync().ConfigureAwait(true);
@@ -64,7 +64,7 @@ internal sealed partial class SmokeTest
             {
                 var deleting = shell.DeleteTunnelAsync(tunnel);
                 await WaitAsync(() => shell.Dialogs.IsOpen, "deleting a tunnel asks").ConfigureAwait(true);
-                shell.Dialogs.Buttons[0].Command.Execute(null);
+                DialogButton("Delete").Command.Execute(null);
                 await deleting.ConfigureAwait(true);
             }
 
@@ -73,4 +73,7 @@ internal sealed partial class SmokeTest
             shell.Layout.CloseToolWindow(TunnelsViewModel.ToolWindowId);
         }
     }
+
+    /// <summary>The open dialog's button by its label: the first one is Cancel on macOS (<see cref="DialogViewModel.Order"/>; run 51578797138).</summary>
+    private DialogButtonViewModel DialogButton(string label) => shell.Dialogs.Buttons.Single(b => b.Label == label);
 }
