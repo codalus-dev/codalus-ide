@@ -451,7 +451,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                 project.Error = error;
                 if (tests is not null)
                 {
-                    project.RunnerTests[target.TargetFramework ?? string.Empty] = tests;
+                    project.RunnerTests[target.TargetFramework ?? string.Empty] = project.NamedAsInSource(tests);
 
                     // Only a complete discovery is the build's: an aborted one, kept as the assembly's tests, left the
                     // project with none to run until the assembly changed (run 39979261891).
@@ -642,7 +642,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                     var existing = project.RunnerTests.GetValueOrDefault(key) ?? [];
                     if (existing.All(t => t.Key != test.Key))
                     {
-                        project.RunnerTests[key] = [.. existing, test];
+                        project.RunnerTests[key] = [.. existing, .. project.NamedAsInSource([test])];
                         plugin._tree.Update(plugin._projects.Values.ToList());
                     }
                 }

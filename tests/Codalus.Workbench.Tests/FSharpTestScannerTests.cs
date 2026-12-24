@@ -161,7 +161,7 @@ public sealed class FSharpTestScannerTests
         Assert.Equal(
             [
                 "Shapes / adds [1; 2]", "Shapes.Inner list / deep", "Shapes.Inner list / pending", "Shapes.Inner list / with \"quotes\"",
-                "Shapes.adds 1 / 5 ", "Shapes / holds", "Shapes / configured", "P / t", "S / in order",
+                "Shapes / adds 1.5 (really)", "Shapes / holds", "Shapes / configured", "P / t", "S / in order",
             ],
             Methods(code));
 

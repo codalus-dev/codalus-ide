@@ -74,6 +74,27 @@ internal sealed class ProjectTests(string path, string name)
     public string? WindowsOnly { get; set; }
 
     public IEnumerable<RunnerTest> AllRunnerTests => RunnerTests.Values.SelectMany(t => t);
+
+    /// <summary>
+    /// The runner's tests with the source's names where theirs were guessed from a full name that says no more than that
+    /// (<see cref="ManagedNames.FromFullyQualifiedName"/>): an F# name such as <c>``rounds 1.5 (half up)``</c> or an Expecto
+    /// test's has dots and parentheses of its own, and was a test of its own beside the one in the source.
+    /// </summary>
+    public IReadOnlyList<RunnerTest> NamedAsInSource(IEnumerable<RunnerTest> tests)
+    {
+        var odd = new Dictionary<string, TestCandidate>(StringComparer.Ordinal);
+        foreach (var candidate in Candidates.Values.SelectMany(c => c))
+        {
+            if (candidate.Kind == TestCandidate.MethodKind && candidate.Name.AsSpan().IndexOfAny('.', '(') >= 0)
+            {
+                odd.TryAdd(candidate.Type + "." + candidate.Name, candidate);
+            }
+        }
+
+        return odd.Count == 0
+            ? [.. tests]
+            : [.. tests.Select(t => odd.TryGetValue(t.FullyQualifiedName, out var source) ? t with { Type = source.Type, Method = source.Name } : t)];
+    }
 }
 
 /// <summary>
@@ -353,7 +374,7 @@ internal sealed class TestTree(ITestController controller, string? casesAfterBui
     private static bool IsPlain(RunnerTest test, string methodName)
     {
         var display = test.DisplayName;
-        return !display.Contains('(', StringComparison.Ordinal) && (display == methodName || display.EndsWith("." + methodName, StringComparison.Ordinal));
+        return display == methodName || display.EndsWith("." + methodName, StringComparison.Ordinal);
     }
 
     /// <summary>The case's label without its class prefix: <c>Divides(a: 6, b: 3, expected: 2)</c>.</summary>

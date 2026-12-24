@@ -11,9 +11,9 @@ namespace Codalus.LanguageServices.Client;
 /// <list type="bullet">
 /// <item>a function of a module is a method of the module's type (<c>Contoso.ShapesTests</c>, <c>Contoso.Outer+Inner</c>;
 /// <c>…Module</c> when a type beside it has its name);</item>
-/// <item>an Expecto test's lists are its type and its name the method, joined with dots and split at the last one, as the
-/// full name its adapter reports is (<c>Shapes.Inner</c>, <c>adds</c>). A test in no list has no type, and a name that isn't a plain
-/// string isn't known: those show after a build.</item>
+/// <item>an Expecto test's lists, joined with dots, are its type and its name the method (<c>Shapes.Inner</c>, <c>adds</c>), as in the
+/// full name its adapter reports. A test in no list has no type, and a name that isn't a plain string isn't known: those
+/// show after a build.</item>
 /// </list>
 /// </summary>
 public static partial class FSharpDeclarationScanner
@@ -255,28 +255,17 @@ public static partial class FSharpDeclarationScanner
                     var at = plain == "testPropertyWithConfig" ? i + 2 : i + 1;
                     if (at < end && StringValue(text, tokens[at]) is { } name && lists.Count > 0 && lists.TrueForAll(l => l.Name is not null))
                     {
-                        Add(string.Join('.', lists.Select(l => l.Name).Append(name)), token, tokens[at]);
+                        Add(string.Join('.', lists.Select(l => l.Name)), name, token, tokens[at]);
                     }
                 }
             }
         }
 
-        void Add(string fullName, Token keyword, Token name)
+        void Add(string type, string method, Token keyword, Token name)
         {
-            // As the runner's full name is split (the plugin's ManagedNames.FromFullyQualifiedName): the arguments of a
-            // test case would start at a parenthesis, and the last dot is before the method.
-            var parenthesis = fullName.IndexOf('(', StringComparison.Ordinal);
-            var split = parenthesis >= 0 ? fullName[..parenthesis] : fullName;
-            var dot = split.LastIndexOf('.');
-            if (dot <= 0)
-            {
-                return;
-            }
-
-            var (type, method) = (split[..dot], split[(dot + 1)..]);
             if (classes.Add(type))
             {
-                found.Add(new TestCandidate(TestCandidateKinds.Class, type[(type.LastIndexOf('.') + 1)..], type, NamespaceOf(type), lines.Range(lists[^1].Keyword, lists[^1].Title), lines.Range(lists[^1].Title, lists[^1].Title), false));
+                found.Add(new TestCandidate(TestCandidateKinds.Class, lists[^1].Name!, type, NamespaceOf(type), lines.Range(lists[^1].Keyword, lists[^1].Title), lines.Range(lists[^1].Title, lists[^1].Title), false));
             }
 
             found.Add(new TestCandidate(TestCandidateKinds.Method, method, type, NamespaceOf(type), lines.Range(keyword, name), lines.Range(name, name), false));
