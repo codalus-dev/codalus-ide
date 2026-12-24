@@ -27,6 +27,8 @@ Projects are planned in the order of their references, and a project that gets t
 
 **The lowest safe version, not the latest**: a fix for a vulnerability shouldn't also be a major upgrade. Updating to the latest is a separate command.
 
+**Licences are checked against a list the solution keeps.** `nuget.allowedLicenses` has the allowed SPDX identifiers, in the solution's settings, and without it nothing is marked. The expression is evaluated (`OR` needs one side, `AND` both). A package with a licence file, only a link, or no licence at all is marked for somebody to read it: `nuget.acceptedLicensePackages` records that it was, by version, because a package's licence can change with one. The window writes both.
+
 **NuGet's own warnings lead there.** The Error List's `NU1901` to `NU1904` have **Show in Dependency Audit** in their menu.
 
 **Agents get `audit_packages`** (Read): the same findings as text, without the projects excluded from AI. They fix with `update_package`, which asks as before.

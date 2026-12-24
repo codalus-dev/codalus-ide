@@ -278,7 +278,8 @@ public sealed partial class ShellHost
             "deprecated" => AuditFindings.Deprecated,
             "outdated" => AuditFindings.Outdated,
             "inconsistent" => AuditFindings.Inconsistent,
-            var other => throw new IdeToolException($"'{other}' isn't a finding: vulnerable, deprecated, outdated or inconsistent."),
+            "license" => AuditFindings.License,
+            var other => throw new IdeToolException($"'{other}' isn't a finding: vulnerable, deprecated, outdated, inconsistent or license."),
         };
         var result = await Packages.AuditAsync(Bool(args, "prerelease") == true, cancellationToken).ConfigureAwait(true);
         var shown = new List<AuditedProject>();
@@ -295,7 +296,7 @@ public sealed partial class ShellHost
         {
             Projects = [.. shown],
             Packages = [.. result.Packages.Select(p => p with { Uses = [.. p.Uses.Where(u => names.ContainsKey(u.Project))] }).Where(p => p.Uses.Length > 0)],
-        });
+        }, LicenseRules.From(Workbench.Settings));
         var sb = new StringBuilder();
         var entries = audit.Entries.Where(e => project is null || e.Projects.Contains(project, SolutionPaths.PathComparer)).ToList();
         sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{entries.Count} packages in {(project is null ? names.Count : 1)} project(s)."));
@@ -349,6 +350,11 @@ public sealed partial class ShellHost
                 sb.AppendLine("  projects use different versions of it");
             }
 
+            if (entry.Findings.HasFlag(AuditFindings.License))
+            {
+                sb.Append("  license not allowed: ").AppendLine(package.License.Expression ?? package.License.File ?? package.License.Url ?? "unknown");
+            }
+
             if (entry.BroughtBy.Count > 0)
             {
                 sb.Append("  brought in by ").AppendLine(string.Join(", ", entry.BroughtBy.Select(b => b.Replace('/', ' '))));
@@ -357,7 +363,13 @@ public sealed partial class ShellHost
 
         if (found.Count == 0)
         {
-            sb.AppendLine(finding == AuditFindings.None ? "Nothing was found wrong with them." : $"None is {Str(args, "finding")}.");
+            sb.AppendLine(finding switch
+            {
+                AuditFindings.None => "Nothing was found wrong with them.",
+                AuditFindings.License when audit.Licenses is null => "The solution lists no allowed licenses (nuget.allowedLicenses), so they weren't checked.",
+                AuditFindings.License => "Every license is allowed.",
+                _ => $"None is {Str(args, "finding")}.",
+            });
         }
 
         if (shown.Count < result.Projects.Length)

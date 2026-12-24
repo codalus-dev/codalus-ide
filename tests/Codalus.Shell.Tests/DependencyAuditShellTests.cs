@@ -43,7 +43,7 @@ public sealed class DependencyAuditShellTests
         var (audit, root) = await OpenAsync(f, feed);
         var view = f.Window.GetVisualDescendants().OfType<DependencyAuditView>().Single();
 
-        Assert.Equal(["All 5", "Vulnerable 1", "Deprecated 1", "Outdated 1", "Different versions 2"], audit.Filters.Select(x => x.Label));
+        Assert.Equal(["All 5", "Vulnerable 1", "Deprecated 1", "Outdated 1", "Different versions 2", "License"], audit.Filters.Select(x => x.Label));
         Assert.Equal("Packages: 5. Projects: 2. Known vulnerabilities from contoso.", audit.Summary);
         Assert.False(audit.HasWarning);
         audit.Filters[1].IsSelected = true;
@@ -147,6 +147,41 @@ public sealed class DependencyAuditShellTests
         var opened = Assert.IsType<DependencyAuditDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
         Assert.NotSame(audit, opened);
         await ShellFixture.PumpUntil(() => opened.Selected?.Id == "Contoso.Json", seconds: 60);
+    }
+
+    [AvaloniaFact]
+    public async Task Licences_are_checked_once_the_allowed_ones_are_chosen_and_kept_with_the_solution()
+    {
+        await using var feed = MockAuditFeed.Sample();
+        await using var f = ShellFixture.Create();
+        var (audit, root) = await OpenAsync(f, feed);
+        var licenses = audit.Filters.Single(x => x.Finding == Codalus.Workbench.Packages.AuditFindings.License);
+        licenses.IsSelected = true;
+        Assert.True(audit is { IsLicenseFilter: true, IsEmpty: true });
+        Assert.StartsWith("Licenses aren't checked until", audit.EmptyText, StringComparison.Ordinal);
+
+        audit.AllowedLicensesCommand.Execute(null);
+        var dialog = await DialogAsync(f);
+        Assert.Equal([("MIT", false, "packages: 2")], dialog.Choices!.Select(c => (c.Label, c.Checked, c.Detail)));
+        f.Shell.Dialogs.Choices.Single().IsChecked = true;
+        Answer(f, "Allow Checked Licenses");
+        await ShellFixture.PumpUntil(() => licenses.Count == 3);
+        Assert.Contains("nuget.allowedLicenses", File.ReadAllText(Path.Combine(root, ".codalus", "settings.json")), StringComparison.Ordinal);
+        Assert.Equal(["Contoso.Json", "Contoso.Old", "Contoso.Plain"], audit.Rows.Select(r => r.Id).Order());
+
+        // One with a licence of its own is accepted, for its version only.
+        audit.Selected = audit.Rows.Single(r => r is { Id: "Contoso.Json", Version: "1.0.0" });
+        Assert.Equal("Its license is a file in the package, LICENSE.txt: read it, then accept it for this version.", audit.Selected.LicenseText);
+        audit.AcceptLicenseCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => licenses.Count == 2);
+        Assert.Equal(["Contoso.Old 1.0.0", "Contoso.Plain 1.0.0"], audit.Rows.Select(r => $"{r.Id} {r.Version}").Order());
+
+        // The others at once.
+        Assert.False(audit.AcceptCheckedCommand.CanExecute(null));
+        audit.AllChecked = true;
+        audit.AcceptCheckedCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => licenses.Count == 0);
+        Assert.Equal("Every package has a license you allowed.", audit.EmptyText);
     }
 
     [AvaloniaFact]

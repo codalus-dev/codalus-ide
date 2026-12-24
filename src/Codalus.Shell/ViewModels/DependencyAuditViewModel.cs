@@ -7,6 +7,7 @@ using Codalus.Workbench.Localization;
 using Codalus.Workbench.Notifications;
 using Codalus.Workbench.Packages;
 using Codalus.Workbench.Projects;
+using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -55,6 +56,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
 {
     private readonly PackageService _packages;
     private readonly SolutionService _solutions;
+    private readonly SettingsService _settings;
     private readonly DependencyAuditContext _context;
     private readonly EventHandler<RestoreStateChangedEventArgs> _onRestoreState;
     private CancellationTokenSource _load = new();
@@ -72,8 +74,9 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
     private string? _reveal;
     private bool _disposed;
 
-    public DependencyAuditViewModel(PackageService packages, SolutionService solutions, DependencyAuditContext context)
+    public DependencyAuditViewModel(PackageService packages, SolutionService solutions, SettingsService settings, DependencyAuditContext context)
     {
+        _settings = settings;
         _packages = packages;
         _solutions = solutions;
         _context = context;
@@ -84,6 +87,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
             new(AuditFindings.Deprecated, Localizer.Get("msg.dependencyAudit.deprecated", "Deprecated"), Select),
             new(AuditFindings.Outdated, Localizer.Get("msg.dependencyAudit.outdated", "Outdated"), Select),
             new(AuditFindings.Inconsistent, Localizer.Get("msg.dependencyAudit.inconsistent", "Different versions"), Select),
+            new(AuditFindings.License, Localizer.Get("msg.dependencyAudit.license", "License"), Select),
         ];
         _filter = Filters[0];
         _filter.SetSelected(true);
@@ -103,6 +107,10 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         });
         _onRestoreState = (_, e) => Ui.Post(() => OnRestoreState(e));
         solutions.RestoreStateChanged += _onRestoreState;
+        AllowedLicensesCommand = new RelayCommand(() => _ = ChooseLicensesAsync(), () => _audit is not null);
+        AcceptLicenseCommand = new RelayCommand(() => _ = AcceptLicensesAsync(_selected is { } row ? [row] : []));
+        AcceptCheckedCommand = new RelayCommand(() => _ = AcceptLicensesAsync(Checked), () => Checked.Any(r => r.IsLicenseNotAllowed));
+        settings.Changed += OnSettingsChanged;
     }
 
     public IReadOnlyList<AuditFilterViewModel> Filters { get; }
@@ -120,6 +128,18 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
     public RelayCommand ExportCommand { get; }
 
     public RelayCommand RestoreCommand { get; }
+
+    /// <summary>Asks which of the packages' licences are allowed, and keeps them in the solution's settings.</summary>
+    public RelayCommand AllowedLicensesCommand { get; }
+
+    /// <summary>Accepts the selected package's licence, for its version only.</summary>
+    public RelayCommand AcceptLicenseCommand { get; }
+
+    /// <summary>Accepts the ticked packages' licences, each for its version only.</summary>
+    public RelayCommand AcceptCheckedCommand { get; }
+
+    /// <summary>The licences are looked at: the list of allowed ones can be changed there.</summary>
+    public bool IsLicenseFilter => _filter.Finding == AuditFindings.License;
 
     public RelayCommand ShowRestoreOutputCommand { get; }
 
@@ -301,8 +321,11 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         {
             AuditFindings.Vulnerable when _audit.Result.AdvisorySources.Length == 0 => Localizer.Get("msg.dependencyAudit.vulnerableUnknown", "Known vulnerabilities weren't checked."),
             AuditFindings.Vulnerable => Localizer.Get("msg.dependencyAudit.noneVulnerable", "No package has a known vulnerability."),
+            AuditFindings.Deprecated when _packages.Offline => Localizer.Get("msg.dependencyAudit.deprecatedUnknown", "Deprecated versions weren't looked up."),
             AuditFindings.Deprecated => Localizer.Get("msg.dependencyAudit.noneDeprecated", "No package is deprecated."),
             AuditFindings.Outdated => Localizer.Get("msg.dependencyAudit.noneOutdated", "Every package the projects ask for is at its latest version."),
+            AuditFindings.License when _audit.Licenses is null => Localizer.Get("msg.dependencyAudit.licensesUnchecked", "Licenses aren't checked until you choose the allowed ones. The list is kept with the solution, for everyone who works on it."),
+            AuditFindings.License => Localizer.Get("msg.dependencyAudit.licensesAllowed", "Every package has a license you allowed."),
             _ => Localizer.Get("msg.dependencyAudit.noneInconsistent", "Every project uses the same version of each package."),
         };
 
@@ -358,7 +381,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
             var result = await _packages.AuditAsync(_includePrerelease, token, refresh).ConfigureAwait(true);
             if (!token.IsCancellationRequested)
             {
-                Show(DependencyAudit.Create(result));
+                Show(DependencyAudit.Create(result, LicenseRules.From(_settings)));
             }
         }
         catch (OperationCanceledException)
@@ -388,7 +411,16 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         _all = [.. audit.Entries.Select(e => new AuditRowViewModel(e, names, OnChecked) { IsChecked = isChecked.Contains(DependencyAudit.Key(e.Package)) })];
         foreach (var filter in Filters)
         {
-            filter.Count = filter.Finding == AuditFindings.None ? audit.Entries.Count : audit.Count(filter.Finding);
+            filter.Count = filter.Finding switch
+            {
+                AuditFindings.None => audit.Entries.Count,
+
+                // Nobody was asked: no number, since 0 would say there are none.
+                AuditFindings.Vulnerable when audit.Result.AdvisorySources.Length == 0 => -1,
+                AuditFindings.Deprecated when _packages.Offline => -1,
+                AuditFindings.License when audit.Licenses is null => -1,
+                _ => audit.Count(filter.Finding),
+            };
         }
 
         ShowRows();
@@ -402,6 +434,8 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         {
             other.SetSelected(other == filter);
         }
+
+        OnPropertyChanged(nameof(IsLicenseFilter));
 
         ShowRows();
     }
@@ -433,6 +467,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AllChecked));
         UpdateSelectedCommand.RaiseCanExecuteChanged();
         FixSelectedCommand.RaiseCanExecuteChanged();
+        AcceptCheckedCommand.RaiseCanExecuteChanged();
     }
 
     private void Refresh()
@@ -445,6 +480,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         OnChecked();
         FixVulnerableCommand.RaiseCanExecuteChanged();
         ExportCommand.RaiseCanExecuteChanged();
+        AllowedLicensesCommand.RaiseCanExecuteChanged();
     }
 
     private void OnRestoreState(RestoreStateChangedEventArgs e)
@@ -549,6 +585,70 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
         _ => Localizer.Get("msg.dependencyAudit.blockedNoVersion", "the package sources have no newer version that fits the projects' frameworks."),
     };
 
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+    {
+        if (e.Affects(LicenseRules.AllowedSetting) || e.Affects(LicenseRules.AcceptedPackagesSetting))
+        {
+            Ui.Post(() =>
+            {
+                if (!_disposed && _audit is { } audit)
+                {
+                    Show(DependencyAudit.Create(audit.Result, LicenseRules.From(_settings)));
+                }
+            });
+        }
+    }
+
+    /// <summary>A checklist of the licences the packages have, with the allowed ones ticked.</summary>
+    internal async Task ChooseLicensesAsync()
+    {
+        if (_audit is not { } audit)
+        {
+            return;
+        }
+
+        var allowed = audit.Licenses?.Allowed ?? [];
+        var used = audit.Result.Packages
+            .SelectMany(p => p.License.Expression is { } expression ? LicenseExpression.Licenses(expression).Distinct(StringComparer.OrdinalIgnoreCase) : [])
+            .GroupBy(l => l, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var licenses = used.Keys.Concat(allowed).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var save = Localizer.Get("msg.dependencyAudit.allowLicenses", "Allow Checked Licenses");
+        var cancel = Localizer.Get("msg.dependencyAudit.cancel", "Cancel");
+        var result = await _context.Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.dependencyAudit.allowedLicenses", "Allowed Licenses"),
+            Localizer.Get("msg.dependencyAudit.allowedLicensesMessage", "Packages with any other license, or an unknown one, are marked. The list is kept in the solution's settings (.codalus/settings.json). Without any, licenses aren't looked at."),
+            [save, cancel])
+        {
+            Choices = [.. licenses.Select(l => new DialogChoice(l, l, allowed.Contains(l, StringComparer.OrdinalIgnoreCase), Localizer.Format("msg.dependencyAudit.licensePackages", "packages: {0}", used.GetValueOrDefault(l))) { IsCode = false })],
+        }).ConfigureAwait(true);
+        if (result.Button == save)
+        {
+            await SaveAsync(LicenseRules.AllowedSetting, [.. licenses.Where(l => result.Checked.Contains(l))]).ConfigureAwait(true);
+        }
+    }
+
+    private Task AcceptLicensesAsync(IReadOnlyList<AuditRowViewModel> rows) =>
+        rows.Where(r => r.IsLicenseNotAllowed).Select(r => r.Key).ToList() is { Count: > 0 } accepted
+            ? SaveAsync(LicenseRules.AcceptedPackagesSetting, [.. _settings.GetStrings(LicenseRules.AcceptedPackagesSetting).Concat(accepted).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)])
+            : Task.CompletedTask;
+
+    private async Task SaveAsync(string setting, string[] values)
+    {
+        try
+        {
+            await _settings.SetAsync(
+                setting,
+                values.Length == 0 ? null : System.Text.Json.JsonSerializer.SerializeToElement(values, ShellJsonContext.Default.StringArray),
+                SettingScope.Workspace,
+                CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _context.Notifications.Error(Localizer.Format("msg.dependencyAudit.settingsFailed", "Couldn't save the solution's settings: {0}", ex.Message));
+        }
+    }
+
     private async Task ExportAsync()
     {
         if (_audit is not { } audit || _solutions.Solution is not { } solution)
@@ -588,6 +688,7 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
     {
         _disposed = true;
         _solutions.RestoreStateChanged -= _onRestoreState;
+        _settings.Changed -= OnSettingsChanged;
         _load.Cancel();
     }
 }
@@ -600,7 +701,7 @@ public sealed class AuditFilterViewModel(AuditFindings finding, string name, Act
 
     public AuditFindings Finding { get; } = finding;
 
-    /// <summary>Not known before the first audit (-1).</summary>
+    /// <summary>Not known (-1) before the first audit, or when no source could be asked.</summary>
     public int Count
     {
         get => _count;
@@ -682,6 +783,15 @@ public sealed class AuditRowViewModel : ObservableObject, Codalus.Shell.Controls
 
     public bool IsInconsistent => Entry.Findings.HasFlag(AuditFindings.Inconsistent);
 
+    public bool IsLicenseNotAllowed => Entry.Findings.HasFlag(AuditFindings.License);
+
+    /// <summary>Why the licence is marked: it's another one, or somebody has to read it.</summary>
+    public string? LicenseText => !IsLicenseNotAllowed ? null
+        : Package.License.Expression is { } expression ? Localizer.Format("msg.dependencyAudit.licenseNotAllowed", "Its license, {0}, isn't one of the allowed ones.", expression)
+        : Package.License.File is { } file ? Localizer.Format("msg.dependencyAudit.licenseFile", "Its license is a file in the package, {0}: read it, then accept it for this version.", file)
+        : Package.License.Url is not null ? Localizer.Get("msg.dependencyAudit.licenseOnPage", "Its license is only on a web page: read it, then accept it for this version.")
+        : Localizer.Get("msg.dependencyAudit.licenseMissing", "The package doesn't say what its license is.");
+
     public string License =>
         Package.License.Expression ?? Package.License.File
         ?? (Package.License.Url is not null ? Localizer.Get("msg.dependencyAudit.licensePage", "See its page") : Localizer.Get("msg.dependencyAudit.licenseUnknown", "Unknown"));
@@ -737,6 +847,7 @@ public sealed class AuditRowViewModel : ObservableObject, Codalus.Shell.Controls
         $"{Id} {Version}",
         IsVulnerable ? Localizer.Format("msg.dependencyAudit.vulnerableName", "vulnerable, {0}", SeverityLabel) : null,
         IsDeprecated ? Localizer.Get("packageManager.deprecated", "deprecated") : null,
+        IsLicenseNotAllowed ? Localizer.Get("msg.dependencyAudit.licenseNotAllowedName", "license not allowed") : null,
         Latest is { } latest ? Localizer.Format("msg.dependencyAudit.latestName", "latest {0}", latest) : null,
         UsedBy,
     }.OfType<string>());
@@ -748,7 +859,7 @@ public sealed class AuditRowViewModel : ObservableObject, Codalus.Shell.Controls
         "latest" => Latest is { } latest ? new PackageVersion(latest) : null,
 
         // The worst first: a vulnerability by its severity, then the other findings.
-        "findings" => Entry.Findings is AuditFindings.None or AuditFindings.Outdated ? null : -(((Entry.Severity + 1) * 4) + (IsDeprecated ? 2 : 0) + (IsInconsistent ? 1 : 0)),
+        "findings" => Entry.Findings is AuditFindings.None or AuditFindings.Outdated ? null : -(((Entry.Severity + 1) * 8) + (IsLicenseNotAllowed ? 4 : 0) + (IsDeprecated ? 2 : 0) + (IsInconsistent ? 1 : 0)),
         "license" => License,
         "usedBy" => UsedBy,
         _ => null,

@@ -108,7 +108,7 @@ public sealed partial class ShellHost
             return open.ViewModel;
         }
 
-        var viewModel = new DependencyAuditViewModel(Packages, Solutions, new DependencyAuditContext(
+        var viewModel = new DependencyAuditViewModel(Packages, Solutions, Workbench.Settings, new DependencyAuditContext(
             Dialogs,
             Workbench.Notifications,
             url => OpenExternalUrl(new Uri(url)),

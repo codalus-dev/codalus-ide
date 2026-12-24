@@ -40,16 +40,19 @@ public sealed record AuditEntry(AuditedPackage Package, AuditFindings Findings, 
 /// <summary>The dependency audit's findings (M82, ADR 0154), from what the build host read and the solution's licence rules.</summary>
 public sealed class DependencyAudit
 {
-    private DependencyAudit(PackageAuditResult result, IReadOnlyList<AuditEntry> entries) => (Result, Entries) = (result, entries);
+    private DependencyAudit(PackageAuditResult result, LicenseRules? licenses, IReadOnlyList<AuditEntry> entries) => (Result, Licenses, Entries) = (result, licenses, entries);
 
     public PackageAuditResult Result { get; }
+
+    /// <summary>The solution's licence rules; null: licences aren't checked.</summary>
+    public LicenseRules? Licenses { get; }
 
     /// <summary>Every package, worst first: by severity, then those with other findings, then by name and version.</summary>
     public IReadOnlyList<AuditEntry> Entries { get; }
 
     /// <param name="result">The build host's answer.</param>
-    /// <param name="allowedLicenses">The licences allowed, as SPDX identifiers; null when the solution has no such rule.</param>
-    public static DependencyAudit Create(PackageAuditResult result, IReadOnlyCollection<string>? allowedLicenses = null)
+    /// <param name="licenses">The licences allowed; null when the solution has no such rule.</param>
+    public static DependencyAudit Create(PackageAuditResult result, LicenseRules? licenses = null)
     {
         var broughtBy = BroughtBy(result.Packages);
         var inconsistent = result.Packages.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -63,11 +66,12 @@ public sealed class DependencyAudit
             findings |= package.Deprecation is not null ? AuditFindings.Deprecated : 0;
             findings |= asked && package.Latest is { } latest && !latest.Equals(package.Version, StringComparison.OrdinalIgnoreCase) ? AuditFindings.Outdated : 0;
             findings |= inconsistent.Contains(package.Id) ? AuditFindings.Inconsistent : 0;
-            findings |= allowedLicenses is not null && !(package.License.Expression is { } expression && LicenseExpression.IsAllowed(expression, allowedLicenses)) ? AuditFindings.License : 0;
+            findings |= licenses?.Allows(package) == false ? AuditFindings.License : 0;
             return new AuditEntry(package, findings, package.Uses.Any(u => u.Kind != PackageUse.Transitive), broughtBy.GetValueOrDefault(Key(package)) ?? []);
         });
         return new DependencyAudit(
             result,
+            licenses,
             [.. entries
                 .OrderByDescending(e => e.Severity)
                 .ThenByDescending(e => e.Findings.HasFlag(AuditFindings.Deprecated))

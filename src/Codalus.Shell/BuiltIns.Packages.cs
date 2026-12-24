@@ -19,6 +19,18 @@ internal static partial class BuiltIns
             Category = "NuGet",
             Description = "Use only local package sources (folders) and the global packages folder in the NuGet Package Manager. Restore is not affected.",
         },
+        SettingDescriptor.Create(LicenseRules.AllowedSetting, "[]", SettingType.StringArray, ContributionSource.Shell) with
+        {
+            Title = "Allowed Licenses",
+            Category = "NuGet",
+            Description = "The licenses the solution's packages may have, as SPDX identifiers such as MIT or Apache-2.0. Dependency Audit marks packages with any other license, or an unknown one. Keep it in the workspace's settings, so the team shares one list. Empty: licenses aren't checked.",
+        },
+        SettingDescriptor.Create(LicenseRules.AcceptedPackagesSetting, "[]", SettingType.StringArray, ContributionSource.Shell) with
+        {
+            Title = "Packages with an Accepted License",
+            Category = "NuGet",
+            Description = "Packages whose license was read and accepted although it isn't one of the allowed licenses: Contoso.Json/1.0.0 for one version, or Contoso.Json for every version.",
+        },
     ];
 
     public static void RegisterPackageCommands(ShellHost shell)

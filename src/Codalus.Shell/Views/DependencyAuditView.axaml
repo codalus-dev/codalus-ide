@@ -107,6 +107,8 @@
               </MenuFlyout>
             </SplitButton.Flyout>
           </SplitButton>
+          <Button x:Name="LicensesButton" Content="{l:T dependencyAudit.allowedLicenses}" Command="{Binding AllowedLicensesCommand}" IsVisible="{Binding IsLicenseFilter}" ToolTip.Tip="{l:T dependencyAudit.allowedLicensesTip}" AutomationProperties.Name="{l:T dependencyAudit.allowedLicenses}" />
+          <Button x:Name="AcceptCheckedButton" Content="{l:T dependencyAudit.acceptSelected}" Command="{Binding AcceptCheckedCommand}" IsVisible="{Binding IsLicenseFilter}" ToolTip.Tip="{l:T dependencyAudit.acceptSelectedTip}" AutomationProperties.Name="{l:T dependencyAudit.acceptSelected}" />
         </WrapPanel>
         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
           <DockPanel MinWidth="{Binding #Header.TableWidth}" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
@@ -138,6 +140,7 @@
                       <DockPanel controls:ColumnsPanel.Column="4" LastChildFill="False" Margin="4,0,0,0" VerticalAlignment="Center">
                         <Border Classes="badge error" IsVisible="{Binding IsVulnerable}" ToolTip.Tip="{l:T dependencyAudit.vulnerableTip}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding SeverityLabel}" TextTrimming="CharacterEllipsis" /></Border>
                         <Border Classes="badge warning" IsVisible="{Binding IsDeprecated}" ToolTip.Tip="{Binding DeprecationText}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T packageManager.deprecated}" TextTrimming="CharacterEllipsis" /></Border>
+                        <Border Classes="badge warning" IsVisible="{Binding IsLicenseNotAllowed}" ToolTip.Tip="{Binding LicenseText}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T dependencyAudit.licenseBadge}" TextTrimming="CharacterEllipsis" /></Border>
                         <Border Classes="badge" IsVisible="{Binding IsInconsistent}" ToolTip.Tip="{l:T dependencyAudit.inconsistentTip}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T dependencyAudit.inconsistent}" TextTrimming="CharacterEllipsis" /></Border>
                       </DockPanel>
                       <TextBlock controls:ColumnsPanel.Column="5" Classes="tableCell" Text="{Binding License}" ToolTip.Tip="{Binding License}" />
@@ -179,6 +182,12 @@
             </Border>
             <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Shell.Warning}" Padding="8,4" IsVisible="{Binding IsDeprecated}">
               <TextBlock TextWrapping="Wrap" Text="{Binding DeprecationText}" />
+            </Border>
+            <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Shell.Warning}" Padding="8,4" IsVisible="{Binding IsLicenseNotAllowed}">
+              <StackPanel Spacing="6">
+                <TextBlock TextWrapping="Wrap" Text="{Binding LicenseText}" />
+                <Button x:Name="AcceptLicenseButton" Classes="compact" Content="{l:T dependencyAudit.acceptLicense}" Command="{Binding $parent[UserControl].((vm:DependencyAuditViewModel)DataContext).AcceptLicenseCommand}" ToolTip.Tip="{l:T dependencyAudit.acceptLicenseTip}" AutomationProperties.Name="{l:T dependencyAudit.acceptLicense}" />
+              </StackPanel>
             </Border>
 
             <StackPanel Spacing="4">

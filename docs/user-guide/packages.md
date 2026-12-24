@@ -60,6 +60,7 @@ Setting **NuGet → Offline** limits the package manager to local sources (folde
 | **Deprecated** | Versions their owners deprecated, with the package to use instead when they name one. |
 | **Outdated** | Packages your projects ask for that have a newer version supporting the projects' frameworks. |
 | **Different versions** | Packages that projects use at different versions. |
+| **License** | Packages whose licence the solution doesn't allow, once you say [which ones it does](#allowed-licences). |
 
 Each row has the package's licence and who uses it: the projects that ask for it, or *through* the package that brings it in. Select one for its advisories, the lowest newer version without a known vulnerability, and each project's use of it. The search box looks in packages, licences and projects; a click on a column's header sorts by it.
 
@@ -71,6 +72,16 @@ Known vulnerabilities come from the sources that publish them, as nuget.org does
 - **Update Selected…** moves the ticked packages to their latest version, or, from its arrow, **To the Lowest Safe Version…**.
 
 You see the changes first, with the files they're written to (`Directory.Packages.props` under [Central Package Management](#central-package-management)), and can untick any. What can't be updated is listed with the reason. Then the solution is restored and checked again.
+
+### Allowed licences
+
+On the **License** tab, **Allowed Licenses…** lists the licences your packages have, to tick the ones the solution may use. From then on, packages with any other licence are marked. With an expression such as `MIT OR GPL-3.0-only`, one allowed side is enough; with `AND`, both must be allowed.
+
+Some packages name no standard licence, only a file or a web page. They're marked too, for somebody to read it: then **Accept for This Version**, or tick several and **Accept Selected**. A new version is asked about again, since licences change.
+
+The lists are the settings `nuget.allowedLicenses` and `nuget.acceptedLicensePackages`, kept in the solution's `.codalus/settings.json`, so the team shares them through Git.
+
+### Warnings and agents
 
 NuGet's own warnings about vulnerable packages (`NU1901` to `NU1904`) have **Show in Dependency Audit** in their menu in the Error List.
 

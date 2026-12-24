@@ -8,10 +8,38 @@ namespace Codalus.Workbench.Packages;
 /// </summary>
 public static class LicenseExpression
 {
+    /// <summary>The licences an expression names, each with its exception when it has one.</summary>
+    public static IEnumerable<string> Licenses(string expression)
+    {
+        var tokens = Tokens(expression);
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (IsKeyword(tokens[i]))
+            {
+                continue;
+            }
+
+            if (i + 2 < tokens.Length && tokens[i + 1].Equals("WITH", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return $"{tokens[i]} WITH {tokens[i + 2]}";
+                i += 2;
+            }
+            else
+            {
+                yield return tokens[i];
+            }
+        }
+    }
+
+    private static string[] Tokens(string expression) =>
+        expression.Replace("(", " ( ", StringComparison.Ordinal).Replace(")", " ) ", StringComparison.Ordinal)
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    private static bool IsKeyword(string token) => token is "(" or ")" || token.ToUpperInvariant() is "AND" or "OR" or "WITH";
+
     public static bool IsAllowed(string expression, IReadOnlyCollection<string> allowed)
     {
-        var tokens = expression.Replace("(", " ( ", StringComparison.Ordinal).Replace(")", " ) ", StringComparison.Ordinal)
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var tokens = Tokens(expression);
         var position = 0;
         return Or() is true && position == tokens.Length;
 
@@ -67,7 +95,5 @@ public static class LicenseExpression
         }
 
         bool IsListed(string license) => allowed.Contains(license, StringComparer.OrdinalIgnoreCase);
-
-        static bool IsKeyword(string token) => token is "(" or ")" || token.ToUpperInvariant() is "AND" or "OR" or "WITH";
     }
 }

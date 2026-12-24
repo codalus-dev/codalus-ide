@@ -53,7 +53,18 @@ public sealed class DependencyAuditTests
     {
         var result = Result(Package("A", "1.0.0", [(App, "direct")]), Package("B", "1.0.0", [(App, "direct")], license: "GPL-3.0-only"), Package("C", "1.0.0", [(App, "direct")], license: null));
         Assert.Equal(0, DependencyAudit.Create(result).Count(AuditFindings.License));
-        Assert.Equal(["B", "C"], DependencyAudit.Create(result, ["mit"]).Entries.Where(e => e.Findings == AuditFindings.License).Select(e => e.Package.Id));
+        Assert.Equal(["B", "C"], DependencyAudit.Create(result, new(["mit"], [])).Entries.Where(e => e.Findings == AuditFindings.License).Select(e => e.Package.Id));
+
+        // A package accepted by hand: this version of B, any version of C; another version of B is asked about again.
+        Assert.Equal(0, DependencyAudit.Create(result, new(["MIT"], ["b/1.0.0", "C"])).Count(AuditFindings.License));
+        Assert.Equal(1, DependencyAudit.Create(result, new(["MIT"], ["B/0.9.0", "C"])).Count(AuditFindings.License));
+    }
+
+    [Fact]
+    public void An_expressions_licences_are_listed_with_their_exceptions()
+    {
+        Assert.Equal(["Apache-2.0", "GPL-2.0-only WITH Classpath-exception-2.0", "MIT"], LicenseExpression.Licenses("(Apache-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0) AND MIT"));
+        Assert.Empty(LicenseExpression.Licenses(""));
     }
 
     [Theory]
