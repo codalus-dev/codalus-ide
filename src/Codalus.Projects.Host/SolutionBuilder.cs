@@ -118,12 +118,10 @@ internal sealed class SolutionBuilder : IDisposable
             await using var registration = cancellation.Register(cancellationToken).ConfigureAwait(false);
             if (restore && target != BuildTargets.Clean)
             {
-                var restoreProperties = new Dictionary<string, string>(globalProperties, StringComparer.OrdinalIgnoreCase)
-                {
-                    ["MSBuildRestoreSessionId"] = Guid.NewGuid().ToString("D"),
-                    ["MSBuildIsRestoring"] = "true",
-                    ["ExcludeRestorePackageImports"] = "true",
-                };
+                var restoreProperties = FrameworkRestore.Properties(globalProperties);
+                restoreProperties["MSBuildRestoreSessionId"] = Guid.NewGuid().ToString("D");
+                restoreProperties["MSBuildIsRestoring"] = "true";
+                restoreProperties["ExcludeRestorePackageImports"] = "true";
                 var restoreResult = await ExecuteAsync(new BuildRequestData(
                     path,
                     restoreProperties,

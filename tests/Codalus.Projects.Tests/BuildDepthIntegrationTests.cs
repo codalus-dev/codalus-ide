@@ -323,4 +323,33 @@ public sealed class BuildDepthIntegrationTests : IAsyncLifetime
         Assert.Contains("'unused'", italian, StringComparison.Ordinal);
         Assert.Contains("variabile", italian, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// A build for one framework of a multi-targeted app (F5 on MAUI's Windows target) restored the libraries it
+    /// references for the app's framework instead of their own, and failed with NETSDK1005 (#920). The app's other
+    /// framework needs a workload that needn't be installed: it isn't restored.
+    /// </summary>
+    [Fact]
+    public async Task A_build_for_one_framework_restores_referenced_projects_for_their_own()
+    {
+        string Write(string name, string frameworks, string references)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Fixture, "src", name)).FullName;
+            File.WriteAllText(Path.Combine(folder, name + ".cs"), $"public class {name}Type\n{{\n}}\n");
+            var project = Path.Combine(folder, name + ".csproj");
+            File.WriteAllText(project, $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>{frameworks}</PropertyGroup><ItemGroup>{references}</ItemGroup></Project>");
+            return project;
+        }
+
+        var library = Write("PlainLibrary", "<TargetFramework>netstandard2.0</TargetFramework>", string.Empty);
+        var shared = Write("SharedLibrary", "<TargetFrameworks>net11.0;net11.0-ios</TargetFrameworks>", string.Empty);
+        var app = Write("DeviceApp", "<TargetFrameworks>net11.0-ios;\n  net11.0</TargetFrameworks>",
+            $"<ProjectReference Include=\"{library}\" /><ProjectReference Include=\"{shared}\" />");
+
+        var result = await _builds.BuildAsync(BuildTargets.Build, app, new Dictionary<string, string> { ["TargetFramework"] = "net11.0" }, BuildLimit.Token());
+
+        Assert.True(result.Succeeded, _builds.Channel.GetText());
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(app)!, "bin", "Debug", "net11.0", "PlainLibrary.dll")));
+        Assert.Contains("\"netstandard2.0\"", File.ReadAllText(Path.Combine(Path.GetDirectoryName(library)!, "obj", "project.assets.json")), StringComparison.Ordinal);
+    }
 }
