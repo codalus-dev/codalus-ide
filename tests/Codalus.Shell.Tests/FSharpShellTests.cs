@@ -114,14 +114,6 @@ public sealed class FSharpShellTests
         await using var f = ShellFixture.Create();
         var folder = f.CopySample("FSharp");
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
-        // FsAutoComplete reads a C# project it references from its built assembly (it compiles only F#).
-        using (var build = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", ["build", Path.Combine(folder, "CsLibrary", "CsLibrary.csproj"), "-nologo", "-v", "quiet"]) { RedirectStandardOutput = true }))
-        {
-            await build!.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-            await build.WaitForExitAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(0, build.ExitCode);
-        }
-
         await f.Shell.InstallFSharpAsync();
         Assert.True(f.Shell.FSharp.IsInstalled, f.Shell.LanguageLog.GetText());
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "FSharp.slnx"));
@@ -133,6 +125,19 @@ public sealed class FSharpShellTests
         await ShellFixture.PumpUntil(() => document?.Controller is not null);
         var model = document!.Model;
         Assert.Equal(ShellHost.FSharpLanguageId, model.LanguageId);
+
+        // CsLibrary, which it references, isn't built: the IDE builds it, once, and FsAutoComplete then knows its types.
+        try
+        {
+            await ShellFixture.PumpUntil(() => f.Shell.Languages.Diagnostics.Get(path, ShellHost.FSharpLanguageId) is { } d && d.Items.All(x => x.Severity != DiagnosticSeverity.Error)
+                && f.Shell.Builds.LastBuild is { Request.Background: true, Result.Succeeded: true }, seconds: 240);
+        }
+        catch (Xunit.Sdk.XunitException)
+        {
+            Assert.Fail("The C# reference wasn't built, or its types stayed undefined:\n" + Tail(f.Shell.LanguageLog.GetText()) + "\n" + f.Shell.Builds.Channel.GetText());
+        }
+
+        Assert.Equal(Path.Combine(folder, "CsLibrary", "CsLibrary.csproj"), f.Shell.Builds.LastBuild!.Request.Project);
         var call = model.Text.Text.IndexOf("(totalArea shapes)", StringComparison.Ordinal);
         model.Text.Replace(call, "(totalArea shapes)".Length, "(totalArea \"shapes\")");
         try

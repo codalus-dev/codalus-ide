@@ -48,6 +48,7 @@ public sealed partial class ShellHost
             }
         };
         Solutions.ProjectChanged += (_, project) => Ui.Post(() => OnFSharpProjectChanged(project));
+        InitializeFSharpReferences();
     }
 
     /// <summary>FsAutoComplete, or null: not installed yet, or the solution isn't trusted (it evaluates projects with MSBuild).</summary>
@@ -102,6 +103,7 @@ public sealed partial class ShellHost
         }
 
         _fsharpSolution = key;
+        ForgetFSharpReferences();
         if (key is not null && FSharp.IsInstalled && solution!.Projects.Any(p => p.Path.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)))
         {
             _ = Languages.RestartAsync(FSharpLanguageId);

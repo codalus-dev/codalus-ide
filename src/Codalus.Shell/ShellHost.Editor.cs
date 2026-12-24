@@ -970,6 +970,10 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         _ = UpdateFSharpAsync(languageId); // whether or not the earlier version's server started
+        if (languageId == FSharpLanguageId)
+        {
+            _fsharpReferenceCheck.Request();
+        }
     }
 
     private void OnDocumentClosed(Docking.ShellDocument document)

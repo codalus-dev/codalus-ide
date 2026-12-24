@@ -50,6 +50,26 @@ public sealed class FSharpTests : IDisposable
     }
 
     [Fact]
+    public void The_csharp_projects_an_fsharp_project_needs_built_are_found_through_other_fsharp_projects()
+    {
+        static ProjectInfo P(string path, params string[] references) => new(path, Path.GetFileNameWithoutExtension(path), ProjectStates.Loaded, null, ["net10.0"], "Library", [],
+            [.. references.Select(r => new ReferenceInfo(ReferenceKinds.Project, Path.GetFileNameWithoutExtension(r), null, r, "net10.0", true)), new(ReferenceKinds.Package, "Expecto", "9.0.4", null, "net10.0", true)], [], Restored: true);
+        var projects = new[]
+        {
+            P("/s/App.fsproj", "/s/Lib.fsproj", "/s/Cs.csproj"),
+            P("/s/Lib.fsproj", "/s/Vb.vbproj", "/s/App.fsproj", "/s/NotLoaded.csproj"), // a cycle doesn't hang it
+            P("/s/Cs.csproj", "/s/Deeper.csproj"), // built with Cs
+            P("/s/Vb.vbproj"),
+            P("/s/Deeper.csproj"),
+            P("/s/Unrelated.csproj"),
+        }.ToDictionary(p => p.Path);
+
+        Assert.Equal(["/s/Cs.csproj", "/s/Vb.vbproj"], FSharpReferences.ReadFromAssemblies("/s/App.fsproj", projects));
+        Assert.Equal(["/s/Vb.vbproj", "/s/Cs.csproj"], FSharpReferences.ReadFromAssemblies("/s/Lib.fsproj", projects));
+        Assert.Empty(FSharpReferences.ReadFromAssemblies("/s/Missing.fsproj", projects));
+    }
+
+    [Fact]
     public void Move_up_and_down_keep_a_signature_with_its_implementation_and_stay_in_the_folder()
     {
         IReadOnlyList<string> order = [F("A.fsi"), F("A.fs"), F("B.fs"), F("C.fs"), F("Sub/D.fs")];
