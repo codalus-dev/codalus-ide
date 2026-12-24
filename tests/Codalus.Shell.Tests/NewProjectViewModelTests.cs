@@ -233,6 +233,19 @@ public sealed class NewProjectViewModelTests : IDisposable
         await SettleAsync(model);
         Assert.Null(model.TargetError);
 
+        // Inside another project's folder: a warning that doesn't stop Next, and the folder beside it (#920).
+        var app = Path.Combine(Location, "Outer");
+        Directory.CreateDirectory(app);
+        File.WriteAllText(Path.Combine(app, "Outer.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        model.Location = app;
+        await SettleAsync(model);
+        Assert.Contains("inside the project Outer", model.NestedWarning, StringComparison.Ordinal);
+        Assert.True(model.CanGoNext);
+        model.UseFolderBeside();
+        Assert.Equal(Location, model.Location);
+        await SettleAsync(model);
+        Assert.Null(model.NestedWarning);
+
         await model.GoForwardAsync();
         Assert.Equal(NewProjectPage.Additional, model.Page);
         Assert.Equal([".NET 11.0 (Preview)", ".NET 10.0 (Long Term Support)"], model.Frameworks.Select(f => f.Label));

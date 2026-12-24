@@ -119,6 +119,13 @@ public sealed partial class NewProjectWindow : Window
         }
     }
 
+    /// <summary>The button goes with its warning, so the focus moves to the location it changed.</summary>
+    private void OnFolderBesideClick(object? sender, RoutedEventArgs e)
+    {
+        (DataContext as NewProjectViewModel)?.UseFolderBeside();
+        LocationBox.Focus(NavigationMethod.Directional);
+    }
+
     private void OnRowDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (e.Source is Visual source && source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null && source.FindAncestorOfType<Button>() is null && _model is { } model)
