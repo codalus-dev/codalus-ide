@@ -86,8 +86,16 @@ public sealed class DotNetTestUnbuiltTests(DotNetTestUnbuiltFixture fixture) : I
     [Fact]
     public async Task Every_test_method_shows_before_a_build_and_the_runners_list_the_same_ones()
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(DotNetTestFixture.Timeout);
+        // The build, the runners' listing and the run have a limit each, as the build in the other fixture has its own: on
+        // Windows' busy runner the three together took more than one (run 51524193893). The log says how long each took.
+        CancellationTokenSource Limit()
+        {
+            var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            limit.CancelAfter(DotNetTestFixture.Timeout);
+            return limit;
+        }
+
+        using var timeout = Limit();
         fixture.Record("[test] started");
         var before = s_projects.ToDictionary(p => p, fixture.Methods);
         Assert.All(before.Values, methods => Assert.Contains("Derived.Inherited", methods));
@@ -110,10 +118,12 @@ public sealed class DotNetTestUnbuiltTests(DotNetTestUnbuiltFixture fixture) : I
         fixture.Record("[test] the test added on disk shows; building");
 
         // Built: the runners' tests join the source's methods, so nothing shows twice and nothing goes.
-        var result = await fixture.Builds.BuildAsync("build", null, timeout.Token);
+        using var building = Limit();
+        var result = await fixture.Builds.BuildAsync("build", null, building.Token);
         Assert.True(result.Succeeded, fixture.Log);
         fixture.Record("[test] built");
-        await fixture.WaitUntilAsync(() => s_projects.All(p => fixture.Node(p, p, "CalculatorTests", "Divides").Children.Count == 2), timeout.Token, () => "the runners' tests");
+        using var listing = Limit();
+        await fixture.WaitUntilAsync(() => s_projects.All(p => fixture.Node(p, p, "CalculatorTests", "Divides").Children.Count == 2), listing.Token, () => "the runners' tests");
         Assert.All(s_projects, p => Assert.Equal(before[p], fixture.Methods(p)));
         Assert.All(s_projects, p => Assert.Null(fixture.Node(p, p, "CalculatorTests", "Divides").Description));
 
@@ -121,8 +131,9 @@ public sealed class DotNetTestUnbuiltTests(DotNetTestUnbuiltFixture fixture) : I
 
         // Every method found in source is one the runners have.
         var classes = s_projects.Select(p => fixture.Node(p, p, "Derived").Key).ToList();
-        Assert.True(await fixture.Tests.RunAsync(TestRunKind.Run, classes, timeout.Token), fixture.Log);
-        Assert.False(timeout.IsCancellationRequested, "Timed out running the tests. Log:\n" + fixture.Log); // a cancelled run returns with no results
+        using var running = Limit();
+        Assert.True(await fixture.Tests.RunAsync(TestRunKind.Run, classes, running.Token), fixture.Log);
+        Assert.False(running.IsCancellationRequested, "Timed out running the tests. Log:\n" + fixture.Log); // a cancelled run returns with no results
         Assert.All(s_projects, p => Assert.Equal(TestOutcome.Passed, fixture.Node(p, p, "Derived", "Inherited").AggregateOutcome()));
     }
 }
