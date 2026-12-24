@@ -28,6 +28,12 @@ internal static partial class BuiltIns
             Enum = ["ask", "install", "off"],
             EnumDescriptions = ["Ask the first time an F# file opens", "Install without asking", "Don't use them"],
         },
+        SettingDescriptor.Create(ShellHost.FSharpBuildReferencesSetting, "true", SettingType.Boolean, ContributionSource.Shell) with
+        {
+            Title = "Build Missing References",
+            Category = "F#",
+            Description = "The F# language service reads C# and Visual Basic projects from their built assemblies: when one that an open F# file needs isn't built, build it in the background.",
+        },
         SettingDescriptor.Create("fsharp.fsiExtraParameters", "\"\"", SettingType.String, ContributionSource.Shell) with
         {
             Title = "F# Interactive Options",

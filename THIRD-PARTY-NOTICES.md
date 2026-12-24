@@ -260,8 +260,8 @@ The first F# file, with the user's consent, installs the pinned .NET tools from 
 
 | Component | Version | License | Used for |
 |---|---|---|---|
-| FsAutoComplete (`fsautocomplete`, Ionide) with FSharp.Compiler.Service, FSharpLint, Ionide.ProjInfo and Fantomas.Client | 0.85.3 | Apache-2.0 (FSharp.Compiler.Service and FSharp.Core: MIT) | the F# language server |
-| Fantomas (`fantomas`) | 7.0.3 | Apache-2.0 | formatting F# |
+| FsAutoComplete (`fsautocomplete`, Ionide) with FSharp.Compiler.Service, FSharpLint, Ionide.ProjInfo and Fantomas.Client | 0.88.3 | Apache-2.0 (FSharp.Compiler.Service and FSharp.Core: MIT) | the F# language server |
+| Fantomas (`fantomas`) | 8.1.4 | Apache-2.0 | formatting F# |
 
 ## Installers (Velopack's `vpk`, installed by `eng/package.sh` into `.work/`; not committed)
 

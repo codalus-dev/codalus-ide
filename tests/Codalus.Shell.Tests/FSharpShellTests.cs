@@ -53,6 +53,60 @@ public sealed class FSharpShellTests
     private static IReadOnlyList<string> Names(ShellFixture f, string project) =>
         [.. SolutionTree.Contents(project, f.Shell.Solutions.Projects[project]).Select(n => n.Name)];
 
+    /// <summary>M96 (ADR 0153): the tools an earlier version installed are replaced by themselves, with nothing asked.</summary>
+    [AvaloniaTheory]
+    [InlineData("ask", true)]
+    [InlineData("off", false)]
+    public async Task Tools_of_an_earlier_version_update_by_themselves_when_an_fsharp_file_opens(string setting, bool updates)
+    {
+        var cache = Path.Combine(Path.GetTempPath(), "codalus-fsharp-tools-" + Guid.NewGuid().ToString("N"));
+        foreach (var (tool, version) in new[] { ("fsautocomplete", "0.85.3"), ("fantomas", "7.0.3") })
+        {
+            var install = Path.Combine(cache, "fsharp", tool, version);
+            var dll = Path.Combine(install, ".store", tool, version, tool, version, "tools", "net10.0", "any", tool + ".dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+            File.WriteAllText(dll, string.Empty);
+            File.WriteAllText(Path.Combine(install, ".installed"), version);
+        }
+
+        // The shell reads the cache's folder as it starts; no other test may see this one.
+        var previous = Environment.GetEnvironmentVariable(ShellHost.NodeCacheVariable);
+        Environment.SetEnvironmentVariable(ShellHost.NodeCacheVariable, cache);
+        ShellFixture fixture;
+        try
+        {
+            fixture = ShellFixture.Create();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ShellHost.NodeCacheVariable, previous);
+        }
+
+        try
+        {
+            await using var f = fixture;
+            await f.Shell.Workbench.Settings.SetAsync(ShellHost.FSharpLanguageServiceSetting, setting, Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken);
+            Assert.True(f.Shell.FSharp is { IsInstalled: true, IsCurrent: false });
+            var folder = f.CopySample("FSharp");
+            await f.Shell.OpenFileAsync(Path.Combine(folder, "Scripts", "Helpers.fsx"), preview: false, null);
+            if (updates)
+            {
+                await ShellFixture.PumpUntil(() => f.Shell.FSharp.IsCurrent, seconds: 240);
+            }
+            else
+            {
+                await ShellFixture.PumpUntil(() => f.Shell.LanguageLog.GetText().Length > 0, seconds: 60); // its server was tried
+                Assert.False(f.Shell.FSharp.IsCurrent);
+            }
+
+            Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Message.Contains("FsAutoComplete", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(cache, recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task Fsharp_files_are_served_by_fsautocomplete_and_the_compile_order_is_edited_in_solution_explorer()
     {
@@ -60,14 +114,6 @@ public sealed class FSharpShellTests
         await using var f = ShellFixture.Create();
         var folder = f.CopySample("FSharp");
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
-        // FsAutoComplete reads a C# project it references from its built assembly (it compiles only F#).
-        using (var build = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", ["build", Path.Combine(folder, "CsLibrary", "CsLibrary.csproj"), "-nologo", "-v", "quiet"]) { RedirectStandardOutput = true }))
-        {
-            await build!.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-            await build.WaitForExitAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(0, build.ExitCode);
-        }
-
         await f.Shell.InstallFSharpAsync();
         Assert.True(f.Shell.FSharp.IsInstalled, f.Shell.LanguageLog.GetText());
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "FSharp.slnx"));
@@ -79,6 +125,19 @@ public sealed class FSharpShellTests
         await ShellFixture.PumpUntil(() => document?.Controller is not null);
         var model = document!.Model;
         Assert.Equal(ShellHost.FSharpLanguageId, model.LanguageId);
+
+        // CsLibrary, which it references, isn't built: the IDE builds it, once, and FsAutoComplete then knows its types.
+        try
+        {
+            await ShellFixture.PumpUntil(() => f.Shell.Languages.Diagnostics.Get(path, ShellHost.FSharpLanguageId) is { } d && d.Items.All(x => x.Severity != DiagnosticSeverity.Error)
+                && f.Shell.Builds.LastBuild is { Request.Background: true, Result.Succeeded: true }, seconds: 240);
+        }
+        catch (Xunit.Sdk.XunitException)
+        {
+            Assert.Fail("The C# reference wasn't built, or its types stayed undefined:\n" + Tail(f.Shell.LanguageLog.GetText()) + "\n" + f.Shell.Builds.Channel.GetText());
+        }
+
+        Assert.Equal(Path.Combine(folder, "CsLibrary", "CsLibrary.csproj"), f.Shell.Builds.LastBuild!.Request.Project);
         var call = model.Text.Text.IndexOf("(totalArea shapes)", StringComparison.Ordinal);
         model.Text.Replace(call, "(totalArea shapes)".Length, "(totalArea \"shapes\")");
         try
@@ -168,6 +227,13 @@ public sealed class FSharpShellTests
         Assert.Contains("Tailcalls", names);
         Assert.DoesNotContain("AllowUnsafeBlocks", names);
         Assert.DoesNotContain("ImplicitUsings", names);
+
+        // "Don't use them" stops the installed service too, and the install command turns it on again.
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.FSharpLanguageServiceSetting, "off", Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.HostProcessId(ShellHost.FSharpLanguageId) is null, seconds: 60);
+        await f.Shell.InstallFSharpAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.HostProcessId(ShellHost.FSharpLanguageId) is not null, seconds: 60);
+        Assert.Equal("ask", f.Shell.Workbench.Settings.GetString(ShellHost.FSharpLanguageServiceSetting, string.Empty));
     }
 }
 
@@ -266,6 +332,7 @@ public sealed class FSharpTestingTests
     public async Task Expecto_tests_run_in_the_test_explorer()
     {
         await using var f = ShellFixture.Create(builtInPlugins: ShellFixture.PluginBin("Codalus.Plugins.DotNetTest"));
+        await f.Shell.Workbench.Settings.SetAsync(ShellHost.FSharpLanguageServiceSetting, "off", Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken); // an earlier test may have installed the tools
         var folder = f.CopySample("FSharp");
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "FSharp.slnx"));
@@ -281,11 +348,28 @@ public sealed class FSharpTestingTests
         Assert.Contains(expecto.Children, c => c.Name == "Mono.Cecil");
 
         // The project shows before it's built; running it builds, discovers and runs its tests.
-        // The project shows before its sources are read (the F# server starts for that read): it waited 120 s on a loaded
-        // Windows runner (stress run 44992968217).
         await ShellFixture.PumpUntil(() => f.Shell.Tests.Read(roots => roots.Any(r => r.Label == "FsTests")), seconds: 120,
             describe: () => "the Test Explorer had: " + f.Shell.Tests.Read(roots => string.Join(", ", roots.Select(r => r.Label))));
         var project = f.Shell.Tests.Read(roots => roots.Single(r => r.Label == "FsTests"));
+
+        // Its tests too, read from the source without FsAutoComplete (M96, ADR 0153), each at its line for the run icons.
+        string[] expected = ["a rectangle's area is width times height", "the total area adds the areas"];
+        List<Workbench.Testing.TestNode> Leaves() => f.Shell.Tests.Read(_ => project.Leaves().Where(l => l != project).ToList());
+        await ShellFixture.PumpUntil(() => Leaves().Select(l => l.Label).SequenceEqual(expected), seconds: 60, describe: () => "the tests were: " + string.Join(", ", Leaves().Select(l => l.Label)));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(folder, "FsTests"), "FsTests.dll", SearchOption.AllDirectories)); // not built
+        Assert.Null(f.Shell.Languages.HostProcessId(ShellHost.FSharpLanguageId));
+        var before = Leaves();
+        Assert.All(before, l => Assert.EndsWith("ShapesTests.fs", l.Uri, StringComparison.Ordinal));
+
+        // A file written outside the IDE is read again.
+        var source = Path.Combine(folder, "FsTests", "ShapesTests.fs");
+        var original = await File.ReadAllTextAsync(source);
+        await File.WriteAllTextAsync(source, original.Replace("adds the areas", "was renamed", StringComparison.Ordinal));
+        await ShellFixture.PumpUntil(() => Leaves().Any(l => l.Label == "the total area was renamed"), seconds: 60);
+        await File.WriteAllTextAsync(source, original);
+        await ShellFixture.PumpUntil(() => Leaves().Select(l => l.Label).SequenceEqual(expected), seconds: 60);
+        before = Leaves();
+
         await f.Shell.RunTestsAsync(Workbench.Testing.TestRunKind.Run, [project.Key]);
         try
         {
@@ -295,6 +379,9 @@ public sealed class FSharpTestingTests
         {
             Assert.Fail("Tests: " + f.Shell.Tests.Read(_ => string.Join(", ", project.Leaves().Select(l => $"{l.Label}={l.Outcome}"))) + "\n" + string.Join("\n", f.Shell.Workbench.Output.Channels.Select(c => $"== {c.Name}\n{c.GetText()}")));
         }
+
+        // The results are of the tests listed before the build, not of others beside them.
+        Assert.Equal(before.Select(l => l.Key), Leaves().Select(l => l.Key));
 
         // Expecto's names: the test list is the class, each test a method.
         var leaves = f.Shell.Tests.Read(_ => project.Leaves().Select(l => l.Label).ToList());

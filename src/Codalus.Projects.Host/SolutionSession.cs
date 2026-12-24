@@ -1174,9 +1174,9 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         try
         {
             var structural = changes.Directories.Concat(changes.MSBuildFiles.Select(f => System.IO.Path.GetDirectoryName(f)!)).Distinct(s_pathComparer).ToArray();
-            if (structural.Length > 0)
+            if (structural.Length > 0 || changes.SourceFiles.Count > 0)
             {
-                await _events.FilesChangedAsync(new FilesChangedParams(structural) { Rescan = changes.Overflowed }).ConfigureAwait(false);
+                await _events.FilesChangedAsync(new FilesChangedParams(structural) { Rescan = changes.Overflowed, SourceFiles = changes.SourceFiles.Count > 0 ? [.. changes.SourceFiles] : null }).ConfigureAwait(false);
             }
 
             if (changes.SolutionFileChanged && !IsSingleProject && !IsFolder)

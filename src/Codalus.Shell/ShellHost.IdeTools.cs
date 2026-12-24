@@ -1002,6 +1002,7 @@ public sealed partial class ShellHost
     private async Task<IdeToolResult> BuildToolAsync(JsonElement args)
     {
         var project = Str(args, "project") is { Length: > 0 } name ? ProjectPath(name) : null;
+        await WaitForBackgroundBuildAsync().ConfigureAwait(true);
         if (Builds.IsBuilding)
         {
             return IdeToolResult.Error("A build is running already; wait for it, then read get_build_output.");
