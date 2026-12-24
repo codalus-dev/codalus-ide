@@ -25,7 +25,7 @@ public sealed partial class ShellHost
     private const string FSharpSettingsSection = "FSharp";
 
     private bool _fsharpOffered;
-    private bool _fsharpUpdateOffered;
+    private bool _fsharpUpdateTried;
     private Task? _fsharpInstall;
 
     public FSharpTools FSharp { get; private set; } = null!;
@@ -203,38 +203,34 @@ public sealed partial class ShellHost
     }
 
     /// <summary>
-    /// An F# file opened with the tools an earlier version of Codalus IDE installed (M96, ADR 0153): they keep working,
-    /// and this version's are offered once a session. The setting's <c>install</c> updates without asking.
+    /// An F# file opened with the tools an earlier version of Codalus IDE installed (M96, ADR 0153): this version's are
+    /// installed in the background, once a session, and the earlier ones work until they are there. A machine without
+    /// the SDK they need keeps the earlier ones.
     /// </summary>
-    private async Task OfferFSharpUpdateAsync(string languageId)
+    private async Task UpdateFSharpAsync(string languageId)
     {
-        if (languageId != FSharpLanguageId || _fsharpUpdateOffered || _fsharpInstall is not null || !FSharp.UpdateAvailable)
+        if (languageId != FSharpLanguageId || _fsharpUpdateTried || _fsharpInstall is not null || FSharp.IsCurrent || !FSharp.IsInstalled
+            || Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") == "off")
         {
             return;
         }
 
-        _fsharpUpdateOffered = true;
-        if (Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") != "install")
+        _fsharpUpdateTried = true;
+        if (!FSharp.HasRequiredSdk)
         {
-            var update = Localizer.Get("msg.fsharp.update", "Update");
-            var (server, formatter) = FSharp.Versions;
-            var choice = await Workbench.Notifications.Show(NotificationSeverity.Info,
-                Localizer.Format("msg.fsharp.updateAvailable", "Newer F# tools are available: FsAutoComplete {0} (you have {1}) and Fantomas {2} (you have {3}). F# before version 8 needs the ones you have, and Format Document may lay some code out differently.",
-                    FSharpTools.FsAutoCompleteVersion, server, FSharpTools.FantomasVersion, formatter),
-                [update, Localizer.Get("msg.fsharp.notNow", "Not Now")]).Result.ConfigureAwait(true);
-            if (choice != update)
-            {
-                return;
-            }
+            LanguageLog.AppendLine($"[fsharp] FsAutoComplete {FSharp.Versions.FsAutoComplete} stays: {FSharpTools.FsAutoCompleteVersion} needs the .NET {FSharpTools.RequiredSdkMajor} SDK.");
+            return;
         }
 
-        await InstallFSharpAsync().ConfigureAwait(true);
+        await InstallFSharpAsync(background: true).ConfigureAwait(true);
     }
 
     /// <summary>Installs FsAutoComplete and Fantomas, then starts the language service for the open F# files.</summary>
-    public Task InstallFSharpAsync() => _fsharpInstall ??= InstallFSharpCoreAsync();
+    public Task InstallFSharpAsync() => InstallFSharpAsync(background: false);
 
-    private async Task InstallFSharpCoreAsync()
+    private Task InstallFSharpAsync(bool background) => _fsharpInstall ??= InstallFSharpCoreAsync(background);
+
+    private async Task InstallFSharpCoreAsync(bool background)
     {
         var progress = new Progress<string>(message =>
         {
@@ -254,6 +250,13 @@ public sealed partial class ShellHost
         {
             StatusBar.ClearMessage();
             LanguageLog.AppendLine("[fsharp] The install failed: " + ex);
+            if (background)
+            {
+                // Nobody asked for it, and nothing stopped working: the next session tries again.
+                LanguageLog.AppendLine($"[fsharp] FsAutoComplete {FSharp.Versions.FsAutoComplete} and Fantomas {FSharp.Versions.Fantomas} stay in use.");
+                return;
+            }
+
             Workbench.Notifications.Error(Localizer.Format("msg.fsharp.couldNotBeInstalled", "The F# language service could not be installed: {0}", ex.Message));
         }
         finally

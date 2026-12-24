@@ -53,6 +53,60 @@ public sealed class FSharpShellTests
     private static IReadOnlyList<string> Names(ShellFixture f, string project) =>
         [.. SolutionTree.Contents(project, f.Shell.Solutions.Projects[project]).Select(n => n.Name)];
 
+    /// <summary>M96 (ADR 0153): the tools an earlier version installed are replaced by themselves, with nothing asked.</summary>
+    [AvaloniaTheory]
+    [InlineData("ask", true)]
+    [InlineData("off", false)]
+    public async Task Tools_of_an_earlier_version_update_by_themselves_when_an_fsharp_file_opens(string setting, bool updates)
+    {
+        var cache = Path.Combine(Path.GetTempPath(), "codalus-fsharp-tools-" + Guid.NewGuid().ToString("N"));
+        foreach (var (tool, version) in new[] { ("fsautocomplete", "0.85.3"), ("fantomas", "7.0.3") })
+        {
+            var install = Path.Combine(cache, "fsharp", tool, version);
+            var dll = Path.Combine(install, ".store", tool, version, tool, version, "tools", "net10.0", "any", tool + ".dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+            File.WriteAllText(dll, string.Empty);
+            File.WriteAllText(Path.Combine(install, ".installed"), version);
+        }
+
+        // The shell reads the cache's folder as it starts; no other test may see this one.
+        var previous = Environment.GetEnvironmentVariable(ShellHost.NodeCacheVariable);
+        Environment.SetEnvironmentVariable(ShellHost.NodeCacheVariable, cache);
+        ShellFixture fixture;
+        try
+        {
+            fixture = ShellFixture.Create();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ShellHost.NodeCacheVariable, previous);
+        }
+
+        try
+        {
+            await using var f = fixture;
+            await f.Shell.Workbench.Settings.SetAsync(ShellHost.FSharpLanguageServiceSetting, setting, Codalus.Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken);
+            Assert.True(f.Shell.FSharp is { IsInstalled: true, IsCurrent: false });
+            var folder = f.CopySample("FSharp");
+            await f.Shell.OpenFileAsync(Path.Combine(folder, "Scripts", "Helpers.fsx"), preview: false, null);
+            if (updates)
+            {
+                await ShellFixture.PumpUntil(() => f.Shell.FSharp.IsCurrent, seconds: 240);
+            }
+            else
+            {
+                await ShellFixture.PumpUntil(() => f.Shell.LanguageLog.GetText().Length > 0, seconds: 60); // its server was tried
+                Assert.False(f.Shell.FSharp.IsCurrent);
+            }
+
+            Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Message.Contains("FsAutoComplete", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(cache, recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task Fsharp_files_are_served_by_fsautocomplete_and_the_compile_order_is_edited_in_solution_explorer()
     {

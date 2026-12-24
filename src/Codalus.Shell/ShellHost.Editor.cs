@@ -951,7 +951,6 @@ public sealed partial class ShellHost : IEditorServices
             }
 
             RefreshDiffInsights(model);
-            await OfferFSharpUpdateAsync(languageId).ConfigureAwait(true);
             if (languageId == RazorLanguageId)
             {
                 // HTML and CSS in Razor files come from the HTML server (ADR 0027).
@@ -969,6 +968,8 @@ public sealed partial class ShellHost : IEditorServices
             await OfferWebLanguagesAsync(languageId).ConfigureAwait(true);
             await OfferFSharpAsync(languageId).ConfigureAwait(true);
         }
+
+        _ = UpdateFSharpAsync(languageId); // whether or not the earlier version's server started
     }
 
     private void OnDocumentClosed(Docking.ShellDocument document)
