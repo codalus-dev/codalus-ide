@@ -155,7 +155,12 @@ public sealed class WaitingLaunchTests(DebuggeeFixture fixture) : IClassFixture<
             deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             while (Directory.Exists(wait))
             {
-                Assert.True(DateTime.UtcNow < deadline, "The hook left its folder behind: " + string.Join(", ", Directory.GetFiles(wait).Select(Path.GetFileName)));
+                // Listed only for the failure: the hook may delete the folder right after the check (Windows CI, run 51600864597).
+                if (DateTime.UtcNow >= deadline)
+                {
+                    Assert.Fail("The hook left its folder behind: " + string.Join(", ", Directory.GetFiles(wait).Select(Path.GetFileName)));
+                }
+
                 await Task.Delay(50, Ct);
             }
         }
