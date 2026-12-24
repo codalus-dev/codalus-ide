@@ -150,7 +150,7 @@ public static partial class FSharpDeclarationScanner
                     if (attributes.Count > 0 && Head(text, tokens, i + 1) is { } head)
                     {
                         var at = tokens.FindIndex(i, t => t.Start == head);
-                        if (attributes.Exists(s_testAttributes.Contains) && at >= 0)
+                        if (attributes.Exists(IsTest) && at >= 0)
                         {
                             Method(token, tokens[at]);
                         }
@@ -196,7 +196,7 @@ public static partial class FSharpDeclarationScanner
             }
 
             found.Add(new TestCandidate(TestCandidateKinds.Method, Unquoted(text, name), scope.Name, NamespaceOf(scope.Name), lines.Range(keyword, name), lines.Range(name, name),
-                attributes.Exists(s_parameterizedAttributes.Contains)));
+                attributes.Exists(a => s_parameterizedAttributes.Contains(a) || a.EndsWith("Theory", StringComparison.Ordinal))));
         }
     }
 
@@ -271,6 +271,11 @@ public static partial class FSharpDeclarationScanner
             found.Add(new TestCandidate(TestCandidateKinds.Method, method, type, NamespaceOf(type), lines.Range(keyword, name), lines.Range(name, name), false));
         }
     }
+
+    /// <summary>A framework's attribute, or one named after it, as in C# before the project has loaded (<c>SkippableFact</c>, <c>AvaloniaTheory</c>).</summary>
+    private static bool IsTest(string attribute) =>
+        s_testAttributes.Contains(attribute)
+        || attribute.EndsWith("Fact", StringComparison.Ordinal) || attribute.EndsWith("Theory", StringComparison.Ordinal) || attribute.EndsWith("TestMethod", StringComparison.Ordinal);
 
     private static string FileModule(string path)
     {

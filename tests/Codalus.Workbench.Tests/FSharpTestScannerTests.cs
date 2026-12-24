@@ -39,8 +39,14 @@ public sealed class FSharpTestScannerTests
                 [<Xunit.FactAttribute>]
                 let inner () = ()
 
-            [<Fact>]
+            [<SkippableFact>]
             let afterNested () = ()
+
+            [<AvaloniaTheory>]
+            let window (x: int) = ()
+
+            [<Artifact>]
+            let notATestEither () = ()
 
             type Klass(output: ITestOutputHelper) =
                 let hidden = 1
@@ -64,7 +70,7 @@ public sealed class FSharpTestScannerTests
         Assert.Equal(
             [
                 "Contoso.XTests / a plain fact", "Contoso.XTests / theory *", "Contoso.XTests / two lists *", "Contoso.XTests+Nested / inner",
-                "Contoso.XTests / afterNested", "Contoso.XTests+Klass / in a class", "Contoso.XTests+Klass / Shared", "Contoso.XTests+Other / Second",
+                "Contoso.XTests / afterNested", "Contoso.XTests / window *", "Contoso.XTests+Klass / in a class", "Contoso.XTests+Klass / Shared", "Contoso.XTests+Other / Second",
                 "Contoso.XTests+DupModule / twice",
             ],
             Methods(code));
