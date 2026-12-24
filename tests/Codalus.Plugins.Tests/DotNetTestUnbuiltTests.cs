@@ -88,6 +88,7 @@ public sealed class DotNetTestUnbuiltTests(DotNetTestUnbuiltFixture fixture) : I
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(DotNetTestFixture.Timeout);
+        fixture.Record("[test] started");
         var before = s_projects.ToDictionary(p => p, fixture.Methods);
         Assert.All(before.Values, methods => Assert.Contains("Derived.Inherited", methods));
         Assert.All(before.Values, methods => Assert.Contains("Debugging.OnlyInDebug", methods));
@@ -106,16 +107,22 @@ public sealed class DotNetTestUnbuiltTests(DotNetTestUnbuiltFixture fixture) : I
         await fixture.WaitUntilAsync(() => fixture.Methods("XunitV2Tests").Contains("Derived.AddedOutside"), timeout.Token, () => "the test added on disk");
         before["XunitV2Tests"] = fixture.Methods("XunitV2Tests");
 
+        fixture.Record("[test] the test added on disk shows; building");
+
         // Built: the runners' tests join the source's methods, so nothing shows twice and nothing goes.
         var result = await fixture.Builds.BuildAsync("build", null, timeout.Token);
         Assert.True(result.Succeeded, fixture.Log);
+        fixture.Record("[test] built");
         await fixture.WaitUntilAsync(() => s_projects.All(p => fixture.Node(p, p, "CalculatorTests", "Divides").Children.Count == 2), timeout.Token, () => "the runners' tests");
         Assert.All(s_projects, p => Assert.Equal(before[p], fixture.Methods(p)));
         Assert.All(s_projects, p => Assert.Null(fixture.Node(p, p, "CalculatorTests", "Divides").Description));
 
+        fixture.Record("[test] the runners' tests listed; running");
+
         // Every method found in source is one the runners have.
         var classes = s_projects.Select(p => fixture.Node(p, p, "Derived").Key).ToList();
         Assert.True(await fixture.Tests.RunAsync(TestRunKind.Run, classes, timeout.Token), fixture.Log);
+        Assert.False(timeout.IsCancellationRequested, "Timed out running the tests. Log:\n" + fixture.Log); // a cancelled run returns with no results
         Assert.All(s_projects, p => Assert.Equal(TestOutcome.Passed, fixture.Node(p, p, "Derived", "Inherited").AggregateOutcome()));
     }
 }

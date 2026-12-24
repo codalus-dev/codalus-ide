@@ -74,7 +74,7 @@ public class DotNetTestFixture : IAsyncLifetime
     {
         lock (_log)
         {
-            _log.Add(line);
+            _log.Add(DateTime.UtcNow.ToString("HH:mm:ss.fff ", System.Globalization.CultureInfo.InvariantCulture) + line);
         }
     }
 
