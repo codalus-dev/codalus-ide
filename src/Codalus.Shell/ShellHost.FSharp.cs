@@ -25,6 +25,7 @@ public sealed partial class ShellHost
     private const string FSharpSettingsSection = "FSharp";
 
     private bool _fsharpOffered;
+    private bool _fsharpUpdateOffered;
     private Task? _fsharpInstall;
 
     public FSharpTools FSharp { get; private set; } = null!;
@@ -33,6 +34,7 @@ public sealed partial class ShellHost
     {
         var cache = Environment.GetEnvironmentVariable(NodeCacheVariable) is { Length: > 0 } shared ? shared : Paths.Cache;
         FSharp = new FSharpTools(cache, EnvironmentCheck.FindDotnet() ?? "dotnet");
+        _ = Task.Run(FSharp.RemovePrevious);
         Workbench.LanguageServers.Register(new LanguageServiceDescriptor(FSharpLanguageId, "F#", [".fs", ".fsi", ".fsx", ".fsscript"], null, FSharpLaunch)
         {
             InitializationOptions = Json(new JsonObject { ["AutomaticWorkspaceInit"] = true }),
@@ -200,6 +202,35 @@ public sealed partial class ShellHost
         await InstallFSharpAsync().ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// An F# file opened with the tools an earlier version of Codalus IDE installed (M96, ADR 0153): they keep working,
+    /// and this version's are offered once a session. The setting's <c>install</c> updates without asking.
+    /// </summary>
+    private async Task OfferFSharpUpdateAsync(string languageId)
+    {
+        if (languageId != FSharpLanguageId || _fsharpUpdateOffered || _fsharpInstall is not null || !FSharp.UpdateAvailable)
+        {
+            return;
+        }
+
+        _fsharpUpdateOffered = true;
+        if (Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") != "install")
+        {
+            var update = Localizer.Get("msg.fsharp.update", "Update");
+            var (server, formatter) = FSharp.Versions;
+            var choice = await Workbench.Notifications.Show(NotificationSeverity.Info,
+                Localizer.Format("msg.fsharp.updateAvailable", "Newer F# tools are available: FsAutoComplete {0} (you have {1}) and Fantomas {2} (you have {3}). F# before version 8 needs the ones you have, and Format Document may lay some code out differently.",
+                    FSharpTools.FsAutoCompleteVersion, server, FSharpTools.FantomasVersion, formatter),
+                [update, Localizer.Get("msg.fsharp.notNow", "Not Now")]).Result.ConfigureAwait(true);
+            if (choice != update)
+            {
+                return;
+            }
+        }
+
+        await InstallFSharpAsync().ConfigureAwait(true);
+    }
+
     /// <summary>Installs FsAutoComplete and Fantomas, then starts the language service for the open F# files.</summary>
     public Task InstallFSharpAsync() => _fsharpInstall ??= InstallFSharpCoreAsync();
 
@@ -210,11 +241,13 @@ public sealed partial class ShellHost
             StatusBar.ShowMessage(message);
             LanguageLog.AppendLine("[fsharp] " + message);
         });
+        var updating = FSharp.UpdateAvailable;
         try
         {
             await Task.Run(() => FSharp.EnsureAsync(progress, CancellationToken.None)).ConfigureAwait(true);
             StatusBar.ShowMessage(Localizer.Get("msg.fsharp.ready", "The F# language service is ready."), TimeSpan.FromSeconds(5));
-            await Languages.RetryAsync(FSharpLanguageId).ConfigureAwait(true);
+            // An update replaces the server that runs; an install starts the one that couldn't.
+            await (updating ? Languages.RestartAsync(FSharpLanguageId) : Languages.RetryAsync(FSharpLanguageId)).ConfigureAwait(true);
             RefreshEditors();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TaskCanceledException)
