@@ -110,7 +110,7 @@ public sealed record ListTreeParams(string Path, int? MaxEntries = null, string[
 
 public sealed record ListTreeResult(DirectoryEntry[] Entries, bool Truncated);
 
-/// <summary>Folders whose files were created, deleted or renamed.</summary>
+/// <summary>Folders whose files were created, deleted or renamed; none when only <see cref="SourceFiles"/> were written.</summary>
 public sealed record FilesChangedParams(string[] Directories)
 {
     /// <summary>
@@ -120,6 +120,10 @@ public sealed record FilesChangedParams(string[] Directories)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Rescan { get; init; }
+
+    /// <summary>F# source files written, created or deleted, whose tests the IDE reads itself (ADR 0153). Left out when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? SourceFiles { get; init; }
 }
 
 /// <summary>Folder mode: the project files under the folder.</summary>

@@ -968,6 +968,12 @@ public sealed partial class ShellHost : IEditorServices
             await OfferWebLanguagesAsync(languageId).ConfigureAwait(true);
             await OfferFSharpAsync(languageId).ConfigureAwait(true);
         }
+
+        _ = UpdateFSharpAsync(languageId); // whether or not the earlier version's server started
+        if (languageId == FSharpLanguageId)
+        {
+            _fsharpReferenceCheck.Request();
+        }
     }
 
     private void OnDocumentClosed(Docking.ShellDocument document)

@@ -128,6 +128,7 @@ public sealed partial class ShellHost
     /// <summary>Builds one framework of a project (the build settings' properties, and <c>TargetFramework</c>).</summary>
     private async Task<bool> BuildFrameworkAsync(ProjectInfo project, string framework)
     {
+        await WaitForBackgroundBuildAsync().ConfigureAwait(true);
         if (Builds.IsBuilding)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.build.aBuildIsAlreadyRunning", "A build is already running."), TimeSpan.FromSeconds(4));

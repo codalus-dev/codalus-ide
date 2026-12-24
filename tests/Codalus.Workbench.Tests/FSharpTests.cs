@@ -50,6 +50,26 @@ public sealed class FSharpTests : IDisposable
     }
 
     [Fact]
+    public void The_csharp_projects_an_fsharp_project_needs_built_are_found_through_other_fsharp_projects()
+    {
+        static ProjectInfo P(string path, params string[] references) => new(path, Path.GetFileNameWithoutExtension(path), ProjectStates.Loaded, null, ["net10.0"], "Library", [],
+            [.. references.Select(r => new ReferenceInfo(ReferenceKinds.Project, Path.GetFileNameWithoutExtension(r), null, r, "net10.0", true)), new(ReferenceKinds.Package, "Expecto", "9.0.4", null, "net10.0", true)], [], Restored: true);
+        var projects = new[]
+        {
+            P("/s/App.fsproj", "/s/Lib.fsproj", "/s/Cs.csproj"),
+            P("/s/Lib.fsproj", "/s/Vb.vbproj", "/s/App.fsproj", "/s/NotLoaded.csproj"), // a cycle doesn't hang it
+            P("/s/Cs.csproj", "/s/Deeper.csproj"), // built with Cs
+            P("/s/Vb.vbproj"),
+            P("/s/Deeper.csproj"),
+            P("/s/Unrelated.csproj"),
+        }.ToDictionary(p => p.Path);
+
+        Assert.Equal(["/s/Cs.csproj", "/s/Vb.vbproj"], FSharpReferences.ReadFromAssemblies("/s/App.fsproj", projects));
+        Assert.Equal(["/s/Vb.vbproj", "/s/Cs.csproj"], FSharpReferences.ReadFromAssemblies("/s/Lib.fsproj", projects));
+        Assert.Empty(FSharpReferences.ReadFromAssemblies("/s/Missing.fsproj", projects));
+    }
+
+    [Fact]
     public void Move_up_and_down_keep_a_signature_with_its_implementation_and_stay_in_the_folder()
     {
         IReadOnlyList<string> order = [F("A.fsi"), F("A.fs"), F("B.fs"), F("C.fs"), F("Sub/D.fs")];
@@ -85,6 +105,7 @@ public sealed class FSharpTests : IDisposable
         var calls = new List<string>();
         var cache = Path.Combine(_root, "cache");
         var dotnet = Path.Combine(_root, "sdk", "dotnet");
+        Directory.CreateDirectory(Path.Combine(_root, "sdk", "sdk", "10.0.401"));
         using var tools = new FSharpTools(cache, dotnet, (program, arguments, directory, _) =>
         {
             calls.Add($"{program} {string.Join(' ', arguments)} @{directory}");
@@ -123,6 +144,87 @@ public sealed class FSharpTests : IDisposable
         // Installed once.
         await tools.EnsureAsync(null, TestContext.Current.CancellationToken);
         Assert.Equal(2, calls.Count);
+    }
+
+    private void InstallEarlierTools(string cache)
+    {
+        foreach (var (tool, version) in new[] { ("fsautocomplete", "0.85.3"), ("fantomas", "7.0.3") })
+        {
+            var folder = Path.Combine(cache, "fsharp", tool, version);
+            var dll = Path.Combine(folder, ".store", tool, version, tool, version, "tools", "net8.0", "any", tool + ".dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+            File.WriteAllText(dll, string.Empty);
+            File.WriteAllText(Path.Combine(folder, ".installed"), version);
+        }
+    }
+
+    /// <summary>A stand-in for <c>dotnet tool install</c>: the package's build for the framework the SDK picks.</summary>
+    private static Task<(int, string)> InstallAsync(IReadOnlyList<string> arguments, string framework)
+    {
+        var (tool, version, toolPath) = (arguments[2], arguments[4], arguments[^1]);
+        var dll = Path.Combine(toolPath, ".store", tool, version, tool, version, "tools", framework, "any", tool + ".dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+        File.WriteAllText(dll, string.Empty);
+        return Task.FromResult((0, string.Empty));
+    }
+
+    [Fact]
+    public async Task Tools_an_earlier_version_installed_keep_working_until_the_update_is_taken()
+    {
+        var cache = Path.Combine(_root, "cache");
+        Directory.CreateDirectory(Path.Combine(_root, "sdk", "sdk", "10.0.401"));
+        InstallEarlierTools(cache);
+        using var tools = new FSharpTools(cache, Path.Combine(_root, "sdk", "dotnet"), (_, arguments, _, _) => InstallAsync(arguments, "net10.0"));
+        Assert.True(tools is { IsInstalled: true, HasInstallMarkers: true, IsCurrent: false, UpdateAvailable: true });
+        Assert.Equal(("0.85.3", "7.0.3"), tools.Versions);
+        Assert.Contains("0.85.3", Assert.Single(tools.Launch()!.Arguments), StringComparison.Ordinal);
+        Assert.EndsWith(Path.Combine("fantomas", "7.0.3"), tools.Launch()!.Environment!["PATH"], StringComparison.Ordinal);
+        tools.RemovePrevious(); // nothing replaces them yet
+        Assert.True(tools.IsInstalled);
+
+        await tools.EnsureAsync(null, TestContext.Current.CancellationToken);
+        Assert.True(tools is { IsCurrent: true, UpdateAvailable: false });
+        Assert.Equal((FSharpTools.FsAutoCompleteVersion, FSharpTools.FantomasVersion), tools.Versions);
+        Assert.Contains(FSharpTools.FsAutoCompleteVersion, Assert.Single(tools.Launch()!.Arguments), StringComparison.Ordinal);
+
+        tools.RemovePrevious();
+        Assert.Equal([FSharpTools.FsAutoCompleteVersion], Directory.GetDirectories(Path.Combine(tools.Folder, "fsautocomplete")).Select(Path.GetFileName));
+        Assert.Equal([FSharpTools.FantomasVersion], Directory.GetDirectories(Path.Combine(tools.Folder, "fantomas")).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task A_failed_update_leaves_the_earlier_tools_working()
+    {
+        var cache = Path.Combine(_root, "cache");
+        Directory.CreateDirectory(Path.Combine(_root, "sdk", "sdk", "10.0.401"));
+        InstallEarlierTools(cache);
+        using var tools = new FSharpTools(cache, Path.Combine(_root, "sdk", "dotnet"),
+            (_, arguments, _, _) => arguments[2] == "fantomas" ? Task.FromResult((1, "error NU1301: Unable to load the service index.")) : InstallAsync(arguments, "net10.0"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => tools.EnsureAsync(null, TestContext.Current.CancellationToken));
+        Assert.Equal(("0.85.3", "7.0.3"), tools.Versions);
+        Assert.NotNull(tools.Launch());
+        Assert.True(tools.UpdateAvailable);
+    }
+
+    [Fact]
+    public async Task Without_the_sdk_the_tools_need_no_update_is_offered_and_an_install_says_what_to_install()
+    {
+        var cache = Path.Combine(_root, "cache");
+        Directory.CreateDirectory(Path.Combine(_root, "sdk", "sdk", "9.0.300"));
+        InstallEarlierTools(cache);
+        using (var tools = new FSharpTools(cache, Path.Combine(_root, "sdk", "dotnet"), (_, _, _, _) => throw new InvalidOperationException("not run")))
+        {
+            Assert.True(tools is { IsInstalled: true, UpdateAvailable: false });
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => tools.EnsureAsync(null, TestContext.Current.CancellationToken));
+            Assert.Contains("needs the .NET 10 SDK", error.Message, StringComparison.Ordinal);
+            Assert.NotNull(tools.Launch());
+        }
+
+        // A dotnet found on the PATH: its SDKs aren't known, and an older one installs the package's placeholder.
+        using var unknown = new FSharpTools(Path.Combine(_root, "other"), "dotnet", (_, arguments, _, _) => InstallAsync(arguments, "net8.0"));
+        var placeholder = await Assert.ThrowsAsync<InvalidOperationException>(() => unknown.EnsureAsync(null, TestContext.Current.CancellationToken));
+        Assert.Contains("needs the .NET 10 SDK", placeholder.Message, StringComparison.Ordinal);
+        Assert.False(unknown.IsInstalled);
     }
 
     [Fact]

@@ -30,6 +30,10 @@ and it is never force-pushed.
   repository's `README.md`, the website's Home, Features and Download pages) and every page's *Limits*, *Known
   limitations*, *Not available yet* and *Not supported* lists, and drop promises pinned to a version line that
   passes (CLAUDE.md, "Keep the docs true").
+- Before a minor release, the F# tools are looked at: `fsautocomplete`'s and `fantomas`'s newest stable versions on
+  nuget.org, and the .NET SDK and F# versions they need. A newer pair goes into `FSharpTools` (`s_current`, the old pair
+  into `s_previous`, so it works until the update), with `THIRD-PARTY-NOTICES.md` and `docs/user-guide/fsharp.md`
+  (ADR 0153).
 - `develop`'s head is green: its own run passed (the nightly, or a dispatch). A push to `develop` starts no run.
 - `VERSION` on `develop` is `X.Y.Z`, the version to release.
 

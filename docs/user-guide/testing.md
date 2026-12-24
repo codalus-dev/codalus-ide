@@ -17,7 +17,8 @@ Test → Test Explorer (`Ctrl+E T`). It lists every test of the solution, groupe
   `#if` of the active configuration. An inherited test opens where the base class declares it. MSTest takes inherited tests in classes
   marked `[TestClass]`, TUnit in those marked `[InheritsTests]`, as when they run.
 - **After a build**, the test runners list the tests themselves, so theory cases, data rows and generated tests appear
-  too. Until then a theory or data-driven test says *cases listed after a build*. F# tests show only after a build.
+  too. Until then a theory or data-driven test says *cases listed after a build*. F# tests come from the
+  source too, [but for a few of Expecto's](fsharp.md#tests).
 - **The list follows your files**: an edit, and a file changed outside the editor (a branch switched, an agent's edit),
   show without a build.
 - **Outcomes** are shown with an icon and a color: ✓ passed, ✗ failed, – skipped, ○ not run. Groups show the worst
