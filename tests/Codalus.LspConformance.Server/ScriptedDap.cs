@@ -191,6 +191,10 @@ internal static class ScriptedDap
                     if (Option(running, "processId") is { } runningId)
                     {
                         await EventAsync(output, "process", new JsonObject { ["name"] = "program", ["systemProcessId"] = int.Parse(runningId, System.Globalization.CultureInfo.InvariantCulture), ["isLocalProcess"] = true, ["startMethod"] = "launch" });
+
+                        // Its runtime's first module, which every start netcoredbg takes up reports: without one the
+                        // start is a stuck one, made again after 15 seconds (DebugAdapter.WaitForFirstModuleAsync).
+                        await EventAsync(output, "module", new JsonObject { ["reason"] = "new", ["module"] = new JsonObject { ["id"] = "corelib", ["name"] = "System.Private.CoreLib.dll" } });
                     }
 
                     continue;
