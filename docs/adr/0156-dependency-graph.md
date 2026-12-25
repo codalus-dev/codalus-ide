@@ -1,6 +1,6 @@
 # 0156. The project dependency graph
 
-- **Status:** proposed (2026-12-25; D80's recommended answers, until the maintainer settles them)
+- **Status:** proposed (2026-12-25; the `.dgml` code map is the maintainer's choice, the rest D80's recommended answers until the maintainer settles them)
 - **Date:** 2026-12-25
 - **Deciders:** maintainer
 - **Builds on:** ADR 0142 (code maps, their canvas and layout), ADR 0012 (packages), ADR 0154 (the dependency audit)
