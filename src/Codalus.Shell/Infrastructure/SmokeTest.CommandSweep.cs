@@ -358,6 +358,7 @@ internal sealed partial class SmokeTest
             // switch once brought one of its projects back into this workspace (macOS; LanguageService forgets closed ones).
             await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: "ready", Projects: 2 }, () => $"the C# workspace is ready with the sweep's two projects ({shell.Languages.Status(ShellHost.CSharpLanguageId)})", 360).ConfigureAwait(true);
             await WaitAsync(() => shell.HasRepository && shell.CurrentBranch is not null, "the Git repository is found", 60).ConfigureAwait(true);
+            await WaitForQuietMachineAsync().ConfigureAwait(true);
 
             var commands = shell.Workbench.Commands.Descriptors
                 .Where(d => !s_sweepApiCommands.Contains(d.Id))
@@ -987,6 +988,59 @@ internal sealed partial class SmokeTest
 
     private static bool IsExplorer(SweepScenario scenario) =>
         scenario is SweepScenario.ExplorerSolution or SweepScenario.ExplorerProject or SweepScenario.ExplorerFolder or SweepScenario.ExplorerFile or SweepScenario.ExplorerOther;
+
+    /// <summary>
+    /// Waits, at most a minute, until the machine has done the work of the steps before, so the sweep's first commands are
+    /// timed on their own: its very first stalled for 2785 ms on CI's Intel Mac, 10 seconds after the old frameworks'
+    /// builds, with the cores 100% busy and the UI thread given 784 ms of it, where the run before took 107 ms (run
+    /// 51746998837). A machine that stays busy is said, and the commands are held to the same limits.
+    /// </summary>
+    private async Task WaitForQuietMachineAsync()
+    {
+        var waited = Stopwatch.StartNew();
+        var busy = await QuietMachineAsync(SweepStallMonitor.MachineTimes, () => Task.Delay(1000), polls: 60).ConfigureAwait(true);
+        if (waited.Elapsed < TimeSpan.FromSeconds(3) && busy is null)
+        {
+            return;
+        }
+
+        var busiest = busy is null ? null : await Task.Run(SweepStallMonitor.BusiestProcesses).ConfigureAwait(true);
+        var said = $"waited {waited.Elapsed.TotalSeconds:0} s for the machine to be quiet{(busy is { } still ? $"; its cores are still {still:0}% busy{(busiest is null ? string.Empty : ": " + busiest)}" : string.Empty)}";
+        SweepProgress($"({said})");
+        Console.Out.WriteLine($"  [sweep] {said}");
+    }
+
+    /// <summary>The most of the machine's processor time a quiet one uses, in percent.</summary>
+    internal const double QuietMachinePercent = 60;
+
+    /// <summary>
+    /// Null once the cores were at most <see cref="QuietMachinePercent"/> busy between two polls in a row (one gap in a
+    /// build isn't its end), or when it can't be told; otherwise how busy they were at the last of <paramref name="polls"/>.
+    /// </summary>
+    internal static async Task<double?> QuietMachineAsync(Func<(long Busy, long Total)?> times, Func<Task> wait, int polls)
+    {
+        double? busy = null;
+        var quiet = 0;
+        var last = times();
+        for (var i = 0; i < polls; i++)
+        {
+            await wait().ConfigureAwait(true);
+            if (last is not { } before || times() is not { } now || now.Total <= before.Total)
+            {
+                return null;
+            }
+
+            last = now;
+            busy = 100.0 * (now.Busy - before.Busy) / (now.Total - before.Total);
+            quiet = busy <= QuietMachinePercent ? quiet + 1 : 0;
+            if (quiet == 2)
+            {
+                return null;
+            }
+        }
+
+        return busy;
+    }
 
     /// <summary>Waits until what the last entry point started has reached the context, at most a few seconds.</summary>
     private async Task SettleSweepAsync()
@@ -2402,7 +2456,7 @@ internal sealed partial class SmokeTest
         /// full-screen stall of run 49327430194 had the cores 98% busy and said nothing of whose they were.
         /// </summary>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Codalus.Architecture", "CDL0009", Justification = "ps, for the busiest processes when a step is slow; CI sets the variables for the run")]
-        private static string? BusiestProcesses()
+        internal static string? BusiestProcesses()
         {
             if (OperatingSystem.IsWindows())
             {
@@ -2444,7 +2498,7 @@ internal sealed partial class SmokeTest
             }
         }
 
-        private static (long Busy, long Total)? MachineTimes()
+        internal static (long Busy, long Total)? MachineTimes()
         {
             if (OperatingSystem.IsMacOS())
             {

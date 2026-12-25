@@ -25,6 +25,28 @@ public sealed class SweepStallMonitorTests
     public void A_stretched_short_collection_fails_no_command_on_the_machine_that_stretches_it(double stall, double gcPause, int gen2, bool stretches, bool fails) =>
         Assert.Equal(fails, SmokeTest.SweepStalledTooLong(stall, gcPause, gen2, TimeSpan.FromMilliseconds(1000), stretches));
 
+    /// <summary>The sweep's first command was timed while the builds of the step before still had every core (run 51746998837).</summary>
+    [Theory]
+    [InlineData(new[] { 10, 10, 100 }, 2, null)] // quiet from the start: two polls
+    [InlineData(new[] { 100, 100, 20, 100, 30, 40, 100 }, 6, null)] // one gap in a build isn't its end
+    [InlineData(new[] { 100, 90, 20, 95, 100, 98, 97 }, 7, 97.0)] // it never is: how busy it still was
+    public async Task The_sweep_starts_once_the_machine_is_quiet(int[] percents, int polls, double? stillBusy)
+    {
+        var (busy, total, polled) = (0L, 0L, 0);
+        var answer = await SmokeTest.QuietMachineAsync(
+            () => (busy, total),
+            () =>
+            {
+                busy += percents[polled++];
+                total += 100;
+                return Task.CompletedTask;
+            },
+            percents.Length);
+        Assert.Equal(stillBusy, answer);
+        Assert.Equal(polls, polled);
+        Assert.Null(await SmokeTest.QuietMachineAsync(() => null, () => Task.CompletedTask, 60)); // can't be told: no wait
+    }
+
     [AvaloniaFact]
     public async Task A_busy_thread_pool_is_not_a_stalled_UI_thread_and_a_blocked_UI_thread_is()
     {
