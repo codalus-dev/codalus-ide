@@ -559,6 +559,7 @@ public static class CommandIcons
         ["packages.manage"] = new("package"),
         ["packages.manageSolution"] = new("package"),
         ["packages.audit"] = new("shield"),
+        ["packages.compareApi"] = new("compare"),
         ["solution.restore"] = new("download"),
         ["containers.addDockerSupport"] = new("container"),
         ["web.manageUserSecrets"] = new("key"),

@@ -1,0 +1,188 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.ApiChangesView"
+             x:DataType="vm:ApiChangesViewModel">
+  <!-- A library's public API against a release (M84, ADR 0155): the changes, and the selected one's declarations on both sides. -->
+  <UserControl.Styles>
+    <!-- The tabs and badges are Dependency Audit's. -->
+    <Style Selector="ToggleButton.tab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ToggleButton.tab:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
+    </Style>
+    <Style Selector="Border.badge.warning">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Warning}" />
+    </Style>
+    <Style Selector="Border.badge.warning > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Warning.Foreground}" />
+    </Style>
+    <Style Selector="Border.badge.error">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Error}" />
+    </Style>
+    <Style Selector="Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Error.Foreground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.badge">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.badge.warning > TextBlock, ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge.warning > TextBlock, ListBox:not(:focus-within) ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Shell.Border}" Padding="8,4,8,6">
+      <StackPanel Spacing="6">
+        <ItemsControl x:Name="FilterTabs" ItemsSource="{Binding Filters}" AutomationProperties.Name="{l:T apiChanges.filters}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ApiFilterViewModel">
+              <ToggleButton Classes="tab" Content="{Binding Label}" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Label}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="{l:T apiChanges.searchPlaceholder}" AutomationProperties.Name="{l:T apiChanges.search}" />
+          <Button Grid.Column="1" Classes="toolbar" Margin="4,0,0,0" Command="{Binding CompareCommand}" ToolTip.Tip="{l:T apiChanges.compareAgain}" AutomationProperties.Name="{l:T apiChanges.compareAgain}">
+            <controls:Icon Kind="refresh" />
+          </Button>
+          <Button x:Name="BaselineButton" Grid.Column="2" Margin="8,0,0,0" Content="{l:T apiChanges.changeBaseline}" Command="{Binding ChangeBaselineCommand}" ToolTip.Tip="{l:T apiChanges.changeBaselineTip}" AutomationProperties.Name="{l:T apiChanges.changeBaseline}" />
+        </Grid>
+        <DockPanel>
+          <Button x:Name="CancelButton" DockPanel.Dock="Right" Classes="link" Content="{l:T apiChanges.cancel}" Command="{Binding CancelCommand}" IsVisible="{Binding IsLoading}" AutomationProperties.Name="{l:T apiChanges.cancel}" />
+          <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <DockPanel IsVisible="{Binding HasError}">
+          <Button DockPanel.Dock="Right" Classes="link" Content="{l:T packageManager.showOutput}" Command="{Binding ShowOutputCommand}" IsVisible="{Binding HasOutput}" />
+          <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <TextBlock Classes="warning" FontSize="{DynamicResource Shell.FontSize.Body}" Text="{Binding Warning}" TextWrapping="Wrap" IsVisible="{Binding HasWarning}" />
+      </StackPanel>
+    </Border>
+    <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="2" MinHeight="2" IsVisible="{Binding IsLoading}" />
+
+    <Grid ColumnDefinitions="3*,4,2*">
+      <DockPanel>
+        <Button x:Name="AcceptCheckedButton" DockPanel.Dock="Top" Margin="8,6" HorizontalAlignment="Left" Content="{l:T apiChanges.acceptSelected}" Command="{Binding AcceptCheckedCommand}" IsVisible="{Binding HasBreaking}" ToolTip.Tip="{l:T apiChanges.acceptSelectedTip}" AutomationProperties.Name="{l:T apiChanges.acceptSelected}" />
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <DockPanel MinWidth="{Binding #Header.TableWidth}" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
+            <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="apiChanges" Target="{Binding #List}" ItemsSource="{Binding Rows}">
+              <controls:TableColumn ToolTip="{l:T apiChanges.checked}" Width="28" IsFixed="True" />
+              <controls:TableColumn Header="{l:T apiChanges.change}" Width="84" SortKey="change" />
+              <controls:TableColumn Header="{l:T apiChanges.breaking}" Width="96" SortKey="breaking" />
+              <controls:TableColumn Header="{l:T apiChanges.member}" Width="320" SortKey="name" />
+              <controls:TableColumn Header="{l:T apiChanges.frameworks}" SortKey="frameworks" />
+            </controls:TableHeader>
+            <Panel>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" />
+              <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T apiChanges.changes}">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem" x:DataType="vm:ApiChangeRowViewModel">
+                    <Setter Property="Padding" Value="2" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ApiChangeRowViewModel">
+                    <controls:ColumnsPanel>
+                      <Panel>
+                        <CheckBox IsChecked="{Binding IsChecked}" IsVisible="{Binding IsBreaking}" IsTabStop="False" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat={l:T packageManager.selectPackage}}" />
+                      </Panel>
+                      <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Change}" />
+                      <DockPanel controls:ColumnsPanel.Column="2" LastChildFill="False" Margin="4,0,0,0" VerticalAlignment="Center">
+                        <Border Classes="badge error" IsVisible="{Binding IsBreaking}" ToolTip.Tip="{Binding Explanation}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T apiChanges.breaking}" TextTrimming="CharacterEllipsis" /></Border>
+                        <Border Classes="badge" IsVisible="{Binding IsAccepted}" ToolTip.Tip="{Binding ReasonText}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T apiChanges.accepted}" TextTrimming="CharacterEllipsis" /></Border>
+                      </DockPanel>
+                      <DockPanel controls:ColumnsPanel.Column="3" Margin="4,0,0,0">
+                        <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
+                      </DockPanel>
+                      <TextBlock controls:ColumnsPanel.Column="4" Classes="tableCell muted" Text="{Binding Frameworks}" ToolTip.Tip="{Binding Frameworks}" />
+                    </controls:ColumnsPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Panel>
+          </DockPanel>
+        </ScrollViewer>
+      </DockPanel>
+
+      <GridSplitter Grid.Column="1" Background="{DynamicResource Shell.Border}" ResizeDirection="Columns" />
+
+      <Panel Grid.Column="2">
+        <TextBlock Classes="muted" Margin="16" TextWrapping="Wrap" Text="{l:T apiChanges.selectAChange}" IsVisible="{Binding !HasSelection}" />
+        <ScrollViewer DataContext="{Binding Selected}" IsVisible="{Binding $parent[UserControl].((vm:ApiChangesViewModel)DataContext).HasSelection}">
+          <StackPanel Margin="16,12" Spacing="10" x:DataType="vm:ApiChangeRowViewModel">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="heading" Text="{Binding Name}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="{Binding Namespace}" TextWrapping="Wrap" IsVisible="{Binding Namespace, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+            <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" />
+            <StackPanel Spacing="4" IsVisible="{Binding HasReleased}">
+              <DockPanel>
+                <Button x:Name="GoToReleasedButton" DockPanel.Dock="Right" Classes="link" Content="{l:T apiChanges.goToDefinition}" Command="{Binding $parent[UserControl].((vm:ApiChangesViewModel)DataContext).GoToReleasedCommand}" AutomationProperties.Name="{l:T apiChanges.goToReleased}" />
+                <TextBlock FontWeight="SemiBold" Text="{l:T apiChanges.released}" VerticalAlignment="Center" />
+              </DockPanel>
+              <SelectableTextBlock FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" Text="{Binding Released}" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding HasCurrent}">
+              <DockPanel>
+                <Button x:Name="GoToCurrentButton" DockPanel.Dock="Right" Classes="link" Content="{l:T apiChanges.goToDefinition}" Command="{Binding $parent[UserControl].((vm:ApiChangesViewModel)DataContext).GoToCurrentCommand}" AutomationProperties.Name="{l:T apiChanges.goToCurrent}" />
+                <TextBlock FontWeight="SemiBold" Text="{l:T apiChanges.current}" VerticalAlignment="Center" />
+              </DockPanel>
+              <SelectableTextBlock FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" Text="{Binding Current}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Shell.Error}" Padding="8,4" IsVisible="{Binding IsBreaking}">
+              <StackPanel Spacing="6">
+                <TextBlock TextWrapping="Wrap" Text="{l:T apiChanges.breakingHint}" />
+                <Button x:Name="AcceptButton" Classes="compact" Content="{l:T apiChanges.accept}" Command="{Binding $parent[UserControl].((vm:ApiChangesViewModel)DataContext).AcceptCommand}" AutomationProperties.Name="{l:T apiChanges.accept}" />
+              </StackPanel>
+            </Border>
+            <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Shell.Border}" Padding="8,4" IsVisible="{Binding IsAccepted}">
+              <StackPanel Spacing="6">
+                <TextBlock TextWrapping="Wrap" Text="{Binding ReasonText}" />
+                <Button x:Name="UndoAcceptButton" Classes="compact" Content="{l:T apiChanges.undoAccept}" Command="{Binding $parent[UserControl].((vm:ApiChangesViewModel)DataContext).UndoAcceptCommand}" ToolTip.Tip="{l:T apiChanges.undoAcceptTip}" AutomationProperties.Name="{l:T apiChanges.undoAccept}" />
+              </StackPanel>
+            </Border>
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="muted" Margin="0,0,12,2" Text="{l:T apiChanges.frameworks}" />
+              <TextBlock Grid.Column="1" Text="{Binding Frameworks}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Classes="muted" Margin="0,0,12,2" Text="{l:T apiChanges.rule}" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Rule}" />
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</UserControl>

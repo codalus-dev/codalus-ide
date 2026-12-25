@@ -97,6 +97,11 @@ public sealed partial class ErrorListView : UserControl, IPaneView
             items.Insert(1, MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.showInDependencyAudit", "Show in Dependency Audit"), "shield", click: () => showInAudit(row)));
         }
 
+        if (ErrorListViewModel.IsApiChange(row) && vm.ShowInApiChanges is { } showInApi)
+        {
+            items.Insert(1, MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.showInApiChanges", "Show in API Changes"), "compare", click: () => showInApi(row)));
+        }
+
         if (vm.CanUseAi())
         {
             items.Add(new Separator());

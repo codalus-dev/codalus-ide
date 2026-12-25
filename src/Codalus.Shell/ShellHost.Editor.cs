@@ -182,6 +182,7 @@ public sealed partial class ShellHost : IEditorServices
         {
             FixWithAi = FixErrorWithAiAsync,
             ShowInDependencyAudit = row => OpenDependencyAudit()?.Reveal(row.Description),
+            ShowInApiChanges = ShowApiChange,
             ExplainWithAi = row => AskAiAboutDiagnosticAsync(row.Path, row.Position.Line + 1, row.Code, row.Description),
             CanUseAi = () => Ai.IsEnabled,
         };
@@ -1126,6 +1127,10 @@ public sealed partial class ShellHost : IEditorServices
         {
             _editedSinceReady.Clear();
             RefreshEditors(); // the projects loaded: everything may know more now
+            foreach (var api in Layout.Documents.OfType<ApiChangesDocument>().ToList())
+            {
+                _ = api.ViewModel.OnProjectsLoadedAsync();
+            }
         }
         else
         {

@@ -67,10 +67,12 @@ internal static class ApiSymbolsFeature
     private static ISymbol? Find(Compilation compilation, IAssemblySymbol? assembly, string id) =>
         DocumentationCommentId.GetSymbolsForDeclarationId(id, compilation).FirstOrDefault(s => SymbolEqualityComparer.Default.Equals(s.ContainingAssembly, assembly));
 
-    private static string Name(ISymbol symbol) => symbol switch
-    {
-        INamedTypeSymbol type => ObjectBrowserFeature.TypeName(type),
-        IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor } => symbol.ContainingType.Name,
-        _ => symbol.Name,
-    };
+    /// <summary>A member with its parameters' types (<c>Ship(string, bool)</c>), so overloads can be told apart.</summary>
+    private static string Name(ISymbol symbol) => symbol is INamedTypeSymbol type ? ObjectBrowserFeature.TypeName(type) : symbol.ToDisplayString(s_member);
+
+    private static readonly SymbolDisplayFormat s_member = new(
+        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
+        memberOptions: SymbolDisplayMemberOptions.IncludeParameters,
+        parameterOptions: SymbolDisplayParameterOptions.IncludeType | SymbolDisplayParameterOptions.IncludeParamsRefOut,
+        miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 }

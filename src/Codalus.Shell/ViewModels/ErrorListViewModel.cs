@@ -150,6 +150,12 @@ public sealed class ErrorListViewModel : ObservableObject
     /// <summary>NuGet's audit warnings: a package with a known vulnerability, low (NU1901) to critical (NU1904).</summary>
     public static bool IsPackageVulnerability(ErrorListRow row) => row.Code is "NU1901" or "NU1902" or "NU1903" or "NU1904";
 
+    /// <summary>Opens the API changes of a row's project at the row's change (M84).</summary>
+    public Action<ErrorListRow>? ShowInApiChanges { get; set; }
+
+    /// <summary>A breaking change of a library's public API, from the API changes window or package validation after a pack (CP0001 and up).</summary>
+    public static bool IsApiChange(ErrorListRow row) => row.Code is ['C', 'P', '0', '0', _, _];
+
     /// <summary>Explain with AI for a row (M51): asks AI Chat about it with the code around it.</summary>
     public Func<ErrorListRow, Task>? ExplainWithAi { get; set; }
 

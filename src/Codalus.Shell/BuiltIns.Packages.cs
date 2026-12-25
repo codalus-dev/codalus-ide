@@ -68,6 +68,11 @@ internal static partial class BuiltIns
             shell.OpenDependencyAudit();
             return Task.CompletedTask;
         }, Trusted);
+        Add("packages.compareApi", "Compare API with Released Version", p =>
+        {
+            shell.OpenApiChanges(p);
+            return Task.CompletedTask;
+        }, Trusted);
         Add("packages.sources", "Package Sources…", _ =>
         {
             shell.OpenPackageSources();
@@ -95,6 +100,7 @@ internal static partial class BuiltIns
             Item(Context, "packages.manage", "2-references", 2, ProjectLevel),
             Item(Context, "packages.manageSolution", "2-references", 2, "explorerItemKind == solution"),
             Item(Context, "packages.audit", "2-references", 3, "explorerItemKind == solution"),
+            Item(Context, "packages.compareApi", "2-references", 3, "explorerItemKind == project && !explorerProjectShared"),
             Item(Context, "project.pack", "0-build", 4, "explorerItemKind == project && !explorerProjectShared"),
         ]);
     }

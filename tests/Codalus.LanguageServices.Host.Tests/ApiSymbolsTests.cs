@@ -29,8 +29,8 @@ public sealed class ApiSymbolsTests(LanguageFixture fixture) : IClassFixture<Lan
             Assert.Equal(
                 [
                     ("Circle", null, "public class Circle", "public sealed class Circle"),
-                    ("Grow", "Circle", "public void Grow(double factor)", null),
-                    ("Area", "Circle", null, "public override double Area()"),
+                    ("Grow(double)", "Circle", "public void Grow(double factor)", null),
+                    ("Area()", "Circle", null, "public override double Area()"),
                 ],
                 symbols.Select(s => (s.Name, s.ContainingType, s.Released, s.Current)));
             Assert.All(symbols, s => Assert.Equal("Lib", s.Namespace));

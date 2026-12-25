@@ -100,7 +100,7 @@ public sealed record BrowseDescription(string Declaration, Location? Location)
 /// </summary>
 public sealed record ApiSymbolsParams(string Project, string Baseline, string[] Ids);
 
-/// <summary><see cref="Kind"/> is an LSP symbol kind. A declaration is null on the side that doesn't have the symbol.</summary>
+/// <summary><see cref="Name"/> has a member's parameter types (<c>Ship(string)</c>), <see cref="Kind"/> is an LSP symbol kind. A declaration is null on the side that doesn't have the symbol.</summary>
 public sealed record ApiSymbol(string Id, string Name, string? ContainingType, int Kind)
 {
     public string? Namespace { get; init; }
