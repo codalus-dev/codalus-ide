@@ -21,6 +21,32 @@ public sealed class ShellCollectionTests
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Controller is not null);
     });
 
+    /// <summary>
+    /// The wait before a scan for benchmarks (300 ms) held the disposed shell, one that the solution closing during the
+    /// dispose started too: a fast Mac went through this class's pumps in less (release run 51680254847).
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_disposed_shell_about_to_scan_for_benchmarks_is_collected(bool startedByTheDispose) => AssertCollectedAsync(
+        fixture =>
+        {
+            fixture.Shell.BenchmarkScanDelay = TimeSpan.FromMinutes(5);
+            if (!startedByTheDispose)
+            {
+                _ = fixture.Shell.ScanBenchmarks();
+            }
+
+            return Task.CompletedTask;
+        },
+        fixture =>
+        {
+            if (startedByTheDispose)
+            {
+                _ = fixture.Shell.ScanBenchmarks();
+            }
+        });
+
     [AvaloniaFact]
     public Task A_disposed_shell_with_unsaved_changes_a_status_message_and_a_toast_is_collected() => AssertCollectedAsync(async f =>
     {

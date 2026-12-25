@@ -75,13 +75,15 @@ public sealed class FixAllTests(CodeStyleLanguageFixture fixture) : IClassFixtur
 
             async Task<Dictionary<string, string>> FixAllAsync(string scope)
             {
+                // The first report is slow to handle, so the answer arrives with the others still waiting behind it.
                 var reports = new List<WorkDoneProgress>();
-                var edit = await fixture.Client.FixAllAsync(makeReadonly, scope, new Progress(reports), Ct);
+                var edit = await fixture.Client.FixAllAsync(makeReadonly, scope, new Progress(reports, scope == FixAllScopes.Project ? TimeSpan.FromSeconds(1.5) : TimeSpan.Zero), Ct);
                 Assert.NotNull(edit);
                 if (scope is FixAllScopes.Project or FixAllScopes.Solution)
                 {
-                    // Every file checked was reported, the last as done.
-                    await LanguageFixture.WaitUntilAsync(() => { lock (reports) { return reports.Any(r => r.Done == r.Total && r.Total > 1); } }, TimeSpan.FromSeconds(10));
+                    // Every file checked was reported before the answer, the last as done: the answer overtook the
+                    // reports on a loaded runner, and those after it were dropped (Linux CI, run 51692323237).
+                    Assert.Contains(reports, r => r.Done == r.Total && r.Total > 1);
                 }
 
                 return edit.DocumentChanges.ToDictionary(c => DocumentUris.ToPath(c.TextDocument.Uri)!, c => Apply(fixture.Text(DocumentUris.ToPath(c.TextDocument.Uri)!).Text, c.Edits));
@@ -163,10 +165,15 @@ public sealed class FixAllTests(CodeStyleLanguageFixture fixture) : IClassFixtur
     private static readonly string[] s_members = ["First", "Second", "Third", "Gauged", "Metered"];
 
     /// <summary>Reports as they come, not posted to a synchronization context as <see cref="Progress{T}"/> does.</summary>
-    private sealed class Progress(List<WorkDoneProgress> reports) : IProgress<WorkDoneProgress>
+    private sealed class Progress(List<WorkDoneProgress> reports, TimeSpan first) : IProgress<WorkDoneProgress>
     {
         public void Report(WorkDoneProgress value)
         {
+            if (value.Done == 0)
+            {
+                Thread.Sleep(first);
+            }
+
             lock (reports)
             {
                 reports.Add(value);

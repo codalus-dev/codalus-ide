@@ -109,6 +109,7 @@ public sealed class ContainerRuntimeTests : IAsyncLifetime
         var profile = LaunchSettings.Read(info.LaunchSettings, out _).Single(p => p.CommandName == LaunchProfile.Docker);
         var launch = _launch = ContainerLaunch.Plan(info, profile, DockerSupport.FindDockerfile(project)!, fixture, fastMode: true, new Dictionary<string, string> { ["ASPNETCORE_HTTP_PORTS"] = "8080" });
 
+        await Codalus.Tests.ContainerDatabase.PullFixtureBaseImageAsync(engine.Name);
         var build = await engine.BuildAsync(launch.Dockerfile, launch.Context, launch.Image, launch.Target, null, ct);
         Assert.True(build.Succeeded, build.Output + build.Error);
         await engine.RemoveAsync(launch.Name, ct);
