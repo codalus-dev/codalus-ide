@@ -276,6 +276,7 @@ internal static partial class BuiltIns
             Item(Project, "packages.manageSolution", "3-packages"),
             Item(Project, "packages.audit", "3-packages"),
             Item(Project, "packages.compareApi", "3-packages"),
+            Item(Project, "packages.viewDependencyGraph", "3-packages"),
             Sub(Project, ProjectPackagesMenu, "Packages and Tools", "3-packages"),
             Item(ProjectPackagesMenu, "solution.restore", "1-restore"),
             Item(ProjectPackagesMenu, "npm.restore", "1-restore"),

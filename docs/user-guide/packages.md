@@ -37,6 +37,8 @@ Packages that require **licence acceptance** ask before they are installed. Afte
 
 The project file is edited exactly as `dotnet add package` and `dotnet remove package` would edit it, with its formatting kept.
 
+To see a package's place in the whole solution, with every path to it, use the [dependency graph](architecture.md#the-dependency-graph).
+
 ### Central Package Management
 
 When a project manages versions centrally (`ManagePackageVersionsCentrally` in `Directory.Packages.props`):

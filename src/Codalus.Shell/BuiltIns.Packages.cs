@@ -69,6 +69,7 @@ internal static partial class BuiltIns
             return Task.CompletedTask;
         }, Trusted);
         Add("packages.compareApi", "Compare API with Released Version", shell.CompareApiAsync, Trusted);
+        Add("packages.viewDependencyGraph", "View Dependency Graph", shell.ViewDependencyGraphAsync, Trusted);
         Add("packages.sources", "Package Sources…", _ =>
         {
             shell.OpenPackageSources();
@@ -97,6 +98,7 @@ internal static partial class BuiltIns
             Item(Context, "packages.manageSolution", "2-references", 2, "explorerItemKind == solution"),
             Item(Context, "packages.audit", "2-references", 3, "explorerItemKind == solution"),
             Item(Context, "packages.compareApi", "2-references", 3, "explorerItemKind == project && !explorerProjectShared"),
+            Item(Context, "packages.viewDependencyGraph", "2-references", 4, "explorerItemKind == solution || (explorerItemKind == project && !explorerProjectShared)"),
             Item(Context, "project.pack", "0-build", 4, "explorerItemKind == project && !explorerProjectShared"),
         ]);
     }

@@ -7,7 +7,7 @@
              x:DataType="views:CodeMapDocument">
   <DockPanel>
     <controls:ToolbarPanel DockPanel.Dock="Top">
-      <Button Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T codeMap.askForTheMapSDependencies}" AutomationProperties.Name="{l:T codeMap.refresh}">
+      <Button Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="{Binding RefreshTip}" AutomationProperties.Name="{l:T codeMap.refresh}">
         <StackPanel Orientation="Horizontal" Spacing="4">
           <controls:Icon Kind="refresh" />
           <TextBlock Text="{l:T codeMap.refresh}" VerticalAlignment="Center" />
@@ -28,9 +28,24 @@
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="fit" Click="OnZoomToFit" ToolTip.Tip="{l:T codeMap.zoomToFitCtrl0}" AutomationProperties.Name="{l:T codeMap.zoomToFit}" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="add" Click="OnZoomIn" ToolTip.Tip="{l:T codeMap.zoomInCtrlPlus}" AutomationProperties.Name="{l:T codeMap.zoomIn}" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="subtract" Click="OnZoomOut" ToolTip.Tip="{l:T codeMap.zoomOutCtrlMinus}" AutomationProperties.Name="{l:T codeMap.zoomOut}" />
+      <!-- A dependency graph's own (M87): what it shows. -->
+      <ToggleButton Classes="toolbar" IsVisible="{Binding IsDependencyGraph}" IsChecked="{Binding ShowTransitive}" ToolTip.Tip="{l:T dependencyGraph.transitivePackagesTip}" AutomationProperties.Name="{l:T dependencyGraph.transitivePackages}">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <controls:Icon Kind="package" />
+          <TextBlock Text="{l:T dependencyGraph.transitivePackages}" VerticalAlignment="Center" />
+        </StackPanel>
+      </ToggleButton>
+      <TextBox x:Name="FilterBox" IsVisible="{Binding IsDependencyGraph}" Text="{Binding Filter}" Margin="4,0" VerticalAlignment="Center" PlaceholderText="{l:T dependencyGraph.filterPlaceholder}" AutomationProperties.Name="{l:T dependencyGraph.filter}" />
       <TextBlock Classes="muted" Text="{Binding Status}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center" Margin="8,0" />
     </controls:ToolbarPanel>
     <TextBlock Classes="error" DockPanel.Dock="Top" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" Margin="8,4" />
+    <TextBlock Classes="muted" DockPanel.Dock="Top" Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" Margin="8,4" />
+    <Border DockPanel.Dock="Top" IsVisible="{Binding HasPaths}" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,0,0,1" Padding="8,4">
+      <DockPanel>
+        <Button x:Name="ShowAll" DockPanel.Dock="Right" Content="{l:T dependencyGraph.showAll}" Command="{Binding ShowAllCommand}" />
+        <TextBlock Text="{Binding PathsText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PathsText}" />
+      </DockPanel>
+    </Border>
     <!-- The legend: each link category's color, shown or hidden. -->
     <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Legend}" Margin="8,4" AutomationProperties.Name="{l:T codeMap.legend}">
       <ItemsControl.ItemsPanel>
@@ -53,12 +68,26 @@
       <controls:GraphCanvas x:Name="Canvas">
         <controls:GraphCanvas.ContextMenu>
           <ContextMenu x:Name="Menu">
-            <MenuItem controls:MenuEntry.Icon="go-to" Header="{l:T codeMap.goToCode}" Command="{Binding GoToCodeCommand}" InputGesture="Enter" />
+            <MenuItem controls:MenuEntry.Icon="search" Header="{l:T dependencyGraph.why}" Command="{Binding WhyCommand}" IsVisible="{Binding IsDependencyGraph}" />
+            <Separator IsVisible="{Binding IsDependencyGraph}" />
+            <MenuItem controls:MenuEntry.Icon="project" Header="{l:T dependencyGraph.openProjectFile}" Command="{Binding OpenProjectFileCommand}" IsVisible="{Binding IsDependencyGraph}" />
+            <MenuItem controls:MenuEntry.Icon="go-to" Header="{l:T dependencyGraph.showInSolutionExplorer}" Command="{Binding ShowInExplorerCommand}" IsVisible="{Binding IsDependencyGraph}" />
+            <MenuItem controls:MenuEntry.Icon="package" Header="{l:T dependencyGraph.managePackage}" Command="{Binding ShowPackageCommand}" IsVisible="{Binding IsDependencyGraph}" />
+            <MenuItem x:Name="RemoveReferenceMenu" controls:MenuEntry.Icon="trash" Header="{l:T dependencyGraph.removeReferenceFrom}" IsVisible="{Binding IsDependencyGraph}" IsEnabled="{Binding CanRemoveReference}" ItemsSource="{Binding RemovableReferences}">
+              <MenuItem.ItemContainerTheme>
+                <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="views:RemovableReference">
+                  <Setter Property="Header" Value="{Binding Label}" />
+                  <Setter Property="Command" Value="{Binding Command}" />
+                  <Setter Property="controls:MenuEntry.Icon" Value="project" />
+                </ControlTheme>
+              </MenuItem.ItemContainerTheme>
+            </MenuItem>
+            <MenuItem controls:MenuEntry.Icon="go-to" Header="{l:T codeMap.goToCode}" Command="{Binding GoToCodeCommand}" InputGesture="Enter" IsVisible="{Binding IsCodeGraph}" />
             <Separator />
-            <MenuItem controls:MenuEntry.Icon="add" Header="{l:T codeMap.expand}" Command="{Binding ExpandCommand}" InputGesture="Add" />
-            <MenuItem controls:MenuEntry.Icon="subtract" Header="{l:T codeMap.collapse}" Command="{Binding CollapseCommand}" InputGesture="Subtract" />
-            <Separator />
-            <MenuItem controls:MenuEntry.Icon="link" Header="{l:T codeMap.showRelated}" IsEnabled="{Binding CanShowRelated}">
+            <MenuItem controls:MenuEntry.Icon="add" Header="{l:T codeMap.expand}" IsVisible="{Binding IsCodeGraph}" Command="{Binding ExpandCommand}" InputGesture="Add" />
+            <MenuItem controls:MenuEntry.Icon="subtract" Header="{l:T codeMap.collapse}" IsVisible="{Binding IsCodeGraph}" Command="{Binding CollapseCommand}" InputGesture="Subtract" />
+            <Separator IsVisible="{Binding IsCodeGraph}" />
+            <MenuItem controls:MenuEntry.Icon="link" Header="{l:T codeMap.showRelated}" IsVisible="{Binding IsCodeGraph}" IsEnabled="{Binding CanShowRelated}">
               <MenuItem controls:MenuEntry.Icon="call-hierarchy" Header="{l:T codeMap.whatItCalls}" Command="{Binding RelatedCommand}" CommandParameter="calls" />
               <MenuItem controls:MenuEntry.Icon="call-hierarchy" Header="{l:T codeMap.whatCallsIt}" Command="{Binding RelatedCommand}" CommandParameter="callers" />
               <MenuItem controls:MenuEntry.Icon="symbol-class" Header="{l:T codeMap.baseTypes}" Command="{Binding RelatedCommand}" CommandParameter="base" />
@@ -68,7 +97,7 @@
               <MenuItem controls:MenuEntry.Icon="symbol-method" Header="{l:T codeMap.members}" Command="{Binding RelatedCommand}" CommandParameter="members" />
               <MenuItem controls:MenuEntry.Icon="symbol-class" Header="{l:T codeMap.containingType}" Command="{Binding RelatedCommand}" CommandParameter="containingType" />
             </MenuItem>
-            <Separator />
+            <Separator IsVisible="{Binding IsCodeGraph}" />
             <MenuItem controls:MenuEntry.Icon="trash" Header="{l:T codeMap.reMoveFromMap}" Command="{Binding RemoveCommand}" InputGesture="Delete" />
           </ContextMenu>
         </controls:GraphCanvas.ContextMenu>

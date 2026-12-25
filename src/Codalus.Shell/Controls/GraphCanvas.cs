@@ -36,6 +36,9 @@ public sealed class GraphNodeVisual(string id, string label, string icon, string
     /// <summary>Something's wrong with it (a layer whose code breaks the diagram, M78b): drawn with the error color.</summary>
     public bool Problem { get; init; }
 
+    /// <summary>Something to look at (a package in several versions, M87): drawn with the warning color.</summary>
+    public bool Warning { get; init; }
+
     /// <summary>What its tooltip says, or null for none.</summary>
     public string? Tip { get; init; }
 }
@@ -166,6 +169,10 @@ public sealed class GraphCanvas : Control
         _selected.RemoveWhere(id => !_byId.ContainsKey(id));
         _hoverLink = null;
         _hoverNode = null;
+
+        // The tooltip was of a node or link that's no longer under the pointer; the next move finds what is.
+        ToolTip.SetIsOpen(this, false);
+        ToolTip.SetTip(this, null);
         if (fit)
         {
             ZoomToFit();
@@ -203,6 +210,9 @@ public sealed class GraphCanvas : Control
         InvalidateVisual();
     }
 
+    /// <summary>Low enough for Zoom to Fit to show all of a solution of hundreds of projects and packages, laid out as one wide strip.</summary>
+    private const double MinimumZoom = 0.01;
+
     public void ZoomToFit()
     {
         _fitted = true;
@@ -215,7 +225,7 @@ public sealed class GraphCanvas : Control
         }
 
         var extent = Extent();
-        _zoom = Math.Clamp(Math.Min((Bounds.Width - 32) / Math.Max(1, extent.Width), (Bounds.Height - 32) / Math.Max(1, extent.Height)), 0.1, 1);
+        _zoom = Math.Clamp(Math.Min((Bounds.Width - 32) / Math.Max(1, extent.Width), (Bounds.Height - 32) / Math.Max(1, extent.Height)), MinimumZoom, 1);
         _offset = new Vector(((Bounds.Width - (extent.Width * _zoom)) / 2) - (extent.X * _zoom), ((Bounds.Height - (extent.Height * _zoom)) / 2) - (extent.Y * _zoom));
         InvalidateVisual();
     }
@@ -225,7 +235,7 @@ public sealed class GraphCanvas : Control
         var at = around ?? new Point(Bounds.Width / 2, Bounds.Height / 2);
         var world = ToWorld(at);
         _fitted = false;
-        _zoom = Math.Clamp(_zoom * factor, 0.1, 4);
+        _zoom = Math.Clamp(_zoom * factor, MinimumZoom, 4);
         _offset = new Vector(at.X - (world.X * _zoom), at.Y - (world.Y * _zoom));
         InvalidateVisual();
     }
@@ -646,6 +656,10 @@ public sealed class GraphCanvas : Control
         "Dependency" => Localizer.Get("layerDiagram.category.dependency", "Dependency"),
         "Bidirectional" => Localizer.Get("layerDiagram.category.bidirectional", "Bidirectional Dependency"),
         "Violation" => Localizer.Get("layerDiagram.category.violation", "Not Allowed"),
+        DependencyGraph.ProjectReference => Localizer.Get("dependencyGraph.category.project", "Project Reference"),
+        DependencyGraph.PackageReference => Localizer.Get("dependencyGraph.category.package", "Package Reference"),
+        DependencyGraph.PackageDependency => Localizer.Get("dependencyGraph.category.dependency", "Package's Dependency"),
+        DependencyGraph.CyclicReference => Localizer.Get("dependencyGraph.category.cycle", "Cycle"),
         "" => Localizer.Get("codeMap.category.link", "Link"),
         _ => category,
     };
@@ -656,8 +670,10 @@ public sealed class GraphCanvas : Control
         "Calls" => "Green",
         "InheritsFrom" => "Purple",
         "Implements" => "Blue",
-        "References" or "Dependency" or "Bidirectional" => "Outline",
-        "Violation" => "Red",
+        "References" or "Dependency" or "Bidirectional" or DependencyGraph.PackageDependency => "Outline",
+        DependencyGraph.ProjectReference => "Green",
+        DependencyGraph.PackageReference => "Blue",
+        "Violation" or DependencyGraph.CyclicReference => "Red",
         _ => "Orange",
     };
 
@@ -673,8 +689,10 @@ public sealed class GraphCanvas : Control
         "References" => null,
         "Calls" => [1, 2],
         "InheritsFrom" => [8, 3],
-        "Dependency" or "Bidirectional" => null,
-        "Violation" => [2, 2],
+        "Dependency" or "Bidirectional" or DependencyGraph.ProjectReference => null,
+        DependencyGraph.PackageReference => [8, 3],
+        DependencyGraph.PackageDependency => [1, 2],
+        "Violation" or DependencyGraph.CyclicReference => [2, 2],
         _ => [6, 2, 1, 2],
     };
 
@@ -691,6 +709,7 @@ public sealed class GraphCanvas : Control
         var accent = Brush("Shell.Accent", Brushes.SteelBlue);
         var selection = Brush("Shell.Selection.Inactive", Brushes.LightSteelBlue);
         var error = Brush("Shell.Error", Brushes.Red);
+        var warning = Brush("Shell.Warning", Brushes.Goldenrod);
         var highContrast = Theming.ThemeService.IsHighContrast(ActualThemeVariant);
 
         if (_nodes.Count == 0)
@@ -743,7 +762,7 @@ public sealed class GraphCanvas : Control
             foreach (var node in _nodes.Where(n => !n.IsOpenGroup))
             {
                 var selected = _selected.Contains(node.Id);
-                context.DrawRectangle(selected ? selection : panel, new Pen(node.Problem ? error : selected ? accent : border, selected || node.Problem ? 2 : 1, node.External ? new DashStyle([3, 2], 0) : null), node.Box, 4, 4);
+                context.DrawRectangle(selected ? selection : panel, new Pen(node.Problem ? error : selected ? accent : node.Warning ? warning : border, selected || node.Problem || node.Warning ? 2 : 1, node.External ? new DashStyle([3, 2], 0) : null), node.Box, 4, 4);
                 DrawHeader(context, node, foreground, muted, null);
             }
         }
@@ -801,23 +820,15 @@ public sealed class GraphCanvas : Control
 
     private void DrawIcon(DrawingContext context, string kind, Rect at, IBrush fallback)
     {
-        if (IconSet.GetFilled(kind) is not { } filled)
-        {
-            return;
-        }
-
-        var brush = !Theming.ThemeService.IsHighContrast(ActualThemeVariant) && CommandIcons.DefaultColorOf(kind) is { } color
-            && this.TryFindResource("Shell.Icon." + char.ToUpperInvariant(color[0]) + color[1..], ActualThemeVariant, out var token) && token is IBrush colored
+        // "kind@Family" names its color, as an Icon's does; one that doesn't takes its kind's.
+        var mark = kind.IndexOf('@', StringComparison.Ordinal);
+        var family = mark >= 0 ? kind[(mark + 1)..]
+            : CommandIcons.DefaultColorOf(kind) is { } color ? char.ToUpperInvariant(color[0]) + color[1..] : null;
+        var brush = family is not null && !Theming.ThemeService.IsHighContrast(ActualThemeVariant)
+            && this.TryFindResource("Shell.Icon." + family, ActualThemeVariant, out var token) && token is IBrush colored
             ? colored
             : fallback;
-        var scale = at.Width / filled.DesignSize;
-        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(at.X, at.Y)))
-        {
-            foreach (var layer in filled.Layers)
-            {
-                context.DrawGeometry(brush, null, layer.Geometry);
-            }
-        }
+        Icon.Draw(context, this, mark >= 0 ? kind[..mark] : kind, at, brush);
     }
 
     private static void Arrow(DrawingContext context, IBrush brush, Point from, Point to, double size)

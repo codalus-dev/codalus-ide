@@ -1026,6 +1026,22 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             }
         }, "packages.manage").ConfigureAwait(true);
 
+        await StepAsync("packages.dependencyGraph", "M87", "View Dependency Graph draws the solution's projects and packages, with every path to one that another package brings in", async () =>
+        {
+            await shell.Workbench.Commands.ExecuteAsync("packages.viewDependencyGraph", [], CancellationToken.None).ConfigureAwait(true);
+            var graph = shell.Layout.ActiveDocument as Views.CodeMapDocument ?? throw new SmokeFailure("View Dependency Graph opened no graph.");
+            string Shown() => $"shown: {string.Join(", ", graph.NodeVisuals.Select(n => n.Label))}; error: {graph.Error ?? "none"}; {graph.Note}";
+            await WaitAsync(() => !graph.IsBusy && graph.NodeVisuals.Any(n => n.Label == "Plain"), () => $"the projects show ({Shown()})", 60).ConfigureAwait(true);
+            Check(graph.Error is null, $"the layout came from the language host, not the fallback ({graph.Error})");
+            graph.ShowTransitive = true;
+            await WaitAsync(() => !graph.IsBusy && graph.LinkVisuals.Any(l => l.Source.StartsWith("package:codalus.sample.greeting/", StringComparison.Ordinal) && l.Target.StartsWith("package:codalus.sample.text/", StringComparison.Ordinal)), () => $"Codalus.Sample.Greeting brings in Codalus.Sample.Text ({Shown()})", 60).ConfigureAwait(true);
+            await WebsiteScreenshotAsync("smoke-test-dependency-graph.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+            var all = graph.NodeVisuals.Count;
+            graph.ShowPathsTo(graph.LinkVisuals.First(l => l.Target.StartsWith("package:codalus.sample.text/", StringComparison.Ordinal)).Target);
+            await WaitAsync(() => !graph.IsBusy && graph.HasPaths && graph.NodeVisuals.Count < all && graph.NodeVisuals.Any(n => n.Label.StartsWith("Codalus.Sample.Text ", StringComparison.Ordinal)), () => $"only the paths to Codalus.Sample.Text show ({Shown()})", 60).ConfigureAwait(true);
+            shell.Layout.CloseDocument(graph);
+        }, "packages.manage").ConfigureAwait(true);
+
         await StepAsync("packages.pack", "M9", "Pack writes the project's NuGet package", async () =>
         {
             var created = await shell.PackAsync(PlainProject).ConfigureAwait(true);
