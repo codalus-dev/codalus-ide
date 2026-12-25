@@ -81,6 +81,7 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
     private string? _error;
     private (string Rule, string Text)? _reveal;
     private bool _isLoading;
+    private bool _isStopped;
     private bool _rebuilding;
     private bool _disposed;
 
@@ -158,6 +159,7 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
             if (!(_rebuilding && value is null) && SetField(ref _selected, value))
             {
                 OnPropertyChanged(nameof(HasSelection));
+                OnPropertyChanged(nameof(AsksForSelection));
                 RefreshCommands();
             }
         }
@@ -177,6 +179,11 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
             }
         }
     }
+
+    public bool HasSummary => Summary.Length > 0;
+
+    /// <summary>There are changes to select, and none is.</summary>
+    public bool AsksForSelection => Rows.Count > 0 && !HasSelection;
 
     public string? Error => _error ?? _result?.Error switch
     {
@@ -201,6 +208,11 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
             if (_isLoading)
             {
                 return Localizer.Format("msg.apiChanges.comparing", "Building {0} and comparing its public API…", ProjectName);
+            }
+
+            if (_result is null && _isStopped)
+            {
+                return Localizer.Get("msg.apiChanges.cancelled", "Cancelled, so nothing was compared.");
             }
 
             if (_result is not { Error: null } result)
@@ -269,6 +281,7 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
         previous.Dispose();
         var token = load.Token;
         _error = null;
+        _isStopped = false;
         IsLoading = true;
         try
         {
@@ -345,7 +358,11 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
     private static Task<XDocument?> LoadSuppressionsAsync(ApiComparisonResult result) =>
         result.SuppressionFile is { } file ? Task.Run(() => ApiSuppressions.Load(file)) : Task.FromResult<XDocument?>(null);
 
-    private void Cancel() => _load.Cancel();
+    private void Cancel()
+    {
+        _isStopped = true;
+        _load.Cancel();
+    }
 
     private async Task ChangeBaselineAsync()
     {
@@ -516,7 +533,7 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
 
     private void Refresh()
     {
-        foreach (var name in new[] { nameof(Summary), nameof(Error), nameof(HasError), nameof(HasOutput), nameof(Warning), nameof(HasWarning), nameof(HasBreaking), nameof(IsEmpty), nameof(EmptyText) })
+        foreach (var name in new[] { nameof(Summary), nameof(HasSummary), nameof(AsksForSelection), nameof(Error), nameof(HasError), nameof(HasOutput), nameof(Warning), nameof(HasWarning), nameof(HasBreaking), nameof(IsEmpty), nameof(EmptyText) })
         {
             OnPropertyChanged(name);
         }

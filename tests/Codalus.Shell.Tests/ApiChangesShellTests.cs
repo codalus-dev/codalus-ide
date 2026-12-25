@@ -137,6 +137,12 @@ public sealed class ApiChangesShellTests
         await PrepareAsync(f, release: false);
         await f.RunAsync("packages.compareApi"); // nothing is selected: the solution's only project
         var api = Assert.IsType<ApiChangesDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
+        await ShellFixture.PumpUntil(() => api.IsLoading);
+        api.CancelCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => !api.IsLoading, seconds: 60);
+        Assert.Equal((null, "Cancelled, so nothing was compared."), (api.Error, api.Summary));
+
+        api.CompareCommand.Execute(null);
         await ShellFixture.PumpUntil(() => api is { IsLoading: false, HasError: true }, seconds: 120);
         Assert.StartsWith("No package source has a stable version of Contoso.Lib", api.Error, StringComparison.Ordinal);
         Assert.False(api.IsEmpty);

@@ -78,7 +78,7 @@
           </Button>
           <Button x:Name="BaselineButton" Grid.Column="2" Margin="8,0,0,0" Content="{l:T apiChanges.changeBaseline}" Command="{Binding ChangeBaselineCommand}" ToolTip.Tip="{l:T apiChanges.changeBaselineTip}" AutomationProperties.Name="{l:T apiChanges.changeBaseline}" />
         </Grid>
-        <DockPanel>
+        <DockPanel IsVisible="{Binding HasSummary}">
           <Button x:Name="CancelButton" DockPanel.Dock="Right" Classes="link" Content="{l:T apiChanges.cancel}" Command="{Binding CancelCommand}" IsVisible="{Binding IsLoading}" AutomationProperties.Name="{l:T apiChanges.cancel}" />
           <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" />
         </DockPanel>
@@ -142,7 +142,7 @@
       <GridSplitter Grid.Column="1" Background="{DynamicResource Shell.Border}" ResizeDirection="Columns" />
 
       <Panel Grid.Column="2">
-        <TextBlock Classes="muted" Margin="16" TextWrapping="Wrap" Text="{l:T apiChanges.selectAChange}" IsVisible="{Binding !HasSelection}" />
+        <TextBlock Classes="muted" Margin="16" TextWrapping="Wrap" Text="{l:T apiChanges.selectAChange}" IsVisible="{Binding AsksForSelection}" />
         <ScrollViewer DataContext="{Binding Selected}" IsVisible="{Binding $parent[UserControl].((vm:ApiChangesViewModel)DataContext).HasSelection}">
           <StackPanel Margin="16,12" Spacing="10" x:DataType="vm:ApiChangeRowViewModel">
             <StackPanel Spacing="2">
