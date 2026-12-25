@@ -1,6 +1,6 @@
 # 0157. AI review before commit
 
-- **Status:** proposed (2026-12-25; on demand with a setting for every commit is the maintainer's choice, what goes along with the change D87's recommended answer until the maintainer settles it)
+- **Status:** accepted (2026-12-25; D87 settled by the maintainer)
 - **Date:** 2026-12-25
 - **Deciders:** maintainer
 - **Builds on:** ADR 0097 (the agent picked in AI Chat answers the IDE's AI features), ADR 0151 (agent rules), ADR 0155 (API compatibility)
