@@ -27,7 +27,12 @@
     <Style Selector="Border.badge.error > TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource Shell.Error.Foreground}" />
     </Style>
+    <!-- A row's icons keep their colors on the selection, which High contrast fills with its accent. -->
+    <Style Selector="ListBoxItem:selected Button.toolbar.icon">
+      <Setter Property="Background" Value="{DynamicResource Shell.Background}" />
+    </Style>
     <Style Selector="ListBoxItem:selected Border.badge">
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Foreground}" />
     </Style>
     <Style Selector="ListBoxItem:selected Border.badge.warning > TextBlock, ListBoxItem:selected Border.badge.error > TextBlock">
@@ -59,7 +64,7 @@
     <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="2" MinHeight="2" IsVisible="{Binding IsRunning}" />
     <Panel>
       <TextBlock Classes="emptyState" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" />
-      <ListBox x:Name="List" ItemsSource="{Binding Comments}" SelectedItem="{Binding Selected}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T aiReview.comments}">
+      <ListBox x:Name="List" Focusable="True" ItemsSource="{Binding Comments}" SelectedItem="{Binding Selected}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T aiReview.comments}">
         <ListBox.Styles>
           <Style Selector="ListBoxItem" x:DataType="vm:AiReviewCommentViewModel">
             <Setter Property="Padding" Value="8,6" />

@@ -296,7 +296,7 @@ public sealed partial class ShellHost
             return false;
         }
 
-        if (!await FixWithAiAsync(document.Model, line, "the review comment", comment.Text, Localizer.Get("msg.aiReview.theComment", "the comment")).ConfigureAwait(true))
+        if (!await FixWithAiAsync(document.Model, line, "the review comment", comment.Text, Localizer.Get("msg.aiReview.theComment", "what the review found")).ConfigureAwait(true))
         {
             return false;
         }

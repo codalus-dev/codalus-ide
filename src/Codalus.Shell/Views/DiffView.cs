@@ -1876,6 +1876,7 @@ public sealed class DiffView : UserControl, IPaneView
         }
 
         var flyout = new Flyout { Placement = PlacementMode.Pointer };
+        flyout.FlyoutPresenterClasses.Add("reviewComment");
         Button Do(string label, System.Windows.Input.ICommand command)
         {
             var button = new Button { Content = label, Classes = { "link" }, IsVisible = command.CanExecute(comment) };
@@ -1890,8 +1891,6 @@ public sealed class DiffView : UserControl, IPaneView
         flyout.Content = new StackPanel
         {
             Spacing = 8,
-            Margin = new Thickness(4),
-            MaxWidth = 480,
             Children =
             {
                 new TextBlock { Text = Localizer.Format("msg.aiReview.commentTitle", "AI review: {0}", comment.Severity), FontWeight = FontWeight.SemiBold },

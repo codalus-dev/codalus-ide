@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Codalus.Workbench.Git;
 using Codalus.Shell.ViewModels;
@@ -105,7 +107,8 @@ public sealed class AiReviewSurfacesTests
         Assert.Equal("1 comment. AI can be wrong: check each one.", r.Review.Summary);
         await ShellFixture.PumpUntil(() => r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Any(v => v.IsEffectivelyVisible));
         var view = r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Single();
-        Assert.Single(view.GetVisualDescendants().OfType<ListBoxItem>());
+        var item = Assert.Single(view.GetVisualDescendants().OfType<ListBoxItem>());
+        await ShellFixture.PumpUntil(() => item.IsFocused); // the keyboard is on the first comment
 
         // Opening it shows the diff at its line, the comment above it on the new side and a blank row opposite.
         r.Review.OpenCommand.Execute(comment);
@@ -186,6 +189,24 @@ public sealed class AiReviewSurfacesTests
         var reviews = r.Reviews;
         Assert.True(await changes.CommitAsync(all: true));
         Assert.Equal(reviews, r.Reviews);
+    }
+
+    /// <summary>Found by M94's QA: Ctrl+Enter in the message, which the user guide promises commits, added a line.</summary>
+    [AvaloniaFact]
+    public async Task Ctrl_Enter_in_the_message_commits()
+    {
+        await using var r = await SetUpAsync();
+        r.F.Shell.Layout.ShowToolWindow(GitChangesViewModel.ToolWindowId);
+        await ShellFixture.PumpUntil(() => r.F.Window.GetVisualDescendants().OfType<GitChangesView>().Any(v => v.IsEffectivelyVisible));
+        var message = r.F.Window.GetVisualDescendants().OfType<GitChangesView>().First(v => v.IsEffectivelyVisible).FindControl<TextBox>("Message")!;
+        r.F.Shell.GitChanges.Message = "Subtract";
+        message.Focus();
+        ShellFixture.Pump();
+
+        r.F.Window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+
+        await ShellFixture.PumpUntil(() => r.F.Shell.GitChanges.Message.Length == 0);
+        Assert.Equal("Subtract\ninitial\n", r.Commits);
     }
 
     [AvaloniaFact]

@@ -1284,6 +1284,14 @@
     <!-- Tooltips take the control radius, as the editor's popups (D46 question 16); menus and lists the overlay's. -->
     <Setter Property="CornerRadius" Value="{DynamicResource Shell.Control.CornerRadius}" />
   </Style>
+  <!-- An AI review's comment opened from its row in a diff (M94): the shell's overlay, as wide as its text needs. -->
+  <Style Selector="FlyoutPresenter.reviewComment">
+    <Setter Property="Background" Value="{DynamicResource Shell.Overlay}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Shell.Overlay.Border}" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="MaxWidth" Value="480" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
   <!-- A selected row's text is Shell.Selection.Foreground (M45: a High contrast family selects with its accent, black text). -->
   <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Foreground}" />

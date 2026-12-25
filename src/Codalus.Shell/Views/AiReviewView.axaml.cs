@@ -14,6 +14,9 @@ public sealed partial class AiReviewView : UserControl, IPaneView
     public AiReviewView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => Watch(IsLoaded ? ViewModel : null);
+        Loaded += (_, _) => Watch(ViewModel);
+        Unloaded += (_, _) => Watch(null);
         List.AddHandler(KeyDownEvent, OnListKeyDown, RoutingStrategies.Tunnel);
         List.DoubleTapped += (_, e) =>
         {
@@ -33,6 +36,44 @@ public sealed partial class AiReviewView : UserControl, IPaneView
     }
 
     private AiReviewViewModel? ViewModel => DataContext as AiReviewViewModel;
+
+    private AiReviewViewModel? _watched;
+
+    private void Watch(AiReviewViewModel? viewModel)
+    {
+        if (_watched is not null)
+        {
+            _watched.PropertyChanged -= OnViewModelPropertyChanged;
+        }
+
+        _watched = viewModel;
+        if (viewModel is not null)
+        {
+            viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        }
+    }
+
+    /// <summary>
+    /// The comments came: the keyboard goes to the first, when it's still here (on the empty list, or on the Stop or
+    /// Review Again button that went away) and not in another window.
+    /// </summary>
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AiReviewViewModel.IsRunning) || _watched is not { IsRunning: false })
+        {
+            return;
+        }
+
+        Infrastructure.Ui.Post(() =>
+        {
+            if (IsEffectivelyVisible && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is var focused
+                && (focused is null or TopLevel || focused is Avalonia.Visual element && (element == this || this.IsVisualAncestorOf(element))))
+            {
+                UpdateLayout(); // the rows' containers
+                FocusPrimary();
+            }
+        });
+    }
 
     public void FocusPrimary()
     {

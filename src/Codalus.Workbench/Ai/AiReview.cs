@@ -152,7 +152,7 @@ public static class AiReview
         }
 
         return new AiReviewResult(
-            [.. comments.Distinct().OrderBy(c => c.Path, SolutionService.PathComparer).ThenBy(c => c.Line).ThenBy(c => c.Severity)],
+            [.. comments.Distinct().OrderBy(c => c.Severity).ThenBy(c => c.Path, SolutionService.PathComparer).ThenBy(c => c.Line)],
             [.. requests.SelectMany(b => b).Select(p => p.Path).Distinct()],
             skipped);
     }

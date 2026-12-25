@@ -43,6 +43,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Shell.Error.Foreground}" />
     </Style>
     <Style Selector="ListBoxItem:selected Border.badge">
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Foreground}" />
     </Style>
     <Style Selector="ListBoxItem:selected Border.badge.warning > TextBlock, ListBoxItem:selected Border.badge.error > TextBlock">
