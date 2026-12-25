@@ -15,6 +15,9 @@ public sealed partial class ShellHost
 {
     private int _benchmarkScan;
 
+    /// <summary>How long a scan waits for the projects still arriving (tests: longer than a dispose).</summary>
+    internal TimeSpan BenchmarkScanDelay { get; set; } = TimeSpan.FromMilliseconds(300);
+
     public BenchmarkService Benchmarks { get; private set; } = null!;
 
     public BenchmarksViewModel BenchmarksWindow { get; private set; } = null!;
@@ -30,15 +33,24 @@ public sealed partial class ShellHost
         Solutions.ProjectChanged += (_, _) => Ui.Post(() => _ = ScanBenchmarks());
     }
 
-    /// <summary>Finds the solution's benchmarks again, off the UI thread (the latest scan wins).</summary>
+    /// <summary>
+    /// Finds the solution's benchmarks again, off the UI thread (the latest scan wins). None once the shell's dispose has
+    /// begun: the solution closing in it started one, whose wait held the disposed shell and which then scanned for nobody.
+    /// </summary>
     public Task ScanBenchmarks()
     {
+        if (_disposeStarted)
+        {
+            return Task.CompletedTask;
+        }
+
+        var closing = _lifetime.Token;
         var scan = Interlocked.Increment(ref _benchmarkScan);
         var projects = Solutions.Projects.Values.Select(p => p.Path).ToList();
         return Task.Run(async () =>
         {
-            await Task.Delay(300).ConfigureAwait(false); // projects arrive one by one
-            if (scan == Volatile.Read(ref _benchmarkScan))
+            await Task.Delay(BenchmarkScanDelay, closing).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing); // projects arrive one by one
+            if (!closing.IsCancellationRequested && scan == Volatile.Read(ref _benchmarkScan))
             {
                 Benchmarks.Refresh(projects);
             }
