@@ -1230,8 +1230,11 @@ public sealed class CompoundDebugAdapterTests
         public async Task<Variable[]> VariablesAsync(int variablesReference, CancellationToken cancellationToken)
         {
             await Record($"variables {variablesReference}");
-            return [new Variable("count", "1", "int")];
+            return VariablesOf?.Invoke(variablesReference) ?? [new Variable("count", "1", "int")];
         }
+
+        /// <summary>What each variables reference holds; without it, one <c>count</c>.</summary>
+        public Func<int, Variable[]>? VariablesOf { get; init; }
 
         public async Task<EvaluateResponse> EvaluateAsync(string expression, int? frameId, string context, CancellationToken cancellationToken)
         {

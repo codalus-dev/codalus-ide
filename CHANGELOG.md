@@ -5,6 +5,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 ## 1.5.1
 
 - **Fixed: a .NET MAUI app that references a class library built, but didn't start on Windows Machine** ([user guide](docs/user-guide/maui.md#running-on-windows), [#920](https://github.com/codalus-dev/codalus-ide/issues/920), [#934](https://github.com/codalus-dev/codalus-ide/issues/934)): `F5` failed with NETSDK1005 ("Assets file … doesn't have a target for 'net11.0'"), because the build of the app's Windows target restored the library for the app's framework instead of its own. Archiving such an app did the same. A solution the old build left that way starts again without cleaning anything.
+- **Fixed: a snapshot point's expressions could go unread under netcoredbg** ([user guide](docs/user-guide/debugging.md#snapshot-points)): a capture ran the getters of the locals' members first, and a slow one used up its time before the expressions you listed. They are read first now, as the Codalus debugger does.
 
 ## 1.5.0
 
