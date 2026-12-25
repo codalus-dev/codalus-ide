@@ -18,7 +18,7 @@ ssh="${2:-}"
 # The pinned packages, as src/Codalus.Workbench/Ai/Acp/AcpAgentCatalog.cs has them.
 case "$template" in
   claude) package="@agentclientprotocol/claude-agent-acp"; version="0.119.2"; args=() ;;
-  codex) package="@agentclientprotocol/codex-acp"; version="2.17.0"; args=() ;;
+  codex) package="@agentclientprotocol/codex-acp"; version="2.18.0"; args=() ;;
   gemini) package="@google/gemini-cli"; version="0.74.1"; args=(--acp) ;;
   copilot) package="@github/copilot"; version="1.0.129"; args=(--acp) ;;
   pi) package="pi-acp"; version="0.0.36"; args=() ;;
