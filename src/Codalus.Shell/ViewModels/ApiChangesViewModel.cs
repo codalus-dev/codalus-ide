@@ -72,7 +72,7 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
     private readonly PackageService _packages;
     private readonly ApiChangesContext _context;
     private CancellationTokenSource _load = new();
-    private ApiBaselineChoice _choice = new(null, null);
+    private ApiBaselineChoice _choice;
     private ApiComparisonResult? _result;
     private List<ApiChangeRowViewModel> _all = [];
     private ApiFilterViewModel _filter;
@@ -85,8 +85,9 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
     private bool _rebuilding;
     private bool _disposed;
 
-    public ApiChangesViewModel(PackageService packages, string project, string projectName, ApiChangesContext context)
+    public ApiChangesViewModel(PackageService packages, string project, string projectName, ApiChangesContext context, ApiBaselineChoice? baseline = null)
     {
+        _choice = baseline ?? new ApiBaselineChoice(null, null);
         _packages = packages;
         _context = context;
         Project = project;

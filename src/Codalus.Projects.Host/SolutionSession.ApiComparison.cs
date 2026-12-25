@@ -80,9 +80,12 @@ internal sealed partial class SolutionSession
                 }
 
                 var (built, changes) = ApiComparer.Read(output);
+
+                // A built assembly is in no package: what it's compared with there is the release's own for the framework.
+                var packagePath = $"lib/{packageFolders[framework]}/{assemblyName}.dll";
                 compared.Add(new ApiFrameworkComparison(framework, assemblyToCompare.Framework, assemblyToCompare.Path, built, changes,
-                    folder is null ? null : System.IO.Path.GetRelativePath(folder, assemblyToCompare.Path).Replace('\\', '/'),
-                    $"lib/{packageFolders[framework]}/{assemblyName}.dll"));
+                    folder is null ? packagePath : System.IO.Path.GetRelativePath(folder, assemblyToCompare.Path).Replace('\\', '/'),
+                    packagePath));
             }
             finally
             {

@@ -148,6 +148,15 @@ public sealed class ApiComparisonTests : IAsyncLifetime
         Assert.True(packed, output);
         Assert.All(ApiComparison.Differences(result, ApiSuppressions.Load(result.SuppressionFile!)), d => Assert.False(d.IsBreaking));
 
+        // Accepted against the released assembly itself, a change is the same one in the file.
+        File.Delete(result.SuppressionFile!);
+        var built = await _packages.CompareApiAsync(Library, Timeout(), assembly: framework.BaselineAssembly);
+        Assert.Equal(framework.Changes, Assert.Single(built.Frameworks).Changes);
+        ApiSuppressions.Accept(built.SuppressionFile!, built.Frameworks[0].Changes.Where(c => c.Breaking).Select(c => (c, built.Frameworks[0])), "Planned for 2.0");
+        Assert.All(ApiComparison.Differences(built, ApiSuppressions.Load(built.SuppressionFile!)), d => Assert.False(d.IsBreaking));
+        (packed, output) = await PackAsync();
+        Assert.True(packed, output);
+
         // The same source as the release has no differences, and an assembly can be compared with too.
         Write(Released, "2.0.0");
         var same = await _packages.CompareApiAsync(Library, Timeout(), assembly: framework.BaselineAssembly);

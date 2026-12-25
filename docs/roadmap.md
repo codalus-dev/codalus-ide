@@ -102,7 +102,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M81 | Mutation testing | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D74](#decision-register) open, settled at its plan |
 | M82 | Dependency audit | built 2026-12-24 ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)), [D75](#decision-register) |
 | M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
-| M84 | Public API compatibility | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D77](#decision-register) open, settled at its plan |
+| M84 | Public API compatibility | built 2026-12-25 ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)) on [D77](#decision-register)'s recommended answers, which the maintainer still has to settle |
 | M85 | Scratch files | done 2026-12-22 ([m85](checkpoints/m85.md), ADR 0146); the start window's recent list left for a 1.x update |
 | M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
 | M87 | The project dependency graph | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D80](#decision-register) open, settled at its plan |
@@ -5245,3 +5245,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-23: M93 built ([m93](checkpoints/m93.md), [ADR 0151](adr/0151-agent-rules.md)): the Agent Rules node and its checks, Generate Agent Rules, the imports other agents need and `get_project_rules`; D86 settled by the maintainer.
 - 2026-12-24: M96 built ([m96](checkpoints/m96.md), [ADR 0153](adr/0153-fsharp-round-2.md)): the current F# tools with updates of their own, C# projects built when F# needs them, and F# tests read from the source; D89 settled by the maintainer. 1.6's milestones are all built.
 - 2026-12-24: M82 built ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)): Dependency Audit, the first of 1.7. It reads NuGet in the build host rather than `dotnet list package`, and its agents' tool is `audit_packages`.
+- 2026-12-25: M84 built ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)): Compare API with Released Version, on D77's recommended answers until the maintainer settles them.

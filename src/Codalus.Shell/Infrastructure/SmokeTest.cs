@@ -1032,6 +1032,32 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Check(created.Count == 1 && File.Exists(created[0]) && created[0].EndsWith("Plain.1.0.0.nupkg", StringComparison.Ordinal), "Plain.1.0.0.nupkg was created");
         }, "packages.manage").ConfigureAwait(true);
 
+        await StepAsync("packages.compareApi", "M84", "Compare API with Released Version finds a type that's gone since the released assembly, with its declaration, lists it in the Error List, and accepts it with a reason", async () =>
+        {
+            // What was released: the project with one more type, built by Pack.
+            var folder = Path.GetDirectoryName(PlainProject)!;
+            var type = Path.Combine(folder, "SmokeReleased.cs");
+            var released = Path.Combine(Work, "released", "Plain.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(released)!);
+            await File.WriteAllTextAsync(type, "namespace Smoke { public class SmokeReleased { } }\n").ConfigureAwait(true);
+            Check((await shell.PackAsync(PlainProject).ConfigureAwait(true)).Count == 1, "the project with the type is packed");
+            File.Copy(Directory.EnumerateFiles(Path.Combine(folder, "bin"), "Plain.dll", SearchOption.AllDirectories).MaxBy(File.GetLastWriteTimeUtc)!, released, overwrite: true);
+            File.Delete(type);
+
+            var api = shell.OpenApiChanges(PlainProject, new ApiBaselineChoice(null, released)) ?? throw new SmokeFailure("API Changes did not open.");
+            await WaitAsync(() => api is { IsLoading: false, IsEmpty: false }, "the project is built and compared", 300).ConfigureAwait(true);
+            await WaitAsync(() => api.Rows.Any(r => r is { Name: "SmokeReleased", IsBreaking: true, Released: "public class SmokeReleased", Current: null }), $"the removed type is a breaking change with its declaration (rows: {string.Join(", ", api.Rows.Select(r => $"{r.Change} {r.Name} [{r.Released}]"))}; error: {api.Error ?? "none"})", 120).ConfigureAwait(true);
+            Check(shell.Languages.Diagnostics.For(PlainProject).Any(d => d.Code == "CP0001"), "the Error List has it as CP0001");
+            api.Selected = api.Rows.First(r => r.Name == "SmokeReleased");
+            api.AcceptCommand.Execute(null);
+            await WaitAsync(() => shell.Dialogs.Request is not null, "Accept asks for the reason").ConfigureAwait(true);
+            shell.Dialogs.InputText = "Smoke test";
+            shell.Dialogs.Buttons.First(b => b.IsDefault).Command.Execute(null);
+            var suppressions = Path.Combine(folder, "CompatibilitySuppressions.xml");
+            await WaitAsync(() => File.Exists(suppressions) && api.Selected is { IsAccepted: true, Reason: "Smoke test" }, "the change is accepted with its reason").ConfigureAwait(true);
+            File.Delete(suppressions);
+        }, "packages.pack").ConfigureAwait(true);
+
         // M9: project properties and solution management (ADR 0013), on the same solution.
         await StepAsync("projects.properties", "M9", "Property pages show provenance and edit the project; Configuration Manager; unload and reload", async () =>
         {

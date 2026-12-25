@@ -111,6 +111,33 @@ Saving writes each change to the file that defines the source. New sources and m
 
 **Pack** (the project's context menu, or Build → Pack Project) runs `dotnet pack` with the active configuration. The output goes to View → Output → Build, and a notification opens the folder with the new `.nupkg`.
 
+Turn on **Validate the package** on the project's **Package** property page and `dotnet pack` checks the package too: that its frameworks fit together and, with a **Baseline version**, that it doesn't break the users of that release. A failed check is in the Error List as `CP0001` and up; double-click it to open its change in [API Changes](#compare-the-api-with-a-release).
+
+## Compare the API with a release
+
+**Project → Compare API with Released Version** (also in the project's context menu) builds a library and lists what changed in its public API since a release of its package, before you pack: every type and member that was added, removed or changed, and which of the changes **break** the code that uses the library.
+
+| Tab | Shows |
+|---|---|
+| **All** | Every difference. |
+| **Breaking** | Changes that stop code written or compiled against the release from working. |
+| **Accepted** | Breaking changes you accepted, each with its reason. |
+| **Added** | New types and members. One can break too: a class that implements an interface doesn't have its new member. |
+
+Select a change for what it does to the library's users and for its declaration in the release and now, each with **Go to Definition** (the released one opens as read-only source). The breaking changes are also warnings in the Error List while the window is open; double-click one to select it in the window.
+
+**What it compares with** is the version the project names for package validation (**Baseline version**, `PackageValidationBaselineVersion`), else the latest stable version on your package sources. **Change Baseline…** picks another version, or an assembly you built. Each framework of the project is compared with the one of the release that it would replace, and frameworks the project no longer supports are named, since dropping one breaks its users.
+
+### Accepting a breaking change
+
+When a break is intended, **Accept…** asks why and writes the change to the project's `CompatibilitySuppressions.xml`, with the reason above it. It's the .NET SDK's own file, so `dotnet pack` accepts the change too, on your machine and in CI. Tick several and use **Accept Selected…** to give one reason for all. **Undo Accept** takes a change out again. (If you let the SDK write the file again, with `GenerateCompatibilitySuppressionFile`, it leaves out the reasons.)
+
+### Limits
+
+- It needs the .NET 8 SDK or later, and a project that builds.
+- The comparison is the SDK's, so it finds what the SDK's rules cover. Changed parameter names and attributes count only when the project turns their rules on (`ApiCompatEnableRuleCannotChangeParameterName`, `ApiCompatEnableRuleAttributesMustMatch`).
+- Declarations and Go to Definition are for C# projects.
+
 ## .NET tools
 
 **.NET Tools…** (Project menu) lists:

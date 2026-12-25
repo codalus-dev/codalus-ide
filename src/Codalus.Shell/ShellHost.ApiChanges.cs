@@ -34,8 +34,8 @@ public sealed partial class ShellHost
         OpenApiChanges(project);
     }
 
-    /// <summary>Opens the API changes of a project (the current one when null), and compares it.</summary>
-    public ApiChangesViewModel? OpenApiChanges(string? project)
+    /// <summary>Opens the API changes of a project (the current one when null), and compares it, with the default baseline unless one is given.</summary>
+    public ApiChangesViewModel? OpenApiChanges(string? project, ApiBaselineChoice? baseline = null)
     {
         if (!RequireTrustedSolution(Localizer.Get("msg.apiChanges.feature", "the API comparison")))
         {
@@ -72,7 +72,7 @@ public sealed partial class ShellHost
                 ApiChangesLog.AppendLine(output);
                 Workbench.Output.Show(ApiChangesLog);
             },
-            rows => ListApiChanges(project, rows)));
+            rows => ListApiChanges(project, rows)), baseline);
         Layout.OpenDocument(new ApiChangesDocument(viewModel), focus: true);
         return viewModel;
     }
