@@ -195,7 +195,7 @@ File → Start Window brings it back. Environment → On Startup (`workbench.sta
 - **Open recent**: the start window's recent list, with its search (`Alt+S`; `Esc` clears it), its pins, its groups and its right-click menu. An entry whose files are gone is dimmed and marked **Not found**. `Enter` opens the first match or the selected entry, `Delete` takes the selected one off the list.
 - **Get started**: Create a new project, Open a project or solution, Open a folder and Clone a repository, as in the start window. A solution or folder dropped on the page opens too.
 - **Customize**: the color theme, keyboard scheme and display language (each with its picker, showing what's in use), Import Settings (VS Code, `.vssettings`), Plugins (how many are installed) and All settings.
-- **What's new**: the headlines of this version's release, from the release notes Codalus IDE carries, so it needs no connection; **All release notes** opens them in full (Help → What's New). A nightly build shows the last release's.
+- **What's new**: the headlines of this version's release, from the release notes Codalus IDE carries, so it needs no connection; **All release notes** opens them in full (Help → What's New). A patch release (1.5.1) shows the headlines of its minor release (1.5), and its release notes have both. A nightly build shows the last release's.
 - **Tip**: a tip with a button that does what it describes; **Next tip** shows another.
 - **Learn**: the documentation, the keyboard shortcuts, writing plugins and Report a Problem.
 

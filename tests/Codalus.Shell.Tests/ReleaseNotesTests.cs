@@ -45,10 +45,24 @@ public class ReleaseNotesTests
         Assert.Null(ReleaseNotes.Read(Changelog, "0.0.0-unknown"));
         Assert.Null(ReleaseNotes.Read(Changelog, "not a version"));
 
-        var patch = ReleaseNotes.Read(Changelog, "2.0.1")!;
-        Assert.Empty(patch.Headlines); // a patch's notes have no New list
-        Assert.Equal("2.0.1", patch.ShortVersion);
         Assert.Equal("2.1", ReleaseNotes.Read(Changelog, "2.1.0")!.ShortVersion);
+    }
+
+    /// <summary>1.5.1 was the first patch since the Start page got its What's new: it would have been a title over nothing.</summary>
+    [Fact]
+    public void A_patch_shows_its_minor_releases_headlines_and_both_sections()
+    {
+        var patch = ReleaseNotes.Read(Changelog, "2.0.1")!;
+        Assert.Equal("2.0.1", patch.Version);
+        Assert.Equal(["Everything"], patch.Headlines.Select(h => h.Title));
+        Assert.Equal("2.0", patch.ShortVersion); // whose headlines they are
+        Assert.StartsWith("**Fixed:**\n- **A crash:** fixed.\n\n## 2.0.0\n\n**New since 1.9.0:**", patch.Markdown, StringComparison.Ordinal);
+
+        // Another minor release's are not its own.
+        var alone = ReleaseNotes.Read("## 3.1.1\n\n- **Fixed:** a crash.\n\n## 3.0.0\n\n**New since 2.1.0:**\n- **Much:** more.\n", "3.1.1")!;
+        Assert.Empty(alone.Headlines);
+        Assert.Equal("3.1.1", alone.ShortVersion);
+        Assert.Equal("- **Fixed:** a crash.", alone.Markdown);
     }
 
     [Fact]
