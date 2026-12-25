@@ -1,3 +1,4 @@
+using Codalus.Shell.Editor;
 using System.Globalization;
 using System.Text;
 using Codalus.LanguageServices.Protocol;
@@ -227,25 +228,33 @@ public sealed partial class ShellHost
             return;
         }
 
-        var model = controller.Model;
+        await FixWithAiAsync(controller.Model, diagnostic.Range.Start.Line + 1, diagnostic.Code ?? string.Empty, diagnostic.Message, diagnostic.Code ?? diagnostic.Message).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Asks AI to fix what <paramref name="message"/> says about a one-based line of an open document, and shows the fix to
+    /// apply; true when it was applied. <paramref name="name"/> is what the texts call it.
+    /// </summary>
+    private async Task<bool> FixWithAiAsync(CodeDocument model, int line, string code, string message, string name)
+    {
         var text = model.Text.Text;
         var version = model.Version;
-        ShowMessage(Localizer.Format("msg.ai.fixing", "Asking AI to fix {0}…", diagnostic.Code ?? diagnostic.Message));
+        ShowMessage(Localizer.Format("msg.ai.fixing", "Asking AI to fix {0}…", name));
         AiFix? fix;
         try
         {
-            fix = await AiActions.FixAsync(Ai, model.Path, model.LanguageId, text, diagnostic.Range.Start.Line + 1, diagnostic.Code ?? "", diagnostic.Message, CancellationToken.None).ConfigureAwait(true);
+            fix = await AiActions.FixAsync(Ai, model.Path, model.LanguageId, text, line, code, message, CancellationToken.None).ConfigureAwait(true);
         }
         catch (AiUnavailableException ex)
         {
             ReportAiFailure(ex);
-            return;
+            return false;
         }
 
         if (fix is null)
         {
             ShowMessage(Localizer.Get("msg.ai.noFix", "No fix came back (or the file is excluded from AI)."));
-            return;
+            return false;
         }
 
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
@@ -257,7 +266,7 @@ public sealed partial class ShellHost
         }
 
         var edit = new WorkspaceEdit([new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(model.Path), version), [new TextEdit(new Codalus.LanguageServices.Protocol.Range(new Position(fix.StartLine - 1, 0), end), newText)])]);
-        await PreviewAndApplyAsync(Localizer.Format("msg.ai.fixTitle", "Fix {0} with AI?", diagnostic.Code ?? diagnostic.Message), edit).ConfigureAwait(true);
+        return await PreviewAndApplyAsync(Localizer.Format("msg.ai.fixTitle", "Fix {0} with AI?", name), edit).ConfigureAwait(true);
     }
 
     /// <summary>The Error List's Fix with AI (M51): opens the row's file at the diagnostic, then fixes it as Fix with AI does.</summary>

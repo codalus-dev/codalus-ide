@@ -9,6 +9,9 @@ public static class AiSettings
     /// <summary>Whether the rules files agents read are checked for what isn't there (M93).</summary>
     public const string CheckRulesSetting = "ai.rules.check";
 
+    /// <summary>Whether Git Changes reviews each commit with AI before making it (M94).</summary>
+    public const string ReviewBeforeCommitSetting = "ai.review.beforeCommit";
+
     public static IReadOnlyList<SettingDescriptor> Descriptors(ContributionSource source) =>
     [
         SettingDescriptor.Create(AiService.EnabledSetting, "false", SettingType.Boolean, source) with
@@ -49,6 +52,13 @@ public static class AiSettings
             Minimum = 1000,
             Scope = SettingScope.User,
             Order = 5,
+        },
+        SettingDescriptor.Create(ReviewBeforeCommitSetting, "false", SettingType.Boolean, source) with
+        {
+            Title = "Review Before Commit",
+            Category = "AI",
+            Description = "Review the changes with AI each time you commit from Git Changes, before the commit is made. When the review has comments, Codalus shows them and asks whether to commit anyway. Each review sends the changes to the provider (or the external agent picked in AI Chat).",
+            Order = 6,
         },
         SettingDescriptor.Create(AiCompletions.EnabledSetting, "false", SettingType.Boolean, source) with
         {

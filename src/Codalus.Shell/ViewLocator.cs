@@ -28,6 +28,7 @@ public sealed class ViewLocator : IDataTemplate
         CodeEditorDocument document => EditorHost(document),
         DiffDocument document => new PaneHost(document, document.View = new DiffView(document.ViewModel, document.Font)),
         PackageManagerDocument document => new PaneHost(document, new PackageManagerView { DataContext = document.ViewModel }),
+        AiReviewDocument document => new PaneHost(document, new AiReviewView { DataContext = document.ViewModel }),
         ApiChangesDocument document => new PaneHost(document, new ApiChangesView { DataContext = document.ViewModel }),
         DependencyAuditDocument document => new PaneHost(document, new DependencyAuditView { DataContext = document.ViewModel }),
         MarkdownPreviewDocument document => new PaneHost(document, new MarkdownPreviewView(document)),

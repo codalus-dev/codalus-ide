@@ -18,8 +18,34 @@ public enum AiReviewSeverity
     Low,
 }
 
-/// <summary>A review's comment on a line of a changed file: its full path and one-based line in the new text.</summary>
-public sealed record AiReviewComment(string Path, int Line, AiReviewSeverity Severity, string Text);
+/// <summary>A review's comment on a line of a changed file: its full path, one-based line and that line's text, as reviewed.</summary>
+public sealed record AiReviewComment(string Path, int Line, AiReviewSeverity Severity, string Text, string LineText = "")
+{
+    /// <summary>
+    /// Where the comment's line is in <paramref name="lines"/>, the file's text now: its number, or the nearest line with
+    /// the same text. Null when the line isn't there anymore: the comment is about text that changed since.
+    /// </summary>
+    public int? FindIn(IReadOnlyList<string> lines)
+    {
+        if (LineText.Trim().Length == 0)
+        {
+            return Line <= Math.Max(1, lines.Count) ? Line : null;
+        }
+
+        for (var away = 0; away < Math.Max(Line, lines.Count); away++)
+        {
+            foreach (var line in away == 0 ? (int[])[Line] : [Line - away, Line + away])
+            {
+                if (line >= 1 && line <= lines.Count && lines[line - 1].AsSpan().TrimEnd('\r').SequenceEqual(LineText))
+                {
+                    return line;
+                }
+            }
+        }
+
+        return null;
+    }
+}
 
 /// <summary>What is reviewed: a diff of a repository, with what the IDE already knows about the changed files.</summary>
 public sealed record AiReviewRequest(string Root, string Diff)
@@ -164,7 +190,8 @@ public static class AiReview
                 "low" or "info" or "nit" or "suggestion" => AiReviewSeverity.Low,
                 _ => AiReviewSeverity.Medium,
             };
-            comments.Add(new AiReviewComment(FullPath(root, file[0].Path), LineOf(file, Line(json)), severity, text));
+            var line = LineOf(file, Line(json));
+            comments.Add(new AiReviewComment(FullPath(root, file[0].Path), line, severity, text, file.Select(p => p.Lines.GetValueOrDefault(line)).FirstOrDefault(t => t is not null) ?? string.Empty));
         }
 
         return objects > 0 || reply.Replace(" ", "", StringComparison.Ordinal).Contains("[]", StringComparison.Ordinal) ? comments : null;
@@ -203,7 +230,7 @@ public static class AiReview
     /// <summary>The line a comment goes on: the one it names, or the nearest that was sent; the first change without one.</summary>
     private static int LineOf(List<Part> file, int? line)
     {
-        var lines = file.SelectMany(p => p.Lines);
+        var lines = file.SelectMany(p => p.Lines.Keys);
         return line is { } wanted && lines.Any() ? lines.MinBy(l => Math.Abs((long)l - wanted)) : file[0].Changed;
     }
 
@@ -266,18 +293,18 @@ public static class AiReview
         }
     }
 
-    /// <summary>A file's diff as it's sent, or a part of a large one: its text, the new file's lines in it, and the first change's.</summary>
-    internal sealed record Part(string Path, string Text, IReadOnlyList<int> Lines, int Changed);
+    /// <summary>A file's diff as it's sent, or a part of a large one: its text, the new file's lines in it by number, and the first change's.</summary>
+    internal sealed record Part(string Path, string Text, IReadOnlyDictionary<int, string> Lines, int Changed);
 
     /// <summary>
     /// A file's section of a diff with each line's number in the new file, in parts of whole hunks of at most
     /// <paramref name="limit"/> characters (a longer hunk is cut between lines). None for one without text.
     /// </summary>
-    internal static IReadOnlyList<(string Text, IReadOnlyList<int> Lines, int Changed)> Number(string section, int limit)
+    internal static IReadOnlyList<(string Text, IReadOnlyDictionary<int, string> Lines, int Changed)> Number(string section, int limit)
     {
-        var parts = new List<(string Text, IReadOnlyList<int> Lines, int Changed)>();
+        var parts = new List<(string Text, IReadOnlyDictionary<int, string> Lines, int Changed)>();
         var text = new StringBuilder();
-        var lines = new List<int>();
+        var lines = new Dictionary<int, string>();
         int? changed = null;
         var hunkAt = 0;
         var next = 0;
@@ -318,7 +345,7 @@ public static class AiReview
             else
             {
                 changed ??= raw[0] == '+' ? next : null;
-                lines.Add(next);
+                lines[next] = content;
                 text.Append(CultureInfo.InvariantCulture, $"{next,5} {raw[0]} | ");
                 next++;
             }

@@ -697,6 +697,7 @@ public static class CommandIcons
         ["ai.rules.generate"] = new("file-add"),
         ["ai.rules.import"] = new("link"),
         ["ai.rules.refine"] = new("sparkle"),
+        ["ai.reviewChanges"] = new("comment"),
         ["ai.followAgent"] = new("follow-agent"),
         ["ai.agents.connect.claude"] = new("plug"),
         ["ai.agents.connect.codex"] = new("plug"),

@@ -543,6 +543,7 @@ public sealed partial class ShellHost
             {
                 ComparesCommits = commits,
                 OpenFile = (file) => InRepositoryAsync(git, () => OpenCompareFileAsync(from, fromName, to, toName, file)),
+                Review = () => ReviewComparisonWithAiAsync(git, from, fromName, to, toName),
                 ShowHistory = commits ? null : () => InRepositoryAsync(git, () => HistoryCommandAsync([JsonSerializer.SerializeToElement(to, Docking.ShellJsonContext.Default.String)])),
             };
             document = new GitCompareDocument(viewModel, id);
@@ -560,7 +561,7 @@ public sealed partial class ShellHost
         return GitActionAsync(() =>
             OpenRevisionDiffAsync(
                 file.Path,
-                $"{from}→{to}:{file.Path}",
+                CompareKey(from, to, file.Path),
                 $"{Path.GetFileName(file.OldPath ?? file.Path)} ({fromName})",
                 async () => await git.ShowAsync(file.OldPath ?? file.Path, from).ConfigureAwait(true) ?? string.Empty,
                 $"{Path.GetFileName(file.Path)} ({toName})",

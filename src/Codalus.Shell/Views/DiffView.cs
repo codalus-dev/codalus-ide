@@ -673,7 +673,7 @@ public sealed class DiffView : UserControl, IPaneView
         _ = RowsUnderLines.Attach(editor.TextArea); // Up and Down over the CodeLens rows; for the pane's life
         editor.TextArea.TextView.ElementGenerators.Add(new DiffLensGenerator(
             editor.TextArea.TextView,
-            index => owner is null ? null : LensAbove(owner, index),
+            index => owner is null ? [] : RowsAbove(owner, index),
             line => pane().Live?.AboveLine(line) ?? [],
             row => ColorsAbove(colors, row)));
         var view = new DiffPaneView(side, editor, numbers, zoom, side == DiffPaneSide.Old ? null : MinimapOf(editor, colors, pane));
@@ -909,6 +909,8 @@ public sealed class DiffView : UserControl, IPaneView
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.InsightsChanged += OnInsightsChanged;
         _viewModel.LiveChanged += OnLiveChanged;
+        _viewModel.ReviewChanged += OnReviewChanged;
+        UpdateReview();
         _font.PropertyChanged += OnFontChanged;
         ActualThemeVariantChanged += OnThemeVariantChanged;
         if (_viewModel.Services is { } services)
@@ -931,6 +933,8 @@ public sealed class DiffView : UserControl, IPaneView
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.InsightsChanged -= OnInsightsChanged;
         _viewModel.LiveChanged -= OnLiveChanged;
+        _viewModel.ReviewChanged -= OnReviewChanged;
+        DetachReview();
         DetachInsights();
         GoLive(_left, _leftColors, null);
         GoLive(_right, _rightColors, null);
@@ -1210,6 +1214,7 @@ public sealed class DiffView : UserControl, IPaneView
     /// <summary>The panes again from the rows: texts, line numbers, headers and status bars; the carets stay on their rows.</summary>
     private void Rebuild()
     {
+        UpdateReview();
         var vm = _viewModel;
         _sideBySide.IsVisible = vm.SideBySide;
         _inline.IsVisible = !vm.SideBySide;
@@ -1276,7 +1281,7 @@ public sealed class DiffView : UserControl, IPaneView
         if (vm.IsLoaded && !_firstChangeShown && !vm.PaneState.ContainsKey(DiffPaneSide.New))
         {
             _firstChangeShown = true;
-            if ((vm.StartLine is { } start ? vm.ChangeAtNewLine(start) : vm.NextChange(-1, 1)) is { } first)
+            if ((vm.RevealLine is { } reveal ? vm.RowOfNewLine(reveal) : vm.StartLine is { } start ? vm.ChangeAtNewLine(start) : vm.NextChange(-1, 1)) is { } first)
             {
                 ShowRow(first);
                 _firstChangeToScroll = first;
@@ -1789,6 +1794,118 @@ public sealed class DiffView : UserControl, IPaneView
             pane.Editor.TextArea.TextView.Redraw();
         }
     });
+
+    /// <summary>What is drawn above a 0-based pane line: the AI review's comments on it (M94), then its CodeLens row.</summary>
+    private IReadOnlyList<DiffLensRow> RowsAbove(DiffPaneView view, int index)
+    {
+        var lens = LensAbove(view, index);
+        if (_reviewComments.Count == 0 || (view == _inline ? _inlinePane : _rightPane).SourceOf(index) is not (false, > 0 and var line) || !_reviewComments.TryGetValue(line, out var comments))
+        {
+            return lens is null ? [] : [lens];
+        }
+
+        var rows = new List<DiffLensRow>();
+        var indent = IndentOf((uint)(line - 1) < (uint)_viewModel.NewLines.Count ? _viewModel.NewLines[line - 1] : string.Empty, view.Editor.Options.IndentationSize);
+        foreach (var comment in comments)
+        {
+            rows.Add(view == _left ? DiffLensRow.Blank : new DiffLensRow(indent, comment.Summary, () => ShowReviewComment(view, comment), BrushOf(comment)));
+        }
+
+        if (lens is not null)
+        {
+            rows.Add(lens);
+        }
+
+        return rows;
+    }
+
+    private static string BrushOf(AiReviewCommentViewModel comment) =>
+        comment.IsHigh ? "Shell.Error.Foreground" : comment.IsMedium ? "Shell.Warning.Foreground" : "Shell.Editor.CodeLens.Foreground";
+
+    /// <summary>The review whose comments these are, and the comments by line of the new side; read again as either changes.</summary>
+    private AiReviewViewModel? _review;
+    private IReadOnlyDictionary<int, List<AiReviewCommentViewModel>> _reviewComments = new Dictionary<int, List<AiReviewCommentViewModel>>();
+
+    private void UpdateReview()
+    {
+        if (_review != _viewModel.Review)
+        {
+            if (_review is not null)
+            {
+                _review.CommentsChanged -= OnReviewCommentsChanged;
+            }
+
+            _review = _viewModel.Review;
+            if (_review is not null)
+            {
+                _review.CommentsChanged += OnReviewCommentsChanged;
+            }
+        }
+
+        _reviewComments = _review?.CommentsOn(_viewModel.Path, _viewModel.NewLines) ?? new Dictionary<int, List<AiReviewCommentViewModel>>();
+    }
+
+    private void DetachReview()
+    {
+        if (_review is not null)
+        {
+            _review.CommentsChanged -= OnReviewCommentsChanged;
+            _review = null;
+        }
+    }
+
+    private void OnReviewChanged(object? sender, EventArgs e) => Ui.Post(ShowReview);
+
+    private void OnReviewCommentsChanged(object? sender, EventArgs e) => Ui.Post(ShowReview);
+
+    private void ShowReview()
+    {
+        UpdateReview();
+        foreach (var pane in new[] { _left, _right, _inline })
+        {
+            pane.Editor.TextArea.TextView.Redraw();
+        }
+    }
+
+    /// <summary>A comment's row clicked: all of it in a flyout, with Fix and Dismiss.</summary>
+    private void ShowReviewComment(DiffPaneView view, AiReviewCommentViewModel comment)
+    {
+        if (_review is not { } review)
+        {
+            return;
+        }
+
+        var flyout = new Flyout { Placement = PlacementMode.Pointer };
+        Button Do(string label, System.Windows.Input.ICommand command)
+        {
+            var button = new Button { Content = label, Classes = { "link" }, IsVisible = command.CanExecute(comment) };
+            button.Click += (_, _) =>
+            {
+                flyout.Hide();
+                command.Execute(comment);
+            };
+            return button;
+        }
+
+        flyout.Content = new StackPanel
+        {
+            Spacing = 8,
+            Margin = new Thickness(4),
+            MaxWidth = 480,
+            Children =
+            {
+                new TextBlock { Text = Localizer.Format("msg.aiReview.commentTitle", "AI review: {0}", comment.Severity), FontWeight = FontWeight.SemiBold },
+                new SelectableTextBlock { Text = comment.Text, TextWrapping = TextWrapping.Wrap },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    Children = { Do(Localizer.Get("aiReview.fix", "Fix with AI"), review.FixCommand), Do(Localizer.Get("aiReview.dismiss", "Dismiss"), review.DismissCommand) },
+                },
+            },
+        };
+        flyout.ShowAt(view.Editor.TextArea, showAtPointer: true);
+    }
 
     /// <summary>
     /// The CodeLens row above a 0-based pane line: the working-tree file's lenses above its line, on its side and in
@@ -2433,6 +2550,10 @@ public sealed class DiffView : UserControl, IPaneView
         _hoverPoint = point;
         return ShowQuickInfoAsync();
     }
+
+    /// <summary>The AI review's comments drawn above a 1-based pane line of a side: "" for a blank row (tests).</summary>
+    internal IReadOnlyList<string> CommentRowsAbove(DiffPaneSide side, int line) =>
+        [.. RowsAbove(PaneOf(side), line - 1).SkipLast(LensAbove(PaneOf(side), line - 1) is null ? 0 : 1).Select(r => r.Text)];
 
     /// <summary>The CodeLens row drawn above a 1-based pane line of a side: its text ("" for a blank row), or null (tests).</summary>
     internal string? LensRowAbove(DiffPaneSide side, int line) => LensAbove(PaneOf(side), line - 1)?.Text;

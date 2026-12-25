@@ -106,13 +106,25 @@ public sealed class AiReviewTests : IDisposable
         var orders = PathOf("src/Orders.cs");
         Assert.Equal(
             [
-                new AiReviewComment(orders, 11, AiReviewSeverity.High, "`<=` reads past the end: use `<`. {CS0103}"),
-                new AiReviewComment(orders, 11, AiReviewSeverity.Medium, "No line."),
-                new AiReviewComment(orders, 14, AiReviewSeverity.Low, "Name it."),
+                new AiReviewComment(orders, 11, AiReviewSeverity.High, "`<=` reads past the end: use `<`. {CS0103}", "    for (var i = 0; i <= lines.Count; i++)"),
+                new AiReviewComment(orders, 11, AiReviewSeverity.Medium, "No line.", "    for (var i = 0; i <= lines.Count; i++)"),
+                new AiReviewComment(orders, 14, AiReviewSeverity.Low, "Name it.", "    return total;"),
             ],
             result.Comments);
         Assert.Equal(["src/Orders.cs"], result.Reviewed);
         Assert.Equal([new AiReviewSkipped("secret keys.env", AiReviewSkip.Excluded), new AiReviewSkipped("logo.png", AiReviewSkip.NoText)], result.Skipped);
+    }
+
+    [Fact]
+    public void A_comment_follows_its_line_as_the_file_is_edited_and_goes_with_it()
+    {
+        var comment = new AiReviewComment("a.cs", 2, AiReviewSeverity.High, "Wrong.", "    b();");
+        Assert.Equal(2, comment.FindIn(["a();", "    b();\r", "c();"]));
+        Assert.Equal(4, comment.FindIn(["    // new", "a();", "x();", "    b();", "    b();"]));
+        Assert.Equal(1, comment.FindIn(["    b();"]));
+        Assert.Null(comment.FindIn(["a();", "    b(1);"]));
+        Assert.Null(comment.FindIn([]));
+        Assert.Equal(1, (comment with { Line = 1, LineText = "" }).FindIn([]));
     }
 
     [Fact]

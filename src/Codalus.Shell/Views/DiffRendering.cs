@@ -650,9 +650,10 @@ internal sealed class FoldLineColorizer(Control owner, Func<DiffPaneMap> pane) :
 
 /// <summary>
 /// A CodeLens row of a diff pane: the indentation that lines it up with its line's code, its titles (empty while its
-/// lenses wait for their counts, or on the other side's blank row), and what a click on it runs.
+/// lenses wait for their counts, or on the other side's blank row), and what a click on it runs. An AI review's
+/// comment on the line (M94) is one too, above its CodeLens, in the color of its severity.
 /// </summary>
-internal sealed record DiffLensRow(string Indent, string Text, Action? Click)
+internal sealed record DiffLensRow(string Indent, string Text, Action? Click, string Brush = "Shell.Editor.CodeLens.Foreground")
 {
     /// <summary>The other side's row opposite a lens: as tall, empty, not a link.</summary>
     public static DiffLensRow Blank { get; } = new(string.Empty, string.Empty, null);
@@ -665,11 +666,11 @@ internal sealed record DiffLensRow(string Indent, string Text, Action? Click)
 /// the first line's titles go at its end. Side by side, the other side gets a blank row at the same place, as tall, so
 /// the sides stay row by row aligned. A live pane (the side the editor owns, whose text is the file's own buffer) also
 /// draws the rows the other side needs there: the alignment gaps the composed pane has as filler lines, and the inline
-/// view's removed lines. <paramref name="rowAbove"/> gives the CodeLens row above a 0-based pane line, or null;
+/// view's removed lines. <paramref name="rowsAbove"/> gives the comments and the CodeLens row above a 0-based pane line;
 /// <paramref name="above"/> the rows above a 1-based line (none on a composed pane), and <paramref name="colors"/> the
 /// colors of a removed line's code.
 /// </summary>
-internal sealed class DiffLensGenerator(TextView view, Func<int, DiffLensRow?> rowAbove, Func<int, IReadOnlyList<DiffAbove>>? above = null, Func<DiffAbove, IReadOnlyList<(int Start, int Length, IBrush Brush)>>? colors = null) : VisualLineElementGenerator
+internal sealed class DiffLensGenerator(TextView view, Func<int, IReadOnlyList<DiffLensRow>> rowsAbove, Func<int, IReadOnlyList<DiffAbove>>? above = null, Func<DiffAbove, IReadOnlyList<(int Start, int Length, IBrush Brush)>>? colors = null) : VisualLineElementGenerator
 {
     public override int GetFirstInterestedOffset(int startOffset)
     {
@@ -681,7 +682,7 @@ internal sealed class DiffLensGenerator(TextView view, Func<int, DiffLensRow?> r
         }
 
         var line = CurrentContext.VisualLine.LastDocumentLine;
-        return startOffset <= line.EndOffset && (AtEnd(line) is not null || Below(line) is not null || Above(line.LineNumber + 1).Count > 0) ? line.EndOffset : -1;
+        return startOffset <= line.EndOffset && (AtEnd(line).Count > 0 || Below(line).Count > 0 || Above(line.LineNumber + 1).Count > 0) ? line.EndOffset : -1;
     }
 
     public override VisualLineElement? ConstructElement(int offset)
@@ -689,19 +690,19 @@ internal sealed class DiffLensGenerator(TextView view, Func<int, DiffLensRow?> r
         var line = CurrentContext.Document.GetLineByOffset(offset);
         var opening = line.LineNumber == 1 && offset == line.Offset ? Above(1) : [];
         var ends = offset == line.EndOffset;
-        var atEnd = ends ? AtEnd(line) : null;
+        var atEnd = ends ? AtEnd(line) : [];
         var next = ends ? Above(line.LineNumber + 1) : [];
-        var below = ends ? Below(line) : null;
-        return opening.Count == 0 && next.Count == 0 && atEnd is null && below is null
+        var below = ends ? Below(line) : [];
+        return opening.Count == 0 && next.Count == 0 && atEnd.Count == 0 && below.Count == 0
             ? null
             : new DiffLensRowElement(view, opening, atEnd, next, below, Brush, colors);
     }
 
-    /// <summary>The first line's own titles (it has no line before it to show them after), or null.</summary>
-    private DiffLensRow? AtEnd(DocumentLine line) => line.LineNumber == 1 && rowAbove(0) is { Text.Length: > 0 } row ? row : null;
+    /// <summary>The first line's own rows (it has no line before it to show them after).</summary>
+    private IReadOnlyList<DiffLensRow> AtEnd(DocumentLine line) => line.LineNumber == 1 ? [.. rowsAbove(0).Where(r => r.Text.Length > 0)] : [];
 
-    /// <summary>The next line's row, after this one's end, or null.</summary>
-    private DiffLensRow? Below(DocumentLine line) => line.NextLine is not null ? rowAbove(line.LineNumber) : null;
+    /// <summary>The next line's rows, after this one's end.</summary>
+    private IReadOnlyList<DiffLensRow> Below(DocumentLine line) => line.NextLine is not null ? rowsAbove(line.LineNumber) : [];
 
     /// <summary>The rows the other side needs above the 1-based line (a live pane); none on a composed pane.</summary>
     private IReadOnlyList<DiffAbove> Above(int line) => above?.Invoke(line) ?? [];
@@ -720,8 +721,8 @@ internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderL
 {
     private const string ZeroWidthSpace = "​";
     private readonly TextView _view;
-    private readonly DiffLensRow? _atEnd;
-    private readonly DiffLensRow? _below;
+    private readonly IReadOnlyList<DiffLensRow> _atEnd;
+    private readonly IReadOnlyList<DiffLensRow> _below;
     private readonly int _opening;
     private readonly List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)> _runs;
     private readonly int _lead;
@@ -730,9 +731,9 @@ internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderL
     public DiffLensRowElement(
         TextView view,
         IReadOnlyList<DiffAbove> opening,
-        DiffLensRow? atEnd,
+        IReadOnlyList<DiffLensRow> atEnd,
         IReadOnlyList<DiffAbove> above,
-        DiffLensRow? below,
+        IReadOnlyList<DiffLensRow> below,
         Func<string, IBrush> brush,
         Func<DiffAbove, IReadOnlyList<(int Start, int Length, IBrush Brush)>>? colors)
         : this(view, atEnd, below, opening.Count, Runs(opening, atEnd, above, below, brush, colors))
@@ -741,7 +742,7 @@ internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderL
         _lead = opening.Sum(row => Math.Max(1, row.Text.Length) + 1);
     }
 
-    private DiffLensRowElement(TextView view, DiffLensRow? atEnd, DiffLensRow? below, int opening, List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)> runs)
+    private DiffLensRowElement(TextView view, IReadOnlyList<DiffLensRow> atEnd, IReadOnlyList<DiffLensRow> below, int opening, List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)> runs)
         : base(Math.Max(1, runs.Sum(r => r.Break ? 1 : r.Text.Length)), 0)
     {
         _view = view;
@@ -772,23 +773,22 @@ internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderL
     /// <summary>The runs the element draws, in order: a break starts the next row.</summary>
     private static List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)> Runs(
         IReadOnlyList<DiffAbove> opening,
-        DiffLensRow? atEnd,
+        IReadOnlyList<DiffLensRow> atEnd,
         IReadOnlyList<DiffAbove> above,
-        DiffLensRow? below,
+        IReadOnlyList<DiffLensRow> below,
         Func<string, IBrush> brush,
         Func<DiffAbove, IReadOnlyList<(int Start, int Length, IBrush Brush)>>? colors)
     {
         var runs = new List<(string Text, IBrush? Brush, bool Small, bool Ui, bool Break)>();
-        var lens = brush("Shell.Editor.CodeLens.Foreground");
         foreach (var row in opening)
         {
             Row(row);
             Break();
         }
 
-        if (atEnd is not null)
+        foreach (var row in atEnd)
         {
-            Add("    " + atEnd.Text, lens, small: true, ui: false);
+            Add("    " + row.Text, brush(row.Brush), small: true, ui: false);
         }
 
         foreach (var row in above)
@@ -797,11 +797,11 @@ internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderL
             Row(row);
         }
 
-        if (below is not null)
+        foreach (var row in below)
         {
             Break();
-            Add(ZeroWidthSpace + below.Indent, lens, small: false, ui: false);
-            Add(below.Text.Length > 0 ? below.Text : " ", lens, small: true, ui: true);
+            Add(ZeroWidthSpace + row.Indent, brush(row.Brush), small: false, ui: false);
+            Add(row.Text.Length > 0 ? row.Text : " ", brush(row.Brush), small: true, ui: true);
         }
 
         return runs;
@@ -899,7 +899,7 @@ internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderL
 
     public override bool IsWhitespace(int visualColumn) => false;
 
-    /// <summary>The click of the pointer's row: the first line's own titles, or the CodeLens row below the line.</summary>
+    /// <summary>The click of the pointer's row: the first line's own (its first), or a comment or CodeLens row below the line.</summary>
     private Action? ClickAt(Avalonia.Input.PointerEventArgs e)
     {
         var y = e.GetPosition(_view).Y + _view.ScrollOffset.Y;
@@ -909,8 +909,9 @@ internal sealed class DiffLensRowElement : VisualLineElement, Editor.IRowsUnderL
         }
 
         var row = visualLine.TextLines.IndexOf(visualLine.GetTextLineByVisualYPosition(y));
-        return _below is not null && row == visualLine.TextLines.Count - 1 ? _below.Click
-            : row == _opening ? _atEnd?.Click
+        var below = row - (visualLine.TextLines.Count - _below.Count);
+        return below >= 0 && _below.Count > 0 ? _below[below].Click
+            : row == _opening ? _atEnd.Select(r => r.Click).FirstOrDefault(c => c is not null)
             : null;
     }
 

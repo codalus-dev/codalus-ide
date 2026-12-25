@@ -207,6 +207,7 @@ internal static partial class BuiltIns
 
             // Git.
             Item(Git, "git.commit", "1-commit"),
+            Item(Git, "ai.reviewChanges", "1-commit", "Review Changes with AI", "aiEnabled"),
             Item(Git, ViewCommandPrefix + ViewModels.GitChangesViewModel.ToolWindowId, "1-commit", "Git Changes"),
             Item(Git, "git.history", "1-commit"),
             Item(Git, "git.manageBranches", "1-commit"),

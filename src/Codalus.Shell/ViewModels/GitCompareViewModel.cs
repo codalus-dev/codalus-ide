@@ -106,6 +106,9 @@ public sealed class GitCompareViewModel : ObservableObject
     /// <summary>View History (set by the shell): the next step when the files are the same (C3).</summary>
     public Func<Task>? ShowHistory { get; set; }
 
+    /// <summary>Review with AI (set by the shell, M94).</summary>
+    public Func<Task>? Review { get; set; }
+
     public bool CanShowHistory => ShowHistory is not null;
 
     public bool IsLoading
