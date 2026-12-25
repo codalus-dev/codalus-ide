@@ -75,30 +75,112 @@ public static partial class AiActions
         return (kept.ToString(), excluded);
     }
 
-    /// <summary>A diff's sections, one per file (text before the first header is a section without a path).</summary>
+    /// <summary>
+    /// A diff's sections, one per file (text before the first header is a section without a path), each with the file's
+    /// path: the new one, or the old one of a deleted file. No line of a file's text starts with the header's words, as
+    /// each has its sign before it.
+    /// </summary>
     public static IEnumerable<(string? Path, string Text)> SplitDiff(string diff)
     {
-        var matches = DiffHeader().Matches(diff);
-        if (matches.Count == 0)
+        const string Header = "diff --git ";
+        var starts = new List<int>();
+        for (var at = 0; at < diff.Length;)
         {
-            if (diff.Length > 0)
+            if (diff.AsSpan(at).StartsWith(Header, StringComparison.Ordinal))
             {
-                yield return (null, diff);
+                starts.Add(at);
             }
 
-            yield break;
+            var newline = diff.IndexOf('\n', at);
+            at = newline < 0 ? diff.Length : newline + 1;
         }
 
-        if (matches[0].Index > 0)
+        var first = starts.Count > 0 ? starts[0] : diff.Length;
+        if (first > 0)
         {
-            yield return (null, diff[..matches[0].Index]);
+            yield return (null, diff[..first]);
         }
 
-        for (var i = 0; i < matches.Count; i++)
+        for (var i = 0; i < starts.Count; i++)
         {
-            var end = i + 1 < matches.Count ? matches[i + 1].Index : diff.Length;
-            yield return (matches[i].Groups["path"].Value, diff[matches[i].Index..end]);
+            var text = diff[starts[i]..(i + 1 < starts.Count ? starts[i + 1] : diff.Length)];
+            yield return (PathOf(text), text);
         }
+    }
+
+    /// <summary>
+    /// The path of a file's section. The header's two paths have nothing between them but a space, which names have too,
+    /// so the lines that hold one path each say it: <c>+++</c>, <c>---</c>, <c>rename to</c>; a section without them (a
+    /// binary file, a mode, an empty file) has the same path twice.
+    /// </summary>
+    private static string? PathOf(string section)
+    {
+        var lines = section.Split('\n');
+        string? old = null;
+        foreach (var raw in lines.Skip(1).TakeWhile(l => !l.StartsWith("@@", StringComparison.Ordinal)))
+        {
+            var line = raw.TrimEnd('\r');
+            if (Named(line, "+++ ") is { } now && now != "/dev/null")
+            {
+                return Strip(now);
+            }
+
+            if (Named(line, "rename to ") is { } renamed)
+            {
+                return renamed;
+            }
+
+            if (Named(line, "--- ") is { } before && before != "/dev/null")
+            {
+                old = Strip(before);
+            }
+        }
+
+        if (old is not null)
+        {
+            return old;
+        }
+
+        var both = lines[0].TrimEnd('\r')["diff --git ".Length..];
+        return both.Length > 2 ? Strip(Unquote(both[((both.Length + 1) / 2)..])) : null;
+
+        // Git ends a name that has a space with a tab.
+        static string? Named(string line, string prefix) => line.StartsWith(prefix, StringComparison.Ordinal) ? Unquote(line[prefix.Length..].TrimEnd('\t')) : null;
+
+        static string Strip(string path) => path.Length > 2 && path[1] == '/' ? path[2..] : path;
+    }
+
+    /// <summary>A path as Git quotes one with a quote, a backslash or a control character in it: C's escapes, bytes in octal.</summary>
+    private static string Unquote(string path)
+    {
+        if (path is not ['"', .., '"'])
+        {
+            return path;
+        }
+
+        var bytes = new List<byte>();
+        for (var i = 1; i < path.Length - 1; i++)
+        {
+            if (path[i] != '\\' || i + 1 >= path.Length - 1)
+            {
+                var length = char.IsHighSurrogate(path[i]) && i + 1 < path.Length - 1 ? 2 : 1;
+                bytes.AddRange(Encoding.UTF8.GetBytes(path, i, length));
+                i += length - 1;
+                continue;
+            }
+
+            var c = path[++i];
+            if (c is >= '0' and <= '3' && i + 2 < path.Length - 1)
+            {
+                bytes.Add((byte)(((c - '0') << 6) | ((path[i + 1] - '0') << 3) | (path[i + 2] - '0')));
+                i += 2;
+                continue;
+            }
+
+            bytes.Add((byte)(c switch { 'a' => '\a', 'b' => '\b', 'f' => '\f', 'n' => '\n', 'r' => '\r', 't' => '\t', 'v' => '\v', _ => c }));
+        }
+
+        return Encoding.UTF8.GetString([.. bytes]);
     }
 
     /// <summary>The most new, untracked files whose text a commit message's diff carries (the rest are named).</summary>
@@ -255,9 +337,6 @@ public static partial class AiActions
         var trimmed = reply.Trim();
         return trimmed.StartsWith("```", StringComparison.Ordinal) && AiCodeBlocks.Parse(trimmed) is [var only] ? only.Code : reply;
     }
-
-    [GeneratedRegex(@"^diff --git a/(?<path>\S+) b/\S+", RegexOptions.Multiline)]
-    private static partial Regex DiffHeader();
 
     [GeneratedRegex(@"^\s*\d+ \| ?")]
     private static partial Regex LineNumber();

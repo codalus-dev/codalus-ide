@@ -50,9 +50,10 @@ public sealed partial class ShellHost
         }
     }
 
-    /// <summary>After the solution opened: its bookmarks, then the session (documents last); from then on its state is saved.</summary>
+    /// <summary>After the solution opened, and before its repository does: its state folder (Git must find it ignored), its bookmarks, then the session (documents last); from then on its state is saved.</summary>
     private async Task RestoreSolutionStateAsync(SolutionStateKey key, EditorSession? session)
     {
+        await SolutionState.PrepareAsync(key).ConfigureAwait(true);
         await Bookmarks.OpenSolutionAsync(SolutionState, key).ConfigureAwait(true);
         await RestoreEditorSessionAsync(session).ConfigureAwait(true);
         _stateKey = key;
