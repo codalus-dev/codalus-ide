@@ -475,7 +475,7 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
         }
 
         _reveal = null;
-        if (_all.Where(r => r.Rule == rule && text.Contains(r.Name, StringComparison.Ordinal)).MaxBy(r => r.Name.Length) is { } row)
+        if (Find(_all, rule, text) is { } row)
         {
             _search = string.Empty;
             OnPropertyChanged(nameof(Search));
@@ -483,6 +483,14 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
             Selected = row;
         }
     }
+
+    /// <summary>
+    /// The change that a message is about. Ours has the row's name; the SDK's writes parameters' types with their
+    /// namespaces, and an enum member as "field 'Closed' in enum 'OrderState'", so there the member's and its type's names do.
+    /// </summary>
+    internal static ApiChangeRowViewModel? Find(IEnumerable<ApiChangeRowViewModel> rows, string rule, string text) =>
+        rows.Where(r => r.Rule == rule && r.Name.Split('(')[0].Split('.').All(part => text.Contains(part, StringComparison.Ordinal)))
+            .MaxBy(r => (text.Contains(r.Name, StringComparison.Ordinal), r.Name.Length));
 
     private void Select(ApiFilterViewModel filter)
     {

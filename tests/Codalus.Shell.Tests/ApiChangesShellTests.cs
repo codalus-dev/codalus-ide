@@ -118,6 +118,10 @@ public sealed class ApiChangesShellTests
         var large = api.Rows.Single(r => r.Name == "Size.Large");
         Assert.Equal(("Changed", "Large = 2", "Large = 3"), (large.Change, large.Released, large.Current));
 
+        // Package validation's own messages, after a pack, lead to their changes too.
+        Assert.Same(large, ApiChangesViewModel.Find(api.Rows, "CP0011", "Value of field 'Large' in enum 'Size' changed from '2' to '3'."));
+        Assert.Equal("Order.Ship(string)", ApiChangesViewModel.Find(api.Rows, "CP0002", "Member 'void Contoso.Order.Ship(string)' exists on [Baseline] lib/net11.0/Contoso.Lib.dll but not on lib/net11.0/Contoso.Lib.dll")?.Name);
+
         // Another return type changes the member: it's there on both sides.
         api.Selected = api.Rows.Single(r => r.Name == "Order.Total()");
         Assert.Equal(("Changed", "public int Total()", "public long Total()"), (api.Selected.Change, api.Selected.Released, api.Selected.Current));
