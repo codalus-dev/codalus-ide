@@ -104,23 +104,46 @@ internal sealed partial class SmokeTest
             : (SweepStallLimit(firstRun), firstRun ? "its first run" : "a later run");
 
     /// <summary>
-    /// CI's Intel Mac stretches the garbage collector's short pauses: in one sweep, gen1 collections that kept 6 to 14 MB
-    /// paused the app for anything from 18 to 965 ms, where the same sweep's longest was 52 ms on Windows and 48 ms on
-    /// Linux with twice as much kept (run 51602879695, docs/ci-flakes.md).
+    /// CI's Intel Mac, a virtual machine that leaves the app's threads without a core. Garbage collections that kept 2 to
+    /// 14 MB paused the app there for anything from 17 to 2,435 ms, where a command's pauses in the same run took 158 to
+    /// 297 ms at most on Windows, Linux and Apple silicon, with as much heap (runs 51602879695, 51768912502). With every
+    /// core busy, the UI thread waited 2 to 3 s for a few hundred milliseconds of work, and the monitor's own thread
+    /// missed most of its samples (runs 49327430194, 49586618813, 49837680159, 51746998837; docs/ci-flakes.md).
     /// </summary>
-    private static readonly bool s_sweepStretchesShortCollections =
+    private static readonly bool s_sweepStarvesThreads =
         Environment.GetEnvironmentVariable("CI") == "true" && OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
 
+    /// <summary>The longest wait for the UI thread that a machine that starves threads explains: past it, it's a hang.</summary>
+    private const double SweepStarvedMilliseconds = 5000;
+
     /// <summary>
-    /// Whether a run's longest wait for the UI thread fails it. A garbage collector's pause in it counts, as users feel
-    /// it too, except where the machine stretches short ones (<paramref name="stretchesShortCollections"/>): there a wait
-    /// with no gen2 collection in the run is judged without its pause, and may still not pass a first run's limit in all.
+    /// Whether a run's longest wait for the UI thread fails it. All of the wait counts, a garbage collector's pause and a
+    /// busy machine's delays too, as users feel them, except where the machine starves threads (<paramref name="starvesThreads"/>).
+    /// There the limit is for the app's own part, up to <see cref="SweepStarvedMilliseconds"/> in all: the wait without
+    /// the pause when no gen2 collection ran, and at most what the UI thread ran (<paramref name="uiRan"/>, when known)
+    /// when the cores were at least 90% busy (<paramref name="coresBusy"/>, in percent). What that lets through there, a
+    /// blocked UI thread on a busy machine or a longer pause, the same sweep still fails on the other machines.
     /// </summary>
-    internal static bool SweepStalledTooLong(double stallMilliseconds, double gcPauseOfStall, int gen2Collections, TimeSpan limit, bool stretchesShortCollections) =>
-        stallMilliseconds > limit.TotalMilliseconds
-        && !(stretchesShortCollections && gen2Collections == 0
-             && stallMilliseconds - gcPauseOfStall <= limit.TotalMilliseconds
-             && stallMilliseconds <= 2000);
+    internal static bool SweepStalledTooLong(double stallMilliseconds, double gcPauseOfStall, int gen2Collections, double? uiRan, double? coresBusy, TimeSpan limit, bool starvesThreads)
+    {
+        if (stallMilliseconds <= limit.TotalMilliseconds)
+        {
+            return false;
+        }
+
+        if (!starvesThreads || stallMilliseconds > SweepStarvedMilliseconds)
+        {
+            return true;
+        }
+
+        var own = gen2Collections == 0 ? stallMilliseconds - gcPauseOfStall : stallMilliseconds;
+        if (coresBusy >= 90 && uiRan is { } ran)
+        {
+            own = Math.Min(own, ran);
+        }
+
+        return own > limit.TotalMilliseconds;
+    }
 
     /// <summary>
     /// A run whose GC pauses add up to this much says which collections they were (<see cref="GcReport"/>): a 1.4 s pause
@@ -1240,7 +1263,7 @@ internal sealed partial class SmokeTest
 
         var firstRun = _sweepRan.Add(command.Id);
         var (stallLimit, limitFor) = SweepStallLimit(command.Id, firstRun);
-        if (problem is null && SweepStalledTooLong(stall, _sweepStall.GcPauseOfMaxMilliseconds, GC.CollectionCount(2) - gcMark.Gen2, stallLimit, s_sweepStretchesShortCollections))
+        if (problem is null && SweepStalledTooLong(stall, _sweepStall.GcPauseOfMaxMilliseconds, GC.CollectionCount(2) - gcMark.Gen2, _sweepStall.UiRanInMaxMilliseconds, _sweepStall.CoresBusyInMaxPercent, stallLimit, s_sweepStarvesThreads))
         {
             problem = $"the UI thread stalled for {stall:0} ms (over {stallLimit.TotalMilliseconds:0} ms for {limitFor}; the GC paused {gcPause:0} ms of the run{(gc is null ? string.Empty : ": " + gc)}; it ran {_sweepStall.JobOfMax ?? "unsampled"}{(_sweepStall.CpuOfMax is { } cpu ? "; " + cpu : string.Empty)}{SweepStallStacks(command.Id, entry)}{(shell.Terminals.TakeSlowCalls() is { Count: > 0 } slow ? "; the terminals' slow calls: " + string.Join(", ", slow) : string.Empty)})";
 
@@ -2088,6 +2111,8 @@ internal sealed partial class SmokeTest
         private TimeSpan _maxGcPause;
         private string? _maxJob;
         private string? _maxCpu;
+        private double? _maxUiRan;
+        private double? _maxCoresBusy;
         private string? _maxStack;
         private string? _maxThreads;
         private int _probes;
@@ -2551,6 +2576,30 @@ internal sealed partial class SmokeTest
             }
         }
 
+        /// <summary>The UI thread's processor time in the longest wait, or null when it couldn't be read.</summary>
+        public double? UiRanInMaxMilliseconds
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _maxUiRan;
+                }
+            }
+        }
+
+        /// <summary>How busy the machine's cores were in the longest wait, or null when it couldn't be read.</summary>
+        public double? CoresBusyInMaxPercent
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _maxCoresBusy;
+                }
+            }
+        }
+
         public double MaxMilliseconds
         {
             get
@@ -2665,6 +2714,8 @@ internal sealed partial class SmokeTest
                 _maxGcPause = TimeSpan.Zero;
                 _maxJob = null;
                 _maxCpu = null;
+                _maxUiRan = null;
+                _maxCoresBusy = null;
                 _maxStack = null;
                 _maxThreads = null;
             }
@@ -2754,10 +2805,8 @@ internal sealed partial class SmokeTest
                 var ticks = Interlocked.Read(ref answered) - start;
                 var gcPause = GC.GetTotalPauseDuration() - gcBefore;
                 var (cpuAfter, machineAfter, faultsAfter) = samples > 0 ? (UiThreadCpuMilliseconds(), MachineTimes(), PageFaults()) : (null, null, null);
-                var busiest = ticks > Stopwatch.Frequency && machineBefore is { } mb && machineAfter is { } ma && ma.Total > mb.Total
-                              && 100.0 * (ma.Busy - mb.Busy) / (ma.Total - mb.Total) >= 90
-                    ? BusiestProcesses()
-                    : null;
+                double? coresBusy = machineBefore is { } mb && machineAfter is { } ma && ma.Total > mb.Total ? 100.0 * (ma.Busy - mb.Busy) / (ma.Total - mb.Total) : null;
+                var busiest = ticks > Stopwatch.Frequency && coresBusy >= 90 ? BusiestProcesses() : null;
                 lock (_gate)
                 {
                     _probes++;
@@ -2779,9 +2828,11 @@ internal sealed partial class SmokeTest
 
                         _maxStack = stack;
                         _maxThreads = threads;
+                        _maxUiRan = cpuBefore is { } ranBefore && cpuAfter is { } ranAfter ? ranAfter.Total - ranBefore.Total : null;
+                        _maxCoresBusy = coresBusy;
                         _maxCpu = cpuBefore is { } a && cpuAfter is { } b
                             ? $"the UI thread ran {b.Total - a.Total:0} ms of it ({b.Kernel - a.Kernel:0} ms in the kernel)"
-                              + (machineBefore is { } m && machineAfter is { } n && n.Total > m.Total ? $", the machine's cores were {100.0 * (n.Busy - m.Busy) / (n.Total - m.Total):0}% busy" : string.Empty)
+                              + (coresBusy is { } cores ? $", the machine's cores were {cores:0}% busy" : string.Empty)
                               + (faultsBefore is { } f && faultsAfter is { } g ? (OperatingSystem.IsWindows() ? $", {g - f} page fault(s) in the process" : $", {g - f} major page fault(s) on the UI thread") : string.Empty)
                               + (busiest is null ? string.Empty : "; the busiest processes: " + busiest)
                             : null;

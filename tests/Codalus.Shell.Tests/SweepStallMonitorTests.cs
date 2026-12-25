@@ -14,16 +14,26 @@ namespace Codalus.Shell.Tests;
 [Collection(PoolBlockingTests.Name)]
 public sealed class SweepStallMonitorTests
 {
-    /// <summary>The Intel Mac's smoke, run 51602879695: a later run stalled for 1030 ms, 967 of them two short collections'.</summary>
+    /// <summary>
+    /// The Intel Mac's smoke: two short collections' pause (run 51602879695), one of 1950 ms that kept 3 MB (51768912502),
+    /// and a UI thread left without a core (51746998837, 49837680159). Anywhere else all of a wait counts.
+    /// </summary>
     [Theory]
-    [InlineData(1030, 967, 0, true, false)]
-    [InlineData(1030, 967, 0, false, true)] // any other machine: a pause counts
-    [InlineData(1030, 967, 1, true, true)] // a gen2 collection: the app's heap, not the machine
-    [InlineData(1600, 500, 0, true, true)] // the command's own work is over the limit too
-    [InlineData(2100, 1900, 0, true, true)] // over a first run's limit in all
-    [InlineData(990, 0, 0, false, false)]
-    public void A_stretched_short_collection_fails_no_command_on_the_machine_that_stretches_it(double stall, double gcPause, int gen2, bool stretches, bool fails) =>
-        Assert.Equal(fails, SmokeTest.SweepStalledTooLong(stall, gcPause, gen2, TimeSpan.FromMilliseconds(1000), stretches));
+    [InlineData(1030, 967, 0, null, null, 1000, true, false)]
+    [InlineData(1030, 967, 0, null, null, 1000, false, true)] // any other machine: a pause counts
+    [InlineData(1030, 967, 1, null, null, 1000, true, true)] // a gen2 collection: the app's heap, not the machine
+    [InlineData(1600, 500, 0, null, null, 1000, true, true)] // the command's own work is over the limit too
+    [InlineData(2190, 1966, 0, null, null, 2000, true, false)]
+    [InlineData(5100, 4900, 0, null, null, 2000, true, true)] // a hang, whatever the machine does
+    [InlineData(2785, 34, 0, 784.0, 100.0, 2000, true, false)]
+    [InlineData(2785, 34, 0, 784.0, 100.0, 2000, false, true)] // any other machine: a busy one's delays count
+    [InlineData(2038, 28, 0, 100.0, 100.0, 2000, true, false)]
+    [InlineData(2785, 34, 0, 784.0, 60.0, 2000, true, true)] // cores were free: the UI thread was blocked
+    [InlineData(2785, 34, 0, 2400.0, 100.0, 2000, true, true)] // it ran for too long itself
+    [InlineData(2785, 34, 0, null, 100.0, 2000, true, true)] // its time couldn't be read
+    [InlineData(990, 0, 0, null, null, 1000, false, false)]
+    public void Where_the_machine_starves_threads_only_the_apps_own_part_of_a_wait_counts(double stall, double gcPause, int gen2, double? uiRan, double? coresBusy, int limit, bool starves, bool fails) =>
+        Assert.Equal(fails, SmokeTest.SweepStalledTooLong(stall, gcPause, gen2, uiRan, coresBusy, TimeSpan.FromMilliseconds(limit), starves));
 
     /// <summary>The sweep's first command was timed while the builds of the step before still had every core (run 51746998837).</summary>
     [Theory]
