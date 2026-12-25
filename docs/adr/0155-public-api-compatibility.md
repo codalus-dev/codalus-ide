@@ -1,6 +1,6 @@
 # 0155. Public API compatibility: the SDK's own comparison, run in a build of the project
 
-- **Status:** proposed ([D77](../roadmap.md#decision-register) is open; [M84](../roadmap.md#m84--public-api-compatibility))
+- **Status:** accepted (2026-12-25; [D77](../roadmap.md#decision-register) settled by the maintainer; [M84](../roadmap.md#m84--public-api-compatibility))
 - **Date:** 2026-12-25
 - **Deciders:** maintainer
 - **Builds on:** ADR 0012 (packages through the SDK's NuGet in the build host), ADR 0004 (trusted folders)

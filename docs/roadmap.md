@@ -102,7 +102,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M81 | Mutation testing | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D74](#decision-register) open, settled at its plan |
 | M82 | Dependency audit | built 2026-12-24 ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)), [D75](#decision-register) |
 | M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
-| M84 | Public API compatibility | built 2026-12-25 ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)) on [D77](#decision-register)'s recommended answers, which the maintainer still has to settle |
+| M84 | Public API compatibility | built 2026-12-25 ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)); [D77](#decision-register) settled |
 | M85 | Scratch files | done 2026-12-22 ([m85](checkpoints/m85.md), ADR 0146); the start window's recent list left for a 1.x update |
 | M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
 | M87 | The project dependency graph | built 2026-12-25 ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)); [D80](#decision-register) settled |
@@ -1421,7 +1421,7 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 **Depends on.** M9 (packages), M26 (project properties, packing).
 
-**Decisions.** [D77](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D77](#decision-register), settled 2026-12-25.
 
 **Scope.**
 1. **Project → Compare API with Released Version:** the project's public API against a version on its package source (the latest stable by default) or against a built assembly, listed as added, removed and changed members, each marked breaking or not, with Go to Definition on both sides.
@@ -4881,7 +4881,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D74 | [M81](#m81--mutation-testing)'s questions: (1) Stryker.NET or our own engine; (2) where the results show; (3) whole runs or changed code | M81's plan | (1) Stryker.NET, the user's tool; (2) a window and the editor's gutter; (3) both, changed code by default | open |
 | D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | settled 2026-12-24 by the maintainer ([ADR 0154](adr/0154-dependency-audit.md)): (1) both, picked when saving; (2) yes, per solution; (3) yes; and a vulnerable transitive package is fixed by updating the package that brings it in, else by pinning it |
 | D76 | [M83](#m83--grpc-requests)'s questions: (1) requests in `.http` files or a format of their own; (2) streaming calls in the editor; (3) descriptors from `.proto` files, reflection or both | M83's plan | (1) `.http` files, as the classic IDE's REST requests; (2) yes; (3) both | open |
-| D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | (1) settled by the maintainer, 2026-12-25: the latest stable, changeable, and (3) `CompatibilitySuppressions.xml` with a reason; (2) open |
+| D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | settled by the maintainer, 2026-12-25: as recommended |
 | D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution; (4) New Scratch File's key | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | decided 2026-12-22 by the maintainer: (1) and (3) per user, in the user data folder's `scratches`; (2) C# as file-based apps, SQL on a Database Explorer connection, HTTP sends, the others edit only; (4) `Ctrl+Alt+Shift+Insert` (ADR 0146) |
 | D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
 | D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | settled by the maintainer, 2026-12-25: a `.dgml` code map that opens with projects and direct packages, transitive ones behind a toggle |
@@ -5245,6 +5245,6 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-23: M93 built ([m93](checkpoints/m93.md), [ADR 0151](adr/0151-agent-rules.md)): the Agent Rules node and its checks, Generate Agent Rules, the imports other agents need and `get_project_rules`; D86 settled by the maintainer.
 - 2026-12-24: M96 built ([m96](checkpoints/m96.md), [ADR 0153](adr/0153-fsharp-round-2.md)): the current F# tools with updates of their own, C# projects built when F# needs them, and F# tests read from the source; D89 settled by the maintainer. 1.6's milestones are all built.
 - 2026-12-24: M82 built ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)): Dependency Audit, the first of 1.7. It reads NuGet in the build host rather than `dotnet list package`, and its agents' tool is `audit_packages`.
-- 2026-12-25: M84 built ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)): Compare API with Released Version, on D77's recommended answers until the maintainer settles them.
+- 2026-12-25: M84 built ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)): Compare API with Released Version, D77 settled by the maintainer the same day.
 - 2026-12-25: M87 built ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)): View Dependency Graph, a code map of the solution's projects and packages, D80 settled by the maintainer the same day.
 - 2026-12-25: M94 built ([m94](checkpoints/m94.md), [ADR 0157](adr/0157-ai-review-before-commit.md)): Review Changes with AI, in a list and in the diffs, on demand or at every commit, D87 settled by the maintainer the same day. 1.7's milestones are all built.
