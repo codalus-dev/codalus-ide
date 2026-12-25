@@ -4513,6 +4513,7 @@
   "msg.dependencyAudit.licenseUnknown": "Unbekannt",
   "msg.dependencyAudit.licensesAllowed": "Jedes Paket hat eine von Ihnen zugelassene Lizenz.",
   "msg.dependencyAudit.licensesUnchecked": "Lizenzen werden erst geprüft, wenn Sie die zulässigen auswählen. Die Liste wird mit der Projektmappe gespeichert, für alle, die daran arbeiten.",
+  "msg.dependencyAudit.missing": "Angefordert, aber nicht wiederhergestellt, daher nicht geprüft: {0}.",
   "msg.dependencyAudit.noAdvisories": "Keine Paketquelle veröffentlicht bekannte Sicherheitslücken, daher wurden sie nicht geprüft. Fügen Sie auditSources in NuGet.Config eine hinzu, zum Beispiel nuget.org.",
   "msg.dependencyAudit.noMatch": "Kein Paket entspricht der Suche.",
   "msg.dependencyAudit.noPackages": "Die Projekte der Projektmappe verwenden keine Pakete.",

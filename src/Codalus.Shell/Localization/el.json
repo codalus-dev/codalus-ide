@@ -4513,6 +4513,7 @@
   "msg.dependencyAudit.licenseUnknown": "Άγνωστη",
   "msg.dependencyAudit.licensesAllowed": "Κάθε πακέτο έχει άδεια χρήσης που έχετε επιτρέψει.",
   "msg.dependencyAudit.licensesUnchecked": "Οι άδειες χρήσης δεν ελέγχονται μέχρι να επιλέξετε τις επιτρεπόμενες. Η λίστα μένει μαζί με τη λύση, για όλους όσοι εργάζονται σε αυτήν.",
+  "msg.dependencyAudit.missing": "Ζητούνται αλλά δεν έγινε επαναφορά τους, οπότε δεν ελέγχθηκαν: {0}.",
   "msg.dependencyAudit.noAdvisories": "Καμία πηγή πακέτων δεν δημοσιεύει γνωστές ευπάθειες, οπότε δεν ελέγχθηκαν. Προσθέστε μία, όπως το nuget.org, στο auditSources του NuGet.Config.",
   "msg.dependencyAudit.noMatch": "Κανένα πακέτο δεν ταιριάζει με την αναζήτηση.",
   "msg.dependencyAudit.noPackages": "Τα έργα της λύσης δεν χρησιμοποιούν πακέτα.",

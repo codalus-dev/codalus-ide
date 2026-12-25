@@ -315,6 +315,11 @@ public sealed partial class ShellHost
             sb.Append("Not restored, so their packages aren't here: ").Append(string.Join(", ", unrestored)).AppendLine(".");
         }
 
+        if (shown.Where(p => p.Missing.Length > 0 && (project is null || SolutionPaths.PathComparer.Equals(p.Project, project))).Select(p => $"{string.Join(", ", p.Missing)} ({p.Name})").ToList() is { Count: > 0 } missing)
+        {
+            sb.Append("Asked for but not restored, so not checked: ").Append(string.Join(", ", missing)).AppendLine(".");
+        }
+
         if (shown.Where(p => p.PackagesConfig && (project is null || SolutionPaths.PathComparer.Equals(p.Project, project))).Select(p => p.Name).ToList() is { Count: > 0 } packagesConfig)
         {
             sb.Append("With a packages.config, which the audit doesn't read: ").Append(string.Join(", ", packagesConfig)).AppendLine(".");

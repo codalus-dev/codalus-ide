@@ -33,7 +33,11 @@ internal static class PackageAudit
 
         // A non-SDK-style project that asks for no package gets no assets file: there's nothing to restore.
         var needsRestore = !packagesConfig && (installed.Packages.Length > 0 || evaluation.Outer.GetPropertyValue("UsingMicrosoftNETSdk").Equals("true", StringComparison.OrdinalIgnoreCase));
-        var project = new AuditedProject(installed.Project, installed.Name, installed.Restored || !needsRestore, installed.CentralPackageManagement, installed.CentralPackagesFile, packagesConfig);
+        var project = new AuditedProject(installed.Project, installed.Name, installed.Restored || !needsRestore, installed.CentralPackageManagement, installed.CentralPackagesFile, packagesConfig)
+        {
+            // Restoring a solution with a package that no source has still writes an assets file, without that package.
+            Missing = installed.Restored ? [.. installed.Packages.Where(p => p.Resolved is null).Select(p => p.Id)] : [],
+        };
         var graph = PackageGraph.TryLoad(evaluation.Outer.GetPropertyValue("ProjectAssetsFile"));
         if (graph is null)
         {

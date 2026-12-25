@@ -4513,6 +4513,7 @@
   "msg.dependencyAudit.licenseUnknown": "未知",
   "msg.dependencyAudit.licensesAllowed": "每个包的许可证都在您允许的范围内。",
   "msg.dependencyAudit.licensesUnchecked": "在您选择允许的许可证之前，不会检查许可证。该列表随解决方案一起保存，供所有参与者使用。",
+  "msg.dependencyAudit.missing": "已请求但未还原，因此未检查: {0}。",
   "msg.dependencyAudit.noAdvisories": "没有包源发布已知漏洞，因此未进行检查。请在 NuGet.Config 的 auditSources 中添加一个，例如 nuget.org。",
   "msg.dependencyAudit.noMatch": "没有与搜索匹配的包。",
   "msg.dependencyAudit.noPackages": "解决方案的项目未使用任何包。",

@@ -304,10 +304,25 @@ public sealed class DependencyAuditViewModel : ObservableObject, IDisposable
 
     public bool HasWarning => Warning is not null;
 
-    /// <summary>The projects whose packages aren't in the audit, since they have never been restored.</summary>
-    public string? Unrestored => _audit?.Result.Projects.Where(p => !p.Restored).Select(p => p.Name).ToList() is { Count: > 0 } names
-        ? Localizer.Format("msg.dependencyAudit.notRestored", "Not restored, so their packages aren't listed: {0}.", string.Join(", ", names))
-        : null;
+    /// <summary>The projects whose packages aren't in the audit, since they have never been restored, or not all of them were.</summary>
+    public string? Unrestored
+    {
+        get
+        {
+            var lines = new List<string>();
+            if (_audit?.Result.Projects.Where(p => !p.Restored).Select(p => p.Name).ToList() is { Count: > 0 } names)
+            {
+                lines.Add(Localizer.Format("msg.dependencyAudit.notRestored", "Not restored, so their packages aren't listed: {0}.", string.Join(", ", names)));
+            }
+
+            if (_audit?.Result.Projects.Where(p => p.Missing.Length > 0).Select(p => $"{string.Join(", ", p.Missing)} ({p.Name})").ToList() is { Count: > 0 } missing)
+            {
+                lines.Add(Localizer.Format("msg.dependencyAudit.missing", "Asked for but not restored, so not checked: {0}.", string.Join(", ", missing)));
+            }
+
+            return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
+        }
+    }
 
     public bool HasUnrestored => Unrestored is not null;
 

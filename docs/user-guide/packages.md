@@ -64,7 +64,7 @@ Setting **NuGet → Offline** limits the package manager to local sources (folde
 
 Each row has the package's licence and who uses it: the projects that ask for it, or *through* the package that brings it in. Select one for its advisories, the lowest newer version without a known vulnerability, and each project's use of it. The search box looks in packages, licences and projects; a click on a column's header sorts by it.
 
-Known vulnerabilities come from the sources that publish them, as nuget.org does (`auditSources` in `NuGet.Config`, or your package sources). When none does, or you're [offline](#offline), the window says that they weren't checked. A project that hasn't been restored is named, with **Restore Packages**.
+Known vulnerabilities come from the sources that publish them, as nuget.org does (`auditSources` in `NuGet.Config`, or your package sources). When none does, or you're [offline](#offline), the window says that they weren't checked. A project that hasn't been restored, or asks for a package that no source has, is named, with **Restore Packages**.
 
 ### Fixing what it finds
 

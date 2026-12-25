@@ -4513,6 +4513,7 @@
   "msg.dependencyAudit.licenseUnknown": "不明",
   "msg.dependencyAudit.licensesAllowed": "すべてのパッケージのライセンスが許可されています。",
   "msg.dependencyAudit.licensesUnchecked": "許可するライセンスを選択するまで、ライセンスは確認されません。一覧はソリューションと一緒に保存され、作業する全員で共有されます。",
+  "msg.dependencyAudit.missing": "要求されていますが復元されていないため、確認されていません: {0}。",
   "msg.dependencyAudit.noAdvisories": "既知の脆弱性を公開しているパッケージ ソースがないため、確認されていません。nuget.org などを NuGet.Config の auditSources に追加してください。",
   "msg.dependencyAudit.noMatch": "検索に一致するパッケージはありません。",
   "msg.dependencyAudit.noPackages": "ソリューションのプロジェクトはパッケージを使用していません。",

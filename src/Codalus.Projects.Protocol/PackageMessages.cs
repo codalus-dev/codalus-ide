@@ -215,9 +215,13 @@ public sealed record PackageAuditResult(AuditedPackage[] Packages, AuditedProjec
 
 /// <summary>
 /// A project that isn't <see cref="Restored"/> has no packages in the audit: its graph isn't known. Neither has one with
-/// <see cref="PackagesConfig"/>, whose restore writes no graph.
+/// <see cref="PackagesConfig"/>, whose restore writes no graph. <see cref="Missing"/> has the packages it asks for that its
+/// restore didn't get (no source has them, or they were added since), so neither they nor what they bring in are here.
 /// </summary>
-public sealed record AuditedProject(string Project, string Name, bool Restored, bool CentralPackageManagement, string? CentralPackagesFile, bool PackagesConfig = false);
+public sealed record AuditedProject(string Project, string Name, bool Restored, bool CentralPackageManagement, string? CentralPackagesFile, bool PackagesConfig = false)
+{
+    public string[] Missing { get; init; } = [];
+}
 
 /// <summary>
 /// One version of a package. <see cref="Latest"/> is the newest version that supports the frameworks that use it, and

@@ -42,7 +42,7 @@ public sealed class PackageAuditTests : IAsyncLifetime
 
     private void Write(MockAuditFeed feed, MockAuditFeed? auditFeed = null) => feed.WriteSolution(_root, auditFeed);
 
-    private async Task RestoredAfterAsync(Func<Task> action)
+    private async Task RestoredAfterAsync(Func<Task> action, string state = "succeeded")
     {
         var restored = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Handler(object? sender, RestoreStateChangedEventArgs e)
@@ -55,7 +55,7 @@ public sealed class PackageAuditTests : IAsyncLifetime
 
         _service.RestoreStateChanged += Handler;
         await action();
-        Assert.Equal("succeeded", await restored.Task.WaitAsync(Timeout()));
+        Assert.Equal(state, await restored.Task.WaitAsync(Timeout()));
         _service.RestoreStateChanged -= Handler;
     }
 
@@ -152,6 +152,21 @@ public sealed class PackageAuditTests : IAsyncLifetime
         Assert.Equal(
             [("App", false, false), ("Legacy", true, true), ("Lib", false, false), ("Plain", true, false)],
             audit.Projects.Select(p => (p.Name, p.Restored, p.PackagesConfig)).Order());
+    }
+
+    [Fact]
+    public async Task A_package_that_no_source_has_is_named_with_its_project()
+    {
+        await using var feed = MockAuditFeed.Sample();
+        Write(feed);
+        var lib = Path.Combine(_root, "Lib", "Lib.csproj");
+        await File.WriteAllTextAsync(lib, (await File.ReadAllTextAsync(lib, Timeout())).Replace("</Project>", """<ItemGroup><PackageReference Include="Contoso.Nowhere" Version="1.0.0" /></ItemGroup></Project>""", StringComparison.Ordinal), Timeout());
+        await RestoredAfterAsync(() => _service.OpenAsync(Path.Combine(_root, "Contoso.slnx"), trusted: true, restore: true, Timeout()), "failed");
+
+        // The restore still writes an assets file, without the package: the rest of the solution is audited.
+        var audit = await _packages.AuditAsync(prerelease: false, Timeout());
+        Assert.Equal([("App", true, ""), ("Lib", true, "Contoso.Nowhere")], audit.Projects.Select(p => (p.Name, p.Restored, string.Join(",", p.Missing))).Order());
+        Assert.Contains(audit.Packages, p => p.Id == "Contoso.Web");
     }
 
     private static readonly PackageFixRequest s_vulnerable = new("Contoso.Json", "1.0.0", Latest: false);

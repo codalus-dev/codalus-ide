@@ -4513,6 +4513,7 @@
   "msg.dependencyAudit.licenseUnknown": "Sconosciuta",
   "msg.dependencyAudit.licensesAllowed": "Ogni pacchetto ha una licenza che hai consentito.",
   "msg.dependencyAudit.licensesUnchecked": "Le licenze non vengono controllate finché non scegli quelle consentite. L'elenco è conservato con la soluzione, per tutti quelli che ci lavorano.",
+  "msg.dependencyAudit.missing": "Richiesti ma non ripristinati, quindi non controllati: {0}.",
   "msg.dependencyAudit.noAdvisories": "Nessuna origine dei pacchetti pubblica vulnerabilità note, quindi non sono state controllate. Aggiungine una, come nuget.org, ad auditSources in NuGet.Config.",
   "msg.dependencyAudit.noMatch": "Nessun pacchetto corrisponde alla ricerca.",
   "msg.dependencyAudit.noPackages": "I progetti della soluzione non usano pacchetti.",
