@@ -75,6 +75,13 @@ public sealed class PackageService
     public Task<PackageFixPlan> PlanFixesAsync(IReadOnlyList<PackageFixRequest> packages, bool prerelease, bool pinTransitive, CancellationToken cancellationToken) =>
         _solutions.RequestAsync(PackageMethods.PlanFixes, new PackageFixParams([.. packages], prerelease, pinTransitive, Offline), Json.PackageFixParams, Json.PackageFixPlan, cancellationToken, s_auditTimeout);
 
+    /// <summary>
+    /// A library's public API against a released version of its package, or a built assembly (M84). Builds the project,
+    /// so it takes as long as that does; cancel it with the token.
+    /// </summary>
+    public Task<ApiComparisonResult> CompareApiAsync(string project, CancellationToken cancellationToken, string? version = null, string? assembly = null) =>
+        _solutions.RequestAsync(PackageMethods.CompareApi, new ApiComparisonParams(project, version, assembly, Offline: Offline), Json.ApiComparisonParams, Json.ApiComparisonResult, cancellationToken, Timeout.InfiniteTimeSpan);
+
     /// <summary>Writes a plan's versions into the projects, or their <c>Directory.Packages.props</c>, and restores once. Returns the changed files.</summary>
     public async Task<IReadOnlyList<string>> ApplyFixesAsync(IReadOnlyList<PackageFix> fixes, CancellationToken cancellationToken)
     {

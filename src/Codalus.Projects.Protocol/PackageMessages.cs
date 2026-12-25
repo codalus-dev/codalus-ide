@@ -29,6 +29,9 @@ public static class PackageMethods
     /// <summary>What would fix audited packages: which references change, to which versions (M82). Changes nothing.</summary>
     public const string PlanFixes = "packages/planFixes";
 
+    /// <summary>A library's public API against a released version of its package, or a built assembly (M84, ADR 0155).</summary>
+    public const string CompareApi = "packages/compareApi";
+
     public const string Tools = "tools/list";
     public const string ToolCommand = "tools/run";
 }
@@ -376,6 +379,8 @@ public sealed record ToolCommandResult(bool Succeeded, string Output);
 [JsonSerializable(typeof(PackageAuditResult))]
 [JsonSerializable(typeof(PackageFixParams))]
 [JsonSerializable(typeof(PackageFixPlan))]
+[JsonSerializable(typeof(ApiComparisonParams))]
+[JsonSerializable(typeof(ApiComparisonResult))]
 [JsonSerializable(typeof(PackageInstallParams))]
 [JsonSerializable(typeof(PackageUninstallParams))]
 [JsonSerializable(typeof(PackageEditResult))]
