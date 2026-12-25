@@ -94,22 +94,15 @@ public sealed partial class AiReviewView : UserControl, IPaneView
     internal ContextMenu Menu(AiReviewViewModel vm)
     {
         var comment = vm.Selected!;
-        MenuItem Item(string header, string icon, Action run, bool enabled = true, KeyGesture? gesture = null)
-        {
-            var item = new MenuItem { Header = header, IsEnabled = enabled, InputGesture = gesture, Icon = new Icon { Kind = icon } };
-            item.Click += (_, _) => run();
-            return item;
-        }
-
         return new ContextMenu
         {
             ItemsSource = new Control[]
             {
-                Item(Localizer.Get("aiReview.open", "Open Changes"), "compare", () => vm.OpenCommand.Execute(comment), gesture: new KeyGesture(Key.Enter)),
-                Item(Localizer.Get("aiReview.fix", "Fix with AI"), "sparkle", () => vm.FixCommand.Execute(comment), vm.FixCommand.CanExecute(comment)),
-                Item(Localizer.Get("aiReview.dismiss", "Dismiss"), "close", () => vm.DismissCommand.Execute(comment), gesture: new KeyGesture(Key.Delete)),
+                MenuEntry.Create(Localizer.Get("aiReview.open", "Open Changes"), "compare", vm.OpenCommand, comment, "Enter"),
+                MenuEntry.Create(Localizer.Get("aiReview.fix", "Fix with AI"), "sparkle", vm.FixCommand, comment),
+                MenuEntry.Create(Localizer.Get("aiReview.dismiss", "Dismiss"), "close", vm.DismissCommand, comment, "Delete"),
                 new Separator(),
-                Item(Localizer.Get("aiReview.copy", "Copy"), "copy", () => Copy($"{comment.Location}: {comment.Text}")),
+                MenuEntry.Create(Localizer.Get("aiReview.copy", "Copy"), "copy", click: () => Copy($"{comment.Location}: {comment.Text}")),
             },
         };
     }
