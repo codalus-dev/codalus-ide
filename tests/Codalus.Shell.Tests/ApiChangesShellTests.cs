@@ -15,11 +15,13 @@ public sealed class ApiChangesShellTests
         namespace Contoso;
         public class Order { public void Ship(string to) { } public int Total() => 0; }
         public class Gone { }
+        public enum Size { Small = 1, Large = 2 }
         """;
 
     private const string Now = """
         namespace Contoso;
         public class Order { public void Ship(string to, bool fast) { } public long Total() => 0; }
+        public enum Size { Small = 1, Large = 3 }
         """;
 
     private static void Write(string root, string code, string version)
@@ -86,12 +88,12 @@ public sealed class ApiChangesShellTests
         await ShellFixture.PumpUntil(() => api is { IsLoading: false, Rows.Count: > 0 } || api.HasError, seconds: 180, () => api.Summary);
         Assert.Null(api.Error);
         Assert.Equal("Compared with Contoso.Lib 1.0.0.", api.Summary);
-        Assert.Equal(["All 4", "Breaking 3", "Accepted 0", "Added 1"], api.Filters.Select(x => x.Label));
-        Assert.Equal(["CP0001 Gone", "CP0002 Order.Ship(string)", "CP0002 Order.Total()"], Listed(f, project));
+        Assert.Equal(["All 5", "Breaking 4", "Accepted 0", "Added 1"], api.Filters.Select(x => x.Label));
+        Assert.Equal(["CP0001 Gone", "CP0002 Order.Ship(string)", "CP0002 Order.Total()", "CP0011 Size.Large"], Listed(f, project));
 
         // From the Error List to the change.
         await ShellFixture.PumpUntil(() => f.Shell.ErrorList.Rows.OfType<ErrorListRow>().Any(r => r.Code == "CP0001"));
-        f.Shell.ErrorList.ShowInApiChanges!(f.Shell.ErrorList.Rows.OfType<ErrorListRow>().Single(r => r.Code == "CP0001"));
+        await f.Shell.ErrorList.OpenAsync(f.Shell.ErrorList.Rows.OfType<ErrorListRow>().Single(r => r.Code == "CP0001"));
         var gone = api.Rows.Single(r => r.Name == "Gone");
         Assert.Same(gone, api.Selected);
         Assert.Equal(("Removed", "public class Gone", null), (gone.Change, gone.Released, gone.Current));
@@ -106,16 +108,20 @@ public sealed class ApiChangesShellTests
         await ShellFixture.PumpUntil(() => api.Filters[2].Count == 1);
         Assert.Contains("<!-- Nobody used it -->", File.ReadAllText(Path.Combine(root, "Lib", "CompatibilitySuppressions.xml")), StringComparison.Ordinal);
         Assert.Equal("Accepted: Nobody used it", api.Selected!.ReasonText);
-        Assert.Equal(2, Listed(f, project).Length);
+        Assert.Equal(3, Listed(f, project).Length);
         Assert.Contains(f.Window.GetVisualDescendants().OfType<ApiChangesView>().Single().GetVisualDescendants().OfType<Button>(), b => b is { Name: "UndoAcceptButton" });
 
         api.UndoAcceptCommand.Execute(null);
-        await ShellFixture.PumpUntil(() => api.Filters[1].Count == 3);
+        await ShellFixture.PumpUntil(() => api.Filters[1].Count == 4);
         Assert.False(File.Exists(Path.Combine(root, "Lib", "CompatibilitySuppressions.xml")));
+
+        var large = api.Rows.Single(r => r.Name == "Size.Large");
+        Assert.Equal(("Changed", "Large = 2", "Large = 3"), (large.Change, large.Released, large.Current));
 
         // Another return type changes the member: it's there on both sides.
         api.Selected = api.Rows.Single(r => r.Name == "Order.Total()");
         Assert.Equal(("Changed", "public int Total()", "public long Total()"), (api.Selected.Change, api.Selected.Released, api.Selected.Current));
+        Assert.StartsWith("The member has another type.", api.Selected.Explanation, StringComparison.Ordinal);
         api.GoToReleasedCommand.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Text.Text.Contains("class Order", StringComparison.Ordinal) == true, seconds: 60);
         Assert.Contains("Ship(string to)", f.Shell.ActiveEditor!.Model.Text.Text, StringComparison.Ordinal);
@@ -128,8 +134,8 @@ public sealed class ApiChangesShellTests
     public async Task A_library_that_was_never_released_says_so_and_offers_another_baseline()
     {
         await using var f = ShellFixture.Create();
-        var root = await PrepareAsync(f, release: false);
-        f.Shell.OpenApiChanges(Path.Combine(root, "Lib", "Lib.csproj"));
+        await PrepareAsync(f, release: false);
+        await f.RunAsync("packages.compareApi"); // nothing is selected: the solution's only project
         var api = Assert.IsType<ApiChangesDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
         await ShellFixture.PumpUntil(() => api is { IsLoading: false, HasError: true }, seconds: 120);
         Assert.StartsWith("No package source has a stable version of Contoso.Lib", api.Error, StringComparison.Ordinal);

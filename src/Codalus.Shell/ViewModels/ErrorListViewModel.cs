@@ -783,7 +783,17 @@ public sealed class ErrorListViewModel : ObservableObject
     public static string CopyText(ErrorListRow row) =>
         string.Join('\t', row.Code, row.Description, row.Project, row.File, row.Line.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-    public Task OpenAsync(ErrorListRow row) => row.Path.Length == 0 ? Task.CompletedTask : _open(row.Path, row.Position);
+    /// <summary>Opens where the row points. An API change points at its window: a removed member has no line, and the SDK's error names its own targets file.</summary>
+    public Task OpenAsync(ErrorListRow row)
+    {
+        if (ShowInApiChanges is { } showInApi && IsApiChange(row))
+        {
+            showInApi(row);
+            return Task.CompletedTask;
+        }
+
+        return row.Path.Length == 0 ? Task.CompletedTask : _open(row.Path, row.Position);
+    }
 
     /// <summary>
     /// The project name of each file, as <see cref="ProjectOf"/> finds it, from one index of the projects' items: looking

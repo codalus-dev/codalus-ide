@@ -263,6 +263,7 @@ internal static class ObjectBrowserFeature
 
         var access = symbol.DeclaredAccessibility switch
         {
+            _ when symbol is IFieldSymbol { ContainingType.TypeKind: TypeKind.Enum } => string.Empty, // Closed = 3
             Accessibility.Public => "public ",
             Accessibility.Protected => "protected ",
             Accessibility.Internal => "internal ",

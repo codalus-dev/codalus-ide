@@ -368,7 +368,7 @@ public sealed class ApiChangesViewModel : ObservableObject, IDisposable
             ? Localizer.Format("msg.apiChanges.acceptMessage", "Why may {0} break the library's users? The change and the reason go into {1}, and dotnet pack accepts it too.", rows[0].Name, Path.GetFileName(file))
             : Localizer.Format("msg.apiChanges.acceptManyMessage", "Why may these {0} changes break the library's users? They go into {1} with the reason, and dotnet pack accepts them too.", rows.Count, Path.GetFileName(file));
         var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
-            Localizer.Get("msg.apiChanges.acceptTitle", "Accept Breaking Change"), message, [accept, Localizer.Get("msg.apiChanges.cancel", "Cancel")])
+            rows.Count == 1 ? Localizer.Get("msg.apiChanges.acceptTitle", "Accept Breaking Change") : Localizer.Get("msg.apiChanges.acceptManyTitle", "Accept Breaking Changes"), message, [accept, Localizer.Get("msg.apiChanges.cancel", "Cancel")])
         {
             Input = string.Empty,
             Validate = text => string.IsNullOrWhiteSpace(text) ? Localizer.Get("msg.apiChanges.reasonNeeded", "Say why, for whoever reads the file next.") : null,
@@ -642,7 +642,7 @@ public sealed class ApiChangeRowViewModel(ApiDifference difference, Action onChe
     public string Change => Difference.Change.Kind switch
     {
         ApiChange.Added => Localizer.Get("msg.apiChanges.kindAdded", "Added"),
-        ApiChange.Removed when Symbol is not { Released: not null, Current: not null } => Localizer.Get("msg.apiChanges.kindRemoved", "Removed"),
+        ApiChange.Removed when !IsOnBothSides => Localizer.Get("msg.apiChanges.kindRemoved", "Removed"),
         _ => Localizer.Get("msg.apiChanges.kindChanged", "Changed"),
     };
 
@@ -656,6 +656,9 @@ public sealed class ApiChangeRowViewModel(ApiDifference difference, Action onChe
 
     public bool HasCurrent => Current is not null;
 
+    /// <summary>Both sides have a member of this name and parameters: what differs is its type.</summary>
+    private bool IsOnBothSides => HasReleased && HasCurrent;
+
     public string? Reason => Difference.Reason;
 
     public string ReasonText => string.IsNullOrEmpty(Reason) ? Localizer.Get("msg.apiChanges.noReason", "Accepted without a reason.") : Localizer.Format("msg.apiChanges.reason", "Accepted: {0}", Reason);
@@ -667,6 +670,7 @@ public sealed class ApiChangeRowViewModel(ApiDifference difference, Action onChe
     {
         { Kind: ApiChange.Added, Breaking: false } => Localizer.Get("msg.apiChanges.ruleAdded", "It's new. Code that uses the release isn't affected."),
         { Rule: "CP0001" } => Localizer.Get("msg.apiChanges.ruleType", "The type is gone or no longer public. Code that uses it stops working."),
+        { Rule: "CP0002" } when IsOnBothSides => Localizer.Get("msg.apiChanges.ruleReturnType", "The member has another type. Compiled code looks for the released one, and stops working."),
         { Rule: "CP0002" } => Localizer.Get("msg.apiChanges.ruleMember", "No member has this signature any more. Code that uses it stops working, even when a similar one replaced it: compiled code looks for the exact parameters and return type."),
         { Rule: "CP0005" } => Localizer.Get("msg.apiChanges.ruleAbstract", "A new abstract member: classes that derive from the type don't have it, and no longer compile or load."),
         { Rule: "CP0006" } => Localizer.Get("msg.apiChanges.ruleInterfaceMember", "A new interface member: classes that implement the interface don't have it, and no longer compile or load. A default implementation avoids that."),

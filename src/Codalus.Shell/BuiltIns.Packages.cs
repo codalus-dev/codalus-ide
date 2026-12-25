@@ -68,11 +68,7 @@ internal static partial class BuiltIns
             shell.OpenDependencyAudit();
             return Task.CompletedTask;
         }, Trusted);
-        Add("packages.compareApi", "Compare API with Released Version", p =>
-        {
-            shell.OpenApiChanges(p);
-            return Task.CompletedTask;
-        }, Trusted);
+        Add("packages.compareApi", "Compare API with Released Version", shell.CompareApiAsync, Trusted);
         Add("packages.sources", "Package Sources…", _ =>
         {
             shell.OpenPackageSources();

@@ -16,6 +16,24 @@ public sealed partial class ShellHost
 
     private OutputChannel ApiChangesLog => Workbench.Output.GetOrCreate("codalus.apiChanges", "API Changes");
 
+    /// <summary>Opens the API changes of a project: the one given, the current one, the only one, or the one picked.</summary>
+    public async Task CompareApiAsync(string? project)
+    {
+        project = CurrentProject(project);
+        if (project is null && Solutions.Projects.Values.Where(p => !p.IsSharedProject).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList() is { Count: > 0 } projects)
+        {
+            project = projects is [var only]
+                ? only.Path
+                : (await Palette.ShowAsync([.. projects.Select(p => new QuickPickItem(p.Name) { Tag = p.Path, Detail = p.Path })], Localizer.Get("msg.apiChanges.pickProject", "Compare which project's public API?")).ConfigureAwait(true))?.Tag as string;
+            if (project is null)
+            {
+                return;
+            }
+        }
+
+        OpenApiChanges(project);
+    }
+
     /// <summary>Opens the API changes of a project (the current one when null), and compares it.</summary>
     public ApiChangesViewModel? OpenApiChanges(string? project)
     {

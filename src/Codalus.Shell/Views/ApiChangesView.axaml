@@ -109,6 +109,8 @@
                 <ListBox.Styles>
                   <Style Selector="ListBoxItem" x:DataType="vm:ApiChangeRowViewModel">
                     <Setter Property="Padding" Value="2" />
+                    <!-- As tall with a check box and a badge as without. -->
+                    <Setter Property="Height" Value="24" />
                     <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                   </Style>
                 </ListBox.Styles>

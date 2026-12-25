@@ -209,7 +209,7 @@
   "apiChanges.acceptSelectedTip": "Accept the checked breaking changes, with one reason for all of them",
   "apiChanges.accepted": "Accepted",
   "apiChanges.breaking": "Breaking",
-  "apiChanges.breakingHint": "This breaks the library's users. If that's intended, accept it with a reason; otherwise put the old declaration back.",
+  "apiChanges.breakingHint": "This breaks the library's users. If that's intended, accept it with a reason; otherwise undo it in the code.",
   "apiChanges.cancel": "Cancel",
   "apiChanges.change": "Change",
   "apiChanges.changeBaseline": "Change Baseline…",
