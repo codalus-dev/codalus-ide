@@ -88,11 +88,17 @@ public sealed class ApiComparisonTests : IAsyncLifetime
     private async Task ReleaseAsync(string code, string version)
     {
         Write(code, version);
+        var (packed, output) = await PackAsync();
+        Assert.True(packed, output);
+    }
+
+    private async Task<(bool Succeeded, string Output)> PackAsync()
+    {
         var start = new ProcessStartInfo("dotnet", ["pack", Library, "-o", Path.Combine(_root, "feed"), "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"]) { WorkingDirectory = _root, RedirectStandardOutput = true };
         using var process = Process.Start(start)!;
         var output = await process.StandardOutput.ReadToEndAsync(Timeout());
         await process.WaitForExitAsync(Timeout());
-        Assert.True(process.ExitCode == 0, output);
+        return (process.ExitCode == 0, output);
     }
 
     private async Task<ApiComparisonResult> CompareAsync(string? version = null, string? assembly = null)
@@ -128,6 +134,19 @@ public sealed class ApiComparisonTests : IAsyncLifetime
                 "added M:Contoso.Order.Ship(System.String,System.Boolean)",
             ],
             Describe(framework.Changes));
+
+        // What's accepted in the project's file is what package validation accepts after dotnet pack.
+        Write(Changed, "2.0.0", "<EnablePackageValidation>true</EnablePackageValidation><PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>");
+        Assert.Equal(Path.Combine(_root, "Lib", "CompatibilitySuppressions.xml"), result.SuppressionFile);
+        ApiSuppressions.Accept(result.SuppressionFile!, framework.Changes.Where(c => c is { Breaking: true, Rule: not "CP0011" }).Select(c => (c, framework)), "Planned for 2.0");
+        var (packed, output) = await PackAsync();
+        Assert.False(packed, output);
+        Assert.Contains("CP0011", output);
+        Assert.DoesNotContain("CP0002", output);
+        ApiSuppressions.Accept(result.SuppressionFile!, framework.Changes.Where(c => c.Breaking).Select(c => (c, framework)), "Planned for 2.0");
+        (packed, output) = await PackAsync();
+        Assert.True(packed, output);
+        Assert.All(ApiComparison.Differences(result, ApiSuppressions.Load(result.SuppressionFile!)), d => Assert.False(d.IsBreaking));
 
         // The same source as the release has no differences, and an assembly can be compared with too.
         Write(Released, "2.0.0");

@@ -11,15 +11,20 @@ public sealed record ApiComparisonParams(string Project, string? BaselineVersion
 /// <summary>
 /// What changed in each of the project's frameworks. With an <see cref="Error"/>
 /// (<see cref="ApiComparisonErrors"/>) nothing was compared, and <see cref="Baseline"/> is what was looked for. <see cref="DroppedFrameworks"/> are the baseline's that no framework of the project serves
-/// any more. <see cref="Output"/> is the build's, when it failed.
+/// any more. <see cref="Output"/> is the build's, when it failed. <see cref="SuppressionFile"/> is where the project's accepted
+/// changes are, or would be (package validation reads it after <c>dotnet pack</c>).
 /// </summary>
-public sealed record ApiComparisonResult(ApiBaseline Baseline, ApiFrameworkComparison[] Frameworks, string[] DroppedFrameworks, string? Error, string? Output = null);
+public sealed record ApiComparisonResult(ApiBaseline Baseline, ApiFrameworkComparison[] Frameworks, string[] DroppedFrameworks, string? Error, string? Output = null, string? SuppressionFile = null);
 
 /// <summary>What the project was compared with: a package version (<see cref="FromProject"/> when the project names it) or an assembly.</summary>
 public sealed record ApiBaseline(string PackageId, string? Version, string? Assembly, bool FromProject);
 
-/// <summary>One framework of the project against the baseline's assembly it is compatible with, both by path.</summary>
-public sealed record ApiFrameworkComparison(string Framework, string? BaselineFramework, string? BaselineAssembly, string? Assembly, ApiChange[] Changes);
+/// <summary>
+/// One framework of the project against the baseline's assembly it is compatible with, both by path.
+/// <see cref="BaselinePackagePath"/> and <see cref="PackagePath"/> are the assemblies' in their packages
+/// (<c>lib/net10.0/Contoso.dll</c>), as suppressions name them.
+/// </summary>
+public sealed record ApiFrameworkComparison(string Framework, string? BaselineFramework, string? BaselineAssembly, string? Assembly, ApiChange[] Changes, string? BaselinePackagePath = null, string? PackagePath = null);
 
 /// <summary>
 /// A type or member that differs. <see cref="Rule"/> is the SDK's diagnostic (<c>CP0002</c>), <see cref="Target"/> the

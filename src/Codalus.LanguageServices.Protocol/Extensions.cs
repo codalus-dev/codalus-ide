@@ -95,6 +95,26 @@ public sealed record BrowseDescription(string Declaration, Location? Location)
 }
 
 /// <summary>
+/// <c>codalus/api/symbols</c> (M84): the symbols that <see cref="Ids"/> (documentation ids) name in a project and in
+/// <see cref="Baseline"/>, a released assembly of it. <c>codalus/api/releasedDefinition</c> takes the same with one id.
+/// </summary>
+public sealed record ApiSymbolsParams(string Project, string Baseline, string[] Ids);
+
+/// <summary><see cref="Kind"/> is an LSP symbol kind. A declaration is null on the side that doesn't have the symbol.</summary>
+public sealed record ApiSymbol(string Id, string Name, string? ContainingType, int Kind)
+{
+    public string? Namespace { get; init; }
+
+    /// <summary><c>public void Ship(string to)</c>, as released.</summary>
+    public string? Released { get; init; }
+
+    /// <summary>As the project declares it now.</summary>
+    public string? Current { get; init; }
+}
+
+public sealed record ApiSymbolsResult(ApiSymbol[] Symbols);
+
+/// <summary>
 /// The source of a type from a referenced assembly (URIs with the <c>codalus-metadata</c> scheme): the original source
 /// when the assembly's PDB embeds it or Source Link can fetch it, otherwise decompiled C#.
 /// </summary>

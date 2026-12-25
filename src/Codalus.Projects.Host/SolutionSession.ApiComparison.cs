@@ -12,7 +12,8 @@ internal sealed partial class SolutionSession
         var path = System.IO.Path.GetFullPath(parameters.Project);
         string[] frameworks;
         string packageId, assemblyName;
-        string? named;
+        string? named, suppressions;
+        Dictionary<string, string> packageFolders;
         var (configuration, platform) = ProjectConfiguration(path);
         using (var evaluation = EvaluateForPackages(path))
         {
@@ -21,6 +22,8 @@ internal sealed partial class SolutionSession
             assemblyName = Property("AssemblyName") ?? System.IO.Path.GetFileNameWithoutExtension(path);
             packageId = Property("PackageValidationBaselineName") ?? Property("PackageId") ?? assemblyName;
             named = Property("PackageValidationBaselineVersion");
+            suppressions = System.IO.Path.GetFullPath(Property("CompatibilitySuppressionFilePath") ?? "CompatibilitySuppressions.xml", System.IO.Path.GetDirectoryName(path)!);
+            packageFolders = evaluation.Inner.ToDictionary(i => i.Framework, i => NuGetClient.PackageFramework(i.Framework, i.Project.GetPropertyValue("TargetPlatformVersion")));
 
             string? Property(string name) => project.GetPropertyValue(name) is { Length: > 0 } value ? value : null;
         }
@@ -77,7 +80,9 @@ internal sealed partial class SolutionSession
                 }
 
                 var (built, changes) = ApiComparer.Read(output);
-                compared.Add(new ApiFrameworkComparison(framework, assemblyToCompare.Framework, assemblyToCompare.Path, built, changes));
+                compared.Add(new ApiFrameworkComparison(framework, assemblyToCompare.Framework, assemblyToCompare.Path, built, changes,
+                    folder is null ? null : System.IO.Path.GetRelativePath(folder, assemblyToCompare.Path).Replace('\\', '/'),
+                    $"lib/{packageFolders[framework]}/{assemblyName}.dll"));
             }
             finally
             {
@@ -94,7 +99,7 @@ internal sealed partial class SolutionSession
 
         return compared.All(c => c.BaselineAssembly is null)
             ? Failed(ApiComparisonErrors.NoAssembly, baseline)
-            : new ApiComparisonResult(baseline, [.. compared], folder is null ? [] : NuGetClient.DroppedFrameworks(folder, frameworks, assemblyName), null);
+            : new ApiComparisonResult(baseline, [.. compared], folder is null ? [] : NuGetClient.DroppedFrameworks(folder, frameworks, assemblyName), null, SuppressionFile: suppressions);
 
         static ApiComparisonResult Failed(string error, ApiBaseline baseline, string? output = null) => new(baseline, [], [], error, output);
     }

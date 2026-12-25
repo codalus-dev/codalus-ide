@@ -75,6 +75,15 @@ internal sealed partial class NuGetClient
             .Order(StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>The folder <c>dotnet pack</c> puts a framework's assembly in: <c>net10.0-windows</c> goes into <c>net10.0-windows7.0</c>.</summary>
+    public static string PackageFramework(string framework, string platformVersion)
+    {
+        var parsed = NuGetFramework.Parse(framework);
+        return parsed.HasPlatform && parsed.PlatformVersion == new Version(0, 0, 0, 0) && platformVersion.Length > 0
+            ? NuGetFramework.Parse(framework + platformVersion).GetShortFolderName()
+            : parsed.GetShortFolderName();
+    }
+
     private static Dictionary<NuGetFramework, string> BaselineFrameworks(string packageFolder, string kind, string assemblyName)
     {
         var result = new Dictionary<NuGetFramework, string>();

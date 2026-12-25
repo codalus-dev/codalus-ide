@@ -57,6 +57,8 @@ namespace Codalus.LanguageServices.Protocol;
 [JsonSerializable(typeof(TextEdit[]))]
 [JsonSerializable(typeof(WorkspaceSymbolParams))]
 [JsonSerializable(typeof(SymbolInformation[]))]
+[JsonSerializable(typeof(ApiSymbolsParams))]
+[JsonSerializable(typeof(ApiSymbolsResult))]
 [JsonSerializable(typeof(MetadataTextParams))]
 [JsonSerializable(typeof(MetadataText))]
 [JsonSerializable(typeof(DecompileModuleParams))]
