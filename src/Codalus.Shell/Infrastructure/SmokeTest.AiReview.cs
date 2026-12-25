@@ -1,0 +1,72 @@
+using System.Text.Json;
+using Avalonia.VisualTree;
+using Codalus.Shell.ViewModels;
+using Codalus.Shell.Views;
+using Codalus.Workbench.Ai;
+using Codalus.Workbench.Settings;
+
+namespace Codalus.Shell.Infrastructure;
+
+/// <summary>
+/// <c>ai.review</c> (M94, ADR 0157): in the shipped app, the change in the solution's repository is reviewed by a mock
+/// model, and its comment shows in the list and in the diff. The file is put back at the end.
+/// </summary>
+internal sealed partial class SmokeTest
+{
+    private async Task AiReviewStepAsync()
+    {
+        const string Path = "src/Greetings/Greeter.cs", Added = "// a smoke test's change";
+        await using var server = Tests.MockModelServers.OpenAI(request =>
+        {
+            // The line as the review numbers it: "   12 + | // a smoke test's change".
+            var at = request.Body.IndexOf(" + | " + Added.Replace("'", "\\u0027", StringComparison.Ordinal), StringComparison.Ordinal);
+            at = at < 0 ? request.Body.IndexOf(" + | // a smoke test", StringComparison.Ordinal) : at;
+            var line = at < 0 ? "0" : new string([.. request.Body[..at].Reverse().TakeWhile(char.IsAsciiDigit).Reverse()]);
+            return $$"""[{"path": "{{Path}}", "line": {{line}}, "severity": "medium", "comment": "This comment says nothing the code doesn't: remove it."}]""";
+        });
+        var settings = shell.Workbench.Settings;
+        var before = await File.ReadAllTextAsync(Greeter).ConfigureAwait(true);
+        try
+        {
+            await settings.SetAsync("ai.openai.endpoint", server.BaseUrl + "/v1", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await settings.SetAsync(AiService.EnabledSetting, true, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await settings.SetAsync(AiService.ProviderSetting, "openai", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await settings.SetAsync(AiService.ModelSetting, "gpt-test", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await shell.Secrets.StoreAsync("codalus.openai", "apiKey:openai", Tests.MockModelServers.Key, CancellationToken.None).ConfigureAwait(true);
+            await File.WriteAllTextAsync(Greeter, before.TrimEnd() + "\n" + Added + "\n").ConfigureAwait(true);
+            await shell.Git.RefreshAsync().ConfigureAwait(true);
+            await WaitAsync(() => shell.GitChanges.HasStaged || shell.GitChanges.Changes.Any(c => c.Status.Path.EndsWith("Greeter.cs", StringComparison.Ordinal)), "Git Changes lists the change", 30).ConfigureAwait(true);
+            Check(!shell.GitChanges.HasStaged, "nothing is staged, so all the changes are reviewed");
+
+            await shell.Workbench.Commands.ExecuteAsync("ai.reviewChanges", [], CancellationToken.None).ConfigureAwait(true);
+            var review = shell.Layout.ActiveDocument as AiReviewDocument ?? throw new SmokeFailure("Review Changes with AI opened no review.");
+            await WaitAsync(() => !review.ViewModel.IsRunning, "the review ends", 60).ConfigureAwait(true);
+            Check(review.ViewModel.Comments.Count == 1, $"the comment is listed ({review.ViewModel.Error ?? review.ViewModel.EmptyText})");
+            await WaitAsync(() => window.GetVisualDescendants().OfType<AiReviewView>().Any(v => v.IsEffectivelyVisible), "the AI Review tab shows").ConfigureAwait(true);
+            await RenderedAsync().ConfigureAwait(true);
+            Screenshot("smoke-test-ai-review.png");
+
+            var comment = review.ViewModel.Comments[0];
+            review.ViewModel.OpenCommand.Execute(comment);
+            await WaitAsync(() => shell.Layout.ActiveDocument is DiffDocument { View: not null, ViewModel.IsLoaded: true }, "the comment opens its diff", 30).ConfigureAwait(true);
+            var diff = (DiffDocument)shell.Layout.ActiveDocument!;
+            var row = diff.ViewModel.RowOfNewLine(comment.Comment.Line) ?? throw new SmokeFailure("The diff doesn't show the comment's line.");
+            await WaitAsync(() => diff.View!.CommentRowsAbove(Workbench.Git.DiffPaneSide.New, row + 1).Count == 1, "the comment shows above its line in the diff").ConfigureAwait(true);
+            await WebsiteScreenshotAsync("smoke-test-ai-review-diff.png", GitChangesViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+
+            review.ViewModel.DismissCommand.Execute(comment);
+            Check(review.ViewModel.Comments.Count == 0 && review.ViewModel.IsEmpty, "a dismissed comment leaves the list");
+            await WaitAsync(() => diff.View!.CommentRowsAbove(Workbench.Git.DiffPaneSide.New, row + 1).Count == 0, "and the diff").ConfigureAwait(true);
+            shell.Layout.CloseDocument(diff);
+            shell.Layout.CloseDocument(review);
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(Greeter, before).ConfigureAwait(true);
+            await shell.Git.RefreshAsync().ConfigureAwait(true);
+            await settings.SetAsync(AiService.EnabledSetting, (JsonElement?)null, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await settings.SetAsync(AiService.ProviderSetting, (JsonElement?)null, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await shell.Secrets.DeleteAsync("codalus.openai", "apiKey:openai", CancellationToken.None).ConfigureAwait(true); // as the AI Chat step
+        }
+    }
+}

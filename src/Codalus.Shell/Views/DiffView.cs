@@ -1796,7 +1796,7 @@ public sealed class DiffView : UserControl, IPaneView
     });
 
     /// <summary>What is drawn above a 0-based pane line: the AI review's comments on it (M94), then its CodeLens row.</summary>
-    private IReadOnlyList<DiffLensRow> RowsAbove(DiffPaneView view, int index)
+    private List<DiffLensRow> RowsAbove(DiffPaneView view, int index)
     {
         var lens = LensAbove(view, index);
         if (_reviewComments.Count == 0 || (view == _inline ? _inlinePane : _rightPane).SourceOf(index) is not (false, > 0 and var line) || !_reviewComments.TryGetValue(line, out var comments))

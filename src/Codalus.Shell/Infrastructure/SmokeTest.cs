@@ -863,6 +863,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // #79, D43: Connect to Claude… from AI Chat's off state, with stand-in node and npx: the requirements, the exact
         // commands and the consent shown; Cancel writes nothing. No network, no agent.
+        await StepAsync("ai.review", "M94", "Review Changes with AI on a mock server: a comment on a changed line in the AI Review tab and above that line in the file's diff, dismissed", AiReviewStepAsync, "projects.open").ConfigureAwait(true);
         await StepAsync("ai.connect", "D43", "AI Chat's off state offers the one-click agents; Connect to Claude shows its requirements, sign-in and exact commands, and Cancel writes nothing", AiConnectStepAsync).ConfigureAwait(true);
 
         // ADR 0095: AI Console, with a stand-in for the agent's CLI on the shell's agent search path. No network, no agent.

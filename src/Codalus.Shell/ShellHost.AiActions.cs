@@ -228,18 +228,19 @@ public sealed partial class ShellHost
             return;
         }
 
-        await FixWithAiAsync(controller.Model, diagnostic.Range.Start.Line + 1, diagnostic.Code ?? string.Empty, diagnostic.Message, diagnostic.Code ?? diagnostic.Message).ConfigureAwait(true);
+        await FixWithAiAsync(controller.Model, diagnostic.Range.Start.Line + 1, diagnostic.Code ?? string.Empty, diagnostic.Message,
+            Localizer.Format("msg.ai.fixing", "Asking AI to fix {0}…", diagnostic.Code ?? diagnostic.Message), Localizer.Format("msg.ai.fixTitle", "Fix {0} with AI?", diagnostic.Code ?? diagnostic.Message)).ConfigureAwait(true);
     }
 
     /// <summary>
     /// Asks AI to fix what <paramref name="message"/> says about a one-based line of an open document, and shows the fix to
-    /// apply; true when it was applied. <paramref name="name"/> is what the texts call it.
+    /// apply; true when it was applied. <paramref name="asking"/> shows while it asks, <paramref name="title"/> over the fix.
     /// </summary>
-    private async Task<bool> FixWithAiAsync(CodeDocument model, int line, string code, string message, string name)
+    private async Task<bool> FixWithAiAsync(CodeDocument model, int line, string code, string message, string asking, string title)
     {
         var text = model.Text.Text;
         var version = model.Version;
-        ShowMessage(Localizer.Format("msg.ai.fixing", "Asking AI to fix {0}…", name));
+        ShowMessage(asking);
         AiFix? fix;
         try
         {
@@ -266,7 +267,7 @@ public sealed partial class ShellHost
         }
 
         var edit = new WorkspaceEdit([new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(model.Path), version), [new TextEdit(new Codalus.LanguageServices.Protocol.Range(new Position(fix.StartLine - 1, 0), end), newText)])]);
-        return await PreviewAndApplyAsync(Localizer.Format("msg.ai.fixTitle", "Fix {0} with AI?", name), edit).ConfigureAwait(true);
+        return await PreviewAndApplyAsync(title, edit).ConfigureAwait(true);
     }
 
     /// <summary>The Error List's Fix with AI (M51): opens the row's file at the diagnostic, then fixes it as Fix with AI does.</summary>

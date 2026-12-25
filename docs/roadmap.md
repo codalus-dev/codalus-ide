@@ -112,7 +112,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M91 | See what the agent is doing | built 2026-12-23 ([m91](checkpoints/m91.md)), [D84](#decision-register) settled |
 | M92 | Agent sessions as history | planned 2026-12-21, the maintainer's agentic improvements; [D85](#decision-register) open, settled at its plan |
 | M93 | Agent rules and project memory | built 2026-12-23 ([m93](checkpoints/m93.md)), [D86](#decision-register) settled |
-| M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
+| M94 | AI review before commit | built 2026-12-25 ([m94](checkpoints/m94.md), [ADR 0157](adr/0157-ai-review-before-commit.md)) on [D87](#decision-register)'s recommended answers, which the maintainer still has to settle |
 | M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
 | M96 | F#, round 2 | built 2026-12-24 ([m96](checkpoints/m96.md)), [D89](#decision-register) settled |
 | M97 | F# expressions in the debugger | planned 2026-12-21, the maintainer's request; [D90](#decision-register) open, settled at its plan |
@@ -2926,7 +2926,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M28 (AI actions), M13 (Git Changes, pull request review comments), M84 (API compatibility), M12b (analyzers).
 
-**Decisions.** [D87](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D87](#decision-register), open: built on its recommended answers ([ADR 0157](adr/0157-ai-review-before-commit.md)).
 
 **Scope.**
 1. **Review Changes** in Git Changes (the staged or all changes) and on a branch's comparison: the chosen model or agent comments on the diff, inline in the diff view, each with a severity, and Fix through the agent.
@@ -5247,3 +5247,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-24: M82 built ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)): Dependency Audit, the first of 1.7. It reads NuGet in the build host rather than `dotnet list package`, and its agents' tool is `audit_packages`.
 - 2026-12-25: M84 built ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)): Compare API with Released Version, on D77's recommended answers until the maintainer settles them.
 - 2026-12-25: M87 built ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)): View Dependency Graph, a code map of the solution's projects and packages, on D80's recommended answers until the maintainer settles them.
+- 2026-12-25: M94 built ([m94](checkpoints/m94.md), [ADR 0157](adr/0157-ai-review-before-commit.md)): Review Changes with AI, in a list and in the diffs, on demand or at every commit, on D87's recommended answers until the maintainer settles them. 1.7's milestones are all built.

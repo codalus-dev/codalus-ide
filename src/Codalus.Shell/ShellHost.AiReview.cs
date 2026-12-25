@@ -290,13 +290,16 @@ public sealed partial class ShellHost
             return false;
         }
 
+        // Its view first: it takes the keyboard as it shows, which would be the fix's dialog's by then.
+        await document.ControllerAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
         if (comment.Comment.FindIn(document.Model.Text.Text.ReplaceLineEndings("\n").Split('\n')) is not { } line)
         {
             Workbench.Notifications.Info(Localizer.Get("msg.aiReview.lineChanged", "The line this comment is on changed since the review, so there's nothing to fix in place. Review the changes again."));
             return false;
         }
 
-        if (!await FixWithAiAsync(document.Model, line, "the review comment", comment.Text, Localizer.Get("msg.aiReview.theComment", "what the review found")).ConfigureAwait(true))
+        if (!await FixWithAiAsync(document.Model, line, "the review comment", comment.Text,
+                Localizer.Get("msg.aiReview.fixing", "Asking AI for a fix…"), Localizer.Get("msg.aiReview.fixTitle", "Fix this comment with AI?")).ConfigureAwait(true))
         {
             return false;
         }

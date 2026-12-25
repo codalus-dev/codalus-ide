@@ -123,8 +123,9 @@ public sealed class AiReviewSurfacesTests
         // Fix with AI opens the file and shows the fix to apply; applied, the comment is done.
         r.Review.FixCommand.Execute(comment);
         await ShellFixture.PumpUntil(() => r.F.Shell.Dialogs.IsOpen && r.F.Shell.Dialogs.HasDetails, 30);
-        r.F.Shell.Dialogs.Accept();
-        await ShellFixture.PumpUntil(() => r.Review.Comments.Count == 0);
+        ShellFixture.Pump();
+        r.F.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); // Apply, not a line in the editor
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count == 0, describe: () => $"dialog open: {r.F.Shell.Dialogs.IsOpen}, focus: {r.F.Window.FocusManager?.GetFocusedElement()}, text: {r.F.Shell.ActiveEditor?.Model.Text.Text}");
         Assert.Equal(r.Calc, r.F.Shell.ActiveEditor?.Model.Path);
         Assert.Contains("return a + b;", r.F.Shell.ActiveEditor!.Model.Text.Text, StringComparison.Ordinal);
         Assert.Equal("Every comment is fixed or dismissed.", r.Review.EmptyText);

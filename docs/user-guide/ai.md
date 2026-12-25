@@ -73,6 +73,7 @@ With **Next Edit Suggestions** on (`ai.nextEdit.enabled`), the IDE predicts your
 
 Where AI can help with something the IDE already shows, there's an action for it. Each one runs only when you choose it, and shows only while AI assistance is on.
 - **Git Changes: ✦** next to the message box writes the commit message for what **Commit** will commit, in the style of the repository's recent subjects: the staged changes, or, when nothing is staged, all the changes, new files included, as **Commit All** commits them. Files that are never sent are named, not shown. While it writes, the bottom of the message box says **Writing with AI…** with a moving bar, and ✦ waits until it's done; an answer with no message, or no changes to describe, says so in a notification.
+- **Git Changes: the review button** beside ✦ (also **Git > Review Changes with AI**) has the change reviewed before you commit it: see [Review changes before a commit](#review-changes-before-a-commit).
 - **Create Pull Request: Write with AI** writes the title and description from the branch's commits and diff.
 - **The exception helper: Ask AI.** When the debugger stops on an exception, Ask AI asks AI Chat why it was thrown, with the exception, its stack, the call stack and the code around the current statement.
 - **Test Explorer: Ask AI Why It Fails** (on a failed test's context menu, or **Tools > AI**) asks AI Chat with the test's message, expected and actual values, stack, output and test file.
@@ -82,6 +83,23 @@ Where AI can help with something the IDE already shows, there's an action for it
 - **The Error List**: a row's menu has **Fix with AI** (it opens the file at the error and fixes it as above) and **Explain with AI** (AI Chat explains it, with the lines around it), beside **Go To** and **Copy**.
 - **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); the assistant creates the test file through the preview.
 - **A CPU profiling report: Summarize with AI** asks AI Chat where the time goes, with the report's summary and its top 40 functions.
+
+## Review changes before a commit
+
+*From 1.7.* **Git > Review Changes with AI** (the review button beside ✦ in Git Changes, **Tools > AI**, or the palette) reviews what **Commit** will commit: the staged changes, or, when nothing is staged, all of them, new files included. The comments open in a tab, **AI Review**, the most serious first, each with a severity (High, Medium, Low), its file and its line.
+
+- **`Enter` or a double-click** opens the file's diff at the line. The comments also show in the diffs themselves, above their lines: click one to read all of it.
+- **Fix with AI** (✦ on the comment, in its menu and in the diff) opens the file and shows a fix to apply, as for an error. Save the file (and stage it, if you reviewed staged changes) to commit the fix.
+- **Dismiss** (`Delete`) takes the comment off the list.
+- **Review Again** reviews the changes as they are now; **Stop** ends a review that's running.
+
+**A branch or two commits:** the review button of a [comparison](git.md#the-branch-drop-down) reviews what the other side changes. There's no Fix there, as that text is committed already.
+
+**At every commit:** turn on **Review Before Commit** (`ai.review.beforeCommit`, off by default), and each commit from Git Changes is reviewed first. With nothing to say, the commit goes on by itself. With comments, or when the review fails, Codalus asks whether to commit anyway. A change you've had reviewed already isn't sent again, so after you've fixed or dismissed the comments the same commit goes through; a fix is a new change, and is reviewed.
+
+**What it sends:** the diff, with a few lines around each change; the errors and warnings the IDE shows in the changed files; the tests that failed in the last run; the breaking changes [Compare API with Released Version](packages.md) listed; and the repository's `AGENTS.md` files that hold for the changed files (or, without any, the rules file of one other agent). Nothing is built or run for it. It goes to your provider, or to the external agent picked in AI Chat. Files that are never sent (below) are named on the tab as not reviewed.
+
+**Limits:** AI can be wrong, and can miss things: check each comment. A review sends at most about 380,000 characters of diff, in up to 8 requests, and names the files that didn't fit. A folder in restricted mode isn't reviewed. The commits agents make with the IDE's tools aren't reviewed by the setting.
 
 ## Agent mode
 
