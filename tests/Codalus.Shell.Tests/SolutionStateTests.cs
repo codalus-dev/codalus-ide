@@ -203,4 +203,22 @@ public class SolutionStateTests
         await OpenAsync(f, solution);
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Name == "README.md");
     }
+
+    /// <summary>
+    /// Git shows a folder whose .gitignore is only being written, so the state folder is complete before the repository's
+    /// status is read, not whenever its first file is kept (Linux CI, run 51755596785: "?? .codalus/").
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_state_folder_ignores_itself_before_git_is_read()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(Path.GetDirectoryName(f.CopyFixture())!, "notes"); // no projects: nothing else keeps state as it opens
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "todo.txt"), "todo\n", TestContext.Current.CancellationToken);
+        f.Shell.Trust.Trust(folder);
+
+        await f.Shell.OpenFolderAsync(folder);
+        Assert.Equal(Path.Combine(folder, ".codalus", "state", "folder"), f.Shell.SolutionStateDirectory);
+        Assert.Contains("*", await File.ReadAllLinesAsync(Path.Combine(folder, ".codalus", "state", ".gitignore"), TestContext.Current.CancellationToken));
+    }
 }

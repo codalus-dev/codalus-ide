@@ -110,6 +110,8 @@ public sealed class SolutionStateStoreTests : IDisposable
         // A file where the folder would go: creating .codalus/state fails, for root too (unlike permissions).
         var blocker = Path.Combine(Repo, ".codalus");
         await File.WriteAllTextAsync(blocker, string.Empty, TestContext.Current.CancellationToken);
+        await store.PrepareAsync(key); // logs it, and the state still goes somewhere
+        Assert.Contains(logged, l => l.Contains("Could not create ", StringComparison.Ordinal));
         await store.WriteAsync(key, SolutionStateStore.SessionFile, Value("kept"), TestJsonContext.Default.DictionaryStringString);
         var fallback = Path.Combine(store.FallbackDirectory(key), SolutionStateStore.SessionFile);
         Assert.True(File.Exists(fallback));
