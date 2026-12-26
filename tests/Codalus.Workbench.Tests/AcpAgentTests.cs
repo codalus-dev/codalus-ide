@@ -602,6 +602,12 @@ public sealed partial class AcpAgentTests : IAsyncDisposable
 
         Assert.Equal("NPM_CONFIG_REGISTRY", AcpTerminals.RefusedVariable(["HELLO", "NPM_CONFIG_REGISTRY"]));
         Assert.Null(AcpTerminals.RefusedVariable(["HELLO", "RUST_LOG", "CI"]));
+
+        // What Grok Build 1.0.120 sets for every command it runs: how output and progress look, nothing that changes what
+        // runs. A name that only starts like one of them is still refused.
+        Assert.Null(AcpTerminals.RefusedVariable(["TERM", "CARGO_TERM_PROGRESS_WHEN", "CLICOLOR", "NPM_CONFIG_PROGRESS", "CLICOLOR_FORCE", "PIP_PROGRESS_BAR", "GRADLE_OPTS", "FORCE_COLOR", "GROK_SESSION_ID", "MAVEN_OPTS", "COLORTERM", "CARGO_TERM_PROGRESS_WIDTH"]));
+        Assert.Equal("NPM_CONFIG_PROGRESS_X", AcpTerminals.RefusedVariable(["NPM_CONFIG_PROGRESS_X"]));
+        Assert.Equal("CARGO_BUILD_RUSTC", AcpTerminals.RefusedVariable(["CARGO_TERM_PROGRESS_WHEN", "CARGO_BUILD_RUSTC"]));
     }
 
     [Fact]

@@ -50,6 +50,7 @@ public static class McpSetups
             new("Claude Code", "a terminal", $"claude mcp add {ServerName} -- {line}"),
             new("Codex", "a terminal", $"codex mcp add {ServerName} -- {line}"),
             new("Gemini CLI", "a terminal", $"gemini mcp add {ServerName} {line}"),
+            new("Grok Build", "a terminal", $"grok mcp add {ServerName} -- {line}"),
             new("GitHub Copilot CLI", "~/.copilot/mcp-config.json", Json(command, arguments, copilot: true)),
             new(".mcp.json", "the folder's .mcp.json, or the agent's MCP settings", Json(command, arguments, copilot: false)),
         ];

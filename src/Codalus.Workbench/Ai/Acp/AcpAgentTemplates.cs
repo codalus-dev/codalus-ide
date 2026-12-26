@@ -29,7 +29,7 @@ public enum AcpSignInKind
 /// <summary>How the connection test knows the sign-in worked (ADR 0083).</summary>
 public enum AcpSignInCheck
 {
-    /// <summary>The agent refuses <c>session/new</c> with <c>auth_required</c> while signed out (Codex, Gemini CLI).</summary>
+    /// <summary>The agent refuses <c>session/new</c> with <c>auth_required</c> while signed out (Codex, Gemini CLI, Grok Build).</summary>
     SessionNew,
 
     /// <summary>The agent pushes who is signed in on <c>_auth/status_update</c> (Claude's adapter); silence is "not confirmed".</summary>
@@ -159,7 +159,7 @@ public sealed record AcpAgentTemplate(AcpKnownAgent Agent, string Vendor, string
 
 /// <summary>
 /// The agent templates (ADR 0083, D43), pinned to the ACP registry on <see cref="AcpAgentCatalog.RegistryChecked"/>: one
-/// click for Claude, Codex, Gemini CLI and GitHub Copilot; pi, OpenCode and goose in More agents…. Sign-in methods are the
+/// click for Claude, Codex, Gemini CLI, GitHub Copilot and Grok Build; pi, OpenCode and goose in More agents…. Sign-in methods are the
 /// pinned packages' own (read from their code; <c>tests/Shared/AcpRecordings</c> keeps their <c>initialize</c>).
 /// </summary>
 public static class AcpAgentTemplates
@@ -240,6 +240,20 @@ public static class AcpAgentTemplates
             DocsUrl = "https://github.com/github/copilot-cli",
             PrivacyUrl = "https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement",
         },
+        new(Known("grok"), "xAI", "grok-build", AcpTemplateTier.OneClick, AcpSignInCheck.SessionNew,
+        [
+            new("grok", AcpSignInKind.AgentMethod, Localizer.Get("msg.acp.template.grok.grok", "Grok account"), Localizer.Get("msg.acp.template.grok.grok.description", "Sign in with your Grok plan, with your browser.")) { MethodId = "grok.com" },
+
+            // No method to authenticate with: Grok checks XAI_API_KEY when it starts and offers xai.api_key only for a key
+            // xAI accepts, which it then uses by itself. With one it doesn't accept, session/new is refused.
+            new("apikey", AcpSignInKind.ApiKeyEnv, Localizer.Get("msg.acp.template.grok.apikey", "API key"), Localizer.Get("msg.acp.template.grok.apikey.description", "A key from the xAI Console. If you're signed in to Grok on this computer, Grok uses that sign-in instead.")) { EnvVar = "XAI_API_KEY", KeyName = Localizer.Get("msg.acp.template.key.xaiApiKey", "xAI API key") },
+            Already("Grok Build"),
+        ])
+        {
+            NodeMajor = 20,
+            DocsUrl = "https://docs.x.ai/build/overview",
+            PrivacyUrl = "https://x.ai/legal/privacy-policy",
+        },
         new(Known("pi"), "pi", "pi-acp", AcpTemplateTier.More, AcpSignInCheck.Unknown,
         [
             new("terminal", AcpSignInKind.TerminalMethod, Localizer.Get("msg.acp.template.pi.terminal", "Set up pi in the Terminal"), Localizer.Get("msg.acp.template.pi.terminal.description", "pi asks for its provider and key, or signs you in, in the Terminal.")) { MethodId = "pi_terminal_login", TerminalArgs = ["--terminal-login"] },
@@ -303,6 +317,7 @@ public static class AcpAgentTemplates
         ("Codex", "winget", "Homebrew, or Codalus's Node.js", "snap (Ubuntu), apt, dnf, pacman, zypper or apk, or Codalus's Node.js"),
         ("Gemini CLI", "winget", "Homebrew, or Codalus's Node.js", "snap (Ubuntu), apt, dnf, pacman, zypper or apk with Node.js 20, or Codalus's Node.js"),
         ("GitHub Copilot", "winget", "Homebrew, or Codalus's Node.js", "snap (Ubuntu), apt, dnf, pacman, zypper or apk, or Codalus's Node.js"),
+        ("Grok Build", "winget", "Homebrew, or Codalus's Node.js", "snap (Ubuntu), apt, dnf, pacman or zypper with Node.js 20, or Codalus's Node.js; not on Alpine, as Grok Build needs glibc"),
         ("pi", "winget, then npm", "Homebrew or Codalus's Node.js, then npm", "Node.js as for Claude, then npm"),
         ("OpenCode", "winget, then npm", "Homebrew or Codalus's Node.js, then npm", "Node.js as for Codex, then npm"),
         ("goose", "manual (its install page)", "Homebrew", "manual (its install page)"),
