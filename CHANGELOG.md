@@ -2,6 +2,12 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.7.0
+
+**Fixed and changed since 1.6.0:**
+- **Safer MySQL and MariaDB connections** ([user guide](docs/user-guide/data.md)): the driver moves to MySqlConnector 3.1, whose security fixes check a server's certificate properly when the connection string names a certificate authority (`SslCa`), and no longer send Windows credentials to a server that wasn't verified. With `SSL Mode` `VerifyCA` or `VerifyFull`, a server whose certificate isn't trusted or is revoked is now refused.
+- **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the pi template installs pi's command-line tool 1.12.0 (it was 1.11.0).
+
 ## 1.6.0
 
 **New since 1.5.1:**
