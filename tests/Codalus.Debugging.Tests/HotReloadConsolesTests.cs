@@ -21,6 +21,7 @@ public sealed class HotReloadConsolesTests(HotReloadFixture fixture) : IAsyncLif
     private readonly ConsoleWindowLauncher _windows = new();
     private DebugService _debug = null!;
     private DebugHotReload _edits = null!;
+    private readonly SemaphoreSlim _host = new(1, 1);
 
     private HotReloadFixture.Source CSharp => fixture.CSharp;
 
@@ -35,7 +36,11 @@ public sealed class HotReloadConsolesTests(HotReloadFixture fixture) : IAsyncLif
             StartupHook = HeldLaunch.ResolveHook(),
         };
         _debug.Stopped += (_, stop) => _stops.Writer.TryWrite(stop);
-        _edits = new DebugHotReload(_debug, () => fixture.Client);
+        _edits = new DebugHotReload(_debug, () => fixture.Client, async ct =>
+        {
+            await _host.WaitAsync(ct);
+            return new Held(_host);
+        });
         return ValueTask.CompletedTask;
     }
 
@@ -46,6 +51,12 @@ public sealed class HotReloadConsolesTests(HotReloadFixture fixture) : IAsyncLif
         _windows.CloseAll();
         _terminals.Dispose();
         await fixture.RestoreAsync();
+        _host.Dispose();
+    }
+
+    private sealed class Held(SemaphoreSlim host) : IDisposable
+    {
+        public void Dispose() => host.Release();
     }
 
     [Fact]
@@ -67,6 +78,7 @@ public sealed class HotReloadConsolesTests(HotReloadFixture fixture) : IAsyncLif
         await _debug.LaunchAsync([new DebugLaunch("HotReload", plan) { Console = console }], TestContext.Current.CancellationToken);
         Assert.Equal("breakpoint", (await NextStopAsync()).Reason);
         await UntilAsync(() => _edits.IsActive, "the Hot Reload session");
+        Assert.Equal(0, _host.CurrentCount); // the language host isn't started again while the session is in it
 
         // Message(0) not called yet: the edit adds a line, which a breakpoint stops on.
         await CSharp.EditAsync("        return text;", "        var edited = text + \" in the console\"; // [console]\n        return edited;");
@@ -78,6 +90,7 @@ public sealed class HotReloadConsolesTests(HotReloadFixture fixture) : IAsyncLif
         Assert.Equal("breakpoint", (await NextStopAsync()).Reason);
         Assert.Equal(CSharp.Line("console"), _debug.Frames[0].Line);
         await _debug.StopAsync();
+        await UntilAsync(() => _host.CurrentCount == 1, "the language host let go of at the session's end");
     }
 
     private async Task<StopInfo> NextStopAsync()

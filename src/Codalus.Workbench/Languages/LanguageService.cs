@@ -346,6 +346,25 @@ public sealed class LanguageService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Keeps the servers from starting again for a workload that arrives (<see cref="WorkloadArrivedAsync"/>) until the
+    /// result is disposed; one starting again now is waited for first. A debug session's Hot Reload lives in the C#
+    /// host: the Visual Basic workload arriving while a program stood at a breakpoint took the session with the host, and
+    /// Continue went on without the edit, saying nothing (Windows nightly, run 51880390047).
+    /// </summary>
+    public async Task<IDisposable> HoldWorkloadRestartsAsync(CancellationToken cancellationToken)
+    {
+        await _workloadRestarts.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return new WorkloadRestartsHeld(_workloadRestarts);
+    }
+
+    private sealed class WorkloadRestartsHeld(SemaphoreSlim restarts) : IDisposable
+    {
+        private SemaphoreSlim? _restarts = restarts;
+
+        public void Dispose() => Interlocked.Exchange(ref _restarts, null)?.Release();
+    }
+
     /// <summary>Whether a linter takes a document: one of its languages, and a file its configuration covers.</summary>
     private static bool Takes(LanguageServiceDescriptor linter, LanguageDocument document) =>
         linter.Serves(document.LanguageId) && (linter.Accepts?.Invoke(document.Path) ?? true);

@@ -414,11 +414,7 @@ public sealed partial class ShellHost
 
             Workbench.Log.AppendLine($"[workloads] {workload.Name} is downloaded.");
 
-            // A language service that started without it (Visual Basic's) starts again with it.
-            if (Languages is { } languages)
-            {
-                await languages.WorkloadArrivedAsync(id).ConfigureAwait(false);
-            }
+            _ = UseWorkloadAsync(id); // not part of the download: it waits for a debug session to end
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -434,6 +430,25 @@ public sealed partial class ShellHost
             }
 
             Ui.Post(() => _ = RefreshComponentsAsync()); // the window redraws on the UI thread
+        }
+    }
+
+    /// <summary>
+    /// A language service that started without a workload (Visual Basic's) starts again with it: once the debug session
+    /// whose Hot Reload it runs has ended (<see cref="LanguageService.HoldWorkloadRestartsAsync"/>).
+    /// </summary>
+    private async Task UseWorkloadAsync(string id)
+    {
+        try
+        {
+            if (Languages is { } languages)
+            {
+                await languages.WorkloadArrivedAsync(id).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or Rpc.JsonRpcConnectionLostException)
+        {
+            Workbench.Log.AppendLine($"[workloads] {id}: the language service didn't start again with it: {ex.Message}");
         }
     }
 
