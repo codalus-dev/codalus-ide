@@ -164,6 +164,14 @@ public sealed class TerminalControl : Control
     {
         base.OnSizeChanged(e);
         _resizeTimer.Stop();
+        if (e.PreviousSize.Width <= 0 || e.PreviousSize.Height <= 0)
+        {
+            // Shown for the first time: at once, or what is typed into a program that just started is laid out for the
+            // width it started with, and cut when the terminal narrows (QA of M90).
+            ApplySize();
+            return;
+        }
+
         _resizeTimer.Start();
     }
 

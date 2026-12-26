@@ -87,9 +87,7 @@ public sealed partial class ErrorListView : UserControl, IPaneView
             return;
         }
 
-        e.Handled = true;
-        var menu = new ContextMenu { ItemsSource = MenuItems(vm, row) };
-        menu.Open(List);
+        MenuEntry.OpenRowMenu(new ContextMenu { ItemsSource = MenuItems(vm, row) }, List, e);
     }
 
     /// <summary>The items of <paramref name="row"/>'s menu (tests).</summary>

@@ -73,7 +73,9 @@ public sealed partial class AiConsoleTests
         await ShellFixture.PumpUntil(() => f.Shell.StatusBar.Message?.Contains("Greeter.cs isn't sent to an agent", StringComparison.Ordinal) == true, 20, () => f.Shell.StatusBar.Message ?? "(no message)");
         Assert.Contains("There is no context 'ctx-2'", await ContextAsync(f, "ctx-2"), StringComparison.Ordinal);
 
-        // Find Results: every result shown, without the excluded file's.
+        // Find Results: every result shown, without the excluded file's. The solution's search looks in the projects that
+        // are loaded, so it waits for the file's.
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Values.Any(p => p.Items.Any(i => i.Path == file)), 60, () => $"{f.Shell.Solutions.Projects.Count} projects loaded");
         var find = f.Shell.FindReplace;
         f.Shell.FindInFiles();
         find.Query = "Greet";

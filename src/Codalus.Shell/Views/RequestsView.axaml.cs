@@ -34,8 +34,7 @@ public sealed partial class RequestsView : UserControl, IPaneView
 
             if (List.SelectedItem is RequestRow)
             {
-                new ContextMenu { ItemsSource = MenuItems() }.Open(List);
-                e.Handled = true;
+                MenuEntry.OpenRowMenu(new ContextMenu { ItemsSource = MenuItems() }, List, e);
             }
         };
         Commands.KeyDown += (_, e) =>

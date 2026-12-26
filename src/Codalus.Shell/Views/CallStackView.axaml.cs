@@ -31,8 +31,7 @@ public sealed partial class CallStackView : UserControl, IPaneView
 
             if (List.SelectedItem is FrameRow row)
             {
-                new ContextMenu { ItemsSource = MenuItems(row) }.Open(List);
-                e.Handled = true;
+                MenuEntry.OpenRowMenu(new ContextMenu { ItemsSource = MenuItems(row) }, List, e);
             }
         };
     }
