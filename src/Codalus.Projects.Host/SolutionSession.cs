@@ -1427,6 +1427,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         File.WriteAllText(path, parameters.Contents ?? string.Empty);
         var updated = await EditOwningProjectAsync(path, items => items.Arrived(path), HasFolderItems).ConfigureAwait(false);
+        await ReportUnwatchedAsync([path]).ConfigureAwait(false);
         return new FileOperationResult(updated, [path]);
     }
 
@@ -1444,6 +1445,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
         Directory.CreateDirectory(path);
         var updated = await EditOwningProjectAsync(path, items => items.AddFolder(path)).ConfigureAwait(false);
+        await ReportUnwatchedAsync([path]).ConfigureAwait(false);
         return new FileOperationResult(updated, [path]);
     }
 
@@ -1451,9 +1453,11 @@ internal sealed partial class SolutionSession : IAsyncDisposable
     {
         var oldPath = System.IO.Path.GetFullPath(parameters.OldPath).TrimEnd(System.IO.Path.DirectorySeparatorChar);
         var newPath = System.IO.Path.GetFullPath(parameters.NewPath).TrimEnd(System.IO.Path.DirectorySeparatorChar);
+        RefuseOpenSolution([oldPath]);
         MovePath(oldPath, newPath, copy: false);
         var updated = new List<string>(_editor.Renamed(ProjectAndItemsFiles(ProjectPathsAfter(oldPath, newPath)), oldPath, newPath));
         updated.AddRange(await UpdateSolutionPathsAsync(oldPath, newPath, cancellationToken).ConfigureAwait(false));
+        await ReportUnwatchedAsync([oldPath, newPath]).ConfigureAwait(false);
         return new FileOperationResult([.. updated.Distinct(s_pathComparer)], [newPath]);
     }
 
@@ -1462,7 +1466,13 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         var target = System.IO.Path.GetFullPath(parameters.TargetFolder);
         var updated = new List<string>();
         var created = new List<string>();
-        foreach (var source in parameters.Sources.Select(s => System.IO.Path.GetFullPath(s).TrimEnd(System.IO.Path.DirectorySeparatorChar)))
+        var sources = parameters.Sources.Select(s => System.IO.Path.GetFullPath(s).TrimEnd(System.IO.Path.DirectorySeparatorChar)).ToList();
+        if (!parameters.Copy)
+        {
+            RefuseOpenSolution(sources);
+        }
+
+        foreach (var source in sources)
         {
             // A copy into its own folder gets a name of its own (#682), as in the classic IDE and the file manager.
             var destination = parameters.Copy && s_pathComparer.Equals(System.IO.Path.GetDirectoryName(source), System.IO.Path.TrimEndingDirectorySeparator(target))
@@ -1501,13 +1511,16 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             }, project => folderArrived || HasFolderItems(project)).ConfigureAwait(false));
         }
 
+        await ReportUnwatchedAsync(parameters.Copy ? created : [.. sources, .. created]).ConfigureAwait(false);
         return new FileOperationResult([.. updated.Distinct(s_pathComparer)], [.. created]);
     }
 
     public async Task<FileOperationResult> DeleteAsync(DeleteParams parameters, CancellationToken cancellationToken)
     {
         var updated = new List<string>();
-        foreach (var path in parameters.Paths.Select(p => System.IO.Path.GetFullPath(p).TrimEnd(System.IO.Path.DirectorySeparatorChar)))
+        var paths = parameters.Paths.Select(p => System.IO.Path.GetFullPath(p).TrimEnd(System.IO.Path.DirectorySeparatorChar)).ToList();
+        RefuseOpenSolution(paths, deleted: true);
+        foreach (var path in paths)
         {
             Trash.Move(path);
             updated.AddRange(_editor.Deleted(ProjectAndItemsFiles(ProjectPaths).Where(File.Exists), path));
@@ -1515,7 +1528,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             {
                 await ChangeFolderProjectsAsync([.. ProjectPaths.Where(p => !ProjectFileEditor.IsSameOrUnder(p, path))], cancellationToken).ConfigureAwait(false);
             }
-            else if (!IsSingleProject && !IsFolder && ProjectPaths.Any(p => ProjectFileEditor.IsSameOrUnder(p, path)))
+            else if (!IsSingleProject && !IsFolder && (ProjectPaths.Any(p => ProjectFileEditor.IsSameOrUnder(p, path)) || SolutionItemsUnder(_model!, path).Any()))
             {
                 await EditSolutionAsync(model =>
                 {
@@ -1523,12 +1536,58 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                     {
                         model.RemoveProject(project);
                     }
+
+                    foreach (var (folder, file) in SolutionItemsUnder(model, path).ToList())
+                    {
+                        folder.RemoveFile(file);
+                    }
                 }, cancellationToken).ConfigureAwait(false);
                 updated.Add(Path);
             }
         }
 
+        await ReportUnwatchedAsync(paths).ConfigureAwait(false);
         return new FileOperationResult([.. updated.Distinct(s_pathComparer)], []);
+    }
+
+    /// <summary>The solution folders' files at or under <paramref name="path"/>.</summary>
+    private IEnumerable<(SolutionFolderModel Folder, string File)> SolutionItemsUnder(SolutionModel model, string path) =>
+        from folder in model.SolutionFolders
+        from file in folder.Files ?? []
+        where ProjectFileEditor.IsSameOrUnder(Full(SolutionDirectory, file), path)
+        select (folder, file);
+
+    /// <summary>
+    /// The open solution's own file (and its open filter's), which the File System view lists as any other, isn't moved or
+    /// deleted from under the session: every later edit of the solution failed. A project opened on its own is only not
+    /// deleted, as the session follows its file's new name. Checked before anything is moved.
+    /// </summary>
+    private void RefuseOpenSolution(IReadOnlyList<string> paths, bool deleted = false)
+    {
+        if (IsFolder || (IsSingleProject && !deleted))
+        {
+            return;
+        }
+
+        foreach (var open in new[] { Path, FilterPath }.OfType<string>())
+        {
+            if (paths.Any(p => ProjectFileEditor.IsSameOrUnder(open, p)))
+            {
+                throw new IOException($"'{System.IO.Path.GetFileName(open)}' is open. Close the solution to rename, move or delete its file.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// An untrusted solution isn't watched (ADR 0033): what a file operation of the IDE's own changed is reported here, so
+    /// the File System view lists the folders of <paramref name="paths"/> again. The watcher reports it otherwise.
+    /// </summary>
+    private async Task ReportUnwatchedAsync(IReadOnlyList<string> paths)
+    {
+        if (_watcher is null)
+        {
+            await _events.FilesChangedAsync(new FilesChangedParams([.. paths.Select(p => System.IO.Path.GetDirectoryName(p)).OfType<string>().Distinct(s_pathComparer)])).ConfigureAwait(false);
+        }
     }
 
     public ListDirectoryResult ListDirectory(ListDirectoryParams parameters)

@@ -92,7 +92,7 @@ public sealed class NewInstanceShellTests
         await ShellFixture.PumpUntil(() => Equals(f.Shell.Workbench.Context.GetValue("focusedView"), "textFile"), describe: () => $"the editor to have the focus ({f.Shell.Workbench.Context.GetValue("focusedView")})");
 
         var view = f.Window.GetVisualDescendants().OfType<SolutionExplorerView>().Single(v => v.IsEffectivelyVisible);
-        var list = view.GetVisualDescendants().OfType<ListBox>().First();
+        var list = view.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "List");
         var row = f.Shell.Explorer.Rows.First(r => r.Node is { Kind: ExplorerNodeKind.Project } n && n.ProjectPath == partnerProject);
         list.ScrollIntoView(row);
         ShellFixture.Pump();

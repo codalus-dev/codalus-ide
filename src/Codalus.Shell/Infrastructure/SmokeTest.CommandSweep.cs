@@ -829,6 +829,10 @@ internal sealed partial class SmokeTest
     {
         shell.Layout.ShowToolWindow(SolutionExplorerViewModel.ToolWindowId, focus: true);
         var kind = s_explorerKinds.FirstOrDefault(k => k.Scenario == scenario).Kind;
+        if (shell.Explorer.IsFolderView)
+        {
+            shell.Explorer.SetFolderView(false); // Switch Views left it there, which has no project to select
+        }
 
         // The folder and the file are the fixture's own (SweepFolder/Sweep.cs): commands rename, cut, exclude and delete them.
         ExplorerRowViewModel? Row() => kind switch

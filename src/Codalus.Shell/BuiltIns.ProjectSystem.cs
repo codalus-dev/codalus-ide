@@ -47,7 +47,7 @@ internal static partial class BuiltIns
         });
 
         Add("explorer.showAllFiles", "Show All Files", "Explorer", Ui(() => explorer.ShowAllFiles = !explorer.ShowAllFiles), Open);
-        Add("explorer.switchViews", "Switch Views", "Explorer", Ui(() => explorer.SetFolderView(!explorer.IsFolderView)), "folderMode");
+        Add("explorer.switchViews", "Switch Views", "Explorer", Ui(() => explorer.SetFolderView(!explorer.IsFolderView)), Open);
         Add("explorer.excludeFromProject", "Exclude From Project", "Project", Ui(shell.ExcludeFromProjectAsync), Trusted + " && explorerItemInProject");
         Add("explorer.includeInProject", "Include In Project", "Project", Ui(shell.IncludeSelectedInProjectAsync), Trusted + " && explorerItemExcluded");
 
@@ -105,7 +105,7 @@ internal static partial class BuiltIns
             Item(Context, "explorer.excludeFromProject", "3-edit", 8, "explorerItemInProject"),
             Item(Context, "explorer.includeInProject", "3-edit", 8, "explorerItemExcluded"),
             Item(Context, "folder.loadAllProjects", "4-solution", 0, "explorerItemKind == solution && folderMode"),
-            Item(Context, "explorer.switchViews", "4-solution", 1, "explorerItemKind == solution && folderMode"),
+            Item(Context, "explorer.switchViews", "4-solution", 1, "explorerItemKind == solution"),
             Item(Context, "folder.loadProject", "6-load", 3, "folderMode && explorerItemIsProjectFile && !explorerProjectLoaded"),
             Item(Context, "folder.unloadProject", "6-load", 4, "folderMode && explorerItemIsProjectFile && explorerProjectLoaded"),
             Item(Context, "folder.openProject", "6-load", 5, "explorerItemIsProjectFile"),
