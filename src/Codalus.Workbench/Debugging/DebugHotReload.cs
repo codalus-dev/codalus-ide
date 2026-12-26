@@ -69,6 +69,7 @@ public sealed class DebugHotReload : IAsyncDisposable
 
     private readonly DebugService _debugger;
     private readonly Func<LanguageHostClient?> _client;
+    private readonly Func<CancellationToken, Task<IDisposable>>? _holdHost;
     private readonly HotReloadAgents _agents = new();
     private BrowserHotReload? _browser;
 
@@ -80,8 +81,16 @@ public sealed class DebugHotReload : IAsyncDisposable
     private CancellationTokenSource? _startCancel;
     private string? _session;
 
-    public DebugHotReload(DebugService debugger, Func<LanguageHostClient?> client)
+    /// <summary>Keeps the language host, where the session is, from being started again while it lasts.</summary>
+    private IDisposable? _hostHeld;
+
+    /// <summary>
+    /// <paramref name="holdHost"/> keeps the language host from being started again on purpose (a workload arrived) until
+    /// its result is disposed: held while a session follows a program, as the session ends with its host.
+    /// </summary>
+    public DebugHotReload(DebugService debugger, Func<LanguageHostClient?> client, Func<CancellationToken, Task<IDisposable>>? holdHost = null)
     {
+        _holdHost = holdHost;
         _debugger = debugger;
         _client = client;
         debugger.HotReloadAgents = _agents;
@@ -173,8 +182,11 @@ public sealed class DebugHotReload : IAsyncDisposable
     /// </summary>
     private async Task<string?> StartAsync(string[] projects, string? outputFolder, CancellationToken cancellationToken)
     {
+        IDisposable? held = null;
         try
         {
+            // Before the client is asked for: a host starting again now is the one the session starts in.
+            held = _holdHost is null ? null : await _holdHost(cancellationToken).ConfigureAwait(false);
             if (_client() is not { } client || _debugger.CodalusAdapters is not [var adapter, ..])
             {
                 return null;
@@ -201,6 +213,7 @@ public sealed class DebugHotReload : IAsyncDisposable
             lock (_gate)
             {
                 _session = session;
+                (_hostHeld, held) = (held, null);
             }
 
             ActiveChanged?.Invoke(this, EventArgs.Empty);
@@ -210,20 +223,24 @@ public sealed class DebugHotReload : IAsyncDisposable
         {
             return null;
         }
+        finally
+        {
+            held?.Dispose(); // no session: nothing to keep the host for
+        }
     }
 
     /// <summary>Applies the edits made since the last one to the program (Apply Code Changes, Continue, a save).</summary>
     public async Task<HotReloadOutcome> ApplyAsync(CancellationToken cancellationToken)
     {
-        Task<string?>? starting;
+        string? current;
         lock (_gate)
         {
-            starting = _starting;
+            current = _session;
         }
 
         // A session still starting (the language host waits for the solution to load) has nothing to apply yet, and
         // Continue doesn't wait for it.
-        if (starting is not { IsCompleted: true } || await starting.ConfigureAwait(false) is not { } session || _client() is not { } client)
+        if (current is not { } session || _client() is not { } client)
         {
             return HotReloadOutcome.Of(HotReloadOutcome.Unavailable);
         }
@@ -408,18 +425,39 @@ public sealed class DebugHotReload : IAsyncDisposable
             cancel.Dispose();
         }
 
-        if (starting is not null && await starting.ConfigureAwait(false) is { } session && _client() is { } client)
+        if (starting is null || await starting.ConfigureAwait(false) is not { } session)
         {
-            try
+            return;
+        }
+
+        IDisposable? held;
+        lock (_gate)
+        {
+            // Canceled just as it started: the start's own session, set after the end above.
+            if (_session == session)
+            {
+                _session = null;
+            }
+
+            (held, _hostHeld) = (_hostHeld, null);
+        }
+
+        try
+        {
+            if (_client() is { } client)
             {
                 await client.HotReloadEndAsync(session, CancellationToken.None).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or Rpc.JsonRpcRemoteException)
-            {
-            }
-
-            ActiveChanged?.Invoke(this, EventArgs.Empty);
         }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or Rpc.JsonRpcRemoteException)
+        {
+        }
+        finally
+        {
+            held?.Dispose();
+        }
+
+        ActiveChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public async ValueTask DisposeAsync()
