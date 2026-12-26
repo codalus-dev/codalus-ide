@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -159,6 +160,7 @@ public sealed partial class AiConsoleTests
         var item = await StartTaskAsync(f, "Rewrite the readme");
         var waiting = await StartTaskAsync(f, "Something else");
         Assert.Equal((AgentTaskState.Queued, false), (waiting.Task.State, window.MergeCommand.CanExecute(null)));
+        Assert.Equal(("Queued · Claude", "Queued: it starts when another task is done."), (window.StatusText, window.ConsoleHint));
         window.Selected = item;
         await ShellFixture.PumpUntil(() => Starts(setup.Log).Length == 1);
         await RunHookAsync(LastHook(setup, "UserPromptSubmit"), "{}");
@@ -221,5 +223,36 @@ public sealed partial class AiConsoleTests
         change.SelectedIndex = 1;
         await ShellFixture.PumpUntil(() => Named<ListBox>("ChangeList").IsEffectivelyVisible && !view.Terminal.IsEffectivelyVisible);
         Assert.NotNull(item);
+
+        // The forms' buttons stay inside the pane, and a low pane keeps its list beside the rest.
+        await f.Shell.AgentTasksWindow.ShowNewAsync();
+        var start = Named<Button>("CreateButton");
+        await ShellFixture.PumpUntil(() => start.IsEffectivelyVisible && start.Bounds.Height > 0);
+        Assert.True(view.Bounds.Height < 300, $"the pane is {view.Bounds.Height} high");
+        Assert.InRange(start.TranslatePoint(new Point(0, start.Bounds.Height), view)!.Value.Y, 0, view.Bounds.Height);
+        Assert.True(Named<ListBox>("TaskList").TranslatePoint(new Point(0, 0), view)!.Value.X < start.TranslatePoint(new Point(0, 0), view)!.Value.X);
+        Assert.InRange(Named<ListBox>("TaskList").Bounds.Width, 100, view.Bounds.Width / 2);
+    }
+
+    [AvaloniaFact]
+    public async Task A_task_that_ends_behind_another_tab_says_so_and_Show_brings_it_up()
+    {
+        await using var f = ShellFixture.Create();
+        var setup = await SetUpTasksAsync(f);
+        var window = f.Shell.AgentTasksWindow;
+        var item = await StartTaskAsync(f, "Greet politely");
+        await ShellFixture.PumpUntil(() => Starts(setup.Log).Length == 1);
+        await RunHookAsync(LastHook(setup, "UserPromptSubmit"), "{}");
+        await RunHookAsync(LastHook(setup, "Stop"), "{}");
+        Assert.Equal(AgentTaskState.Ready, item.Task.State);
+        Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Message.StartsWith("Agent task", StringComparison.Ordinal)); // it's in front of the user
+
+        await RunHookAsync(LastHook(setup, "UserPromptSubmit"), "{}");
+        await f.RunAsync("workbench.view.errorList");
+        await ShellFixture.PumpUntil(() => !window.IsShown);
+        await RunHookAsync(LastHook(setup, "Stop"), "{}");
+        var note = Assert.Single(f.Shell.Workbench.Notifications.Items, n => n.Message == "Agent task ready to review: Greet politely");
+        f.Shell.Workbench.Notifications.Choose(note, "Show");
+        await ShellFixture.PumpUntil(() => window.IsShown && window.Selected == item);
     }
 }

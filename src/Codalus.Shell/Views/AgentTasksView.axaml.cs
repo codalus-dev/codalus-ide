@@ -73,6 +73,18 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
         }
     });
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _viewModel?.OnShown(true);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _viewModel?.OnShown(false);
+    }
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
@@ -87,6 +99,7 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged += OnViewModelChanged;
+            _viewModel.OnShown(VisualRoot is not null);
             ShowSession();
         }
     }
@@ -100,6 +113,9 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
                 break;
             case nameof(AgentTasksViewModel.Page) when _viewModel!.Page == AgentTasksPage.New:
                 Dispatcher.UIThread.Post(() => PromptBox.Focus());
+                break;
+            case nameof(AgentTasksViewModel.Page) when _viewModel!.ShowsTask && IsKeyboardFocusWithin:
+                Dispatcher.UIThread.Post(() => (Console.IsEffectivelyVisible ? (Control)Console.Terminal : TaskList).Focus()); // the form that had it is gone
                 break;
             case nameof(AgentTasksViewModel.Page) when _viewModel!.Page == AgentTasksPage.Merge:
                 Dispatcher.UIThread.Post(() => MessageBox.Focus());
@@ -137,12 +153,13 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
     /// <summary>The columns or rows that fit. Built again only when that changes, so a splitter's place stays.</summary>
     private void Arrange()
     {
-        var sides = Bounds.Width is 0 or >= MinWidthForSides;
+        // Low and wide, as in the bottom group, there is no height for a list above; docked at a side there is no width.
+        var sides = Bounds.Width is 0 or >= MinWidthForSides || Bounds.Width >= Bounds.Height;
         if (sides != _sides)
         {
             _sides = sides;
             (Body.ColumnDefinitions, Body.RowDefinitions) = sides
-                ? (new ColumnDefinitions("240,Auto,*"), new RowDefinitions())
+                ? (new ColumnDefinitions("10*,Auto,38*"), new RowDefinitions())
                 : (new ColumnDefinitions(), new RowDefinitions("Auto,Auto,*"));
             if (sides)
             {
@@ -151,12 +168,14 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
             }
             else
             {
-                Body.RowDefinitions[0].MaxHeight = 120;
+                Body.RowDefinitions[0].MaxHeight = 160;
             }
 
             Place(ListSplitter, 1, sides);
             Place(Detail, 2, sides);
-            (ListSplitter.ResizeDirection, ListSplitter.Width, ListSplitter.Height) = sides ? (GridResizeDirection.Columns, 5.0, double.NaN) : (GridResizeDirection.Rows, double.NaN, 1.0);
+            TaskList.BorderThickness = sides ? new Thickness(0, 0, 1, 0) : new Thickness(0, 0, 0, 1);
+            ListSplitter.Width = sides ? 4 : double.NaN;
+            ListSplitter.Height = sides ? double.NaN : 0;
             ListSplitter.IsEnabled = sides;
         }
 
@@ -173,7 +192,7 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
 
             Grid.SetColumn(ChangesSplitter, both ? 1 : 0);
             Grid.SetColumn(ChangesSide, both ? 2 : 0);
-            ChangesSplitter.Width = 5;
+            ChangesSplitter.Width = 4;
             ShowPanes();
         }
     }

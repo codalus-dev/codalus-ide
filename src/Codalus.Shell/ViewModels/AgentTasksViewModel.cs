@@ -195,6 +195,18 @@ public sealed class AgentTasksViewModel : ObservableObject
 
     public TerminalAppearance Appearance { get; }
 
+    /// <summary>The window is on screen, not only open behind another tab of its group.</summary>
+    public bool IsShown { get; private set; }
+
+    internal void OnShown(bool shown)
+    {
+        IsShown = shown;
+        if (shown)
+        {
+            _ = LoadChangesAsync(); // not followed while nobody looked
+        }
+    }
+
     public Action<TerminalLinkActivation> OpenLink { get; }
 
     public ObservableCollection<AgentTaskItemViewModel> Items { get; } = [];
@@ -356,7 +368,6 @@ public sealed class AgentTasksViewModel : ObservableObject
     /// <summary>Its state and what goes with it, in a line.</summary>
     public string StatusText => Selected is not { } item ? string.Empty
         : item.Task.Note is { } note ? item.StateText + ": " + note
-        : item.Task.State == AgentTaskState.Queued ? Localizer.Get("agentTasks.queuedHint", "Queued: it starts when another task is done.")
         : item.Detail;
 
     /// <summary>No console to show yet: why.</summary>

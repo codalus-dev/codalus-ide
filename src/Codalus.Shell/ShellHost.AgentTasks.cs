@@ -306,7 +306,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
                 }
 
                 tasks.Report(id, AgentTaskReport.Active);
-                if (AgentTasksWindow.Selected?.Task.Id == id && Layout.IsVisible(AgentTasksViewModel.ToolWindowId))
+                if (AgentTasksWindow.Selected?.Task.Id == id && AgentTasksWindow.IsShown)
                 {
                     _taskFilesChanged.Request();
                 }
@@ -366,7 +366,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
     }
 
     private bool IsTaskShown(string id) =>
-        Layout.IsVisible(AgentTasksViewModel.ToolWindowId) && AgentTasksWindow is { Page: AgentTasksPage.Task } window && window.Selected?.Task.Id == id;
+        AgentTasksWindow is { IsShown: true, Page: AgentTasksPage.Task } window && window.Selected?.Task.Id == id;
 
     private void NotifyTask(AgentTask task)
     {
@@ -390,8 +390,8 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
             {
                 Ui.Post(() =>
                 {
+                    AgentTasksWindow.Select(task.Id); // first, so the focus goes to its row
                     ShowAgentTasks();
-                    AgentTasksWindow.Select(task.Id);
                 });
             }
         }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
@@ -408,8 +408,9 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
             return;
         }
 
-        var text = waiting > 0
-            ? Localizer.Format("agentTasks.statusWaiting", "Agents: {0} working, {1} waiting for you", working, waiting)
+        var text = waiting > 0 && working == 0
+            ? Localizer.Format("agentTasks.statusOnlyWaiting", "Agents: {0} waiting for you", waiting)
+            : waiting > 0 ? Localizer.Format("agentTasks.statusWaiting", "Agents: {0} working, {1} waiting for you", working, waiting)
             : Localizer.Format("agentTasks.statusWorking", "Agents: {0} working", working);
         Workbench.StatusBar.Set(new StatusBarItem(TasksStatusItem, (waiting > 0 ? "$(warning) " : "$(bot) ") + text, StatusBarAlignment.Right, 60, ContributionSource.Shell.Id)
         {
@@ -480,7 +481,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
         }
         else
         {
-            StatusBar.ShowMessage(Localizer.Format("msg.git.merged", "Merged {0}.", task.Title), TimeSpan.FromSeconds(5));
+            StatusBar.ShowMessage(Localizer.Format("agentTasks.merged", "Merged into {0}: {1}", ((IAgentTasksHost)this).CurrentBranchName, task.Title), TimeSpan.FromSeconds(5));
         }
     }
 
