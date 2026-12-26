@@ -24,7 +24,7 @@ namespace Codalus.Shell.Tests;
 /// consoles that come back with their conversation, a CLI that isn't installed or sits inside the workspace, references
 /// typed into the prompt, and the entry points.
 /// </summary>
-public sealed class AiConsoleTests
+public sealed partial class AiConsoleTests
 {
     private static string ShellDll => Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "bin", ShellFixture.Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus.dll");
 

@@ -35,6 +35,15 @@ public sealed record AgentTask(string Id, string Agent, string Title, string Pro
 
     public string? Session { get; init; }
 
+    /// <summary>The agent took the prompt, so there is a conversation to continue; false: starting it gives the prompt again.</summary>
+    public bool Begun { get; init; }
+
+    /// <summary>What the next start asks in the conversation; null: it waits for the user to type.</summary>
+    public string? Next { get; init; }
+
+    /// <summary>Why it failed, or what it waits for, in words.</summary>
+    public string? Note { get; init; }
+
     [JsonIgnore]
     public bool IsRunning => State is AgentTaskState.Working or AgentTaskState.Waiting;
 
@@ -109,20 +118,39 @@ public sealed class AgentTaskStore(string file)
                 ? [.. tasks.Where(IsWhole).Where(t => Directory.Exists(t.Worktree)).Select(t => t with
                 {
                     State = t.IsRunning || t.State == AgentTaskState.Queued ? AgentTaskState.Stopped : t.State,
+                    Next = null,
                     Session = Guid.TryParse(t.Session, out var id) ? id.ToString("D") : null, // it becomes an argument of the CLI
                 })]
                 : [];
         }
     }
 
-    public void Save(string repository, IReadOnlyList<AgentTask> tasks)
+    /// <summary>Keeps one task as it is now. The others stay as the file has them: another window may have written it.</summary>
+    public void Put(string repository, AgentTask task) => Change(repository, tasks =>
+    {
+        var index = tasks.FindIndex(t => t.Id == task.Id);
+        if (index < 0)
+        {
+            tasks.Add(task);
+        }
+        else
+        {
+            tasks[index] = task;
+        }
+    });
+
+    public void Remove(string repository, string id) => Change(repository, tasks => tasks.RemoveAll(t => t.Id == id));
+
+    private void Change(string repository, Action<List<AgentTask>> change)
     {
         lock (_gate)
         {
             var all = Read();
+            var tasks = all.TryGetValue(Key(repository), out var kept) ? [.. kept.Where(IsWhole)] : new List<AgentTask>();
+            change(tasks);
             if (tasks.Count > 0)
             {
-                all[Key(repository)] = [.. tasks];
+                all[Key(repository)] = tasks;
             }
             else if (!all.Remove(Key(repository)))
             {
@@ -130,7 +158,7 @@ public sealed class AgentTaskStore(string file)
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            var temporary = file + ".tmp";
+            var temporary = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(new AgentTaskFile(all), AgentTaskJson.Default.AgentTaskFile));
             File.Move(temporary, file, overwrite: true);
         }

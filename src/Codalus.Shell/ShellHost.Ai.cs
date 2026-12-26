@@ -53,6 +53,7 @@ public sealed partial class ShellHost : IAiChatHost
         InitializeAiConsole();
         InitializeAgentTurns();
         InitializeAgentActivity();
+        InitializeAgentTasks();
         InitializeAgentRules();
         AiCompletions = new AiCompletions(Ai, Workbench.Settings);
         AiNextEdit = new AiNextEdit(Ai, Workbench.Settings);

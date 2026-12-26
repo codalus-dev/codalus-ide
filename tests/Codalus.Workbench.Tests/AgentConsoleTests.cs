@@ -78,9 +78,12 @@ public sealed class AgentConsoleTests : IDisposable
         Assert.Equal(Cli(id).PromptArgs is not null, launch.PromptGiven); // typed otherwise
         Assert.DoesNotContain('\n', launch.CommandLine);
 
-        // Never read as a flag, and not said again to a conversation that comes back.
+        // Never read as a flag; something more asked of a conversation that comes back is after what continues it.
         Assert.DoesNotContain("--yolo", Start("--yolo").Arguments);
-        Assert.False(Start("Fix it", AgentConsoleStart.ContinueLast).PromptGiven);
+        if (launch.PromptGiven)
+        {
+            Assert.Equal([.. Cli(id).ContinueArgs, .. Cli(id).PromptArgs!, "Fix it"], Start("Fix it", AgentConsoleStart.ContinueLast).Arguments);
+        }
     }
 
     [Fact]

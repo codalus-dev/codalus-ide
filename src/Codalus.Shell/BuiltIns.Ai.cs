@@ -28,6 +28,7 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(AiChatViewModel.ToolWindowId, "AI Chat", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "sparkle" };
         yield return new ToolWindowDescriptor(AiConsoleViewModel.ToolWindowId, "AI Console", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "bot" };
         yield return new ToolWindowDescriptor(AgentChangesViewModel.ToolWindowId, "Agent Changes", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "history" };
+        yield return new ToolWindowDescriptor(AgentTasksViewModel.ToolWindowId, "Agents", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "agents" };
     }
 
     public static void RegisterAiCommands(ShellHost shell)
@@ -76,6 +77,10 @@ internal static partial class BuiltIns
         Add("ai.rules.import", "Import AGENTS.md Where Needed", shell.AddAgentRulesPointersAsync, Local);
         Add("ai.rules.refine", "Refine Agent Rules with an Agent", shell.RefineAgentRulesAsync, Local + " && aiConsoleAvailable");
         // Agent Changes (M88, ADR 0144): each agent turn's files, reviewed in a diff with Keep and Undo.
+        // Agents' tasks in worktrees of their own (M89, ADR 0158).
+        Add("ai.tasks.show", "Agents", () => Sync(shell.ShowAgentTasks));
+        Add("ai.tasks.new", "New Agent Task…", shell.NewAgentTaskAsync, "aiConsoleAvailable && gitRepository");
+
         Add("ai.turns.show", "Agent Changes", () => Sync(shell.ShowAgentChanges));
         Add("ai.turns.clear", "Clear Agent Changes…", shell.ClearAgentTurnsAsync, "aiEnabled");
         const string Review = "activeDocumentKind == diff && diffTurnReview";
@@ -162,6 +167,8 @@ internal static partial class BuiltIns
             MenuItemRule.ForSubmenu(tools, ToolsAiMenu, "AI", shell) with { Group = "1-data", Order = 50 },
             Item(ToolsAiMenu, "ai.console.show", "1-chat"),
             Item(ToolsAiMenu, "ai.console.new", "1-chat", "aiConsoleAvailable"),
+            Item(ToolsAiMenu, "ai.tasks.show", "1-chat"),
+            Item(ToolsAiMenu, "ai.tasks.new", "1-chat", "aiConsoleAvailable && gitRepository"),
             Item(ToolsAiMenu, "ai.chat.show", "1-chat"),
             Item(ToolsAiMenu, "ai.turns.show", "1-chat"),
             Item(ToolsAiMenu, "ai.followAgent", "1-chat") with { Checked = WhenClause.Parse("followAgent") },

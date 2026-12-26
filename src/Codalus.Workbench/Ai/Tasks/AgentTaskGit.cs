@@ -5,6 +5,9 @@ namespace Codalus.Workbench.Ai.Tasks;
 /// <summary>A file a task changed, by its path from the worktree's root (git's letter: <c>A</c>, <c>M</c>, <c>D</c>, <c>T</c>).</summary>
 public sealed record AgentTaskChange(string Path, char Status);
 
+/// <summary>A task's changes, and the commit they are against.</summary>
+public sealed record AgentTaskChanges(string Base, IReadOnlyList<AgentTaskChange> Files);
+
 /// <summary>What merging a task would do: the commit of its work, and the files that conflict with the current branch.</summary>
 public sealed record AgentTaskMerge(string Commit, IReadOnlyList<string> Conflicts, bool HasChanges);
 
@@ -62,13 +65,39 @@ public sealed class AgentTaskGit(GitService git, string repository)
         return main + "-worktrees";
     }
 
-    /// <summary>What the worktree has against the commit the task began at: committed, uncommitted and untracked files.</summary>
-    public async Task<IReadOnlyList<AgentTaskChange>> ChangesAsync(AgentTask task, CancellationToken cancellationToken)
+    /// <summary>What the worktree has against the commit it began at: committed, uncommitted and untracked files.</summary>
+    public async Task<AgentTaskChanges> ChangesAsync(AgentTask task, CancellationToken cancellationToken)
     {
+        var from = await BaseAsync(task, cancellationToken).ConfigureAwait(false);
         var tree = await TreeAsync(task, cancellationToken).ConfigureAwait(false);
-        var output = await RunAsync(task.Worktree, ["diff-tree", "-r", "-z", "--no-renames", "--name-status", task.BaseCommit, tree], cancellationToken, readOnly: true).ConfigureAwait(false);
+        var output = await RunAsync(task.Worktree, ["diff-tree", "-r", "-z", "--no-renames", "--name-status", from, tree], cancellationToken, readOnly: true).ConfigureAwait(false);
         var fields = output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        return [.. Enumerable.Range(0, fields.Length / 2).Select(i => new AgentTaskChange(fields[(i * 2) + 1], fields[i * 2][0]))];
+        return new AgentTaskChanges(from, [.. Enumerable.Range(0, fields.Length / 2).Select(i => new AgentTaskChange(fields[(i * 2) + 1], fields[i * 2][0]))]);
+    }
+
+    /// <summary>A file as it was at <paramref name="commit"/>; null when it wasn't there.</summary>
+    public async Task<string?> ShowAsync(AgentTask task, string commit, string path, CancellationToken cancellationToken)
+    {
+        var (code, output, _) = await git.RunAsync(task.Worktree, ["show", "--no-textconv", $"{commit}:{path}"], cancellationToken, check: false, readOnly: true).ConfigureAwait(false);
+        return code == 0 ? output : null;
+    }
+
+    /// <summary>
+    /// The commit the task's changes are against: where it began, or the last commit of the current branch merged into it
+    /// since (the agent was asked to bring the branch in), whose files aren't the task's.
+    /// </summary>
+    private async Task<string> BaseAsync(AgentTask task, CancellationToken cancellationToken)
+    {
+        var head = (await RunAsync(_repository, ["rev-parse", "HEAD"], cancellationToken, readOnly: true).ConfigureAwait(false)).Trim();
+        var (found, output, _) = await git.RunAsync(task.Worktree, ["merge-base", "HEAD", head], cancellationToken, check: false, readOnly: true).ConfigureAwait(false);
+        var common = output.Trim();
+        if (found != 0 || common.Length == 0 || common == task.BaseCommit)
+        {
+            return task.BaseCommit;
+        }
+
+        var (later, _, _) = await git.RunAsync(task.Worktree, ["merge-base", "--is-ancestor", task.BaseCommit, common], cancellationToken, check: false, readOnly: true).ConfigureAwait(false);
+        return later == 0 ? common : task.BaseCommit;
     }
 
     /// <summary>The worktree's files as a tree, through a copy of its index: the agent may be using its own.</summary>
@@ -96,20 +125,27 @@ public sealed class AgentTaskGit(GitService git, string repository)
     }
 
     /// <summary>
-    /// Commits what the agent left uncommitted on the task's branch, then tries the merge into the current branch without
-    /// changing it. Its agent must have been stopped.
+    /// Commits what the agent left uncommitted on the task's branch. <paramref name="asUser"/>: a commit that stays (a pull
+    /// request's), with the repository's hooks and signing; false: one kept only until the squash, whose commit runs them.
     /// </summary>
-    public async Task<AgentTaskMerge> PrepareMergeAsync(AgentTask task, CancellationToken cancellationToken)
+    public async Task CommitAsync(AgentTask task, string message, bool asUser, CancellationToken cancellationToken)
     {
         await RequireOnBranchAsync(task, cancellationToken).ConfigureAwait(false);
         await RunAsync(task.Worktree, ["add", "-A", "--", "."], cancellationToken).ConfigureAwait(false);
         var (staged, _, _) = await git.RunAsync(task.Worktree, ["diff", "--cached", "--quiet"], cancellationToken, check: false, readOnly: true).ConfigureAwait(false);
         if (staged == 1)
         {
-            // Kept only until the squash: the repository's hooks and signing are for the one commit that stays.
-            await RunAsync(task.Worktree, ["-c", "commit.gpgSign=false", "commit", "--no-verify", "-m", task.Title], cancellationToken).ConfigureAwait(false);
+            await git.RunAsync(task.Worktree, asUser ? ["commit", "--cleanup=whitespace", "-F", "-"] : ["-c", "commit.gpgSign=false", "commit", "--no-verify", "--cleanup=whitespace", "-F", "-"], cancellationToken, input: message).ConfigureAwait(false);
         }
+    }
 
+    /// <summary>
+    /// Commits what the agent left uncommitted on the task's branch, then tries the merge into the current branch without
+    /// changing it. Its agent must have been stopped.
+    /// </summary>
+    public async Task<AgentTaskMerge> PrepareMergeAsync(AgentTask task, CancellationToken cancellationToken)
+    {
+        await CommitAsync(task, task.Title, asUser: false, cancellationToken).ConfigureAwait(false);
         var commit = (await RunAsync(task.Worktree, ["rev-parse", "HEAD"], cancellationToken, readOnly: true).ConfigureAwait(false)).Trim();
         var (code, output, error) = await git.RunAsync(_repository, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", commit], cancellationToken, check: false, readOnly: true).ConfigureAwait(false);
         if (code is not (0 or 1))

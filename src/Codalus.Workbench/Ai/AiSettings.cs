@@ -189,6 +189,14 @@ public static class AiSettings
             Scope = SettingScope.User,
             Order = 26,
         },
+        SettingDescriptor.Create(Tasks.AgentTasks.MaxRunningSetting, "3", SettingType.Integer, source) with
+        {
+            Title = "Agents: Tasks at Once",
+            Category = "AI",
+            Description = "How many tasks of the Agents window work at the same time. The others wait in the queue and start by themselves as tasks finish.",
+            Scope = SettingScope.User,
+            Order = 32,
+        },
         SettingDescriptor.Create(CheckRulesSetting, "true", SettingType.Boolean, source) with
         {
             Title = "Check Agent Rules",

@@ -1,0 +1,181 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:views="using:Codalus.Shell.Views"
+             x:Class="Codalus.Shell.Views.AgentTasksView"
+             x:DataType="vm:AgentTasksViewModel">
+  <!--
+    The Agents window (M89, ADR 0158). The toolbar acts on the selected task. Under it the tasks, and beside them the
+    selected one's console and changes, New Task's form, or the merge's message. In a narrow window the list goes above,
+    and the console and the changes take turns.
+  -->
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button x:Name="NewButton" Classes="toolbar iconText" controls:ButtonIcon.Kind="add" Content="{l:T agentTasks.newTask}" Command="{Binding NewCommand}" ToolTip.Tip="{l:T agentTasks.newTaskTip}" />
+      <Border Classes="toolbarSeparator" />
+      <Button x:Name="MergeButton" Classes="toolbar iconText" controls:ButtonIcon.Kind="merge" Content="{l:T agentTasks.merge}" Command="{Binding MergeCommand}" ToolTip.Tip="{l:T agentTasks.mergeTip}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="pull-request" Command="{Binding PullRequestCommand}" ToolTip.Tip="{l:T agentTasks.pullRequestTip}" AutomationProperties.Name="{l:T agentTasks.pullRequest}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="trash" Command="{Binding DiscardCommand}" ToolTip.Tip="{l:T agentTasks.discardTip}" AutomationProperties.Name="{l:T agentTasks.discard}" />
+      <Border Classes="toolbarSeparator" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="stop" Command="{Binding StopCommand}" ToolTip.Tip="{l:T agentTasks.stopTip}" AutomationProperties.Name="{l:T agentTasks.stop}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="run" Command="{Binding ResumeCommand}" ToolTip.Tip="{l:T agentTasks.resumeTip}" AutomationProperties.Name="{l:T agentTasks.resume}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="check" Command="{Binding MarkReadyCommand}" ToolTip.Tip="{l:T agentTasks.markReadyTip}" AutomationProperties.Name="{l:T agentTasks.markReady}" />
+      <Border Classes="toolbarSeparator" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="window-new" Command="{Binding OpenWindowCommand}" ToolTip.Tip="{l:T agentTasks.openWindowTip}" AutomationProperties.Name="{l:T agentTasks.openWindow}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="refresh" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T agentTasks.refresh}" AutomationProperties.Name="{l:T agentTasks.refresh}" />
+    </controls:ToolbarPanel>
+    <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="2" MinHeight="2" IsVisible="{Binding IsBusy}" AutomationProperties.Name="{l:T agentTasks.gitWorks}" />
+
+    <Border x:Name="NoticeBanner" DockPanel.Dock="Top" Margin="4,2,4,2" Padding="8,4" CornerRadius="{DynamicResource Shell.Control.CornerRadius}" IsVisible="{Binding HasNotice}"
+            Background="{DynamicResource Shell.Status.Warning}" BorderBrush="{DynamicResource Shell.Status.Warning.Foreground}" BorderThickness="{DynamicResource Shell.Chip.BorderThickness}">
+      <DockPanel>
+        <Button x:Name="ConnectButton" DockPanel.Dock="Right" Classes="compact" Margin="8,0,0,0" VerticalAlignment="Center" Content="{l:T aiConsole.connectToAnAgent}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" />
+        <TextBlock x:Name="NoticeText" Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Shell.Status.Warning.Foreground}" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+    </Border>
+
+    <Grid x:Name="Body">
+      <ListBox x:Name="TaskList" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent" IsVisible="{Binding Items.Count}" AutomationProperties.Name="{l:T agentTasks.tasks}">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem" x:DataType="vm:AgentTaskItemViewModel">
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AgentTaskItemViewModel">
+            <DockPanel Background="Transparent" Margin="0,3" ToolTip.Tip="{Binding Tooltip}">
+              <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <StackPanel>
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="muted small" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <GridSplitter x:Name="ListSplitter" Background="{DynamicResource Shell.Border}" IsVisible="{Binding Items.Count}" />
+
+      <DockPanel x:Name="Detail">
+        <DockPanel DockPanel.Dock="Top" Margin="8,3" IsVisible="{Binding HasError}">
+          <controls:Icon DockPanel.Dock="Left" Kind="error" Margin="0,1,6,0" VerticalAlignment="Top" />
+          <TextBlock x:Name="ErrorText" Classes="error" Text="{Binding Error}" TextWrapping="Wrap" MaxLines="6" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}" AutomationProperties.LiveSetting="Assertive" />
+        </DockPanel>
+
+        <Panel>
+          <StackPanel Classes="emptyState" IsVisible="{Binding ShowsEmpty}">
+            <controls:Icon Kind="agents" />
+            <TextBlock Text="{l:T agentTasks.empty}" TextWrapping="Wrap" />
+            <Button Classes="iconText" controls:ButtonIcon.Kind="add" Content="{l:T agentTasks.newTask}" Command="{Binding NewCommand}" />
+          </StackPanel>
+
+          <!-- New Task -->
+          <ScrollViewer IsVisible="{Binding ShowsNew}" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="NewForm" Margin="12,8" Spacing="8" MaxWidth="760" HorizontalAlignment="Stretch">
+              <TextBlock Classes="subheading" Text="{l:T agentTasks.newTask}" />
+              <TextBox x:Name="PromptBox" Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="220"
+                       PlaceholderText="{l:T agentTasks.promptPlaceholder}" AutomationProperties.Name="{l:T agentTasks.prompt}" />
+              <WrapPanel ItemSpacing="16" LineSpacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{l:T agentTasks.agent}" VerticalAlignment="Center" />
+                  <ComboBox x:Name="AgentPicker" MinWidth="140" ItemsSource="{Binding Agents}" SelectedItem="{Binding Agent}" AutomationProperties.Name="{l:T agentTasks.agent}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:AiConsoleAgentChoice">
+                        <TextBlock VerticalAlignment="Center" Text="{Binding DisplayName}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{l:T agentTasks.startFrom}" VerticalAlignment="Center" />
+                  <ComboBox x:Name="BasePicker" MinWidth="140" MaxWidth="280" ItemsSource="{Binding Branches}" SelectedItem="{Binding Base}" AutomationProperties.Name="{l:T agentTasks.startFrom}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="{x:Type x:String}">
+                        <TextBlock VerticalAlignment="Center" Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+              </WrapPanel>
+              <DockPanel IsVisible="{Binding HasUncommitted}">
+                <controls:Icon DockPanel.Dock="Left" Kind="info" Margin="0,1,6,0" VerticalAlignment="Top" />
+                <TextBlock Text="{Binding UncommittedNote}" TextWrapping="Wrap" />
+              </DockPanel>
+              <TextBlock Classes="muted small" Text="{x:Static vm:AgentTasksViewModel.Label}" TextWrapping="Wrap" />
+              <WrapPanel ItemSpacing="8" LineSpacing="4">
+                <Button x:Name="CreateButton" Classes="accent" Content="{l:T agentTasks.start}" Command="{Binding CreateCommand}" ToolTip.Tip="{l:T agentTasks.startTip}" />
+                <Button Content="{l:T agentTasks.cancel}" Command="{Binding CancelCommand}" />
+              </WrapPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Merge -->
+          <ScrollViewer IsVisible="{Binding ShowsMerge}" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="MergeForm" Margin="12,8" Spacing="8" MaxWidth="760" HorizontalAlignment="Stretch">
+              <TextBlock Classes="subheading" Text="{Binding MergeTitle}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding MergeSummary}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Conflicts}" IsVisible="{Binding HasConflicts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="{x:Type x:String}">
+                    <DockPanel Margin="0,1">
+                      <controls:Icon DockPanel.Dock="Left" Kind="warning" Margin="0,0,6,0" />
+                      <TextBlock Text="{Binding}" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding}" />
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBox x:Name="MessageBox" Text="{Binding Message}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="220" AutomationProperties.Name="{l:T agentTasks.commitMessage}" />
+              <CheckBox IsChecked="{Binding RemoveAfterMerge}" Content="{l:T agentTasks.removeAfterMerge}" IsVisible="{Binding !HasConflicts}" />
+              <WrapPanel ItemSpacing="8" LineSpacing="4">
+                <Button x:Name="AskButton" Classes="accent" Content="{Binding AskAgentText}" Command="{Binding AskAgentCommand}" IsVisible="{Binding HasConflicts}" />
+                <Button x:Name="FinishMergeButton" Classes.accent="{Binding !HasConflicts}" Content="{Binding FinishMergeText}" Command="{Binding FinishMergeCommand}" />
+                <Button Content="{l:T agentTasks.cancel}" Command="{Binding CancelCommand}" />
+              </WrapPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- The selected task -->
+          <DockPanel IsVisible="{Binding ShowsTask}">
+            <DockPanel DockPanel.Dock="Top" Margin="8,3">
+              <controls:SegmentedControl x:Name="Switch" DockPanel.Dock="Right" SelectedIndex="0" IsVisible="False" AutomationProperties.Name="{l:T agentTasks.view}">
+                <controls:SegmentedControlItem Content="{l:T agentTasks.console}" />
+                <controls:SegmentedControlItem Content="{Binding ChangesText}" />
+              </controls:SegmentedControl>
+              <TextBlock x:Name="StatusLine" Classes="small" Text="{Binding StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+            <Grid x:Name="Panes">
+              <Panel x:Name="ConsoleSide">
+                <views:ConsolePane x:Name="Console" IsVisible="{Binding HasConsole}" />
+                <TextBlock Classes="emptyState" Text="{Binding ConsoleHint}" IsVisible="{Binding !HasConsole}" />
+              </Panel>
+              <GridSplitter x:Name="ChangesSplitter" Background="{DynamicResource Shell.Border}" />
+              <DockPanel x:Name="ChangesSide">
+                <TextBlock x:Name="ChangesHeader" DockPanel.Dock="Top" Classes="small" FontWeight="SemiBold" Margin="8,2,8,4" Text="{Binding ChangesText}" />
+                <Panel>
+                  <TextBlock Classes="emptyState" Text="{l:T agentTasks.noChanges}" IsVisible="{Binding HasNoChanges}" />
+                  <ListBox x:Name="ChangeList" Classes="rows" ItemsSource="{Binding Changes}" Background="Transparent" AutomationProperties.Name="{l:T agentTasks.changedFiles}">
+                    <ListBox.Styles>
+                      <Style Selector="ListBoxItem" x:DataType="vm:AgentTaskChangeViewModel">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                      </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:AgentTaskChangeViewModel">
+                        <DockPanel Background="Transparent" ToolTip.Tip="{Binding Change.Path}">
+                          <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                          <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" /><Run Classes="muted" Text="{Binding Folder, Mode=OneWay, StringFormat='  {0}'}" /></TextBlock>
+                        </DockPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Panel>
+              </DockPanel>
+            </Grid>
+          </DockPanel>
+        </Panel>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

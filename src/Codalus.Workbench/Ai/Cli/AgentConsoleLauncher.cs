@@ -34,7 +34,7 @@ public static class AgentConsoleLauncher
     /// The launch of <paramref name="cli"/> found at <paramref name="program"/>. <paramref name="mcp"/> is the console's
     /// <c>codalus mcp</c> (null: no tools); <paramref name="configFile"/> is where a CLI that reads its MCP servers from a
     /// file gets this run's. A CLI that can't take the server as given (goose and a path with a space) starts without it.
-    /// <paramref name="prompt"/> is a new conversation's first (M89), given where the CLI takes one.
+    /// <paramref name="prompt"/> is what a task asks first (M89), given where the CLI takes one.
     /// </summary>
     public static AgentConsoleLaunch Build(AgentCli cli, string program, AcpAgentConfig config, AcpMcpServerStdio? mcp, AgentConsoleStart start, string? sessionId, string configFile, string? inheritedPath, AcpMcpServerStdio? turnHook = null, string? prompt = null)
     {
@@ -56,7 +56,7 @@ public static class AgentConsoleLauncher
 
         // Before the flags that take several values (Claude's --mcp-config), which would read it as one more. One that
         // starts with a dash isn't a flag.
-        var promptGiven = start == AgentConsoleStart.Fresh && prompt is { Length: > 0 } && cli.PromptArgs is not null;
+        var promptGiven = prompt is { Length: > 0 } && cli.PromptArgs is not null;
         if (promptGiven)
         {
             arguments.AddRange(cli.PromptArgs!);

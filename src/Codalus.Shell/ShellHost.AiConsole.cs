@@ -240,113 +240,34 @@ public sealed partial class ShellHost : IAiConsoleHost
             }
         }
 
-        IDisposable? resources = null;
+        AgentCliRun? run = null;
         try
         {
-            if (ExternalAgents.WhyNot() is { } why)
-            {
-                AiConsole.ShowNotice(why);
-                return null;
-            }
-
-            var root = Ai.WorkspaceRoot!;
-            if (!ExternalAgents.Configured.TryGetValue(agent, out var config) || AgentClis.For(agent, config) is not { } cli)
-            {
-                AiConsole.ShowNotice(Localizer.Format("msg.aiConsole.noCli", "{0} has no CLI AI Console can start. Use AI Chat with it.", agent));
-                return null;
-            }
-
-            var name = AgentDisplayName(agent, config);
-            try
-            {
-                config = await ExternalAgents.ResolveAsync(agent, config, _lifetime.Token).ConfigureAwait(true);
-            }
-            catch (AcpException ex)
-            {
-                AiConsole.ShowNotice(ex.Message);
-                return null;
-            }
-
-            // The folder, AI or trust may have changed while the keys were read.
-            if (ExternalAgents.WhyNot() is { } now || !string.Equals(Ai.WorkspaceRoot, root, StringComparison.Ordinal))
-            {
-                AiConsole.Refresh();
-                return null;
-            }
-
-            var inherited = AgentSearchPath ?? Environment.GetEnvironmentVariable("PATH");
-            var searchPath = config.NodeFolder is { } node ? node + Path.PathSeparator + inherited : inherited;
-            if (AgentConsoleLauncher.FindProgram(cli, searchPath, root, out var problem) is not { } program)
-            {
-                var canInstall = AgentClis.Install(cli, PlatformInfo.Current).Count > 0;
-                AiConsole.ShowNotice(Localizer.Format("msg.aiConsole.cliMissing", "{0}'s console needs its CLI: {1}", name, problem), installAgent: canInstall ? agent : null);
-                Ai.LogAgent(agent, "AI Console: " + problem);
-                return null;
-            }
-
-            if (start == AgentConsoleStart.Fresh && cli.NewSessionFlag is not null)
-            {
-                sessionId = Guid.NewGuid().ToString("D");
-            }
-
-            var caller = Localizer.Format("msg.aiConsole.caller", "{0} (AI Console)", name);
             // Its turns (M88): the CLI's hooks call this console's pipe, which the IDE's tools use too.
             var turnSource = into?.TurnSource;
-            var turnTitle = name;
-            Func<string, string?, Task>? turns = (turnEvent, prompt) => turnSource is null ? Task.CompletedTask : ConsoleTurnAsync(turnSource, turnTitle, name, turnEvent, prompt);
-            var mcp = cli.Mcp == AgentCliMcp.None && cli.Turns == AgentCliTurns.Prompts ? null : AcpHost.StartMcpServer(caller, turns);
-            var configFile = Path.Combine(Paths.State, "ai-console", Guid.NewGuid().ToString("N")[..12] + ".json");
-            var turnHook = mcp?.Server is { } server ? AgentTurnHookCommand(server) : null;
-            var launch = AgentConsoleLauncher.Build(cli, program, config, cli.Mcp == AgentCliMcp.None ? null : mcp?.Server, start, sessionId, configFile, inherited, turnHook);
-            var files = new ConsoleResources(mcp?.Lifetime, [.. launch.Files.Select(f => f.Path)]);
-            resources = files;
-            var (file, arguments) = (launch.Program, launch.Arguments);
-            if (OperatingSystem.IsWindows())
+            var turnTitle = string.Empty;
+            (run, var problem) = await RunAgentCliAsync(agent, start, sessionId, Ai.WorkspaceRoot, prompt: null, ideTools: true,
+                (name, turnEvent, prompt) => turnSource is null ? Task.CompletedTask : ConsoleTurnAsync(turnSource, turnTitle, name, turnEvent, prompt)).ConfigureAwait(true);
+            if (run is null)
             {
-                // npm's CLIs are .cmd scripts, which only cmd.exe runs: without the IDE's tools when it can't be given
-                // their arguments as they are.
-                try
+                if (problem is null)
                 {
-                    (file, arguments) = WindowsStart(launch, searchPath);
+                    AiConsole.Refresh();
                 }
-                catch (AcpException) when (launch.IdeTools)
+                else
                 {
-                    launch = AgentConsoleLauncher.WithoutTools(cli, program, config, start, sessionId, inherited);
-                    (file, arguments) = WindowsStart(launch, searchPath);
+                    AiConsole.ShowNotice(problem.Text, installAgent: problem.CanInstall ? agent : null);
                 }
-            }
 
-            if (!launch.IdeTools && launch.Turns == AgentCliTurns.Prompts)
-            {
-                files.Dispose();
-                resources = null;
-            }
-            else
-            {
-                foreach (var (path, text) in launch.Files)
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    await File.WriteAllTextAsync(path, text, _lifetime.Token).ConfigureAwait(true);
-                }
-            }
-
-            TerminalSession session;
-            try
-            {
-                session = Terminals.Run(new TerminalLaunch(name, file, arguments, root, launch.Environment));
-            }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-            {
-                AiConsole.ShowNotice(Localizer.Format("msg.aiConsole.couldNotStart", "Could not start {0}: {1}", Path.GetFileName(program), ex.Message));
                 return null;
             }
 
-            Ai.LogAgent(agent, "AI Console: " + launch.CommandLine + (launch.IdeTools ? "" : " (without the IDE's tools)"));
+            var (name, cli, launch, session) = (run.Name, run.Cli, run.Launch, run.Session);
             var tab = into ?? new AiConsoleTabViewModel(agent, name, cli);
-            tab.SessionId = cli.ResumeSessionFlag is null ? null : sessionId;
+            tab.SessionId = cli.ResumeSessionFlag is null ? null : run.SessionId;
             tab.Start = start;
             tab.Started = DateTime.UtcNow;
-            tab.Resources = resources;
+            tab.Resources = run.Resources;
             tab.IdeTools = launch.IdeTools;
             tab.Session = session;
             tab.Turns = launch.Turns;
@@ -354,8 +275,8 @@ public sealed partial class ShellHost : IAiConsoleHost
             turnSource = tab.TurnSource;
             turnTitle = tab.Title;
             session.Input += input => Ui.Post(() => OnAiConsoleInput(tab, input));
-            resources = null;
-            _consoleRoot = root;
+            run = null;
+            _consoleRoot = Ai.WorkspaceRoot;
             if (into is null)
             {
                 AiConsole.Add(tab);
@@ -384,10 +305,9 @@ public sealed partial class ShellHost : IAiConsoleHost
 
             return tab;
         }
-        catch (Exception ex) when (ex is AcpException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // A script cmd.exe can't be given, or the run's config file couldn't be written.
-            AiConsole.ShowNotice(ex.Message);
+            AiConsole.ShowNotice(ex.Message); // the settings file
             return null;
         }
         catch (OperationCanceledException)
@@ -396,8 +316,123 @@ public sealed partial class ShellHost : IAiConsoleHost
         }
         finally
         {
-            resources?.Dispose();
+            run?.Resources?.Dispose();
             Volatile.Write(ref _consoleStarting, 0);
+        }
+    }
+
+    /// <summary>An agent's CLI in a terminal: what it was started with, and its pipe and config files, disposed when it ends.</summary>
+    private sealed record AgentCliRun(string Name, AgentCli Cli, AgentConsoleLaunch Launch, TerminalSession Session, string? SessionId, IDisposable? Resources);
+
+    /// <summary>Why an agent's CLI didn't start; it can be installed from here.</summary>
+    private sealed record AgentCliProblem(string Text, bool CanInstall = false);
+
+    /// <summary>
+    /// Starts the CLI of <paramref name="agent"/> in <paramref name="folder"/> (AI Console's in the workspace, a task's in
+    /// its worktree, M89): the external agents' gate, the entry and its keys, the program found on the PATH outside the
+    /// workspace, and a pipe for its turns' hooks (<paramref name="turns"/>: the agent's name, the event and its prompt) and,
+    /// with <paramref name="ideTools"/>, the IDE's tools. Neither a run nor a problem: the workspace changed meanwhile.
+    /// </summary>
+    private async Task<(AgentCliRun? Run, AgentCliProblem? Problem)> RunAgentCliAsync(string agent, AgentConsoleStart start, string? sessionId, string? folder, string? prompt, bool ideTools, Func<string, string, string?, Task> turns)
+    {
+        IDisposable? resources = null;
+        try
+        {
+            if (ExternalAgents.WhyNot() is { } why)
+            {
+                return (null, new AgentCliProblem(why));
+            }
+
+            var root = Ai.WorkspaceRoot!;
+            folder ??= root;
+            if (!ExternalAgents.Configured.TryGetValue(agent, out var config) || AgentClis.For(agent, config) is not { } cli)
+            {
+                return (null, new AgentCliProblem(Localizer.Format("msg.aiConsole.noCli", "{0} has no CLI AI Console can start. Use AI Chat with it.", agent)));
+            }
+
+            var name = AgentDisplayName(agent, config);
+            config = await ExternalAgents.ResolveAsync(agent, config, _lifetime.Token).ConfigureAwait(true);
+
+            // The folder, AI or trust may have changed while the keys were read.
+            if (ExternalAgents.WhyNot() is not null || !string.Equals(Ai.WorkspaceRoot, root, StringComparison.Ordinal))
+            {
+                return (null, null);
+            }
+
+            var inherited = AgentSearchPath ?? Environment.GetEnvironmentVariable("PATH");
+            var searchPath = config.NodeFolder is { } node ? node + Path.PathSeparator + inherited : inherited;
+            if (AgentConsoleLauncher.FindProgram(cli, searchPath, root, out var problem) is not { } program)
+            {
+                Ai.LogAgent(agent, "AI Console: " + problem);
+                return (null, new AgentCliProblem(Localizer.Format("msg.aiConsole.cliMissing", "{0}'s console needs its CLI: {1}", name, problem), AgentClis.Install(cli, PlatformInfo.Current).Count > 0));
+            }
+
+            if (start == AgentConsoleStart.Fresh && cli.NewSessionFlag is not null)
+            {
+                sessionId ??= Guid.NewGuid().ToString("D");
+            }
+
+            var caller = Localizer.Format("msg.aiConsole.caller", "{0} (AI Console)", name);
+            var tools = ideTools && cli.Mcp != AgentCliMcp.None;
+            var mcp = !tools && cli.Turns == AgentCliTurns.Prompts ? null : AcpHost.StartMcpServer(caller, (turnEvent, text) => turns(name, turnEvent, text), ideTools);
+            var configFile = Path.Combine(Paths.State, "ai-console", Guid.NewGuid().ToString("N")[..12] + ".json");
+            var turnHook = mcp?.Server is { } server ? AgentTurnHookCommand(server) : null;
+            var launch = AgentConsoleLauncher.Build(cli, program, config, tools ? mcp?.Server : null, start, sessionId, configFile, inherited, turnHook, prompt);
+            var files = new ConsoleResources(mcp?.Lifetime, [.. launch.Files.Select(f => f.Path)]);
+            resources = files;
+            var (file, arguments) = (launch.Program, launch.Arguments);
+            if (OperatingSystem.IsWindows())
+            {
+                // npm's CLIs are .cmd scripts, which only cmd.exe runs: without the IDE's tools, hooks or prompt when it
+                // can't be given their arguments as they are.
+                try
+                {
+                    (file, arguments) = WindowsStart(launch, searchPath);
+                }
+                catch (AcpException) when (launch.IdeTools || launch.PromptGiven || launch.Turns != AgentCliTurns.Prompts)
+                {
+                    launch = AgentConsoleLauncher.WithoutTools(cli, program, config, start, sessionId, inherited);
+                    (file, arguments) = WindowsStart(launch, searchPath);
+                }
+            }
+
+            if (!launch.IdeTools && launch.Turns == AgentCliTurns.Prompts)
+            {
+                files.Dispose();
+                resources = null;
+            }
+            else
+            {
+                foreach (var (path, text) in launch.Files)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    await File.WriteAllTextAsync(path, text, _lifetime.Token).ConfigureAwait(true);
+                }
+            }
+
+            TerminalSession session;
+            try
+            {
+                session = Terminals.Run(new TerminalLaunch(name, file, arguments, folder, launch.Environment));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                return (null, new AgentCliProblem(Localizer.Format("msg.aiConsole.couldNotStart", "Could not start {0}: {1}", Path.GetFileName(program), ex.Message)));
+            }
+
+            Ai.LogAgent(agent, "AI Console: " + launch.CommandLine + (launch.IdeTools ? "" : " (without the IDE's tools)"));
+            var run = new AgentCliRun(name, cli, launch, session, sessionId, resources);
+            resources = null;
+            return (run, null);
+        }
+        catch (Exception ex) when (ex is AcpException or IOException or UnauthorizedAccessException)
+        {
+            // Its keys, a script cmd.exe can't be given, or the run's config file couldn't be written.
+            return (null, new AgentCliProblem(ex.Message));
+        }
+        finally
+        {
+            resources?.Dispose();
         }
     }
 

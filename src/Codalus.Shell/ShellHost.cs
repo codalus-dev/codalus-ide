@@ -789,6 +789,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             AiChatViewModel.ToolWindowId => AiChat,
             AiConsoleViewModel.ToolWindowId => AiConsole,
             AgentChangesViewModel.ToolWindowId => AgentChanges,
+            AgentTasksViewModel.ToolWindowId => AgentTasksWindow,
             AspireViewModel.ToolWindowId => AspireWindow,
             DiagnosticToolsViewModel.ToolWindowId => DiagnosticTools,
             CountersViewModel.ToolWindowId => CountersWindow,
@@ -1372,6 +1373,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Infrastructure.SafeClipboard.Busy -= OnClipboardBusy;
         var designers = StopWinFormsDesignersAsync();
         ApplyUpdateOnExit();
+        CloseAgentTasks(); // stopped while their terminals are there, and kept so
         _lifetime.Cancel(); // not awaited: the dispose stays on the UI thread until its first await below
         await FlushSolutionStateAsync().ConfigureAwait(false);
         if (SelfUpdate is not null)

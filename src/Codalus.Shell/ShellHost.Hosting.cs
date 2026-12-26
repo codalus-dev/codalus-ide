@@ -689,7 +689,10 @@ public sealed partial class ShellHost : IHostingActions
     // ------------------------------------------------------------------ creating a pull request
 
     /// <summary>Create Pull Request for the current branch (a document).</summary>
-    public async Task<CreatePullRequestDocument?> CreatePullRequestAsync()
+    public Task<CreatePullRequestDocument?> CreatePullRequestAsync() => CreatePullRequestAsync(Git.Status?.Branch);
+
+    /// <summary>The form for a branch that needn't be checked out here (an agent's task's, M89).</summary>
+    private async Task<CreatePullRequestDocument?> CreatePullRequestAsync(string? source)
     {
         if (_match is not { } match)
         {
@@ -711,7 +714,7 @@ public sealed partial class ShellHost : IHostingActions
             return null;
         }
 
-        if (Git.Status is not { Branch: { } branch })
+        if (source is not { } branch)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.hosting.switchToABranchFirst", "Switch to a branch first."), TimeSpan.FromSeconds(4));
             return null;
@@ -795,7 +798,11 @@ public sealed partial class ShellHost : IHostingActions
         try
         {
             // The branch must be on the host first.
-            if (!await Git.IsBranchPublishedAsync(remote, form.SourceBranch).ConfigureAwait(true) || Git.Status is { Ahead: > 0 })
+            if (form.SourceBranch != Git.Status?.Branch)
+            {
+                await Git.PublishBranchAsync(remote, form.SourceBranch).ConfigureAwait(true); // a task's (M89): nothing to push is fine
+            }
+            else if (!await Git.IsBranchPublishedAsync(remote, form.SourceBranch).ConfigureAwait(true) || Git.Status is { Ahead: > 0 })
             {
                 if (Git.Status?.Upstream is null)
                 {

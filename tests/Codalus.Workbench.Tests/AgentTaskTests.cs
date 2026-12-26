@@ -119,7 +119,7 @@ public sealed class AgentTaskTests : IAsyncLifetime
 
         var changes = await Tasks.ChangesAsync(task, Ct);
 
-        Assert.Equal([new("a.txt", 'M'), new("gone.txt", 'D'), new("new folder/ünï.txt", 'A')], changes.OrderBy(c => c.Path, StringComparer.Ordinal));
+        Assert.Equal([new("a.txt", 'M'), new("gone.txt", 'D'), new("new folder/ünï.txt", 'A')], changes.Files.OrderBy(c => c.Path, StringComparer.Ordinal));
         Assert.Equal(before, await GitAsync(task.Worktree, "status", "--porcelain"));
     }
 
@@ -224,12 +224,145 @@ public sealed class AgentTaskTests : IAsyncLifetime
         var store = new AgentTaskStore(file);
         var id = Guid.NewGuid().ToString("D");
         var running = new AgentTask("1", "claude", "Fix", "Fix", Repository, "agent/fix", "main", "abc", DateTimeOffset.UnixEpoch) { State = AgentTaskState.Working, Session = id };
-        store.Save(Repository, [running, running with { Id = "2", State = AgentTaskState.Ready, Session = "--dangerous" }, running with { Id = "3", Worktree = Path.Combine(_root, "gone") }]);
+        store.Put(Repository, running with { State = AgentTaskState.Queued });
+        store.Put(Repository, running with { Id = "2", State = AgentTaskState.Ready, Session = "--dangerous" });
+        new AgentTaskStore(file).Put(Repository, running with { Id = "3", Worktree = Path.Combine(_root, "gone") }); // another window's
+        store.Put(Repository, running);
+        store.Put(Repository, running with { Id = "4" });
+        store.Remove(Repository, "4");
 
         Assert.Equal([running with { State = AgentTaskState.Stopped }, running with { Id = "2", State = AgentTaskState.Ready, Session = null }], new AgentTaskStore(file).Load(Repository + Path.DirectorySeparatorChar));
         Assert.Empty(store.Load(_root));
 
         File.WriteAllText(file, "{ not json");
         Assert.Empty(store.Load(Repository));
+    }
+
+    private sealed class FakeRunner : IAgentTaskRunner
+    {
+        public List<(string Prompt, bool Fresh, string? Asked, string? Session)> Started { get; } = [];
+
+        public List<string> Stopped { get; } = [];
+
+        public string? Problem { get; set; }
+
+        public Task? Until { get; set; }
+
+        public async Task<string?> StartAsync(AgentTask task, bool fresh, string? prompt, CancellationToken cancellationToken)
+        {
+            Started.Add((task.Prompt, fresh, prompt, task.Session));
+            await (Until ?? Task.CompletedTask);
+            return Problem;
+        }
+
+        public Task StopAsync(AgentTask task)
+        {
+            Stopped.Add(task.Prompt);
+            return Task.CompletedTask;
+        }
+    }
+
+    private AgentTasks NewTasks(FakeRunner runner, int maxRunning = 1) =>
+        new(Repository, Tasks, new AgentTaskStore(Path.Combine(_root, "state", "agent-tasks.json")), runner, () => maxRunning, TimeProvider.System);
+
+    [Fact]
+    public async Task Tasks_wait_their_turn_and_follow_what_their_agents_report()
+    {
+        var runner = new FakeRunner();
+        using var tasks = NewTasks(runner);
+        var first = await tasks.AddAsync("claude", "First", "main", Ct);
+        var second = await tasks.AddAsync("claude", "Second", "main", Ct);
+        AgentTaskState State(AgentTask task) => tasks.Find(task.Id)!.State;
+
+        Assert.Equal((AgentTaskState.Working, AgentTaskState.Queued), (State(first), State(second)));
+        tasks.Report(first.Id, AgentTaskReport.Began);
+        tasks.Report(first.Id, AgentTaskReport.Waits, "May I run it?");
+        Assert.Equal((AgentTaskState.Waiting, "May I run it?"), (State(first), tasks.Find(first.Id)!.Note));
+        Assert.Equal(AgentTaskState.Queued, State(second)); // one that waits for the user still runs
+        tasks.Report(first.Id, AgentTaskReport.Active);
+        Assert.Equal((AgentTaskState.Working, null), (State(first), tasks.Find(first.Id)!.Note));
+
+        tasks.Report(first.Id, AgentTaskReport.Ended);
+        Assert.Equal((AgentTaskState.Ready, AgentTaskState.Working), (State(first), State(second)));
+        Assert.Equal(["First", "Second"], runner.Started.Select(s => s.Asked));
+        Assert.All(runner.Started, s => Assert.True(s.Fresh));
+
+        tasks.Exited(second.Id, 1, "It ended with an error.");
+        Assert.Equal((AgentTaskState.Failed, "It ended with an error."), (State(second), tasks.Find(second.Id)!.Note));
+        tasks.Exited(first.Id, 1, "late"); // its answer was there already
+        Assert.Equal(AgentTaskState.Ready, State(first));
+    }
+
+    [Fact]
+    public async Task A_stopped_task_goes_on_in_its_conversation_or_starts_over_when_none_began()
+    {
+        var runner = new FakeRunner();
+        using var tasks = NewTasks(runner);
+        var task = await tasks.AddAsync("claude", "First", "main", Ct);
+        await tasks.StopAsync(task.Id);
+        Assert.Equal(AgentTaskState.Stopped, tasks.Find(task.Id)!.State);
+        Assert.Equal(["First"], runner.Stopped);
+
+        await tasks.ResumeAsync(task.Id);
+        Assert.Equal((true, "First"), (runner.Started[1].Fresh, runner.Started[1].Asked));
+        Assert.NotEqual(runner.Started[0].Session, runner.Started[1].Session);
+
+        tasks.Report(task.Id, AgentTaskReport.Began);
+        tasks.Dispose();
+        using var reopened = NewTasks(runner);
+        Assert.Equal(AgentTaskState.Stopped, reopened.Find(task.Id)!.State);
+        await reopened.ResumeAsync(task.Id);
+        Assert.Equal((false, null, runner.Started[1].Session), (runner.Started[2].Fresh, runner.Started[2].Asked, runner.Started[2].Session));
+        Assert.Equal(AgentTaskState.Ready, reopened.Find(task.Id)!.State); // it waits for a prompt
+
+        reopened.Exited(task.Id, 1, "Nothing to resume.", nothingToResume: true);
+        await reopened.ResumeAsync(task.Id);
+        Assert.True(runner.Started[3].Fresh);
+
+        reopened.Report(task.Id, AgentTaskReport.Ended);
+        await reopened.AskAsync(task.Id, "Merge main.");
+        Assert.Equal((false, "Merge main."), (runner.Started[4].Fresh, runner.Started[4].Asked));
+    }
+
+    [Fact]
+    public async Task A_task_that_cant_start_says_why_and_one_stopped_while_it_starts_is_ended()
+    {
+        var runner = new FakeRunner { Problem = "No CLI." };
+        using var tasks = NewTasks(runner);
+        var failed = await tasks.AddAsync("claude", "First", "main", Ct);
+        Assert.Equal((AgentTaskState.Failed, "No CLI."), (failed.State, failed.Note));
+
+        var started = new TaskCompletionSource();
+        (runner.Problem, runner.Until) = (null, started.Task);
+        var resuming = tasks.ResumeAsync(failed.Id);
+        await tasks.StopAsync(failed.Id);
+        started.SetResult();
+        await resuming;
+        Assert.Equal(AgentTaskState.Stopped, tasks.Find(failed.Id)!.State);
+        Assert.Equal(2, runner.Stopped.Count);
+
+        Assert.True(await tasks.RemoveAsync(failed.Id, merged: null, Ct));
+        Assert.Empty(tasks.Tasks);
+        Assert.False(Directory.Exists(failed.Worktree));
+        using var reopened = NewTasks(runner);
+        Assert.Empty(reopened.Tasks);
+    }
+
+    [Fact]
+    public async Task What_the_agent_merged_in_isnt_the_tasks_change()
+    {
+        var task = await Tasks.CreateAsync("claude", "Fix", "main", DateTimeOffset.UnixEpoch, Ct);
+        Write(task.Worktree, "mine.txt", "mine\n");
+        await CommitAsync(task.Worktree, "Mine");
+        Write(Repository, "theirs.txt", "theirs\n");
+        await CommitAsync(Repository, "Theirs");
+        await GitAsync(task.Worktree, "merge", "--no-edit", "main");
+
+        var changes = await Tasks.ChangesAsync(task, Ct);
+
+        Assert.Equal([new("mine.txt", 'A')], changes.Files);
+        Assert.Equal(await GitAsync(Repository, "rev-parse", "HEAD"), changes.Base);
+        Assert.Equal("theirs\n", await Tasks.ShowAsync(task, changes.Base, "theirs.txt", Ct));
+        Assert.Null(await Tasks.ShowAsync(task, task.BaseCommit, "theirs.txt", Ct));
     }
 }
