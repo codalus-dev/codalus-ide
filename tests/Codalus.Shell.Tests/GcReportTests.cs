@@ -20,4 +20,26 @@ public sealed class GcReportTests
         Assert.Contains("the longest known, a ", report, StringComparison.Ordinal);
         Assert.Matches(@"memory load \d+% of \d+ MB \(high at \d+%\), the process's working set \d+ MB$", report);
     }
+
+    /// <summary>
+    /// A background collection's second pause counts no collection, so a run it falls in had a pause and nothing to
+    /// name (macOS CI, run 51935958470). Another test's collection may be the one that ends first: any is named.
+    /// </summary>
+    [Fact]
+    public async Task A_background_collection_is_named_with_both_its_pauses_once_it_ends()
+    {
+        var mark = GcReport.Mark();
+        GC.Collect(2, GCCollectionMode.Forced, blocking: false);
+        var report = await GcReport.BackgroundSinceAsync(mark, TimeSpan.FromSeconds(60));
+
+        Assert.Matches(@"^a background gen2 that ended after it began paused \d+ and \d+ ms: heap \d+ MB, promoted \d+ MB$", report);
+    }
+
+    [Fact]
+    public async Task Without_a_background_collection_the_report_says_so_at_its_limit()
+    {
+        var mark = GcReport.Mark() with { BackgroundIndex = long.MaxValue };
+
+        Assert.Equal("no background gen2 ended in it or the 0 s after", await GcReport.BackgroundSinceAsync(mark, TimeSpan.Zero));
+    }
 }
