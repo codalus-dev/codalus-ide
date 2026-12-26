@@ -23,6 +23,10 @@ public sealed class AcpTerminals : IAsyncDisposable
 
     private static readonly string[] s_refusedPrefixes = ["LD_", "DYLD_", "GIT_", "NPM_CONFIG_", "YARN_", "DOTNET_", "COMPLUS_", "CORECLR_", "MSBUILD", "NUGET_", "BUNDLE_", "GEM_", "CARGO_", "RUSTC", "GOFLAGS", "SSH_", "PIP_", "CONDA_"];
 
+    // Names the prefixes above would refuse that only change how progress is drawn: Grok Build sets them for every command
+    // it runs, so refusing them refused all of its commands. Exact names only.
+    private static readonly string[] s_progressNames = ["NPM_CONFIG_PROGRESS", "PIP_PROGRESS_BAR", "CARGO_TERM_PROGRESS_WHEN", "CARGO_TERM_PROGRESS_WIDTH"];
+
     /// <summary>
     /// The first of <paramref name="names"/> that changes what a command runs (compared ignoring case, as Windows does), or
     /// null: an agent may set ordinary variables for a command it asks to run, which the approval shows, but not these.
@@ -30,7 +34,7 @@ public sealed class AcpTerminals : IAsyncDisposable
     public static string? RefusedVariable(IEnumerable<string> names) =>
         names.FirstOrDefault(name => name.Length == 0 || name.Contains('=', StringComparison.Ordinal)
             || s_refusedNames.Contains(name, StringComparer.OrdinalIgnoreCase)
-            || s_refusedPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+            || (s_refusedPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) && !s_progressNames.Contains(name, StringComparer.OrdinalIgnoreCase)));
 
     private readonly Dictionary<string, AcpTerminal> _terminals = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();

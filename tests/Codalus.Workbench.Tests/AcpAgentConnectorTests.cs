@@ -388,6 +388,20 @@ public sealed class AcpAgentConnectorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_key_the_agent_refuses_is_said_to_be_the_problem_and_isnt_stored()
+    {
+        // As Grok Build with a key xAI doesn't know: it starts, and session/new says to sign in.
+        StandIns(modes: "ACP_FAKE_AUTH=1");
+        var key = new AcpSignInOption("apikey", AcpSignInKind.ApiKeyEnv, "API key", "") { EnvVar = "STAND_IN_KEY", KeyName = "Key" };
+        var (result, _) = await TestAsync(new AcpConnectRequest(Template(AcpSignInCheck.SessionNew, 22, key, Already), key) { ApiKey = Key, Consent = true });
+        Assert.Equal((AcpTestOutcome.NeedsSignIn, "Check that the key is complete and still valid. Nothing was saved.", true), (result.Outcome, result.Message, result.KeyRefused));
+        Assert.Equal(AcpTestStep.Check, result.FailedStep);
+        Assert.Empty(_store.Stored);
+        Assert.Null(Agents);
+        Assert.DoesNotContain(Key, AiLog, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Without_consent_nothing_runs_and_a_failed_test_writes_nothing()
     {
         StandIns(modes: "ACP_FAKE_AUTH=1");

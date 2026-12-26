@@ -1,6 +1,10 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Codalus.Projects.Protocol;
+using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Shell.Views;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell.Tests;
@@ -833,5 +837,257 @@ public class SolutionExplorerFolderViewTests
         Assert.False(explorer.IsFolderView);
         ShellFixture.Pump();
         NavigationDepthTests.Screenshot(f, "folder-view-solution-opened");
+    }
+
+    // ------------------------------------------------------------------ the File System view of an open solution
+
+    /// <summary>samples/ProjectSystem opened as a solution, in its Solution view.</summary>
+    private static async Task<(ShellFixture F, string Solution)> OpenSolutionAsync(bool trusted = true)
+    {
+        var f = ShellFixture.Create();
+        try
+        {
+            var solution = f.CopyFixture();
+            await f.Shell.Workbench.Settings.SetAsync(ShellHost.RestoreOnOpenSetting, false, Workbench.Settings.SettingScope.User, TestContext.Current.CancellationToken);
+            if (trusted)
+            {
+                f.Shell.Trust.Trust(Path.GetDirectoryName(Path.GetDirectoryName(solution))!);
+                await f.Shell.OpenSolutionAsync(solution);
+                await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 3 && f.Shell.Solutions.Progress is { Completed: true } && f.Shell.Solutions.DesignTimeProgress is { Completed: true }, seconds: 120);
+            }
+            else
+            {
+                await f.Shell.Solutions.OpenAsync(solution, trusted: false, restore: false, TestContext.Current.CancellationToken);
+            }
+
+            await ShellFixture.PumpUntil(() => f.Shell.Explorer.Rows.FirstOrDefault()?.Name == "Solution 'ProjectSystem'", seconds: 60);
+            return (f, solution);
+        }
+        catch
+        {
+            await f.DisposeAsync();
+            throw;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task An_open_solution_switches_between_its_projects_and_the_files_in_its_folder()
+    {
+        var (f, solution) = await OpenSolutionAsync();
+        await using var _ = f;
+        var explorer = f.Shell.Explorer;
+        var folder = Path.GetDirectoryName(solution)!;
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<SolutionExplorerView>().Any(), seconds: 60);
+        var view = f.Window.GetVisualDescendants().OfType<SolutionExplorerView>().First().FindControl<SegmentedControl>("ViewSwitch")!;
+        Assert.True(view.IsEffectivelyVisible);
+        Assert.Equal((0, false), (view.SelectedIndex, explorer.IsFolderView));
+        NavigationDepthTests.Screenshot(f, "solution-view");
+
+        // The toolbar's File System segment: the solution's folder, as it is on disk.
+        view.SelectedIndex = 1;
+        await SettledAsync(explorer);
+        Assert.True(explorer.IsFolderView);
+        Assert.Equal(true, f.Shell.Workbench.Context.GetValue("explorerFolderView"));
+        Assert.Equal(false, f.Shell.Workbench.Context.GetValue("folderMode"));
+        Assert.Equal(("Folder 'ProjectSystem'", $"({folder})", folder), (explorer.Rows[0].Name, explorer.Rows[0].Detail, explorer.Rows[0].Node.Path));
+        Assert.NotNull(Row(explorer, "f:" + solution));
+        Assert.NotNull(Row(explorer, "d:" + Path.Combine(folder, "src")));
+
+        // A project file isn't marked "(not loaded)": there is no Load Project in a solution, whether it has the project or not.
+        var tool = "f:" + Path.Combine(folder, "FolderOnly", "src", "Tool", "Tool.csproj");
+        explorer.Reveal(tool);
+        await ShellFixture.PumpUntil(() => explorer.Selected?.Id == tool, seconds: 60);
+        Assert.Null(explorer.Selected!.Detail);
+        NavigationDepthTests.Screenshot(f, "solution-file-system-view");
+
+        // It follows the disk.
+        var added = Path.Combine(folder, "added.txt");
+        await File.WriteAllTextAsync(added, string.Empty, TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => Row(explorer, "f:" + added) is not null, seconds: 60);
+
+        // The command switches back, and the toolbar with it.
+        await f.RunAsync("explorer.switchViews");
+        await SettledAsync(explorer);
+        Assert.Equal((0, false), (view.SelectedIndex, explorer.IsFolderView));
+        Assert.Equal("Solution 'ProjectSystem'", explorer.Rows[0].Name);
+        Assert.Contains(explorer.Rows, r => r.Node.Kind == ExplorerNodeKind.Project);
+        Assert.Null(Row(explorer, "f:" + added));
+    }
+
+    [AvaloniaFact]
+    public async Task The_open_solutions_own_file_shows_its_Solution_view_and_a_solution_opened_again_starts_in_it()
+    {
+        var (f, solution) = await OpenSolutionAsync();
+        await using var _ = f;
+        var explorer = f.Shell.Explorer;
+        explorer.SetFolderView(true);
+        await SettledAsync(explorer);
+        var open = f.Shell.Solutions.Solution;
+        await explorer.ActivateAsync(Row(explorer, "f:" + solution)!);
+        await SettledAsync(explorer);
+        Assert.False(explorer.IsFolderView);
+        Assert.Same(open, f.Shell.Solutions.Solution); // not closed and opened again
+        Assert.DoesNotContain(f.Shell.Editors, e => SolutionService.PathComparer.Equals(e.Model.Path, solution));
+
+        explorer.SetFolderView(true);
+        await SettledAsync(explorer);
+        await f.Shell.CloseSolutionAsync(askToSave: false);
+        ShellFixture.Pump();
+        Assert.False(explorer.IsFolderView);
+        await f.Shell.OpenSolutionAsync(solution);
+        await ShellFixture.PumpUntil(() => explorer.Rows.FirstOrDefault()?.Name == "Solution 'ProjectSystem'", seconds: 60);
+        Assert.Equal(0, explorer.ViewIndex);
+    }
+
+    [AvaloniaFact]
+    public async Task An_untrusted_solution_shows_its_files_too_and_evaluates_nothing()
+    {
+        var (f, solution) = await OpenSolutionAsync(trusted: false);
+        await using var _ = f;
+        var explorer = f.Shell.Explorer;
+        explorer.SetFolderView(true);
+        await SettledAsync(explorer);
+        Assert.NotNull(Row(explorer, "f:" + solution));
+        await ExpandAsync(explorer, Path.Combine(Path.GetDirectoryName(solution)!, "src"));
+        Assert.NotNull(Row(explorer, "d:" + Path.Combine(Path.GetDirectoryName(solution)!, "src", "App")));
+        Assert.DoesNotContain(f.Shell.Solutions.Projects.Values, p => p.State == ProjectStates.Loaded);
+    }
+
+    [AvaloniaFact]
+    public async Task The_open_solutions_own_file_is_not_renamed_moved_or_deleted_from_under_it()
+    {
+        // The File System view lists the solution file as any other: moved away, every later edit of the solution failed.
+        var (f, solution) = await OpenSolutionAsync();
+        await using var _ = f;
+        var ct = TestContext.Current.CancellationToken;
+        var folder = Path.GetDirectoryName(solution)!;
+        var text = await File.ReadAllTextAsync(solution, ct);
+        foreach (var act in new Func<Task>[]
+        {
+            () => f.Shell.Solutions.RenameAsync(solution, Path.Combine(folder, "Renamed.slnx"), ct),
+            () => f.Shell.Solutions.MoveAsync([solution], Path.Combine(folder, "src"), copy: false, ct),
+            () => f.Shell.Solutions.DeleteAsync([solution], ct),
+        })
+        {
+            var refused = await Assert.ThrowsAnyAsync<Exception>(act);
+            Assert.Contains("ProjectSystem.slnx", refused.Message, StringComparison.Ordinal);
+            Assert.True(File.Exists(solution), refused.Message);
+        }
+
+        Assert.Equal(text, await File.ReadAllTextAsync(solution, ct));
+        await f.Shell.Solutions.MoveAsync([solution], Path.Combine(folder, "src"), copy: true, ct); // a copy leaves it there
+        await f.Shell.Solutions.AddSolutionFolderAsync("Later", null, ct); // and the solution is still edited
+        Assert.Contains("Later", await File.ReadAllTextAsync(solution, ct), StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task An_untrusted_solutions_File_System_view_shows_what_the_IDE_changes()
+    {
+        // The build host doesn't watch an untrusted solution: a file renamed in the view kept its old name there.
+        var (f, solution) = await OpenSolutionAsync(trusted: false);
+        await using var _ = f;
+        var ct = TestContext.Current.CancellationToken;
+        var explorer = f.Shell.Explorer;
+        var folder = Path.GetDirectoryName(solution)!;
+        string In(string name) => "f:" + Path.Combine(folder, name);
+        explorer.SetFolderView(true);
+        await SettledAsync(explorer);
+
+        await f.Shell.Solutions.CreateFileAsync(Path.Combine(folder, "made.txt"), string.Empty, ct);
+        await ShellFixture.PumpUntil(() => Row(explorer, In("made.txt")) is not null, seconds: 30);
+        await f.Shell.Solutions.RenameAsync(Path.Combine(folder, "made.txt"), Path.Combine(folder, "renamed.txt"), ct);
+        await ShellFixture.PumpUntil(() => Row(explorer, In("renamed.txt")) is not null && Row(explorer, In("made.txt")) is null, seconds: 30);
+        await f.Shell.Solutions.MoveAsync([Path.Combine(folder, "renamed.txt")], Path.Combine(folder, "src"), copy: false, ct);
+        await ShellFixture.PumpUntil(() => Row(explorer, In("renamed.txt")) is null, seconds: 30);
+
+        // Changed outside the IDE: the folder expanded again lists it, the root too.
+        await File.WriteAllTextAsync(Path.Combine(folder, "outside.txt"), string.Empty, ct);
+        explorer.SetExpanded(explorer.Rows[0], false);
+        explorer.SetExpanded(explorer.Rows[0], true);
+        await ShellFixture.PumpUntil(() => Row(explorer, In("outside.txt")) is not null, seconds: 30);
+    }
+
+    [AvaloniaFact]
+    public async Task A_solution_item_deleted_from_disk_leaves_the_solution()
+    {
+        var (f, solution) = await OpenSolutionAsync();
+        await using var _ = f;
+        var ct = TestContext.Current.CancellationToken;
+        var folder = Path.GetDirectoryName(solution)!;
+        Assert.Contains("README.md", await File.ReadAllTextAsync(solution, ct), StringComparison.Ordinal);
+        await f.Shell.Solutions.DeleteAsync([Path.Combine(folder, "README.md")], ct);
+        var text = await File.ReadAllTextAsync(solution, ct);
+        Assert.DoesNotContain("README.md", text, StringComparison.Ordinal);
+        Assert.Contains("Directory.Build.props", text, StringComparison.Ordinal);
+        Assert.Contains("App.csproj", text, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task Track_Active_Item_follows_the_document_into_the_view_switched_to()
+    {
+        var (f, solution) = await OpenSolutionAsync();
+        await using var _ = f;
+        var explorer = f.Shell.Explorer;
+        var file = Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(solution)!, "src", "App"), "*.cs").First();
+        await ShellFixture.PumpUntil(() => explorer.IsViewShown, seconds: 60);
+        explorer.TrackActiveItem = true;
+        await f.Shell.OpenFileAsync(file);
+        await ShellFixture.PumpUntil(() => SolutionService.PathComparer.Equals(explorer.Selected?.Node.Path, file), seconds: 60);
+
+        explorer.SetFolderView(true);
+        await ShellFixture.PumpUntil(() => explorer.Rows[0].Name == "Folder 'ProjectSystem'" && SolutionService.PathComparer.Equals(explorer.Selected?.Node.Path, file) && Row(explorer, "f:" + file) is not null, seconds: 60,
+            describe: () => $"{explorer.Selected?.Id}: {string.Join(", ", explorer.Rows.Select(r => r.Name))}");
+        explorer.SetFolderView(false);
+        await ShellFixture.PumpUntil(() => explorer.Rows[0].Name == "Solution 'ProjectSystem'" && SolutionService.PathComparer.Equals(explorer.Selected?.Node.Path, file), seconds: 60);
+    }
+
+    [AvaloniaFact]
+    public async Task A_project_added_in_the_File_System_view_is_selected_there()
+    {
+        var (f, solution) = await OpenSolutionAsync();
+        await using var _ = f;
+        var explorer = f.Shell.Explorer;
+        explorer.SetFolderView(true);
+        await SettledAsync(explorer);
+        var tool = Path.Combine(Path.GetDirectoryName(solution)!, "FolderOnly", "src", "Tool", "Tool.csproj");
+        await f.Shell.AddProjectFileAsync(tool);
+        await ShellFixture.PumpUntil(() => explorer.Selected?.Id == "f:" + tool, seconds: 60, describe: () => $"{explorer.Selected?.Id ?? "nothing"} is selected");
+    }
+
+    [Fact]
+    public void A_drives_root_holds_its_folders()
+    {
+        // A solution at a drive's root (subst, a mapped drive): its root ends with the separator, and its folders never listed.
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        Assert.True(SolutionExplorerViewModel.IsInFolder(root, root));
+        Assert.True(SolutionExplorerViewModel.IsInFolder(Path.Combine(root, "src"), root));
+        Assert.True(SolutionExplorerViewModel.IsInFolder(Path.Combine(root, "src", "App"), Path.Combine(root, "src")));
+        Assert.False(SolutionExplorerViewModel.IsInFolder(Path.Combine(root, "src2"), Path.Combine(root, "src")));
+    }
+
+    [AvaloniaFact]
+    public async Task A_view_shown_or_taken_away_leaves_the_File_System_view_chosen()
+    {
+        // Docked elsewhere, floated or closed and shown again, the tool window gets another view or clears its context: its
+        // switch, which always has a segment chosen, mustn't choose the first one for the explorer.
+        var (f, _) = await OpenSolutionAsync();
+        await using var __ = f;
+        var explorer = f.Shell.Explorer;
+        explorer.SetFolderView(true);
+        await SettledAsync(explorer);
+        var view = new SolutionExplorerView { DataContext = explorer };
+        var window = new Window { Width = 320, Height = 260, Content = view };
+        window.Show();
+        ShellFixture.Pump();
+        Assert.Equal((true, 1), (explorer.IsFolderView, view.FindControl<SegmentedControl>("ViewSwitch")!.SelectedIndex));
+        view.DataContext = null;
+        ShellFixture.Pump();
+        Assert.True(explorer.IsFolderView, "the view's context was cleared");
+        view.DataContext = explorer;
+        ShellFixture.Pump();
+        Assert.Equal((true, 1), (explorer.IsFolderView, view.FindControl<SegmentedControl>("ViewSwitch")!.SelectedIndex));
+        window.Close();
+        ShellFixture.Pump();
+        Assert.True(explorer.IsFolderView, "the view was closed");
     }
 }

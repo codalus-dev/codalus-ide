@@ -1,6 +1,9 @@
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
@@ -34,7 +37,7 @@ public sealed class AcpConnectShellTests
             .Select(d => Path.Combine(d, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet")).First(File.Exists);
 
     /// <summary>Stand-ins on the shell's search path: Node.js 22, npx, and behind it the stand-in agent answering as Claude does.</summary>
-    private static string StandIns(ShellFixture f, string modes = "")
+    private static string StandIns(ShellFixture f, string modes = "", StandInDownload download = StandInDownload.Ok)
     {
         var log = Path.Combine(f.UserData, "agent-log-" + Guid.NewGuid().ToString("N")[..6] + ".jsonl");
         var env = new Dictionary<string, string> { ["ACP_FAKE_LOG"] = log, ["ACP_FAKE_INIT_FILE"] = ClaudeRecording };
@@ -44,7 +47,7 @@ public sealed class AcpConnectShellTests
         }
 
         f.Shell.IsRemoteSession = false; // this machine's own SSH_* or CLAUDE_CODE_REMOTE don't count
-        f.Shell.AgentSearchPath = StandInNode.Create(Path.Combine(f.UserData, "bin-" + Guid.NewGuid().ToString("N")[..6]), "v22.11.0", Dotnet, StandInAgent, agentEnv: env);
+        f.Shell.AgentSearchPath = StandInNode.Create(Path.Combine(f.UserData, "bin-" + Guid.NewGuid().ToString("N")[..6]), "v22.11.0", Dotnet, StandInAgent, download, agentEnv: env);
         return log;
     }
 
@@ -83,7 +86,7 @@ public sealed class AcpConnectShellTests
         await f.Shell.Workbench.Settings.SetAsync(AiService.ProviderSetting, "ollama", SettingScope.User, CancellationToken.None);
         await f.Shell.Workbench.Settings.SetAsync(AiCompletions.EnabledSetting, true, SettingScope.User, CancellationToken.None);
         var log = StandIns(f);
-        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot"], f.Shell.AiChat.ConnectAgents.Select(a => a.Name));
+        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "Grok Build"], f.Shell.AiChat.ConnectAgents.Select(a => a.Name));
         var dialog = await ConnectFromOffStateAsync(f, "Claude");
 
         // The header, the requirements found on the search path, the ways Claude signs in.
@@ -252,6 +255,128 @@ public sealed class AcpConnectShellTests
         dialog.Fixes.Last().Command.Execute(null);
         Assert.Equal((ConnectAgentMode.Connect, "apikey"), (dialog.Mode, dialog.SignInOptions.Single(o => o.IsSelected).Id));
         dialog.Cancel();
+    }
+
+    [AvaloniaFact]
+    public async Task A_refused_key_says_so_and_goes_back_to_the_key()
+    {
+        await using var f = ShellFixture.Create();
+        StandIns(f, "ACP_FAKE_AUTH=1");
+        var dialog = await ConnectFromOffStateAsync(f, "Grok Build");
+        Assert.Equal("External agent · xAI · @xai-official/grok 1.0.120", dialog.Context);
+        Assert.Equal(["Grok account", "API key", "I'm signed in already"], dialog.SignInOptions.Select(o => o.Name));
+        dialog.SignInOptions.Single(o => o.Id == "apikey").IsSelected = true;
+        dialog.ApiKey = "xai-not-a-key-of-anyones-0123456789";
+        dialog.Consent = true;
+        Assert.Equal(AcpTestOutcome.Failed, await ConnectAndWaitAsync(f, dialog));
+        Assert.Equal(("Grok Build didn't accept the key", "Check that the key is complete and still valid. Nothing was saved."), (dialog.ResultTitle, dialog.ResultText));
+        Assert.Equal(["Use Another Key…", "Sign In with Grok account…"], dialog.Fixes.Select(x => x.Label));
+        Assert.Null(f.Shell.Workbench.Settings.GetLayerValue(AcpAgents.AgentsSetting, SettingScope.User));
+        Assert.Null(await f.Shell.Secrets.GetAsync(AcpAgentSecrets.Id, "grok/XAI_API_KEY", CancellationToken.None));
+
+        dialog.Fixes[0].Command.Execute(null);
+        Assert.Equal((ConnectAgentMode.Connect, "apikey"), (dialog.Mode, dialog.SignInOptions.Single(o => o.IsSelected).Id));
+        dialog.Cancel();
+    }
+
+    /// <summary>
+    /// Check Connection says who it checked by the agent's name, with what it answered as text (one line had a preview's
+    /// box, as large as the window), and Manage Agents offers to sign out only an agent that can (the QA of #942).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Check_connection_and_manage_agents_name_the_agent_and_only_what_it_can_do()
+    {
+        await using var f = ShellFixture.Create();
+        await f.Shell.Workbench.Settings.SetAsync(AiService.EnabledSetting, JsonSerializer.SerializeToElement(true), SettingScope.User, CancellationToken.None);
+        var entry = JsonSerializer.SerializeToElement(new { grok = new { command = Dotnet, args = new[] { StandInAgent }, template = "grok@1.0.120" } }); // the stand-in, never npx
+        await f.Shell.Workbench.Settings.SetAsync(AcpAgents.AgentsSetting, entry, SettingScope.User, CancellationToken.None);
+        await ShellFixture.PumpUntil(() => f.Shell.ExternalAgents.Configured.ContainsKey("grok"));
+
+        var checking = f.Shell.CheckExternalAgentAsync("grok");
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen, 60);
+        Assert.Equal("Grok Build is connected", f.Shell.Dialogs.Title);
+        Assert.Contains(f.Shell.Dialogs.Notes, n => n.Text.EndsWith("ACP v1", StringComparison.Ordinal));
+        Assert.False(f.Shell.Dialogs.HasChanges);
+        f.Shell.Dialogs.Cancel();
+        await checking;
+
+        var managing = f.RunAsync("ai.agents.manage");
+        await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen && f.Shell.Palette.Rows.Count > 0);
+        f.Shell.Palette.Accept();
+        await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen && f.Shell.Palette.Rows.Any(i => i.Label == "Disconnect…"));
+        Assert.Equal("Removes its entry and its key", f.Shell.Palette.Rows.Single(i => i.Label == "Disconnect…").Detail);
+        f.Shell.Palette.Cancel();
+        await managing;
+    }
+
+    /// <summary>
+    /// Escape cancels while the test runs, as the dialog says: Connect, which had the focus, is disabled then, and the
+    /// keyboard went nowhere, for as long as the agent waited for a sign-in in the browser (the QA of #942).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Escape_cancels_a_running_test()
+    {
+        await using var f = ShellFixture.Create();
+        StandIns(f, download: StandInDownload.Hang); // the test never gets to its end
+        var dialog = await ConnectFromOffStateAsync(f, "Grok Build");
+        dialog.Consent = true;
+        Button? Connect() => Named<ItemsControl>(Dialog(f), "FooterButtons").GetVisualDescendants().OfType<Button>().SingleOrDefault(b => b.Classes.Contains("accent") && b.IsEffectivelyEnabled);
+        await ShellFixture.PumpUntil(() => Connect() is not null);
+        Connect()!.Focus();
+        f.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        f.Window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await ShellFixture.PumpUntil(() => dialog.Steps.Any(s => s is { Step: AcpTestStep.Download, State: AcpStepState.Running }));
+        Assert.Equal(ConnectAgentMode.Testing, dialog.Mode);
+        f.Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        f.Window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Assert.True(dialog.IsOpen, "a second Enter closed the dialog");
+        f.Window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Assert.False(dialog.IsOpen, "Escape didn't cancel the test");
+        Assert.Null(f.Shell.Workbench.Settings.GetLayerValue(AcpAgents.AgentsSetting, SettingScope.User));
+    }
+
+    /// <summary>
+    /// What a way to sign in says wraps where it doesn't fit: Grok Build's text about its key was cut off in German, whose
+    /// words are longer, and in a narrow window (the QA of #942).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task What_a_sign_in_says_wraps_in_a_narrow_window()
+    {
+        await using var f = ShellFixture.Create();
+        StandIns(f);
+        var dialog = await ConnectFromOffStateAsync(f, "Grok Build");
+        f.Window.Width = 640;
+        ShellFixture.Pump();
+        var choices = Named<ItemsControl>(Dialog(f), "SignInChoices");
+        await ShellFixture.PumpUntil(() => choices.Bounds.Width is > 0 and < 640);
+        var text = choices.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text?.StartsWith("A key from the xAI Console.", StringComparison.Ordinal) == true);
+        AssertInside(text, choices);
+        Assert.True(text.TextLayout.TextLines.Count > 1, "the text is on one line");
+        dialog.Cancel();
+    }
+
+    /// <summary>With a sixth agent to copy for, the dialog's buttons no longer fit on a row of a narrow window: Close was cut off.</summary>
+    [AvaloniaFact]
+    public async Task Set_up_agents_keeps_every_button_in_sight_in_a_narrow_window()
+    {
+        await using var f = ShellFixture.Create();
+        f.Window.Width = 900;
+        var showing = f.RunAsync("ai.mcpServer.setup");
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        var view = f.Window.GetVisualDescendants().OfType<DialogView>().Single(v => v.IsEffectivelyVisible);
+        List<Button> Buttons() => [.. view.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("dialog") && b.IsEffectivelyVisible)];
+        await ShellFixture.PumpUntil(() => Buttons() is { Count: 7 } made && made.All(b => b.Bounds.Width > 0));
+        var frame = Buttons()[0].GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("dialogFooter"));
+        Assert.All(Buttons(), b => AssertInside(b, frame));
+        f.Shell.Dialogs.Cancel();
+        await showing;
+    }
+
+    private static void AssertInside(Visual visual, Visual container)
+    {
+        var from = visual.TranslatePoint(default, container)!.Value;
+        var to = visual.TranslatePoint(new Point(visual.Bounds.Width, visual.Bounds.Height), container)!.Value;
+        Assert.True(from.X >= -0.5 && to.X <= container.Bounds.Width + 0.5 && from.Y >= -0.5 && to.Y <= container.Bounds.Height + 0.5, $"{visual} is at {from} to {to} in {container.Bounds.Size}");
     }
 
     [AvaloniaFact]

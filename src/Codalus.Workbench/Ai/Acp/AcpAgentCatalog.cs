@@ -48,6 +48,7 @@ public static class AcpAgentCatalog
         Npx("codex", "Codex", "ACP adapter for OpenAI's coding assistant", "@agentclientprotocol/codex-acp", "2.18.0", [], "codex"),
         Npx("gemini", "Gemini CLI", "Google's official CLI for Gemini", "@google/gemini-cli", "0.74.1", ["--acp"], "gemini"),
         Npx("copilot", "GitHub Copilot", "GitHub's AI pair programmer", "@github/copilot", "1.0.129", ["--acp"], "copilot"),
+        Npx("grok", "Grok Build", "xAI's coding agent and CLI", "@xai-official/grok", "1.0.120", ["agent", "stdio"], "grok"),
         Installed("opencode", "OpenCode", "The open source coding agent", "1.19.6", "opencode", ["acp"]),
         Installed("goose", "goose", "A local, extensible, open source AI agent", "1.64.0", "goose", ["acp"]),
     ];
