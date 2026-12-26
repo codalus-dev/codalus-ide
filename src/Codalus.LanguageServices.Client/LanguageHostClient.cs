@@ -105,6 +105,9 @@ public sealed class LanguageHostClient : IAsyncDisposable
     /// <summary>Closed files changed on disk and the host read them again.</summary>
     public event EventHandler<FilesReloadedParams>? FilesReloaded;
 
+    /// <summary>What <see cref="GeneratedDocumentsAsync"/> answered may have changed: projects or their generators did.</summary>
+    public event EventHandler? GeneratedDocumentsChanged;
+
     /// <summary>Server log messages and process output.</summary>
     public event EventHandler<string>? Log;
 
@@ -284,6 +287,7 @@ public sealed class LanguageHostClient : IAsyncDisposable
         connection.OnNotification("telemetry/event", json.JsonElement, _ => { });
         connection.OnNotification(Methods.WorkspaceStatus, json.WorkspaceStatusParams, p => WorkspaceStatus?.Invoke(this, p));
         connection.OnNotification(Methods.FilesReloaded, json.FilesReloadedParams, p => FilesReloaded?.Invoke(this, p));
+        connection.OnNotification(Methods.GeneratedDocumentsChanged, json.GeneratedDocumentsChangedParams, _ => GeneratedDocumentsChanged?.Invoke(this, EventArgs.Empty));
         connection.OnNotification(Methods.LogMessage, json.LogMessageParams, p => Log?.Invoke(this, p.Message));
     }
 
@@ -530,6 +534,10 @@ public sealed class LanguageHostClient : IAsyncDisposable
 
     public Task RemoveProjectsAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
         Notify(Methods.ProjectsRemove, new ProjectsRemoveParams([.. paths]), ProtocolJsonContext.Default.ProjectsRemoveParams, cancellationToken);
+
+    /// <summary>A build ended: the host takes the analyzers and source generators it made.</summary>
+    public Task ProjectsBuiltAsync(CancellationToken cancellationToken) =>
+        Notify(Methods.ProjectsBuilt, new ProjectsBuiltParams(), ProtocolJsonContext.Default.ProjectsBuiltParams, cancellationToken);
 
     private Task Notify<T>(string method, T parameters, JsonTypeInfo<T> info, CancellationToken cancellationToken) =>
         _process.IsRunning ? _process.Connection.NotifyAsync(method, parameters, info, cancellationToken) : Task.CompletedTask;

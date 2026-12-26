@@ -2620,6 +2620,13 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         (_fileChanges ??= _shell.Debouncer(ApplyFileChanges, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2))).Request();
     }
 
+    /// <summary>
+    /// The projects or their source generators changed in the language service (a solution opened again, a build that made
+    /// or changed a generator, #943): the generated files are read again when shown.
+    /// </summary>
+    public void OnGeneratedFilesChanged() =>
+        (_fileChanges ??= _shell.Debouncer(ApplyFileChanges, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2))).Request();
+
     private readonly HashSet<string> _changedFiles = new(SolutionService.PathComparer);
     private UiDebouncer? _fileChanges;
 
@@ -2627,6 +2634,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     {
         var generated = _generated.Count > 0;
         _generated.Clear();
+        _generatedVersion++;
         var members = false;
         foreach (var path in _changedFiles)
         {
@@ -2634,7 +2642,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         _changedFiles.Clear();
-        if (members || generated)
+        if (members || generated || _loadingGenerated.Count > 0)
         {
             QueueRefresh();
         }
@@ -2644,6 +2652,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
     private readonly Dictionary<string, IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo>> _generated = new(SolutionService.PathComparer);
     private readonly HashSet<string> _loadingGenerated = new(SolutionService.PathComparer);
+    private int _generatedVersion; // moves with each change, so an answer from before one isn't kept
 
     private static bool IsAnalyzer(ExplorerNode node) =>
         node is { Kind: ExplorerNodeKind.Dependency, ProjectPath: not null } && node.Id.Contains("|" + ReferenceKinds.Analyzer + "|", StringComparison.Ordinal);
@@ -2682,22 +2691,30 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return;
         }
 
+        var version = _generatedVersion;
+        IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo> documents = [];
         try
         {
-            _generated[project] = _shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client
-                ? (await client.GeneratedDocumentsAsync(project, CancellationToken.None).ConfigureAwait(true)).Documents
-                : [];
+            if (_shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client)
+            {
+                documents = (await client.GeneratedDocumentsAsync(project, CancellationToken.None).ConfigureAwait(true)).Documents;
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or System.Text.Json.JsonException or OperationCanceledException)
         {
-            _generated[project] = [];
+            // No files, until the next change.
         }
         finally
         {
             _loadingGenerated.Remove(project);
         }
 
-        QueueRefresh();
+        if (version == _generatedVersion)
+        {
+            _generated[project] = documents;
+        }
+
+        QueueRefresh(); // and with an answer from before a change, the shown analyzers ask again
     }
 
     // ------------------------------------------------------------------ analyzers a build made

@@ -24,7 +24,8 @@ internal sealed class ProjectLoader
     {
         public ConcurrentDictionary<MetadataReferenceProperties, MetadataReference> Derived { get; } = new();
     }
-    private readonly ConcurrentDictionary<string, Lazy<AnalyzerFileReference>> _analyzers = new(Paths.Comparer);
+    private readonly Lock _analyzersGate = new();
+    private readonly Dictionary<string, (FileStamp Stamp, AnalyzerFileReference Reference)> _analyzers = new(Paths.Comparer);
     private readonly AnalyzerLoader _analyzerLoader = new();
 
     public event EventHandler<string>? Log;
@@ -41,6 +42,12 @@ internal sealed class ProjectLoader
         IReadOnlyList<(string Path, MetadataReferenceProperties Properties)> References,
         IReadOnlyList<AnalyzerReference> Analyzers)
     {
+        /// <summary>
+        /// Every analyzer the command line names, those that don't exist among them: a source generator the solution
+        /// builds isn't there before its first build (a fresh clone, #943).
+        /// </summary>
+        public IReadOnlyList<string> AnalyzerPaths { get; init; } = [];
+
         /// <summary>The compiler's output (<c>/out:</c>, in <c>obj/</c>): rewritten by every build of the project.</summary>
         public string? IntermediateAssembly { get; init; }
 
@@ -59,8 +66,17 @@ internal sealed class ProjectLoader
         _ => null,
     };
 
+    /// <summary>
+    /// The analyzers looked at in one update or refresh, by path (null: missing): the projects name the same hundreds of
+    /// files, each looked at once.
+    /// </summary>
+    public sealed class AnalyzerPass
+    {
+        internal ConcurrentDictionary<string, AnalyzerReference?> Seen { get; } = new(Paths.Comparer);
+    }
+
     /// <summary>Parses C# and Visual Basic command lines (<c>csc</c>'s, <c>vbc</c>'s); other languages aren't this host's (null).</summary>
-    public Parsed? Parse(ProjectData data)
+    public Parsed? Parse(ProjectData data, AnalyzerPass? pass = null)
     {
         if (RoslynLanguage(data.Language) is not { } language)
         {
@@ -97,12 +113,10 @@ internal sealed class ProjectLoader
             .Select(r => (Path.GetFullPath(Path.Combine(directory, r.Reference)), r.Properties))
             .DistinctBy(r => r.Item1, Paths.Comparer)
             .ToList();
-        var analyzers = args.AnalyzerReferences
+        var analyzerPaths = args.AnalyzerReferences
             .Select(a => SdkAnalyzers.Resolve(Path.GetFullPath(Path.Combine(directory, a.FilePath)), message => Log?.Invoke(this, message)))
             .OfType<string>()
             .Distinct(Paths.Comparer)
-            .Where(File.Exists)
-            .Select(Analyzer)
             .ToList();
 
         return new Parsed(
@@ -115,8 +129,9 @@ internal sealed class ProjectLoader
             [.. args.AdditionalFiles.Select(f => Path.GetFullPath(f.Path)).Distinct(Paths.Comparer)],
             [.. args.AnalyzerConfigPaths.Select(Path.GetFullPath).Distinct(Paths.Comparer)],
             references,
-            analyzers)
+            Analyzers(analyzerPaths, [], pass ?? new AnalyzerPass()))
         {
+            AnalyzerPaths = analyzerPaths,
             IntermediateAssembly = args.OutputFileName is { Length: > 0 } output && args.OutputDirectory is { Length: > 0 } outputDirectory
                 ? Path.GetFullPath(Path.Combine(outputDirectory, output))
                 : null,
@@ -270,16 +285,53 @@ internal sealed class ProjectLoader
         }
     }
 
-    // Lazy: projects are read in parallel, and one path's reference (with its failure handler) is made once.
-    private AnalyzerFileReference Analyzer(string path) => _analyzers.GetOrAdd(path, p => new Lazy<AnalyzerFileReference>(() => NewAnalyzer(p))).Value;
+    /// <summary>
+    /// The references of the analyzers at <paramref name="paths"/> that exist, each the same one while its file (and what
+    /// it loaded) is unchanged, and a new one after a build rewrote it: Roslyn then runs the new generator. One that's
+    /// gone keeps its reference in <paramref name="before"/> (a Clean, a build replacing it), as its generated code would
+    /// otherwise turn into errors until the next build.
+    /// </summary>
+    public IReadOnlyList<AnalyzerReference> Analyzers(IReadOnlyList<string> paths, IReadOnlyList<AnalyzerReference> before, AnalyzerPass pass) =>
+    [
+        .. paths
+            .Select(path => pass.Seen.GetOrAdd(path, Analyzer) ?? before.FirstOrDefault(b => Paths.Comparer.Equals(b.FullPath, path)))
+            .OfType<AnalyzerReference>(),
+    ];
 
-    private AnalyzerFileReference NewAnalyzer(string p)
+    private AnalyzerFileReference? Analyzer(string path)
     {
-        // Every analyzer the projects name is where another's dependency may be (the compiler's own resolution).
-        _analyzerLoader.AddDependencyLocation(p);
-        var reference = new AnalyzerFileReference(p, _analyzerLoader);
-        reference.AnalyzerLoadFailed += (_, e) => Log?.Invoke(this, AnalyzerFailure(Path.GetFileName(p), e));
-        return reference;
+        // Projects are read in parallel: one path's reference (with its failure handler) is made once.
+        lock (_analyzersGate)
+        {
+            var stamp = FileStamp.Of(path);
+            if (stamp.IsMissing)
+            {
+                return null;
+            }
+
+            if (_analyzers.TryGetValue(path, out var known) && known.Stamp == stamp && _analyzerLoader.IsCurrent(path))
+            {
+                return known.Reference;
+            }
+
+            // Every analyzer the projects name is where another's dependency may be (the compiler's own resolution).
+            _analyzerLoader.AddDependencyLocation(path);
+            var reference = new AnalyzerFileReference(path, new ReferenceLoader(_analyzerLoader));
+            reference.AnalyzerLoadFailed += (_, e) => Log?.Invoke(this, AnalyzerFailure(Path.GetFileName(path), e));
+            _analyzers[path] = (stamp, reference);
+            return reference;
+        }
+    }
+
+    /// <summary>
+    /// The loader of one reference. Two references with the same path and loader are equal to Roslyn, which would keep
+    /// the old generator after a build: each has its own.
+    /// </summary>
+    private sealed class ReferenceLoader(AnalyzerLoader loader) : IAnalyzerAssemblyLoader
+    {
+        public void AddDependencyLocation(string fullPath) => loader.AddDependencyLocation(fullPath);
+
+        public System.Reflection.Assembly LoadFromPath(string fullPath) => loader.LoadFromPath(fullPath);
     }
 
     /// <summary>
@@ -310,6 +362,25 @@ internal static class Paths
 {
     public static StringComparer Comparer { get; } =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+}
+
+/// <summary>A file's time written and length, to see that it was rewritten; the default value when it's missing.</summary>
+internal readonly record struct FileStamp(long Written, long Length)
+{
+    public bool IsMissing => this == default;
+
+    public static FileStamp Of(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? new FileStamp(info.LastWriteTimeUtc.Ticks, info.Length) : default;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return default;
+        }
+    }
 }
 
 /// <summary>Conversions between LSP positions (UTF-16 line/character, like Roslyn's) and offsets.</summary>

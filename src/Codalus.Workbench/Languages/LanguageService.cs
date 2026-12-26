@@ -477,6 +477,7 @@ public sealed class LanguageService : IAsyncDisposable
             _status[languageId] = status;
             StatusChanged?.Invoke(this, (languageId, status));
         };
+        client.GeneratedDocumentsChanged += (_, _) => GeneratedDocumentsChanged?.Invoke(this, EventArgs.Empty);
         client.FilesReloaded += (_, p) => FilesReloaded?.Invoke(this, [.. p.Uris.Select(DocumentUris.ToPath).OfType<string>()]);
         client.Log += (_, line) => Log?.Invoke(this, $"[{languageId}] {line}");
         client.Crashed += (_, e) =>
@@ -717,6 +718,25 @@ public sealed class LanguageService : IAsyncDisposable
 
     /// <summary>Closed files of loaded projects changed on disk, and their language host has read them again (paths, in batches).</summary>
     public event EventHandler<IReadOnlyList<string>>? FilesReloaded;
+
+    /// <summary>The source-generated files a language host listed may have changed: projects or their generators did.</summary>
+    public event EventHandler? GeneratedDocumentsChanged;
+
+    /// <summary>
+    /// A build ended: the C# language service takes the analyzers and source generators it made (#943). A service that
+    /// starts later reads them then.
+    /// </summary>
+    public async Task ProjectsBuiltAsync(string languageId)
+    {
+        try
+        {
+            await (RunningClient(languageId)?.ProjectsBuiltAsync(_lifetime.Token) ?? Task.CompletedTask).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or JsonRpcConnectionLostException or OperationCanceledException or InvalidOperationException)
+        {
+            Log?.Invoke(this, $"[{languageId}] Not told that a build ended: {ex.Message}");
+        }
+    }
 
     /// <summary>
     /// The language hosts have these projects as they are now, and the solution isn't loading: raised once a load ends,
