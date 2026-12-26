@@ -99,7 +99,9 @@ internal sealed class AnalyzerLoader : IAnalyzerAssemblyLoader
                 }
 
                 _files[path] = FileStamp.Of(path); // before it's read: one rewritten meanwhile is seen as changed
-                using var stream = File.OpenRead(path);
+
+                // Shared with writers: a build that replaces the file meanwhile isn't refused (Windows).
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 var assembly = LoadFromStream(stream);
                 _loaded[path] = assembly;
                 return assembly;
