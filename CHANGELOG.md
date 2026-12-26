@@ -14,6 +14,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed: every command of an agent that sets `NPM_CONFIG_PROGRESS` was refused**: that variable and three like it only change how progress is drawn, so an agent may set them now.
 - **Fixed: text and buttons of dialogs were cut off in a narrow window**: the ways to sign in in Connect, and the buttons of a dialog that has many.
 - **Fixed: thin lines showed in the terminal between the rows of a painted background**, most visibly in a light theme.
+- **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the pi template installs pi's command-line tool 1.12.0 (it was 1.11.0).
 - **Check Connection and Manage Agents** name the agent as you know it, and offer to sign out only of agents that can.
 
 ## 1.6.0
@@ -34,6 +35,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed: Enter in a dialog opened from the Start button's menu also started the app**: the button had the focus again when the key came up. Enter now also accepts a dialog while one of its options or check boxes has the focus, and the arrows pick among its options.
 - **Fixed: an edit made while debugging could be lost when the Visual Basic workload arrived** ([user guide](docs/user-guide/visual-basic.md)): the C# language service started again with it at once and the debug session's Hot Reload went with it, so **Continue** ran the old code and nothing said so. It now starts again once debugging ends.
 - **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the templates connect Claude 0.119.2 (it was 0.119.0) and Codex 2.18.0 (it was 2.16.1), the ACP registry's versions on 2026-12-25.
+- **Safer MySQL and MariaDB connections** ([user guide](docs/user-guide/data.md)): the driver moves to MySqlConnector 3.1, whose security fixes check a server's certificate properly when the connection string names a certificate authority (`SslCa`), and no longer send Windows credentials to a server that wasn't verified. With `SSL Mode` `VerifyCA` or `VerifyFull`, a server whose certificate isn't trusted or is revoked is now refused.
 - **Fixed: on Windows, stopping a program could leave the ones it had started running**: a database or public tunnel, a port forward or another tool that ended just as the IDE stopped it could also show an error.
 - **Fixed: Solution Explorer's search could show no match in an open folder**: with a folder open rather than a solution, a search whose listing came quickly could be replaced by an older one, and files that match didn't show until the text was changed.
 - **Fixed: the NuGet Package Manager's source list was blank, and Browse could show every source's packages** ([user guide](docs/user-guide/packages.md#package-sources), [#914](https://github.com/codalus-dev/codalus-ide/pull/914)): the list now shows **All sources** when the window opens. After you change the package sources, it keeps the source you picked, or goes back to **All sources** when that one is gone, and Browse searches again in the source it shows.
