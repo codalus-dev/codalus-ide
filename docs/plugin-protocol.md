@@ -38,6 +38,7 @@ A protocol major mismatch in `initialize` is an error. On a minor mismatch, both
 | `window/showViewDocument` | host → shell | request | `{pluginId, viewId, title, icon?, tooltip?, activate}` → `{}`: opens a document tab showing the declarative view `viewId` (`view/set`, `view/event`), or brings it to the front. The user closing it comes as a `view/event` whose `elementId` is `viewId` and `kind` is `close`. Since 1.7.0. |
 | `window/closeViewDocument` | host → shell | notification | `{pluginId, dialogId}` (`dialogId` is the view's id): closes a view document; no `close` event follows. Since 1.7.0. |
 | `window/pickFolder` | host → shell | request | `{pluginId, title?, folder?}` → `{path?}`: the OS's folder picker. Since 1.6.0. |
+| `window/showMergeEditor` | host → shell | request | `{pluginId, path, base, current, incoming, currentName?, incomingName?}` → `{text?}`: the merge editor on a file's three versions, resolved when the user accepts the merge (`text`) or closes the tab (null). Null at once when the file's merge editor is open already: it comes to the front. Since 1.8.0. |
 | `output/append` | host → shell | notification | `{pluginId, channel, text}` (channels are created on first use) |
 | `output/clear` | host → shell | notification | `{pluginId, channel}` |
 | `output/show` | host → shell | notification | `{pluginId, channel}` |
@@ -67,7 +68,7 @@ Since protocol 0.2 (API 0.2.1). Only plugins loaded with `enableProposedApi` use
 | `workspace/projectOutput` | host → shell | request | `{path, targetFramework?}` → `{path, targetFramework?, targetPath?, runCommand?, runArguments?, runWorkingDirectory?}` |
 | `workspace/packages` | host → shell | request | `{path}` → `{packages: [{id, requestedVersion?, resolvedVersion?, isTransitive, targetFrameworks}]}` (API 0.2.2) |
 | `workspace/properties` | host → shell | request | `{path, names}` → `{values: {name: value}}`, evaluated with the active configuration (API 0.2.2) |
-| `workspace/testCandidates` | host → shell | request | `{uris}` → `{documents: [{uri, candidates: [{kind: class\|method, name, type, namespace?, range, selectionRange, parameterized}]}]}` |
+| `workspace/testCandidates` | host → shell | request | `{uris}` → `{documents: [{uri, candidates: [{kind: class\|method, name, type, namespace?, range, selectionRange, parameterized, uri?}]}]}` (`uri`: the file that declares an inherited test, API 1.8.0) |
 | `workspace/typeOutline` | host → shell | request | `{uri, line, character}` → `{outline?: {name, namespace?, nestedName, isStatic, hasParameterlessConstructor, methods: [{name, returnType, parameters: [{name, type}], isStatic, isAsync, line}], selectedMethod?}}` |
 | `workspace/solutionChanged` | shell → host | notification | `{}` (coalesced) |
 | `workspace/documentsChanged` | shell → host | notification | `{uris}` (edited or saved, batched) |

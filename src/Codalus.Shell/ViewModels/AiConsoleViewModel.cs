@@ -38,6 +38,11 @@ public interface IAiConsoleHost
     /// <summary>Installs the CLI of <paramref name="agent"/> the way its template knows, or opens its page.</summary>
     Task InstallAiConsoleCliAsync(string agent);
 
+    /// <summary>Follow Agent (M91): the file a running agent is on opens.</summary>
+    bool FollowsAgent { get; }
+
+    Task ToggleFollowAgentAsync();
+
     /// <summary>Shows AI Chat.</summary>
     void ShowAiChatWindow();
 
@@ -53,6 +58,7 @@ public sealed class AiConsoleTabViewModel(string agent, string displayName, Agen
     private bool _exited;
     private bool _ideTools;
     private int _number = 1;
+    private IReadOnlyList<Codalus.Workbench.Ai.AiPlanEntry> _plan = [];
 
     /// <summary>The agent's name in <c>ai.agents</c>.</summary>
     public string Agent { get; } = agent;
@@ -111,6 +117,26 @@ public sealed class AiConsoleTabViewModel(string agent, string displayName, Agen
         internal set => SetField(ref _ideTools, value);
     }
 
+    /// <summary>The CLI's to-do list (M91), as it last reported it; empty where it has none.</summary>
+    public IReadOnlyList<Codalus.Workbench.Ai.AiPlanEntry> Plan
+    {
+        get => _plan;
+        internal set
+        {
+            if (!_plan.SequenceEqual(value))
+            {
+                _plan = value;
+                OnPropertyChanged(nameof(Plan));
+                OnPropertyChanged(nameof(HasPlan));
+                OnPropertyChanged(nameof(PlanTitle));
+            }
+        }
+    }
+
+    public bool HasPlan => _plan.Count > 0;
+
+    public string PlanTitle => Localizer.Get("agentPlan.title", "Plan") + " · " + Controls.AgentPlanView.Progress(_plan);
+
     public string Title
     {
         get => _title;
@@ -163,6 +189,7 @@ public sealed class AiConsoleViewModel : ObservableObject
         ConnectCommand = new RelayCommand(() => _ = _host.ConnectAgentFromAiConsoleAsync());
         InstallCommand = new RelayCommand(() => _ = _host.InstallAiConsoleCliAsync(_installAgent!), () => _installAgent is not null);
         ShowChatCommand = new RelayCommand(_host.ShowAiChatWindow);
+        FollowCommand = new RelayCommand(() => _ = _host.ToggleFollowAgentAsync());
         Refresh();
     }
 
@@ -187,6 +214,12 @@ public sealed class AiConsoleViewModel : ObservableObject
     public ICommand InstallCommand { get; }
 
     public ICommand ShowChatCommand { get; }
+
+    public ICommand FollowCommand { get; }
+
+    public bool FollowsAgent => _host.FollowsAgent;
+
+    internal void OnFollowAgentChanged() => OnPropertyChanged(nameof(FollowsAgent));
 
     /// <summary>The label every console shows (ADR 0095, amending ADR 0079's).</summary>
     public static string Label => Localizer.Get("msg.aiConsole.label", "External agent's own CLI: it uses its own provider and data policy, and changes files and runs commands itself, asking you with its own prompts. Codalus doesn't preview its edits.");

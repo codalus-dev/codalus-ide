@@ -135,6 +135,20 @@ public sealed class PackageIntegrationTests : IAsyncLifetime
 
     private static string Text(string path) => File.ReadAllText(path).ReplaceLineEndings("\n");
 
+    [Fact]
+    public async Task Opening_restores_a_solution_of_only_multi_targeted_projects_that_was_never_restored()
+    {
+        // Such a project knows its assets file only through the imports its first restore writes, so the check before the
+        // restore found no project to restore and called the packages up to date.
+        var solution = Path.Combine(Fixture, "Multi.slnx");
+        File.WriteAllText(solution, """<Solution><Project Path="src/Multi/Multi.csproj" /></Solution>""");
+        var restored = WaitForRestoreAsync();
+        await _service.OpenAsync(solution, trusted: true, restore: true, Timeout());
+        Assert.Equal("succeeded", await restored);
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Multi)!, "obj", "project.assets.json")));
+        await WaitUntilAsync(() => _service.Projects.GetValueOrDefault(Multi) is { Restored: true });
+    }
+
     // ------------------------------------------------------------------ feeds
 
     [Fact]

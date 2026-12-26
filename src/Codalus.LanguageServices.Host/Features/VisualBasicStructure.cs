@@ -266,7 +266,7 @@ internal static class VisualBasicTestCandidates
     public static string? RootNamespace(CompilationOptions options) =>
         options is Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilationOptions vb ? vb.RootNamespace : null;
 
-    public static TestCandidate[] Find(SyntaxNode root, SourceText text, string? rootNamespace)
+    public static TestCandidate[] Find(SyntaxNode root, SourceText text, string? rootNamespace, TestSymbols? symbols = null)
     {
         var results = new List<TestCandidate>();
         foreach (var type in root.DescendantNodes(n => n is CompilationUnitSyntax or NamespaceBlockSyntax or TypeBlockSyntax).OfType<TypeBlockSyntax>())
@@ -283,18 +283,26 @@ internal static class VisualBasicTestCandidates
             {
                 var statement = method.SubOrFunctionStatement;
                 var names = Names(statement.AttributeLists).ToList();
-                if (TestCandidatesFeature.TestAttributeOf(names) is not { } attribute)
+                var attribute = TestCandidatesFeature.TestAttributeOf(names);
+                var byType = false;
+                if (attribute is null && (names.Count == 0 || symbols is null || !symbols.IsTest(statement, out byType)))
                 {
                     continue;
                 }
 
-                var parameterized = statement.ParameterList?.Parameters.Count > 0 || TestCandidatesFeature.s_parameterizedAttributes.Contains(attribute)
+                var parameterized = byType || statement.ParameterList?.Parameters.Count > 0 || attribute is not null && TestCandidatesFeature.s_parameterizedAttributes.Contains(attribute)
                     || names.Any(TestCandidatesFeature.s_parameterizedAttributes.Contains);
                 methods.Add(new TestCandidate(TestCandidateKinds.Method, statement.Identifier.ValueText, typeName, ns,
                     Positions.ToRange(text, WithoutAttributes(method, statement.AttributeLists)), Positions.ToRange(text, statement.Identifier.Span), parameterized));
             }
 
             var statementOfType = type.BlockStatement;
+            if (symbols is not null && type.Inherits.Count > 0)
+            {
+                methods.AddRange(symbols.Inherited(statementOfType, typeName, ns, methods.Select(m => m.Name), Positions.ToRange(text, WithoutAttributes(type, statementOfType.AttributeLists)),
+                    n => n is MethodStatementSyntax statement ? WithoutAttributes(n.Parent is MethodBlockSyntax block ? block : n, statement.AttributeLists) : n.Span));
+            }
+
             if (methods.Count > 0 || Names(statementOfType.AttributeLists).Any(TestCandidatesFeature.s_classAttributes.Contains))
             {
                 results.Add(new TestCandidate(TestCandidateKinds.Class, statementOfType.Identifier.ValueText, typeName, ns,
@@ -305,6 +313,13 @@ internal static class VisualBasicTestCandidates
 
         return [.. results];
     }
+
+    /// <summary>As <see cref="TestCandidatesFeature.NeedsSymbols"/>.</summary>
+    public static bool NeedsSymbols(SyntaxNode root) =>
+        root.DescendantNodes(n => n is CompilationUnitSyntax or NamespaceBlockSyntax or TypeBlockSyntax).OfType<ClassBlockSyntax>()
+            .Any(type => type.Inherits.Count > 0
+                || type.Members.OfType<MethodBlockSyntax>().Select(m => Names(m.SubOrFunctionStatement.AttributeLists).ToList())
+                    .Any(names => TestCandidatesFeature.TestAttributeOf(names) is null && names.Any(TestSymbols.IsUnknown)));
 
     private static IEnumerable<string> Names(SyntaxList<AttributeListSyntax> lists) =>
         lists.SelectMany(l => l.Attributes).Select(a =>

@@ -36,7 +36,7 @@ public sealed partial class ShellHost
     private void InitializeBuild()
     {
         Builds = new BuildService(Solutions, Workbench.Output);
-        Runs = new RunService(Solutions, Workbench.Output, uri => OpenExternalUrl(uri));
+        Runs = new RunService(Solutions, Workbench.Output, uri => OpenExternalUrl(RunPage(uri)));
         Runs.CheckProjectRuntime = CheckProjectRuntimeAsync;
         Runs.PrepareWsl = PrepareWslAsync; // the WSL launch profile's .NET there (M14c)
         Builds.Started += (_, request) =>
@@ -100,6 +100,7 @@ public sealed partial class ShellHost
             return false;
         }
 
+        await WaitForBackgroundBuildAsync().ConfigureAwait(true);
         if (Builds.IsBuilding)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.build.aBuildIsAlreadyRunning", "A build is already running."), TimeSpan.FromSeconds(4));
@@ -229,7 +230,7 @@ public sealed partial class ShellHost
             Tooltip = Localizer.Format("msg.build.buildFinishedTooltip", "{0}, {1}. Click to show the build output.", counts, TimeSpan.FromMilliseconds(result.ElapsedMilliseconds).ToString("mm\\:ss\\.f", CultureInfo.CurrentCulture)),
             AccessibleName = $"{outcome}: {counts}",
         });
-        if (!result.Succeeded && !result.Canceled && result.Errors > 0)
+        if (!result.Succeeded && !result.Canceled && result.Errors > 0 && !completed.Request.Background)
         {
             Layout.ShowToolWindow(ErrorListViewModel.ToolWindowId, focus: false);
         }

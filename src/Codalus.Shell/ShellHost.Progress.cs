@@ -1,4 +1,5 @@
 using System.Globalization;
+using Codalus.Diagnostics.BenchEvents;
 using Codalus.Projects.Protocol;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
@@ -19,6 +20,7 @@ public sealed partial class ShellHost
     public const string ShowTasksCommand = "workbench.showRunningTasks";
 
     private ProgressTask? _loadTask;
+    private ProgressTask? _checkTask;
     private ProgressTask? _restoreTask;
     private ProgressTask? _buildTask;
 
@@ -37,6 +39,16 @@ public sealed partial class ShellHost
 
         // The IDE's own tasks.
         Solutions.ProgressChanged += (_, progress) => Ui.Post(() => OnLoadProgress(progress));
+        Solutions.CheckProgressChanged += (_, progress) => Ui.Post(() => OnCheckProgress(progress));
+        Solutions.SolutionChanged += (_, _) => Ui.Post(() =>
+        {
+            if (Solutions.CheckProgress is null)
+            {
+                // Closed, or opened again, while its projects were checked: that check's end never comes.
+                _checkTask?.End();
+                _checkTask = null;
+            }
+        });
         Solutions.RestoreStateChanged += (_, _) => Ui.Post(OnRestoreProgress);
         Builds.Started += (_, request) => Ui.Post(() =>
         {
@@ -76,6 +88,35 @@ public sealed partial class ShellHost
                 : Localizer.Format("msg.progress.loadingProjectOf", "Loading project {0} of {1}", progress.Evaluated + 1, progress.Total),
             100.0 * progress.Evaluated / progress.Total);
     }
+
+    /// <summary>
+    /// The projects of a solution opened again are shown as they were evaluated last and evaluated again (ADR 0147): the
+    /// status bar says so until they all are, as it says "Loading projects" for a solution that has nothing kept.
+    /// </summary>
+    private void OnCheckProgress(EvaluationProgressParams progress)
+    {
+        if (progress.Completed || progress.Total == 0)
+        {
+            _checkTask?.End();
+            _checkTask = null;
+            if (!_checkReported)
+            {
+                _checkReported = true;
+                BenchEvents.Emit(BenchEventNames.SolutionChecked);
+            }
+
+            return;
+        }
+
+        _checkTask ??= Workbench.Progress.Begin(Localizer.Get("msg.progress.checkingProjects", "Checking projects"), "Solution");
+        _checkTask.Report(
+            progress.Current is { } current
+                ? Localizer.Format("msg.progress.checkingProjectOfCurrent", "Checking project {0} of {1}: {2}", progress.Evaluated + 1, progress.Total, current)
+                : Localizer.Format("msg.progress.checkingProjectOf", "Checking project {0} of {1}", progress.Evaluated + 1, progress.Total),
+            100.0 * progress.Evaluated / progress.Total);
+    }
+
+    private bool _checkReported;
 
     private void OnRestoreProgress()
     {

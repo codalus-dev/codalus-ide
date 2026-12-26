@@ -82,6 +82,12 @@ public sealed record PickFolderParams(string PluginId, string? Title, string? Fo
 
 public sealed record PickFolderResult(string? Path);
 
+/// <summary>A file's versions for the merge editor (API 1.8.0).</summary>
+public sealed record ShowMergeEditorParams(string PluginId, string Path, string Base, string Current, string Incoming, string? CurrentName, string? IncomingName);
+
+/// <summary>The merged text, or null when the tab was closed without accepting it.</summary>
+public sealed record ShowMergeEditorResult(string? Text);
+
 /// <summary>A plugin's task (API 1.0): <see cref="Id"/> is the host's, unique within it.</summary>
 public sealed record ProgressStartParams(string PluginId, string Id, string Title, bool Cancellable);
 

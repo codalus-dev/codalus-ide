@@ -31,6 +31,12 @@ public sealed record ProjectsUpdateParams(ProjectData[] Projects)
 
 public sealed record ProjectsRemoveParams(string[] Paths);
 
+/// <summary>A build ended (<see cref="Methods.ProjectsBuilt"/>).</summary>
+public sealed record ProjectsBuiltParams;
+
+/// <summary>What the source generators wrote may have changed (<see cref="Methods.GeneratedDocumentsChanged"/>).</summary>
+public sealed record GeneratedDocumentsChangedParams;
+
 public sealed record DocumentOptionsParams(TextDocumentIdentifier TextDocument);
 
 /// <summary>
@@ -142,9 +148,13 @@ public static class WorkspaceStates
 /// <summary>Server → client: progress of loading projects (status bar, benchmarks).</summary>
 public sealed record WorkspaceStatusParams(string State, int Projects, int Documents);
 
+/// <summary>Server → client: closed files of loaded projects that changed on disk (a branch switched, an agent's edit), read again.</summary>
+public sealed record FilesReloadedParams(string[] Uris);
+
 /// <summary>
-/// Finds tests in source (ADR 0010): methods and classes with known test attributes, from syntax only, so it works
-/// before design-time builds. Documents the host knows use their current text (unsaved edits); others are read from disk.
+/// Finds tests in source (ADR 0010): methods and classes with known test attributes, from syntax, so it works before
+/// design-time builds, and once the solution has loaded also inherited tests and those whose attribute derives from a
+/// framework's under another name. Documents the host knows use their current text (unsaved edits); others are read from disk.
 /// </summary>
 public sealed record TestCandidatesParams(TextDocumentIdentifier[] TextDocuments);
 
@@ -167,9 +177,23 @@ public sealed record TestCandidate(
     string? Namespace,
     Range Range,
     Range SelectionRange,
-    bool Parameterized);
+    bool Parameterized)
+{
+    /// <summary>
+    /// The file that declares the test when it isn't the scanned one (inherited from a class there); the ranges are in it.
+    /// A test inherited from an assembly has none, and its class's range.
+    /// </summary>
+    public string? Uri { get; init; }
+}
 
-public sealed record DocumentTestCandidates(string Uri, TestCandidate[] Candidates);
+/// <summary>
+/// The tests of one document. <see cref="DependsOn"/> are the other source files they come from (base classes, attribute
+/// classes), as URIs: when one changes, this document's tests may have too.
+/// </summary>
+public sealed record DocumentTestCandidates(string Uri, TestCandidate[] Candidates)
+{
+    public string[]? DependsOn { get; init; }
+}
 
 public sealed record TestCandidatesResult(DocumentTestCandidates[] Documents);
 

@@ -40,6 +40,7 @@ public sealed class EditorOptions : ObservableObject
     public const string StickyScrollKey = "editor.stickyScroll";
     public const string OverviewRulerKey = "editor.overviewRuler";
     public const string NavigationBarKey = "editor.navigationBar";
+    public const string ColorSwatchesKey = "editor.colorDecorators";
     public const string PerfTipsKey = "debug.perfTips";
     public const string InlineValuesKey = "debug.inlineValues";
     public const string CodeThatWontRunKey = "debug.grayCodeThatWontRun";
@@ -168,6 +169,9 @@ public sealed class EditorOptions : ObservableObject
 
     public bool NavigationBar { get; private set; }
 
+    /// <summary>Show a square of its color before each CSS color, which opens the color picker (issue 903).</summary>
+    public bool ColorSwatches { get; private set; }
+
     /// <summary>Show the elapsed time at the current statement while debugging (ADR 0021).</summary>
     public bool PerfTips { get; private set; }
 
@@ -193,6 +197,7 @@ public sealed class EditorOptions : ObservableObject
         StickyScroll = settings.GetBoolean(StickyScrollKey, true);
         OverviewRuler = settings.GetBoolean(OverviewRulerKey, true);
         NavigationBar = settings.GetBoolean(NavigationBarKey, true);
+        ColorSwatches = settings.GetBoolean(ColorSwatchesKey, true);
         PerfTips = settings.GetBoolean(PerfTipsKey, true);
         InlineValues = settings.GetBoolean(InlineValuesKey, true);
         GrayCodeThatWontRun = settings.GetBoolean(CodeThatWontRunKey, true);
@@ -379,7 +384,7 @@ public interface IEditorServices
     Codalus.Workbench.Testing.TestService Tests { get; }
 
     /// <summary>The test margin's menu for a test (Run, Debug, Run with Coverage, Show in Test Explorer).</summary>
-    void ShowTestMenu(Codalus.Workbench.Testing.TestNode test, Avalonia.Controls.Control anchor);
+    void ShowTestMenu(IReadOnlyList<Codalus.Workbench.Testing.TestNode> tests, Avalonia.Controls.Control anchor);
 
     /// <summary>The editor's context menu (the <c>editor/context</c> menu location) at the caret.</summary>
     void ShowEditorContextMenu(CodeEditorController editor, Avalonia.Controls.Control anchor);
@@ -448,6 +453,17 @@ public interface IEditorAgentChanges
 
     /// <summary>Opens the turn's review of the file as a document.</summary>
     Task ReviewAsync(EditorAgentFile file);
+
+    /// <summary>Whether the change being made to a document is a running agent's (M91): its own edit, or a reload while one runs.</summary>
+    bool IsAgentEdit(bool reload) => false;
+
+    /// <summary>Follow Agent shows this file now: its editor scrolls to what the agent changes.</summary>
+    bool IsFollowed(string path) => false;
+
+    /// <summary>A key or a mouse button was pressed in an editor: Follow Agent waits.</summary>
+    void NoteUse()
+    {
+    }
 
     /// <summary>An editor's agent changes were worked out again (on the UI thread): the palette's commands follow.</summary>
     void EditsUpdated();

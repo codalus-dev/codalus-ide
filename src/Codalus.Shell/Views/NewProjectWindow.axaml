@@ -341,6 +341,14 @@
               <controls:Icon DockPanel.Dock="Left" Kind="error" Classes="error" Width="12" Height="12" Margin="0,2,4,0" VerticalAlignment="Top" />
               <TextBlock Classes="error" Text="{Binding TargetError}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
             </DockPanel>
+            <StackPanel x:Name="NestedWarningPanel" Margin="0,8,0,0" Spacing="8" IsVisible="{Binding NestedWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <DockPanel>
+                <controls:Icon DockPanel.Dock="Left" Kind="warning" Classes="warning" Width="12" Height="12" Margin="0,2,4,0" VerticalAlignment="Top" />
+                <TextBlock Classes="warning" Text="{Binding NestedWarning}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              </DockPanel>
+              <Button x:Name="FolderBesideButton" Content="{l:T newProject.folderBeside}" ToolTip.Tip="{Binding FolderBeside}" Click="OnFolderBesideClick"
+                      IsVisible="{Binding FolderBeside, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </DockPanel>

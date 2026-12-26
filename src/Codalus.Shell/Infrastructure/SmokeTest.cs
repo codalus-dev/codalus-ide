@@ -871,6 +871,21 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M60b: this app as an agent starts it, headless (codalus mcp --folder) on the trusted solution: no window, no agent.
         await StepAsync("ai.headless", "M60b", "codalus mcp --folder: this app with no window on the trusted solution lists the IDE's tools, answers a read, runs an action under allow, refuses an untrusted folder, and ends when its input closes", HeadlessMcpStepAsync, "projects.open").ConfigureAwait(true);
 
+        // ADR 0147: a solution opened again, with all that the steps above did to it.
+        await StepAsync("projects.reopen", "ADR 0147", "A solution opened again shows its projects as they were evaluated in the last session, then checks every one", async () =>
+        {
+            var solution = Path.Combine(_folder, "BuildAndRun.slnx");
+            var kept = Path.Combine(Codalus.Projects.Protocol.SolutionStateLayout.Directory(solution, isFolder: false), "evaluation");
+            await WaitAsync(() => Directory.Exists(kept) && Directory.EnumerateFiles(kept, "*.json", SearchOption.AllDirectories).Count() >= 2, $"the projects' evaluations are kept in {kept}", 60).ConfigureAwait(true);
+            await shell.OpenSolutionAsync(solution).ConfigureAwait(true);
+            await WaitAsync(() => shell.Solutions.Projects.Count == 2 && shell.Solutions.Progress is { Completed: true }, "both projects are loaded", 240).ConfigureAwait(true);
+            Check(shell.Solutions.Progress is { Kept: true }, "the projects were shown as evaluated in the last session, before any was evaluated");
+            await WaitAsync(() => shell.Solutions.CheckProgress is { Completed: true }, "both projects are evaluated again", 240).ConfigureAwait(true);
+            await WaitAsync(() => shell.Explorer.Rows.Any(r => r is { Name: "Hello", IsStartup: true }) && shell.Explorer.Rows.Any(r => r.Name == "Greetings"), "the Solution Explorer shows the projects").ConfigureAwait(true);
+            await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: "ready", Projects: 2 }, "the C# workspace is ready with 2 projects", 360).ConfigureAwait(true);
+            await WaitAsync(() => shell.Workbench.Progress.Running.All(t => t.Source != "Solution"), "the status bar no longer says the projects are checked", 60).ConfigureAwait(true);
+        }, "projects.open").ConfigureAwait(true);
+
         // M8: testing, on part of samples/Testing (xUnit on VSTest and on Microsoft.Testing.Platform).
         await StepAsync("testing.discover", "M8", "The Test Explorer lists tests from source; the solution closed for it keeps its session in .codalus/state", async () =>
         {
@@ -932,6 +947,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // gallery, whose error states would be in its picture.
         await StepAsync("ai.agentChanges", "M88", "Agent Changes lists a turn with its prompt and the files it changed; a file opens as a diff with Keep and Undo, and undoing the turn puts both files back", AgentChangesStepAsync, "testing.discover").ConfigureAwait(true);
 
+        // M91 (ADR 0150) and M93 (ADR 0151), before the gallery as well.
+        await StepAsync("ai.agentActivity", "M91", "A running agent's files are marked on the tabs and in Solution Explorer, an open file shows what it wrote, its plan is beside AI Console and the status bar says what it does (a stand-in CLI, its turn played by the step)", AgentActivityStepAsync, "testing.discover").ConfigureAwait(true);
+        await StepAsync("ai.agentRules", "M93", "Generate Agent Rules writes AGENTS.md from the solution; Solution Explorer lists it under Agent Rules, and a link to a file that isn't there is in the Error List", AgentRulesStepAsync, "testing.discover").ConfigureAwait(true);
+
         // M79a (ADR 0143): the Kubernetes window on the stand-in kubectl: a context's pods with their health, a followed
         // log, a deployment's YAML and a production context's banner. Before the gallery, which photographs it with data.
         await StepAsync("kubernetes.window", "M79a", "The Kubernetes window on the stand-in kubectl: the current context's pods with a crashing one in red, a pod's log followed, a deployment's YAML without managedFields, and a production context's red banner", KubernetesStepAsync).ConfigureAwait(true);
@@ -946,6 +965,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         {
             await StepAsync("kubernetes.debug", "M79c", kubernetesDebugTitle, KubernetesDebugStepAsync).ConfigureAwait(true);
         }
+
+        // M102a (ADR 0148): the Tunnels window on the stand-in cloudflared: nothing reaches a network. Before the gallery.
+        await StepAsync("tunnels.window", "M102a", "Tunnels on the stand-in cloudflared: New Tunnel creates nothing until who can open it is picked, a typed port gets a public URL in the Tunnels window, and closing the tunnel ends cloudflared", TunnelsStepAsync, "testing.discover").ConfigureAwait(true);
 
         // M34d: the UI gallery with data (the Testing solution after its runs), the documents, the chrome and the error states.
         await StepAsync("shell.gallery", "M34d", "The gallery: every tool window with data, the documents and the window's tabs, the error states, Code Search's results, the color theme cards and the WCF references page (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryDataStepAsync, "testing.run").ConfigureAwait(true);
@@ -1223,8 +1245,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("web.languages", "M16", "Node.js and the web language servers install on demand and serve TypeScript and HTML", WebLanguagesStepAsync).ConfigureAwait(true);
         await StepAsync("web.razorHtml", "M16", "HTML and CSS inside a Razor file come from the HTML server", RazorHtmlStepAsync, "web.languages").ConfigureAwait(true);
+        await StepAsync("web.cssColors", "ADR 0152", "A stylesheet's colors have their squares, and Edit Color opens the color picker on the caret's", CssColorsStepAsync, "blazor.razor").ConfigureAwait(true);
         await StepAsync("web.npm", "M16", "The Task Runner Explorer restores npm packages, runs a script, and a build runs its Before Build script", NpmStepAsync).ConfigureAwait(true);
         await StepAsync("web.eslint", "M16", "The project's ESLint lints a script and its Prettier formats it", EslintStepAsync, "web.languages").ConfigureAwait(true);
+
+        await StepAsync("fsharp.tests", "M96", "samples/FSharp opened and not built: its Expecto tests are in the Test Explorer and have run icons in the editor", FSharpTestsStepAsync).ConfigureAwait(true);
 
         await StepAsync("dotnet.net11", "M30", "A .NET 11 solution opens with the .NET 11 SDK, builds, and runs on .NET 11", async () =>
         {

@@ -105,12 +105,12 @@ public sealed partial class ShellHost
                 var title = oldText is null
                     ? Localizer.Format("msg.acp.agentCreates", "The external agent {0} creates {1}", agent, relative)
                     : Localizer.Format("msg.acp.agentChanges", "The external agent {0} changes {1}", agent, relative);
-                var choice = await shell.ShowCancellableAsync(new DialogRequest(title, Localizer.Get("msg.acp.changesInOneFile", "Changes in 1 file:"), [apply, Localizer.Get("msg.acp.reject", "Reject")])
+                var choice = await shell.WhileAgentWaitsAsync(title, () => shell.ShowCancellableAsync(new DialogRequest(title, Localizer.Get("msg.acp.changesInOneFile", "Changes in 1 file:"), [apply, Localizer.Get("msg.acp.reject", "Reject")])
                 {
                     Details = details,
                     Icon = "edit",
                     Context = Context(agent, relative),
-                }, cancellationToken).ConfigureAwait(true);
+                }, cancellationToken)).ConfigureAwait(true);
                 if (choice.Button != apply)
                 {
                     return false;
@@ -132,7 +132,7 @@ public sealed partial class ShellHost
                     return await shell.ApplyWorkspaceEditAsync(preview).ConfigureAwait(true);
                 }
 
-                return await shell.ApplyWorkspaceEditAsync(Edit(path, model.Text.Text, newText, model.Version)).ConfigureAwait(true);
+                return await shell.AsAgentEditAsync(() => shell.ApplyWorkspaceEditAsync(Edit(path, model.Text.Text, newText, model.Version))).ConfigureAwait(true);
             }).Unwrap();
 
         /// <summary>The dialog's context line (M34h's dialog frame): which external agent asks, and what it acts on.</summary>
@@ -187,7 +187,7 @@ public sealed partial class ShellHost
                     details.AddRange(DiffLines(diff));
                 }
 
-                var choice = await shell.ShowCancellableAsync(new DialogRequest(
+                var choice = await shell.WhileAgentWaitsAsync(prompt.Title, () => shell.ShowCancellableAsync(new DialogRequest(
                     Localizer.Format("msg.acp.permissionTitle", "Allow {0}?", prompt.Agent),
                     Localizer.Format("msg.acp.permissionMessage", "The external agent {0} asks to: {1}", prompt.Agent, prompt.Title),
                     [.. buttons.Select(b => b.Label)])
@@ -196,7 +196,7 @@ public sealed partial class ShellHost
                     DefaultButton = reject,
                     Icon = "shield",
                     Context = Context(prompt.Agent, prompt.Kind),
-                }, cancellationToken).ConfigureAwait(true);
+                }, cancellationToken)).ConfigureAwait(true);
                 return buttons.FirstOrDefault(b => b.Label == choice.Button).OptionId is { Length: > 0 } id ? id : null;
             }).Unwrap();
 
@@ -208,7 +208,7 @@ public sealed partial class ShellHost
                 var where = root is null || string.Equals(folder, root, StringComparison.Ordinal) ? Localizer.Get("msg.acp.theWorkspace", "the workspace") : Path.GetRelativePath(root, folder);
                 var allow = Localizer.Get("msg.acp.allow", "Allow");
                 var reject = Localizer.Get("msg.acp.reject", "Reject");
-                var choice = await shell.ShowCancellableAsync(new DialogRequest(
+                var choice = await shell.WhileAgentWaitsAsync(commandLine, () => shell.ShowCancellableAsync(new DialogRequest(
                     Localizer.Get("msg.acp.runTitle", "Run this command?"),
                     Localizer.Format("msg.acp.runMessage", "The external agent {0} wants to run a command in {1}:", agent, where),
                     [allow, reject])
@@ -224,7 +224,7 @@ public sealed partial class ShellHost
                     DefaultButton = reject,
                     Icon = "terminal",
                     Context = Context(agent, where),
-                }, cancellationToken).ConfigureAwait(true);
+                }, cancellationToken)).ConfigureAwait(true);
                 return choice.Button == allow;
             }).Unwrap();
 
@@ -341,7 +341,17 @@ public sealed partial class ShellHost
                     throw new McpException(reason);
                 }
 
-                return await shell.IdeToolAsync(tool, args, agent, ct).ConfigureAwait(true);
+                var result = await shell.IdeToolAsync(tool, args, agent, ct).ConfigureAwait(true);
+                if (!result.IsError && turns is not null)
+                {
+                    await turns("file", args.ValueKind == System.Text.Json.JsonValueKind.Object ? args.GetRawText() : null).ConfigureAwait(true);
+                }
+                else if (!result.IsError)
+                {
+                    shell.ReportIdeToolFile(ChatTurnSource, args);
+                }
+
+                return result;
             }).Unwrap());
             Interlocked.Increment(ref shell._agentPipes);
             var (path, assembly) = shell.McpExecutable;

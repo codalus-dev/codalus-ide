@@ -372,6 +372,7 @@ public sealed class WebsiteTests : IDisposable
     [Theory]
     [InlineData("1.4")]
     [InlineData("1.5")]
+    [InlineData("1.6")]
     public async Task The_releases_showcase_is_on_the_whats_new_home_and_features_pages_with_its_pictures_and_guide_sections(string release)
     {
         var options = Options(stable: $"v{release}.0");

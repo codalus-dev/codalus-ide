@@ -158,6 +158,17 @@ internal static class ScriptedDap
                         ["variablesReference"] = 0,
                     };
                     break;
+                case "configurationDone" when launch is { } stuck && Option(stuck, "startSticks") == "true" && FailsToStart(launch):
+                    {
+                        // As netcoredbg gets stuck now and then (Linux CI, run 51558380180): it reports the program's
+                        // process and first thread, says the start worked, and nothing comes after.
+                        var held = StartProgram(StartsFile(stuck) + ".programs");
+                        await EventAsync(output, "thread", new JsonObject { ["reason"] = "started", ["threadId"] = held });
+                        await EventAsync(output, "process", new JsonObject { ["name"] = "program", ["systemProcessId"] = held, ["isLocalProcess"] = true, ["startMethod"] = "launch" });
+                        await RespondAsync(output, requestSeq, command, null);
+                        continue;
+                    }
+
                 case "configurationDone" when FailsToStart(launch):
                     {
                         // As netcoredbg answers when the program's runtime didn't report within its 5 seconds (with
@@ -180,6 +191,10 @@ internal static class ScriptedDap
                     if (Option(running, "processId") is { } runningId)
                     {
                         await EventAsync(output, "process", new JsonObject { ["name"] = "program", ["systemProcessId"] = int.Parse(runningId, System.Globalization.CultureInfo.InvariantCulture), ["isLocalProcess"] = true, ["startMethod"] = "launch" });
+
+                        // Its runtime's first module, which every start netcoredbg takes up reports: without one the
+                        // start is a stuck one, made again after 15 seconds (DebugAdapter.WaitForFirstModuleAsync).
+                        await EventAsync(output, "module", new JsonObject { ["reason"] = "new", ["module"] = new JsonObject { ["id"] = "corelib", ["name"] = "System.Private.CoreLib.dll" } });
                     }
 
                     continue;
@@ -317,6 +332,7 @@ internal static class ScriptedDap
     /// that many starts, one per adapter process, before one succeeds (the debug service starts again, as after netcoredbg's startup timeout).
     /// With <c>startTimesOut</c> (true), a failed start is answered with netcoredbg's command timeout instead; with
     /// <c>clrStartTimesOut</c> (true), the launch fails as the Codalus debugger's does past one of its start limits.
+    /// With <c>startSticks</c> (true), a failed start says it worked and reports nothing after the program's first thread.
     /// A netcoredbg launch (a debug service's own <c>LaunchArguments</c>) carries the two in its <c>env</c>.
     /// </summary>
     private static bool FailsToStart(JsonElement? launch)

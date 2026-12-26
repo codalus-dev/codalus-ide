@@ -171,6 +171,7 @@ public sealed class TestWindow : IWindow
     private readonly ConcurrentQueue<ProgressRecord> _progress = new();
     private readonly ConcurrentQueue<TestDialog> _dialogs = new();
     private readonly ConcurrentQueue<ShownMessage> _messages = new();
+    private readonly ConcurrentQueue<MergeEditorOptions> _merges = new();
     private readonly ConcurrentDictionary<string, ViewDocumentOptions> _documents = new(StringComparer.Ordinal);
     private int _nextEditor;
 
@@ -200,6 +201,12 @@ public sealed class TestWindow : IWindow
 
     /// <summary>Picks a folder for <see cref="PickFolderAsync"/>: from the title and the folder it opens at (default: none).</summary>
     public Func<string?, string?, string?> FolderPicker { get; set; } = (_, _) => null;
+
+    /// <summary>Merges for <see cref="ShowMergeEditorAsync"/>: the text the user accepts (default: null, as if the tab was closed).</summary>
+    public Func<MergeEditorOptions, string?> MergeResponder { get; set; } = _ => null;
+
+    /// <summary>The merge editors shown, in order.</summary>
+    public IReadOnlyList<MergeEditorOptions> Merges => [.. _merges];
 
     /// <summary>The dialogs shown, in order.</summary>
     public IReadOnlyList<TestDialog> Dialogs => [.. _dialogs];
@@ -288,6 +295,19 @@ public sealed class TestWindow : IWindow
     /// <inheritdoc/>
     public Task<string?> PickFolderAsync(string? title = null, string? folder = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(FolderPicker(title, folder));
+
+    /// <inheritdoc/>
+    public Task<string?> ShowMergeEditorAsync(MergeEditorOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!Path.IsPathFullyQualified(options.Path))
+        {
+            throw new ArgumentException($"The merge editor needs the file's full path, not '{options.Path}'.", nameof(options));
+        }
+
+        _merges.Enqueue(options);
+        return Task.FromResult(MergeResponder(options));
+    }
 
     /// <inheritdoc/>
     public async Task<T> WithProgressAsync<T>(string title, Func<IProgress<ProgressReport>, CancellationToken, Task<T>> work, bool cancellable = false, CancellationToken cancellationToken = default)

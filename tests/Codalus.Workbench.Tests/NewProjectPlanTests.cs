@@ -40,6 +40,48 @@ public sealed class NewProjectPlanTests : IDisposable
         HostOptions = host ?? new HostOptionValues(),
     };
 
+    /// <summary>A library inside an app's own folder is compiled into the app too, and breaks its build (#920).</summary>
+    [Fact]
+    public async Task A_folder_inside_another_project_is_found()
+    {
+        const string Sdk = "<Project Sdk=\"Microsoft.NET.Sdk\" />";
+        var library = await RowAsync("dotnet:Microsoft.Common.Library|C#");
+        var app = Path.Combine(_root, "App");
+        Directory.CreateDirectory(app);
+        var project = Path.Combine(app, "App.csproj");
+        string? Enclosing(string location, SolutionMode mode = SolutionMode.AddToSolution) =>
+            NewProjectPlan.Create(Request(library) with { Location = location, SolutionMode = mode }).EnclosingProject();
+
+        Assert.Null(Enclosing(app)); // no project there
+        File.WriteAllText(project, Sdk);
+        Assert.Equal(project, Enclosing(app));
+        Assert.Equal(project, Enclosing(Path.Combine(app, "src", "not-yet")));
+        Assert.Equal(project, Enclosing(app, SolutionMode.CreateNew));
+        Assert.Null(Enclosing(_root)); // beside it
+
+        // The outermost one, so the folder beside it is clear of both.
+        Directory.CreateDirectory(Path.Combine(app, "Inner"));
+        File.WriteAllText(Path.Combine(app, "Inner", "Inner.csproj"), Sdk);
+        Assert.Equal(project, Enclosing(Path.Combine(app, "Inner")));
+        Directory.Delete(Path.Combine(app, "Inner"), recursive: true);
+
+        // Projects that don't take in the files under them, and one that can't be read.
+        foreach (var text in new[]
+                 {
+                     "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup></Project>",
+                     "<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\" ToolsVersion=\"15.0\" />",
+                     "<Project",
+                 })
+        {
+            File.WriteAllText(project, text);
+            Assert.Null(Enclosing(app));
+        }
+
+        File.Delete(project);
+        File.WriteAllText(Path.Combine(app, "App.vbproj"), Sdk);
+        Assert.Null(Enclosing(app)); // it compiles .vb files only
+    }
+
     [Fact]
     public async Task Folders_for_each_way_of_creating()
     {

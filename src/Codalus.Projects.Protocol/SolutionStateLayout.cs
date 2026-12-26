@@ -4,7 +4,8 @@ namespace Codalus.Projects.Protocol;
 /// Where a solution's per-user state lives (ADR 0070, roadmap F7): <c>&lt;solution folder&gt;/.codalus/state/</c>, one
 /// folder per solution file (<c>App.slnx/</c>; several solutions can share a folder) and <c>folder/</c> for a folder
 /// opened without a solution. The folder ignores itself in Git (its own <c>.gitignore</c> holds <c>*</c>). Shared by
-/// the shell, which keeps the session there, and the build host, which keeps the unloaded projects there.
+/// the shell, which keeps the session there, and the build host, which keeps the unloaded projects and each project's
+/// last evaluation there (ADR 0147).
 /// </summary>
 public static class SolutionStateLayout
 {
@@ -38,7 +39,14 @@ public static class SolutionStateLayout
         var gitignore = Path.Combine(root, ".gitignore");
         if (!File.Exists(gitignore))
         {
-            WriteAllTextAtomic(gitignore, "# Codalus IDE's per-user state for the solutions in this folder: never committed.\n*\n");
+            try
+            {
+                WriteAllTextAtomic(gitignore, "# Codalus IDE's per-user state for the solutions in this folder: never committed.\n*\n");
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && File.Exists(gitignore))
+            {
+                // Another writer made it at the same time (Windows refuses the second move while the first file is open).
+            }
         }
 
         if (created && OperatingSystem.IsWindows())
@@ -76,10 +84,13 @@ public static class SolutionStateLayout
         return Path.Combine(EnsureDirectory(solutionPath, isFolder), name);
     }
 
-    /// <summary>Writes through a temporary file and a rename, so a crash or a full disk never leaves half a file.</summary>
+    /// <summary>
+    /// Writes through a temporary file and a rename, so a crash or a full disk never leaves half a file. Each write has a
+    /// temporary file of its own: two threads of a process can write the same file at once.
+    /// </summary>
     public static void WriteAllTextAtomic(string path, string text)
     {
-        var temp = path + "." + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".tmp";
+        var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
             File.WriteAllText(temp, text);

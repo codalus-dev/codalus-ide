@@ -18,7 +18,7 @@ public sealed record ShellOptions
                  --folder <path>                       With mcp: start a Codalus IDE with no window on a trusted folder,
                                                         serving the same tools until the agent's pipe closes; its actions
                                                         run only when ai.agent.ideActions is allow.
-               codalus agent-turn --agent-session <token> begin|end
+               codalus agent-turn --agent-session <token> begin|end|tool
                                                         An AI Console agent's turn began or ended (its CLI's
                                                         hooks run it; AI Console passes the token itself).
 
@@ -311,7 +311,7 @@ public sealed record ShellOptions
                     {
                         options = OpenPath(options, arg);
                     }
-                    else if (options.AgentTurn.Length == 0 && arg is "begin" or "end")
+                    else if (options.AgentTurn.Length == 0 && arg is "begin" or "end" or "tool")
                     {
                         options = options with { AgentTurn = arg };
                     }
@@ -322,7 +322,7 @@ public sealed record ShellOptions
 
         if (options.AgentTurn is { Length: 0 })
         {
-            errors.Add("'agent-turn' needs begin or end: codalus agent-turn --agent-session <token> begin.");
+            errors.Add("'agent-turn' needs begin, end or tool: codalus agent-turn --agent-session <token> begin.");
         }
 
         if (options.McpFolder is not null && !options.Mcp)

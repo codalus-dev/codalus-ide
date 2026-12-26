@@ -62,7 +62,7 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
     /// trims in a narrow pane (M34g). A file with a source control glyph says what it means on a second line (#357).
     /// </summary>
     public string? ToolTip => _node.Path is { } path
-        ? GitDescription(_gitState) is { } git ? path + "\n" + git : path
+        ? string.Join('\n', new[] { path, GitDescription(_gitState), AgentMarkTip }.OfType<string>())
         : _node.Kind == ExplorerNodeKind.Message ? _node.Name : null;
 
     /// <summary>
@@ -98,8 +98,32 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
         }
     }
 
+    private Codalus.Workbench.Ai.Activity.AgentFileMark? _agentMark;
+
+    /// <summary>
+    /// What a running agent did to the row's file (M91); a collapsed folder's or project's is the strongest of the files
+    /// in it, so an agent's work shows without opening every folder.
+    /// </summary>
+    public Codalus.Workbench.Ai.Activity.AgentFileMark? AgentMark
+    {
+        get => _agentMark;
+        set
+        {
+            if (SetField(ref _agentMark, value))
+            {
+                OnPropertyChanged(nameof(AgentMarkIcon));
+                OnPropertyChanged(nameof(ToolTip));
+                OnPropertyChanged(nameof(AccessibleName));
+            }
+        }
+    }
+
+    public string? AgentMarkIcon => Controls.AgentMarks.Icon(_agentMark);
+
+    private string? AgentMarkTip => Controls.AgentMarks.Describe(_agentMark);
+
     private static GitFileState GitStateOf(ExplorerNode node, Func<string, GitFileState>? git) =>
-        git is not null && node is { Path: { } path, Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Project or ExplorerNodeKind.Solution }
+        git is not null && node is { Path: { } path, Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.AgentRule or ExplorerNodeKind.Project or ExplorerNodeKind.Solution }
             && !(node.Kind == ExplorerNodeKind.Solution && !IsSolutionFile(path))
             ? git(path)
             : GitFileState.None;
@@ -172,7 +196,7 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
             var warning = _node.IsWarning ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameWarning", "warning") : string.Empty;
             var excluded = _node.IsExcluded ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameNotInProject", "not in the project") : string.Empty;
             var git = GitDescription(_gitState) is { } state ? ", " + state : string.Empty;
-            return $"{_node.Name}{detail}{warning}{excluded}{git}";
+            return $"{_node.Name}{detail}{warning}{excluded}{git}{(AgentMarkTip is { } agent ? ", " + agent : string.Empty)}";
         }
     }
 }
@@ -293,9 +317,67 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
     }
 
+    // The files the running agents read and changed (M91), and whether a row shows one of them.
+    private IReadOnlyDictionary<string, Codalus.Workbench.Ai.Activity.AgentFileMark> _agentMarks = new Dictionary<string, Codalus.Workbench.Ai.Activity.AgentFileMark>();
+    private bool _marksRows;
+
+    /// <summary>Marks the rows of the files running agents read and changed.</summary>
+    internal void ShowAgentMarks(IReadOnlyDictionary<string, Codalus.Workbench.Ai.Activity.AgentFileMark> marks)
+    {
+        _agentMarks = marks;
+        MarkAgentRows();
+    }
+
+    private void MarkAgentRows()
+    {
+        if (_agentMarks.Count == 0 && !_marksRows)
+        {
+            return;
+        }
+
+        _marksRows = _agentMarks.Count > 0;
+        foreach (var row in Rows)
+        {
+            row.AgentMark = AgentMarkOf(row);
+        }
+    }
+
+    private Codalus.Workbench.Ai.Activity.AgentFileMark? AgentMarkOf(ExplorerRowViewModel row)
+    {
+        if (row.Node.Path is not { } path || _agentMarks.Count == 0 || row.Node.Kind is ExplorerNodeKind.Member or ExplorerNodeKind.GeneratedFile)
+        {
+            return null;
+        }
+
+        if (_agentMarks.TryGetValue(path, out var own))
+        {
+            return own;
+        }
+
+        // A collapsed row that holds files: a folder's path, or its project's or solution's folder.
+        if (row.IsExpanded || !row.HasChildren || row.Node.Kind is not (ExplorerNodeKind.Folder or ExplorerNodeKind.Project or ExplorerNodeKind.Solution))
+        {
+            return null;
+        }
+
+        var folder = System.IO.Path.TrimEndingDirectorySeparator(row.Node.Kind == ExplorerNodeKind.Folder || Directory.Exists(path) ? path : System.IO.Path.GetDirectoryName(path) ?? path) + System.IO.Path.DirectorySeparatorChar;
+        Codalus.Workbench.Ai.Activity.AgentFileMark? strongest = null;
+        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        foreach (var (file, mark) in _agentMarks)
+        {
+            if (file.StartsWith(folder, comparison) && (strongest is null || mark > strongest))
+            {
+                strongest = mark;
+            }
+        }
+
+        return strongest;
+    }
+
     public SolutionExplorerViewModel(ShellHost shell)
     {
         _shell = shell;
+        Rows.CollectionChanged += (_, _) => MarkAgentRows();
         var solutions = shell.Solutions;
         solutions.SolutionChanged += (_, _) => QueueRefresh();
         solutions.ProjectChanged += (_, _) => QueueRefresh();
@@ -900,6 +982,9 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>The folder view's last batch's listings, which end on the thread pool before the batch takes them (tests).</summary>
     internal Task? FolderListingsOnTheirWay { get; private set; }
 
+    /// <summary>The search box's listing just started, before it's awaited (a test waits for it there).</summary>
+    internal Action<Task>? FolderSearchListing { get; set; }
+
     /// <summary>
     /// The search box's listing of the whole workspace folder (the folder view), off the UI thread: the filter then finds
     /// files in folders not listed yet, as it did when the whole folder was listed. Kept while the box has text, with the
@@ -922,7 +1007,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         Dictionary<string, FolderListing> whole;
         try
         {
-            whole = await Task.Run(async () =>
+            var listing = Task.Run(async () =>
             {
                 var tree = await _shell.ProjectItems.ListTreeAsync(root, cancellationToken).ConfigureAwait(false);
                 // A folder listed alone is complete, where the whole listing may have stopped before it (and goes into no
@@ -937,7 +1022,9 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 }
 
                 return byFolder;
-            }, cancellationToken).ConfigureAwait(true);
+            }, cancellationToken);
+            FolderSearchListing?.Invoke(listing);
+            whole = await listing.ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is JsonRpcRemoteException or InvalidOperationException or JsonRpcConnectionLostException or OperationCanceledException)
         {
@@ -1138,6 +1225,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     private UiDebouncer? _filterDebounce;
     private int _filterGeneration; // a newer filter, tree or clear makes the matches being found stale
     private bool _filtering;
+    private readonly Queue<string> _filterTrace = new(); // the last searches, each with its tree and how it ended (FolderSearchState)
 
     /// <summary>Whether a filter's matches are still being found, or the folder view's listing for it is on its way (tests).</summary>
     internal bool IsFiltering => _filterDebounce?.IsPending == true || _filtering || _folderSearchLoading;
@@ -1150,7 +1238,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// </summary>
     internal string FolderSearchState =>
         $"filtering {IsFiltering}, folder search listing {(_folderSearchLoading ? "on its way" : _folderSearch is { } whole ? $"of {whole.Count} folders ({SearchListingFolders(whole)})" : "none")}, generation {_folderSearchGeneration}; "
-        + $"filter '{_filter}', rows of the search '{_searchRowsFor}' ({_searchRows?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}), filter generation {Volatile.Read(ref _filterGeneration)}";
+        + $"filter '{_filter}', rows of the search '{_searchRowsFor}' ({_searchRows?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}), filter generation {Volatile.Read(ref _filterGeneration)}; searches: {string.Join(", ", _filterTrace)}";
 
     private string SearchListingFolders(Dictionary<string, FolderListing> whole) => string.Join(", ", whole
         .OrderBy(f => f.Key, StringComparer.Ordinal)
@@ -1635,6 +1723,15 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         return SolutionTree.Scratches(Localizer.Get("msg.solutionExplorerViewModel.scratches", "Scratches"), _shell.Scratches.Folder, scratches.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(f => (f.Path, f.Name)));
     }
 
+    /// <summary>The Agent Rules node (M93), or null while there are no rules files (or no solution).</summary>
+    private ExplorerNode? AgentRulesRoot() =>
+        HasSolution && _shell.AgentRules is { Count: > 0 } rules && _shell.AgentRulesRoot is { } root
+            ? SolutionTree.AgentRules(Localizer.Get("msg.solutionExplorerViewModel.agentRules", "Agent Rules"), root, rules.Select(f => (f.Path, f.RelativePath)))
+            : null;
+
+    /// <summary>The rules files changed (M93): the tree is built again.</summary>
+    internal void OnAgentRulesChanged() => QueueRefresh();
+
     /// <summary>The scratches changed (M85): the tree is built again.</summary>
     internal void OnScratchesChanged() => QueueRefresh();
 
@@ -1810,6 +1907,13 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 }
 
                 _ = LoadFolderSearchAsync();
+                if (_folderSearch is not null)
+                {
+                    // The listing was there before it was awaited (a busy computer), so the search has already started
+                    // over it. Going on would start one over the folders listed only, which made it stale: the box
+                    // showed no match until its text changed.
+                    return;
+                }
             }
         }
 
@@ -1834,6 +1938,12 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         if (_root is not null)
         {
             Flatten(_root, 0, rows);
+        }
+
+        // The rules agents read (M93), then the user's own scratches.
+        if (AgentRulesRoot() is { } rules)
+        {
+            Flatten(rules, 0, rows);
         }
 
         // The user's scratches (M85): a root of their own after the solution's, there with or without a solution.
@@ -1926,6 +2036,16 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     {
         var generation = Interlocked.Increment(ref _filterGeneration);
         _filtering = true;
+        void Trace(string what)
+        {
+            _filterTrace.Enqueue($"{generation} {(root is null ? "whole" : "listed")} {what}");
+            while (_filterTrace.Count > 8)
+            {
+                _filterTrace.Dequeue();
+            }
+        }
+
+        Trace("started");
         bool Stale() => Volatile.Read(ref _filterGeneration) != generation;
         ExplorerNode tree;
         List<(ExplorerNode Node, int Depth)> rows;
@@ -1941,9 +2061,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
+            Trace("cancelled");
             return;
         }
 
+        Trace($"found {rows.Count} (tree {tree.Children.Count} at its root{(Stale() ? ", stale" : string.Empty)})");
         if (Stale() || (root is not null && !ReferenceEquals(_root, root)) || _filter.Trim() != filter)
         {
             return;
@@ -2181,6 +2303,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         row.IsExpanded = true;
+        row.AgentMark = AgentMarkOf(row);
         Rows.InsertRange(Rows.IndexOf(row) + 1, rows.Select(r => new ExplorerRowViewModel(r.Node, r.Depth, _expanded.Contains(r.Node.Id), ProjectInfoOf, GitStateOf)).ToList());
         MarkStartupProject();
     }
@@ -2196,6 +2319,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         row.IsExpanded = false;
+        row.AgentMark = AgentMarkOf(row);
         var selectionHidden = _selected is not null && Rows.IndexOf(_selected) is var at && at > index && at < end;
         Rows.RemoveRange(index + 1, end - index - 1);
         if (selectionHidden)
@@ -2496,6 +2620,13 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         (_fileChanges ??= _shell.Debouncer(ApplyFileChanges, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2))).Request();
     }
 
+    /// <summary>
+    /// The projects or their source generators changed in the language service (a solution opened again, a build that made
+    /// or changed a generator, #943): the generated files are read again when shown.
+    /// </summary>
+    public void OnGeneratedFilesChanged() =>
+        (_fileChanges ??= _shell.Debouncer(ApplyFileChanges, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2))).Request();
+
     private readonly HashSet<string> _changedFiles = new(SolutionService.PathComparer);
     private UiDebouncer? _fileChanges;
 
@@ -2503,6 +2634,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     {
         var generated = _generated.Count > 0;
         _generated.Clear();
+        _generatedVersion++;
         var members = false;
         foreach (var path in _changedFiles)
         {
@@ -2510,7 +2642,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         _changedFiles.Clear();
-        if (members || generated)
+        if (members || generated || _loadingGenerated.Count > 0)
         {
             QueueRefresh();
         }
@@ -2520,6 +2652,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
     private readonly Dictionary<string, IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo>> _generated = new(SolutionService.PathComparer);
     private readonly HashSet<string> _loadingGenerated = new(SolutionService.PathComparer);
+    private int _generatedVersion; // moves with each change, so an answer from before one isn't kept
 
     private static bool IsAnalyzer(ExplorerNode node) =>
         node is { Kind: ExplorerNodeKind.Dependency, ProjectPath: not null } && node.Id.Contains("|" + ReferenceKinds.Analyzer + "|", StringComparison.Ordinal);
@@ -2558,22 +2691,30 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return;
         }
 
+        var version = _generatedVersion;
+        IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo> documents = [];
         try
         {
-            _generated[project] = _shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client
-                ? (await client.GeneratedDocumentsAsync(project, CancellationToken.None).ConfigureAwait(true)).Documents
-                : [];
+            if (_shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client)
+            {
+                documents = (await client.GeneratedDocumentsAsync(project, CancellationToken.None).ConfigureAwait(true)).Documents;
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or System.Text.Json.JsonException or OperationCanceledException)
         {
-            _generated[project] = [];
+            // No files, until the next change.
         }
         finally
         {
             _loadingGenerated.Remove(project);
         }
 
-        QueueRefresh();
+        if (version == _generatedVersion)
+        {
+            _generated[project] = documents;
+        }
+
+        QueueRefresh(); // and with an answer from before a change, the shown analyzers ask again
     }
 
     // ------------------------------------------------------------------ analyzers a build made
@@ -2685,7 +2826,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>A single click on a file shows it in the preview tab, keeping focus here.</summary>
     public async Task PreviewAsync(ExplorerRowViewModel row)
     {
-        if (row.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch, Path: { } path } && File.Exists(path))
+        if (row.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch or ExplorerNodeKind.AgentRule, Path: { } path } && File.Exists(path))
         {
             await _shell.OpenFileAsync(path, preview: true).ConfigureAwait(true);
         }
@@ -2715,7 +2856,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 && info is { State: ProjectStates.Loaded, IsNonSdkStyle: false } && File.Exists(project):
                 await _shell.OpenFileAsync(project).ConfigureAwait(true);
                 break;
-            case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch, Path: { } path }:
+            case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.Scratch or ExplorerNodeKind.AgentRule, Path: { } path }:
                 await _shell.OpenFileAsync(path).ConfigureAwait(true);
                 break;
             case { Kind: ExplorerNodeKind.GeneratedFile, Path: { } generated }:

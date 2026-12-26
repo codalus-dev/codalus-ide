@@ -1,3 +1,4 @@
+using Codalus.Workbench.Tunnels;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Editor;
@@ -49,9 +50,10 @@ public sealed partial class ShellHost
         }
     }
 
-    /// <summary>After the solution opened: its bookmarks, then the session (documents last); from then on its state is saved.</summary>
+    /// <summary>After the solution opened, and before its repository does: its state folder (Git must find it ignored), its bookmarks, then the session (documents last); from then on its state is saved.</summary>
     private async Task RestoreSolutionStateAsync(SolutionStateKey key, EditorSession? session)
     {
+        await SolutionState.PrepareAsync(key).ConfigureAwait(true);
         await Bookmarks.OpenSolutionAsync(SolutionState, key).ConfigureAwait(true);
         await RestoreEditorSessionAsync(session).ConfigureAwait(true);
         _stateKey = key;
@@ -64,6 +66,7 @@ public sealed partial class ShellHost
         SaveEditorSession();
         _stateKey = null;
         Runs.ClearLaunchSets();
+        LoadTunnels(null);
         LoadRepositories(null);
         Bookmarks.CloseSolution();
     }
@@ -121,6 +124,7 @@ public sealed partial class ShellHost
             MultipleStartupProjects = Runs.MultipleStartup || Runs.ChosenLaunchSet is not null ? true : null,
             StartupProjects = Runs.StartupEntries is { Count: > 0 } entries ? [.. entries.Select(e => new SessionStartupProject(e.Project, e.Action.ToString(), e.Profile))] : null,
             LaunchSet = Runs.ChosenLaunchSet,
+            Tunnels = TunnelDefinitions is { Count: > 0 } tunnels ? [.. tunnels.Select(t => new SessionTunnel(t.Name, t.Emails.Count == 0, t.Emails) { Provider = t.Provider, Services = t.Services })] : null,
             Configuration = Solutions.Solution?.Active?.Configuration,
             Platform = Solutions.Solution?.Active?.Platform,
             ActiveFrameworks = Solutions.ActiveFrameworks is { Count: > 0 } frameworks ? new Dictionary<string, string>(frameworks) : null,
@@ -138,6 +142,7 @@ public sealed partial class ShellHost
         if (session is null)
         {
             Runs.Load(null, null);
+            LoadTunnels(null);
             Mobile.LoadSelections(null);
             Debugger.Breakpoints.Clear();
             Debugger.ExceptionSettings.Reset();
@@ -157,6 +162,8 @@ public sealed partial class ShellHost
                 Enum.TryParse<StartupAction>(p.Action, out var action) ? action : StartupAction.None,
                 p.Profile ?? session.LaunchProfiles?.GetValueOrDefault(p.Path)))]);
         Runs.LoadActiveLaunchSet(session.MultipleStartupProjects == true ? session.LaunchSet : null);
+        // A tunnel for listed people whose list didn't come back isn't one for anyone.
+        LoadTunnels([.. (session.Tunnels ?? []).Where(t => (t.Anyone || t.Emails is { Count: > 0 }) && TunnelProvider.Find(t.Provider) is not null).Select(t => new TunnelDefinition(t.Name, t.Anyone ? [] : t.Emails ?? []) { Provider = t.Provider ?? Cloudflared.ProviderId, Services = t.Services ?? [] })]);
         Mobile.LoadSelections(session.MobileDevices);
         Debugger.Breakpoints.Load((session.Breakpoints ?? []).Select(FromSession), (session.FunctionBreakpoints ?? []).Select(FromSession));
         Debugger.ExceptionSettings.Load(session.BreakOnOtherExceptions ?? false, session.ExceptionTypes, session.ExceptionConditions);

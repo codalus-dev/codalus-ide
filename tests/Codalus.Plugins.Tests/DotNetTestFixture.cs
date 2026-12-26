@@ -17,7 +17,7 @@ namespace Codalus.Plugins.Tests;
 /// language host, with the plugin in a real dedicated plugin host feeding a <see cref="TestService"/>, as the shell
 /// wires them.
 /// </summary>
-public sealed class DotNetTestFixture : IAsyncLifetime
+public class DotNetTestFixture : IAsyncLifetime
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(4);
 
@@ -74,7 +74,7 @@ public sealed class DotNetTestFixture : IAsyncLifetime
     {
         lock (_log)
         {
-            _log.Add(line);
+            _log.Add(DateTime.UtcNow.ToString("HH:mm:ss.fff ", System.Globalization.CultureInfo.InvariantCulture) + line);
         }
     }
 
@@ -87,7 +87,7 @@ public sealed class DotNetTestFixture : IAsyncLifetime
         System.IO.File.Copy(Path.Combine(PluginHostIntegrationTests.RepoRoot, "samples", "Directory.Packages.props"), Path.Combine(_root, "Directory.Packages.props"));
         System.IO.File.WriteAllText(Path.Combine(_root, "Directory.Build.props"), "<Project />");
         Codalus.Tests.FixtureSdk.Pin(_root);
-        await DotnetAsync(timeout.Token, "build", Path.Combine(Folder, "Testing.slnx"), "-nologo", "-v", "quiet");
+        await PrepareAsync(timeout.Token);
 
         var paths = AppPaths.Resolve(PlatformInfo.Current, _ => null, Path.Combine(_root, ".userdata"));
         paths.EnsureCreated();
@@ -114,11 +114,22 @@ public sealed class DotNetTestFixture : IAsyncLifetime
         await Solutions.OpenAsync(File("Testing.slnx"), trusted: true, restore: false, timeout.Token);
         await WaitUntilAsync(() => Solutions.Projects.Count == 8 && Solutions.Projects.Values.All(p => p.State != "loading"), timeout.Token);
         await Plugins.ActivateByEventAsync("onTestProjects", timeout.Token);
-        await WaitUntilAsync(() => Tests.Read(roots => roots.Count) == 7 && Tests.Read(roots => roots.SelectMany(r => r.SelfAndDescendants()).Count(n => n.Label == "Divides")) == 6, timeout.Token);
+        await ReadyAsync(timeout.Token);
+    }
+
+    /// <summary>Makes the copy of the fixture ready to open: built, so the runners can list its tests.</summary>
+    protected virtual Task PrepareAsync(CancellationToken cancellationToken) =>
+        DotnetAsync(cancellationToken, "build", Path.Combine(Folder, "Testing.slnx"), "-nologo", "-v", "quiet");
+
+    /// <summary>Waits for the tests in source.</summary>
+    protected virtual async Task ReadyAsync(CancellationToken cancellationToken)
+    {
+        await WaitUntilAsync(() => Tests.Read(roots => roots.Count) == 7 && Tests.Read(roots => roots.SelectMany(r => r.SelfAndDescendants()).Count(n => n.Label == "Divides")) == 6, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
     {
+        GC.SuppressFinalize(this);
         await Plugins.DisposeAsync();
         _proposed.Dispose();
         await Debug.DisposeAsync();
@@ -165,7 +176,7 @@ public sealed class DotNetTestFixture : IAsyncLifetime
         }
     }
 
-    private static async Task DotnetAsync(CancellationToken cancellationToken, params string[] arguments)
+    protected static async Task DotnetAsync(CancellationToken cancellationToken, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet", arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         using var process = Process.Start(start)!;

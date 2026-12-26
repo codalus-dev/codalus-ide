@@ -124,6 +124,8 @@
       <!-- Compact (the default) folds each answer's steps into a line; detailed shows every step (ADR 0092). -->
       <ToggleButton x:Name="DensityToggle" Classes="toolbar icon" controls:ButtonIcon.Kind="list" IsChecked="{Binding !IsCompact, Mode=OneWay}"
                     ToolTip.Tip="{Binding DensityToggleName}" AutomationProperties.Name="{Binding DensityToggleName}" />
+      <ToggleButton x:Name="FollowToggle" Classes="toolbar icon" controls:ButtonIcon.Kind="follow-agent" IsChecked="{Binding FollowsAgent, Mode=OneWay}"
+                    ToolTip.Tip="{l:T aiConsole.followAgent}" AutomationProperties.Name="{l:T aiConsole.followAgentName}" />
       <Button x:Name="Log" Classes="toolbar icon" controls:ButtonIcon.Kind="history"
               ToolTip.Tip="{l:T aiChat.whatWasSentAndWhenIn}" AutomationProperties.Name="{l:T aiChat.showTheRequestLog}" />
       <Button x:Name="Configure" Classes="toolbar icon" controls:ButtonIcon.Kind="gear" IsVisible="{Binding ShowBuiltInControls}"
@@ -208,6 +210,21 @@
     <!-- The composer: what goes with the next question, the question, and Send (Stop while a turn runs). -->
     <Border Grid.Row="3" Classes="composerArea" IsVisible="{Binding IsOn}">
       <StackPanel Spacing="8">
+        <!-- The running agent's plan (M91): one line that says how far it is, opened to the checklist. -->
+        <StackPanel x:Name="PlanStrip" IsVisible="{Binding HasPlan}" Spacing="2">
+          <ToggleButton x:Name="PlanToggle" Classes="toolbar disclosure" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip.Tip="{Binding PlanTitle}" AutomationProperties.Name="{Binding PlanTitle}">
+            <DockPanel>
+              <Panel DockPanel.Dock="Left" Margin="0,0,4,0" VerticalAlignment="Center">
+                <controls:Icon Kind="chevron-right" Width="12" Height="12" IsVisible="{Binding !#PlanToggle.IsChecked}" />
+                <controls:Icon Kind="chevron-down" Width="12" Height="12" IsVisible="{Binding #PlanToggle.IsChecked}" />
+              </Panel>
+              <TextBlock Classes="small" Text="{Binding PlanTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </DockPanel>
+          </ToggleButton>
+          <ScrollViewer MaxHeight="160" Margin="16,0,0,0" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding #PlanToggle.IsChecked}">
+            <controls:AgentPlanView Plan="{Binding Plan}" AutomationProperties.Name="{l:T aiConsole.plan}" />
+          </ScrollViewer>
+        </StackPanel>
         <!--
           Questions sent while a turn runs (ADR 0092): they go in order when it ends; a click takes one back into the input
           to change it, × removes it. Stop pauses the queue until the next Send.

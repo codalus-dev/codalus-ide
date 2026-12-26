@@ -49,6 +49,9 @@ internal sealed class PluginPrompts(ShellHost shell) : IPluginPrompts
             ? window.PickFolderAsync(title ?? Localizer.Get("msg.pluginPrompts.chooseAFolder", "Choose a Folder"), folder)
             : Task.FromResult<string?>(null)).Unwrap();
 
+    public async Task<string?> ShowMergeEditorAsync(ShowMergeEditorParams merge, CancellationToken cancellationToken) =>
+        await Ui.RunAsync(() => shell.MergeForPluginAsync(merge, cancellationToken)).Unwrap().ConfigureAwait(false);
+
     public Task ShowViewDocumentAsync(ViewDocumentParams document, string source, CancellationToken cancellationToken) =>
         Ui.RunAsync(() => shell.ShowPluginViewDocument(document));
 

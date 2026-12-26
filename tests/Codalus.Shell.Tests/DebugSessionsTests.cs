@@ -177,7 +177,7 @@ public sealed class DebugSessionsTests
         f.Shell.Debugger.Stopped += (_, s) => stop = s;
 
         await f.RunAsync("debug.start");
-        await ShellFixture.PumpUntil(() => opened.Count > 0, seconds: 300, describe: () => $"the page to open ({f.Shell.Debugger.State} {stop}, build: {f.Shell.Builds.LastBuild?.Result}); Debug Console:\n{f.Shell.DebugLog.GetText()}");
+        await ShellFixture.PumpUntil(() => opened.Count > 0, seconds: 300, describe: () => $"the page to open ({f.Shell.Debugger.Describe()} {stop}, build: {f.Shell.Builds.LastBuild?.Result}); Debug Console:\n{f.Shell.DebugLog.GetText()}");
         Assert.Equal([new Uri($"http://localhost:{port}/page")], opened);
         await ShellFixture.PumpUntil(() => f.Shell.Debugger.State == DebugState.Idle, seconds: 120);
         Assert.Single(opened);
