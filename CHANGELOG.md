@@ -6,6 +6,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **New since 1.6.0:**
 - **Grok Build** ([user guide](docs/user-guide/ai.md#connecting-one), [#942](https://github.com/codalus-dev/codalus-ide/issues/942)): xAI's coding agent connects from AI Chat, **Tools > AI** or the first-run setup, with your Grok account, an xAI API key or a sign-in you already have on the computer. AI Console runs its own CLI too, and each console comes back with its conversation after a restart; the CLI doesn't get the IDE's tools there yet, as it does in AI Chat.
+- **Solution Explorer shows an open solution's files on disk** ([user guide](docs/user-guide/solutions.md#the-solution-and-file-system-views), [#949](https://github.com/codalus-dev/codalus-ide/pull/949)): the switch at the start of its toolbar, **Solution** and **File System**, goes from the projects to every file and folder in the solution's folder, in a project or not. It replaces an opened folder's Switch Views button, and **Switch Views** is still in the context menu and the command palette. A solution always opens in the Solution view. The open solution's own file can't be renamed, moved or deleted from the IDE, and deleting a file that is a solution item takes it out of the solution too.
 
 **Fixed and changed since 1.6.0:**
 - **Fixed: Connect said "you aren't signed in" when an agent refused the API key**: it now says that the key wasn't accepted, and **Use Another Key…** goes back to it.
