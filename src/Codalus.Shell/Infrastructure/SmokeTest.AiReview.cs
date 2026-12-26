@@ -49,9 +49,10 @@ internal sealed partial class SmokeTest
 
             var comment = review.ViewModel.Comments[0];
             review.ViewModel.OpenCommand.Execute(comment);
-            await WaitAsync(() => shell.Layout.ActiveDocument is DiffDocument { View: not null, ViewModel.IsLoaded: true }, "the comment opens its diff", 30).ConfigureAwait(true);
+            // The file's diff may be open from an earlier step (git.changes): it shows at once, and then loads the change.
+            await WaitAsync(() => shell.Layout.ActiveDocument is DiffDocument { View: not null, ViewModel.IsLoaded: true } shown && shown.ViewModel.RowOfNewLine(comment.Comment.Line) is not null, "the comment opens its diff, with its line", 30).ConfigureAwait(true);
             var diff = (DiffDocument)shell.Layout.ActiveDocument!;
-            var row = diff.ViewModel.RowOfNewLine(comment.Comment.Line) ?? throw new SmokeFailure("The diff doesn't show the comment's line.");
+            var row = diff.ViewModel.RowOfNewLine(comment.Comment.Line)!.Value;
             await WaitAsync(() => diff.View!.CommentRowsAbove(Workbench.Git.DiffPaneSide.New, row + 1).Count == 1, "the comment shows above its line in the diff").ConfigureAwait(true);
             shell.Layout.ShowToolWindow(GitChangesViewModel.ToolWindowId, focus: false);
             await Task.Delay(1000).ConfigureAwait(true); // the pane's colors come from the C# language service
