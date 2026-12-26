@@ -15,6 +15,8 @@ ai-chat.mp4               Linux     eng/showcase/ai-chat.sh
 ai-chat.png               Linux     ai-chat.png
 ai-console.mp4            Windows   eng/showcase/ai-console.ps1
 ai-console.png            Linux     ai-console.png
+ai-review.png             Linux     smoke-test-ai-review-diff.png
+api-changes.png           Linux     smoke-test-api-changes.png
 aspire.mp4                Linux     eng/showcase/aspire.sh
 aspire.png                Linux     smoke-test-aspire.png
 aspnet.mp4                Linux     eng/showcase/aspnet.sh
@@ -30,6 +32,8 @@ continuous-testing.png    Linux     smoke-test-continuous-testing.png
 css-colors.png            Linux     smoke-test-css-colors.png
 database-explorer.png     Linux     smoke-test-data-table.png
 debugging.png             Linux     smoke-test-debug-depth.png
+dependency-audit.png      Linux     smoke-test-dependency-audit.png
+dependency-graph.png      Linux     smoke-test-dependency-graph.png
 editor-dark.png           Linux     smoke-test-theme-dark.png
 editor.mp4                Linux     eng/showcase/editor.sh
 ef-core.png               Linux     smoke-test-ef-model.png

@@ -1,6 +1,6 @@
 using System.IO.Compression;
 using System.Text;
-using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Codalus.Tests;
 
@@ -57,12 +57,14 @@ internal sealed class MockAuditFeed : IAsyncDisposable
     {
         Directory.CreateDirectory(root);
 
-        // Nothing comes from anywhere but the mock feed: no targeting packs either.
+        // Nothing comes from anywhere but the mock feed: no targeting packs either, so no code to miss them.
         File.WriteAllText(Path.Combine(root, "Directory.Build.props"), """
             <Project>
               <PropertyGroup>
                 <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
                 <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+                <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+                <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
               </PropertyGroup>
             </Project>
             """);
@@ -128,19 +130,22 @@ internal sealed class MockAuditFeed : IAsyncDisposable
         {
             ["v3", "index.json"] => Index(),
             ["vulnerabilities", "index.json"] => MockHttpResponse.Json($$"""[ { "@name": "base", "@id": "{{Base}}vulnerabilities/base.json", "@updated": "2026-12-01T00:00:00Z" } ]"""),
-            ["vulnerabilities", "base.json"] => MockHttpResponse.Json(JsonSerializer.Serialize(_advisories.ToDictionary(a => a.Key.ToLowerInvariant(), a => a.Value.Select(v => new { url = v.Url, severity = v.Severity, versions = v.Versions })))),
+            ["vulnerabilities", "base.json"] => MockHttpResponse.Json(new JsonObject(_advisories.Select(a => KeyValuePair.Create<string, JsonNode?>(a.Key.ToLowerInvariant(), Array(a.Value.Select(v => new JsonObject { ["url"] = v.Url, ["severity"] = v.Severity, ["versions"] = v.Versions }))))).ToJsonString()),
             ["registration", var id, "index.json"] => Registration(id),
-            ["flat", var id, "index.json"] when Versions(id) is { Count: > 0 } versions => MockHttpResponse.Json(JsonSerializer.Serialize(new { versions = versions.Select(v => v.Version) })),
+            ["flat", var id, "index.json"] when Versions(id) is { Count: > 0 } versions => MockHttpResponse.Json(new JsonObject { ["versions"] = Array(versions.Select(v => JsonValue.Create(v.Version))) }.ToJsonString()),
             ["flat", var id, var version, _] when Versions(id).FirstOrDefault(v => v.Version == version) is { } package => new MockHttpResponse(200, Build(package), "application/octet-stream"),
             _ => MockHttpResponse.NotFound(),
         };
     }
 
+    /// <summary>Built as nodes, not serialized by reflection: the published app's smoke test runs this feed too (Native AOT).</summary>
+    private static JsonArray Array(IEnumerable<JsonNode> nodes) => new([.. nodes]);
+
     private List<Package> Versions(string id) => [.. _packages.Where(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase))];
 
     private MockHttpResponse Index()
     {
-        var resources = new List<object>
+        var resources = new List<JsonObject>
         {
             Resource("registration/", "RegistrationsBaseUrl"),
             Resource("registration/", "RegistrationsBaseUrl/3.6.0"),
@@ -151,9 +156,9 @@ internal sealed class MockAuditFeed : IAsyncDisposable
             resources.Add(Resource("vulnerabilities/index.json", "VulnerabilityInfo/6.7.0"));
         }
 
-        return MockHttpResponse.Json(JsonSerializer.Serialize(new { version = "3.0.0", resources }));
+        return MockHttpResponse.Json(new JsonObject { ["version"] = "3.0.0", ["resources"] = Array(resources) }.ToJsonString());
 
-        Dictionary<string, string> Resource(string path, string type) => new() { ["@id"] = Base + path, ["@type"] = type };
+        JsonObject Resource(string path, string type) => new() { ["@id"] = Base + path, ["@type"] = type };
     }
 
     private MockHttpResponse Registration(string id)
@@ -170,7 +175,7 @@ internal sealed class MockAuditFeed : IAsyncDisposable
               "catalogEntry": {
                 "@id": "{{Base}}catalog/{{id}}.{{v.Version}}.json",
                 "id": "{{v.Id}}", "version": "{{v.Version}}", "description": "A test package.", "authors": "Contoso", "listed": true,
-                "dependencyGroups": [ { "targetFramework": "{{v.Framework}}", "dependencies": {{JsonSerializer.Serialize(v.Dependencies.Select(d => new { id = d.Id, range = d.Range }))}} } ]
+                "dependencyGroups": [ { "targetFramework": "{{v.Framework}}", "dependencies": {{Array(v.Dependencies.Select(d => new JsonObject { ["id"] = d.Id, ["range"] = d.Range })).ToJsonString()}} } ]
                 {{(v.Deprecated ? $$""", "deprecation": { "reasons": [ "Legacy" ], "message": "No longer maintained.", "alternatePackage": { "id": "{{v.Alternate}}", "range": "*" } }""" : string.Empty)}}
               },
               "packageContent": "{{Base}}flat/{{id}}/{{v.Version}}/{{id}}.{{v.Version}}.nupkg"

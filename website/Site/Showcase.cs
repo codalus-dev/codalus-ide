@@ -47,6 +47,37 @@ internal static class Showcases
 
     private static readonly Dictionary<string, ShowcaseFeature[]> s_releases = new(StringComparer.Ordinal)
     {
+        ["1.7.0"] =
+        [
+            new("dependency-audit", "Dependency Audit", "Project menu", "dependency-audit.png",
+                "Dependency Audit with five packages: Contoso.Json 1.0.0 marked high, its advisories and the lowest safe version beside the list, and the package that brings it in",
+                "Every package of the solution in one window, with what's wrong with it and the update that fixes it.",
+                ["Known vulnerabilities, deprecated and outdated versions, and licences you don't allow, also in packages that others bring in",
+                 "Fix Vulnerable Packages updates the package that brings a vulnerable one in, after a preview",
+                 "Export SBOM writes a bill of materials as CycloneDX or SPDX"],
+                "docs/packages/#dependency-audit"),
+            new("ai-review", "Review Changes with AI", "Git Changes", "ai-review.png",
+                "A changed file's diff with the review's comment above the added line: Medium, a leftover from trying things out, remove it",
+                "A review of what you're about to commit, as comments on its lines.",
+                ["In a list, the most serious first, and in the diffs, with Fix with AI and Dismiss",
+                 "It reads the diff, the IDE's own errors, failed tests and breaking API changes, and your AGENTS.md",
+                 "On demand, or before every commit when you turn that on; a branch comparison can be reviewed too"],
+                "docs/ai/#review-changes-before-a-commit"),
+            new("api-changes", "Compare API with a release", "Project menu", "api-changes.png",
+                "API Changes with a removed type marked Breaking, its released declaration and what it does to the library's users, and the same change as a warning in the Error List",
+                "What changed in your library's public API since its last release, before you pack.",
+                ["Types and members added, removed or changed, with the declaration in the release and now",
+                 "Breaking changes are in the Error List too",
+                 "Accept an intended one with a reason, in the .NET SDK's own suppression file"],
+                "docs/packages/#compare-the-api-with-a-release"),
+            new("dependency-graph", "Dependency graph", "Project menu", "dependency-graph.png",
+                "The dependency graph of four projects: two versions of one package outlined, and the package that one of them brings in drawn dashed",
+                "The solution's projects and packages as a graph, with no build.",
+                ["Transitive Packages adds what your packages bring in, and Why Is This Here shows every path to one",
+                 "Packages in several versions and projects in a cycle are marked",
+                 "Save it as a .dgml code map"],
+                "docs/architecture/#the-dependency-graph"),
+        ],
         ["1.6.0"] =
         [
             new("agent-activity", "See what an agent does", "AI Console", "agent-activity.png",

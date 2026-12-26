@@ -1066,6 +1066,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => api.Rows.Any(r => r is { Name: "SmokeReleased", IsBreaking: true, Released: "public class SmokeReleased", Current: null }), $"the removed type is a breaking change with its declaration (rows: {string.Join(", ", api.Rows.Select(r => $"{r.Change} {r.Name} [{r.Released}]"))}; error: {api.Error ?? "none"})", 120).ConfigureAwait(true);
             Check(shell.Languages.Diagnostics.For(PlainProject).Any(d => d.Code == "CP0001"), "the Error List has it as CP0001");
             api.Selected = api.Rows.First(r => r.Name == "SmokeReleased");
+            await WebsiteScreenshotAsync("smoke-test-api-changes.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
             api.AcceptCommand.Execute(null);
             await WaitAsync(() => shell.Dialogs.Request is not null, "Accept asks for the reason").ConfigureAwait(true);
             shell.Dialogs.InputText = "Smoke test";
@@ -1197,6 +1198,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Run("markdown.togglePreview");
             await WaitAsync(() => !split.IsCollapsed && split.Preview.IsVisible, "Toggle Preview shows it again").ConfigureAwait(true);
         }).ConfigureAwait(true);
+
+        await StepAsync("packages.auditFix", "M82", "Audit Dependencies on a mock feed with advisories: a vulnerable package that another one brings in is listed, and fixed by updating that one", AuditFixStepAsync, "projects.open").ConfigureAwait(true);
 
         await StepAsync("web.http", "M15", "The Endpoints Explorer, and a .http request to the running web app", async () =>
         {

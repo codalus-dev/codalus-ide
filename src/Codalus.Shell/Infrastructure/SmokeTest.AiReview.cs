@@ -19,10 +19,10 @@ internal sealed partial class SmokeTest
         await using var server = Tests.MockModelServers.OpenAI(request =>
         {
             // The line as the review numbers it: "   12 + | // a smoke test's change".
-            var at = request.Body.IndexOf(" + | " + Added.Replace("'", "\\u0027", StringComparison.Ordinal), StringComparison.Ordinal);
-            at = at < 0 ? request.Body.IndexOf(" + | // a smoke test", StringComparison.Ordinal) : at;
-            var line = at < 0 ? "0" : new string([.. request.Body[..at].Reverse().TakeWhile(char.IsAsciiDigit).Reverse()]);
-            return $$"""[{"path": "{{Path}}", "line": {{line}}, "severity": "medium", "comment": "This comment says nothing the code doesn't: remove it."}]""";
+            var body = request.Body.Replace("\\u002B", "+", StringComparison.Ordinal).Replace("\\u0027", "'", StringComparison.Ordinal);
+            var at = body.IndexOf(" + | " + Added, StringComparison.Ordinal);
+            var line = at < 0 ? "0" : new string([.. body[..at].Reverse().TakeWhile(char.IsAsciiDigit).Reverse()]);
+            return $$"""[{"path": "{{Path}}", "line": {{line}}, "severity": "medium", "comment": "A leftover from trying things out: remove it."}]""";
         });
         var settings = shell.Workbench.Settings;
         var before = await File.ReadAllTextAsync(Greeter).ConfigureAwait(true);
@@ -42,6 +42,7 @@ internal sealed partial class SmokeTest
             var review = shell.Layout.ActiveDocument as AiReviewDocument ?? throw new SmokeFailure("Review Changes with AI opened no review.");
             await WaitAsync(() => !review.ViewModel.IsRunning, "the review ends", 60).ConfigureAwait(true);
             Check(review.ViewModel.Comments.Count == 1, $"the comment is listed ({review.ViewModel.Error ?? review.ViewModel.EmptyText})");
+            Check(review.ViewModel.Comments[0].Comment.Line == before.TrimEnd().Split('\n').Length + 1, $"it's on the added line, not on {review.ViewModel.Comments[0].Location}");
             await WaitAsync(() => window.GetVisualDescendants().OfType<AiReviewView>().Any(v => v.IsEffectivelyVisible), "the AI Review tab shows").ConfigureAwait(true);
             await RenderedAsync().ConfigureAwait(true);
             Screenshot("smoke-test-ai-review.png");
@@ -52,7 +53,10 @@ internal sealed partial class SmokeTest
             var diff = (DiffDocument)shell.Layout.ActiveDocument!;
             var row = diff.ViewModel.RowOfNewLine(comment.Comment.Line) ?? throw new SmokeFailure("The diff doesn't show the comment's line.");
             await WaitAsync(() => diff.View!.CommentRowsAbove(Workbench.Git.DiffPaneSide.New, row + 1).Count == 1, "the comment shows above its line in the diff").ConfigureAwait(true);
-            await WebsiteScreenshotAsync("smoke-test-ai-review-diff.png", GitChangesViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+            shell.Layout.ShowToolWindow(GitChangesViewModel.ToolWindowId, focus: false);
+            await Task.Delay(1000).ConfigureAwait(true); // the pane's colors come from the C# language service
+            await RenderedAsync().ConfigureAwait(true);
+            Screenshot("smoke-test-ai-review-diff.png"); // not WebsiteScreenshotAsync: closing the review takes its comments away
 
             review.ViewModel.DismissCommand.Execute(comment);
             Check(review.ViewModel.Comments.Count == 0 && review.ViewModel.IsEmpty, "a dismissed comment leaves the list");
