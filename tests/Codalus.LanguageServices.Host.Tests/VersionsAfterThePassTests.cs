@@ -56,14 +56,16 @@ public sealed class VersionsAfterThePassTests : IAsyncLifetime
         // Published and complete, and not one document has been read; the two projects have no version yet.
         Assert.Contains(second.For(LibFile), d => d.Code == "CS0219");
         Assert.Contains(second.For(AppFile), d => d.Code == "CS0219");
-        Assert.DoesNotContain(second.Workspace.CurrentSolution.Projects.SelectMany(p => p.Documents), d => d.TryGetText(out _));
+        Assert.DoesNotContain(second.Workspace.CurrentSolution.Projects.SelectMany(p => p.Documents), d => d.TryGetTextVersion(out _));
         Assert.Equal((2, 2), second.Diagnostics.PassState);
 
         // Then their documents are read for their versions, which the next pass compares.
         hold.SetResult();
         await LanguageFixture.WaitUntilAsync(() => second.Logged("2 project(s) unchanged since the last session read in"), TimeSpan.FromSeconds(60), second.Describe);
         Assert.Equal((2, 0), second.Diagnostics.PassState);
-        Assert.All(second.Workspace.CurrentSolution.Projects.SelectMany(p => p.Documents), d => Assert.True(d.TryGetText(out _)));
+        // The version a read leaves, not the text: on Windows Roslyn moves a text it has read to temporary storage and
+        // keeps it in memory only until the next garbage collection (Windows CI, run 51896669128).
+        Assert.All(second.Workspace.CurrentSolution.Projects.SelectMany(p => p.Documents), d => Assert.True(d.TryGetTextVersion(out _)));
         Assert.Equal(1, second.Completed); // nothing changed: no pass followed
     }
 
