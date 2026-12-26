@@ -199,6 +199,7 @@ public sealed partial class AiConsoleTests
         Assert.False(f.Shell.HasFailedTests([cls.Key]));
         await f.Shell.RunTestsAsync(TestRunKind.Run, [cls.Key]);
         await ShellFixture.PumpUntil(() => !f.Shell.Tests.IsRunning && f.Shell.HasFailedTests([.. cls.Leaves().Select(l => l.Key)]), seconds: 240);
+        Assert.True(f.Shell.HasFailedTests([cls.Key])); // a class's row: its failed tests
 
         var explorer = f.Shell.TestExplorer;
         explorer.FilterText = "project:XunitV2Tests Fails";
@@ -209,6 +210,13 @@ public sealed partial class AiConsoleTests
         var text = await ContextAsync(f, "ctx-1");
         Assert.Contains("FAILED ", text, StringComparison.Ordinal);
         Assert.Contains("Test file: ", text, StringComparison.Ordinal);
+
+        // The class: its failed test, and none that passed.
+        explorer.FilterText = "project:XunitV2Tests";
+        explorer.ApplyFilter();
+        explorer.Selected = explorer.Rows.Single(r => r.Label == "CalculatorTests");
+        await f.Shell.SendToAgentAsync(TestExplorerViewModel.ToolWindowId);
+        Assert.Equal(text, await ContextAsync(f, "ctx-2"));
     }
 
     [AvaloniaFact]

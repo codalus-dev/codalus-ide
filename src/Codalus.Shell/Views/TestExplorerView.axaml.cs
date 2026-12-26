@@ -215,8 +215,7 @@ public sealed partial class TestExplorerView : UserControl, IPaneView
             menu.Items.Add(SendToAgentActions.Item(TestExplorerViewModel.ToolWindowId));
         }
 
-        menu.Open(List.ContainerFromItem(row) ?? List);
-        e.Handled = true;
+        Controls.MenuEntry.OpenRowMenu(menu, List, e);
     }
 
     private void Copy(string text)

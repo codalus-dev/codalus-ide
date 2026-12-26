@@ -44,10 +44,14 @@ public sealed partial class ShellHost
     void Editor.IEditorServices.SendExceptionToAgent() => _ = SendToAgentAsync(ExceptionHelperView);
 
     /// <summary>Whether a test among these keys failed: Send to Agent has something to say about them.</summary>
-    internal bool HasFailedTests(IReadOnlyList<string> keys)
+    internal bool HasFailedTests(IReadOnlyList<string> keys) => Tests.Read(roots => FailedTests(roots, keys).Any());
+
+    /// <summary>The failed tests of these keys: a class's or a project's key stands for all of its tests, as when they are run.</summary>
+    private static IEnumerable<TestNode> FailedTests(IEnumerable<TestNode> roots, IReadOnlyList<string> keys)
     {
         var selected = new HashSet<string>(keys, StringComparer.Ordinal);
-        return Tests.Read(roots => roots.SelectMany(n => n.Leaves()).Any(l => selected.Contains(l.Key) && l.Result is { } r && r.Outcome.IsFailure()));
+        return roots.SelectMany(n => n.SelfAndDescendants()).Where(n => selected.Contains(n.Key)).SelectMany(n => n.Leaves()).Distinct()
+            .Where(l => l.Result is { } r && r.Outcome.IsFailure());
     }
 
     private void InitializeSendToAgent()
@@ -196,8 +200,7 @@ public sealed partial class ShellHost
 
     private (AgentContextKind, string, string)? TestContext(IReadOnlyList<string> keys, string? root)
     {
-        var selected = new HashSet<string>(keys, StringComparer.Ordinal);
-        var failed = Tests.Read(roots => roots.SelectMany(n => n.Leaves()).Where(l => selected.Contains(l.Key) && l.Result is { } r && r.Outcome.IsFailure())
+        var failed = Tests.Read(roots => FailedTests(roots, keys)
             .Select(l => (l.Key, Name: l.FullLabel, l.Uri, l.Result!.Output)).ToList());
         if (failed.Count == 0)
         {
