@@ -81,6 +81,7 @@ public sealed class TerminalSession : IDisposable
     private readonly PseudoTerminal _pty;
     private readonly System.Text.Decoder _decoder = System.Text.Encoding.UTF8.GetDecoder();
     private readonly TaskCompletionSource _firstOutput = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _shown = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
 
     internal TerminalSession(int id, string name, PseudoTerminal pty, VirtualTerminal terminal, string workingDirectory, Action<string>? outputText = null)
@@ -123,6 +124,24 @@ public sealed class TerminalSession : IDisposable
         try
         {
             await _firstOutput.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
+    }
+
+    /// <summary>A view shows this session and has given it its size (<see cref="Resize"/>, when it isn't that already).</summary>
+    public void Shown() => _shown.TrySetResult();
+
+    /// <summary>
+    /// Completes when a view first gave the session its size, or after <paramref name="timeout"/>. Text typed before that is
+    /// laid out for the width the program was started with, and cut when the terminal narrows to its window.
+    /// </summary>
+    public async Task WhenShownAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _shown.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {

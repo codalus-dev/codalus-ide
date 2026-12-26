@@ -32,8 +32,8 @@ public sealed partial class AiConsoleTests
     }
 
     /// <summary>
-    /// The screen without its line breaks: a prompt longer than the console's width wraps. A test looks for its parts on
-    /// one row: the stand-in doesn't draw its prompt again when the window lays out and the console narrows, as a CLI does.
+    /// The screen without its line breaks: a prompt longer than the console's width wraps. All of it is there, as it's
+    /// typed once the console has its size.
     /// </summary>
     private static string Unwrapped(AiConsoleTabViewModel tab) => Screen(tab).Replace("\n", "", StringComparison.Ordinal);
 
@@ -58,8 +58,7 @@ public sealed partial class AiConsoleTests
         f.Shell.ErrorList.SelectedRow = row;
         Assert.Contains("Send to Agent", Headers(new ErrorListView { DataContext = f.Shell.ErrorList }.MenuItems(f.Shell.ErrorList, row)));
         await f.Shell.SendToAgentAsync(ErrorListViewModel.ToolWindowId);
-        var tab = await TypedAsync(f, "Fix this problem: error CS0103 at src/Greetings/Greeter.cs:3: The name 'x' does not exist (details: ");
-        await TypedAsync(f, "id ctx-1)");
+        var tab = await TypedAsync(f, "Fix this problem: error CS0103 at src/Greetings/Greeter.cs:3: The name 'x' does not exist (details: the IDE's tool get_context, id ctx-1)");
         Assert.True(tab.IdeTools);
         Assert.DoesNotContain("got:", Screen(tab), StringComparison.Ordinal); // typed, for the user to edit and send
         var text = await ContextAsync(f, "ctx-1");

@@ -194,6 +194,7 @@ public sealed class TerminalControl : Control
             _follow = true;
         }
 
+        _session?.Shown();
         InvalidateVisual();
     }
 

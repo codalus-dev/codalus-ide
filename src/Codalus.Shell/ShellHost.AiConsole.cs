@@ -650,6 +650,11 @@ public sealed partial class ShellHost : IAiConsoleHost
         }
 
         AiConsole.Selected = tab;
+        if (tab.Session is { } shown)
+        {
+            await shown.WhenShownAsync(TimeSpan.FromSeconds(1), _lifetime.Token).ConfigureAwait(true);
+        }
+
         return tab;
     }
 
