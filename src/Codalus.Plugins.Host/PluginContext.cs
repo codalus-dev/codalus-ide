@@ -259,6 +259,23 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
         return result.Path;
     }
 
+    public async Task<string?> ShowMergeEditorAsync(MergeEditorOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!Path.IsPathFullyQualified(options.Path))
+        {
+            throw new ArgumentException($"The merge editor needs the file's full path, not '{options.Path}'.", nameof(options));
+        }
+
+        var result = await _server.RequestAsync(
+            PluginMethods.ShowMergeEditor,
+            new ShowMergeEditorParams(Id, options.Path, options.Base, options.Current, options.Incoming, options.CurrentName, options.IncomingName),
+            PluginJsonContext.Default.ShowMergeEditorParams,
+            PluginJsonContext.Default.ShowMergeEditorResult,
+            cancellationToken).ConfigureAwait(false);
+        return result.Text;
+    }
+
     public async Task<T> WithProgressAsync<T>(string title, Func<IProgress<ProgressReport>, CancellationToken, Task<T>> work, bool cancellable = false, CancellationToken cancellationToken = default)
     {
         var json = PluginJsonContext.Default;

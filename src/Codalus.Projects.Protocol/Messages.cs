@@ -132,6 +132,18 @@ public sealed record EvaluationProgressParams(int Evaluated, int Total, bool Com
 {
     /// <summary>The project just evaluated (the status bar's "Loading project 29 of 96: …").</summary>
     public string? Current { get; init; }
+
+    /// <summary>
+    /// The projects are already loaded, shown as they were evaluated in the last session (ADR 0147), and this is the
+    /// progress of evaluating them again: the solution stays loaded meanwhile, and a project that differs is sent again.
+    /// </summary>
+    public bool Checking { get; init; }
+
+    /// <summary>
+    /// On the completed progress of a solution whose projects were all shown as evaluated in the last session, without
+    /// evaluating any: their check follows (<see cref="Checking"/>).
+    /// </summary>
+    public bool Kept { get; init; }
 }
 
 // ------------------------------------------------------------------ projects

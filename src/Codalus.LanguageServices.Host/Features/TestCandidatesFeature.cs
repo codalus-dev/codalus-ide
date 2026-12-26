@@ -10,7 +10,8 @@ namespace Codalus.LanguageServices.Host.Features;
 /// <summary>
 /// <c>codalus/testCandidates</c> (ADR 0010): test methods and classes by attribute name, from syntax only. Attribute
 /// names are matched without their namespace and <c>Attribute</c> suffix, so custom attributes that follow the usual
-/// naming (<c>SkippableFact</c>, <c>AvaloniaTheory</c>, <c>UITestMethod</c>) are found too.
+/// naming (<c>SkippableFact</c>, <c>AvaloniaTheory</c>, <c>UITestMethod</c>) are found too. Once the solution has
+/// loaded, <see cref="TestSymbols"/> adds what syntax doesn't say: inherited tests, and attributes with other names.
 /// </summary>
 internal static class TestCandidatesFeature
 {
@@ -28,39 +29,70 @@ internal static class TestCandidatesFeature
 
     internal static readonly HashSet<string> s_classAttributes = new(StringComparer.Ordinal) { "TestFixture", "TestClass" };
 
-    public static async Task<TestCandidatesResult> FindAsync(Solution solution, IReadOnlyList<TextDocumentIdentifier> documents, CancellationToken cancellationToken)
+    public static async Task<TestCandidatesResult> FindAsync(Solution solution, IReadOnlyList<TextDocumentIdentifier> documents, bool loading, CancellationToken cancellationToken)
     {
         var results = new DocumentTestCandidates[documents.Count];
         await Parallel.ForAsync(0, documents.Count, cancellationToken, async (i, ct) =>
         {
             var uri = documents[i].Uri;
-            var candidates = await FindInDocumentAsync(solution, uri, ct).ConfigureAwait(false);
-            results[i] = new DocumentTestCandidates(uri, candidates);
+            results[i] = await FindInDocumentAsync(solution, uri, loading, ct).ConfigureAwait(false);
         }).ConfigureAwait(false);
         return new TestCandidatesResult(results);
     }
 
-    private static async Task<TestCandidate[]> FindInDocumentAsync(Solution solution, string uri, CancellationToken cancellationToken)
+    private static async Task<DocumentTestCandidates> FindInDocumentAsync(Solution solution, string uri, bool loading, CancellationToken cancellationToken)
     {
         if (await SyntaxTrees.GetAsync(solution, uri, cancellationToken).ConfigureAwait(false) is not { } tree)
         {
-            return [];
+            return new DocumentTestCandidates(uri, []);
         }
 
         var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         var sourceText = await tree.GetTextAsync(cancellationToken).ConfigureAwait(false);
-        if (root.Language == LanguageNames.VisualBasic)
+        var isVisualBasic = root.Language == LanguageNames.VisualBasic;
+
+        // While the solution loads, what a project refers to may be missing: syntax only, and the shell asks again after.
+        TestSymbols? symbols = null;
+        if (!loading && (isVisualBasic ? VisualBasicTestCandidates.NeedsSymbols(root) : NeedsSymbols(root))
+            && await WorkspaceManager.FindDocumentAsync(solution, uri, cancellationToken).ConfigureAwait(false) is { } document
+            && !WorkspaceManager.IsMiscellaneous(document.Project)
+            && await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is { } model)
+        {
+            symbols = new TestSymbols(model, uri, cancellationToken);
+        }
+
+        TestCandidate[] candidates;
+        if (isVisualBasic)
         {
             // Visual Basic (M35): every type is in the project's root namespace too.
             var rootNamespace = DocumentUris.ToPath(uri) is { } path && solution.GetDocumentIdsWithFilePath(path).FirstOrDefault() is { } id
                 && solution.GetProject(id.ProjectId)?.CompilationOptions is { } options
                 ? VisualBasicTestCandidates.RootNamespace(options)
                 : null;
-            return VisualBasicTestCandidates.Find(root, sourceText, rootNamespace);
+            candidates = VisualBasicTestCandidates.Find(root, sourceText, rootNamespace, symbols);
+        }
+        else
+        {
+            candidates = Find(root, sourceText, symbols);
         }
 
-        return Find(root, sourceText);
+        return new DocumentTestCandidates(uri, candidates) { DependsOn = symbols is { DependsOn.Count: > 0 } ? [.. symbols.DependsOn] : null };
     }
+
+    /// <summary>
+    /// Whether the file has a class with a base class, or a method with an attribute that isn't known by name: only those
+    /// can have tests its syntax doesn't show, and asking compiles the project.
+    /// </summary>
+    internal static bool NeedsSymbols(SyntaxNode root) =>
+        root.DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax).OfType<TypeDeclarationSyntax>()
+            .Any(type => type is ClassDeclarationSyntax or RecordDeclarationSyntax
+                && (type.BaseList is { Types: [var first, ..] } && !IsInterfaceName(first.Type)
+                    || type.Members.OfType<MethodDeclarationSyntax>().Any(m => TestAttribute(m.AttributeLists) is null
+                        && m.AttributeLists.SelectMany(l => l.Attributes).Any(a => TestSymbols.IsUnknown(SimpleName(a.Name))))));
+
+    /// <summary><c>IDisposable</c>, <c>Xunit.IClassFixture&lt;T&gt;</c>: a base list that starts with one has no base class.</summary>
+    private static bool IsInterfaceName(TypeSyntax type) =>
+        type is NameSyntax name && SimpleName(name) is ['I', var second, ..] && char.IsUpper(second);
 
     /// <summary>The name of a test attribute among <paramref name="names"/> (simple names without <c>Attribute</c>), as <see cref="TestAttribute"/> reads them.</summary>
     internal static string? TestAttributeOf(IEnumerable<string> names)
@@ -85,7 +117,7 @@ internal static class TestCandidatesFeature
     }
 
     /// <summary>The candidates in a parsed file, in document order.</summary>
-    internal static TestCandidate[] Find(SyntaxNode root, SourceText text)
+    internal static TestCandidate[] Find(SyntaxNode root, SourceText text, TestSymbols? symbols = null)
     {
         var results = new List<TestCandidate>();
         foreach (var type in root.DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax).OfType<TypeDeclarationSyntax>())
@@ -101,12 +133,14 @@ internal static class TestCandidatesFeature
             var methods = new List<TestCandidate>();
             foreach (var method in type.Members.OfType<MethodDeclarationSyntax>())
             {
-                if (TestAttribute(method.AttributeLists) is not { } attribute)
+                var attribute = TestAttribute(method.AttributeLists);
+                var byType = false;
+                if (attribute is null && (method.AttributeLists.Count == 0 || symbols is null || !symbols.IsTest(method, out byType)))
                 {
                     continue;
                 }
 
-                var parameterized = method.ParameterList.Parameters.Count > 0 || s_parameterizedAttributes.Contains(attribute)
+                var parameterized = byType || method.ParameterList.Parameters.Count > 0 || attribute is not null && s_parameterizedAttributes.Contains(attribute)
                     || method.AttributeLists.SelectMany(l => l.Attributes).Any(a => s_parameterizedAttributes.Contains(SimpleName(a.Name)));
                 methods.Add(new TestCandidate(
                     TestCandidateKinds.Method,
@@ -116,6 +150,12 @@ internal static class TestCandidatesFeature
                     Positions.ToRange(text, WithoutAttributes(method)),
                     Positions.ToRange(text, method.Identifier.Span),
                     parameterized));
+            }
+
+            if (symbols is not null && type.BaseList is not null)
+            {
+                methods.AddRange(symbols.Inherited(type, typeName, ns, methods.Select(m => m.Name), Positions.ToRange(text, WithoutAttributes(type)),
+                    n => n is MemberDeclarationSyntax member ? WithoutAttributes(member) : n.Span));
             }
 
             if (methods.Count > 0 || HasAttribute(type.AttributeLists, s_classAttributes))

@@ -163,6 +163,9 @@ public sealed record EditorSession(IReadOnlyList<SessionDocument> Documents, str
     /// <summary>The named set of the solution's launch files Start starts (ADR 0110); null: the unnamed set, or a single project.</summary>
     public string? LaunchSet { get; init; }
 
+    /// <summary>The solution's public tunnels (M102, ADR 0148); which one runs use isn't kept.</summary>
+    public IReadOnlyList<SessionTunnel>? Tunnels { get; init; }
+
     /// <summary>The active solution configuration (ADR 0070); reopened with it while the solution still has it.</summary>
     public string? Configuration { get; init; }
 
@@ -260,4 +263,12 @@ public sealed record ShellState
 
     /// <summary>The tables' column widths and sorts, by window kind (<see cref="Controls.TableStates"/>).</summary>
     public Dictionary<string, Controls.TableState>? Tables { get; init; }
+}
+
+/// <summary>A public tunnel (M102): who may open it (anyone, or the addresses), its service and the projects ticked.</summary>
+public sealed record SessionTunnel(string Name, bool Anyone, IReadOnlyList<string>? Emails)
+{
+    public string? Provider { get; init; }
+
+    public IReadOnlyList<string>? Services { get; init; }
 }

@@ -2,7 +2,7 @@
 
 Codalus IDE edits Visual Basic as it edits C#, with the same language service. A solution can mix C# and VB projects: references between them work both ways, and so do navigation, Find All References and rename.
 
-From 1.5, Visual Basic is a [workload](settings.md#workloads): pick it at setup, or open a solution with a Visual Basic project and say **Download** when asked. Until it's downloaded the solution's C# projects work as usual and its Visual Basic projects aren't loaded; once it's here they load, without reopening the solution. A build from source carries it.
+From 1.5, Visual Basic is a [workload](settings.md#workloads): pick it at setup, or open a solution with a Visual Basic project and say **Download** when asked. Until it's downloaded the solution's C# projects work as usual and its Visual Basic projects aren't loaded; once it's here they load, without reopening the solution. When it arrives while you debug with Hot Reload, they load once debugging ends. A build from source carries it.
 
 ## Editing
 

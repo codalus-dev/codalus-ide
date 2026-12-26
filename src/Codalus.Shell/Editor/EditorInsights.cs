@@ -11,6 +11,7 @@ using AvaloniaEdit.Rendering;
 using Codalus.LanguageServices.Client;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Testing;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
@@ -415,11 +416,11 @@ public sealed class EditorInsights : IDisposable
         {
             // Under the model's lock: a class's text walks the tests under it, which discovery changes meanwhile.
             var texts = new Dictionary<int, string>();
-            foreach (var node in nodes.OrderBy(n => n.Range!.EndLine - n.Range.StartLine))
+            foreach (var (line, declared) in TestService.ByLine(nodes))
             {
-                if (LensDetails.Tests(node) is { } text)
+                if (LensDetails.Tests(declared) is { } text)
                 {
-                    texts.TryAdd(node.Range!.StartLine + 1, text);
+                    texts.Add(line + 1, text);
                 }
             }
 

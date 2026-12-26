@@ -11,8 +11,16 @@ A Godot game's GDScript tests, **GdUnit4** and **GUT**, run and debug from the s
 Test → Test Explorer (`Ctrl+E T`). It lists every test of the solution, grouped by project, namespace and class.
 
 - **Before any build**, tests come from your source code: methods with `[Fact]`, `[Theory]`, `[Test]`, `[TestCase]`,
-  `[TestMethod]`, `[DataTestMethod]` and similar attributes. After a build, the test runners list the tests
-  themselves, so theory cases, data rows and generated tests appear too.
+  `[TestMethod]`, `[DataTestMethod]` and similar attributes. Once the solution has loaded and its packages are
+  restored, C# and Visual Basic projects also show the tests a class **inherits** from a base class, tests whose attribute
+  derives from a framework's **under a name of its own** (`[AvaloniaTest]`, your own `[SlowTest]`), and those inside an
+  `#if` of the active configuration. An inherited test opens where the base class declares it. MSTest takes inherited tests in classes
+  marked `[TestClass]`, TUnit in those marked `[InheritsTests]`, as when they run.
+- **After a build**, the test runners list the tests themselves, so theory cases, data rows and generated tests appear
+  too. Until then a theory or data-driven test says *cases listed after a build*. F# tests come from the
+  source too, [but for a few of Expecto's](fsharp.md#tests).
+- **The list follows your files**: an edit, and a file changed outside the editor (a branch switched, an agent's edit),
+  show without a build.
 - **Outcomes** are shown with an icon and a color: ✓ passed, ✗ failed, – skipped, ○ not run. Groups show the worst
   outcome under them. The summary above the list counts them.
 - **During a run**, the list and the summary catch up with the results up to five times a second, and show the final
@@ -54,6 +62,8 @@ test processes that don't stop by themselves after a few seconds.
 **In the editor**, a glyph in the margin marks each test and test class with its last outcome. Click it to run, debug,
 or run the test with coverage, or to show it in the Test Explorer. The editor's context menu has the same commands.
 Test → Go to Next Failed Test opens the failing line of the next failed test.
+A test that several classes inherit has one glyph and one CodeLens at the base class's method, for all of them: they show a
+failure in any, and running it there runs it in each.
 
 **Debugging** a test stops at your breakpoints like any program (see [Debugging](debugging.md)); stopping the
 debugger ends the run.

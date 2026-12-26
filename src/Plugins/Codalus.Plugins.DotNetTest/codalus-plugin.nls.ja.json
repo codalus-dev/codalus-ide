@@ -25,5 +25,6 @@
   "setting.coverage.include.title": "カバレッジの対象フィルター",
   "setting.coverage.include.description": "Coverlet の対象フィルター (例: [MyApp]*)。空の場合: ソリューション自身のテスト以外のプロジェクト。",
   "setting.coverage.exclude.title": "カバレッジの除外フィルター",
-  "setting.coverage.exclude.description": "Coverlet の除外フィルター (例: [*]MyApp.Generated.*)。"
+  "setting.coverage.exclude.description": "Coverlet の除外フィルター (例: [*]MyApp.Generated.*)。",
+  "tests.casesAfterBuild": "ケースはビルド後に表示"
 }

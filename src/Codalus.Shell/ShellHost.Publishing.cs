@@ -46,13 +46,14 @@ public sealed partial class ShellHost
     /// <summary>Publishes <paramref name="project"/> with <paramref name="profile"/>; the result says where it went, or why not.</summary>
     public async Task<string> PublishAsync(string project, PublishProfile profile)
     {
+        await WaitForBackgroundBuildAsync().ConfigureAwait(true);
         if (Builds.IsBuilding)
         {
             return Localizer.Get("msg.publishing.aBuildIsRunning", "A build is running: publish when it has finished.");
         }
 
         var container = profile.Target == PublishTarget.Container;
-        var properties = PublishProfiles.Properties(profile, container ? ContainerEngine.Name : null);
+        var properties = PublishProfiles.Properties(profile, container ? ContainerEngine.Name : null, Solutions.Projects.TryGetValue(project, out var info) ? info.TargetFrameworks : null);
         Workbench.Output.Show(Builds.Channel);
         var result = await Builds.BuildAsync(container ? BuildTargets.PublishContainer : BuildTargets.Publish, project, properties, CancellationToken.None).ConfigureAwait(true);
         var name = Path.GetFileNameWithoutExtension(project);

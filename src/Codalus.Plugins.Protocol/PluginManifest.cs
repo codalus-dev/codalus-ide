@@ -419,6 +419,8 @@ public sealed record ManifestSetting(string Type)
 [JsonSerializable(typeof(DialogIdParams))]
 [JsonSerializable(typeof(PickFolderParams))]
 [JsonSerializable(typeof(PickFolderResult))]
+[JsonSerializable(typeof(ShowMergeEditorParams))]
+[JsonSerializable(typeof(ShowMergeEditorResult))]
 [JsonSerializable(typeof(AuthGetSessionParams))]
 [JsonSerializable(typeof(AuthRequestParams))]
 [JsonSerializable(typeof(AuthSessionResult))]

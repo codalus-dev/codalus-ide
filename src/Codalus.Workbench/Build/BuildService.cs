@@ -13,6 +13,9 @@ namespace Codalus.Workbench.Build;
 public sealed record BuildRequest(string Target, string? Project)
 {
     public int Batch { get; init; }
+
+    /// <summary>A build the IDE started by itself (a C# project F# needs, M96): it opens no window, and the user's own waits for it.</summary>
+    public bool Background { get; init; }
 }
 
 /// <summary>
@@ -119,9 +122,12 @@ public sealed class BuildService
     /// </summary>
     public Task<BuildResultInfo> BuildAsync(string target, string? project, CancellationToken cancellationToken)
     {
-        var request = new BuildRequest(target, project);
-        return RunAsync(request, token => Runner is { } runner ? runner(request, token) : _solutions.BuildAsync(target, project, token, Options()), cancellationToken);
+        return BuildAsync(new BuildRequest(target, project), cancellationToken);
     }
+
+    /// <summary>The same, for a request with more to say than its target and project.</summary>
+    public Task<BuildResultInfo> BuildAsync(BuildRequest request, CancellationToken cancellationToken) =>
+        RunAsync(request, token => Runner is { } runner ? runner(request, token) : _solutions.BuildAsync(request.Target, request.Project, token, Options()), cancellationToken);
 
     /// <summary>Runs a build of the solution or a project in place of the build host (tests: a build that ends when they say, with the result they give).</summary>
     internal Func<BuildRequest, CancellationToken, Task<BuildResultInfo>>? Runner { get; set; }

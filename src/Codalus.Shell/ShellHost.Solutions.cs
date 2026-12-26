@@ -173,6 +173,7 @@ public sealed partial class ShellHost
 
         _structureReported = false;
         _evaluationReported = false;
+        _checkReported = false;
         _designTimeReported = false;
         if (Solutions.IsOpen && !await CloseSolutionAsync().ConfigureAwait(true))
         {
@@ -491,7 +492,7 @@ public sealed partial class ShellHost
         if (progress.Completed && !_evaluationReported)
         {
             _evaluationReported = true;
-            BenchEvents.Emit(BenchEventNames.SolutionLoaded);
+            BenchEvents.Emit(BenchEventNames.SolutionLoaded, [("kept", progress.Kept ? 1 : 0)]);
         }
 
         // Each project evaluated reports progress, and the toolbar's startup choices walk every project: once for a

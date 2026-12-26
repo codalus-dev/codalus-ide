@@ -356,6 +356,54 @@ public sealed record NewProjectPlan
         return null;
     }
 
+    /// <summary>
+    /// The project whose folder the new project's would be in, at any depth (the outermost, so the folder beside it is
+    /// clear of them all), or null. An SDK-style project compiles every file of its language under its folder, so it would
+    /// compile the new project's too, generated ones included, and fail with duplicate attributes (#920): solution and
+    /// project in the same directory, then a project added to that solution. Left out: projects of another language, F#
+    /// (which lists its files), and those that turn the default items off. It reads the disk: call it off the UI thread.
+    /// </summary>
+    public string? EnclosingProject()
+    {
+        var pattern = Request.Group.Language switch { "C#" => "*.csproj", "VB" => "*.vbproj", _ => null };
+        if (pattern is null || ProjectDirectory is null)
+        {
+            return null;
+        }
+
+        string? found = null;
+        var current = Directory.GetParent(ProjectDirectory);
+        for (var i = 0; i < 32 && current is not null; i++, current = current.Parent)
+        {
+            try
+            {
+                found = current.Exists ? Directory.EnumerateFiles(current.FullName, pattern).Order(StringComparer.Ordinal).FirstOrDefault(IncludesItsFolder) ?? found : found;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                // A folder that can't be read warns about nothing.
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Whether a project file is SDK-style, with the SDK's default items on.</summary>
+    private static bool IncludesItsFolder(string project)
+    {
+        try
+        {
+            var root = System.Xml.Linq.XDocument.Load(project).Root;
+            return root is not null
+                && (root.Attribute("Sdk") is not null || root.Elements().Any(e => e.Name.LocalName == "Sdk" || (e.Name.LocalName == "Import" && e.Attribute("Sdk") is not null)))
+                && !root.Descendants().Any(e => e.Name.LocalName is "EnableDefaultItems" or "EnableDefaultCompileItems" && e.Value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (System.Xml.XmlException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The values conditions see: the template's values, the framework and the authentication type.</summary>
     public IReadOnlyDictionary<string, string?> ConditionValues()
     {

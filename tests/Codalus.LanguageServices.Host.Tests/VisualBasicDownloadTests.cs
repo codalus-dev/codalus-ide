@@ -147,8 +147,20 @@ public sealed class VisualBasicDeclinedTests(VisualBasicDeclinedFixture f) : ICl
         await Task.Delay(500, TestContext.Current.CancellationToken);
         Assert.Equal(1, f.Languages.Status("csharp")?.Projects); // declined: C# only
 
+        // While a debug session's Hot Reload runs in the C# host, the host isn't taken from it (Windows nightly, run
+        // 51880390047: Continue went on without the edit made at a breakpoint).
+        var client = f.Languages.RunningClient("csharp");
+        var held = await f.Languages.HoldWorkloadRestartsAsync(TestContext.Current.CancellationToken);
         f.Download();
-        await f.Languages.WorkloadArrivedAsync(Workloads.VisualBasic);
+        var arrived = f.Languages.WorkloadArrivedAsync(Workloads.VisualBasic);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.False(arrived.IsCompleted);
+        Assert.Same(client, f.Languages.RunningClient("csharp"));
+
+        held.Dispose();
+        held.Dispose(); // once counts
+        await arrived;
+        Assert.NotSame(client, f.Languages.RunningClient("csharp"));
         await LanguageFixture.WaitUntilAsync(
             () => f.Languages.Status("csharp") is { State: WorkspaceStates.Ready, Projects: 4 },
             TimeSpan.FromMinutes(2),

@@ -87,6 +87,35 @@ public sealed class SolutionStateStore(string userStateDirectory, Action<string>
         }
     }
 
+    /// <summary>
+    /// Creates the solution's state folder with its <c>.gitignore</c>, after the writes queued so far. Awaited before the
+    /// IDE reads the repository's status: Git shows a folder whose <c>.gitignore</c> is only being written, so a status
+    /// read while the build host kept the first evaluations listed <c>.codalus/</c> as untracked (Linux CI, run
+    /// 51755596785). A folder that can't be written is left as it is (its state goes to the user's folder).
+    /// </summary>
+    public Task PrepareAsync(SolutionStateKey key)
+    {
+        lock (_gate)
+        {
+            _writes = _writes.ContinueWith(
+                _ =>
+                {
+                    try
+                    {
+                        SolutionStateLayout.EnsureDirectory(key.Path, key.IsFolder);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+                    {
+                        log?.Invoke($"[state] Could not create {key.Directory}: {ex.Message}");
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
+            return _writes;
+        }
+    }
+
     /// <summary>Waits for the writes queued so far.</summary>
     public Task FlushAsync()
     {

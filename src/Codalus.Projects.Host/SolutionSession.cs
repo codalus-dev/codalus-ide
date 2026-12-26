@@ -263,7 +263,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         var token = _evaluation.Token;
         _ = Task.Run(async () =>
         {
-            await EvaluateAsync(ProjectPaths.ToList(), token).ConfigureAwait(false);
+            await EvaluateAsync(ProjectPaths.ToList(), token, showKept: true).ConfigureAwait(false);
             if (restoreAfterwards && !token.IsCancellationRequested)
             {
                 // Opening restores only when a project's packages may have changed since its last restore (M34b): a
@@ -290,20 +290,34 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
         /// <summary>After a restore: only projects whose assets file changed since their last design-time build.</summary>
         IfAssetsChanged,
+
+        /// <summary>
+        /// The check of projects shown from the evaluation cache (<see cref="ShowKeptEvaluationsAsync"/>): only the projects
+        /// whose evaluation isn't the kept one, and those the design-time build cache had nothing for.
+        /// </summary>
+        IfNotAsKept,
     }
 
     /// <summary>
     /// Evaluates <paramref name="projects"/> in parallel, reporting each one as soon as it is done, then queues
     /// their design-time builds. With <paramref name="reload"/>, their project files are read from disk again first, and
     /// so are <paramref name="reloadFiles"/> (imports a restore rewrote) and the files of theirs that changed on disk since
-    /// MSBuild read them (<see cref="ChangedSinceRead"/>).
+    /// MSBuild read them (<see cref="ChangedSinceRead"/>). With <paramref name="showKept"/> (a solution opened, trusted or
+    /// switched to another configuration), the projects are first shown as the evaluation cache kept them, and when it has
+    /// every one of them, their evaluation is the check of what is shown (<see cref="ShowKeptEvaluationsAsync"/>).
     /// </summary>
     private async Task EvaluateAsync(IReadOnlyList<string> projects, CancellationToken cancellationToken, DesignTimeMode designTime = DesignTimeMode.Always, bool reload = false,
-        IReadOnlyCollection<string>? reloadFiles = null)
+        IReadOnlyCollection<string>? reloadFiles = null, bool showKept = false)
     {
         await _evaluationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var checking = false;
         try
         {
+            if (showKept)
+            {
+                checking = await ShowKeptEvaluationsAsync(projects, cancellationToken).ConfigureAwait(false);
+            }
+
             if (reload)
             {
                 await ReloadAsync(projects, cancellationToken).ConfigureAwait(false);
@@ -315,10 +329,19 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 await ReloadAsync(files, cancellationToken).ConfigureAwait(false);
             }
 
-            await EvaluateLockedAsync(projects, designTime, cancellationToken).ConfigureAwait(false);
+            await EvaluateLockedAsync(projects, checking ? DesignTimeMode.IfNotAsKept : designTime, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
+            if (checking)
+            {
+                // Stopped or done: from here a project the design-time build cache has nothing for builds.
+                lock (_keptDesignTime)
+                {
+                    _keptDesignTime.Clear();
+                }
+            }
+
             _evaluationLock.Release();
         }
     }
@@ -395,20 +418,35 @@ internal sealed partial class SolutionSession : IAsyncDisposable
     /// </summary>
     internal static int EvaluationsAtATime => Math.Max(2, Environment.ProcessorCount);
 
+    /// <summary>
+    /// How many projects are evaluated at a time when they are already shown as they were evaluated last
+    /// (<see cref="ShowKeptEvaluationsAsync"/>): half the processors. The others are for what the solution's projects
+    /// set off as soon as they are there: the shell's views and the C# service's load. On four processors, a 300-project
+    /// solution opened again had its projects in the window after 0.5 to 0.6 s and its C# ready after 6.7 to 7.0 s with
+    /// two at a time (the check done after about 8 s); with four, after 1.7 to 2.4 s and 8.0 to 9.2 s (the check done
+    /// after 5.2 to 5.8 s); with one, 0.6 s and 6.2 to 6.4 s (the check done after about 11 s).
+    /// </summary>
+    internal static int ChecksAtATime => Math.Max(1, Environment.ProcessorCount / 2);
+
     private async Task EvaluateLockedAsync(IReadOnlyList<string> projects, DesignTimeMode designTime, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
+        // One configuration for the whole evaluation: a switch meanwhile changes Active before this one ends, and its
+        // results would be kept as the other configuration's.
+        var active = Active;
         var context = EvaluationContext.Create(EvaluationContext.SharingPolicy.Shared);
         var done = 0;
         var progressGate = new Lock();
         var reprinted = new ConcurrentBag<string>();
-        await _events.ProgressAsync(new EvaluationProgressParams(0, projects.Count, projects.Count == 0)).ConfigureAwait(false);
+        var different = new ConcurrentBag<string>();
+        var checking = designTime == DesignTimeMode.IfNotAsKept;
+        await _events.ProgressAsync(new EvaluationProgressParams(0, projects.Count, projects.Count == 0) { Checking = checking }).ConfigureAwait(false);
         await Parallel.ForEachAsync(
             projects,
-            new ParallelOptions { MaxDegreeOfParallelism = EvaluationsAtATime, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = checking ? ChecksAtATime : EvaluationsAtATime, CancellationToken = cancellationToken },
             async (project, token) =>
             {
-                var (configuration, platform) = ProjectConfiguration(project);
+                var (configuration, platform) = ProjectConfiguration(project, null, active);
                 var result = IsUnloaded(project)
                     ? new EvaluatedProject(UnloadedInfo(project), [])
                     : EvaluateWithRetry(project, configuration, platform, context);
@@ -423,22 +461,29 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                     reprinted.Add(project);
                 }
 
-                // An unchanged project isn't sent again (a restore that changed nothing, a watcher event): every one
-                // costs the shell a refresh of the views that follow projects (M34b).
-                if (before is null || !SameInfo(before.Info, result.Info))
+                // An unchanged project isn't sent again (a restore that changed nothing, a watcher event, a project that
+                // is as the evaluation cache showed it): every one costs the shell a refresh of the views that follow
+                // projects (M34b).
+                var same = before is not null && SameInfo(before.Info, result.Info);
+                if (!same)
                 {
                     await _events.ProjectEvaluatedAsync(result.Info).ConfigureAwait(false);
+                }
+
+                if (!same || !string.Equals(before?.Fingerprint, result.Fingerprint, StringComparison.Ordinal))
+                {
+                    different.Add(project);
                 }
 
                 // Counted and queued together, so progress never goes backwards (or ends "incomplete").
                 lock (progressGate)
                 {
                     done++;
-                    _ = _events.ProgressAsync(new EvaluationProgressParams(done, projects.Count, done == projects.Count) { Current = project });
+                    _ = _events.ProgressAsync(new EvaluationProgressParams(done, projects.Count, done == projects.Count) { Current = project, Checking = checking });
                 }
             }).ConfigureAwait(false);
         _watcher?.SetImports(_evaluated.Values.SelectMany(e => e.Imports));
-        await _events.LogAsync("info", $"Evaluated {projects.Count} project(s) in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({Active.Name}).").ConfigureAwait(false);
+        await _events.LogAsync("info", $"Evaluated {projects.Count} project(s) in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({active.Name}).").ConfigureAwait(false);
 
         // An import that changed on disk while it was evaluated, or one the check before couldn't know of (a project's new
         // import, read before by another project): its key says so, and the next evaluation reads it again.
@@ -447,14 +492,40 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             await _events.LogAsync("info", $"Evaluated {string.Join(", ", stale.Take(3).Select(System.IO.Path.GetFileName))}{(stale.Count > 3 ? ", …" : "")} with imports MSBuild had cached "
                                            + $"before they changed on disk: {string.Join(", ", stale.SelectMany(p => _evaluated[p].StaleImports).Distinct(s_pathComparer).Take(3))}.").ConfigureAwait(false);
         }
-        IReadOnlyCollection<string> changed = designTime == DesignTimeMode.Always
-            ? projects
-            : WithDependents([.. projects.Where(p => !_builtAssets.TryGetValue(p, out var built) || built != AssetsStamp(p))]);
+        IReadOnlyCollection<string> changed;
+        if (checking)
+        {
+            // What was shown from the cache and is as it was keeps the compiler inputs it was given; the rest (evaluated
+            // differently now, referencing such a project, or without inputs yet) is built or looked up as on any open.
+            lock (_keptDesignTime)
+            {
+                changed = WithDependents([.. reprinted.Distinct(s_pathComparer).Union(projects.Where(p => !_givenAsKept.Contains(p)), s_pathComparer)]);
+                _keptDesignTime.Clear();
+            }
+
+            await _events.LogAsync("info", different.IsEmpty
+                ? $"Checked {projects.Count} project(s): each is as it was shown."
+                : $"Checked {projects.Count} project(s): {different.Count} changed since the last session ({string.Join(", ", different.Take(5).Select(System.IO.Path.GetFileName))}{(different.Count > 5 ? ", …" : "")}).").ConfigureAwait(false);
+        }
+        else
+        {
+            changed = designTime == DesignTimeMode.Always
+                ? projects
+                : WithDependents([.. projects.Where(p => !_builtAssets.TryGetValue(p, out var built) || built != AssetsStamp(p))]);
+        }
 
         // A project whose fingerprint changed changes the cache key of every project that references it, evaluated now
         // or not: those are checked again too, or their cache entries keep keys the next open never matches (the Linux
         // runner, where the watcher evaluated Core again after the restore: App and Core built again, Core.Tests didn't).
-        ScheduleDesignTimeBuilds([.. changed, .. Dependents([.. reprinted.Distinct(s_pathComparer)])]);
+        string[] build = [.. changed, .. Dependents([.. reprinted.Distinct(s_pathComparer)])];
+        if (build.Length > 0 || !checking)
+        {
+            // (A check that found every project as it was shown asks for nothing: the batch that gave them their
+            // compiler inputs said the design-time builds are done, with its cache hits, and that stands.)
+            ScheduleDesignTimeBuilds(build);
+        }
+
+        KeepEvaluations(projects, [.. different.Distinct(s_pathComparer)], active);
     }
 
     /// <summary>The loaded projects that reference <paramref name="projects"/>, directly or not (a project among them that references another one included).</summary>
@@ -530,16 +601,17 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
     private (string Configuration, string Platform) ProjectConfiguration(string projectPath) => ProjectConfiguration(projectPath, null);
 
-    /// <summary>As <see cref="ProjectConfiguration(string)"/>, the solution's projects looked up in <paramref name="solutionProjects"/> (<see cref="SolutionProjectsByPath"/>).</summary>
-    private (string Configuration, string Platform) ProjectConfiguration(string projectPath, IReadOnlyDictionary<string, SolutionProjectModel>? solutionProjects)
+    /// <summary>As <see cref="ProjectConfiguration(string)"/>, the solution's projects looked up in <paramref name="solutionProjects"/> (<see cref="SolutionProjectsByPath"/>), for <paramref name="active"/> (null: the active configuration).</summary>
+    private (string Configuration, string Platform) ProjectConfiguration(string projectPath, IReadOnlyDictionary<string, SolutionProjectModel>? solutionProjects, SolutionConfigurationInfo? active = null)
     {
-        var (configuration, platform) = (Active.Configuration, Active.Platform);
+        active ??= Active;
+        var (configuration, platform) = (active.Configuration, active.Platform);
         var project = solutionProjects is not null
             ? solutionProjects.GetValueOrDefault(projectPath)
             : _model?.SolutionProjects.FirstOrDefault(p => s_pathComparer.Equals(Full(System.IO.Path.GetDirectoryName(Path)!, p.FilePath), projectPath));
         if (project is not null)
         {
-            var mapped = project.GetProjectConfiguration(Active.Configuration, Active.Platform);
+            var mapped = project.GetProjectConfiguration(active.Configuration, active.Platform);
             configuration = mapped.Item1 ?? configuration;
             platform = mapped.Item2 ?? platform;
         }
@@ -634,6 +706,17 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             _forcedDesignTime.ExceptWith(forced);
         }
 
+        // Projects shown from the evaluation cache and not checked yet: what the design-time build cache has for them is
+        // given, and nothing is built from an evaluation that may be an older one (their check asks again for the rest).
+        HashSet<string> kept;
+        lock (_keptDesignTime)
+        {
+            kept = new(_keptDesignTime.Intersect(batch, s_pathComparer), s_pathComparer);
+        }
+
+        var given = new List<string>();
+        var left = 0;
+
         // Once for the batch: the solution's projects by path (each project's configuration looked up the whole list),
         // and the files outside the solution its cached command lines name (every project's reference packs).
         var solutionProjects = SolutionProjectsByPath();
@@ -699,6 +782,16 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             }
 
             var path = lookup.Path;
+            if (kept.Contains(path))
+            {
+                if (lookup.Hit is null || forced.Contains(path))
+                {
+                    left++;
+                    continue;
+                }
+
+                given.Add(path);
+            }
 
             // The assets file this batch's result is known to come from: the evaluation's, which its cache key holds. The
             // file's date now, newer once a restore wrote it before its evaluation was done, said a result taken from the
@@ -767,6 +860,16 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                                     && DesignTimeKey(u.Key, u.Value.Framework, current) is { } now && now != u.Value.Key)
             .Select(u => u.Key).ToList();
         var more = _designTimeQueue.Requeue(stale);
+        lock (_keptDesignTime)
+        {
+            // Only while their check runs: after it, what it left out has been asked for again.
+            given.RemoveAll(p => !_keptDesignTime.Contains(p));
+            _givenAsKept.UnionWith(given);
+            if (left > 0 && _keptDesignTime.Count > 0)
+            {
+                more = true; // the check asks for them: the design-time builds aren't done
+            }
+        }
 
         // Hits and misses since the last completed progress go with the next one (M34c: benchmarks assert that warm opens
         // hit the cache).
@@ -1075,9 +1178,9 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         try
         {
             var structural = changes.Directories.Concat(changes.MSBuildFiles.Select(f => System.IO.Path.GetDirectoryName(f)!)).Distinct(s_pathComparer).ToArray();
-            if (structural.Length > 0)
+            if (structural.Length > 0 || changes.SourceFiles.Count > 0)
             {
-                await _events.FilesChangedAsync(new FilesChangedParams(structural) { Rescan = changes.Overflowed }).ConfigureAwait(false);
+                await _events.FilesChangedAsync(new FilesChangedParams(structural) { Rescan = changes.Overflowed, SourceFiles = changes.SourceFiles.Count > 0 ? [.. changes.SourceFiles] : null }).ConfigureAwait(false);
             }
 
             if (changes.SolutionFileChanged && !IsSingleProject && !IsFolder)

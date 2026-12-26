@@ -68,6 +68,15 @@ public static class Methods
     public const string WorkspaceStatus = "codalus/workspaceStatus";
     public const string TestCandidates = "codalus/testCandidates";
 
+    /// <summary>Client → server: a build ended, so analyzers and source generators the solution builds may be there or new (#943).</summary>
+    public const string ProjectsBuilt = "codalus/projects/built";
+
+    /// <summary>Server → client: projects or their generators changed, so <see cref="GeneratedDocuments"/> may answer otherwise.</summary>
+    public const string GeneratedDocumentsChanged = "codalus/generatedDocumentsChanged";
+
+    /// <summary>Server → client: closed files changed on disk and were read again (<see cref="FilesReloadedParams"/>).</summary>
+    public const string FilesReloaded = "codalus/filesReloaded";
+
     /// <summary>A Godot workspace's GdUnit4 and GUT test suites, from the GDScript host (M77c).</summary>
     public const string GodotTests = "codalus/godotTests";
     public const string TypeOutline = "codalus/typeOutline";

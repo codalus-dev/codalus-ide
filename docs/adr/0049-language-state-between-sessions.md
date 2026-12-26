@@ -47,3 +47,37 @@ Three errors remained in the Error List that `dotnet build` doesn't report: CS40
 `LanguageStateCacheTests.A_change_below_a_project_reuses_its_reference_assembly_then_checks_again_from_source` is the trade-off itself: a constant of a project below, changed, is wrong in the first pass and right after the second, and the next session takes the right one.
 
 Measured on the maintainer's 94-project solution, each a single headless open (a file touched at the bottom of a chain; numbers from a developer's machine, which decide nothing CI gates): with the project at the bottom of the Blazor chain touched (29 projects above it), ready at 66 s against 88 (the first pass 56 s against 78, 27 reference assemblies reused), then 43 s of checking again in the background; with another low project touched (37 above it), ready at 36.5 s against 43, then 14 s. The chain no longer sets the time: the slowest projects' own compiles do (one Blazor project's generators and binding, 15–40 s), with the processors 39% busy on average.
+
+## Amendment, 2026-12-22: a project's version after the pass, and projects added with their references
+
+**Context.** Once a solution opened again had its projects at once (ADR 0147), the C# service was most of what was left: on a generated 300-project solution with nothing changed it was ready 9 s after the app started, though its pass compiled nothing; with 1,000 projects, 21 s. Traces of both showed two things, neither of them the compiler.
+
+*The pass read every file before it looked at a key.* Before it compared a project's key, the pass computed the project's *version* (`VersionOfAsync`: Roslyn's dependent and semantic versions), which reads every document of the project and parses every document of the projects it references. The key, which decides that the last session's diagnostics stand, only asks the file system for the files' sizes and dates. So the whole solution was read and parsed, 30,000 files, before the first diagnostic was published, for versions that only the *next* pass compares.
+
+*Adding the projects grew with the square of their number.* The workspace added each project and then set its references. On a project the solution has, each change of project references has Roslyn check for a cycle (`Solution.WithProjectReferences`), which computes what the project depends on through others; from then on the dependency graph keeps that up to date for every project at each further change. Adding 1,000 projects took 14 s of processor time on the thread that reads the host's messages, 9 s of it for their references to each other.
+
+**Decisions.**
+
+1. On the first pass of a set of projects, a project no pass of this session has seen and whose key matches the last session's is taken by its key alone: its diagnostics are published, and the solution is ready, before any of its documents is read. Its version follows the pass (`DiagnosticsService.VersionsLaterAsync`), on half the processors, and the next pass waits for it before it compares anything.
+
+   The order "look, then read" could pair the version of a new text with the diagnostics of the old one, for a file written between the two; before, the read came first, and the key caught it. So the keys are asked again after the read: a project whose key no longer matches loses its entry, a pass follows at once, and it compiles. `VersionsAfterThePassTests` holds both: nothing is read before the pass has published, and a file written in between compiles its project.
+
+2. The pass queues the closed files' diagnostics together and waits for them together: waiting after each one made the connection flush after each (4,911 files with warnings in the 300-project solution).
+
+3. A project new to the workspace is added with its references, to files and to projects (`WorkspaceManager.UpdateProjects`): every project of an update gets its inputs first, the references of all are computed once, and each new project's `ProjectInfo` carries its own. Roslyn takes a reference to a project that isn't in the solution yet and links it when that project is added, so the order in an update doesn't matter. Only a project the solution already had gets its references set as before, and only where they changed (a project that loads later turns a file reference of the ones that use it into a project reference). References that would close a cycle, which MSBuild never allows, are set the old way, so that Roslyn's check refuses them: added with them, it would follow them without end. `ProjectsAddedTogetherTests` holds the three.
+
+**Measured** on solutions opened again with nothing changed (4 processors, Linux x64, the published app; the C# host before and after, in turn; numbers from a developer's machine, which decide nothing CI gates), from the app's start to C# ready:
+
+| Projects | Before | After |
+|---|---|---|
+| 50 | 1.9 to 2.1 s | 2.0 to 2.1 s (three opens each) |
+| 300 | 7.2 to 10.0 s, median 9.0 | 3.8 to 6.3 s, median 5.2 (six opens each) |
+| 1,000 | 20.2 to 25.2 s, median 21.2 | 10.8 to 12.2 s, median 10.9 (three opens each) |
+
+With 300 projects the first decision is most of it (the pass takes 0.4 to 0.8 s once it starts); with 1,000 the third is. What is left with 1,000: reading 1,000 command lines (2 s on half the processors), adding the projects one at a time (4 s, below), the keys of 100,000 files (over a second) and the shell taking in the diagnostics.
+
+**Consequences.**
+- The work of reading the documents is the same: they are read and parsed in the seconds after the solution is ready, when the code search index and the open documents ask for them anyway. A pass asked for in those seconds (an edit) waits for the versions, as it waited for the first pass before. The host's log says when they were read: "300 project(s) unchanged since the last session read in … ms, after the pass".
+- A first open gains from the third decision too: its projects come in batches as their design-time builds end, and each batch's new projects are added with their references.
+- Not done: adding the projects of an update in one step. Each is still added by itself, which costs Roslyn a pass over the projects the solution has (4 ms each at 1,000 projects, 4 s of that load); its way to add many at once (`Workspace.OnSolutionAdded`) is only for a workspace without projects, and this one always has Miscellaneous Files. `TODO(issue)` in `WorkspaceManager.UpdateProjects`.
+- Tried and dropped: letting the shell gather the projects longer before it sends them (they reach the C# host in about six batches for 1,000 projects). It took the batches to three, gained nothing measurable at 1,000 projects and delayed the host by the wait at 300.

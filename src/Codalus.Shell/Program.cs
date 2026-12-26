@@ -75,7 +75,17 @@ internal static class Program
             {
                 var paths = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir);
                 var pipe = Codalus.Workbench.Ai.Mcp.McpBridge.SessionPipeName(Infrastructure.SingleInstance.PipeName(paths.State), turnSession);
-                var prompt = turnEvent == "begin" && Console.IsInputRedirected ? Codalus.Workbench.Ai.Turns.AgentTurnHook.PromptOf(Console.In) : null;
+                var prompt = !Console.IsInputRedirected ? null : turnEvent switch
+                {
+                    "begin" => Codalus.Workbench.Ai.Turns.AgentTurnHook.PromptOf(Console.In),
+                    "tool" => Codalus.Workbench.Ai.Activity.ClaudeToolHook.Trim(Console.In), // what Claude does in the turn (M91)
+                    _ => null,
+                };
+                if (turnEvent == "tool" && prompt is null)
+                {
+                    return 0;
+                }
+
                 Codalus.Workbench.Ai.Turns.AgentTurnHook.Send(pipe, turnEvent, prompt);
             }
 

@@ -71,6 +71,7 @@ public sealed partial class ShellHost
 
     private async Task RemoveContainerQuietlyAsync(string container)
     {
+        CloseContainerTunnel(container);
         try
         {
             await ContainerEngine.RemoveAsync(container, CancellationToken.None).ConfigureAwait(false);
@@ -241,6 +242,7 @@ public sealed partial class ShellHost
             return false;
         }
 
+        (launch, var tunnel) = await OpenContainerTunnelAsync(launch).ConfigureAwait(true);
         try
         {
             await engine.RemoveAsync(launch.Name, CancellationToken.None).ConfigureAwait(true);
@@ -249,6 +251,7 @@ public sealed partial class ShellHost
         }
         catch (InvalidOperationException ex)
         {
+            CloseContainerTunnel(launch.Name);
             Workbench.Notifications.Error(ex.Message);
             return false;
         }
@@ -256,11 +259,16 @@ public sealed partial class ShellHost
         _ = ContainersWindow.RefreshAsync();
         if (debug)
         {
+            if (tunnel is not null)
+            {
+                ContainerLog.AppendLine(PublicUrlNote(tunnel));
+            }
+
             return await DebugInContainerAsync(name, launch, engine).ConfigureAwait(true);
         }
 
         var (program, arguments) = launch.FastMode ? engine.Command(launch.ExecArguments()) : engine.Command(["logs", "-f", launch.Name]);
-        var plan = new LaunchPlan(program, string.Join(' ', arguments), Path.GetDirectoryName(projectPath)!, new Dictionary<string, string>(), launch.BrowserUrl) { ArgumentList = arguments };
+        var plan = new LaunchPlan(program, string.Join(' ', arguments), Path.GetDirectoryName(projectPath)!, new Dictionary<string, string>(), launch.BrowserUrl) { ArgumentList = arguments, Notes = tunnel is null ? [] : [PublicUrlNote(tunnel)] };
         var running = Runs.StartPlan(projectPath, name, plan);
         running.Channel?.AppendLine($"(in the container {launch.Name}{(launch.BrowserUrl is null ? string.Empty : ", " + launch.BrowserUrl)})");
         _ = running.Exited.ContinueWith(_ => RemoveContainerQuietlyAsync(launch.Name), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
@@ -316,7 +324,7 @@ public sealed partial class ShellHost
                 {
                     if (launch.BrowserUrl is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri))
                     {
-                        OpenExternalUrl(uri);
+                        OpenExternalUrl(RunPage(uri));
                     }
 
                     await Debugger.AttachAsync(process.Id, CancellationToken.None, new RemoteAttach(RemoteShell.Adapter(target, debugger), map, target.Display), process.Name).ConfigureAwait(true);

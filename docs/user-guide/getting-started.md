@@ -208,9 +208,9 @@ The page lays itself out to the window: three columns when it's wide, two, then 
    - **Trust and Open** loads the projects, restores packages and starts the language service.
    - **Open Without Trusting** shows the solution's structure only, in restricted mode. You can trust it later: click "Restricted mode" in the status bar.
    - Trust follows the folder, not how you reach it: a folder trusted through a symbolic link is trusted when you open it through its target, and the other way round.
-3. The Solution Explorer fills in as projects are evaluated. The status bar shows the progress (*Loading project 29 of 96: …* with a progress bar), the configuration (`Debug | Any CPU`), the startup project and, in a git repository, the branch.
+3. The Solution Explorer fills in as projects are evaluated. The status bar shows the progress (*Loading project 29 of 96: …* with a progress bar), the configuration (`Debug | Any CPU`), the startup project and, in a git repository, the branch. A solution you open again shows its projects at once, as they were, and says *Checking project 29 of 96: …* while it evaluates them again ([Opening a solution again](solutions.md#opening-a-solution-again)).
 
-**Running tasks** (loading projects, restoring packages, builds, and plugins' work) show at the left of the status bar where "Ready" is: the newest task's text and a progress bar. **✕** cancels it, and **…** lists every running task (also the command Show Running Tasks).
+**Running tasks** (loading or checking projects, restoring packages, builds, and plugins' work) show at the left of the status bar where "Ready" is: the newest task's text and a progress bar. **✕** cancels it, and **…** lists every running task (also the command Show Running Tasks).
 
 ## Command line
 

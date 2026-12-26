@@ -26,6 +26,9 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
     private readonly Func<CancellationToken, Task>? _beforeBuild;
     private readonly Lock _gate = new();
     private readonly HashSet<string> _changedDocuments = new(StringComparer.Ordinal);
+
+    /// <summary>The other files each document's tests came from at its last scan (base classes, attribute classes), by URI.</summary>
+    private readonly Dictionary<string, HashSet<string>> _testSources = new(StringComparer.Ordinal);
     private readonly Timer _solutionTimer;
     private readonly Timer _documentTimer;
     private (string Id, Action<DebugEndedParams> Ended)? _session;
@@ -43,7 +46,10 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
         _documentTimer = new Timer(_ => FlushDocuments());
         _solutions.SolutionChanged += OnSolutionChanged;
         _solutions.ProjectChanged += OnProjectChanged;
+        _solutions.SourceFilesChanged += OnFilesReloaded;
         _languages.DocumentChanged += OnDocumentChanged;
+        _languages.FilesReloaded += OnFilesReloaded;
+        _languages.ProjectsLoaded += OnProjectsLoaded;
         _builds.Finished += OnBuildFinished;
         _debug.Ended += OnDebugEnded;
     }
@@ -59,15 +65,41 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
     /// <summary>Where plugin terminals start by default.</summary>
     public Func<string>? DefaultTerminalDirectory { get; set; }
 
-    private void OnSolutionChanged(object? sender, EventArgs e) => _solutionTimer.Change(SolutionDebounce, Timeout.InfiniteTimeSpan);
+    private void OnSolutionChanged(object? sender, EventArgs e)
+    {
+        if (_solutions.Solution is null)
+        {
+            lock (_gate)
+            {
+                _testSources.Clear();
+            }
+        }
+
+        _solutionTimer.Change(SolutionDebounce, Timeout.InfiniteTimeSpan);
+    }
 
     private void OnProjectChanged(object? sender, ProjectInfo e) => _solutionTimer.Change(SolutionDebounce, Timeout.InfiniteTimeSpan);
 
-    private void OnDocumentChanged(object? sender, string path)
+    private void OnDocumentChanged(object? sender, string path) => DocumentsChanged([path]);
+
+    private void OnFilesReloaded(object? sender, IReadOnlyList<string> paths) => DocumentsChanged(paths);
+
+    /// <summary>
+    /// The language service knows the projects now: their tests in source can be other than the ones their files' syntax
+    /// gave before (inherited ones, the build's <c>#if</c> symbols, Visual Basic's, whose root namespace is the project's).
+    /// </summary>
+    private void OnProjectsLoaded(object? sender, IReadOnlyList<string> projects) =>
+        DocumentsChanged([.. projects.Select(p => _solutions.Projects.GetValueOrDefault(p)).Where(p => p is { IsTestProject: true })
+            .SelectMany(p => p!.Items.Where(i => i.Kind == "Compile").Select(i => i.Path))]);
+
+    private void DocumentsChanged(IReadOnlyList<string> paths)
     {
         lock (_gate)
         {
-            _changedDocuments.Add(DocumentUris.FromPath(path));
+            foreach (var path in paths)
+            {
+                _changedDocuments.Add(DocumentUris.FromPath(path));
+            }
         }
 
         _documentTimer.Change(DocumentDebounce, Timeout.InfiniteTimeSpan);
@@ -78,6 +110,8 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
         string[] uris;
         lock (_gate)
         {
+            // With the documents whose tests come from a changed one: a base class's edit changes its derived classes' tests.
+            _changedDocuments.UnionWith(_testSources.Where(s => s.Value.Overlaps(_changedDocuments)).Select(s => s.Key).ToList());
             uris = [.. _changedDocuments];
             _changedDocuments.Clear();
         }
@@ -151,7 +185,16 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
     public async Task<TestCandidatesResultDto> FindTestCandidatesAsync(IReadOnlyList<string> uris, CancellationToken cancellationToken)
     {
         var results = new Dictionary<string, DocumentTestCandidatesDto>(StringComparer.Ordinal);
-        foreach (var group in uris.GroupBy(u => DocumentUris.ToPath(u) is { } path ? _languages.LanguageIdOf(path) : null))
+        foreach (var uri in uris)
+        {
+            // F#: read here, without its language server (M96, ADR 0153): it may not be installed, and it finds no MSTest tests.
+            if (DocumentUris.ToPath(uri) is { } file && IsFSharpSource(file))
+            {
+                results[uri] = new DocumentTestCandidatesDto(uri, await FSharpTestsAsync(file, cancellationToken).ConfigureAwait(false));
+            }
+        }
+
+        foreach (var group in uris.Where(u => !results.ContainsKey(u)).GroupBy(u => DocumentUris.ToPath(u) is { } path ? _languages.LanguageIdOf(path) : null))
         {
             if (group.Key is { } languageId && await _languages.ClientAsync(languageId).ConfigureAwait(false) is { } client)
             {
@@ -162,19 +205,50 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
                 }
                 catch (Exception ex) when (ex is Rpc.JsonRpcRemoteException or System.Text.Json.JsonException or InvalidOperationException)
                 {
-                    continue; // a server without codalus/testCandidates (FsAutoComplete): its tests come from discovery after a build
+                    continue; // a server without codalus/testCandidates: its tests come from discovery after a build
                 }
 
                 foreach (var document in found.Documents)
                 {
-                    results[document.Uri] = new DocumentTestCandidatesDto(document.Uri, [.. document.Candidates.Select(c =>
-                        new TestCandidateDto(c.Kind, c.Name, c.Type, c.Namespace, ToDto(c.Range), ToDto(c.SelectionRange), c.Parameterized))]);
+                    lock (_gate)
+                    {
+                        if (document.DependsOn is { Length: > 0 } sources)
+                        {
+                            _testSources[document.Uri] = [.. sources];
+                        }
+                        else
+                        {
+                            _testSources.Remove(document.Uri);
+                        }
+                    }
+
+                    results[document.Uri] = new DocumentTestCandidatesDto(document.Uri, [.. document.Candidates.Select(ToDto)]);
                 }
             }
         }
 
         return new TestCandidatesResultDto([.. uris.Select(u => results.GetValueOrDefault(u) ?? new DocumentTestCandidatesDto(u, []))]);
     }
+
+    private static bool IsFSharpSource(string path) => path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase);
+
+    private async Task<TestCandidateDto[]> FSharpTestsAsync(string path, CancellationToken cancellationToken)
+    {
+        string text;
+        try
+        {
+            text = _languages.OpenText(path) ?? await FileSystem.SharedFile.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return []; // deleted meanwhile, or generated by the next build
+        }
+
+        return [.. LanguageServices.Client.FSharpDeclarationScanner.Tests(text, path).Select(ToDto)];
+    }
+
+    private static TestCandidateDto ToDto(LanguageServices.Protocol.TestCandidate c) =>
+        new(c.Kind, c.Name, c.Type, c.Namespace, ToDto(c.Range), ToDto(c.SelectionRange), c.Parameterized) { Uri = c.Uri };
 
     public async Task<TypeOutlineDto?> GetTypeOutlineAsync(string uri, int line, int character, CancellationToken cancellationToken)
     {
@@ -438,7 +512,10 @@ public sealed class WorkbenchProposedApi : IProposedApiHost, IDisposable
     {
         _solutions.SolutionChanged -= OnSolutionChanged;
         _solutions.ProjectChanged -= OnProjectChanged;
+        _solutions.SourceFilesChanged -= OnFilesReloaded;
         _languages.DocumentChanged -= OnDocumentChanged;
+        _languages.FilesReloaded -= OnFilesReloaded;
+        _languages.ProjectsLoaded -= OnProjectsLoaded;
         _builds.Finished -= OnBuildFinished;
         _debug.Ended -= OnDebugEnded;
         _solutionTimer.Dispose();

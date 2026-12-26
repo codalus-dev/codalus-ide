@@ -202,13 +202,16 @@ public sealed class IdeToolsTests : IDisposable
             AgentBrowser attachedBrowser;
             try
             {
-                attachedBrowser = await AgentBrowser.AttachAsync(_profile, null, TimeSpan.FromSeconds(30), ct);
+                // Longer than the IDE's 30 s, for this one step: it starts the browser itself, and on a busy runner a
+                // start that takes 0.1 to 0.5 s was still under way after 30 (Ubuntu CI, run 51388490087: its first
+                // messages came after 22 s, over 2.7 s instead of a millisecond, and the port comes after them).
+                attachedBrowser = await AgentBrowser.AttachAsync(_profile, null, TimeSpan.FromSeconds(90), ct);
+                timeout.CancelAfter(TimeSpan.FromMinutes(2)); // the rest of the test keeps its own two minutes
             }
             catch (IdeToolException ex)
             {
-                // The browser never wrote DevToolsActivePort (Ubuntu CI, run 46481665967, under a load of 40; 8 of 8
-                // passed locally under the same load): say whether it had exited, what its profile held and what it
-                // said, since AttachAsync doesn't know the process.
+                // The browser didn't write DevToolsActivePort in time (Ubuntu CI, runs 46481665967 and 51388490087): say
+                // whether it had exited, what its profile held and what it said, since AttachAsync doesn't know the process.
                 var files = Directory.Exists(_profile) ? string.Join(", ", Directory.EnumerateFileSystemEntries(_profile).Select(Path.GetFileName).Order(StringComparer.Ordinal)) : "no profile folder";
                 throw new IdeToolException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"{ex.Message} After {started.Elapsed.TotalSeconds:0.0} s the browser {(process.HasExited ? $"had exited with {process.ExitCode}" : "still ran")}; its profile held: {files}. Its stderr's end:\n{string.Join('\n', stderr)}"));

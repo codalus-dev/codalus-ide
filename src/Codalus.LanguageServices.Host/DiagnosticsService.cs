@@ -72,6 +72,21 @@ internal sealed class DiagnosticsService : IDisposable
 
     private bool Direct => RunSuppressorsDirectly && Suppressors.CanRunDirectly;
 
+    /// <summary>Awaited before the versions that follow a pass are computed (<see cref="VersionsLaterAsync"/>); tests hold them or change a file there.</summary>
+    internal Func<Task>? BeforeVersionsLater { get; set; }
+
+    /// <summary>The projects the last passes keep diagnostics for, and those of them that still have no version (tests).</summary>
+    internal (int Kept, int WithoutVersion) PassState
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return (_passes.Count, _passes.Values.Count(p => ReferenceEquals(p.Version, s_versionLater)));
+            }
+        }
+    }
+
     /// <summary>The project file whose analyzers run in every document with the <see cref="ScopeCurrentProject"/> scope.</summary>
     public string? AnalysisProject { get; set; }
 
@@ -455,6 +470,124 @@ internal sealed class DiagnosticsService : IDisposable
     /// </summary>
     private sealed record PassVersion(VersionStamp Dependent, string Own);
 
+    /// <summary>
+    /// In place of the version of a project whose diagnostics came from the last session (M34c) until
+    /// <see cref="VersionsLaterAsync"/> has computed it: equal to no project's version.
+    /// </summary>
+    private static readonly PassVersion s_versionLater = new(default, string.Empty);
+
+    /// <summary>A project a pass took from the last session by its key, before its documents were read.</summary>
+    private sealed record TakenByKey(Project Project, ProjectPass Pass, string Key);
+
+    /// <summary>
+    /// The versions still owed to projects that passes took from the last session (<see cref="VersionsLaterAsync"/>),
+    /// one after another; completed when none are. Under <see cref="_gate"/>.
+    /// </summary>
+    private Task _versionsLater = Task.CompletedTask;
+
+    /// <summary>
+    /// Has <see cref="VersionsLaterAsync"/> follow for the projects <paramref name="progress"/> took from the last
+    /// session, once its pass has published (<see cref="PassProgress.Published"/>). Under <see cref="_gate"/>, with the
+    /// write of <see cref="_passes"/> that holds them: a pass that reads them waits for their versions.
+    /// </summary>
+    private void OweVersions(PassProgress progress)
+    {
+        if (progress.Taken is not { IsEmpty: false } taken || progress.Owed)
+        {
+            return;
+        }
+
+        progress.Owed = true;
+        var before = _versionsLater;
+        var published = progress.Published.Task;
+        var token = _lifetime.Token;
+        _versionsLater = Task.Run(async () =>
+        {
+            await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await published.ConfigureAwait(false);
+            await VersionsLaterAsync([.. taken], token).ConfigureAwait(false);
+        }, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// The versions of the projects a pass took from the last session by their keys (M34c). A version reads and parses
+    /// every document of the project and of those it references, and a key only asks the file system about them, so
+    /// the pass publishes those projects' diagnostics, and the solution is ready, before any of that: a 300-project
+    /// solution opened again spent most of its pass on versions nothing was waiting for. The next pass compares
+    /// them, and waits for them here. A file written between the pass's look at it and its read here would give its
+    /// project the version of the new text beside the diagnostics of the old one: the keys are asked again after the
+    /// read, and such a project is taken by no pass until it has compiled.
+    /// </summary>
+    private async Task VersionsLaterAsync(IReadOnlyList<TakenByKey> taken, CancellationToken cancellationToken)
+    {
+        var versions = new System.Collections.Concurrent.ConcurrentDictionary<ProjectId, PassVersion>();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            if (BeforeVersionsLater is { } before)
+            {
+                await before().ConfigureAwait(false);
+            }
+
+            var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = cancellationToken };
+            await Parallel.ForEachAsync(taken, parallel, async (project, token) =>
+                versions[project.Project.Id] = await VersionOfAsync(project.Project, token).ConfigureAwait(false)).ConfigureAwait(false);
+            var keys = _workspace.Keys();
+            Parallel.ForEach(taken, parallel, project =>
+            {
+                if (keys.Key(project.Project.Id) != project.Key)
+                {
+                    versions.TryRemove(project.Project.Id, out _);
+                }
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return; // the host is stopping
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            versions.Clear();
+            _log($"Solution diagnostics: the versions of {taken.Count} project(s) unchanged since the last session failed, so they compile: {ex}");
+        }
+
+        var changed = 0;
+        lock (_gate)
+        {
+            var passes = new Dictionary<ProjectId, ProjectPass>(_passes);
+            foreach (var project in taken)
+            {
+                // Still the pass's own entry: a later pass that found the project changed has replaced it.
+                if (!passes.TryGetValue(project.Project.Id, out var pass) || !ReferenceEquals(pass, project.Pass))
+                {
+                    continue;
+                }
+
+                if (versions.TryGetValue(project.Project.Id, out var version))
+                {
+                    passes[project.Project.Id] = pass with { Version = version };
+                }
+                else
+                {
+                    passes.Remove(project.Project.Id);
+                    changed++;
+                }
+            }
+
+            _passes = passes;
+        }
+
+        if (changed > 0)
+        {
+            _log($"Solution diagnostics: {changed} project(s) changed while the solution opened: checked again.");
+            ScheduleBackground(TimeSpan.Zero);
+        }
+        else
+        {
+            _log($"Solution diagnostics: {taken.Count} project(s) unchanged since the last session read in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms, after the pass.");
+        }
+    }
+
     private static async Task<PassVersion> VersionOfAsync(Project project, CancellationToken cancellationToken)
     {
         var own = new System.Text.StringBuilder()
@@ -521,6 +654,10 @@ internal sealed class DiagnosticsService : IDisposable
             KeepFinished(progress);
             throw;
         }
+        finally
+        {
+            progress.Published.TrySetResult();
+        }
     }
 
     /// <summary>A running pass's results so far, and the projects of them that are provisional (#208).</summary>
@@ -534,6 +671,15 @@ internal sealed class DiagnosticsService : IDisposable
 
         /// <summary>Every project analyzed whole: none in part, and none of a partial pass's kept.</summary>
         public bool Full { get; init; }
+
+        /// <summary>The projects taken from the last session by their keys, which still have no version (<see cref="VersionsLaterAsync"/>).</summary>
+        public System.Collections.Concurrent.ConcurrentBag<TakenByKey>? Taken { get; set; }
+
+        /// <summary>Whether <see cref="OweVersions"/> has taken <see cref="Taken"/> on.</summary>
+        public bool Owed { get; set; }
+
+        /// <summary>Completed when the pass has published or ended: the versions it owes are computed after that.</summary>
+        public TaskCompletionSource Published { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private long _passSequence;
@@ -567,6 +713,7 @@ internal sealed class DiagnosticsService : IDisposable
 
             _passes = merged;
             _passesFrom = progress.Sequence;
+            OweVersions(progress);
         }
     }
 
@@ -598,10 +745,23 @@ internal sealed class DiagnosticsService : IDisposable
         var projects = Ordered(solution, included);
         Dictionary<ProjectId, ProjectPass> previous;
         bool usePersisted;
-        lock (_gate)
+        while (true)
         {
-            previous = _passes;
-            usePersisted = LanguageStateCache.Enabled && _persistedGeneration != generation;
+            // The last passes' results, once the projects they took from the last session have their versions.
+            Task owed;
+            lock (_gate)
+            {
+                owed = _versionsLater;
+                if (owed.IsCompleted)
+                {
+                    previous = _passes;
+                    usePersisted = LanguageStateCache.Enabled && _persistedGeneration != generation;
+                    break;
+                }
+            }
+
+            await owed.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         // Keys only on the first pass of a set of projects, and on the pass that checks again what compiled against
@@ -623,10 +783,23 @@ internal sealed class DiagnosticsService : IDisposable
 
         // Kept because only method bodies changed below them: checked again if a generator below wrote something else.
         var bodiesBelow = new System.Collections.Concurrent.ConcurrentDictionary<ProjectId, byte>();
+        var taken = progress.Taken = [];
         await Parallel.ForEachAsync(projects, parallel, async (project, token) =>
         {
-            var version = versions[project.Id] = await VersionOfAsync(project, token).ConfigureAwait(false);
             var scope = ScopeFor(project);
+            if (usePersisted && !previous.ContainsKey(project.Id) && keys?.Key(project.Id) is { } unread && LanguageStateCache.Folder(keys.Project(project.Id)?.Parsed) is { } kept
+                && LanguageStateCache.Read(kept) is { } last && last.Key == unread && last.Scope == scope + language)
+            {
+                // Unchanged since the last session (M34c), and no pass of this one has seen it: its diagnostics without
+                // compiling it, and before its documents are read. Its version follows the pass (VersionsLaterAsync).
+                var pass = results[project.Id] = new ProjectPass(s_versionLater, [.. project.MetadataReferences], [.. project.AnalyzerReferences], scope + language, last.Documents,
+                    [.. last.Files.Where(f => File.Exists(f.Path)).Select(f => (f.Path, f.Items))]);
+                taken.Add(new TakenByKey(project, pass, unread));
+                Interlocked.Increment(ref persisted);
+                return;
+            }
+
+            var version = versions[project.Id] = await VersionOfAsync(project, token).ConfigureAwait(false);
             if (previous.TryGetValue(project.Id, out var cached) && !(progress.Full && cached.Partial) && (cached.Version.Dependent == version.Dependent || cached.Version.Own == version.Own) && cached.Scope == scope + language
                 && cached.References.SequenceEqual(project.MetadataReferences) && cached.Analyzers.SequenceEqual(project.AnalyzerReferences))
             {
@@ -877,6 +1050,7 @@ internal sealed class DiagnosticsService : IDisposable
         {
             _passes = new Dictionary<ProjectId, ProjectPass>(results.Where(r => !provisional.Contains(r.Key)));
             _passesFrom = progress.Sequence;
+            OweVersions(progress);
             _checkAgain.UnionWith(provisional);
             if (usePersisted)
             {
@@ -903,12 +1077,14 @@ internal sealed class DiagnosticsService : IDisposable
             }
         }
 
-        foreach (var path in changed.Where(p => !_workspace.IsOpen(p)))
-        {
-            await _publish(new PublishDiagnosticsParams(DocumentUris.FromPath(path), null, foundFiles.GetValueOrDefault(path) ?? [])).ConfigureAwait(false);
-        }
+        // Queued together, in this order, and awaited together: the connection writes what is queued and flushes once,
+        // where a wait after each file was a flush for each (4,911 files with warnings in a 300-project solution
+        // opened again: 1.3 s of its pass).
+        await Task.WhenAll(changed.Where(p => !_workspace.IsOpen(p))
+            .Select(path => _publish(new PublishDiagnosticsParams(DocumentUris.FromPath(path), null, foundFiles.GetValueOrDefault(path) ?? [])))).ConfigureAwait(false);
 
         BackgroundPassCompleted?.Invoke(compiled, documents, true);
+        progress.Published.TrySetResult();
         _trimmer.WorkDone();
         WriteReferences();
         if (GeneratorTimings.Enabled)

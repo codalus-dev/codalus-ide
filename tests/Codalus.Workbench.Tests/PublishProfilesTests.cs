@@ -82,6 +82,12 @@ public sealed class PublishProfilesTests
         Assert.Equal("linux-x64", properties["RuntimeIdentifier"]); // for the restore too, as 'dotnet publish -r'
         Assert.Equal("true", properties["SelfContained"]);
 
+        // The framework only for a project with several: the profile alone doesn't choose it (NETSDK1129).
+        profile.TargetFramework = "net11.0";
+        Assert.False(PublishProfiles.Properties(profile, frameworks: ["net10.0"]).ContainsKey("TargetFramework"));
+        Assert.False(PublishProfiles.Properties(profile, frameworks: ["net9.0", "net10.0"]).ContainsKey("TargetFramework"));
+        Assert.Equal("net11.0", PublishProfiles.Properties(profile, frameworks: ["net10.0", "net11.0"])["TargetFramework"]);
+
         var image = new PublishProfile { Name = "Image", Target = PublishTarget.Container, ContainerRepository = "web" };
         Assert.Equal("Podman", PublishProfiles.Properties(image, "podman")["LocalRegistry"]);
         Assert.Equal("Docker", PublishProfiles.Properties(image, "docker")["LocalRegistry"]);

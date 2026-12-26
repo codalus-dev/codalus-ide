@@ -742,6 +742,11 @@ public sealed class RunService : IDisposable
         }
 
         plan = profile is not { CommandName: LaunchProfile.RoslynComponent } && ProgramPlan is { } hook ? hook(info, plan) : plan;
+        if (profile is null or { CommandName: "Project" or "Executable" or LaunchProfile.Wsl } && OpenTunnel is { } tunnel)
+        {
+            plan = WslLaunch.Apply(await tunnel(info, plan, cancellationToken).ConfigureAwait(false));
+        }
+
         return plan.Wsl is not null && PrepareWsl is { } prepare ? await prepare(info, plan, cancellationToken).ConfigureAwait(false) : plan;
     }
 
@@ -763,6 +768,12 @@ public sealed class RunService : IDisposable
     /// read it would end the session of the run it raced, whose app then couldn't connect (2026-10-21).
     /// </summary>
     public Func<RunInfo, LaunchPlan, LaunchPlan>? ProgramPlan { get; set; }
+
+    /// <summary>
+    /// Opens the active public tunnel to a program that is about to start and gives it the address (M102, ADR 0148), once per
+    /// start. The plan's <see cref="LaunchPlan.BrowserUrl"/> stays the local one: the IDE waits for that to listen.
+    /// </summary>
+    public Func<RunInfo, LaunchPlan, CancellationToken, Task<LaunchPlan>>? OpenTunnel { get; set; }
 
     /// <summary>The folder of the <c>dotnet</c> the solution builds with (null: the one on PATH), for Hot Reload.</summary>
     public string? DotnetRoot { get; set; }

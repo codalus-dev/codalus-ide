@@ -106,6 +106,9 @@ public static class InstallPlans
     public const string GitDownloadPage = "https://git-scm.com/downloads";
     public const string LfsDownloadPage = "https://git-lfs.com";
     public const string DockerPage = "https://docs.docker.com/get-docker/";
+    public const string NgrokPage = "https://ngrok.com/download";
+
+    public const string CloudflaredPage = "https://developers.cloudflare.com/tunnel/downloads/";
     public const string PodmanPage = "https://podman.io/docs/installation";
 
     /// <summary>Godot's downloads (ADR 0121): the IDE never downloads Godot itself.</summary>
@@ -156,6 +159,12 @@ public static class InstallPlans
             "podman" => platform == PlatformKind.Windows && hasWinget
                 ? Winget("podman", "RedHat.Podman", "Podman")
                 : new("podman", InstallKind.OpenPage, Localizer.Get("msg.installPlans.podmanGuide", "Podman's installation guide"), PodmanPage),
+            "cloudflared" => platform == PlatformKind.Windows && hasWinget
+                ? Winget("cloudflared", "Cloudflare.cloudflared", "cloudflared")
+                : new("cloudflared", InstallKind.OpenPage, Localizer.Get("msg.installPlans.cloudflaredDownloads", "Cloudflare's downloads of cloudflared"), CloudflaredPage),
+            "ngrok" => platform == PlatformKind.Windows && hasWinget
+                ? Winget("ngrok", "Ngrok.Ngrok", "ngrok")
+                : new("ngrok", InstallKind.OpenPage, Localizer.Get("msg.installPlans.ngrokDownloads", "ngrok's download page"), NgrokPage),
             "godot" => new("godot", InstallKind.OpenPage, Localizer.Get("msg.installPlans.godotDownloads", "Godot's downloads (its .NET build runs C# games)"), GodotPage),
             "wsl" => platform == PlatformKind.Windows
                 ? new("wsl", InstallKind.Terminal, Localizer.Get("msg.installPlans.wslWithUbuntu", "WSL, with Ubuntu (Windows asks for administrator rights)"), "wsl --install")

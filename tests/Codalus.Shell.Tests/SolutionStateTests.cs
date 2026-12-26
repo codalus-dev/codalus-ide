@@ -39,7 +39,9 @@ public class SolutionStateTests
         await using var _ = f;
         var folder = Path.GetDirectoryName(solution)!;
         var state = Path.Combine(folder, ".codalus", "state", "ProjectSystem.slnx");
-        Assert.False(Directory.Exists(Path.Combine(folder, ".codalus")));
+
+        // Opening writes no session; a trusted solution's evaluations may be there already (ADR 0147), and nothing else.
+        Assert.DoesNotContain(Directory.Exists(state) ? Directory.EnumerateFileSystemEntries(state).Select(Path.GetFileName) : [], name => name != "evaluation");
 
         // Expand App and its Forms folder; collapse the Solution Items folder (solution folders start expanded).
         f.Shell.Explorer.SetExpanded(Row(f, "App")!, true);
@@ -200,5 +202,23 @@ public class SolutionStateTests
 
         await OpenAsync(f, solution);
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Name == "README.md");
+    }
+
+    /// <summary>
+    /// Git shows a folder whose .gitignore is only being written, so the state folder is complete before the repository's
+    /// status is read, not whenever its first file is kept (Linux CI, run 51755596785: "?? .codalus/").
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_state_folder_ignores_itself_before_git_is_read()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(Path.GetDirectoryName(f.CopyFixture())!, "notes"); // no projects: nothing else keeps state as it opens
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "todo.txt"), "todo\n", TestContext.Current.CancellationToken);
+        f.Shell.Trust.Trust(folder);
+
+        await f.Shell.OpenFolderAsync(folder);
+        Assert.Equal(Path.Combine(folder, ".codalus", "state", "folder"), f.Shell.SolutionStateDirectory);
+        Assert.Contains("*", await File.ReadAllLinesAsync(Path.Combine(folder, ".codalus", "state", ".gitignore"), TestContext.Current.CancellationToken));
     }
 }

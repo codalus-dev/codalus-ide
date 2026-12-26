@@ -55,7 +55,7 @@ public sealed class TestPicturesShellTests
         // With it: the window's picture with the failed result, shown inline; the offer goes.
         await RunAsync(f, Total);
         explorer.Reveal(Total().Key);
-        await ShellFixture.PumpUntil(() => explorer.HasAttachments, describe: () => string.Join(", ", Total().Result?.Attachments.Select(a => a.Uri) ?? []));
+        await ShellFixture.PumpUntil(() => explorer.HasAttachments, describe: () => WhyNoPicture(f, Total(), project));
         var picture = Assert.Single(explorer.DetailsAttachments);
         Assert.Equal("Window 1 - Contoso Orders.png", picture.Name);
         Assert.True(picture.IsPicture);
@@ -73,23 +73,43 @@ public sealed class TestPicturesShellTests
         Assert.Empty(title.Result!.Attachments);
     }
 
+    /// <summary>
+    /// What a run that shows no picture did: seen once on a Mac (2026-12-24), where the result had no files and nothing said
+    /// whether the build ran, took the package, or the test found no window to picture.
+    /// </summary>
+    private static string WhyNoPicture(ShellFixture f, TestNode test, string project)
+    {
+        string Channel(string id) => f.Shell.Workbench.Output.Channels.FirstOrDefault(c => c.Id == id)?.GetText() ?? "(none)";
+        var obj = Path.Combine(Path.GetDirectoryName(project)!, "obj");
+        var assets = Path.Combine(obj, "project.assets.json");
+        var attribute = Directory.EnumerateFiles(obj, "*.AssemblyInfo.cs", SearchOption.AllDirectories).Any(file => ShellFixture.ReadText(file).Contains("PicturesOfFailedTests", StringComparison.Ordinal));
+        var result = test.Result;
+        return $"no picture with the result.\nIts files: {string.Join(", ", result?.Attachments.Select(a => a.Uri) ?? [])}"
+            + $"\nIts messages: {string.Join(" | ", result?.Messages.Select(m => m.Message) ?? [])}\nIts output: {result?.Output}"
+            + $"\nSelected: {f.Shell.TestExplorer.Selected?.Label}"
+            + $"\nThe assets file has the package: {File.Exists(assets) && ShellFixture.ReadText(assets).Contains("Codalus.Testing.Avalonia/", StringComparison.Ordinal)}; the assembly has its attribute: {attribute}"
+            + $"\nThe project:\n{ShellFixture.ReadText(project)}\nThe build:\n{Channel("codalus.build")}\nThe run:\n{Channel("codalus.tests")}";
+    }
+
     private static async Task RunAsync(ShellFixture f, Func<TestNode> test)
     {
-        var finished = 0;
-        void OnFinished(object? sender, TestRunRecord run) => Interlocked.Increment(ref finished);
+        TestRunRecord? finished = null;
+        void OnFinished(object? sender, TestRunRecord run) => Volatile.Write(ref finished, run);
         f.Shell.Tests.RunFinished += OnFinished;
         try
         {
             var project = f.Shell.Tests.Read(roots => roots.Single(r => r.Leaves().Contains(test())).Key);
             await f.Shell.RunTestsAsync(TestRunKind.Run, [project]);
             await ShellFixture.PumpUntil(
-                () => Volatile.Read(ref finished) > 0 && !f.Shell.Tests.IsRunning,
+                () => Volatile.Read(ref finished) is not null && !f.Shell.Tests.IsRunning,
                 seconds: 300,
                 describe: () => f.Shell.Workbench.Output.Channels.FirstOrDefault(c => c.Id == "codalus.tests")?.GetText() ?? string.Empty);
-            // The run's output and the Error List say why a test has no outcome (a build or a runner that failed).
+            // This run's own result: a run whose build or runner failed gives none, and the test keeps the result of the run
+            // before it. The run's output and the Error List say why.
+            var outcome = finished!.Results.TryGetValue(test().Key, out var result) ? result.Outcome : TestOutcome.None;
             Assert.True(
-                test().Outcome == TestOutcome.Failed,
-                $"The test's outcome is {test().Outcome}, not Failed; the run's output:\n{f.Shell.Workbench.Output.Channels.FirstOrDefault(c => c.Id == "codalus.tests")?.GetText()}\nThe Error List:\n{string.Join('\n', f.Shell.ErrorList.Rows.Select(r => $"{r.Code} {r.File}({r.Line}): {r.Description}"))}");
+                outcome == TestOutcome.Failed,
+                $"The test's outcome in this run is {outcome}, not Failed; the run's output:\n{f.Shell.Workbench.Output.Channels.FirstOrDefault(c => c.Id == "codalus.tests")?.GetText()}\nThe Error List:\n{string.Join('\n', f.Shell.ErrorList.Rows.Select(r => $"{r.Code} {r.File}({r.Line}): {r.Description}"))}");
         }
         finally
         {

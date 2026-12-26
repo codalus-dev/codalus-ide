@@ -181,6 +181,21 @@ public sealed class HelloPlugin : ICodalusPlugin
             return new { name, polite = dialog.IsChecked("polite"), planets = new[] { "earth", "mars" }.Where(dialog.IsChecked).ToArray(), loudness };
         }));
 
+        // The merge editor (API 1.8.0): two versions of a letter with one conflict (who is greeted) and one change that
+        // merges by itself (the closing). The text the user accepted, or null; a plugin would save it.
+        context.Subscriptions.Add(context.Commands.Register("hello.mergeGreetings", async (_, ct) =>
+        {
+            return await context.Window.ShowMergeEditorAsync(new MergeEditorOptions(
+                Path.Combine(Path.GetTempPath(), "greeting.txt"),
+                Current: "Hello Ada,\n\nwelcome.\n\nBye\n",
+                Incoming: "Hello Grace,\n\nwelcome.\n\nSee you soon\n")
+            {
+                Base = "Hello,\n\nwelcome.\n\nBye\n",
+                CurrentName = "yours",
+                IncomingName = "the server's",
+            }, ct);
+        }));
+
         // Simulates a fatal plugin bug, so the shell's host supervision can be exercised.
         context.Subscriptions.Add(context.Commands.Register("hello.crashHost", () => Environment.Exit(42)));
 

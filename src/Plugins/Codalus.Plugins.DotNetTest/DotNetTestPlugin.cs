@@ -11,6 +11,8 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
 {
     private static readonly TimeSpan s_rescanDelay = TimeSpan.FromMilliseconds(50);
 
+    /// <summary>Numbers the source scans in the order they were asked for (<see cref="ProjectTests.SetCandidates"/>).</summary>
+    private long _scans;
     private readonly SemaphoreSlim _scanGate = new(1, 1);
     private readonly Lock _gate = new();
     private readonly Dictionary<string, ProjectTests> _projects = new(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +38,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
         _api = context;
         _lifetime = new CancellationTokenSource();
         _controller = _api.Tests.CreateController("dotnet", ".NET");
-        _tree = new TestTree(_controller);
+        _tree = new TestTree(_controller, context.Localize("tests.casesAfterBuild", "cases listed after a build"));
         _vstest = new VsTestRunner(_api.Debug, Log);
         _mtp = new MtpRunner(_api.Debug, Log);
         context.Subscriptions.Add(_controller);
@@ -86,7 +88,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
         List<(ProjectTests Project, string Uri)> affected;
         lock (_gate)
         {
-            affected = [.. e.Uris.SelectMany(uri => _projects.Values.Where(p => p.Candidates.ContainsKey(uri)).Select(p => (p, uri)))];
+            affected = [.. e.Uris.SelectMany(uri => _projects.Values.Where(p => p.Files.Contains(uri)).Select(p => (p, uri)))];
         }
 
         if (affected.Count > 0)
@@ -99,6 +101,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
     {
         try
         {
+            var scan = Interlocked.Increment(ref _scans);
             var found = await _api.Workspace.FindTestCandidatesAsync([.. documents.Select(d => d.Uri).Distinct()], cancellationToken).ConfigureAwait(false);
             lock (_gate)
             {
@@ -106,7 +109,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                 {
                     foreach (var (project, _) in documents.Where(d => d.Uri == document.Uri))
                     {
-                        project.Candidates[document.Uri] = document.Candidates;
+                        project.SetCandidates(document.Uri, document.Candidates, scan);
                     }
                 }
 
@@ -170,6 +173,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
 
                     var files = project.CompileFiles.Where(f => !f.Contains("/obj/", StringComparison.OrdinalIgnoreCase) && !f.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase))
                         .Select(f => new Uri(f).AbsoluteUri).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    tests.Files = files;
                     foreach (var removed in tests.Candidates.Keys.Where(k => !files.Contains(k)).ToList())
                     {
                         tests.Candidates.Remove(removed);
@@ -187,9 +191,8 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                     }
                 }
 
-                // The projects show before their sources are read, which waits for the language servers: an F# project's
-                // server is started for the read (only to say it can't), and on a loaded Windows runner the Test Explorer
-                // showed nothing for 120 s (stress run 44992968217).
+                // The projects show before their sources are read, which waits for the language servers: on a
+                // loaded Windows runner the Test Explorer showed nothing for 120 s (stress run 44992968217).
                 if (uris.Count > 0)
                 {
                     _tree.Update(_projects.Values.ToList());
@@ -199,6 +202,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
             var listed = System.Diagnostics.Stopwatch.GetTimestamp();
             if (uris.Count > 0)
             {
+                var scan = Interlocked.Increment(ref _scans);
                 var found = await _api.Workspace.FindTestCandidatesAsync([.. uris.Keys], cancellationToken).ConfigureAwait(false);
                 lock (_gate)
                 {
@@ -206,7 +210,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                     {
                         foreach (var project in uris.GetValueOrDefault(document.Uri) ?? [])
                         {
-                            project.Candidates[document.Uri] = document.Candidates;
+                            project.SetCandidates(document.Uri, document.Candidates, scan);
                         }
                     }
                 }
@@ -447,7 +451,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                 project.Error = error;
                 if (tests is not null)
                 {
-                    project.RunnerTests[target.TargetFramework ?? string.Empty] = tests;
+                    project.RunnerTests[target.TargetFramework ?? string.Empty] = project.NamedAsInSource(tests);
 
                     // Only a complete discovery is the build's: an aborted one, kept as the assembly's tests, left the
                     // project with none to run until the assembly changed (run 39979261891).
@@ -638,7 +642,7 @@ public sealed class DotNetTestPlugin : ICodalusPlugin, IDisposable
                     var existing = project.RunnerTests.GetValueOrDefault(key) ?? [];
                     if (existing.All(t => t.Key != test.Key))
                     {
-                        project.RunnerTests[key] = [.. existing, test];
+                        project.RunnerTests[key] = [.. existing, .. project.NamedAsInSource([test])];
                         plugin._tree.Update(plugin._projects.Values.ToList());
                     }
                 }

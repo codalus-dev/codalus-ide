@@ -139,6 +139,7 @@
                     <li>Show All Files as in the classic IDE: bin, obj, node_modules and the other folders outside a project shown dimmed and listed when you expand them; Sync with Active Document and Track Active Item jump straight to the file, in solutions of hundreds of projects</li>
                     <li>Folder mode for a folder without a solution: each folder is listed when you expand it, so a folder of any size opens at once, the search box searches all of it in the background, Find in Files looks in the entire workspace, the current project or the current directory, and a double-click on a solution file opens the solution</li>
                     <li>A solution reopens as you left it: documents, breakpoints, bookmarks, configuration and the Solution Explorer's expansion, kept in a self-ignoring .codalus/state next to it</li>
+                    <li>New in 1.6: a solution you open again has its projects at once, as MSBuild evaluated them last, and checks every one in the background: what changed outside the IDE is corrected within seconds</li>
                     <li>.NET 11 projects with C# 15, every framework from .NET Core 2.0 to .NET 10, and older SDKs in global.json</li>
                     <li>A start window with your recent solutions, pinned and searchable, that shows at once: an entry on a network share that doesn't answer never holds it up</li>
                     <li>A Start page whenever nothing is open: your recent solutions, the common actions, the theme, keyboard scheme and display language, this version's headlines from its release notes, a tip that does what it says, and the docs, laid out to the window's width</li>
@@ -157,6 +158,7 @@
                     <li>Run with Ctrl+F5, and multiple startup projects, with named launch profiles chosen in the toolbar and shared through the classic IDE's <code>.slnLaunch</code> files</li>
                     <li>Stop from the click: while F5 or Ctrl+F5 builds, the toolbar says so with a running bar, and Stop cancels the build</li>
                     <li>A Test Explorer for xUnit, NUnit, MSTest and TUnit that keeps up with runs of tens of thousands of tests, with output streamed as they run and a details pane that shows any length of it</li>
+                    <li>New in 1.6: inherited tests, tests under your own attributes and tests added by a branch switch or an agent show before any build</li>
                     <li>Code coverage with Coverlet</li>
                     <li>Continuous testing: saving a file runs the tests its edits reach, found through the C# call graph</li>
                     <li>Pictures of failed UI tests: an Avalonia headless test that fails shows its windows as it left them, with its result</li>
@@ -224,7 +226,9 @@
                     <li>Razor and Blazor, with C# features inside the markup and components and their parameters, HTML and directives each in their own color</li>
                     <li>.http files, the HTTP Response window beside them (the status as a chip, the body pretty or raw, the headers, a history of requests) and an Endpoints Explorer</li>
                     <li>The Requests window: each request your running app serves, with the EF Core and ADO.NET commands it ran, their time, rows and parameters, N+1 queries and slow ones marked, and the endpoint that handled it; for apps run, debugged or run with Hot Reload, Aspire resources and compose services</li>
+                    <li>New in 1.6: public tunnels, a public URL for the app you run, its compose services and Aspire resources, or any local port, to try it on a phone or receive a webhook, through Cloudflare with no account or your own ngrok account; you choose each time whether it's for the people you list or for anyone with the URL</li>
                     <li>HTML, CSS, JavaScript and TypeScript language servers</li>
+                    <li>CSS colors shown in the code, with a color picker that converts between HEX, RGB, HSL, OKLCH and more</li>
                     <li>ESLint, Prettier, npm scripts and the Task Runner Explorer</li>
                     <li>Hot Reload through dotnet watch, and while debugging Blazor WebAssembly components, standalone or in a Blazor Web App (its server launched under the Codalus debugger, which sends the page its edits)</li>
                     <li>Scaffolding, OpenAPI and gRPC service references, the dev certificate and user secrets</li>
@@ -296,6 +300,8 @@
                     <li>MCP: your MCP servers' tools in agent mode, <code>codalus mcp</code> with the IDE's tools for agents outside the IDE (asked once per folder, with progress for long calls and each agent's setup to copy), <code>codalus mcp --folder</code> for an agent that runs unattended (an IDE without a window on a trusted folder, its actions only when you allow them), and plugins that add tools of their own</li>
                     <li>External agents in AI Chat over the Agent Client Protocol (Claude, Codex, Gemini CLI, GitHub Copilot, pi, OpenCode, goose, your own CLIs): Codalus serves their file, terminal and permission requests with its own checks, gives each one the IDE's tools, and offers the agent's own model, mode and effort choices. The agent picked in AI Chat answers inline suggestions, next edits and every AI action too, with no provider needed, in a session of its own that gets no tools</li>
                     <li>AI Console: the agent's own CLI (Claude, Codex, Gemini CLI, GitHub Copilot, pi, OpenCode, goose) in a console at the bottom, beside the Output and the Terminal, with the IDE's tools connected where the CLI takes them, tabs that come back with their conversations, and Add Selection to send it a reference instead of the text</li>
+                    <li>See what an agent is doing: the files it reads and changes marked in Solution Explorer and on their tabs, the lines it changes lit in the editor, Follow Agent to open the file it's on, its plan beside its console or chat, and in the status bar what it does and when it waits for you</li>
+                    <li>Agent rules: AGENTS.md, CLAUDE.md, GEMINI.md and GitHub Copilot's instructions listed in Solution Explorer and checked for links, paths and commands that don't exist, and a first AGENTS.md generated from your solution for every agent to follow</li>
                     <li>Agent Changes: every agent turn, in AI Console or AI Chat, checkpointed outside your repository, its changes reviewed in a diff, or in the editor where purple marks show them, with Keep and Undo for each one (merged with your own edits since), and Rewind to before any turn</li>
                     <li>Connect to Claude, Codex, Gemini CLI or GitHub Copilot from AI Chat in one dialog: it finds or installs Node.js with your own package manager, signs the agent in (Claude subscription through Claude Code's own login, or an API key kept in the OS credential store), tests the connection in an empty folder, and only then saves it; Disconnect undoes it</li>
                     <li>Files .gitignore or a .codalusignore excludes, and secrets, are never sent; a request log of what was</li>
@@ -381,13 +387,14 @@
             <div class="card lift reveal" id="fsharp">
                 <h3>F#</h3>
                 <ul>
-                    <li>FsAutoComplete, Ionide's language server, installed for you: completion with unopened namespaces, Quick Info, live errors and FSharpLint</li>
+                    <li>FsAutoComplete, Ionide's language server, installed and kept up to date for you: completion with unopened namespaces, Quick Info, live errors and FSharpLint</li>
                     <li>Navigation, rename, quick fixes, inlay hints and signature CodeLens</li>
                     <li>Fantomas formatting with your .editorconfig</li>
                     <li>Solution Explorer in compile order: Move Up, Move Down, Add Above and Add Below; signature files under their implementation</li>
                     <li>F# Interactive in the terminal: send a selection, a line, a file or a project's references; reset</li>
                     <li>Scripts with #load and #r "nuget:", type providers, F# analyzers</li>
-                    <li>Expecto, xUnit and NUnit tests in the Test Explorer; debugging F#</li>
+                    <li>Expecto, xUnit, NUnit and MSTest tests in the Test Explorer before a build; debugging F#</li>
+                    <li>Mixed solutions: a C# project your F# code needs is built in the background when it isn't yet</li>
                     <li>F# item templates and project properties</li>
                 </ul>
             </div>

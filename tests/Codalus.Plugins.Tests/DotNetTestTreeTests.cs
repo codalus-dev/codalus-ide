@@ -11,6 +11,32 @@ public sealed class DotNetTestTreeTests
 
     private static string MethodId(ProjectTests project, string method) => $"{project.Path}|m:Tests.Calc.{method}";
 
+    /// <summary>F# names can have dots and parentheses, where a full name is cut when the runner gives no more: the test in the source stayed "not run" beside the runner's.</summary>
+    [Theory]
+    [InlineData("Contoso.XTests+Dup", "two (parens) and. dots", "Contoso.XTests+Dup.two (parens) and. dots", true)]
+    [InlineData("Shapes.Inner", "rounds 1.5", "rounds 1.5", true)] // Expecto's
+    [InlineData("Contoso.XTests+Dup", "two (parens)", "Contoso.XTests+Dup.two (parens)(x: 1)", false)] // a theory's case
+    public void A_name_with_dots_and_parentheses_is_the_sources_test(string type, string method, string display, bool isTheMethod)
+    {
+        var controller = new Controller();
+        var tree = new TestTree(controller);
+        var project = new ProjectTests(Path.GetFullPath("/src/P/P.fsproj"), "P");
+        var range = new TestRange(9, 4, 12, 5);
+        project.Candidates[new Uri(Path.GetFullPath("/src/P/Tests.fs")).AbsoluteUri] = [new TestCandidate(TestCandidate.MethodKind, method, type, null, range, range, Parameterized: !isTheMethod)];
+        var fullName = type + "." + method;
+        var (guessedType, guessedMethod) = ManagedNames.FromFullyQualifiedName(fullName);
+        Assert.NotEqual((type, method), (guessedType, guessedMethod));
+        project.RunnerTests[string.Empty] = project.NamedAsInSource([new RunnerTest("1", project.Path, null, fullName, display, guessedType, guessedMethod, null, null, [], new object())]);
+        tree.Update([project]);
+
+        var id = $"{project.Path}|m:{type}.{method}";
+        var test = Assert.Single(project.AllRunnerTests);
+        Assert.True(tree.Info(id)!.Contains(test)); // run from the source's item
+        Assert.Equal(isTheMethod ? id : $"{project.Path}|t:|1", tree.ItemFor(test)?.Id);
+        Assert.Equal(isTheMethod ? method : method + "(x: 1)", tree.ItemFor(test)?.Label);
+        Assert.Single(controller.Items.SelectMany(Descendants), i => tree.Info(i.Id) is { Kind: ItemKind.Method });
+    }
+
     [Fact]
     public void A_projects_rebuild_forgets_its_own_runner_tests_only()
     {

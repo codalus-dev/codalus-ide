@@ -88,10 +88,17 @@
             <controls:Icon DockPanel.Dock="Left" Width="12" Height="12" Margin="3,0,-2,0" Kind="{Binding GitGlyph}" VerticalAlignment="Center"
                            IsVisible="{Binding $parent[views:SolutionExplorerView].((vm:SolutionExplorerViewModel)DataContext).ShowsGitGlyphs}" />
             <controls:Icon DockPanel.Dock="Left" Margin="4,0" Kind="{Binding Icon}" Classes.warning="{Binding IsWarning}" VerticalAlignment="Center" />
+            <!-- What a running agent did to the file (M91), after the name: at the right edge it was far from it in a wide pane. -->
+            <Panel HorizontalAlignment="Left">
+            <DockPanel>
+            <controls:Icon DockPanel.Dock="Right" Width="12" Height="12" Margin="5,0,4,0" Kind="{Binding AgentMarkIcon}" VerticalAlignment="Center"
+                           IsVisible="{Binding AgentMarkIcon, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes.linked="{Binding IsLinked}" Classes.startup="{Binding IsStartup}" Classes.unloaded="{Binding IsDimmed}">
               <Run Text="{Binding Name}" />
               <Run Text="{Binding Detail}" FontSize="{DynamicResource Shell.FontSize.Small}" FontWeight="Normal" Classes="muted" />
             </TextBlock>
+            </DockPanel>
+            </Panel>
           </DockPanel>
           </Panel>
         </DataTemplate>

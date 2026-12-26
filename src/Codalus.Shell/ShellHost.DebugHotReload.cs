@@ -36,7 +36,7 @@ public sealed partial class ShellHost
 
     private void InitializeDebugHotReload()
     {
-        DebugEdits = new DebugHotReload(Debugger, () => Languages.RunningClient(CSharpLanguageId));
+        DebugEdits = new DebugHotReload(Debugger, () => Languages.RunningClient(CSharpLanguageId), cancellationToken => Languages.HoldWorkloadRestartsAsync(cancellationToken));
         Debugger.ExpressionCompiler = CompileDebuggerExpressionAsync;
         Debugger.Symbols = SymbolOptions;
         InitializeLibrarySources();

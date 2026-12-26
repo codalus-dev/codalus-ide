@@ -10,7 +10,7 @@ public static class PluginApi
     /// only add to the API and a member goes away only after a major version, deprecated first with the
     /// <see cref="DeprecationDiagnostic"/> warning (ADR 0003, docs/plugins.md#changelog).
     /// </summary>
-    public const string Version = "1.7.0";
+    public const string Version = "1.8.0";
 
     /// <summary>The diagnostic id of deprecated API members (<c>[Obsolete(..., DiagnosticId = "CODALUS0001")]</c>).</summary>
     public const string DeprecationDiagnostic = "CODALUS0001";
@@ -234,6 +234,16 @@ public interface IWindow
     /// </summary>
     Task<string?> PickFolderAsync(string? title = null, string? folder = null, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This window has no folder picker.");
+
+    /// <summary>
+    /// Opens the IDE's merge editor on two versions of a file and the one both come from (since API 1.8.0), as a source
+    /// control provider does for a conflict: changes that don't overlap are merged already, and the user decides the rest.
+    /// Completes with the merged text when the user accepts the merge, or null when they close the tab without it. The IDE
+    /// writes nothing: the plugin saves the text. When the file's merge editor is open already, it comes to the front and
+    /// the call completes with null at once. Cancelling the token closes the tab.
+    /// </summary>
+    Task<string?> ShowMergeEditorAsync(MergeEditorOptions options, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This window has no merge editor.");
 }
 
 /// <summary>A text channel in the Output window.</summary>

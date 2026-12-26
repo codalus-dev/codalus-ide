@@ -365,6 +365,9 @@ public sealed class CodeDocument : ObservableObject, IDisposable
         Saved?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>The text is changing to the file's on disk, not by an edit here.</summary>
+    public bool IsApplyingReload { get; private set; }
+
     /// <summary>
     /// Replaces the text with the file's (one undoable change, so the language service sees an edit): only the part that
     /// differs (<see cref="Edits"/>). A log being written is reloaded at each write, and replacing all of it rebuilt every
@@ -428,14 +431,45 @@ public sealed class CodeDocument : ObservableObject, IDisposable
 
         Format = format;
         OnPropertyChanged(nameof(Format));
+        ApplyReload(edits);
+        IsDeletedOnDisk = false;
+        Reloaded?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// The text of a read-only document that isn't a file (a source-generated one) became <paramref name="text"/>: only
+    /// what differs changes, so the caret, the scroll position and the folding stay.
+    /// </summary>
+    public void ReplaceReadOnlyText(string text)
+    {
+        if (!IsReadOnly)
+        {
+            throw new InvalidOperationException("Only a read-only document's text is replaced; a file is reloaded.");
+        }
+
+        if (Edits(Text.Text, text) is { Count: > 0 } edits)
+        {
+            ApplyReload(edits);
+            Reloaded?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void ApplyReload(List<(int Offset, int Length, string Text)> edits)
+    {
         if (edits.Count > 0)
         {
-            DocumentEdits.Apply(Text, edits); // one change: the lines whose text stayed keep their anchors
+            IsApplyingReload = true;
+            try
+            {
+                DocumentEdits.Apply(Text, edits); // one change: the lines whose text stayed keep their anchors
+            }
+            finally
+            {
+                IsApplyingReload = false;
+            }
         }
 
         Text.UndoStack.MarkAsOriginalFile();
-        IsDeletedOnDisk = false;
-        Reloaded?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

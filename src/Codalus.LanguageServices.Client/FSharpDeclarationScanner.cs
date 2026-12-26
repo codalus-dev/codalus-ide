@@ -15,7 +15,7 @@ namespace Codalus.LanguageServices.Client;
 /// <c>#if</c> branches are taken as a Debug build of a project takes them (<c>DEBUG</c>, <c>TRACE</c>); a script's
 /// (<c>.fsx</c>), with none of those defined, as FsAutoComplete checks it.
 /// </summary>
-public static class FSharpDeclarationScanner
+public static partial class FSharpDeclarationScanner
 {
     /// <summary>The offsets of the names that get a CodeLens, in order.</summary>
     public static IReadOnlyList<int> Lenses(string text, bool script)

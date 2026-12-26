@@ -44,7 +44,7 @@ public sealed partial class StatusItemViewModel : ObservableObject
         var previous = Item;
         Item = item;
         (Icon, Text) = Split(item.Text);
-        if (previous.Command != item.Command)
+        if (previous.Command != item.Command || previous.Argument != item.Argument)
         {
             Command = command;
             OnPropertyChanged(nameof(Command));
@@ -73,7 +73,7 @@ public sealed partial class StatusItemViewModel : ObservableObject
 public sealed class StatusBarViewModel : ObservableObject, IDisposable
 {
     private readonly StatusBarService _service;
-    private readonly Func<string, ICommand> _commandFor;
+    private readonly Func<string, string?, ICommand> _commandFor;
     private string? _message;
     private bool _isVisible = true;
     private bool _hasSolution;
@@ -81,7 +81,7 @@ public sealed class StatusBarViewModel : ObservableObject, IDisposable
     private int _messageVersion;
     private IDisposable? _messageTimeout;
 
-    public StatusBarViewModel(StatusBarService service, Func<string, ICommand> commandFor)
+    public StatusBarViewModel(StatusBarService service, Func<string, string?, ICommand> commandFor)
     {
         _service = service;
         _commandFor = commandFor;
@@ -234,6 +234,8 @@ public sealed class StatusBarViewModel : ObservableObject, IDisposable
         _messageTimeout = null;
     }
 
+    private ICommand? CommandOf(StatusBarItem item) => item.Command is { } command ? _commandFor(command, item.Argument) : null;
+
     private void Refresh()
     {
         Replace(Left, _service.GetItems(StatusBarAlignment.Left));
@@ -254,7 +256,7 @@ public sealed class StatusBarViewModel : ObservableObject, IDisposable
             {
                 if (target[i].Item != items[i])
                 {
-                    target[i].Update(items[i], items[i].Command is { } command ? _commandFor(command) : null);
+                    target[i].Update(items[i], CommandOf(items[i]));
                 }
             }
 
@@ -264,7 +266,7 @@ public sealed class StatusBarViewModel : ObservableObject, IDisposable
         target.Clear();
         foreach (var item in items)
         {
-            target.Add(new StatusItemViewModel(item, item.Command is { } command ? _commandFor(command) : null));
+            target.Add(new StatusItemViewModel(item, CommandOf(item)));
         }
     }
 }

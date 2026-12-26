@@ -32,6 +32,31 @@ public sealed class DotNetTestSourceScanTests
         Assert.Contains("Adds", Labels(tests.Controller!.Items.Single(i => i.Label == "FsTests")));
     }
 
+    [Fact]
+    public async Task A_change_while_the_first_scan_reads_isnt_lost_or_replaced_by_its_answer()
+    {
+        // The first scan's request is still being answered when the solution has loaded and the document is asked for
+        // again: the change was dropped (the document had no answer yet), and the older answer coming last would win.
+        var project = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "CsTests", "CsTests.csproj"));
+        var source = Path.Combine(Path.GetDirectoryName(project)!, "Tests.cs");
+        var uri = new Uri(source).AbsoluteUri;
+        var workspace = new Workspace(new WorkspaceSolution(Path.ChangeExtension(project, ".slnx"), true, "Debug", null, null,
+            [new WorkspaceProject(project, "CsTests", "Loaded", ["net10.0"], "Library", IsTestProject: true, "vstest", [source], [])]));
+        var tests = new Tests();
+        var context = new TestPluginContext("codalus.dotnettest") { Tests = tests, Workspace = workspace, Build = new Build(), Debug = new Debug() };
+        await using var host = await PluginTestHost.ActivateAsync<DotNetTestPlugin>(context, TestContext.Current.CancellationToken);
+        await workspace.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        var range = new TestRange(2, 4, 2, 20);
+        workspace.Later = [new DocumentTestCandidates(uri, [new TestCandidate(TestCandidate.MethodKind, "Inherited", "T.Derived", "T", range, range, Parameterized: false)])];
+        workspace.Change(uri);
+        Assert.True(await Until(() => tests.Controller!.Items.SelectMany(Labels).Contains("Inherited"), TimeSpan.FromSeconds(10)), "The change during the first scan was lost.");
+
+        workspace.Answer.SetResult([new DocumentTestCandidates(uri, [])]);
+        await host.Plugin.Initialized.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Contains("Inherited", tests.Controller!.Items.SelectMany(Labels));
+    }
+
     private static async Task<bool> Until(Func<bool> condition, TimeSpan limit)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -63,17 +88,22 @@ public sealed class DotNetTestSourceScanTests
             remove { }
         }
 
-        public event EventHandler<DocumentsChangedEventArgs>? DocumentsChanged
-        {
-            add { }
-            remove { }
-        }
+        public event EventHandler<DocumentsChangedEventArgs>? DocumentsChanged;
+
+        /// <summary>What every read after the first answers, at once; null when they wait as the first does.</summary>
+        public IReadOnlyList<DocumentTestCandidates>? Later { get; set; }
+
+        public void Change(string uri) => DocumentsChanged?.Invoke(this, new DocumentsChangedEventArgs([uri]));
 
         public Task<WorkspaceSolution?> GetSolutionAsync(CancellationToken cancellationToken) => Task.FromResult<WorkspaceSolution?>(solution);
 
         public Task<IReadOnlyList<DocumentTestCandidates>> FindTestCandidatesAsync(IReadOnlyList<string> documentUris, CancellationToken cancellationToken)
         {
-            Asked.TrySetResult();
+            if (!Asked.TrySetResult() && Later is { } later)
+            {
+                return Task.FromResult(later);
+            }
+
             return Answer.Task.WaitAsync(cancellationToken);
         }
 

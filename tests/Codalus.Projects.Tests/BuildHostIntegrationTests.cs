@@ -835,12 +835,14 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
         Assert.True(_service.CompilerInputs[AppProject].Arguments.Any(a => a.Contains("CODALUS_EDITED", StringComparison.Ordinal)), $"Edited:{Environment.NewLine}{edited}");
 
         // A new source file in Core (a glob, no project file change): Core builds again, and so do the projects that
-        // reference it; asking for design-time builds bypasses the cache.
+        // reference it; asking for design-time builds bypasses the cache. (No file the evaluation read says so: the
+        // projects are first shown as they were evaluated last, with the inputs the cache has, and their check finds
+        // the file, ADR 0147. The open above can return between the two.)
         File.WriteAllText(Path.Combine(Fixture, "src", "Core", "Added.cs"), "namespace Core; public static class Added { }");
-        var changed = await OpenAsync();
-        Assert.DoesNotContain("Design-time build of 0 project(s)", changed, StringComparison.Ordinal);
+        await OpenAsync();
+        await WaitUntilAsync(() => { lock (log) { return log.Any(l => l.Contains("Design-time build of 3 project(s)", StringComparison.Ordinal)); } }, TimeSpan.FromMinutes(2));
+        await WaitUntilAsync(() => _service.DesignTimeProgress is { Completed: true, CacheMisses: not null }, TimeSpan.FromMinutes(2));
         Assert.Contains(_service.CompilerInputs[CoreProject].Arguments, a => a.EndsWith("Added.cs", StringComparison.Ordinal));
-        Assert.Contains("Design-time build of 3 project(s)", changed, StringComparison.Ordinal);
         Assert.Contains(_service.DesignTimeProgress?.CacheMisses ?? [], m => m.StartsWith("Core.csproj: ", StringComparison.Ordinal));
 
         lock (log)
@@ -851,10 +853,11 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
         await _service.DesignTimeBuildAsync(CoreProject, Timeout());
         await WaitUntilAsync(() => { lock (log) { return log.Any(l => l.Contains("Design-time build of 1 project(s)", StringComparison.Ordinal)); } });
 
-        // A corrupt cache is a miss, never an error.
+        // A corrupt cache is a miss, never an error (the project's check builds it, as above).
         File.WriteAllText(Path.Combine(Fixture, "src", "App", "obj", "codalus.designtime.json"), "{ not json");
-        var corrupt = await OpenAsync();
-        Assert.Contains("Design-time build of 1 project(s)", corrupt, StringComparison.Ordinal);
+        await OpenAsync();
+        await WaitUntilAsync(() => { lock (log) { return log.Any(l => l.Contains("Design-time build of 1 project(s)", StringComparison.Ordinal)); } }, TimeSpan.FromMinutes(2));
+        await WaitUntilAsync(() => Ok(AppProject) && _service.DesignTimeProgress is { Completed: true }, TimeSpan.FromMinutes(2));
     }
 
     /// <summary>

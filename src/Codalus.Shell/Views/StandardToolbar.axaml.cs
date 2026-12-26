@@ -76,6 +76,7 @@ public sealed partial class StandardToolbar : UserControl
             // A set of startup projects (ADR 0110): each project's profile is the set's, chosen on the Startup Projects page.
             items.Add(new Separator());
             items.Add(MenuEntry.Create(Localizer.Get("standardToolbar.configureStartupProjects", "Configure Startup Projects…"), "tools", model.ConfigureStartupProjectsCommand));
+            AddTunnels(items, model);
             return;
         }
 
@@ -130,10 +131,35 @@ public sealed partial class StandardToolbar : UserControl
             }
 
             items.Add(script);
+            AddTunnels(items, model);
         }
 
         items.Add(new Separator());
         items.Add(MenuEntry.Create(Localizer.Format("standardToolbar.debugProperties", "{0} Debug Properties", menu.ProjectName), "tools", model.DebugPropertiesCommand));
+    }
+
+    /// <summary>The public tunnel the next run uses (M102): None, the solution's tunnels, New Tunnel and the Tunnels window.</summary>
+    private static void AddTunnels(ItemCollection items, ToolbarViewModel model)
+    {
+        if (model.Tunnels is not { } tunnels)
+        {
+            return;
+        }
+
+        var none = Localizer.Get("standardToolbar.noTunnel", "None");
+        var menu = MenuEntry.Create(Localizer.Format("standardToolbar.tunnel", "Tunnel ({0})", tunnels.Active ?? none), "cloud");
+        foreach (var name in tunnels.Names.Prepend(null))
+        {
+            var item = MenuEntry.Create(name ?? none, null, model.SelectTunnelCommand, name);
+            item.ToggleType = MenuItemToggleType.Radio;
+            item.IsChecked = name == tunnels.Active;
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuEntry.Create(Localizer.Get("standardToolbar.newTunnel", "New Tunnel…"), "add", model.CreateTunnelCommand));
+        menu.Items.Add(MenuEntry.Create(Localizer.Get("standardToolbar.showTunnels", "Show Tunnels"), null, model.ShowTunnelsCommand));
+        items.Add(menu);
     }
 
     private void OnCustomizationChanged(object? sender, EventArgs e) => Rebuild();

@@ -61,6 +61,9 @@ public sealed record DialogRequest(string Title, string Message, IReadOnlyList<s
     /// </summary>
     public IReadOnlyList<DialogAlternative>? Alternatives { get; init; }
 
+    /// <summary>None of <see cref="Alternatives"/> is picked for the user: the default button waits until one is (New Tunnel's who may open it).</summary>
+    public bool AlternativeRequired { get; init; }
+
     /// <summary>
     /// What the preview covers, picked in a combo box above it (Fix All's "This occurrence" to "Solution", #829): picking
     /// another computes its message and changes again, with progress, and the default button waits for them. The
@@ -432,7 +435,7 @@ public sealed class DialogViewModel : ObservableObject
     public bool IsProgressIndeterminate => _progressFraction is null;
 
     /// <summary>Whether the default button can be chosen: the scope's preview is ready and has something to do.</summary>
-    private bool CanChooseDefault => !_isComputing && _canApply;
+    private bool CanChooseDefault => !_isComputing && _canApply && (_request?.AlternativeRequired != true || Alternatives.Any(a => a.IsSelected));
 
     private void RaiseDefaultCanExecute()
     {
@@ -695,11 +698,12 @@ public sealed class DialogViewModel : ObservableObject
                 Alternatives.Add(row);
             }
 
-            if (Alternatives.Count > 0 && !Alternatives.Any(a => a.IsSelected))
+            if (Alternatives.Count > 0 && !request.AlternativeRequired && !Alternatives.Any(a => a.IsSelected))
             {
                 Alternatives[0].IsSelected = true;
             }
 
+            RaiseDefaultCanExecute();
             OnPropertyChanged(nameof(HasAlternatives));
             OnPropertyChanged(nameof(HasChoices));
             OnPropertyChanged(nameof(HasCheckableChoices));
@@ -744,6 +748,8 @@ public sealed class DialogViewModel : ObservableObject
             {
                 other.IsSelected = false;
             }
+
+            RaiseDefaultCanExecute();
         }
     }
 

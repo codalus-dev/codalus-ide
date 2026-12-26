@@ -173,11 +173,11 @@
           </Border>
         </StackPanel>
         <!-- Ways to do it, one picked (Install .NET's): each with what it does, its exact command and what to know first. -->
-        <ScrollViewer DockPanel.Dock="Top" Margin="0,0,0,8" MaxHeight="420" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasAlternatives}">
+        <ScrollViewer DockPanel.Dock="Top" Margin="0,-2,0,6" MaxHeight="420" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasAlternatives}">
           <ItemsControl x:Name="Alternatives" ItemsSource="{Binding Alternatives}" AutomationProperties.Name="{Binding Title}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
-                <StackPanel Spacing="10" />
+                <StackPanel Margin="3,2,0,2" Spacing="10" /> <!-- room for the focus ring, which the list clips -->
               </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>

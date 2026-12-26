@@ -772,21 +772,45 @@ public sealed partial class ShellHost
 
             first = Math.Min(first, oldLines.Length - 1);
             last = Math.Min(last, oldLines.Length - 1);
-            var region = string.Join("\n", oldLines[first..(last + 1)]);
+            var original = oldLines[first..(last + 1)];
+            var region = string.Join("\n", original);
             var shifted = group.Select(e => e with
             {
                 Range = new LanguageServices.Protocol.Range(e.Range.Start with { Line = e.Range.Start.Line - first }, e.Range.End with { Line = e.Range.End.Line - first }),
             });
             var replaced = ApplyToText(region, shifted);
-            yield return new DetailLine($"@@ line {first + 1}");
-            foreach (var line in oldLines[first..(last + 1)])
+            var updated = replaced.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+            // An edit ending at column zero may leave the next line unchanged or join it to the previous one.
+            // Trim matching lines only after applying the whole group.
+            var leading = 0;
+            var oldEnd = original.Length;
+            var newEnd = updated.Length;
+            while (leading < oldEnd && leading < newEnd && original[leading] == updated[leading])
             {
-                yield return new DetailLine("- " + line, "removed");
+                leading++;
             }
 
-            foreach (var line in replaced.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+            while (oldEnd > leading && newEnd > leading && original[oldEnd - 1] == updated[newEnd - 1])
             {
-                yield return new DetailLine("+ " + line, "added");
+                oldEnd--;
+                newEnd--;
+            }
+
+            if (leading == oldEnd && leading == newEnd)
+            {
+                continue;
+            }
+
+            yield return new DetailLine($"@@ line {first + leading + 1}");
+            for (var i = leading; i < oldEnd; i++)
+            {
+                yield return new DetailLine("- " + original[i], "removed");
+            }
+
+            for (var i = leading; i < newEnd; i++)
+            {
+                yield return new DetailLine("+ " + updated[i], "added");
             }
         }
     }

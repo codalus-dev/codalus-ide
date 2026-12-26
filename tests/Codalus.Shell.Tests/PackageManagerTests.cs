@@ -68,9 +68,12 @@ public sealed class PackageManagerTests
         Assert.Equal("NuGet: Plain", vm.Title);
         await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<PackageManagerView>().Any());
         await ShellFixture.PumpUntil(() => vm.Sources.Contains("local"));
+        var source = f.Window.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().Single(c => c.ItemsSource == vm.Sources);
+        Assert.Equal("All sources", source.SelectedItem);
 
         // Browse the local feed: the installed version shows next to the latest one.
-        vm.SelectedSource = "local";
+        source.SelectedItem = "local";
+        Assert.Equal("local", vm.SelectedSource);
         vm.Search = "Codalus.Sample";
         await ShellFixture.PumpUntil(() => vm.Rows.Any(r => r is { Id: "Codalus.Sample.Greeting", InstalledVersion: not null }) && !vm.IsLoading, seconds: 60, () => Describe(f, vm));
         var greeting = vm.Rows.Single(r => r.Id == "Codalus.Sample.Greeting");
@@ -172,6 +175,62 @@ public sealed class PackageManagerTests
         Assert.Contains("affects 2 project(s): Central, Other", f.Shell.Dialogs.Request!.Message, StringComparison.Ordinal);
         await AnswerAsync(f, "Change the central version?", "Change Central Version");
         await ShellFixture.PumpUntil(() => Read(props).Contains("""Include="Codalus.Sample.Greeting" Version="1.1.0" """, StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task Reloading_sources_keeps_the_selected_feed_by_name_or_falls_back_to_all_sources()
+    {
+        await using var f = ShellFixture.Create();
+        var (folder, plain) = await OpenAsync(f);
+        var ct = TestContext.Current.CancellationToken;
+        var packages = f.Shell.Packages;
+        var config = await packages.SourcesAsync(ct);
+        var local = config.Sources.Single(s => s.Name == "local");
+
+        // A second local feed has only Text, so an accidental search of all sources is visible in the rows.
+        var path = Directory.CreateDirectory(Path.Combine(folder, "text-feed")).FullName;
+        const string file = "Codalus.Sample.Text.1.0.0.nupkg";
+        File.Copy(Path.Combine(folder, "feed", file), Path.Combine(path, file));
+        var text = new Codalus.Projects.Protocol.PackageSourceInfo("text", path, true);
+        await packages.SetSourcesAsync([local, text], [], ct);
+
+        f.Shell.OpenPackageManager(plain);
+        await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is PackageManagerDocument);
+        var vm = ((PackageManagerDocument)f.Shell.Layout.ActiveDocument!).ViewModel;
+        await ShellFixture.PumpUntil(() => vm.Rows.Count > 1 && !vm.IsLoading, describe: () => Describe(f, vm));
+        var source = f.Window.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().Single(c => c.ItemsSource == vm.Sources);
+
+        void CheckSelection(string expected, int index)
+        {
+            Assert.Equal(expected, vm.SelectedSource);
+            Assert.Equal(index, source.SelectedIndex);
+            Assert.Equal(expected, source.SelectedItem);
+            Assert.Equal(expected, source.SelectionBoxItem);
+        }
+
+        source.SelectedItem = text.Name;
+        await ShellFixture.PumpUntil(() => !vm.IsLoading);
+        CheckSelection(text.Name, 2);
+        Assert.Equal("Codalus.Sample.Text", Assert.Single(vm.Rows).Id);
+
+        await packages.SetSourcesAsync([local with { Enabled = false }, text], [], ct);
+        await ShellFixture.PumpUntil(() => !vm.Sources.Contains(local.Name) && !vm.IsLoading);
+        CheckSelection(text.Name, 1);
+
+        await packages.SetSourcesAsync([local, text], [], ct);
+        await ShellFixture.PumpUntil(() => vm.Sources.Contains(local.Name) && !vm.IsLoading);
+        CheckSelection(text.Name, 2);
+        Assert.Equal("Codalus.Sample.Text", Assert.Single(vm.Rows).Id);
+
+        await packages.SetSourcesAsync([local, text with { Enabled = false }], [], ct);
+        await ShellFixture.PumpUntil(() => !vm.Sources.Contains(text.Name) && !vm.IsLoading);
+        CheckSelection("All sources", 0);
+        Assert.Contains(vm.Rows, row => row.Id == "Codalus.Sample.Greeting");
+
+        await packages.SetSourcesAsync([local with { Enabled = false }, text], [], ct);
+        await ShellFixture.PumpUntil(() => !vm.Sources.Contains(local.Name) && !vm.IsLoading);
+        CheckSelection("All sources", 0);
+        Assert.Equal("Codalus.Sample.Text", Assert.Single(vm.Rows).Id);
     }
 
     [AvaloniaFact]

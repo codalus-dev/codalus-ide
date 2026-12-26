@@ -684,6 +684,24 @@ public class SolutionExplorerFolderViewTests
         Assert.NotNull(Row(explorer, "d:" + Path.Combine(folder, "src")));
     }
 
+    /// <summary>
+    /// The search's listing done before the UI thread awaits it (a busy computer): the search over the folders listed so
+    /// far started after it and won, and the box showed no match (docs/ci-flakes.md).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_search_box_finds_files_when_its_listing_comes_at_once()
+    {
+        var (f, folder) = await OpenAsync();
+        await using var _ = f;
+        var explorer = f.Shell.Explorer;
+        var notes = Path.Combine(folder, "docs", "deep", "notes.md");
+        var atOnce = false;
+        explorer.FolderSearchListing = listing => atOnce = listing.Wait(TimeSpan.FromSeconds(30));
+        explorer.Filter = "notes";
+        await ShellFixture.PumpUntil(() => atOnce && !explorer.IsFiltering, seconds: 60);
+        Assert.True(Row(explorer, "f:" + notes) is not null, SearchState(f, explorer, string.Join(", ", explorer.Rows.Select(r => r.Name))));
+    }
+
     [AvaloniaFact]
     public async Task The_search_boxs_folders_collapse_until_the_search_changes_and_clearing_it_puts_the_tree_back()
     {
@@ -702,7 +720,7 @@ public class SolutionExplorerFolderViewTests
 
         // Every match shows with its folders expanded.
         explorer.Filter = ".md";
-        await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, notes) is not null && Row(explorer, readme) is not null, seconds: 60, describe: Shown);
+        await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, notes) is not null && Row(explorer, readme) is not null, seconds: 60, describe: () => SearchState(f, explorer, Shown()));
         Assert.True(Row(explorer, docs)!.IsExpanded);
 
         // The chevron collapses a folder at the first click, and its rows go (they searched again, all expanded); expanded

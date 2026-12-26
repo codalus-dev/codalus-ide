@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using Codalus.LanguageServices.Client;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Testing;
 
 namespace Codalus.Shell.Editor;
 
@@ -466,11 +467,11 @@ public sealed class DiffInsights : IDisposable
         var lenses = !(Options.CodeLens && Options.TestCodeLens) ? [] : _services.Tests.InDocument(DocumentUris.FromPath(Model.Path), nodes =>
         {
             var texts = new Dictionary<int, string>();
-            foreach (var node in nodes.OrderBy(n => n.Range!.EndLine - n.Range.StartLine))
+            foreach (var (line, declared) in TestService.ByLine(nodes))
             {
-                if (LensDetails.Tests(node) is { } text)
+                if (LensDetails.Tests(declared) is { } text)
                 {
-                    texts.TryAdd(node.Range!.StartLine + 1, text);
+                    texts.Add(line + 1, text);
                 }
             }
 

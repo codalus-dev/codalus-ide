@@ -50,6 +50,18 @@ public sealed class AiActionsTests
         Assert.Equal(diff, string.Concat(sections.Select(s => s.Text)));
         Assert.Empty(AiActions.SplitDiff(""));
 
+        // A name with a space, a quoted one, a new, a deleted, a renamed and a binary file: each is a section of its own, so an
+        // excluded file is never sent as part of the one before it.
+        var named =
+            "diff --git a/my secrets.env b/my secrets.env\n--- a/my secrets.env\t\n+++ b/my secrets.env\t\n@@ -1 +1 @@\n-a\n+--- a/not/a/header\n"
+            + "diff --git \"a/a \\\"b\\\" \\303\\251.cs\" \"b/a \\\"b\\\" \\303\\251.cs\"\n--- \"a/a \\\"b\\\" \\303\\251.cs\"\n+++ \"b/a \\\"b\\\" \\303\\251.cs\"\n@@ -1 +1 @@\n-a\n+b\n"
+            + "diff --git a/new file.cs b/new file.cs\nnew file mode 100644\n--- /dev/null\n+++ b/new file.cs\t\n@@ -0,0 +1 @@\n+a\n"
+            + "diff --git a/old file.cs b/old file.cs\ndeleted file mode 100644\n--- a/old file.cs\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"
+            + "diff --git a/from here.cs b/to there.cs\nsimilarity index 100%\nrename from from here.cs\nrename to to there.cs\n"
+            + "diff --git a/my logo.png b/my logo.png\nBinary files a/my logo.png and b/my logo.png differ\n";
+        Assert.Equal(["my secrets.env", "a \"b\" é.cs", "new file.cs", "old file.cs", "to there.cs", "my logo.png"], AiActions.SplitDiff(named).Select(f => f.Path));
+        Assert.Equal(named, string.Concat(AiActions.SplitDiff(named).Select(f => f.Text)));
+
         Assert.Equal("Add the greeter\n", AiActions.Unfence("```\nAdd the greeter\n```"));
         Assert.Equal("Add the greeter", AiActions.Unfence("Add the greeter"));
         Assert.Equal((1, 9), AiActions.FixRegion(new string[30], 3, radius: 6));

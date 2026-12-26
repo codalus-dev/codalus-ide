@@ -63,6 +63,7 @@ editor.action.addSelectionToNextFindMatch
 editor.action.changeEndOfLine
 editor.action.codeCleanup
 editor.action.duplicateSelection
+editor.action.editColor
 editor.action.find
 editor.action.findNext
 editor.action.findPrevious

@@ -299,6 +299,9 @@ public static class CommandIcons
         ["folder"] = Folder,
         ["folder-open"] = Folder,
         ["eye-off"] = Blue,
+        ["agent-read"] = Purple,
+        ["agent-changed"] = Purple,
+        ["follow-agent"] = Purple,
 
         // The Windows Forms Toolbox (M34h): inputs, lists and menus blue, containers purple, pictures and progress green,
         // data yellow (as databases), errors red, notifications and tooltips yellow (as the bell), folders tan.
@@ -456,6 +459,7 @@ public static class CommandIcons
         ["workbench.view.bookmarks"] = new("bookmarks"),
         ["editor.action.triggerSuggest"] = new("list"),
         ["editor.action.showHover"] = new("info"),
+        ["editor.action.editColor"] = new("color"),
         ["editor.action.insertSnippet"] = new("snippet"),
         ["editor.action.surroundWithSnippet"] = new("snippet"),
         ["editor.action.insertCursorBelow"] = new("caret"),
@@ -605,6 +609,8 @@ public static class CommandIcons
         ["kubernetes.attachDebugger"] = new("debug"),
         ["containers.composeDebug"] = new("container"),
         ["debug.webPage"] = new("globe"),
+        ["tunnels.show"] = new("cloud"),
+        ["tunnels.create"] = new("add"),
         ["debug.stepInto"] = new("step-into", Navigate),
         ["debug.stepIntoNewInstance"] = new("step-into", Navigate),
         ["debug.stepOver"] = new("step-over", Navigate),
@@ -684,6 +690,11 @@ public static class CommandIcons
 
         // External agents (D43): Connect to one agent is plug, to any agent the agent's own icon.
         ["ai.agents.connect"] = new("bot"),
+        ["ai.agents.showRunning"] = new("bot"),
+        ["ai.rules.generate"] = new("file-add"),
+        ["ai.rules.import"] = new("link"),
+        ["ai.rules.refine"] = new("sparkle"),
+        ["ai.followAgent"] = new("follow-agent"),
         ["ai.agents.connect.claude"] = new("plug"),
         ["ai.agents.connect.codex"] = new("plug"),
         ["ai.agents.connect.gemini"] = new("plug"),

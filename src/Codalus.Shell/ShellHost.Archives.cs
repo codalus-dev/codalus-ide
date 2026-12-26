@@ -124,6 +124,7 @@ public sealed partial class ShellHost
     /// <summary>Builds an archive (refused while a build runs); its output goes to Output → Build and its errors to the Error List.</summary>
     public async Task<ArchiveResult> ArchiveAsync(ArchiveRequest request)
     {
+        await WaitForBackgroundBuildAsync().ConfigureAwait(true);
         if (Builds.IsBuilding)
         {
             return new ArchiveResult(null, Localizer.Get("msg.archives.buildRunning", "A build is running: archive when it has finished."));

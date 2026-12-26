@@ -49,10 +49,10 @@ public sealed class CodeSearchTests
         var program = Path.Combine(folder, "src", "App", "Program.cs");
         var search = f.Shell.CodeSearch;
 
-        // Incomplete while the projects load (the notice and the refresh are A_second_open_…'s, where it lasts): files first.
+        // The index may be complete by the time the window is open (a small solution on a warm machine); what an incomplete
+        // one shows, the notice and the refresh, is A_second_open_…'s, where it lasts.
         f.Press(Key.T, ShellFixture.Primary); // primary+t: Cmd+T on macOS
         await ShellFixture.PumpUntil(() => search is { IsOpen: true, IsCodeTab: true, IsFloatingOpen: true }, describe: () => State(f));
-        Assert.True(f.Shell.CodeSearchIncomplete);
         await SearchAsync(f, "Shapes", () => search.Rows.Any(r => r.Name == "Shapes.cs"));
         Assert.True(f.Window.FindDescendantOfType<CodeSearchView>()!.IsEffectivelyVisible);
 

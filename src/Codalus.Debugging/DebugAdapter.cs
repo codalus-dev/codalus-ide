@@ -239,6 +239,12 @@ public sealed partial class DebugAdapter : IDebugAdapter
     /// <summary>The adapter's process id on this machine (its log is named after it); null for one on another machine.</summary>
     internal int? ProcessId => _process.Id;
 
+    /// <summary>netcoredbg, by the arguments it starts with (<see cref="DebugAdapterStartInfo.Local(string)"/>).</summary>
+    private bool _isNetcoredbg;
+
+    /// <summary>The program loaded its first module, stopped or ended (<see cref="WaitForFirstModuleAsync"/>).</summary>
+    private readonly TaskCompletionSource _underWay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>The Codalus debugger (<c>codalus-debughost --clr-dap</c>, M54), which answers <c>codalus/applyChanges</c> (M55).</summary>
     public bool IsCodalus { get; private init; }
 
@@ -267,6 +273,7 @@ public sealed partial class DebugAdapter : IDebugAdapter
         {
             Transport = info.Transport,
             _local = info.Transport is null && info.Launcher is null or LocalProcessLauncher,
+            _isNetcoredbg = info.Arguments.Contains("--interpreter=vscode"),
             IsCodalus = info.IsCodalus || info.Arguments.Contains(CoreClrAdapter.AdapterArgument),
         };
         if (terminal is not null)
@@ -411,8 +418,44 @@ public sealed partial class DebugAdapter : IDebugAdapter
             {
                 await WaitForRuntimeAsync(program, ex, cancellationToken).ConfigureAwait(false);
             }
+
+            return;
+        }
+
+        if (_isNetcoredbg && _local && _attachedTo is null)
+        {
+            await WaitForFirstModuleAsync(cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// After netcoredbg said a launch worked: waits for the runtime's first module (System.Private.CoreLib, a few
+    /// milliseconds later), or for the program's stop or end. On rare starts none comes: netcoredbg reports the process
+    /// and its first thread, then nothing, and doesn't answer requests, with the program held in its runtime's startup
+    /// (Linux CI, run 51558380180: the program ran no code in five minutes, and a disconnect timed out). None of the
+    /// program's code ran, so past <see cref="StuckRuntimeWait"/> the start fails as a startup timeout
+    /// (<see cref="StuckStartCode"/>), and is made again. The program isn't ended here: netcoredbg would report its
+    /// exit, and the session would end instead of starting again (DebugService ends both).
+    /// TODO(issue): report upstream (Samsung/netcoredbg).
+    /// </summary>
+    private async Task WaitForFirstModuleAsync(CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await Task.WhenAny(_underWay.Task, _connection.Closed, Task.Delay(StuckRuntimeWait, limit.Token)).ConfigureAwait(false);
+        await limit.CancelAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_underWay.Task.IsCompleted || _connection.Closed.IsCompleted)
+        {
+            return;
+        }
+
+        var seconds = StuckRuntimeWait.TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        Log?.Invoke(this, $"The debugger started the program, but the program's runtime loaded nothing in {seconds} seconds: {Describe()}");
+        throw new DapException("configurationDone", $"The debugger got stuck starting the program: its runtime loaded nothing in {seconds} seconds.") { Code = StuckStartCode };
+    }
+
+    /// <summary>The code of a launch netcoredbg got stuck on (<see cref="WaitForFirstModuleAsync"/>).</summary>
+    private const string StuckStartCode = "codalus.stuckStart";
 
     /// <summary>
     /// netcoredbg's answer when the program's runtime didn't report to it within 5 seconds of the launch or attach (its
@@ -436,7 +479,7 @@ public sealed partial class DebugAdapter : IDebugAdapter
     /// </summary>
     public static bool IsStartupTimeout(Exception ex) =>
         ex is DapException { Command: "configurationDone" or "attach" }
-        && (ex.Message.Contains("0x80004005", StringComparison.OrdinalIgnoreCase) || IsCommandTimeout(ex));
+        && (ex.Message.Contains("0x80004005", StringComparison.OrdinalIgnoreCase) || IsCommandTimeout(ex) || ex is DapException { Code: StuckStartCode });
 
     /// <summary>
     /// The Codalus debugger's answer to a launch that ran past one of its start limits (<see cref="CoreClrAdapter.StartTimeoutCode"/>):
@@ -456,7 +499,8 @@ public sealed partial class DebugAdapter : IDebugAdapter
     /// <summary>
     /// How long, during <see cref="LateRuntimeWait"/>, a launched program's runtime may have been started (its debugger
     /// transport is there) without netcoredbg taking it up, before the start is given up so that it is made again
-    /// (<see cref="WaitForRuntimeAsync"/>). Taking a runtime up takes netcoredbg a few seconds even on a loaded machine.
+    /// (<see cref="WaitForRuntimeAsync"/>); and how long a runtime that netcoredbg did take up may load nothing
+    /// (<see cref="WaitForFirstModuleAsync"/>). Taking a runtime up takes netcoredbg a few seconds even on a loaded machine.
     /// </summary>
     internal TimeSpan StuckRuntimeWait { get; set; } = TimeSpan.FromSeconds(15);
 
@@ -743,6 +787,11 @@ public sealed partial class DebugAdapter : IDebugAdapter
 
     private async Task OnEventAsync(DapEvent e)
     {
+        if (e.Name is DapEvents.Module or DapEvents.Stopped or DapEvents.Exited or DapEvents.Terminated)
+        {
+            _underWay.TrySetResult();
+        }
+
         if (e.Name == DapEvents.Initialized)
         {
             _initialized.TrySetResult();

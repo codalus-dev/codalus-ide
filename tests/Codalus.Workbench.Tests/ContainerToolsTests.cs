@@ -158,6 +158,12 @@ public sealed class ContainerToolsTests
         Assert.Equal("http://localhost:5099", launch.BrowserUrl);
         Assert.Equal(["exec", "-i", "-w", "/app", launch.Name, "dotnet", "/app/Web.dll"], launch.ExecArguments());
 
+        // A tunnel's URL (M102b) reaches the program under exec, and in the container's own environment.
+        Assert.Equal(5099, launch.HttpHostPort);
+        var tunneled = launch.With(new Dictionary<string, string> { ["CODALUS_TUNNEL_URL"] = "https://quiet-river-sample-1.trycloudflare.com/" });
+        Assert.Contains("CODALUS_TUNNEL_URL=https://quiet-river-sample-1.trycloudflare.com/", ContainerEngine.RunArguments(tunneled.Run));
+        Assert.Equal(launch.Environment.Count + 1, tunneled.Environment.Count);
+
         var arguments = ContainerEngine.RunArguments(launch.Run);
         Assert.Equal(["run", "-d", "--name", launch.Name], arguments.Take(4));
         Assert.Equal(["--entrypoint", "tail", launch.Image, "-f", "/dev/null"], arguments.TakeLast(5));

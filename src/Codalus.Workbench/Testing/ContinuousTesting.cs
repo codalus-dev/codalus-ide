@@ -286,9 +286,10 @@ public sealed class ContinuousTesting : IDisposable
                     {
                         // The Test Explorer's item declared at the test's line (its cases under it). A test the explorer
                         // doesn't place in its source (discovered from a build alone) runs with its project's tests.
-                        if (_tests.FindAt(test.Uri, test.Range.Start.Line) is { } node)
+                        // One that classes inherit is an item in each, and all of them run.
+                        if (_tests.FindAllAt(test.Uri, test.Range.Start.Line) is { Count: > 0 } nodes)
                         {
-                            keys.Add(node.Key);
+                            keys.UnionWith(nodes.Select(n => n.Key));
                         }
                         else if (DocumentUris.ToPath(test.Uri) is { } file)
                         {

@@ -405,6 +405,7 @@ public sealed partial class ShellHost
             Ui.Post(FollowRequests);
         }
 
+        EndTunnelTargets(file, closeAll: true);
         return await RunComposeAsync(file, null, "down", ["down"]).ConfigureAwait(true);
     }
 
@@ -422,6 +423,11 @@ public sealed partial class ShellHost
                 ? Localizer.Format("msg.compose.finished", "Compose {0} finished.", verb)
                 : Localizer.Format("msg.compose.failed", "Compose {0} failed (see Output → Container Tools).", verb), TimeSpan.FromSeconds(6));
             _ = ContainersWindow.RefreshAsync();
+            if (result.Succeeded && verb is "up" or "restart")
+            {
+                _ = TunnelComposeAsync(file, started: verb == "up");
+            }
+
             return result.Succeeded;
         }
         catch (InvalidOperationException ex)

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Codalus.LanguageServices.Client;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Rpc;
@@ -13,7 +15,7 @@ namespace Codalus.LanguageServices.Host.Tests;
 /// diagnostics without compiling it and compiles the projects that reference it against its reference assembly; a
 /// changed file compiles its project again. And CS4014 the build wouldn't report is left out.
 /// </summary>
-public sealed class LanguageStateCacheTests : IAsyncLifetime
+public sealed partial class LanguageStateCacheTests : IAsyncLifetime
 {
     private readonly string _root = Path.Combine(Codalus.Platform.RealPath.Resolve(Path.GetTempPath()), "codalus-state-" + Guid.NewGuid().ToString("N"));
 
@@ -92,7 +94,9 @@ public sealed class LanguageStateCacheTests : IAsyncLifetime
         await using (var second = await SessionAsync(open: page))
         {
             await second.ReadyAsync();
-            await LanguageFixture.WaitUntilAsync(() => second.Logged("2 since the last session, 0 compiled"), TimeSpan.FromSeconds(60));
+            await LanguageFixture.WaitUntilAsync(() => second.KeptAll, TimeSpan.FromSeconds(60), () => Describe(second));
+            // Their documents are read after the pass, for the versions the next pass compares (VersionsAfterThePassTests).
+            await LanguageFixture.WaitUntilAsync(() => second.Logged("2 project(s) unchanged since the last session read in"), TimeSpan.FromSeconds(60), () => Describe(second));
             // The open document's diagnostics build the analysis solution, in their own time (after the pass on macOS).
             await LanguageFixture.WaitUntilAsync(() => second.Logged("1 kept from the last session"), TimeSpan.FromSeconds(60));
             Assert.Contains(second.For(Path.Combine(_root, "App", "Closed.cs")), d => d.Code == "CS0219");
@@ -107,8 +111,8 @@ public sealed class LanguageStateCacheTests : IAsyncLifetime
         await using (var third = await SessionAsync(open: null))
         {
             await third.ReadyAsync();
-            await LanguageFixture.WaitUntilAsync(() => third.Logged("0 since the last session, 2 compiled"), TimeSpan.FromSeconds(60));
-            Assert.Equal(2, third.For(Path.Combine(_root, "Lib", "Warnings.cs")).Count(d => d.Code == "CS0219"));
+            await LanguageFixture.WaitUntilAsync(() => third.For(Path.Combine(_root, "Lib", "Warnings.cs")).Count(d => d.Code == "CS0219") == 2 && third.Logged("0 since the last session, "), TimeSpan.FromSeconds(60), () => Describe(third));
+            Assert.False(third.Logged("1 since the last session, ") || third.Logged("2 since the last session, "), Describe(third));
         }
     }
 
@@ -153,7 +157,7 @@ public sealed class LanguageStateCacheTests : IAsyncLifetime
         await using (var third = await SessionAsync(null, Projects()))
         {
             await third.ReadyAsync();
-            await LanguageFixture.WaitUntilAsync(() => third.Logged("3 since the last session, 0 compiled"), TimeSpan.FromSeconds(60), () => Describe(third));
+            await LanguageFixture.WaitUntilAsync(() => third.KeptAll, TimeSpan.FromSeconds(60), () => Describe(third));
             Assert.False(third.Has(use, "CS0020"));
         }
     }
@@ -294,6 +298,9 @@ public sealed class LanguageStateCacheTests : IAsyncLifetime
         return session;
     }
 
+    [GeneratedRegex(@"\((\d+) unchanged since the last pass, (\d+) since the last session, 0 compiled")]
+    private static partial Regex KeptLine();
+
     private sealed class Session : IAsyncDisposable
     {
         private readonly ConcurrentDictionary<string, Diagnostic[]> _diagnostics = new(StringComparer.OrdinalIgnoreCase);
@@ -319,6 +326,14 @@ public sealed class LanguageStateCacheTests : IAsyncLifetime
         public bool Has(string path, string code) => For(path).Any(d => d.Code == code);
 
         public bool Logged(string text) => Log.Any(l => l.Contains(text, StringComparison.Ordinal));
+
+        /// <summary>
+        /// A pass kept every project and compiled none: from the last session, or, when another pass was asked for in the
+        /// middle of the one that took them from there, from that one ("2 unchanged since the last pass, 0 since the last
+        /// session": Linux CI, run 51546617224).
+        /// </summary>
+        public bool KeptAll => Log.Any(l => KeptLine().Match(l) is { Success: true } m
+            && int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) + int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) == _projects);
 
         public Task ReadyAsync() => LanguageFixture.WaitUntilAsync(() => _status.Any(s => s.State == WorkspaceStates.Ready && s.Projects == _projects), TimeSpan.FromSeconds(90));
 

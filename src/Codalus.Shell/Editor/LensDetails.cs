@@ -34,10 +34,10 @@ public static class LensDetails
             changes == 1 ? Localizer.Get("msg.lensDetails.oneChange", "1 change") : Localizer.Format("msg.lensDetails.changes", "{0} changes", changes));
     }
 
-    /// <summary>A test's last outcome (<c>✓ Passed</c>), or a class's (<c>3/4 passing</c>); null for other nodes.</summary>
-    public static string? Tests(TestNode node)
+    /// <summary>A test's last outcome (<c>✓ Passed</c>), or a class's (<c>3/4 passing</c>), as that of a test several classes inherit; null for other nodes.</summary>
+    public static string? Tests(IReadOnlyList<TestNode> nodes)
     {
-        if (node.IsLeaf)
+        if (nodes is [{ IsLeaf: true } node])
         {
             return node.Outcome switch
             {
@@ -49,7 +49,7 @@ public static class LensDetails
             };
         }
 
-        var leaves = node.Leaves().ToList();
+        var leaves = nodes.SelectMany(n => n.Leaves()).ToList();
         if (leaves.Count == 0)
         {
             return null;

@@ -110,6 +110,7 @@ public static class IdeTools
         Read("get_solution", "The solution open in Codalus IDE: its path and its projects, with their target frameworks, output types, whether they are test projects, and the startup project.", "{}"),
         Read("get_open_files", "The files open in Codalus IDE's editor, the active one, its caret line, and its selected text.", "{}"),
         Read("get_diagnostics", "The compiler's and analyzers' errors and warnings in Codalus IDE's Error List (live, as you edit), of one file or all.", """{"path":{"type":"string","description":"A file relative to the workspace root; empty for all."}}"""),
+        Read("get_project_rules", "The project's rules for coding agents: AGENTS.md, CLAUDE.md, GEMINI.md, GitHub Copilot's instructions and .claude/rules, as in the editor. With a path, those that hold for it, from the root down to its folder.", """{"path":{"type":"string","description":"A file or folder, relative to the workspace root; empty for the root's rules."}}"""),
         Read("get_build_output", "The end of the last build's output in Codalus IDE.", "{}"),
 
         // ---------------------------------------------------------- code intelligence

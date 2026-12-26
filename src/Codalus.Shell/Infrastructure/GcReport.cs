@@ -1,9 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Codalus.Shell.Infrastructure;
 
-/// <summary>Where the garbage collector was at a point in time: its collections so far and its total pause (<see cref="GcReport.Mark"/>).</summary>
-internal readonly record struct GcMark(int Gen0, int Gen1, int Gen2, long Index, TimeSpan Paused);
+/// <summary>Where the garbage collector was at a point in time: its collections so far, the last background one that ended, and its total pause (<see cref="GcReport.Mark"/>).</summary>
+internal readonly record struct GcMark(int Gen0, int Gen1, int Gen2, long Index, long BackgroundIndex, TimeSpan Paused);
 
 /// <summary>
 /// The garbage collections since a <see cref="GcMark"/>, for a stall's failure message: a pause the code didn't make
@@ -16,7 +17,7 @@ internal static class GcReport
     private static readonly GCKind[] s_kinds = [GCKind.Ephemeral, GCKind.FullBlocking, GCKind.Background];
 
     public static GcMark Mark() =>
-        new(GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetGCMemoryInfo(GCKind.Any).Index, GC.GetTotalPauseDuration());
+        new(GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetGCMemoryInfo(GCKind.Any).Index, GC.GetGCMemoryInfo(GCKind.Background).Index, GC.GetTotalPauseDuration());
 
     /// <summary>
     /// The collections since <paramref name="mark"/> (their pause is the caller's to say): "3 collection(s) (gen0 2, gen1
@@ -60,6 +61,33 @@ internal static class GcReport
             + $"heap {Megabytes(gc.HeapSizeBytes)} (promoted {Megabytes(gc.PromotedBytes)}, fragmented {Megabytes(gc.FragmentedBytes)}, committed {Megabytes(gc.TotalCommittedBytes)}), "
             + $"memory load {Percent(gc.MemoryLoadBytes, gc.TotalAvailableMemoryBytes)} of {Megabytes(gc.TotalAvailableMemoryBytes)} (high at {Percent(gc.HighMemoryLoadThresholdBytes, gc.TotalAvailableMemoryBytes)}), "
             + $"the process's working set {Megabytes(Environment.WorkingSet)}");
+    }
+
+    /// <summary>
+    /// The background gen2 collection that ended after <paramref name="mark"/>, which may have begun before it. It pauses
+    /// the process twice, as it begins and as it ends marking, and only the first pause counts a collection: a run that
+    /// the second falls in has a pause of "0 collection(s)" (macOS CI, run 51935958470: 1234 ms). The runtime tells its
+    /// pauses once it has swept too, so this waits for that, at most <paramref name="limit"/>.
+    /// </summary>
+    public static async Task<string> BackgroundSinceAsync(GcMark mark, TimeSpan limit)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var info = GC.GetGCMemoryInfo(GCKind.Background);
+            if (info.Index > mark.BackgroundIndex)
+            {
+                var pauses = string.Join(" and ", info.PauseDurations.ToArray().Select(p => p.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture)));
+                return string.Create(CultureInfo.InvariantCulture, $"a background gen2 that ended after it began paused {pauses} ms: heap {Megabytes(info.HeapSizeBytes)}, promoted {Megabytes(info.PromotedBytes)}");
+            }
+
+            if (clock.Elapsed >= limit)
+            {
+                return string.Create(CultureInfo.InvariantCulture, $"no background gen2 ended in it or the {limit.TotalSeconds:0} s after");
+            }
+
+            await Task.Delay(50).ConfigureAwait(false);
+        }
     }
 
     private static TimeSpan Pause(GCMemoryInfo info)

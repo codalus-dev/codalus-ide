@@ -73,6 +73,25 @@ public sealed class ProjectWatcherTests : IAsyncLifetime
         }
     }
 
+    /// <summary>Their tests are read by the IDE itself (ADR 0153), so it hears of a write, which changes no folder's files; a generated file's and C#'s aren't reported.</summary>
+    [Fact]
+    public async Task A_written_fsharp_file_is_reported_as_a_source_file()
+    {
+        var source = Path.Combine(_root, "App", "Tests.fs");
+        File.WriteAllText(source, "module Tests");
+        await WaitUntilAsync(() => Reported().Any(c => c.SourceFiles.Contains(source)));
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken); // the creation's own events
+        lock (_reported)
+        {
+            _reported.Clear();
+        }
+
+        File.WriteAllText(Obj("App.AssemblyInfo.fs"), "module Generated");
+        File.WriteAllText(source, "module Tests\nlet x = 1");
+        await WaitUntilAsync(() => Reported().Any(c => c.SourceFiles.Contains(source)));
+        Assert.All(Reported(), c => Assert.DoesNotContain(Obj("App.AssemblyInfo.fs"), c.SourceFiles));
+    }
+
     [Fact]
     public async Task Restore_outputs_wait_for_the_restore_and_go_to_it()
     {

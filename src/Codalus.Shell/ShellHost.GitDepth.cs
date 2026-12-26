@@ -1,4 +1,5 @@
 using System.Globalization;
+using Codalus.Plugins.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
@@ -359,6 +360,80 @@ public sealed partial class ShellHost
         Layout.OpenDocument(document, focus: true);
         return document;
     });
+
+    /// <summary>
+    /// A merge editor whose caller takes the merged text: it, once accepted, or null when the tab is closed without it.
+    /// Cancelling the token closes the tab.
+    /// </summary>
+    private async Task<string?> MergeInEditorAsync(Func<Func<string, Task>, MergeEditorViewModel> create, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        MergeEditorDocument? document = null;
+        var viewModel = create(text =>
+        {
+            done.TrySetResult(text);
+            Layout.CloseDocument(document!);
+            return Task.CompletedTask;
+        });
+        document = new MergeEditorDocument(SetUpMergeEditor(viewModel), EditorFont);
+        void OnClosed(object? sender, Docking.ShellDocument closed)
+        {
+            if (closed == document)
+            {
+                Layout.DocumentClosed -= OnClosed;
+                done.TrySetResult(null);
+            }
+        }
+
+        Layout.DocumentClosed += OnClosed;
+        Layout.OpenDocument(document, focus: true);
+        using var registration = cancellationToken.Register(() =>
+        {
+            done.TrySetCanceled(cancellationToken);
+            Ui.Post(() => Layout.CloseDocument(document));
+        });
+        return await done.Task.ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// The merge editor for a plugin's conflict (plugin API 1.8.0): changes that don't overlap are merged, the rest are
+    /// conflicts. One that's open for the file already comes to the front, with what the user did in it (null).
+    /// </summary>
+    internal async Task<string?> MergeForPluginAsync(ShowMergeEditorParams request, CancellationToken cancellationToken)
+    {
+        // The versions can differ in line endings (a server's text); compared as they are, every line would be a conflict.
+        static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        var path = Path.GetFullPath(request.Path);
+        var (@base, current, incoming) = (Lf(request.Base), Lf(request.Current), Lf(request.Incoming));
+        var (merged, format) = await Task.Run(
+            () => (ThreeWayMerge.Merge(@base, current, incoming, request.CurrentName ?? string.Empty, "base", request.IncomingName ?? string.Empty), FormatOf(path)),
+            cancellationToken).ConfigureAwait(true);
+        if (Layout.FindDocument<MergeEditorDocument>(MergeEditorDocument.IdFor(path)) is { } open)
+        {
+            Layout.OpenDocument(open, focus: true);
+            return null;
+        }
+
+        var crlf = request.Current.Contains("\r\n", StringComparison.Ordinal);
+        string Own(string text) => crlf ? text.Replace("\n", "\r\n", StringComparison.Ordinal) : text;
+        return await MergeInEditorAsync(
+            accept => new MergeEditorViewModel(path, Own(merged), Own(current), Own(incoming), Own(@base), accept, request.CurrentName, request.IncomingName, format with { LineEnding = crlf ? "\r\n" : "\n" }),
+            cancellationToken).ConfigureAwait(true);
+
+        static TextFileFormat FormatOf(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? TextFiles.Decode(File.ReadAllBytes(path)).Format : TextFileFormat.Default;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return TextFileFormat.Default; // only what the status bar says
+            }
+        }
+    }
 
     /// <summary>The branch a merge goes into, for the merge editor's "Current: develop" (null outside a merge).</summary>
     private string? CurrentBranchFor(string path) =>

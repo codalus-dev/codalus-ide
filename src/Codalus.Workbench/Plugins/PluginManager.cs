@@ -50,6 +50,9 @@ public interface IPluginPrompts
     /// <summary>The OS's folder picker (API 1.6.0): the folder, or null.</summary>
     Task<string?> PickFolderAsync(string? title, string? folder, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 
+    /// <summary>The merge editor on a file's versions (API 1.8.0): the merged text, or null when closed without accepting it.</summary>
+    Task<string?> ShowMergeEditorAsync(ShowMergeEditorParams merge, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
     /// <summary>
     /// Opens a document tab showing a plugin's declarative view (API 1.7.0), or brings it to the front. Its content comes as
     /// its view (<see cref="PluginManager.ViewChanged"/>); closing it calls <see cref="PluginManager.CloseViewDocument"/>.
@@ -1694,6 +1697,8 @@ public sealed class PluginManager : IAsyncDisposable
             });
             connection.OnRequest(PluginMethods.PickFolder, json.PickFolderParams, json.PickFolderResult, async (p, ct) =>
                 new PickFolderResult(_manager.Prompts is { } prompts ? await prompts.PickFolderAsync(p.Title, p.Folder, ct).ConfigureAwait(false) : null));
+            connection.OnRequest(PluginMethods.ShowMergeEditor, json.ShowMergeEditorParams, json.ShowMergeEditorResult, async (p, ct) =>
+                new ShowMergeEditorResult(_manager.Prompts is { } prompts ? await prompts.ShowMergeEditorAsync(p, ct).ConfigureAwait(false) : null));
             connection.OnNotification(PluginMethods.ProgressStart, json.ProgressStartParams, p =>
             {
                 var source = _manager.Find(p.PluginId)?.DisplayName ?? p.PluginId;

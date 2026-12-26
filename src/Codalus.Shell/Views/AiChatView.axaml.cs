@@ -60,6 +60,7 @@ public sealed partial class AiChatView : UserControl, IPaneView
         TurnOnBar.Click += (_, _) => _ = _vm?.TurnOnAsync();
         Send.Click += (_, _) => OnSendClick();
         QueueButton.Click += (_, _) => OnSendClick();
+        FollowToggle.Click += (_, _) => _ = _vm?.ToggleFollowAgentAsync();
         DensityToggle.Click += (_, _) => _ = _vm?.ToggleDensityAsync();
         InputBox.AddHandler(DragDrop.DropEvent, OnInputDrop);
         InputBox.AddHandler(DragDrop.DragOverEvent, OnInputDragOver);

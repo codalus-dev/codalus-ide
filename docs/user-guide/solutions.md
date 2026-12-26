@@ -9,7 +9,7 @@ The tree shows the solution, its solution folders, projects, project folders and
 - packages, each with the packages it brings in under it, and theirs under them (once the project is restored)
 - projects
 - assemblies
-- analyzers, each with the files its source generators made in the project (expand it; click one to read it)
+- analyzers, each with the files its source generators made in the project (expand it; click one to read it). One that wrote none has no arrow once you expand it. A source generator that is a project of the solution has its files after its first build, and new ones after each build that changes it
 
 | To | Do |
 |---|---|
@@ -27,6 +27,7 @@ The tree shows the solution, its solution folders, projects, project folders and
 | Add files | **Add New Item** (`Ctrl+Shift+A`), **Add Existing Item** (`Shift+Alt+A`), or **Add Existing Item As Link**. |
 | See what a code file declares | Expand a C# or Visual Basic file: its types, and under each type its members, come from the language service and follow your edits. Click one to go to it. Turn this off with Solution Explorer → Show Members Under Files (`solutionExplorer.showMembers`). |
 | See files that aren't in the project | **Show All Files** on the Solution Explorer's toolbar: files on disk outside the project show dimmed. |
+| See the rules coding agents follow | **Agent Rules**, after the solution, lists the repository's `AGENTS.md`, `CLAUDE.md` and the like, while it has any ([Agent rules](ai.md#agent-rules)). |
 | See which files changed in Git | When the solution is in a git repository, each file, project and the solution carry the classic IDE's source control glyph in a column just left of their icon (kept on every row, so folders line up with files): a blue lock when committed and unchanged, a red check mark when changed (a project when its project file changed), a green plus when new (untracked or added), a red exclamation mark on a conflict. Ignored files and folders have none; hover a row to read its state. The glyphs follow the status as Git Changes does, in every repository of the solution. Turn them off with Source Control → Solution Explorer: Show Source Control Glyphs (`git.solutionExplorer.showGlyphs`). |
 | Find a file by name | Type in the search box at the top (`Ctrl+;`): the tree narrows to the items whose names contain what you type, with their parents, expanded. It narrows once you pause typing. You can collapse and expand its folders, or click **Collapse All** to collapse them to the top level; that lasts until you change the search, and clearing the box brings the whole tree back as it was. |
 | Find the active document's file | **Sync with Active Document** (the toolbar's link button, `Ctrl+[`, `S`) selects it and scrolls straight to it; on a project file it selects the project. **Track Active Item**, the toggle beside it (`solutionExplorer.trackActiveItem`, off by default), does it each time you switch documents: once you stop switching, and when the Solution Explorer is hidden, once you show it. Otherwise the tree stays where you scrolled it, also when items above come and go. |
@@ -44,10 +45,24 @@ Like the classic IDE's `.vs` folder, Codalus IDE keeps your own state for a solu
 - `session.json`: the open documents (with their carets and pinned tabs) and the active one (the others come back as tabs behind it, and each makes its editor when you first show it); breakpoints, exception settings, Watch expressions and pinned data tips; the startup project or projects, launch profiles, devices and the ASP.NET Core environment; the solution configuration and platform; the target framework chosen for multi-targeted projects; the Solution Explorer's expanded nodes (Collapse All clears them); the Error List's filters and the Test Explorer's grouping.
 - `bookmarks.json`: the solution's bookmarks.
 - `solution.json`: the unloaded projects.
+- `evaluation/`: each project as MSBuild evaluated it last, for each solution configuration you used (see [Opening a solution again](#opening-a-solution-again)).
 
 `.codalus/state/` holds its own `.gitignore` (`*`), so Git never shows it, even if your repository's `.gitignore` doesn't mention it. On Windows the `state` folder is hidden. Delete it to start the solution afresh. The shared files in `.codalus/` (`settings.json`, `tasks.json`, `launch.json`, `playlists/`) stay where they are, for you to commit.
 
-Opening a solution writes nothing there, except to move in the state an earlier version kept elsewhere. The state is saved when you close the solution or the IDE, and bookmarks are saved when you change them. If the solution's folder can't be written (a read-only checkout or share), the state goes to the `solution-state` folder of your user data instead, and moves back next to the solution once the folder can be written. Remote windows don't keep this state yet.
+Opening a solution you haven't trusted writes nothing there, except to move in the state an earlier version kept elsewhere. A trusted solution's `evaluation/` files are written once its projects are loaded, and when a project changes. The rest of the state is saved when you close the solution or the IDE, and bookmarks are saved when you change them. If the solution's folder can't be written (a read-only checkout or share), the state goes to the `solution-state` folder of your user data instead, and moves back next to the solution once the folder can be written. Remote windows don't keep this state yet.
+
+## Opening a solution again
+
+The first time a solution opens, MSBuild evaluates every project before the Solution Explorer has its files and the C# service its code: the status bar says *Loading project 29 of 96: …*. Codalus IDE keeps what each evaluation found, in `.codalus/state/` next to the solution.
+
+The next time, the projects are there at once, as they were: their files and dependencies in the Solution Explorer, and completion, navigation and errors in C# as soon as the language service has loaded them. Meanwhile every project is evaluated again in the background, on half the processors, and the status bar says *Checking project 29 of 96: …*. What changed outside the IDE since the last session (files added or deleted by a pull or a branch switch, a new SDK) is corrected as each project is checked, usually within seconds.
+
+- A project is shown as it was only while its project file, every file it imports (`Directory.Build.props`, the SDK's files) and its restored packages are unchanged. When one of them changed, that project is evaluated before it is shown, and the solution loads as it does the first time.
+- A new version of Codalus IDE, or another .NET SDK, starts from an evaluation too.
+- Each solution configuration has its own: switching to one you used before is as fast.
+- An edit you make to a project while it is being checked (a file added, a package installed) waits for the check.
+- The files hold the solution's own paths, so a copied or moved solution evaluates once. If the solution's folder can't be written, nothing is kept and every open evaluates.
+- To start from an evaluation once, delete `.codalus/state/<solution>/evaluation`. `CODALUS_EVALUATION_CACHE=0` in the IDE's environment turns this off.
 
 ## The Properties window
 
@@ -212,6 +227,7 @@ After any change, Codalus IDE chooses its .NET folder again and checks the envir
 - **Place solution and project in the same directory** puts the solution file in the project's folder, named after the project (the solution name box shows that name while it's checked).
 - **Trust this location**: projects in a trusted folder are built and their packages restored ([Opening a solution](getting-started.md#opening-a-solution)). It's unchecked for a new folder, so the new solution opens showing only its structure until you trust it; check it to trust the folder once Create has made the project (a Create that fails or that you cancel trusts nothing). Under a folder you trust already, it's checked and can't be changed.
 - **Project will be created in** shows the project's folder. A name Windows can't use (`CON`, characters like `?`), a project folder that isn't empty, an existing solution file, a folder that can't be read, or a path longer than Windows allows is shown in red and stops **Next**.
+- **A folder inside another project** gets a warning: a C# or Visual Basic project compiles every file of its language under its own folder, so it would compile the new project's files too and fail with duplicate attributes. It happens when you add a project to a solution whose first project shares its folder. **Use the Folder Beside It** moves the location out; you can also go on, and exclude the folder in the outer project yourself.
 
 Solution Explorer's **Add → New Project…** (on the solution or a solution folder, or Project → Add New Project…) adds the new project to the open solution, in the solution folder that was selected, with its location starting in the solution's folder. New Project's window doesn't block the main window: if you close that solution or open another one while it's open, Add New Project closes, and New Project no longer offers to add to it.
 

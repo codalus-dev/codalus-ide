@@ -44,6 +44,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         /// away: every project below them compiles with another set of them, not only one in the folder itself.
         /// </summary>
         public IReadOnlyList<string> ConfigFolders { get; init; } = [];
+
+        /// <summary>
+        /// F# source files written, added or gone: the IDE reads their tests itself (ADR 0153), while the C# language host
+        /// watches the files it has.
+        /// </summary>
+        public IReadOnlyList<string> SourceFiles { get; init; } = [];
     }
 
     private sealed class Pending
@@ -62,7 +68,9 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
         /// <summary>Analyzer config files something was renamed onto: there now, whether they replaced one or not.</summary>
         public HashSet<string> RenamedOnto { get; } = new(s_pathComparer);
 
-        public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0;
+        public HashSet<string> SourceFiles { get; } = new(s_pathComparer);
+
+        public bool IsEmpty => !Solution && MSBuildFiles.Count == 0 && Directories.Count == 0 && SourceFiles.Count == 0;
     }
 
     /// <summary>
@@ -201,6 +209,12 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                 return;
             }
 
+            var source = path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) && !IsBuildOutput(path);
+            if (source)
+            {
+                _pending.SourceFiles.Add(path);
+            }
+
             if (s_pathComparer.Equals(path, _solution))
             {
                 _pending.Solution = true;
@@ -221,7 +235,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
                     (added ? _pending.Configs : _pending.RenamedOnto).Add(path);
                 }
             }
-            else
+            else if (!source)
             {
                 return;
             }
@@ -283,7 +297,7 @@ internal sealed class ProjectWatcher(Func<ProjectWatcher.Changes, Task> onChange
             }
 
             configFolders = [.. configFolders.Distinct(s_pathComparer)];
-            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = configFolders });
+            _ = onChanged(new Changes(pending.Solution, [.. pending.MSBuildFiles], [.. pending.Directories]) { Overflowed = pending.Overflowed, ConfigFolders = configFolders, SourceFiles = [.. pending.SourceFiles] });
         }
     }
 

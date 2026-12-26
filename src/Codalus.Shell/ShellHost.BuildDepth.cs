@@ -198,6 +198,7 @@ public sealed partial class ShellHost
             return null;
         }
 
+        await WaitForBackgroundBuildAsync().ConfigureAwait(true);
         if (Builds.IsBuilding)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.buildDepth.aBuildIsAlreadyRunning", "A build is already running."), TimeSpan.FromSeconds(4));

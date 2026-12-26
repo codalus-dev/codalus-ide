@@ -25,6 +25,7 @@ public sealed partial class ShellHost
     private const string FSharpSettingsSection = "FSharp";
 
     private bool _fsharpOffered;
+    private bool _fsharpUpdateTried;
     private Task? _fsharpInstall;
 
     public FSharpTools FSharp { get; private set; } = null!;
@@ -33,6 +34,7 @@ public sealed partial class ShellHost
     {
         var cache = Environment.GetEnvironmentVariable(NodeCacheVariable) is { Length: > 0 } shared ? shared : Paths.Cache;
         FSharp = new FSharpTools(cache, EnvironmentCheck.FindDotnet() ?? "dotnet");
+        _ = Task.Run(FSharp.RemovePrevious);
         Workbench.LanguageServers.Register(new LanguageServiceDescriptor(FSharpLanguageId, "F#", [".fs", ".fsi", ".fsx", ".fsscript"], null, FSharpLaunch)
         {
             InitializationOptions = Json(new JsonObject { ["AutomaticWorkspaceInit"] = true }),
@@ -40,16 +42,24 @@ public sealed partial class ShellHost
         });
         Workbench.Settings.Changed += (_, e) =>
         {
+            if (e.Affects(FSharpLanguageServiceSetting) && FSharp.IsInstalled)
+            {
+                _ = Languages.RestartAsync(FSharpLanguageId); // "off" stops it, anything else starts it
+            }
+
             if (e.Keys.Any(k => k.StartsWith("fsharp.", StringComparison.Ordinal)))
             {
                 _ = ConfigureLanguagesAsync();
             }
         };
         Solutions.ProjectChanged += (_, project) => Ui.Post(() => OnFSharpProjectChanged(project));
+        InitializeFSharpReferences();
     }
 
-    /// <summary>FsAutoComplete, or null: not installed yet, or the solution isn't trusted (it evaluates projects with MSBuild).</summary>
-    private ProcessLaunchInfo? FSharpLaunch() => Solutions.Solution is { Trusted: false } ? null : FSharp.Launch();
+    /// <summary>FsAutoComplete, or null: turned off, not installed yet, or the solution isn't trusted (it evaluates projects with MSBuild).</summary>
+    private ProcessLaunchInfo? FSharpLaunch() => IsFSharpOff || Solutions.Solution is { Trusted: false } ? null : FSharp.Launch();
+
+    private bool IsFSharpOff => Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") == "off";
 
     private static System.Text.Json.JsonElement Json(JsonNode node)
     {
@@ -100,6 +110,7 @@ public sealed partial class ShellHost
         }
 
         _fsharpSolution = key;
+        ForgetFSharpReferences();
         if (key is not null && FSharp.IsInstalled && solution!.Projects.Any(p => p.Path.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)))
         {
             _ = Languages.RestartAsync(FSharpLanguageId);
@@ -166,13 +177,12 @@ public sealed partial class ShellHost
             return;
         }
 
-        var mode = Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask");
-        if (mode == "off")
+        if (IsFSharpOff)
         {
             return;
         }
 
-        if (mode != "install")
+        if (Workbench.Settings.GetString(FSharpLanguageServiceSetting, "ask") != "install")
         {
             if (_fsharpOffered)
             {
@@ -200,27 +210,69 @@ public sealed partial class ShellHost
         await InstallFSharpAsync().ConfigureAwait(true);
     }
 
-    /// <summary>Installs FsAutoComplete and Fantomas, then starts the language service for the open F# files.</summary>
-    public Task InstallFSharpAsync() => _fsharpInstall ??= InstallFSharpCoreAsync();
+    /// <summary>
+    /// An F# file opened with the tools an earlier version of Codalus IDE installed (M96, ADR 0153): this version's are
+    /// installed in the background, once a session, and the earlier ones work until they are there. A machine without
+    /// the SDK they need keeps the earlier ones.
+    /// </summary>
+    private async Task UpdateFSharpAsync(string languageId)
+    {
+        if (languageId != FSharpLanguageId || _fsharpUpdateTried || _fsharpInstall is not null || FSharp.IsCurrent || !FSharp.IsInstalled || IsFSharpOff)
+        {
+            return;
+        }
 
-    private async Task InstallFSharpCoreAsync()
+        _fsharpUpdateTried = true;
+        if (!FSharp.HasRequiredSdk)
+        {
+            LanguageLog.AppendLine($"[fsharp] FsAutoComplete {FSharp.Versions.FsAutoComplete} stays: {FSharpTools.FsAutoCompleteVersion} needs the .NET {FSharpTools.RequiredSdkMajor} SDK.");
+            return;
+        }
+
+        await InstallFSharpAsync(background: true).ConfigureAwait(true);
+    }
+
+    /// <summary>Installs FsAutoComplete and Fantomas, then starts the language service for the open F# files.</summary>
+    public async Task InstallFSharpAsync()
+    {
+        if (IsFSharpOff)
+        {
+            // Asked for by name: "off" (the offer's Never) no longer holds.
+            await Workbench.Settings.SetAsync(FSharpLanguageServiceSetting, "ask", Codalus.Workbench.Settings.SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        }
+
+        await InstallFSharpAsync(background: false).ConfigureAwait(true);
+    }
+
+    private Task InstallFSharpAsync(bool background) => _fsharpInstall ??= InstallFSharpCoreAsync(background);
+
+    private async Task InstallFSharpCoreAsync(bool background)
     {
         var progress = new Progress<string>(message =>
         {
             StatusBar.ShowMessage(message);
             LanguageLog.AppendLine("[fsharp] " + message);
         });
+        var updating = FSharp.UpdateAvailable;
         try
         {
             await Task.Run(() => FSharp.EnsureAsync(progress, CancellationToken.None)).ConfigureAwait(true);
             StatusBar.ShowMessage(Localizer.Get("msg.fsharp.ready", "The F# language service is ready."), TimeSpan.FromSeconds(5));
-            await Languages.RetryAsync(FSharpLanguageId).ConfigureAwait(true);
+            // An update replaces the server that runs; an install starts the one that couldn't.
+            await (updating ? Languages.RestartAsync(FSharpLanguageId) : Languages.RetryAsync(FSharpLanguageId)).ConfigureAwait(true);
             RefreshEditors();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TaskCanceledException)
         {
             StatusBar.ClearMessage();
             LanguageLog.AppendLine("[fsharp] The install failed: " + ex);
+            if (background)
+            {
+                // Nobody asked for it, and nothing stopped working: the next session tries again.
+                LanguageLog.AppendLine($"[fsharp] FsAutoComplete {FSharp.Versions.FsAutoComplete} and Fantomas {FSharp.Versions.Fantomas} stay in use.");
+                return;
+            }
+
             Workbench.Notifications.Error(Localizer.Format("msg.fsharp.couldNotBeInstalled", "The F# language service could not be installed: {0}", ex.Message));
         }
         finally

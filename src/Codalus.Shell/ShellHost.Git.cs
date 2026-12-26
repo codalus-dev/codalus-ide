@@ -34,6 +34,7 @@ public sealed partial class ShellHost
         Git.StatusChanged += (_, _) => Ui.Post(UpdateGitStatus);
         Git.SiblingStatusChanged += (_, _) => Ui.Post(UpdateGitStatus);
         Git.StatusChanged += (_, _) => Ui.Post(ReloadGitDiffs);
+        Git.StatusChanged += (_, _) => Ui.Post(OnRepositoryChangedForAgents);
         Git.IndexChanged += (_, _) => Ui.Post(ReloadGitDiffs);
         Git.StatusChanged += (_, _) => Ui.Post(ScheduleGitRepositoryReload);
         Git.SiblingStatusChanged += (_, _) => Ui.Post(ScheduleGitRepositoryReload);

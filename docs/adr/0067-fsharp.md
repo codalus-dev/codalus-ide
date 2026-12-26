@@ -1,6 +1,6 @@
 # 0067. F# through FsAutoComplete
 
-- **Status:** accepted (M36a, 2026-10-15)
+- **Status:** accepted (M36a, 2026-10-15); amended by [ADR 0153](0153-fsharp-round-2.md) (the tools' updates, C# references built when missing)
 - **Date:** 2026-10-15
 - **Deciders:** maintainer (D10: FsAutoComplete through the LSP bridge; D13: F# is last), with the standing go-ahead to complete every milestone
 

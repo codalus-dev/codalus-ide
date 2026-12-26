@@ -165,6 +165,7 @@ internal static partial class BuiltIns
             Setting(EditorOptions.StickyScrollKey, "true", SettingType.Boolean, "Sticky Scroll", "Keep the headers of the enclosing scopes at the top of the editor while scrolling.", 20),
             Setting(EditorOptions.OverviewRulerKey, "true", SettingType.Boolean, "Overview Ruler", "Mark errors, warnings, changes, breakpoints, find results and the caret beside the scroll bar.", 21),
             Setting(EditorOptions.NavigationBarKey, "true", SettingType.Boolean, "Navigation Bar", "Show the type and member drop-downs above the editor.", 22),
+            Setting(EditorOptions.ColorSwatchesKey, "true", SettingType.Boolean, "Color Squares", "Show a square of its color before each color in CSS, SCSS and Less, and in the CSS of HTML and Razor. A click on it opens the color picker.", 22),
             Setting(ShellHost.FormatOnSaveSetting, "false", SettingType.Boolean, "Format on Save", "Format the document with its language service before saving.", 23),
             Setting(ShellHost.PasteAddsImportsSetting, "true", SettingType.Boolean, "Add Missing Usings on Paste", "Add the usings (Imports) that pasted C# or Visual Basic code needs, when the namespace is unambiguous or the one it was copied under.", 24),
             SettingDescriptor.Create(ShellHost.CodeCleanupFixesSetting, "[]", SettingType.StringArray, shell) with
@@ -283,6 +284,7 @@ internal static partial class BuiltIns
         Add("editor.action.triggerSuggest", "Trigger Suggest", "Editor", OnEditor(c => c.ShowCompletion()), Editor);
         Add("editor.action.triggerParameterHints", "Parameter Info", "Editor", OnEditor(c => c.ShowSignatureHelp()), Editor);
         Add("editor.action.showHover", "Quick Info", "Editor", OnEditor(c => c.ShowQuickInfoAtCaret()), Editor);
+        Add("editor.action.editColor", "Edit Color", "Editor", Ui(shell.EditColorAtCaret), "activeDocumentKind == textFile");
         Add("editor.action.applyTopFix", "Apply Top Fix", "Editor", Ui(shell.ApplyTopFixAtCaretAsync), Editor);
 
         // The completion list's filters: Alt and a letter while the list is open, as a classic IDE binds them.

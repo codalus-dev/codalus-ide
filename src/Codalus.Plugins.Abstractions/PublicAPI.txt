@@ -396,6 +396,7 @@ interface Codalus.Plugins.IWindow
   SetView(System.String viewId, Codalus.Plugins.ViewNode root) -> System.Void
   ShowDialogAsync(Codalus.Plugins.DialogOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<Codalus.Plugins.DialogResult>
   ShowInputBoxAsync(Codalus.Plugins.InputBoxOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
+  ShowMergeEditorAsync(Codalus.Plugins.MergeEditorOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   ShowMessageAsync(Codalus.Plugins.MessageOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   ShowNotificationAsync(Codalus.Plugins.NotificationSeverity severity, System.String message, System.Collections.Generic.IReadOnlyList<System.String>? actions = null, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   ShowQuickPickAsync(System.Collections.Generic.IReadOnlyList<Codalus.Plugins.QuickPickItem> items, System.String? placeholder = null, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<Codalus.Plugins.QuickPickItem?>
@@ -435,6 +436,19 @@ class Codalus.Plugins.LineCoverage
   GetHashCode() -> System.Int32
   Hits { get; init; } : System.Int32
   Line { get; init; } : System.Int32
+  ToString() -> System.String
+class Codalus.Plugins.MergeEditorOptions
+  .ctor(System.String Path, System.String Current, System.String Incoming)
+  Base { get; init; } : System.String
+  Current { get; init; } : System.String
+  CurrentName { get; init; } : System.String?
+  Deconstruct(out System.String Path, out System.String Current, out System.String Incoming) -> System.Void
+  Equals(Codalus.Plugins.MergeEditorOptions? other) -> System.Boolean
+  Equals(System.Object? obj) -> System.Boolean
+  GetHashCode() -> System.Int32
+  Incoming { get; init; } : System.String
+  IncomingName { get; init; } : System.String?
+  Path { get; init; } : System.String
   ToString() -> System.String
 class Codalus.Plugins.MessageOptions
   .ctor(System.String Message, System.Collections.Generic.IReadOnlyList<System.String> Buttons)
@@ -517,7 +531,7 @@ class Codalus.Plugins.ParameterOutline
   Type { get; init; } : System.String
 static class Codalus.Plugins.PluginApi
   DeprecationDiagnostic : System.String = CODALUS0001
-  Version : System.String = 1.7.0
+  Version : System.String = 1.8.0
 class Codalus.Plugins.PluginInfo
   .ctor(System.String Id, System.String Version, System.String InstallPath)
   Deconstruct(out System.String Id, out System.String Version, out System.String InstallPath) -> System.Void
@@ -894,6 +908,7 @@ class Codalus.Plugins.TestCandidate
   SelectionRange { get; init; } : Codalus.Plugins.TestRange
   ToString() -> System.String
   Type { get; init; } : System.String
+  Uri { get; init; } : System.String?
 class Codalus.Plugins.TestItem
   .ctor(System.String id, System.String label)
   Changed event System.EventHandler?

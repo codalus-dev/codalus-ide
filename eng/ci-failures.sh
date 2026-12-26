@@ -66,6 +66,10 @@ live_output() {
   for file in "$folder"/*/console.txt; do
     [[ -f "$file" ]] || continue
     shard="$(basename "$(dirname "$file")")"
+    if [[ "$shard" == build ]]; then # MSBuild's own log: the project it had just built
+      tail -3 "$file" | while IFS= read -r line; do printf 'live\tbuild: %s\n' "${line:0:200}"; done
+      continue
+    fi
     # The tests that had just ended (the one running then comes after them in the class), and the watchdog's word.
     awk '{ gsub(/\033\[[0-9;]*m/, ""); print }' "$file" | grep -E '^(passed|failed|skipped) [A-Za-z_]|^\[[0-9:]+\] [A-Za-z_]|still running' | tail -4 |
       while IFS= read -r line; do printf 'live\t%s console: %s\n' "$shard" "${line:0:200}"; done

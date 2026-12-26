@@ -321,6 +321,8 @@ public sealed partial class ShellHost
                 return new(path is not null && await IsExcludedAsync(path, root, cancellationToken).ConfigureAwait(true) ? "That file is excluded from AI." : DiagnosticsText(path, p => !IsInWorkspace(p, root)));
             }
 
+            case "get_project_rules":
+                return new(await ProjectRulesTextAsync(args, root, cancellationToken).ConfigureAwait(true));
             case "get_build_output":
                 return new(BuildOutputText());
             case "find_symbols":
@@ -1000,6 +1002,7 @@ public sealed partial class ShellHost
     private async Task<IdeToolResult> BuildToolAsync(JsonElement args)
     {
         var project = Str(args, "project") is { Length: > 0 } name ? ProjectPath(name) : null;
+        await WaitForBackgroundBuildAsync().ConfigureAwait(true);
         if (Builds.IsBuilding)
         {
             return IdeToolResult.Error("A build is running already; wait for it, then read get_build_output.");

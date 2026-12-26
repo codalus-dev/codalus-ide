@@ -25,5 +25,6 @@
   "setting.coverage.include.title": "Einschlussfilter für Abdeckung",
   "setting.coverage.include.description": "Coverlet-Einschlussfilter, etwa [MyApp]* (leer: die eigenen Nicht-Test-Projekte der Projektmappe).",
   "setting.coverage.exclude.title": "Ausschlussfilter für Abdeckung",
-  "setting.coverage.exclude.description": "Coverlet-Ausschlussfilter, etwa [*]MyApp.Generated.*."
+  "setting.coverage.exclude.description": "Coverlet-Ausschlussfilter, etwa [*]MyApp.Generated.*.",
+  "tests.casesAfterBuild": "Fälle erscheinen nach einem Build"
 }

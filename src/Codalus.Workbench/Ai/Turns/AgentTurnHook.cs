@@ -10,7 +10,10 @@ namespace Codalus.Workbench.Ai.Turns;
 /// </summary>
 public static class AgentTurnHook
 {
-    /// <summary>The pipe call of a turn's event: <c>$turn/begin</c> or <c>$turn/end</c>.</summary>
+    /// <summary>
+    /// The pipe call of a turn's event: <c>$turn/begin</c>, <c>$turn/end</c>, or <c>$turn/tool</c> for what the agent does
+    /// in between (M91), whose <c>prompt</c> is the hook's input as <see cref="Activity.ClaudeToolHook.Trim"/> cuts it.
+    /// </summary>
     public const string CallPrefix = "$turn/";
 
     /// <summary>How long a hook waits for the checkpoint before it lets the CLI go on.</summary>

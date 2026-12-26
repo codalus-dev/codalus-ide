@@ -41,7 +41,7 @@ public static partial class ProcessTree
     {
         if (OperatingSystem.IsWindows())
         {
-            process.Kill(entireProcessTree: true);
+            KillOnWindows(process);
             return;
         }
 
@@ -81,6 +81,41 @@ public static partial class ProcessTree
             foreach (var id in stopped)
             {
                 _ = kill(id, SigKill);
+            }
+        }
+    }
+
+    /// <summary>
+    /// .NET's walk, on a <see cref="Process"/> of its own: the walk goes on after the root has ended, and the caller's
+    /// other code often disposes <paramref name="process"/> as soon as it ends (whoever waits for its exit). Disposed in
+    /// the middle, .NET's walk throws a NullReferenceException and leaves the children running (Windows CI, run
+    /// 51524193893). The handle held meanwhile keeps the process's id from being given to another one.
+    /// </summary>
+    private static void KillOnWindows(Process process)
+    {
+        if (process.HasExited)
+        {
+            return;
+        }
+
+        var id = process.Id;
+        var handle = process.SafeHandle;
+        var held = false;
+        try
+        {
+            handle.DangerousAddRef(ref held);
+            using var own = Process.GetProcessById(id);
+            own.Kill(entireProcessTree: true);
+        }
+        catch (ArgumentException)
+        {
+            // It ended meanwhile.
+        }
+        finally
+        {
+            if (held)
+            {
+                handle.DangerousRelease();
             }
         }
     }

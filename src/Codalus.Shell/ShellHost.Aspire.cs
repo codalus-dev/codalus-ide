@@ -272,6 +272,7 @@ public sealed partial class ShellHost
                         {
                             AspireWindow.Apply(change);
                             OnAspireDashboardFound(run);
+                            _ = TunnelAspireAsync(run.Project, token);
                         }
                     });
                 }
@@ -305,6 +306,7 @@ public sealed partial class ShellHost
 
         _aspire = null;
         AspireWindow.Detach();
+        EndTunnelTargets(run.Project, closeAll: false);
         AspireLog.AppendLine("The AppHost has stopped.");
         await run.DisposeAsync().ConfigureAwait(true);
     }

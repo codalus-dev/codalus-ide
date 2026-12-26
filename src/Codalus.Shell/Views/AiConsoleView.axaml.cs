@@ -34,6 +34,7 @@ public sealed partial class AiConsoleView : UserControl, IPaneView
             }
         };
         Pane.AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        SizeChanged += (_, _) => ShowPlan();
         Pane.AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
@@ -116,7 +117,16 @@ public sealed partial class AiConsoleView : UserControl, IPaneView
         {
             ShowSession();
         }
+        else if (e.PropertyName == nameof(AiConsoleTabViewModel.HasPlan))
+        {
+            ShowPlan();
+        }
     }
+
+    /// <summary>The narrowest window that shows the plan beside the terminal.</summary>
+    private const double MinWidthForPlan = 620;
+
+    private void ShowPlan() => PlanPane.IsVisible = _tab?.HasPlan == true && Bounds.Width >= MinWidthForPlan;
 
     private void ShowSession()
     {
@@ -127,6 +137,7 @@ public sealed partial class AiConsoleView : UserControl, IPaneView
         }
 
         Pane.IsVisible = _tab is not null;
+        ShowPlan();
         SyncScroll();
         if (_tab?.Session is not null && (IsKeyboardFocusWithin || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null))
         {

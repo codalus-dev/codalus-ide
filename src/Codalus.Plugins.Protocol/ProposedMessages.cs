@@ -87,7 +87,11 @@ public sealed record WorkspacePropertiesResult(Dictionary<string, string> Values
 /// <summary>Zero-based, LSP style.</summary>
 public sealed record RangeDto(int StartLine, int StartCharacter, int EndLine, int EndCharacter);
 
-public sealed record TestCandidateDto(string Kind, string Name, string Type, string? Namespace, RangeDto Range, RangeDto SelectionRange, bool Parameterized);
+public sealed record TestCandidateDto(string Kind, string Name, string Type, string? Namespace, RangeDto Range, RangeDto SelectionRange, bool Parameterized)
+{
+    /// <summary>The file that declares an inherited test, when it isn't the document (API 1.8.0).</summary>
+    public string? Uri { get; init; }
+}
 
 public sealed record DocumentTestCandidatesDto(string Uri, TestCandidateDto[] Candidates);
 

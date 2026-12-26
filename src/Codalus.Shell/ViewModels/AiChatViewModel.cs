@@ -111,6 +111,11 @@ public interface IAiChatHost
     /// <summary>Suggestions while typing are on (<c>ai.completions.enabled</c> or <c>ai.nextEdit.enabled</c>): AI Chat offers an agent's model for them (ADR 0097).</summary>
     bool SuggestionsEnabled => false;
 
+    /// <summary>Follow Agent (M91): the file a running agent is on opens.</summary>
+    bool FollowsAgent => false;
+
+    Task ToggleFollowAgentAsync() => Task.CompletedTask;
+
     /// <summary>Compares a file a turn changed with what it was before the turn.</summary>
     Task OpenAiChangeDiffAsync(AiChangedFile change);
 
@@ -235,6 +240,34 @@ public sealed class AiChatViewModel : ObservableObject, IDisposable
     /// requests): the composer offers Stop instead of Send, and nothing else is sent meanwhile.
     /// </summary>
     public bool IsAnswering => _sending || (Turns.Count > 0 && Turns[^1].Turn.IsStreaming);
+
+    private IReadOnlyList<AiPlanEntry> _plan = [];
+
+    /// <summary>The running agent's plan (M91), above the composer while it works: the one in its answer scrolls away.</summary>
+    public IReadOnlyList<AiPlanEntry> Plan => _plan;
+
+    public bool HasPlan => _plan.Count > 0;
+
+    /// <summary>How far the plan is, and the entry the agent is on.</summary>
+    public string PlanTitle => Localizer.Get("agentPlan.title", "Plan") + " · " + Controls.AgentPlanView.Progress(_plan)
+        + (_plan.FirstOrDefault(p => p.Status == "in_progress") is { } now ? " · " + now.Content : string.Empty);
+
+    internal void ShowPlan(IReadOnlyList<AiPlanEntry> plan)
+    {
+        if (!_plan.SequenceEqual(plan))
+        {
+            _plan = plan;
+            OnPropertyChanged(nameof(Plan));
+            OnPropertyChanged(nameof(HasPlan));
+            OnPropertyChanged(nameof(PlanTitle));
+        }
+    }
+
+    public bool FollowsAgent => _host.FollowsAgent;
+
+    public Task ToggleFollowAgentAsync() => _host.ToggleFollowAgentAsync();
+
+    internal void OnFollowAgentChanged() => OnPropertyChanged(nameof(FollowsAgent));
 
     public bool IsOff => Ai.State == AiState.Off;
 

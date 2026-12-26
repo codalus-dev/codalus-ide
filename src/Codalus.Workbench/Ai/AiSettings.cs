@@ -6,6 +6,9 @@ namespace Codalus.Workbench.Ai;
 /// <summary>AI assistance's settings (ADR 0062), registered by the shell (and by tests that use <see cref="AiService"/>).</summary>
 public static class AiSettings
 {
+    /// <summary>Whether the rules files agents read are checked for what isn't there (M93).</summary>
+    public const string CheckRulesSetting = "ai.rules.check";
+
     public static IReadOnlyList<SettingDescriptor> Descriptors(ContributionSource source) =>
     [
         SettingDescriptor.Create(AiService.EnabledSetting, "false", SettingType.Boolean, source) with
@@ -167,6 +170,21 @@ public static class AiSettings
             Description = "Let AI agents that run outside the IDE reach it through `codalus mcp` (an MCP server over stdio): the IDE's tools for code intelligence (symbols, references, callers, the Error List), code changes, builds, tests, running, debugging, Git, packages and services; actions follow Agent IDE Actions. The first call in a folder asks you (Allow, Always for This Folder, Don't Allow). AI › Set Up Agents Outside the IDE… shows each agent's setup with a Copy button. For your user only; off by default.",
             Scope = SettingScope.User,
             Order = 23,
+        },
+        SettingDescriptor.Create("ai.followAgent", "false", SettingType.Boolean, source) with
+        {
+            Title = "Follow Agent",
+            Category = "AI",
+            Description = "Open the file a running agent reads or changes, in the preview tab, while it works in AI Console or AI Chat. The keyboard focus stays where it is, and it waits while you type in an editor. Also on AI Console's and AI Chat's toolbars and in Tools → AI.",
+            Scope = SettingScope.User,
+            Order = 26,
+        },
+        SettingDescriptor.Create(CheckRulesSetting, "true", SettingType.Boolean, source) with
+        {
+            Title = "Check Agent Rules",
+            Category = "AI",
+            Description = "Check the files agents take their rules from (AGENTS.md, CLAUDE.md, GEMINI.md, GitHub Copilot's instructions, .claude/rules) for links, imports, paths and commands that name what isn't there, and show them in the editor and the Error List. Nothing is sent anywhere.",
+            Order = 31,
         },
         SettingDescriptor.Create(Turns.AgentTurns.EnabledSetting, "true", SettingType.Boolean, source) with
         {

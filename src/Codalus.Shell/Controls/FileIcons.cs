@@ -260,6 +260,7 @@ public static class FileIcons
         ExplorerNodeKind.Project => node.Path is { } path ? ForProject(path, project(path)) : node.Icon,
         ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem => node.Icon == "project" && node.Path is { } projectFile ? ForProject(projectFile, project(projectFile))
             : Theme is null && IsForm(node, project) ? FormOf(node.Name) : ForFile(node.Name),
+        ExplorerNodeKind.AgentRule => ForFile(Path.GetFileName(node.Name)),
         ExplorerNodeKind.Dependencies => Material ? Mi + "folder-packages" + (expanded ? "-open" : string.Empty) : Cl + "dependencies",
         _ => node.Icon,
     };

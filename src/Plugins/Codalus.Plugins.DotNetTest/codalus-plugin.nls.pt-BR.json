@@ -25,5 +25,6 @@
   "setting.coverage.include.title": "Filtros de Inclusão de Cobertura",
   "setting.coverage.include.description": "Filtros de inclusão do Coverlet, como [MyApp]* (vazio: os projetos não de teste da própria solução).",
   "setting.coverage.exclude.title": "Filtros de Exclusão de Cobertura",
-  "setting.coverage.exclude.description": "Filtros de exclusão do Coverlet, como [*]MyApp.Generated.*."
+  "setting.coverage.exclude.description": "Filtros de exclusão do Coverlet, como [*]MyApp.Generated.*.",
+  "tests.casesAfterBuild": "casos listados após uma compilação"
 }

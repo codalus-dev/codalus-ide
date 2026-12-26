@@ -141,7 +141,10 @@ public static class AgentConsoleLauncher
             : string.Join(' ', parts.Select(p => "\"" + p + "\""));
     }
 
-    /// <summary>Claude's settings for one run: <c>UserPromptSubmit</c> runs <c>… begin</c>, <c>Stop</c> runs <c>… end</c>.</summary>
+    /// <summary>
+    /// Claude's settings for one run: <c>UserPromptSubmit</c> runs <c>… begin</c>, <c>Stop</c> runs <c>… end</c>, and what
+    /// it does in between (M91) runs <c>… tool</c>, with <c>async</c>, so Claude never waits for it.
+    /// </summary>
     internal static string ClaudeHooksJson(string hook)
     {
         using var stream = new MemoryStream();
@@ -149,7 +152,12 @@ public static class AgentConsoleLauncher
         {
             writer.WriteStartObject();
             writer.WriteStartObject("hooks");
-            foreach (var (name, turnEvent) in new[] { ("UserPromptSubmit", "begin"), ("Stop", "end") })
+            foreach (var (name, turnEvent) in new[]
+            {
+                ("UserPromptSubmit", "begin"), ("Stop", "end"),
+                ("PreToolUse", "tool"), ("PostToolUse", "tool"), ("PostToolUseFailure", "tool"),
+                ("TaskCreated", "tool"), ("TaskCompleted", "tool"), ("Notification", "tool"),
+            })
             {
                 writer.WriteStartArray(name);
                 writer.WriteStartObject();
@@ -158,6 +166,11 @@ public static class AgentConsoleLauncher
                 writer.WriteString("type", "command");
                 writer.WriteString("command", hook + " " + turnEvent);
                 writer.WriteNumber("timeout", 60);
+                if (turnEvent == "tool")
+                {
+                    writer.WriteBoolean("async", true);
+                }
+
                 writer.WriteEndObject();
                 writer.WriteEndArray();
                 writer.WriteEndObject();

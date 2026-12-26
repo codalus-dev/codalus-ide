@@ -418,9 +418,17 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             result.Add(prefix + "solution_structure_ms", Since(structure));
         }
 
+        var kept = false;
         if (target.Instrumented && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.SolutionLoaded, timeout, session.Process, cancellationToken).ConfigureAwait(false) is { } loaded)
         {
             result.Add(prefix + "solution_loaded_ms", Since(loaded));
+
+            // Whether the projects were shown as evaluated in the last session (ADR 0147): a warm open of an unchanged copy.
+            kept = loaded.Field("kept") == 1;
+            if (target.Name == "shell")
+            {
+                result.Add(prefix + "solution_kept", kept ? 1 : 0);
+            }
         }
 
         if (prefix.Length == 0 && BlackBox && await WindowProbe.WaitUntilReadyAsync(session.Process.Id, session.LaunchTimestamp, timeout, target.IsMainWindow, cancellationToken).ConfigureAwait(false) is { } ready)
@@ -446,6 +454,13 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.LanguageReady, timeout, session.Process, cancellationToken).ConfigureAwait(false) is { } language)
         {
             result.Add(prefix + "language_ready_ms", Since(language));
+        }
+
+        // Projects shown as evaluated in the last session are evaluated again in the background: the open ends with that
+        // check (its processor time belongs to the open, not to the idle seconds after).
+        if (kept && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.SolutionChecked, timeout, session.Process, cancellationToken).ConfigureAwait(false) is { } check)
+        {
+            result.Add(prefix + "solution_checked_ms", Since(check));
         }
 
         // The most memory the tree had at a sample until the solution was ready (#659: the background pass at its worst).

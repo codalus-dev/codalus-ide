@@ -70,7 +70,7 @@ public sealed partial class ShellHost
             },
             new()
             {
-                Id = "fsharp", Name = Localizer.Get("msg.components.fSharpLanguageService", "F# language service"), Version = $"{Codalus.Workbench.FSharp.FSharpTools.FsAutoCompleteVersion}, {Codalus.Workbench.FSharp.FSharpTools.FantomasVersion}", License = "Apache-2.0",
+                Id = "fsharp", Name = Localizer.Get("msg.components.fSharpLanguageService", "F# language service"), Version = $"{FSharp.Versions.FsAutoComplete}, {FSharp.Versions.Fantomas}", License = "Apache-2.0",
                 Description = Localizer.Get("msg.components.fSharpDescription", "F# editing and formatting (FsAutoComplete and Fantomas, installed with dotnet tool install)."),
                 Folders = () => [Relative(FSharp.FsAutoCompleteFolder), Relative(FSharp.FantomasFolder)], IsInstalled = () => FSharp.IsInstalled, Install = FSharp.EnsureAsync,
             },

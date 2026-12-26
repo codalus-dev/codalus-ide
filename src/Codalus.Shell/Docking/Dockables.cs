@@ -96,6 +96,12 @@ public interface IShellTab
     /// <summary>Pins or unpins the tab (its pin button beside the close button), or null when it can't be pinned.</summary>
     System.Windows.Input.ICommand? PinCommand { get; }
 
+    /// <summary>What a running agent did to the tab's file, as an icon after the title (M91), or null.</summary>
+    string? AgentMarkIcon { get; }
+
+    /// <summary>The mark in words.</summary>
+    string? AgentMarkTip { get; }
+
     /// <summary>The stripe along the tab's bottom edge (a document colored by project), or null.</summary>
     Avalonia.Media.IBrush? TabAccent { get; }
 
@@ -170,6 +176,10 @@ public sealed class ToolWindowDockable : Tool, IShellTab
 
     public System.Windows.Input.ICommand? PinCommand => null;
 
+    public string? AgentMarkIcon => null;
+
+    public string? AgentMarkTip => null;
+
     public Avalonia.Media.IBrush? TabAccent => null;
 
     public Avalonia.Thickness TabAccentThickness => default;
@@ -181,6 +191,7 @@ public abstract class ShellDocument : Document, IShellTab
     private bool _closeConfirmed;
     private bool _isPreview;
     private bool _isPinned;
+    private Codalus.Workbench.Ai.Activity.AgentFileMark? _agentMark;
     private Avalonia.Media.IBrush? _tabAccent;
 
     /// <summary>The value of the <c>activeDocumentKind</c> context key while this document is active.</summary>
@@ -215,6 +226,24 @@ public abstract class ShellDocument : Document, IShellTab
         get => _isPinned;
         set => SetProperty(ref _isPinned, value);
     }
+
+    /// <summary>What a running agent did to the document's file (M91): read it, or changed it.</summary>
+    public Codalus.Workbench.Ai.Activity.AgentFileMark? AgentMark
+    {
+        get => _agentMark;
+        set
+        {
+            if (SetProperty(ref _agentMark, value))
+            {
+                OnPropertyChanged(nameof(AgentMarkIcon));
+                OnPropertyChanged(nameof(AgentMarkTip));
+            }
+        }
+    }
+
+    public string? AgentMarkIcon => Controls.AgentMarks.Icon(_agentMark);
+
+    public string? AgentMarkTip => Controls.AgentMarks.Describe(_agentMark);
 
     /// <summary>Pins or unpins the tab (the layout sets it as the document joins a group).</summary>
     public System.Windows.Input.ICommand? PinCommand { get; set; }
