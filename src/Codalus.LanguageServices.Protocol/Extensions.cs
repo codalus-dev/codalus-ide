@@ -31,6 +31,12 @@ public sealed record ProjectsUpdateParams(ProjectData[] Projects)
 
 public sealed record ProjectsRemoveParams(string[] Paths);
 
+/// <summary>A build ended (<see cref="Methods.ProjectsBuilt"/>).</summary>
+public sealed record ProjectsBuiltParams;
+
+/// <summary>What the source generators wrote may have changed (<see cref="Methods.GeneratedDocumentsChanged"/>).</summary>
+public sealed record GeneratedDocumentsChangedParams;
+
 public sealed record DocumentOptionsParams(TextDocumentIdentifier TextDocument);
 
 /// <summary>

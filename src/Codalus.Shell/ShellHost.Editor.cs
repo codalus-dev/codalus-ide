@@ -3,6 +3,7 @@ using AvaloniaEdit.Document;
 using Codalus.LanguageServices.Client;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Platform;
+using Codalus.Rpc;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Debugging;
@@ -177,7 +178,16 @@ public sealed partial class ShellHost : IEditorServices
             PropertyEvaluator = EvaluatePropertyAsync,
             ApplyEditHandler = edit => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ApplyWorkspaceEditAsync(edit)),
         };
-        Languages.DocumentChanged += (_, path) => Ui.Post(() => Explorer.OnFileChanged(path)); // members under files
+        Languages.DocumentChanged += (_, path) => Ui.Post(() =>
+        {
+            Explorer.OnFileChanged(path); // members under files
+            RefreshOpenGeneratedDocuments(); // a generator may write something else from it
+        });
+        Languages.GeneratedDocumentsChanged += (_, _) => Ui.Post(() =>
+        {
+            Explorer.OnGeneratedFilesChanged();
+            RefreshOpenGeneratedDocuments();
+        });
         ErrorList = new ErrorListViewModel(Languages.Diagnostics, Builds, Solutions, () => Layout is null ? null : ActiveEditor?.Model.Path, (path, position) => OpenFileAsync(path, preview: false, position), Workbench.Settings)
         {
             FixWithAi = FixErrorWithAiAsync,
@@ -835,6 +845,42 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         return view;
+    }
+
+    private UiDebouncer? _generatedDocuments;
+    private CancellationTokenSource? _generatedDocumentsCts;
+
+    /// <summary>
+    /// The open source-generated documents take what their generators write now, once typing or a load pauses (#943): the
+    /// language service colors and navigates the new text, which on the old one ended up in the wrong places.
+    /// </summary>
+    private void RefreshOpenGeneratedDocuments()
+    {
+        if (_models.Values.Any(m => DocumentUris.IsGenerated(m.Uri)))
+        {
+            (_generatedDocuments ??= Debouncer(() => _ = RefreshOpenGeneratedDocumentsAsync(RestartCts(ref _generatedDocumentsCts).Token), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2))).Request();
+        }
+    }
+
+    private async Task RefreshOpenGeneratedDocumentsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var model in _models.Values.Where(m => DocumentUris.IsGenerated(m.Uri)).ToList())
+            {
+                // One that's no longer generated (a renamed file, a solution being closed) keeps its last text.
+                if (Languages.RunningClient(CSharpLanguageId) is { } client
+                    && await client.SourceGeneratedTextAsync(model.Uri, cancellationToken).ConfigureAwait(true) is { } generated
+                    && !cancellationToken.IsCancellationRequested && _models.ContainsValue(model))
+                {
+                    model.ReplaceReadOnlyText(generated.Text);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            // The service stopped or a newer refresh took over: the next change asks again.
+        }
     }
 
     private CodeEditorDocument CreateView(CodeDocument model, bool primary)

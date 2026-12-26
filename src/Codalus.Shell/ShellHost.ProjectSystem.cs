@@ -45,7 +45,11 @@ public sealed partial class ShellHost
             Ui.Post(() => Explorer.OnFilesChanged(changes.Directories, changes.Rescan));
             OnLaunchFilesMayHaveChanged(changes);
         };
-        Builds.Finished += (_, build) => Ui.Post(() => Explorer.OnBuildFinished(build.Request.Project));
+        Builds.Finished += (_, build) =>
+        {
+            _ = Languages.ProjectsBuiltAsync(CSharpLanguageId); // here, not posted: before what follows the build (a debug session)
+            Ui.Post(() => Explorer.OnBuildFinished(build.Request.Project));
+        };
         Solutions.SolutionChanged += (_, _) => Ui.Post(() =>
         {
             if (!Solutions.IsOpen)

@@ -9,7 +9,8 @@ namespace Codalus.LanguageServices.Host;
 /// Loads analyzer and source generator assemblies, one <see cref="AssemblyLoadContext"/> per directory (a package's
 /// analyzer folder, or a project's output), so different versions of the same dependency can coexist. Assemblies the
 /// host already has (Roslyn, the runtime) come from the default context. Files are loaded from memory, so analyzers
-/// built by projects in the solution stay writable for the next build.
+/// built by projects in the solution stay writable for the next build. After such a build, its directory gets a new
+/// context (#943): an assembly can't be loaded again into the one that has it.
 /// </summary>
 /// <remarks>
 /// An analyzer's dependency is found next to it, else among the analyzers the projects name
@@ -17,6 +18,10 @@ namespace Codalus.LanguageServices.Host;
 /// analyzer that uses it sees one assembly: Windows Forms' C# generator (<c>analyzers/dotnet/cs</c>) uses
 /// <c>System.Windows.Forms.Analyzers</c> one folder up (<c>analyzers/dotnet</c>), and without it the generator failed
 /// and <c>ApplicationConfiguration</c> was never generated.
+/// <para>
+/// A replaced context isn't unloaded: solutions of before the build may still run its generators, and collectible
+/// contexts don't take every assembly. A rebuilt generator costs its size in memory until the host ends.
+/// </para>
 /// </remarks>
 internal sealed class AnalyzerLoader : IAnalyzerAssemblyLoader
 {
@@ -27,7 +32,8 @@ internal sealed class AnalyzerLoader : IAnalyzerAssemblyLoader
             .OfType<string>(),
         StringComparer.OrdinalIgnoreCase);
 
-    private readonly ConcurrentDictionary<string, DirectoryContext> _contexts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _contextsGate = new();
+    private readonly Dictionary<string, DirectoryContext> _contexts = new(Paths.Comparer);
 
     /// <summary>The analyzer files the projects name, by assembly name: where a dependency not next to its analyzer is.</summary>
     private readonly ConcurrentDictionary<string, string> _dependencies = new(StringComparer.OrdinalIgnoreCase);
@@ -40,16 +46,48 @@ internal sealed class AnalyzerLoader : IAnalyzerAssemblyLoader
         }
     }
 
-    public Assembly LoadFromPath(string fullPath)
+    /// <summary>
+    /// Whether what is loaded from <paramref name="fullPath"/>'s directory is still what's on disk, with the
+    /// dependencies it took from other directories (true when nothing is loaded from it yet).
+    /// </summary>
+    public bool IsCurrent(string fullPath)
     {
-        var directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
-        return _contexts.GetOrAdd(directory, d => new DirectoryContext(this, d)).LoadFile(fullPath);
+        DirectoryContext? context;
+        lock (_contextsGate)
+        {
+            context = _contexts.GetValueOrDefault(Path.GetDirectoryName(fullPath) ?? string.Empty);
+        }
+
+        return context?.IsCurrent([]) ?? true;
+    }
+
+    public Assembly LoadFromPath(string fullPath) => Context(Path.GetDirectoryName(fullPath) ?? string.Empty).LoadFile(fullPath);
+
+    private DirectoryContext Context(string directory)
+    {
+        lock (_contextsGate)
+        {
+            if (!_contexts.TryGetValue(directory, out var context) || !context.IsCurrent([]))
+            {
+                _contexts[directory] = context = new DirectoryContext(this, directory);
+            }
+
+            return context;
+        }
     }
 
     private sealed class DirectoryContext(AnalyzerLoader loader, string directory) : AssemblyLoadContext("analyzers: " + directory)
     {
         private readonly Lock _gate = new();
-        private readonly Dictionary<string, Assembly> _loaded = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Assembly> _loaded = new(Paths.Comparer);
+
+        // What this context read, or looked for and didn't find, as it was then; and the contexts its dependencies came from.
+        // Concurrent, not under _gate: a check takes no context's lock, so two contexts can't wait for each other.
+        private readonly ConcurrentDictionary<string, FileStamp> _files = new(Paths.Comparer);
+        private readonly ConcurrentDictionary<DirectoryContext, bool> _uses = new();
+
+        public bool IsCurrent(HashSet<DirectoryContext> seen) =>
+            !seen.Add(this) || (_files.All(f => FileStamp.Of(f.Key) == f.Value) && _uses.Keys.All(c => c.IsCurrent(seen)));
 
         public Assembly LoadFile(string path)
         {
@@ -60,6 +98,7 @@ internal sealed class AnalyzerLoader : IAnalyzerAssemblyLoader
                     return existing;
                 }
 
+                _files[path] = FileStamp.Of(path); // before it's read: one rewritten meanwhile is seen as changed
                 using var stream = File.OpenRead(path);
                 var assembly = LoadFromStream(stream);
                 _loaded[path] = assembly;
@@ -81,7 +120,15 @@ internal sealed class AnalyzerLoader : IAnalyzerAssemblyLoader
             }
 
             // Another analyzer of the projects, in its own directory's context (the same assembly its other users get).
-            return loader._dependencies.TryGetValue(name, out var elsewhere) && File.Exists(elsewhere) ? loader.LoadFromPath(elsewhere) : null;
+            _files.TryAdd(candidate, default);
+            if (!loader._dependencies.TryGetValue(name, out var elsewhere) || !File.Exists(elsewhere))
+            {
+                return null;
+            }
+
+            var other = loader.Context(Path.GetDirectoryName(elsewhere) ?? string.Empty);
+            _uses.TryAdd(other, true);
+            return other.LoadFile(elsewhere);
         }
     }
 }

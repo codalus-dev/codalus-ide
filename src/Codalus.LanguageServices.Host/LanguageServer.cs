@@ -58,6 +58,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         // now, in the Language Services channel.
         _connection.HandlerFailed += (_, ex) => Log(MessageType.Error, "A notification failed: " + ex);
         _workspace.FilesReloaded += (_, paths) => FilesReloaded(paths);
+        _workspace.AnalyzersReloaded += (_, _) => ProjectsChanged();
     }
 
     /// <summary>
@@ -195,6 +196,10 @@ internal sealed class LanguageServer : IAsyncDisposable
             _workspace.RemoveProjects(p.Paths);
             ProjectsChanged();
         });
+
+        // Done before the next message is read: a debug session that starts after its build takes its Hot Reload
+        // baseline with the generators of that build.
+        _connection.OnNotification(Methods.ProjectsBuilt, json.ProjectsBuiltParams, _ => _workspace.RefreshAnalyzers());
 
         // ------------------------------------------------------------ features
 
@@ -472,6 +477,7 @@ internal sealed class LanguageServer : IAsyncDisposable
     private void ProjectsChanged()
     {
         _hotReload.ProjectsChanged();
+        _ = Notify(Methods.GeneratedDocumentsChanged, new GeneratedDocumentsChangedParams(), ProtocolJsonContext.Default.GeneratedDocumentsChangedParams);
         _ = Notify(Methods.WorkspaceStatus, new WorkspaceStatusParams(WorkspaceStates.Loading, _workspace.ProjectCount, 0), ProtocolJsonContext.Default.WorkspaceStatusParams);
 
         // Open documents may have moved between projects, or their references changed.

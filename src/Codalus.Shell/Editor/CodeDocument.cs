@@ -431,6 +431,31 @@ public sealed class CodeDocument : ObservableObject, IDisposable
 
         Format = format;
         OnPropertyChanged(nameof(Format));
+        ApplyReload(edits);
+        IsDeletedOnDisk = false;
+        Reloaded?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// The text of a read-only document that isn't a file (a source-generated one) became <paramref name="text"/>: only
+    /// what differs changes, so the caret, the scroll position and the folding stay.
+    /// </summary>
+    public void ReplaceReadOnlyText(string text)
+    {
+        if (!IsReadOnly)
+        {
+            throw new InvalidOperationException("Only a read-only document's text is replaced; a file is reloaded.");
+        }
+
+        if (Edits(Text.Text, text) is { Count: > 0 } edits)
+        {
+            ApplyReload(edits);
+            Reloaded?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void ApplyReload(List<(int Offset, int Length, string Text)> edits)
+    {
         if (edits.Count > 0)
         {
             IsApplyingReload = true;
@@ -445,8 +470,6 @@ public sealed class CodeDocument : ObservableObject, IDisposable
         }
 
         Text.UndoStack.MarkAsOriginalFile();
-        IsDeletedOnDisk = false;
-        Reloaded?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

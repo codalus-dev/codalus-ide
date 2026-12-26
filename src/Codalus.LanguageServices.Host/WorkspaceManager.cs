@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
@@ -133,6 +134,11 @@ internal sealed class WorkspaceManager : IDisposable
     private readonly Dictionary<string, (FileSystemWatcher Watcher, HashSet<string> Names)> _configWatchers = new(Paths.Comparer);
     private readonly HashSet<string> _changedFiles = new(Paths.Comparer);
     private readonly Timer _reloadTimer;
+
+    // Where the projects' analyzers are, and the wait after a file there changed: a build outside the IDE (a terminal's,
+    // an agent's) says nothing, and writes several files.
+    private readonly ConcurrentDictionary<string, bool> _analyzerFolders = new(Paths.Comparer);
+    private readonly Timer _analyzerTimer;
     private readonly ProjectId _miscId = ProjectId.CreateNewId("Miscellaneous Files");
 
     public WorkspaceManager()
@@ -143,6 +149,7 @@ internal sealed class WorkspaceManager : IDisposable
         _workspace = new CodalusWorkspace(s_host.Value);
         _loader.Log += (_, message) => Log?.Invoke(this, message);
         _reloadTimer = new Timer(_ => ReloadChangedFiles());
+        _analyzerTimer = new Timer(_ => RefreshAnalyzers());
         _workspace.Replace(_workspace.CurrentSolution.AddProject(ProjectInfo.Create(
             _miscId,
             VersionStamp.Create(),
@@ -256,6 +263,9 @@ internal sealed class WorkspaceManager : IDisposable
     /// <summary>The solution changed: projects were added, updated or removed (not raised for document edits).</summary>
     public event EventHandler? ProjectsChanged;
 
+    /// <summary>Projects were given analyzers or source generators that a build made or rewrote (<see cref="RefreshAnalyzers"/>).</summary>
+    public event EventHandler? AnalyzersReloaded;
+
     /// <summary>
     /// Closed files changed on disk and were read again, once for each batch the watcher gathered: documents, additional
     /// files and analyzer config files (an <c>.editorconfig</c>, which the C# host never has open).
@@ -309,11 +319,12 @@ internal sealed class WorkspaceManager : IDisposable
         var reading = System.Diagnostics.Stopwatch.GetTimestamp();
         var items = projects.Select(p => p with { Path = Path.GetFullPath(p.Path) }).ToArray();
         var read = new ProjectLoader.Parsed?[items.Length];
+        var analyzers = new ProjectLoader.AnalyzerPass();
         if (items.Length > 1)
         {
             try
             {
-                Parallel.For(0, items.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i => read[i] = _loader.Parse(items[i]));
+                Parallel.For(0, items.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i => read[i] = _loader.Parse(items[i], analyzers));
             }
             catch (AggregateException ex) when (ex.InnerExceptions.Count > 0)
             {
@@ -322,7 +333,7 @@ internal sealed class WorkspaceManager : IDisposable
         }
         else if (items.Length == 1)
         {
-            read[0] = _loader.Parse(items[0]);
+            read[0] = _loader.Parse(items[0], analyzers);
         }
 
         parsing = System.Diagnostics.Stopwatch.GetElapsedTime(reading);
@@ -355,6 +366,11 @@ internal sealed class WorkspaceManager : IDisposable
                 entry.Updated = DateTime.UtcNow;
                 Watch(Path.GetDirectoryName(path)!);
                 WatchConfigsAbove(Path.GetDirectoryName(path)!, parsed.AnalyzerConfigFiles);
+                foreach (var analyzer in parsed.AnalyzerPaths)
+                {
+                    _analyzerFolders.TryAdd(Path.GetDirectoryName(analyzer)!, true);
+                }
+
                 if (seen.Add(entry))
                 {
                     updated.Add(entry);
@@ -404,6 +420,60 @@ internal sealed class WorkspaceManager : IDisposable
 
         Volatile.Write(ref phase, "telling the features the projects changed");
         ProjectsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// The analyzers and source generators a build made or rewrote since the projects were loaded replace what the
+    /// projects had (#943): a generator the solution builds isn't there when a fresh clone opens, and a build doesn't
+    /// send its projects again. Returns whether any did; <see cref="AnalyzersReloaded"/> says so too.
+    /// </summary>
+    public bool RefreshAnalyzers()
+    {
+        List<(ProjectEntry Entry, ProjectLoader.Parsed Parsed)> loaded;
+        lock (_gate)
+        {
+            loaded = [.. _projects.Values.Where(e => e.Parsed is not null).Select(e => (e, e.Parsed!))];
+        }
+
+        // The files are looked at outside the lock.
+        var pass = new ProjectLoader.AnalyzerPass();
+        var changed = loaded
+            .Select(p => (p.Entry, p.Parsed, Analyzers: _loader.Analyzers(p.Parsed.AnalyzerPaths, p.Parsed.Analyzers, pass)))
+            .Where(p => !p.Analyzers.SequenceEqual(p.Parsed.Analyzers))
+            .ToList();
+        var applied = 0;
+        if (changed.Count > 0)
+        {
+            lock (_gate)
+            {
+                var solution = _workspace.CurrentSolution;
+                foreach (var (entry, parsed, analyzers) in changed)
+                {
+                    // Updated or removed meanwhile: a newer look at the same files than this one.
+                    if (ReferenceEquals(entry.Parsed, parsed) && solution.ContainsProject(entry.Id))
+                    {
+                        entry.Parsed = parsed with { Analyzers = analyzers };
+                        solution = solution.WithProjectAnalyzerReferences(entry.Id, analyzers);
+                        applied++;
+                    }
+                }
+
+                if (applied > 0)
+                {
+                    _workspace.Replace(solution);
+                    Interlocked.Increment(ref _generation);
+                }
+            }
+        }
+
+        if (applied == 0)
+        {
+            return false;
+        }
+
+        Log?.Invoke(this, $"Analyzers or source generators built since: {applied} project(s) take the new ones.");
+        AnalyzersReloaded?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
     public void RemoveProjects(IReadOnlyList<string> paths)
@@ -1167,6 +1237,11 @@ internal sealed class WorkspaceManager : IDisposable
 
     private void OnFileChanged(string path)
     {
+        if (path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(path) is { } folder && _analyzerFolders.ContainsKey(folder))
+        {
+            _analyzerTimer.Change(1000, Timeout.Infinite);
+        }
+
         lock (_changedFiles)
         {
             _changedFiles.Add(path);
@@ -1224,6 +1299,7 @@ internal sealed class WorkspaceManager : IDisposable
     public void Dispose()
     {
         _reloadTimer.Dispose();
+        _analyzerTimer.Dispose();
         lock (_gate)
         {
             foreach (var watcher in _watchers.Values)
