@@ -15,8 +15,11 @@ public sealed record AgentConsoleLaunch(string Program, IReadOnlyList<string> Ar
     /// <summary>How its turns are seen (M88): its hooks' (when the arguments give it them), else at the prompt.</summary>
     public AgentCliTurns Turns { get; init; }
 
+    /// <summary>The first prompt is in the arguments (M89); false: it's typed once the CLI reads its terminal.</summary>
+    public bool PromptGiven { get; init; }
+
     /// <summary>The command line as the log shows it: the program's name and arguments, never the environment.</summary>
-    public string CommandLine => string.Join(' ', new[] { Path.GetFileName(Program) }.Concat(Arguments.Select(a => a.Any(char.IsWhiteSpace) ? "\"" + a + "\"" : a)));
+    public string CommandLine => string.Join(' ', new[] { Path.GetFileName(Program) }.Concat(Arguments.Select(a => a.ReplaceLineEndings(" ")).Select(a => a.Any(char.IsWhiteSpace) ? "\"" + a + "\"" : a)));
 }
 
 /// <summary>
@@ -31,8 +34,9 @@ public static class AgentConsoleLauncher
     /// The launch of <paramref name="cli"/> found at <paramref name="program"/>. <paramref name="mcp"/> is the console's
     /// <c>codalus mcp</c> (null: no tools); <paramref name="configFile"/> is where a CLI that reads its MCP servers from a
     /// file gets this run's. A CLI that can't take the server as given (goose and a path with a space) starts without it.
+    /// <paramref name="prompt"/> is a new conversation's first (M89), given where the CLI takes one.
     /// </summary>
-    public static AgentConsoleLaunch Build(AgentCli cli, string program, AcpAgentConfig config, AcpMcpServerStdio? mcp, AgentConsoleStart start, string? sessionId, string configFile, string? inheritedPath, AcpMcpServerStdio? turnHook = null)
+    public static AgentConsoleLaunch Build(AgentCli cli, string program, AcpAgentConfig config, AcpMcpServerStdio? mcp, AgentConsoleStart start, string? sessionId, string configFile, string? inheritedPath, AcpMcpServerStdio? turnHook = null, string? prompt = null)
     {
         var arguments = new List<string>(cli.Args);
         switch (start)
@@ -48,6 +52,15 @@ public static class AgentConsoleLauncher
             case AgentConsoleStart.ContinueLast:
                 arguments.AddRange(cli.ContinueArgs);
                 break;
+        }
+
+        // Before the flags that take several values (Claude's --mcp-config), which would read it as one more. One that
+        // starts with a dash isn't a flag.
+        var promptGiven = start == AgentConsoleStart.Fresh && prompt is { Length: > 0 } && cli.PromptArgs is not null;
+        if (promptGiven)
+        {
+            arguments.AddRange(cli.PromptArgs!);
+            arguments.Add(prompt!.StartsWith('-') ? " " + prompt : prompt);
         }
 
         var files = new List<(string, string)>();
@@ -126,7 +139,7 @@ public static class AgentConsoleLauncher
             environment["PATH"] = node + Path.PathSeparator + inheritedPath;
         }
 
-        return new AgentConsoleLaunch(program, arguments, environment, files, tools) { Turns = turns };
+        return new AgentConsoleLaunch(program, arguments, environment, files, tools) { Turns = turns, PromptGiven = promptGiven };
     }
 
     /// <summary>
