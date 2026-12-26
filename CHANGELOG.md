@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.7.0
+
+**New since 1.6.0:**
+- **Solution Explorer shows an open solution's files on disk** ([user guide](docs/user-guide/solutions.md#the-solution-and-file-system-views), [#949](https://github.com/codalus-dev/codalus-ide/pull/949)): the switch at the start of its toolbar, **Solution** and **File System**, goes from the projects to every file and folder in the solution's folder, in a project or not. It replaces an opened folder's Switch Views button, and **Switch Views** is still in the context menu and the command palette. A solution always opens in the Solution view. The open solution's own file can't be renamed, moved or deleted from the IDE, and deleting a file that is a solution item takes it out of the solution too.
+
 ## 1.6.0
 
 **New since 1.5.1:**

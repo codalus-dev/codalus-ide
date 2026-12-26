@@ -1028,7 +1028,7 @@ public class SolutionExplorerFolderViewTests
         var (f, solution) = await OpenSolutionAsync();
         await using var _ = f;
         var explorer = f.Shell.Explorer;
-        var file = Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(solution)!, "src", "App"), "*.cs").First();
+        var file = Path.Combine(Path.GetDirectoryName(solution)!, "src", "App", "Program.cs"); // not the first on disk: ReleaseOnly.cs isn't in a Debug project
         await ShellFixture.PumpUntil(() => explorer.IsViewShown, seconds: 60);
         explorer.TrackActiveItem = true;
         await f.Shell.OpenFileAsync(file);
