@@ -4,10 +4,6 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 ## 1.7.0
 
-<<<<<<< HEAD
-**Fixed and changed since 1.6.0:**
-- **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the pi template installs pi's command-line tool 1.12.0 (it was 1.11.0).
-=======
 **New since 1.6.0:**
 - **Grok Build** ([user guide](docs/user-guide/ai.md#connecting-one), [#942](https://github.com/codalus-dev/codalus-ide/issues/942)): xAI's coding agent connects from AI Chat, **Tools > AI** or the first-run setup, with your Grok account, an xAI API key or a sign-in you already have on the computer. AI Console runs its own CLI too, and each console comes back with its conversation after a restart; the CLI doesn't get the IDE's tools there yet, as it does in AI Chat.
 
@@ -17,8 +13,8 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed: every command of an agent that sets `NPM_CONFIG_PROGRESS` was refused**: that variable and three like it only change how progress is drawn, so an agent may set them now.
 - **Fixed: text and buttons of dialogs were cut off in a narrow window**: the ways to sign in in Connect, and the buttons of a dialog that has many.
 - **Fixed: thin lines showed in the terminal between the rows of a painted background**, most visibly in a light theme.
+- **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the pi template installs pi's command-line tool 1.12.0 (it was 1.11.0).
 - **Check Connection and Manage Agents** name the agent as you know it, and offer to sign out only of agents that can.
->>>>>>> 43f279c50fed26ca6b510c7ba7d5750f4adcdcfd
 
 ## 1.6.0
 
