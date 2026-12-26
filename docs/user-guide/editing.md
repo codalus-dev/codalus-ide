@@ -131,6 +131,7 @@ Plugins can add languages, grammars and language servers ([plugins.md](../plugin
 - **Search Find Results**, the box at the right of the toolbar, shows only the matches whose code or file name contains its text, under their files' headers; the headers' counts and the summary below count what's shown.
 - **Tree** or **List**: Tree groups the matches by **Group by**: **File** (a header per file, the default), **Path and file** (a header per folder, below the folder searched or the solution's, with its files under it), or **None**. Each header shows its folder or file icon and how many matches it holds. Headers collapse and expand: click the chevron, double-click the header, or use `Left` and `Right`. Next and Previous skip what's collapsed. **List** shows the matches in one flat list with each file's full path in the File column.
 - **Keep Results** (the pin) keeps the current results: the next Find All opens a new page, **Find Results 2**, and so on, shown as tabs at the top of the window, each with its count. A kept page stays until you close its tab; Modify Find on it brings back its own search. Closing the last page clears it.
+- **A row's menu** (right-click, or `Shift+F10`) goes to the match, copies it, or sends the matches shown to your coding agent ([Send to Agent](ai.md#send-to-agent)).
 - **Clear All** empties the page, and **Stop Searching** stops a search that is still running.
 
 ## Find All References

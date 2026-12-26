@@ -52,8 +52,8 @@
           </ComboBox>
           <CheckBox Content="{l:T profilingReport.includeNativeCodeAndWaiting}" IsChecked="{Binding IncludeExternal}" Margin="0,0,12,0" ToolTip.Tip="{l:T profilingReport.eventpipeSamplesEveryManagedThreadSamples}" />
           <CheckBox Content="{l:T profilingReport.showHotLinesInTheEditor}" IsChecked="{Binding ShowHotLines}" Margin="0,0,12,0" />
-          <Button Classes="iconText" controls:ButtonIcon.Kind="sparkle" Content="{l:T profilingReport.summarizeWithAi}" Command="{Binding SummarizeWithAiCommand}" IsVisible="{Binding IsEnabled, Source={x:Static l:AiUi.Current}}" AutomationProperties.Name="{l:T profilingReport.summarizeTheProfileInAiChat}" />
-          <Button Classes="iconText" controls:ButtonIcon.Kind="send" Content="{l:T sendToAgent.sendToAgent}" Click="OnSendToAgent" IsVisible="{Binding CanSendToAgent, Source={x:Static l:AiUi.Current}}" Margin="8,0,0,0" ToolTip.Tip="{l:T profilingReport.sendToAgentTip}" />
+          <Button Classes="iconText" controls:ButtonIcon.Kind="sparkle" Content="{l:T profilingReport.summarizeWithAi}" Command="{Binding SummarizeWithAiCommand}" IsVisible="{Binding IsEnabled, Source={x:Static l:AiUi.Current}}" Margin="0,0,8,0" AutomationProperties.Name="{l:T profilingReport.summarizeTheProfileInAiChat}" />
+          <Button Classes="iconText" controls:ButtonIcon.Kind="send" Content="{l:T sendToAgent.sendToAgent}" Click="OnSendToAgent" IsVisible="{Binding CanSendToAgent, Source={x:Static l:AiUi.Current}}" ToolTip.Tip="{l:T profilingReport.sendToAgentTip}" />
         </WrapPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" AutomationProperties.LiveSetting="Polite" />
       </StackPanel>

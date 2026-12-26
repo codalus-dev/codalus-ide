@@ -19,7 +19,7 @@ Git → Git Changes (`Ctrl+0 Ctrl+G`).
 - **The Changes menu (⋯)**: **Open File as Default Action** (double-click opens the file instead of its diff, at its first change: the first line that differs from the staged version, or from the last commit for a staged file), **Switch to List View** (Name and Path columns; click a title to sort, again for the other way, and drag its right edge to resize the column in both lists) or back to the tree, and **Show Filter** (only the files whose path contains the text, applied once typing pauses).
 - **Stashes**: double-click one to apply it; right-click to apply, pop or drop it. **Drop All** drops every stash.
 - **An operation in progress** (a merge, rebase, cherry-pick or revert) shows a banner with **Continue**, **Skip** (to leave out the commit that stopped it) and **Abort**.
-- **Merge Conflicts**: double-click one to open it in the merge editor, or right-click it, or a folder of them, to take one side's whole files.
+- **Merge Conflicts**: double-click one to open it in the merge editor, or right-click it, or a folder of them, to take one side's whole files. A file's menu can also hand the conflict to your coding agent ([Send to Agent](ai.md#send-to-agent)).
 
 ## The branch drop-down
 

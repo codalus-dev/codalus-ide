@@ -6,6 +6,13 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **New since 1.7.0:**
 - **Agents: several tasks at once** ([user guide](docs/user-guide/ai.md#agents-several-tasks-at-once), [ADR 0158](docs/adr/0158-parallel-agents.md)): the new **Agents** window gives agents tasks to work on side by side, each in a Git worktree and a branch of its own, while you go on with your work. It shows which agent works, waits for you, is ready or failed, with its console and its changes, and a notification when one needs you. A finished task is merged as one commit with a message you can edit, becomes a pull request, or is discarded; files that conflict are listed before anything is touched, for the agent or you to resolve. Three tasks work at once (`ai.tasks.maxRunning`), and the others wait their turn.
+- **Send to Agent** ([user guide](docs/user-guide/ai.md#send-to-agent), [ADR 0159](docs/adr/0159-send-to-agent.md)): hand a problem to your agent from the window that shows it. An error, a failed test, an exception with its stack and variables, a slow request with its SQL, a profile's hot path, a merge conflict, search results or output become a prompt in AI Console, for you to edit and send. An agent with the IDE's tools gets a short reference and reads the details itself (`get_context`). Files you exclude from AI and secrets stay out.
+- **Menus where there were none**: the Call Stack, Requests, Find Results and Output windows have a context menu, with Go To and Copy.
+
+**Fixed since 1.7.0:**
+- The exception helper didn't show when the exception opened a file that wasn't open yet.
+- What a program wrote as its terminal opened could be cut at the right edge.
+- In the Error List and the Test Explorer, `Shift+F10` opened the menu at the pointer instead of under the selected row.
 
 ## 1.7.0
 

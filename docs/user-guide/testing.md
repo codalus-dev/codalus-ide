@@ -62,6 +62,9 @@ test processes that don't stop by themselves after a few seconds.
 **In the editor**, a glyph in the margin marks each test and test class with its last outcome. Click it to run, debug,
 or run the test with coverage, or to show it in the Test Explorer. The editor's context menu has the same commands.
 Test → Go to Next Failed Test opens the failing line of the next failed test.
+
+With a coding agent connected, **Send to Agent** in the menu of a failed test, or of a class or project with failed tests, hands it the
+failures with their output ([Send to Agent](ai.md#send-to-agent)).
 A test that several classes inherit has one glyph and one CodeLens at the base class's method, for all of them: they show a
 failure in any, and running it there runs it in each.
 

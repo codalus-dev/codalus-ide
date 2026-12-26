@@ -56,6 +56,13 @@ internal static class Showcases
                  "See which agent works, waits for you or is ready, with its console and its changes",
                  "Merge a finished task as one commit, open a pull request or discard it"],
                 "docs/ai/#agents-several-tasks-at-once"),
+            new("send-to-agent", "Send to Agent", "A row's menu", "send-to-agent.png",
+                "An error in Program.cs handed to Claude in AI Console: the typed prompt names the error and its line, and the agent has read the details from the IDE",
+                "Hand a problem to your agent from the window that shows it.",
+                ["Errors, failed tests, exceptions, slow requests, hot paths, merge conflicts, search results and output",
+                 "The agent reads what the IDE knows: the stack and variables, the test's output, the request's SQL",
+                 "You edit the prompt before you send it, and excluded files and secrets stay out"],
+                "docs/ai/#send-to-agent"),
         ],
         ["1.7.0"] =
         [

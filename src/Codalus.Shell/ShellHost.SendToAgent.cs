@@ -372,8 +372,15 @@ public sealed partial class ShellHost
         }
 
         StatusBar.ShowMessage(Localizer.Get("msg.sendToAgent.readingProfile", "Reading the profile for the agent…"));
-        var text = await CpuSummaryTextAsync(trace, report.Session, 20, root, cancellationToken, report.Filter).ConfigureAwait(true);
-        return (AgentContextKind.HotPath, "the CPU profile of " + report.Session.ProcessName, text);
+        try
+        {
+            var text = await CpuSummaryTextAsync(trace, report.Session, 20, root, cancellationToken, report.Filter).ConfigureAwait(true);
+            return (AgentContextKind.HotPath, "the CPU profile of " + report.Session.ProcessName, text);
+        }
+        finally
+        {
+            StatusBar.ClearMessage();
+        }
     }
 
     /// <summary>A path as an agent gets it: relative to the workspace, or just the name of a file outside it.</summary>

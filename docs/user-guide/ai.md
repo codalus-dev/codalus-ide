@@ -82,6 +82,7 @@ Where AI can help with something the IDE already shows, there's an action for it
 - **Quick actions (`Ctrl+.`)**: after the language's fixes and refactorings come **Fix with AI** and **Explain with AI** for the first error or warning on the line, and **Generate Tests with AI**, marked *AI*.
 - **The Error List**: a row's menu has **Fix with AI** (it opens the file at the error and fixes it as above) and **Explain with AI** (AI Chat explains it, with the lines around it), beside **Go To** and **Copy**.
 - **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); the assistant creates the test file through the preview.
+- **Send to Agent**, in the menus of the same windows, takes the problem to your agent's own CLI instead: see [Send to Agent](#send-to-agent).
 - **A CPU profiling report: Summarize with AI** asks AI Chat where the time goes, with the report's summary and its top 40 functions.
 
 ## Review changes before a commit
@@ -142,6 +143,7 @@ Tell the agent to skip any of this when you don't want it.
 | What | Tools |
 |---|---|
 | The solution and the editor | `get_solution`, `get_open_files`, `get_diagnostics`, `get_build_output`, `get_project_rules` (the [agent rules](#agent-rules) that hold for a file) |
+| What you sent | `get_context` (the details of a problem you handed over with [Send to Agent](#send-to-agent), by the ID in the prompt) |
 | Finding code | `find_symbols` (types, members and files by name, fuzzy: `OrdSvc` finds `OrderService`), `search_code` (Find in Files), `get_document_outline` |
 | Following code | `get_symbol_info` (signature and docs), `go_to_definition` (also into referenced assemblies), `find_references` (with read, write and declaration), `find_implementations`, `call_hierarchy` (callers or callees), `type_hierarchy` (base types or subtypes) |
 | Building and testing | `build` (the solution or a project), `run_tests` (all, a project's, by name, or the ones that failed) and `get_test_results` (failures with their messages and stacks) |
@@ -359,6 +361,8 @@ AI Console runs a connected agent's own command-line interface (Claude's, Codex'
 
 **Pointing it at code.** **Add Selection to AI Console** and **Add File to AI Console** (the editor's **AI** menu, Solution Explorer's context menu, or a file dragged onto the console) type a reference into the prompt, such as `@src/App/Program.cs#L10-24` (as each CLI writes one), without sending it. The agent reads the file itself, from the disk: save first if you have unsaved changes. Files that are [never sent](#what-is-never-sent) aren't named.
 
+**Handing it a problem.** An error, a failed test, an exception, a slow request and more go to the console with [Send to Agent](#send-to-agent).
+
 **Where it runs.** Only where an external agent may: AI assistance on, the agent in your user settings, a trusted folder, and not a remote window. When that changes, the consoles end and the window says why; they come back when it may run them again.
 
 **Your own CLI.** An entry of `ai.agents` you wrote by hand names its CLI with `console`: `"console": "mycli"`, or `"console": { "command": "mycli", "args": ["chat"] }`. It runs as written, without the IDE's tools.
@@ -368,6 +372,28 @@ AI Console runs a connected agent's own command-line interface (Claude's, Codex'
 Not supported yet: find in a console, the IDE's tools and resuming for pi and OpenCode, and AI Console in remote windows.
 
 **While it works**, the IDE shows which files it's on, its plan and when it waits for you: [See what an agent is doing](#see-what-an-agent-is-doing).
+
+## Send to Agent
+
+**Send to Agent** (from 1.8) takes a problem the IDE shows to your agent, with what the IDE knows about it. It types a prompt into [AI Console](#ai-console), in the console you have selected or a new one, and doesn't send it: add what you want, then press Enter.
+
+| Where | What the agent gets |
+|---|---|
+| The Error List: a row's menu | The error or warning, with the code around it |
+| Test Explorer: a failed test's menu, or that of a class or project with failed tests | The message, expected and actual values, stack and output of each |
+| The exception helper | The exception, the call stack, the variables and the code around the statement |
+| The Call Stack: a frame's menu | Where the program stopped, with the stack and the variables |
+| Requests: a request's menu, or the button in its details | Its route, status and time, and its database and HTTP commands with their marks |
+| A CPU profiling report: the button above the views | The hot path and the top functions, of the time range and thread you selected |
+| Git Changes: a conflicted file's menu | The base, yours and theirs of each conflict |
+| Find Results: the menu | The matches shown |
+| The Output window: the menu | The selected text, or the channel's last lines |
+
+**From the keyboard:** `Shift+F10` opens a row's menu. **Tools > AI > Send to Agent**, also in the command palette, sends what the window you were in has selected; in the editor, it's the exception or statement the debugger stopped at, or else the problem on the caret's line. You can give the command (`ai.sendToAgent`) a key of its own.
+
+**What is typed** depends on the agent's CLI. One with [the IDE's tools](#the-ides-tools) (Claude, Codex, GitHub Copilot, goose) gets the problem's title and an ID, such as `ctx-3`, and reads the details with the tool `get_context`: as they were when you sent them, even if the program has gone on since. For the others (Gemini CLI, Grok Build, pi, OpenCode) the details themselves are typed, up to 6,000 characters. Without a connected CLI, they go into AI Chat's box.
+
+The IDE keeps the last 50 problems you sent, in memory, until you open another folder or close it. [What is never sent](#what-is-never-sent) holds here too: secrets are replaced, and an error or conflict in a file excluded from AI stays here, which the status bar says.
 
 ## Agents: several tasks at once
 

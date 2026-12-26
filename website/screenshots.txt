@@ -53,6 +53,7 @@ new-project.png           Linux     new-project.png
 plugins.png               Linux     smoke-test-plugins.png
 profiler.png              Linux     smoke-test-profiler.png
 references.png            Linux     smoke-test-references.png
+send-to-agent.png         Linux     smoke-test-send-to-agent.png
 setup-ai.png              Linux     setup-ai.png
 setup.png                 Linux     setup-appearance.png
 snapshot-points.png       Linux     smoke-test-debug-snapshots.png
