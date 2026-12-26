@@ -8,10 +8,15 @@
              x:DataType="vm:SolutionExplorerViewModel">
   <DockPanel>
   <!-- The toolbar and search box of a classic IDE's Solution Explorer (M29). Each icon in its family's color (M34h): Home
-       navigates (blue), Sync with Active Document is a refresh (green), Track Active Item (M50) keeps it in step (blue), Collapse All and Switch Views act on the solution's
-       tree (purple), Show All Files shows the folder's files (tan), Properties the Properties window's grid (blue). -->
+       navigates (blue), Sync with Active Document is a refresh (green), Track Active Item (M50) keeps it in step (blue), Collapse All acts on the solution's
+       tree (purple), Show All Files shows the folder's files (tan), Properties the Properties window's grid (blue).
+       First, the switch between the Solution and File System views, where the classic IDE has it. -->
   <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasSolution}">
     <controls:ToolbarPanel Spacing="1">
+      <controls:SegmentedControl x:Name="ViewSwitch" SelectedIndex="{Binding ViewIndex}" Margin="2,0" AutomationProperties.Name="{l:T solutionExplorer.switchViews}">
+        <controls:SegmentedControlItem Content="{l:T solutionExplorer.solutionView}" ToolTip.Tip="{l:T solutionExplorer.solutionViewTip}" />
+        <controls:SegmentedControlItem Content="{l:T solutionExplorer.fileSystemView}" ToolTip.Tip="{l:T solutionExplorer.fileSystemViewTip}" />
+      </controls:SegmentedControl>
       <Button Classes="toolbar" Command="{Binding HomeCommand}" ToolTip.Tip="{l:T solutionExplorer.home}" AutomationProperties.Name="{l:T solutionExplorer.home}">
         <controls:Icon Kind="home" />
       </Button>
@@ -27,9 +32,6 @@
       <ToggleButton Classes="toolbar" IsChecked="{Binding ShowAllFiles}" ToolTip.Tip="{l:T solutionExplorer.showAllFiles}" AutomationProperties.Name="{l:T solutionExplorer.showAllFiles}" IsVisible="{Binding !IsFolderView}">
         <controls:Icon Kind="files" Classes="accent-folder" />
       </ToggleButton>
-      <Button Classes="toolbar" Command="{Binding SwitchViewsCommand}" IsVisible="{Binding CanSwitchViews}" ToolTip.Tip="{l:T solutionExplorer.switchViewsFolderViewSolutionView}" AutomationProperties.Name="{l:T solutionExplorer.switchViews}">
-        <controls:Icon Kind="layout" Classes="accent-purple" />
-      </Button>
       <Button Classes="toolbar" Command="{Binding PropertiesCommand}" ToolTip.Tip="{l:T solutionExplorer.propertiesAltEnter}" AutomationProperties.Name="{l:T solutionExplorer.properties}">
         <controls:Icon Kind="properties" />
       </Button>

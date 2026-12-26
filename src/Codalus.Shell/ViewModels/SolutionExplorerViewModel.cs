@@ -224,7 +224,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     private string? _startupProject;
     private string _filter = string.Empty;
     private bool _showAllFiles;
-    private bool _folderView;
+    private string? _folderViewOf; // the solution (or folder) shown in its File System view: another one opened starts in its own
 
     // Both listings of the disk below start from one posted job (QueueDiskLoad).
     private bool _diskQueued;
@@ -409,7 +409,6 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             }
         });
         ShowAllFilesCommand = new RelayCommand(() => ShowAllFiles = !ShowAllFiles);
-        SwitchViewsCommand = new RelayCommand(() => SetFolderView(!_folderView), () => shell.Solutions.Solution?.IsFolder == true);
         OpenSolutionCommand = new RelayCommand(() => shell.Run("workbench.openSolution"));
         HomeCommand = new RelayCommand(Home);
         SyncCommand = new RelayCommand(SyncWithActiveDocument);
@@ -432,8 +431,6 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     public RelayCommand PropertiesCommand { get; }
 
     public RelayCommand ShowAllFilesCommand { get; }
-
-    public RelayCommand SwitchViewsCommand { get; }
 
     /// <summary>
     /// Show All Files: files and folders on disk that aren't in their project show dimmed (ADR 0033). A folder that isn't in
@@ -460,17 +457,31 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
     }
 
-    /// <summary>Folder mode's folder view (the disk), as opposed to its solution view (the loaded projects).</summary>
-    public bool IsFolderView => _folderView && _shell.Solutions.Solution?.IsFolder == true;
+    /// <summary>
+    /// The File System view (the folder view: the files on disk in the workspace folder), as opposed to the Solution view
+    /// (the projects); of an open solution as of an opened folder (ADR 0033).
+    /// </summary>
+    public bool IsFolderView => _folderViewOf is { } of && _shell.Solutions.Solution is { } solution && SolutionService.PathComparer.Equals(solution.Path, of);
 
-    /// <summary>The switch between the folder view and the solution view (folder mode).</summary>
-    public bool CanSwitchViews => _shell.Solutions.Solution?.IsFolder == true;
+    /// <summary>The toolbar's switch: 0 the Solution view, 1 the File System view.</summary>
+    public int ViewIndex
+    {
+        get => IsFolderView ? 1 : 0;
+        set
+        {
+            if (value is 0 or 1 && value != ViewIndex)
+            {
+                SetFolderView(value == 1);
+            }
+        }
+    }
 
     public void SetFolderView(bool folderView)
     {
-        _folderView = folderView;
+        _folderViewOf = folderView ? _shell.Solutions.Solution?.Path : null;
         _shell.Workbench.Context.Set("explorerFolderView", IsFolderView);
         OnPropertyChanged(nameof(IsFolderView));
+        OnPropertyChanged(nameof(ViewIndex));
         if (IsFolderView)
         {
             QueueShownFolders();
@@ -480,20 +491,21 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             StopFolderListings(); // what the batch on its way brings is stale; the listings stay for the folder view's return
             Refresh();
         }
+
+        OnActiveDocumentChanged(); // Track Active Item: the document's row in the view now shown
     }
 
     private void OnSolutionChangedForDisk()
     {
-        OnPropertyChanged(nameof(CanSwitchViews));
         OnPropertyChanged(nameof(IsFolderView));
-        SwitchViewsCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(ViewIndex));
         _shell.Workbench.Context.Set("folderMode", _shell.Solutions.Solution?.IsFolder == true);
         _shell.Workbench.Context.Set("explorerFolderView", IsFolderView);
         if (_shell.Solutions.Solution is not { } solution)
         {
             ForgetListings();
             ForgetFolderListings();
-            _folderView = false;
+            _folderViewOf = null;
             _analyzersFound.Clear();
             return;
         }
@@ -669,7 +681,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// </summary>
     private void QueueShownFolders()
     {
-        if (_shell.Solutions.Solution is not { IsFolder: true } solution)
+        if (_shell.Solutions.Solution is not { } solution)
         {
             return;
         }
@@ -733,7 +745,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return false;
         }
 
-        foreach (var segment in folder[(root.Length + 1)..].Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar))
+        foreach (var segment in folder[root.Length..].Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar))
         {
             if (segment.Equals("bin", StringComparison.OrdinalIgnoreCase) || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)
                 || segment is ".vs" or ".idea" or ".codalus" or ".godot")
@@ -847,10 +859,8 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         EnsureFolderRoot(solution);
-        var below = _folderRoot + System.IO.Path.DirectorySeparatorChar;
-        var comparison = SolutionService.PathComparer == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         var requests = _folderQueue
-            .Where(f => SolutionService.PathComparer.Equals(f, _folderRoot) || f.StartsWith(below, comparison))
+            .Where(f => IsInFolder(f, _folderRoot!))
             .Select(f => (Folder: f, Old: _folders.GetValueOrDefault(f)))
             .ToList();
         _folderQueue.Clear();
@@ -1320,14 +1330,15 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The active document (<paramref name="path"/>, if any) isn't in the tree: the solution's; in folder mode, which has no
-    /// solution (M57), the folder's in the folder view or for a file outside the folder, else the loaded projects'.
+    /// The active document (<paramref name="path"/>, if any) isn't in the tree: the folder's in the File System view; the
+    /// solution's; in folder mode, which has no solution (M57), the folder's for a file outside it, else the loaded projects'.
     /// </summary>
     private void ShowNotInSolution(string? path = null)
     {
-        var message = _shell.Solutions.Solution is not { IsFolder: true } folder
+        var solution = _shell.Solutions.Solution;
+        var message = !IsFolderView && solution is not { IsFolder: true }
             ? Localizer.Get("msg.solutionExplorerViewModel.theActiveDocumentIsntInThe", "The active document isn't in the solution.")
-            : IsFolderView || path is null || !IsInFolder(path, System.IO.Path.TrimEndingDirectorySeparator(folder.Directory))
+            : IsFolderView || path is null || !IsInFolder(path, System.IO.Path.TrimEndingDirectorySeparator(solution!.Directory))
                 ? Localizer.Get("msg.solutionExplorerViewModel.theActiveDocumentIsntInTheFolder", "The active document isn't in the folder.")
                 : Localizer.Get("msg.solutionExplorerViewModel.theActiveDocumentIsntInALoadedProject", "The active document isn't in a loaded project.");
         _shell.StatusBar.ShowMessage(message, TimeSpan.FromSeconds(4));
@@ -1393,10 +1404,10 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         return IsListingFolderOf(path);
     }
 
-    /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or below it.</summary>
-    private static bool IsInFolder(string path, string root) =>
+    /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or below it (a drive's root ends with its separator).</summary>
+    internal static bool IsInFolder(string path, string root) =>
         SolutionService.PathComparer.Equals(path, root)
-        || (path.Length > root.Length && path[root.Length] == System.IO.Path.DirectorySeparatorChar && SolutionService.PathComparer.Equals(path[..root.Length], root));
+        || (path.Length > root.Length && (System.IO.Path.EndsInDirectorySeparator(root) || path[root.Length] == System.IO.Path.DirectorySeparatorChar) && SolutionService.PathComparer.Equals(path[..root.Length], root));
 
     /// <summary>Whether a listing that can bring <paramref name="path"/> is queued or on its way: its folder's, or one above it.</summary>
     private bool IsListingFolderOf(string path)
@@ -1508,9 +1519,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         _trackWhenShown = false;
-        if (FindByPath(path) is not { } node)
+        if (_rootIsFolderView != IsFolderView || FindByPath(path) is not { } node)
         {
-            _trackWhenFound = path; // its project, or its folder, may not be in the tree yet: tried again after the next refresh
+            // Its project, or its folder, may not be in the tree yet, or the tree is still the other view's: tried again after
+            // the next refresh.
+            _trackWhenFound = path;
             ListDownTo(path);
             return;
         }
@@ -1918,11 +1931,10 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         SetRoot(solutions.Solution is not { } solution ? null
-            : IsFolderView && solution.IsFolder ? FolderViewRoot(solution)
+            : IsFolderView ? FolderViewRoot(solution)
             : SolutionTree.Build(solution, solutions.Projects, WithAnalyzersFound(solutions.CompilerInputs), new ExplorerOptions
             {
                 DiskEntries = _showAllFiles ? _disk : null,
-                FolderListings = IsFolderView ? _folders : null,
             }, _treeCache));
         OnPropertyChanged(nameof(HasSolution));
         OnPropertyChanged(nameof(ShowsTree));
@@ -2271,7 +2283,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return;
         }
 
-        if (expanded && IsFolderView && row.Node is { Kind: ExplorerNodeKind.Folder, Path: { } folder })
+        if (expanded && IsFolderView && (row.Node.Kind == ExplorerNodeKind.Solution ? _folderRoot : row.Node.Kind == ExplorerNodeKind.Folder ? row.Node.Path : null) is { } folder)
         {
             // The folder view (M57): the folder is listed now, and so are the listed folders shown again below it, whose
             // rows show at once from their last listings while the new ones come.
@@ -2370,9 +2382,17 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>Reveals <paramref name="id"/> as soon as the node exists (it may come with the next model update).</summary>
+    /// <summary>
+    /// Reveals <paramref name="id"/> as soon as the node exists (it may come with the next model update). The File System
+    /// view has no project nodes: a project's (<c>p:</c>) is its file there.
+    /// </summary>
     public void RevealWhenAvailable(string id)
     {
+        if (IsFolderView && id.StartsWith("p:", StringComparison.Ordinal))
+        {
+            id = "f:" + id[2..];
+        }
+
         _pendingReveal = id;
         Reveal(id);
     }
@@ -2826,12 +2846,16 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>
     /// Enter or double-click: files open, an SDK-style project opens its project file (as in the classic IDE; a
     /// non-SDK-style one, or one that isn't loaded, expands or collapses), other containers expand or collapse, project
-    /// references jump to the project. In the folder view a solution file opens the solution, as the classic IDE's does.
+    /// references jump to the project. In the folder view a solution file opens the solution, as the classic IDE's does (the
+    /// open solution's own file shows its Solution view).
     /// </summary>
     public async Task ActivateAsync(ExplorerRowViewModel row)
     {
         switch (row.Node)
         {
+            case { Kind: ExplorerNodeKind.File, Path: { } own } when IsFolderView && _shell.Solutions.Solution is { FilterPath: null } open && SolutionService.PathComparer.Equals(open.Path, own) && SolutionTree.IsSolutionFile(own):
+                SetFolderView(false);
+                break;
             case { Kind: ExplorerNodeKind.File, Path: { } solution } when IsFolderView && SolutionTree.IsSolutionFile(solution):
                 await _shell.OpenSolutionAsync(solution).ConfigureAwait(true);
                 break;
@@ -2867,7 +2891,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     /// <summary>The folder new items go into: the selected folder or project, or the selected file's folder.</summary>
     private string? TargetDirectory => Node switch
     {
-        { Kind: ExplorerNodeKind.Solution, Path: { } root } when _shell.Solutions.Solution?.IsFolder == true => root,
+        { Kind: ExplorerNodeKind.Solution, Path: { } root } when IsFolderView || _shell.Solutions.Solution?.IsFolder == true => root,
         { Kind: ExplorerNodeKind.Folder, Path: { } folder } => folder,
         { Kind: ExplorerNodeKind.Project, Path: { } project } => System.IO.Path.GetDirectoryName(project),
         { Kind: ExplorerNodeKind.File, Path: { } file } => System.IO.Path.GetDirectoryName(file),
