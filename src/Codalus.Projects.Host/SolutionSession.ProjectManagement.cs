@@ -609,11 +609,16 @@ internal sealed partial class SolutionSession
             .Select(p => new DotnetWorkload(p[0], p[1], string.Join(' ', p.Skip(2))))];
     }
 
-    private async Task<(bool Succeeded, string Output)> RunDotnetAsync(IEnumerable<string> args, CancellationToken cancellationToken)
+    private async Task<(bool Succeeded, string Output)> RunDotnetAsync(IEnumerable<string> args, CancellationToken cancellationToken, bool builds = false)
     {
         try
         {
             var psi = DotnetProcess.StartInfo(_dotnet, SolutionDirectory, args);
+            if (builds)
+            {
+                DotnetProcess.NoLingeringBuildProcesses(psi);
+            }
+
             using var process = DotnetProcess.Start(psi) ?? throw new InvalidOperationException("dotnet did not start.");
             var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
             var error = process.StandardError.ReadToEndAsync(cancellationToken);

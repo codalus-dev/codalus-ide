@@ -153,17 +153,23 @@ public sealed class Icon : Control
             brush = colored;
         }
 
-        var size = Math.Min(Bounds.Width, Bounds.Height);
-        var offset = new Point((Bounds.Width - size) / 2, (Bounds.Height - size) / 2);
+        Draw(context, this, kind, new Rect(Bounds.Size), brush);
+    }
+
+    /// <summary>Draws a built-in icon in a box, as this control does, for controls that draw many (a graph's nodes).</summary>
+    internal static void Draw(DrawingContext context, Control owner, string? kind, Rect at, IBrush brush)
+    {
+        var size = Math.Min(at.Width, at.Height);
+        var offset = new Point(at.X + ((at.Width - size) / 2), at.Y + ((at.Height - size) / 2));
         if (IconSet.GetFilled(kind) is { } filled)
         {
             // Multicolor icons (file types) take the classic IDE's palette's nearest color in the current theme (folders its
             // tan), except in High Contrast, where shape carries the meaning. The classic file icons' unfilled parts (pages,
             // outlines) are the theme's outline gray.
-            var monochrome = Theming.ThemeService.IsHighContrast(ActualThemeVariant);
+            var monochrome = Theming.ThemeService.IsHighContrast(owner.ActualThemeVariant);
             var folder = kind!.StartsWith("mi:folder", StringComparison.Ordinal);
             var outline = kind.StartsWith(IconSet.ClassicPrefix, StringComparison.Ordinal)
-                && this.TryFindResource("Shell.Icon.Outline", ActualThemeVariant, out var gray) && gray is IBrush outlineBrush ? outlineBrush : brush;
+                && owner.TryFindResource("Shell.Icon.Outline", owner.ActualThemeVariant, out var gray) && gray is IBrush outlineBrush ? outlineBrush : brush;
             var scale = size / filled.DesignSize;
             using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset.X, offset.Y)))
             {
@@ -171,7 +177,7 @@ public sealed class Icon : Control
                 {
                     var fill = monochrome ? brush
                         : layer.Color == 0 ? outline
-                        : (folder ? "Folder" : PaletteColor(layer.Color)) is { } family && this.TryFindResource("Shell.Icon." + family, ActualThemeVariant, out var token) && token is IBrush palette
+                        : (folder ? "Folder" : PaletteColor(layer.Color)) is { } family && owner.TryFindResource("Shell.Icon." + family, owner.ActualThemeVariant, out var token) && token is IBrush palette
                             ? palette
                             : filled.Brush(layer.Color);
                     context.DrawGeometry(fill, null, layer.Geometry);

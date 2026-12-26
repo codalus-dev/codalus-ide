@@ -108,6 +108,44 @@ public sealed class PluginDialogTests
         Assert.Equal(["cancel", "ok"], dialog.ButtonIds);
     }
 
+    [AvaloniaTheory]
+    [InlineData("tree", "Main")]
+    [InlineData("table", "row")]
+    [InlineData("text", "button")]
+    public void A_dialog_with_nothing_to_type_in_still_takes_the_keyboard(string kind, string focused)
+    {
+        // QA of the TFVC plugin's View Hierarchy: the focus stayed on the menu button behind it, so Enter opened the menu
+        // again and Escape did nothing.
+        var root = kind switch
+        {
+            "tree" => new ViewNodeDto("tree") { Id = "t", Value = "main", Children = [new ViewNodeDto("item") { Id = "trunk", Text = "Trunk", Expanded = true, Children = [new ViewNodeDto("item") { Id = "main", Text = "Main" }] }] },
+            "table" => new ViewNodeDto("table") { Id = "t", Columns = ["Name"], Rows = [["first"], ["second"]] },
+            _ => new ViewNodeDto("text") { Text = "Nothing to choose." },
+        };
+        var dialog = new PluginDialogViewModel(new ShowDialogParams("p", "d", "Title", root, [], null, false), "Plugin", null);
+        dialog.Order(primaryLast: false);
+        var view = new PluginDialogView(dialog, null);
+        var behind = new Button { Content = "Behind" };
+        var window = new Window { Width = 800, Height = 600, Content = new Panel { Children = { behind, view } } };
+        window.Show();
+        behind.Focus();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        view.FocusFirst();
+
+        var element = window.FocusManager?.GetFocusedElement();
+        Assert.True(view.IsKeyboardFocusWithin, $"the focus is on {element}");
+        Assert.True(
+            focused switch
+            {
+                "Main" => element is TreeViewItem { IsSelected: true },
+                "row" => element is ListBoxItem,
+                _ => element is Button b && b.Classes.Contains("accent"),
+            },
+            $"the focus is on {element}");
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task A_read_only_file_edited_shows_the_bar_and_saving_it_asks_first()
     {

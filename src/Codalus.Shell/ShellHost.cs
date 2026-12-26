@@ -49,6 +49,10 @@ public interface IShellWindow
     /// <summary>Asks where to save a file, starting in <paramref name="folder"/> where it exists (null: cancelled).</summary>
     Task<string?> SaveFileAsync(string title, string suggestedName, string filterName, string[] patterns, string? folder) => SaveFileAsync(title, suggestedName, filterName, patterns);
 
+    /// <summary>Asks where to save a file of one of several types: the path and the type picked, by its index (null: cancelled).</summary>
+    async Task<(string Path, int Type)?> SaveFileAsync(string title, string suggestedName, IReadOnlyList<(string Name, string[] Patterns)> types, string? folder) =>
+        await SaveFileAsync(title, suggestedName, types[0].Name, types[0].Patterns, folder).ConfigureAwait(true) is { } path ? (path, 0) : null;
+
     /// <summary>Asks for one or more existing files of any type (empty: cancelled).</summary>
     Task<IReadOnlyList<string>> PickFilesAsync(string title);
 

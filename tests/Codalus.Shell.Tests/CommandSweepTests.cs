@@ -161,6 +161,16 @@ public sealed partial class CommandSweepTests
         Assert.Equal("context: no key it reads changed (solutionOpen = True, explorerItemInProject = True)", Infrastructure.SweepContextWatch.Differences(clause, chosen, context));
 
         var watch = new Infrastructure.SweepContextWatch(context);
+        var keepBusy = true;
+        void Again() => Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (keepBusy)
+                {
+                    Again();
+                }
+            },
+            DispatcherPriority.Background);
         try
         {
             watch.Watch(chosen.Select(p => p.Key));
@@ -185,9 +195,20 @@ public sealed partial class CommandSweepTests
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Assert.False(await watch.SettleAsync(() => true, TimeSpan.FromMilliseconds(200)));
             Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(5));
+
+            // Nor before the limit, with jobs that never let the thread go idle: the wait's timer drops the fraction of a
+            // millisecond, so it ended up to 1 ms early (Linux x64, a loaded machine, 2026-12-26).
+            Again();
+            for (var i = 0; i < 20; i++)
+            {
+                clock.Restart();
+                Assert.False(await watch.SettleAsync(() => false, TimeSpan.FromMilliseconds(3.9)));
+                Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(3.9), TimeSpan.FromSeconds(5));
+            }
         }
         finally
         {
+            keepBusy = false;
             watch.Stop();
         }
 

@@ -137,14 +137,15 @@ public sealed partial class GitChangesView : UserControl, IPaneView
             };
         }
 
-        Message.KeyDown += (_, e) =>
+        // Before the text box, whose Enter is a new line with Ctrl too.
+        Message.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control) && DataContext is GitChangesViewModel { CanCommit: true } vm)
             {
                 _ = Report(vm.CommitAsync(all: !vm.HasStaged));
                 e.Handled = true;
             }
-        };
+        }, RoutingStrategies.Tunnel);
 
         // # completion of issues and work items (M13b).
         Message.TextChanged += (_, _) =>

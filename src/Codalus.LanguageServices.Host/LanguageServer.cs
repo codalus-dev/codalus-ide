@@ -281,6 +281,10 @@ internal sealed class LanguageServer : IAsyncDisposable
             ProjectOf(p.Project) is { } project ? await ObjectBrowserFeature.BrowseAsync(project, p, ct).ConfigureAwait(false) : new BrowseResult([]));
         _connection.OnRequest(Methods.BrowseDescribe, json.BrowseDescribeParams, json.BrowseDescription, async (p, ct) =>
             ProjectOf(p.Project) is { } project ? await ObjectBrowserFeature.DescribeAsync(project, p.Id, ct).ConfigureAwait(false) : null);
+        _connection.OnRequest(Methods.ApiSymbols, json.ApiSymbolsParams, json.ApiSymbolsResult, async (p, ct) =>
+            ProjectOf(p.Project) is { } project ? await ApiSymbolsFeature.DescribeAsync(project, p, ct).ConfigureAwait(false) : new ApiSymbolsResult([]));
+        _connection.OnRequest(Methods.ApiReleasedDefinition, json.ApiSymbolsParams, json.Location, async (p, ct) =>
+            (ProjectOf(p.Project) is { } project ? await ApiSymbolsFeature.LocateReleasedAsync(project, p, ct).ConfigureAwait(false) : null)!);
         _connection.OnRequest(Methods.TestCandidates, json.TestCandidatesParams, json.TestCandidatesResult, (p, ct) =>
             TestCandidatesFeature.FindAsync(_workspace.CurrentSolution, p.TextDocuments, _workspace.Loading, ct));
         _connection.OnRequest(Methods.TypeOutline, json.TypeOutlineParams, json.TypeOutline, async (p, ct) =>

@@ -100,19 +100,19 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M79 | Kubernetes tooling | done (M79a–M79c); planned 2026-12-21 ([D72](#decision-register), settled by the maintainer 2026-12-21; [ADR 0143](adr/0143-kubernetes.md)); M79a built 2026-12-21 ([m79a](checkpoints/m79a.md)): the Kubernetes window over the user's kubectl, Apply to Cluster after the cluster's dry run and its diff, changes with guards (production contexts ask for their name), port forwards and shells, and the agents' `kubernetes_*` tools; M79b built 2026-12-21 ([m79b](checkpoints/m79b.md)): manifests checked and completed against Kubernetes 1.38's schemas and the cluster's own, snippets, and Render for Helm charts and kustomizations; M79c built 2026-12-21 ([m79c](checkpoints/m79c.md)): Attach Debugger in a pod over `kubectl exec`, and a debug container (`kubectl debug --target`) for an image without a shell |
 | M80 | The OpenTelemetry window | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D73](#decision-register) open, settled at its plan |
 | M81 | Mutation testing | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D74](#decision-register) open, settled at its plan |
-| M82 | Dependency audit | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D75](#decision-register) open, settled at its plan |
+| M82 | Dependency audit | built 2026-12-24 ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)), [D75](#decision-register) |
 | M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
-| M84 | Public API compatibility | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D77](#decision-register) open, settled at its plan |
+| M84 | Public API compatibility | built 2026-12-25 ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)); [D77](#decision-register) settled |
 | M85 | Scratch files | done 2026-12-22 ([m85](checkpoints/m85.md), ADR 0146); the start window's recent list left for a 1.x update |
 | M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
-| M87 | The project dependency graph | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D80](#decision-register) open, settled at its plan |
+| M87 | The project dependency graph | built 2026-12-25 ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)); [D80](#decision-register) settled |
 | M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b built 2026-12-22 ([m88b](checkpoints/m88b.md)): the changes still to review marked purple in the editor, the change peek with Keep Lines and Undo Lines, and a bar with Keep All, Undo All, Review and the next and previous change |
 | M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
 | M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
 | M91 | See what the agent is doing | built 2026-12-23 ([m91](checkpoints/m91.md)), [D84](#decision-register) settled |
 | M92 | Agent sessions as history | planned 2026-12-21, the maintainer's agentic improvements; [D85](#decision-register) open, settled at its plan |
 | M93 | Agent rules and project memory | built 2026-12-23 ([m93](checkpoints/m93.md)), [D86](#decision-register) settled |
-| M94 | AI review before commit | planned 2026-12-21, the maintainer's agentic improvements; [D87](#decision-register) open, settled at its plan |
+| M94 | AI review before commit | built 2026-12-25 ([m94](checkpoints/m94.md), [ADR 0157](adr/0157-ai-review-before-commit.md)); [D87](#decision-register) settled |
 | M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
 | M96 | F#, round 2 | built 2026-12-24 ([m96](checkpoints/m96.md)), [D89](#decision-register) settled |
 | M97 | F# expressions in the debugger | planned 2026-12-21, the maintainer's request; [D90](#decision-register) open, settled at its plan |
@@ -1393,17 +1393,17 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 **Depends on.** M9 (NuGet, the package sources and their vulnerability data); better with M60 (tools for agents).
 
-**Decisions.** [D75](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D75](#decision-register), settled ([ADR 0154](adr/0154-dependency-audit.md)).
 
 **Scope.**
 1. **Project → Audit Dependencies** (and the solution's context menu): one window with every package of the solution, direct and transitive, with its versions per project, the vulnerabilities (severity, advisory link), deprecation and its alternative, the latest version, and the licence (an expression, a file or a URL).
 2. **Filters and fixes:** vulnerable, deprecated, outdated, inconsistent versions across projects, licences outside an allow list (a setting, per solution); update one, a selection or all to the latest or the lowest fixed version, through M9's edits (and `Directory.Packages.props` with central package management), with a preview.
 3. **An SBOM:** Export as CycloneDX JSON (or SPDX), from the restored assets.
 4. **In the build:** NuGet's own audit warnings (`NuGetAudit`) linked to the window.
-5. **A tool for agents:** `packages_audit` (Read).
+5. **A tool for agents:** `audit_packages` (Read).
 6. **Docs:** the packages page, the Features page.
 
-**Architecture.** `dotnet list package --vulnerable|--deprecated|--outdated --include-transitive --format json`, one process per question, and the assets file; licences from the packages' `.nuspec`s in the global packages folder. The SBOM is written by our own code from that data.
+**Architecture.** The build host's NuGet client and the assets files ([ADR 0154](adr/0154-dependency-audit.md) says why not `dotnet list package`); licences from the packages' `.nuspec`s in the package folders. The SBOM is written by our own code from that data.
 
 **Tests.** Against the mock NuGet V3 server (`tests/Shared`) with vulnerable, deprecated and outdated packages and licences of each kind; updates with and without central package management; the SBOM checked against CycloneDX's schema.
 
@@ -1421,7 +1421,7 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 **Depends on.** M9 (packages), M26 (project properties, packing).
 
-**Decisions.** [D77](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D77](#decision-register), settled 2026-12-25.
 
 **Scope.**
 1. **Project → Compare API with Released Version:** the project's public API against a version on its package source (the latest stable by default) or against a built assembly, listed as added, removed and changed members, each marked breaking or not, with Go to Definition on both sides.
@@ -1498,7 +1498,7 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 
 **Depends on.** M9 (packages and the assets file), M78 (the graph control and the language host's layout).
 
-**Decisions.** [D80](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D80](#decision-register), settled 2026-12-25.
 
 **Scope.**
 1. **Project → View Dependency Graph** (and the solution's context menu): the solution's projects and their references as a graph, with packages, direct or also transitive (a toggle), and target frameworks.
@@ -2926,7 +2926,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M28 (AI actions), M13 (Git Changes, pull request review comments), M84 (API compatibility), M12b (analyzers).
 
-**Decisions.** [D87](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D87](#decision-register), settled 2026-12-25 ([ADR 0157](adr/0157-ai-review-before-commit.md)).
 
 **Scope.**
 1. **Review Changes** in Git Changes (the staged or all changes) and on a branch's comparison: the chosen model or agent comments on the diff, inline in the diff view, each with a severity, and Fix through the agent.
@@ -4879,19 +4879,19 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D72 | [M79](#m79--kubernetes-tooling)'s questions: (1) the scope; (2) how a pod is debugged; (3) whether the IDE deploys; (4) where manifest schemas come from; (5) Helm and Kustomize; (6) which changes to a cluster, and their guards; (7) what agents may do | the maintainer's pick of 2026-12-21 | (1) all three, in pull requests; (2) attach in the pod: the debugger copied in, or in an ephemeral container; (3) attach only, deploying stays the user's; (4) bundled schemas and the connected cluster's own; (5) rendered and checked, values against `values.schema.json`; (6) apply after a dry-run diff, delete, scale, restart, cordon, destructive ones as D38, production contexts asking for their name; (7) agents read with secrets redacted, their changes approved, production always asked | settled by the maintainer 2026-12-21 ([ADR 0143](adr/0143-kubernetes.md)) |
 | D73 | [M80](#m80--the-opentelemetry-window)'s questions: (1) which signals: traces, logs, metrics; (2) when the receiver runs; (3) how much is kept | M80's plan | (1) all three; (2) while the window is open, for apps the IDE runs and debugs; (3) the latest 10,000 spans and logs within 200 MB | open |
 | D74 | [M81](#m81--mutation-testing)'s questions: (1) Stryker.NET or our own engine; (2) where the results show; (3) whole runs or changed code | M81's plan | (1) Stryker.NET, the user's tool; (2) a window and the editor's gutter; (3) both, changed code by default | open |
-| D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | open |
+| D75 | [M82](#m82--dependency-audit)'s questions: (1) the SBOM's format; (2) a licence allow list and where it lives; (3) whether NuGet's audit warnings link to the window | M82's plan | (1) CycloneDX JSON, SPDX too; (2) yes, per solution; (3) yes | settled 2026-12-24 by the maintainer ([ADR 0154](adr/0154-dependency-audit.md)): (1) both, picked when saving; (2) yes, per solution; (3) yes; and a vulnerable transitive package is fixed by updating the package that brings it in, else by pinning it |
 | D76 | [M83](#m83--grpc-requests)'s questions: (1) requests in `.http` files or a format of their own; (2) streaming calls in the editor; (3) descriptors from `.proto` files, reflection or both | M83's plan | (1) `.http` files, as the classic IDE's REST requests; (2) yes; (3) both | open |
-| D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | open |
+| D77 | [M84](#m84--public-api-compatibility)'s questions: (1) the baseline: the package source's latest stable or a chosen version; (2) a window, the Error List or both; (3) accepting a breaking change | M84's plan | (1) the latest stable, changeable; (2) both; (3) `CompatibilitySuppressions.xml` with a reason | settled by the maintainer, 2026-12-25: as recommended |
 | D78 | [M85](#m85--scratch-files)'s questions: (1) where scratches live; (2) which languages run; (3) per user or per solution; (4) New Scratch File's key | M85's plan | (1) the user data folder; (2) C# (file-based apps), SQL and HTTP; (3) per user | decided 2026-12-22 by the maintainer: (1) and (3) per user, in the user data folder's `scratches`; (2) C# as file-based apps, SQL on a Database Explorer connection, HTTP sends, the others edit only; (4) `Ctrl+Alt+Shift+Insert` (ADR 0146) |
 | D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
-| D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | open |
+| D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | settled by the maintainer, 2026-12-25: a `.dgml` code map that opens with projects and direct packages, transitive ones behind a toggle |
 | D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | (1) AI Console's CLIs and AI Chat's agents, agent mode included; (2) from the prompt to the answer: the CLI's hooks (Claude, Codex) or ACP's prompt and response, else Enter in the console; (3) a Git folder of Codalus's own in the user's state; (4) both: an Agent Changes window with a diff, and Keep and Undo inline in editors; (5) a three-way merge that keeps your edits, the merge editor on a conflict; (6) 30 days, 1 GB per workspace, both settings; two pull requests (M88a, M88b) | settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)) |
 | D82 | [M89](#m89--parallel-agents-in-worktrees)'s questions: (1) where worktrees go; (2) how many at once; (3) a window per worktree or one window; (4) how a task ends | M89's plan | (1) beside the repository, outside its folder; (2) a setting, 3 by default; (3) the Agents window, a window per worktree on request; (4) merge, pull request or discard | open |
 | D83 | [M90](#m90--send-to-agent-from-every-window)'s questions: (1) a reference the agent resolves or the content pasted; (2) which windows first; (3) the prompts | M90's plan | (1) a reference, through `get_context`; (2) the Error List, Test Explorer, the exception helper, Requests; (3) one per kind, editable | open |
 | D84 | [M91](#m91--see-what-the-agent-is-doing)'s questions: (1) what's marked; (2) Follow Agent on by default; (3) where the plan shows | M91's plan | (1) files read and changed; (2) off; (3) beside the console or chat | **decided 2026-12-23** by the maintainer, as recommended (ADR 0150) |
 | D85 | [M92](#m92--agent-sessions-as-history)'s questions: (1) what's kept; (2) for how long; (3) how a commit links to its session | M92's plan | (1) prompts, tool calls, turns, redacted; (2) 90 days, a setting; (3) the IDE's own note, a trailer only when turned on | open |
 | D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | **decided 2026-12-23** by the maintainer: (1) every agent's rules files, nested ones too, not skills or commands; (2) from the solution, an agent's pass optional; (3) `AGENTS.md`, with an import only where an agent wouldn't read it (ADR 0151) |
-| D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | open |
+| D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | settled by the maintainer, 2026-12-25: on demand, a setting for every commit, with the IDE's findings and the repository's rules; who answers follows from ADR 0097 |
 | D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | open |
 | D89 | [M96](#m96--f-round-2)'s questions: (1) who gets the new tools: everyone at once, or an update offered; (2) a C# project F# needs that isn't built: built by itself or offered; (3) where F# tests are read from source: FsAutoComplete's `fsharp/testDetected` or a scanner of our own | M96's plan | (1) offered, as the first install was, with the installed version kept working until then; (2) built by itself in a trusted folder, with a setting; (3) FsAutoComplete's, once it's shown to cover files that aren't open | **decided 2026-12-24** by the maintainer: (1) the tools update by themselves, with no question; (2) built by itself, once per open, in a trusted folder, with a setting; (3) Codalus reads the files itself, for all four frameworks and without the F# tools (ADR 0153) |
 | D90 | [M97](#m97--f-expressions-in-the-debugger)'s questions: (1) how F# is evaluated: translated to what the debugger's interpreter reads, compiled by FSharp.Compiler.Service, or both; (2) where the compiler runs; (3) whether netcoredbg gets it | M97's plan | (1) both: the interpreter first, the compiler for the rest, as for C# (ADR 0094); (2) a process of its own, a component downloaded on first use; (3) no | open |
@@ -5244,4 +5244,8 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-23: M91 built ([m91](checkpoints/m91.md), [ADR 0150](adr/0150-agent-activity.md)): running agents' files marked, Follow Agent, their plans and the status bar; D84 settled by the maintainer.
 - 2026-12-23: M93 built ([m93](checkpoints/m93.md), [ADR 0151](adr/0151-agent-rules.md)): the Agent Rules node and its checks, Generate Agent Rules, the imports other agents need and `get_project_rules`; D86 settled by the maintainer.
 - 2026-12-24: M96 built ([m96](checkpoints/m96.md), [ADR 0153](adr/0153-fsharp-round-2.md)): the current F# tools with updates of their own, C# projects built when F# needs them, and F# tests read from the source; D89 settled by the maintainer. 1.6's milestones are all built.
+- 2026-12-24: M82 built ([m82](checkpoints/m82.md), [ADR 0154](adr/0154-dependency-audit.md)): Dependency Audit, the first of 1.7. It reads NuGet in the build host rather than `dotnet list package`, and its agents' tool is `audit_packages`.
+- 2026-12-25: M84 built ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)): Compare API with Released Version, D77 settled by the maintainer the same day.
+- 2026-12-25: M87 built ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)): View Dependency Graph, a code map of the solution's projects and packages, D80 settled by the maintainer the same day.
+- 2026-12-25: M94 built ([m94](checkpoints/m94.md), [ADR 0157](adr/0157-ai-review-before-commit.md)): Review Changes with AI, in a list and in the diffs, on demand or at every commit, D87 settled by the maintainer the same day. 1.7's milestones are all built.
 - 2026-12-26: Grok Build added to the agents Connect offers and to AI Console, a user's request (#942; [ADR 0083](adr/0083-connecting-external-agents-from-templates.md), [ADR 0095](adr/0095-ai-console-an-agents-own-cli-in-the-terminal.md), their amendments).

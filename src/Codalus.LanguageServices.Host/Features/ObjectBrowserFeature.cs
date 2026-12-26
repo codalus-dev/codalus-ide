@@ -251,8 +251,10 @@ internal static class ObjectBrowserFeature
         return DocumentationCommentId.GetFirstSymbolForDeclarationId(declaration, compilation);
     }
 
+    internal static string TypeName(INamedTypeSymbol type) => type.ToDisplayString(s_typeName);
+
     /// <summary>How the declaration reads: <c>public sealed class Circle</c>, <c>public override double Area()</c>.</summary>
-    private static string Declaration(ISymbol symbol)
+    internal static string Declaration(ISymbol symbol)
     {
         if (symbol is INamespaceSymbol ns)
         {
@@ -261,6 +263,7 @@ internal static class ObjectBrowserFeature
 
         var access = symbol.DeclaredAccessibility switch
         {
+            _ when symbol is IFieldSymbol { ContainingType.TypeKind: TypeKind.Enum } => string.Empty, // Closed = 3
             Accessibility.Public => "public ",
             Accessibility.Protected => "protected ",
             Accessibility.Internal => "internal ",
@@ -317,7 +320,7 @@ internal static class ObjectBrowserFeature
         }
     }
 
-    private static int Kind(ISymbol symbol) => symbol switch
+    internal static int Kind(ISymbol symbol) => symbol switch
     {
         INamespaceSymbol => SymbolKind.Namespace,
         INamedTypeSymbol { TypeKind: TypeKind.Interface } => SymbolKind.Interface,

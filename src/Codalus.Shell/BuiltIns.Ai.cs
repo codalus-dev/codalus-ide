@@ -111,6 +111,7 @@ internal static partial class BuiltIns
         Add("ai.triggerInlineSuggestion", "Trigger Inline Suggestion", () => shell.ActiveEditor?.Controller?.InlineSuggestions.TriggerAsync() ?? Task.CompletedTask, "aiEnabled && activeDocumentKind == textFile");
         Add("ai.generateTests", "Generate Tests with AI", shell.GenerateTestsWithAiAsync, "aiEnabled && activeDocumentKind == textFile");
         Add("ai.generateCommitMessage", "Write the Commit Message with AI", shell.GenerateCommitMessageAsync, "aiEnabled && gitRepository");
+        Add("ai.reviewChanges", "Review Changes with AI", shell.ReviewChangesWithAiAsync, "aiEnabled && gitRepository");
         Add("ai.explainTest", "Ask AI Why the Test Fails", shell.ExplainTestWithAiAsync, "aiEnabled && testExplorerSelection");
 
         // External agents from templates (D43, ADR 0083): offered while AI is off too (Connect can turn it on).
@@ -165,6 +166,7 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.turns.show", "1-chat"),
             Item(ToolsAiMenu, "ai.followAgent", "1-chat") with { Checked = WhenClause.Parse("followAgent") },
             Item(ToolsAiMenu, "ai.generateCommitMessage", "1-chat", "aiEnabled"),
+            Item(ToolsAiMenu, "ai.reviewChanges", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.explainTest", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.rules.generate", "1-rules", "solutionOpen"),
             Item(ToolsAiMenu, "ai.rules.import", "1-rules", "solutionOpen"),

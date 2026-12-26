@@ -92,6 +92,17 @@ public sealed partial class ErrorListView : UserControl, IPaneView
             MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.goTo", "Go To"), "go-to", click: () => _ = vm.OpenAsync(row)),
             MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.copy", "Copy"), "copy", click: () => _ = TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard ? Infrastructure.SafeClipboard.TrySetTextAsync(clipboard, ErrorListViewModel.CopyText(row)) : Task.CompletedTask),
         };
+        if (ErrorListViewModel.IsPackageVulnerability(row) && vm.ShowInDependencyAudit is { } showInAudit)
+        {
+            items.Insert(1, MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.showInDependencyAudit", "Show in Dependency Audit"), "shield", click: () => showInAudit(row)));
+        }
+
+        if (ErrorListViewModel.IsApiChange(row) && vm.ShowInApiChanges is not null)
+        {
+            // Where Go To would go: named for it.
+            items[0] = MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.showInApiChanges", "Show in API Changes"), "compare", click: () => _ = vm.OpenAsync(row));
+        }
+
         if (vm.CanUseAi())
         {
             items.Add(new Separator());

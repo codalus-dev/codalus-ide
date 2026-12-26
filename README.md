@@ -39,7 +39,7 @@
   - Configurations, multi-targeting, restore, and templates for new projects.
   - Project property pages that show where each value comes from, launch profiles, the Reference Manager, Configuration Manager, build dependencies, unloading projects, solution filters and SDK selection.
   - Folder trust: untrusted code doesn't run.
-- **NuGet**: a package manager for projects and the solution (browse, installed with transitive packages, updates, consolidate), Central Package Management, package sources with source mapping, Pack, and .NET tools.
+- **NuGet**: a package manager for projects and the solution (browse, installed with transitive packages, updates, consolidate), Central Package Management, a dependency audit of the whole solution (vulnerable, deprecated and outdated packages, their licences, fixes with a preview), a graph of the solution's projects and packages with every path to one, a library's API changes since its last release with the breaking ones marked, package sources with source mapping, Pack, and .NET tools.
 - **Editor**:
   - Tabs with preview and split views, multiple carets, folding, a minimap and find/replace.
   - C# on Roslyn with your analyzers and source generators: semantic highlighting, completion, signature help, Quick Info, live diagnostics with an Error List.

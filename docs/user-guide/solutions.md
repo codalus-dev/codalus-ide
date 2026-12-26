@@ -124,7 +124,7 @@ Packages are restored in the background when a trusted solution opens (setting *
 **Properties** (a project's context menu, **Alt+Enter** in the Solution Explorer, or Project → Project Properties) opens the project's property pages:
 - **Application**: target frameworks, output type, assembly name, default namespace, nullable, implicit usings, language version
 - **Build**: conditional compilation symbols, platform target, optimization, warnings and errors, debug symbols
-- **Package**: what `dotnet pack` writes (id, version, authors, license, README, icon, symbols)
+- **Package**: what `dotnet pack` writes (id, version, authors, license, README, icon, symbols), and package validation with its baseline version
 - **Code Analysis**: analysis level and mode, code style enforcement
 - **Signing**: strong naming
 - **Debug**: the launch profiles of `Properties/launchSettings.json` (what F5 and Ctrl+F5 start): arguments, working directory, environment variables, app URL and browser

@@ -73,6 +73,7 @@ With **Next Edit Suggestions** on (`ai.nextEdit.enabled`), the IDE predicts your
 
 Where AI can help with something the IDE already shows, there's an action for it. Each one runs only when you choose it, and shows only while AI assistance is on.
 - **Git Changes: ✦** next to the message box writes the commit message for what **Commit** will commit, in the style of the repository's recent subjects: the staged changes, or, when nothing is staged, all the changes, new files included, as **Commit All** commits them. Files that are never sent are named, not shown. While it writes, the bottom of the message box says **Writing with AI…** with a moving bar, and ✦ waits until it's done; an answer with no message, or no changes to describe, says so in a notification.
+- **Git Changes: the review button** beside ✦ (also **Git > Review Changes with AI**) has the change reviewed before you commit it: see [Review changes before a commit](#review-changes-before-a-commit).
 - **Create Pull Request: Write with AI** writes the title and description from the branch's commits and diff.
 - **The exception helper: Ask AI.** When the debugger stops on an exception, Ask AI asks AI Chat why it was thrown, with the exception, its stack, the call stack and the code around the current statement.
 - **Test Explorer: Ask AI Why It Fails** (on a failed test's context menu, or **Tools > AI**) asks AI Chat with the test's message, expected and actual values, stack, output and test file.
@@ -82,6 +83,23 @@ Where AI can help with something the IDE already shows, there's an action for it
 - **The Error List**: a row's menu has **Fix with AI** (it opens the file at the error and fixes it as above) and **Explain with AI** (AI Chat explains it, with the lines around it), beside **Go To** and **Copy**.
 - **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); the assistant creates the test file through the preview.
 - **A CPU profiling report: Summarize with AI** asks AI Chat where the time goes, with the report's summary and its top 40 functions.
+
+## Review changes before a commit
+
+*From 1.7.* **Git > Review Changes with AI** (the review button beside ✦ in Git Changes, **Tools > AI**, or the palette) reviews what **Commit** will commit: the staged changes, or, when nothing is staged, all of them, new files included. The comments open in a tab, **AI Review**, the most serious first, each with a severity (High, Medium, Low), its file and its line.
+
+- **`Enter` or a double-click** opens the file's diff at the line. The comments also show in the diffs themselves, above their lines: click one to read all of it.
+- **Fix with AI** (✦ on the comment, in its menu and in the diff) opens the file and shows a fix to apply, as for an error. Save the file (and stage it, if you reviewed staged changes) to commit the fix.
+- **Dismiss** (`Delete`) takes the comment off the list.
+- **Review Again** reviews the changes as they are now; **Stop** ends a review that's running.
+
+**A branch or two commits:** the review button of a [comparison](git.md#the-branch-drop-down) reviews what the other side changes. There's no Fix there, as that text is committed already.
+
+**At every commit:** turn on **Review Before Commit** (`ai.review.beforeCommit`, off by default), and each commit from Git Changes is reviewed first. With nothing to say, the commit goes on by itself. With comments, or when the review fails, Codalus asks whether to commit anyway. A change you've had reviewed already isn't sent again, so after you've fixed or dismissed the comments the same commit goes through; a fix is a new change, and is reviewed.
+
+**What it sends:** the diff, with a few lines around each change; the errors and warnings the IDE shows in the changed files; the tests that failed in the last run; the breaking changes [Compare API with Released Version](packages.md) listed; and the repository's `AGENTS.md` files that hold for the changed files (or, without any, the rules file of one other agent). Nothing is built or run for it. It goes to your provider, or to the external agent picked in AI Chat. Files that are never sent (below) are named on the tab as not reviewed.
+
+**Limits:** AI can be wrong, and can miss things: check each comment. A review sends at most about 380,000 characters of diff, in up to 8 requests, and names the files that didn't fit. A folder in restricted mode isn't reviewed. The commits agents make with the IDE's tools aren't reviewed by the setting.
 
 ## Agent mode
 
@@ -133,7 +151,7 @@ Tell the agent to skip any of this when you don't want it.
 | Changing code | `rename_symbol` (through the compiler, across files), `get_code_actions` and `apply_code_action` (the light bulb's fixes and refactorings at a line), `format_document`, `replace_in_files` (Replace in Files' engine) |
 | Hot Reload and profiling | `apply_code_changes` (to the program being debugged, or run under Hot Reload), `profile_start` and `profile_stop` (a CPU profile's hot path and top functions), `memory_snapshot` (the largest types and their paths to a root, the types and single objects that keep the most alive, each object with its path to a root; it is kept as the baseline, and the garbage collector's moves are recorded after it for up to 30 minutes), `memory_compare` (another snapshot of the same program compared with the baseline object by object: the objects created and freed since, by type, and what holds the new ones, each with its path to a root); all three take a compose service the IDE runs in fast mode by its name (`service`, on Linux); `app_requests` (reads: the requests the ASP.NET Core app being run, debugged, profiled or run with Hot Reload (an Aspire resource and, on Linux, a compose service too) served since the Requests window started listening, which the first call opens, with their database commands, rows and parameters as the app logs them, and their N+1, slow and failed marks; [the Requests window](profiling.md#the-requests-window)) |
 | Git | `git_status`, `git_diff`, `git_log`, `git_file_history`, `git_blame`, `git_conflicts`; `git_stage`, `git_unstage`, `git_commit`, `git_stash`, `git_checkout`, `git_resolve`. Never a push, pull, fetch, reset, rebase, amend or a forced operation |
-| Packages and EF Core | `list_packages`, `search_packages`, `add_package`, `update_package`, `remove_package` (through the NuGet Package Manager's path, with your feeds and credentials); `list_migrations`, `add_migration`, `apply_migrations`, `script_migrations` (through the Entity Framework window and your `dotnet-ef`) |
+| Packages and EF Core | `list_packages`, `search_packages`, `audit_packages`, `add_package`, `update_package`, `remove_package` (through the NuGet Package Manager's path, with your feeds and credentials); `list_migrations`, `add_migration`, `apply_migrations`, `script_migrations` (through the Entity Framework window and your `dotnet-ef`) |
 | Kubernetes | `kubernetes_contexts`, `kubernetes_list`, `kubernetes_describe`, `kubernetes_get` (a secret's values redacted), `kubernetes_logs`; `kubernetes_apply` (after the cluster's dry run), `kubernetes_delete`, `kubernetes_scale`, `kubernetes_restart`, which ask you every time, whatever `ai.agent.ideActions` says ([Kubernetes](kubernetes.md#ai-agents)) |
 | Services | `list_services` (compose services and Aspire resources, with their state), `service_start`, `service_stop`, `service_restart`, `service_debug`, `service_logs`, `service_traces`, `service_metrics` |
 | The IDE | `list_commands` and `run_command` (a command by its ID, under its own enablement; never exit, sign-ins, plugin installs, settings sync, trust and the like), `get_settings` (never secrets), `ide_screenshot`, `terminal_send` (typing into the integrated terminal) |

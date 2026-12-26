@@ -863,6 +863,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // #79, D43: Connect to Claude… from AI Chat's off state, with stand-in node and npx: the requirements, the exact
         // commands and the consent shown; Cancel writes nothing. No network, no agent.
+        await StepAsync("ai.review", "M94", "Review Changes with AI on a mock server: a comment on a changed line in the AI Review tab and above that line in the file's diff, dismissed", AiReviewStepAsync, "projects.open").ConfigureAwait(true);
         await StepAsync("ai.connect", "D43", "AI Chat's off state offers the one-click agents; Connect to Claude shows its requirements, sign-in and exact commands, and Cancel writes nothing", AiConnectStepAsync).ConfigureAwait(true);
 
         // ADR 0095: AI Console, with a stand-in for the agent's CLI on the shell's agent search path. No network, no agent.
@@ -1002,11 +1003,78 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => vm.Rows.Any(r => r is { Id: "Codalus.Sample.Text", IsTransitive: true }), "the new transitive dependency is listed", 120).ConfigureAwait(true);
         }, "projects.open").ConfigureAwait(true);
 
+        await StepAsync("packages.audit", "M82", "Audit Dependencies lists the solution's packages with what brings each in, plans an update, and writes the bill of materials", async () =>
+        {
+            var offline = shell.Packages.Offline;
+            shell.Packages.Offline = true; // the fixture's local feed only
+            try
+            {
+                var vm = shell.OpenDependencyAudit() ?? throw new SmokeFailure("Dependency Audit did not open.");
+                await WaitAsync(() => vm is { IsLoading: false, Rows.Count: > 0 }, "the audit lists the packages", 120).ConfigureAwait(true);
+                vm.Selected = vm.Rows.FirstOrDefault(r => r.Id == "Codalus.Sample.Text" && r.Entry.BroughtBy.Count > 0)
+                              ?? throw new SmokeFailure($"No Codalus.Sample.Text that another package brings in; rows: {string.Join(", ", vm.Rows.Select(r => $"{r.Id} {r.Version} ({r.UsedBy})"))}; error: {vm.Error ?? "none"}.");
+                Check(vm.Selected.Entry.BroughtBy.Any(b => b.StartsWith("Codalus.Sample.Greeting/", StringComparison.Ordinal)), "Codalus.Sample.Greeting brings in Codalus.Sample.Text");
+                var greeting = vm.Rows.First(r => r.Id == "Codalus.Sample.Greeting");
+                var plan = await shell.Packages.PlanFixesAsync([new Projects.Protocol.PackageFixRequest(greeting.Id, greeting.Version, Latest: true)], prerelease: false, pinTransitive: false, CancellationToken.None).ConfigureAwait(true);
+                Check(plan.Fixes.Length + plan.Blocked.Length > 0, "the update is planned, or said why not");
+                using var bom = new MemoryStream();
+                Workbench.Packages.CycloneDxWriter.Write(bom, await shell.Packages.AuditAsync(prerelease: false, CancellationToken.None).ConfigureAwait(true), "Packages", ShellInfo.Version, DateTimeOffset.UtcNow, Guid.NewGuid());
+                Check(System.Text.Encoding.UTF8.GetString(bom.ToArray()).Contains("pkg:nuget/Codalus.Sample.Text@", StringComparison.Ordinal), "the bill of materials names the packages");
+            }
+            finally
+            {
+                shell.Packages.Offline = offline;
+            }
+        }, "packages.manage").ConfigureAwait(true);
+
+        await StepAsync("packages.dependencyGraph", "M87", "View Dependency Graph draws the solution's projects and packages, with every path to one that another package brings in", async () =>
+        {
+            await shell.Workbench.Commands.ExecuteAsync("packages.viewDependencyGraph", [], CancellationToken.None).ConfigureAwait(true);
+            var graph = shell.Layout.ActiveDocument as Views.CodeMapDocument ?? throw new SmokeFailure("View Dependency Graph opened no graph.");
+            string Shown() => $"shown: {string.Join(", ", graph.NodeVisuals.Select(n => n.Label))}; error: {graph.Error ?? "none"}; {graph.Note}";
+            await WaitAsync(() => !graph.IsBusy && graph.NodeVisuals.Any(n => n.Label == "Plain"), () => $"the projects show ({Shown()})", 60).ConfigureAwait(true);
+            Check(graph.Error is null, $"the layout came from the language host, not the fallback ({graph.Error})");
+            graph.ShowTransitive = true;
+            await WaitAsync(() => !graph.IsBusy && graph.LinkVisuals.Any(l => l.Source.StartsWith("package:codalus.sample.greeting/", StringComparison.Ordinal) && l.Target.StartsWith("package:codalus.sample.text/", StringComparison.Ordinal)), () => $"Codalus.Sample.Greeting brings in Codalus.Sample.Text ({Shown()})", 60).ConfigureAwait(true);
+            await WebsiteScreenshotAsync("smoke-test-dependency-graph.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+            var all = graph.NodeVisuals.Count;
+            graph.ShowPathsTo(graph.LinkVisuals.First(l => l.Target.StartsWith("package:codalus.sample.text/", StringComparison.Ordinal)).Target);
+            await WaitAsync(() => !graph.IsBusy && graph.HasPaths && graph.NodeVisuals.Count < all && graph.NodeVisuals.Any(n => n.Label.StartsWith("Codalus.Sample.Text ", StringComparison.Ordinal)), () => $"only the paths to Codalus.Sample.Text show ({Shown()})", 60).ConfigureAwait(true);
+            shell.Layout.CloseDocument(graph);
+        }, "packages.manage").ConfigureAwait(true);
+
         await StepAsync("packages.pack", "M9", "Pack writes the project's NuGet package", async () =>
         {
             var created = await shell.PackAsync(PlainProject).ConfigureAwait(true);
             Check(created.Count == 1 && File.Exists(created[0]) && created[0].EndsWith("Plain.1.0.0.nupkg", StringComparison.Ordinal), "Plain.1.0.0.nupkg was created");
         }, "packages.manage").ConfigureAwait(true);
+
+        await StepAsync("packages.compareApi", "M84", "Compare API with Released Version finds a type that's gone since the released assembly, with its declaration, lists it in the Error List, and accepts it with a reason", async () =>
+        {
+            // What was released: the project with one more type, built by Pack.
+            var folder = Path.GetDirectoryName(PlainProject)!;
+            var type = Path.Combine(folder, "SmokeReleased.cs");
+            var released = Path.Combine(Work, "released", "Plain.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(released)!);
+            await File.WriteAllTextAsync(type, "namespace Smoke { public class SmokeReleased { } }\n").ConfigureAwait(true);
+            Check((await shell.PackAsync(PlainProject).ConfigureAwait(true)).Count == 1, "the project with the type is packed");
+            File.Copy(Directory.EnumerateFiles(Path.Combine(folder, "bin"), "Plain.dll", SearchOption.AllDirectories).MaxBy(File.GetLastWriteTimeUtc)!, released, overwrite: true);
+            File.Delete(type);
+
+            var api = shell.OpenApiChanges(PlainProject, new ApiBaselineChoice(null, released)) ?? throw new SmokeFailure("API Changes did not open.");
+            await WaitAsync(() => api is { IsLoading: false, IsEmpty: false }, "the project is built and compared", 300).ConfigureAwait(true);
+            await WaitAsync(() => api.Rows.Any(r => r is { Name: "SmokeReleased", IsBreaking: true, Released: "public class SmokeReleased", Current: null }), $"the removed type is a breaking change with its declaration (rows: {string.Join(", ", api.Rows.Select(r => $"{r.Change} {r.Name} [{r.Released}]"))}; error: {api.Error ?? "none"})", 120).ConfigureAwait(true);
+            Check(shell.Languages.Diagnostics.For(PlainProject).Any(d => d.Code == "CP0001"), "the Error List has it as CP0001");
+            api.Selected = api.Rows.First(r => r.Name == "SmokeReleased");
+            await WebsiteScreenshotAsync("smoke-test-api-changes.png", ErrorListViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+            api.AcceptCommand.Execute(null);
+            await WaitAsync(() => shell.Dialogs.Request is not null, "Accept asks for the reason").ConfigureAwait(true);
+            shell.Dialogs.InputText = "Smoke test";
+            shell.Dialogs.Buttons.First(b => b.IsDefault).Command.Execute(null);
+            var suppressions = Path.Combine(folder, "CompatibilitySuppressions.xml");
+            await WaitAsync(() => File.Exists(suppressions) && api.Selected is { IsAccepted: true, Reason: "Smoke test" }, "the change is accepted with its reason").ConfigureAwait(true);
+            File.Delete(suppressions);
+        }, "packages.pack").ConfigureAwait(true);
 
         // M9: project properties and solution management (ADR 0013), on the same solution.
         await StepAsync("projects.properties", "M9", "Property pages show provenance and edit the project; Configuration Manager; unload and reload", async () =>
@@ -1130,6 +1198,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Run("markdown.togglePreview");
             await WaitAsync(() => !split.IsCollapsed && split.Preview.IsVisible, "Toggle Preview shows it again").ConfigureAwait(true);
         }).ConfigureAwait(true);
+
+        await StepAsync("packages.auditFix", "M82", "Audit Dependencies on a mock feed with advisories: a vulnerable package that another one brings in is listed, and fixed by updating that one", AuditFixStepAsync, "projects.open").ConfigureAwait(true);
 
         await StepAsync("web.http", "M15", "The Endpoints Explorer, and a .http request to the running web app", async () =>
         {

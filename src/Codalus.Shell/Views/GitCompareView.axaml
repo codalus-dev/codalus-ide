@@ -23,6 +23,7 @@
             <controls:SegmentedControlItem Icon="type-hierarchy" Content="{l:T gitCompare.tree}" />
             <controls:SegmentedControlItem Icon="list" Content="{l:T gitCompare.list}" />
           </controls:SegmentedControl>
+          <Button x:Name="ReviewButton" Classes="toolbar icon" controls:ButtonIcon.Kind="comment" IsVisible="{Binding IsEnabled, Source={x:Static l:AiUi.Current}}" IsEnabled="{Binding HasFiles}" ToolTip.Tip="{l:T gitCompare.reviewWithAi}" AutomationProperties.Name="{l:T gitCompare.reviewWithAi}" />
           <Button x:Name="RefreshButton" Classes="toolbar icon" controls:ButtonIcon.Kind="refresh" ToolTip.Tip="{l:T gitCompare.refresh}" AutomationProperties.Name="{l:T gitCompare.refresh}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

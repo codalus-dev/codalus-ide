@@ -144,6 +144,18 @@ public sealed class ErrorListViewModel : ObservableObject
     /// <summary>Fix with AI for a row (M51): opens it, then fixes the diagnostic at the caret through the preview.</summary>
     public Func<ErrorListRow, Task>? FixWithAi { get; set; }
 
+    /// <summary>Opens the dependency audit at the package that one of NuGet's audit warnings names (M82).</summary>
+    public Action<ErrorListRow>? ShowInDependencyAudit { get; set; }
+
+    /// <summary>NuGet's audit warnings: a package with a known vulnerability, low (NU1901) to critical (NU1904).</summary>
+    public static bool IsPackageVulnerability(ErrorListRow row) => row.Code is "NU1901" or "NU1902" or "NU1903" or "NU1904";
+
+    /// <summary>Opens the API changes of a row's project at the row's change (M84).</summary>
+    public Action<ErrorListRow>? ShowInApiChanges { get; set; }
+
+    /// <summary>A breaking change of a library's public API, from the API changes window or package validation after a pack (CP0001 and up).</summary>
+    public static bool IsApiChange(ErrorListRow row) => row.Code is ['C', 'P', '0', '0', _, _];
+
     /// <summary>Explain with AI for a row (M51): asks AI Chat about it with the code around it.</summary>
     public Func<ErrorListRow, Task>? ExplainWithAi { get; set; }
 
@@ -771,7 +783,17 @@ public sealed class ErrorListViewModel : ObservableObject
     public static string CopyText(ErrorListRow row) =>
         string.Join('\t', row.Code, row.Description, row.Project, row.File, row.Line.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-    public Task OpenAsync(ErrorListRow row) => row.Path.Length == 0 ? Task.CompletedTask : _open(row.Path, row.Position);
+    /// <summary>Opens where the row points. An API change points at its window: a removed member has no line, and the SDK's error names its own targets file.</summary>
+    public Task OpenAsync(ErrorListRow row)
+    {
+        if (ShowInApiChanges is { } showInApi && IsApiChange(row))
+        {
+            showInApi(row);
+            return Task.CompletedTask;
+        }
+
+        return row.Path.Length == 0 ? Task.CompletedTask : _open(row.Path, row.Position);
+    }
 
     /// <summary>
     /// The project name of each file, as <see cref="ProjectOf"/> finds it, from one index of the projects' items: looking

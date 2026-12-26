@@ -29,6 +29,7 @@
     <Compile Include="..\..\src\Codalus.Projects.Host\Packages\VerifiedOwner.cs" Link="Host\VerifiedOwner.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\Packages\ChildProcesses.cs" Link="Host\ChildProcesses.cs" />
     <Compile Include="..\Shared\MockHttpServer.cs" Link="Shared\MockHttpServer.cs" />
+    <Compile Include="..\Shared\MockAuditFeed.cs" Link="Shared\MockAuditFeed.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- MSBuild's string cache, which StringCacheGate keeps from being cleared under MSBuild work (the real thing, run here). -->

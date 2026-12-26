@@ -38,7 +38,7 @@ public sealed class CodeMapLegendItem(string category, Action changed) : Observa
 /// the dependencies between them, from the C# language host, laid out by it (MSAGL). Groups expand and collapse,
 /// related items are added from a node, nodes open their code, and the map saves as DGML.
 /// </summary>
-public sealed class CodeMapDocument : ShellDocument, ISavableDocument
+public sealed partial class CodeMapDocument : ShellDocument, ISavableDocument
 {
     private static int s_untitled;
 
@@ -54,13 +54,14 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     private string? _selectedId;
     private bool _busy;
 
-    public CodeMapDocument(string? path, ICodeMapHost host, Func<string, Task<string?>> pickSavePath)
+    public CodeMapDocument(string? path, ICodeMapHost host, Func<string, Task<string?>> pickSavePath, IDependencyGraphHost? dependencies = null, string? title = null)
     {
         Path = path;
         _host = host;
+        _dependencies = dependencies;
         _pickSavePath = pickSavePath;
         Id = path is null ? "dgml:untitled:" + Interlocked.Increment(ref s_untitled) : IdFor(path);
-        Title = path is null ? Localizer.Format("codeMap.untitled", "CodeMap{0}.dgml", s_untitled) : System.IO.Path.GetFileName(path);
+        Title = path is null ? title ?? Localizer.Format("codeMap.untitled", "CodeMap{0}.dgml", s_untitled) : System.IO.Path.GetFileName(path);
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync());
         RelayoutCommand = new RelayCommand(() => _ = RelayoutAsync(unpin: true, fit: true));
         ToggleDirectionCommand = new RelayCommand(() =>
@@ -72,6 +73,7 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
         CollapseCommand = new RelayCommand(() => ToggleSelected(expand: false), () => Selected is { } node && Map.IsGroup(node) && node.Expanded);
         GoToCodeCommand = new RelayCommand(() => Activate(_selectedId), () => Selected is { Uri: not null });
         RemoveCommand = new RelayCommand(() => Remove(_selectedId is null ? [] : [_selectedId]), () => Selected is not null);
+        InitializeDependencies();
         RelatedCommand = new RelayCommand(relation => _ = AddRelatedAsync(_selectedId, relation as string ?? "calls"), relation => Selected is { External: false } node && CanRelate(node, relation as string ?? "calls"));
     }
 
@@ -160,7 +162,11 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     /// <summary>Whether to say how to put something on the map.</summary>
     public bool IsMapEmpty => Map.IsEmpty && !_busy;
 
-    public string EmptyText => Localizer.Get("codeMap.empty", "Nothing is on this map yet. Use Architecture > Generate Code Map for Solution, or Show on Code Map in the editor, Solution Explorer or Class View.");
+    public string EmptyText => IsDependencyGraph
+        ? _graph is { Nodes.Count: > 0 }
+            ? Localizer.Get("dependencyGraph.noMatch", "No project or package here has that in its name. Packages that others bring in are searched too when Transitive Packages is on.")
+            : Localizer.Get("dependencyGraph.empty", "The solution has no loaded projects.")
+        : Localizer.Get("codeMap.empty", "Nothing is on this map yet. Use Architecture > Generate Code Map for Solution, or Show on Code Map in the editor, Solution Explorer or Class View.");
 
     public MapNode? Selected => _selectedId is null ? null : Map.Find(_selectedId);
 
@@ -177,6 +183,7 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
                 }
 
                 OnPropertyChanged(nameof(CanShowRelated));
+                SelectionChanged();
             }
         }
     }
@@ -217,6 +224,7 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
             (text, _format) = await TextFiles.ReadAsync(Path, CancellationToken.None).ConfigureAwait(true);
             var graph = DgmlGraph.Parse(text);
             Map = CodeMap.FromDgml(graph);
+            LoadDependencies(graph);
             Direction = graph.Direction is "LeftToRight" or "RightToLeft" ? "LeftToRight" : "TopToBottom";
             Error = null;
             IsModified = false;
@@ -371,6 +379,16 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     /// <summary>Asks for every visible node's links again (the code changed, or the map was just opened).</summary>
     public async Task RefreshAsync()
     {
+        if (IsDependencyGraph)
+        {
+            if (ReadDependencies())
+            {
+                await DrawDependenciesAsync(fit: false).ConfigureAwait(true);
+            }
+
+            return;
+        }
+
         // The Externals group is the map's own: the solution's answer has its assemblies.
         var parents = Map.VisibleNodes().Select(n => n.Parent == CodeMap.ExternalsId ? null : n.Parent).Distinct().ToList();
         var shown = Map.Nodes.Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
@@ -404,6 +422,26 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     {
         if (id is not null && Map.Find(id) is { } node)
         {
+            if (IsDependencyGraph)
+            {
+                // A project's file, or a package in the package manager; with the solution closed there's neither.
+                if (_graph is null && !ReadDependencies())
+                {
+                    return;
+                }
+
+                if (_graph!.Find(id) is { Path: { } path })
+                {
+                    _dependencies!.OpenProject(path);
+                }
+                else if (_graph.Find(id) is { } package)
+                {
+                    _dependencies!.ShowPackage(package.Name);
+                }
+
+                return;
+            }
+
             if (node.Uri is null)
             {
                 Status = Localizer.Format("codeMap.noSource", "{0} has no source to open.", node.Label);
@@ -530,7 +568,14 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
 
     private void UpdateLegend()
     {
-        foreach (var category in Map.LinkCategories().Where(c => Legend.All(l => l.Category != c)))
+        // A category whose last link is gone leaves (a cycle that was broken), unless it's hidden: that choice stays, and can be undone.
+        var categories = Map.LinkCategories().ToList();
+        foreach (var gone in Legend.Where(l => l.IsVisible && !categories.Contains(l.Category)).ToList())
+        {
+            Legend.Remove(gone);
+        }
+
+        foreach (var category in categories.Where(c => Legend.All(l => l.Category != c)))
         {
             Legend.Add(new CodeMapLegendItem(category, () =>
             {
@@ -637,13 +682,16 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
         foreach (var node in visible.Where(n => boxes.ContainsKey(n.Id)))
         {
             var box = boxes[node.Id];
-            _nodeVisuals.Add(new GraphNodeVisual(node.Id, node.Label, IconOf(node), node.Category)
+            _nodeVisuals.Add(new GraphNodeVisual(node.Id, node.Label, node.Category == DependencyGraph.ProjectCategory ? ProjectIconOf(node) : IconOf(node), node.Category)
             {
                 Box = new Rect(box.X, box.Y, box.Width, box.Height),
                 IsOpenGroup = groups.Contains(node.Id),
                 CanToggle = Map.IsGroup(node),
-                External = node.External,
+                External = node.External || node.Category == DependencyGraph.TransitiveCategory,
                 Parent = node.Parent,
+                Problem = IsDependencyGraph && node.Attributes.ContainsKey("Cycle"),
+                Warning = IsDependencyGraph && node.Attributes.ContainsKey("OtherVersions"),
+                Tip = IsDependencyGraph ? TipOf(node) : null,
             });
         }
 
@@ -692,6 +740,7 @@ public sealed class CodeMapDocument : ShellDocument, ISavableDocument
     /// <summary>The icon of a node's category, as Class View shows the same symbols.</summary>
     public static string IconOf(MapNode node) => node.Category switch
     {
+        DependencyGraph.PackageCategory or DependencyGraph.TransitiveCategory => "package",
         "Assembly" => "references",
         "Externals" => "folder",
         "Namespace" => "symbol-namespace",

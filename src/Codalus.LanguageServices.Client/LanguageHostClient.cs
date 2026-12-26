@@ -580,6 +580,14 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<BrowseDescription?> DescribeAsync(string project, string id, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.BrowseDescribe, new BrowseDescribeParams(project, id), ProtocolJsonContext.Default.BrowseDescribeParams, ProtocolJsonContext.Default.BrowseDescription, cancellationToken);
 
+    /// <summary><c>codalus/api/symbols</c>: how symbols are declared in a released assembly and in the project (M84).</summary>
+    public Task<ApiSymbolsResult> ApiSymbolsAsync(string project, string baseline, string[] ids, CancellationToken cancellationToken) =>
+        Invoke(Methods.ApiSymbols, new ApiSymbolsParams(project, baseline, ids), ProtocolJsonContext.Default.ApiSymbolsParams, ProtocolJsonContext.Default.ApiSymbolsResult, cancellationToken);
+
+    /// <summary><c>codalus/api/releasedDefinition</c>: a symbol's declaration in a released assembly (null: not found).</summary>
+    public Task<Location?> ApiReleasedDefinitionAsync(string project, string baseline, string id, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.ApiReleasedDefinition, new ApiSymbolsParams(project, baseline, [id]), ProtocolJsonContext.Default.ApiSymbolsParams, ProtocolJsonContext.Default.Location, cancellationToken);
+
     public Task<SourceGeneratedText?> SourceGeneratedTextAsync(string uri, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.SourceGeneratedText, new SourceGeneratedTextParams(new TextDocumentIdentifier(uri)), ProtocolJsonContext.Default.SourceGeneratedTextParams, ProtocolJsonContext.Default.SourceGeneratedText, cancellationToken);
 

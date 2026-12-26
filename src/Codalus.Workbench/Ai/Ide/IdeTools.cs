@@ -79,7 +79,7 @@ public static class IdeTools
         "in it (offScreen on run_project or debug_start keeps its windows out of the user's way). Change code through the IDE where it can:rename_symbol, get_code_actions and " +
         "apply_code_action, format_document and replace_in_files (each change one undo step in the IDE); apply_code_changes " +
         "for Hot Reload; profile_start, profile_stop, memory_snapshot and memory_compare for performance and leaks; app_requests for the requests a web app served, with their database commands (N+1, slow queries); git_* for status, diffs, history, " +
-        "commits and conflicts (never a push); list_packages, add_package and the *_migrations tools for NuGet and EF Core; " +
+        "commits and conflicts (never a push); list_packages, audit_packages, add_package and the *_migrations tools for NuGet and EF Core; " +
         "list_services and service_* for compose services and Aspire resources; kubernetes_* for the user's Kubernetes clusters (reads, and changes the user approves). Check your own changes before you say they are done: get_diagnostics and build after an " +
         "edit, run_tests for the tests that cover it, and when the change shows in a running app (a page, a window, its " +
         "output), start it with debug_start or run_project and check it, with browser_* for a web app; skip this only " +
