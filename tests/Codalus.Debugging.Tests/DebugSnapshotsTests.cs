@@ -16,6 +16,42 @@ public sealed class DebugSnapshotsTests
             [new SnapshotValue("line * 2", "6", "int")]);
 
     [Fact]
+    public async Task An_IDE_capture_reads_the_listed_expressions_before_the_values_members()
+    {
+        // netcoredbg reads a value's members by running its getters. A list's took the whole budget on Windows, and the
+        // expression the user asked for wasn't read (CI run 51778943560). Here the time is up once they are read.
+        var outOfTime = false;
+        await using var adapter = new CompoundDebugAdapterTests.FakeAdapter([new DapThread(1, "Main Thread")])
+        {
+            VariablesOf = reference =>
+            {
+                outOfTime |= reference == 20;
+                return reference switch
+                {
+                    9 => [new Variable("numbers", "{List<int>}", "List<int>", 20), new Variable("person", "{Person}", "Person", 30), new Variable("i", "0", "int")],
+                    20 => [new Variable("Count", "5", "int")],
+                    _ => [new Variable("Name", "\"Ada\"", "string")],
+                };
+            },
+        };
+        StackFrame[] frames = [Frame(1, "Main"), Frame(2, "Caller")];
+        var locals = new SnapshotValue[]?[frames.Length];
+        SnapshotValue[]? expressions = null;
+
+        await DebugService.ReadCaptureAsync(
+            adapter, frames, new SnapshotOptions(Depth: 1, Expressions: ["i * 2"]), locals, read => expressions = read, () => outOfTime, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["scopes 1", "variables 9", "evaluate i * 2 1", "variables 20"], adapter.Requests);
+        Assert.Equal("i * 2", Assert.Single(expressions!).Value); // the fake answers with the expression
+        Assert.Equal(["numbers", "person", "i"], locals[0]!.Select(v => v.Name));
+        Assert.Equal("5", Assert.Single(locals[0]![0].Children!).Value);
+        Assert.Null(locals[0]![1].Children); // the time was up: its members weren't read, nor the caller's values
+        Assert.Null(locals[1]);
+    }
+
+    private static StackFrame Frame(int id, string name) => new(id, name, new Source("Program.cs", "/src/App/Program.cs"), 12, 9);
+
+    [Fact]
     public void Captures_export_and_import_as_JSON_and_an_import_gives_way_to_the_next_capture()
     {
         var kept = new DebugSnapshots();
