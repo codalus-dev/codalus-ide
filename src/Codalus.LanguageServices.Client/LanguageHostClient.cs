@@ -723,9 +723,17 @@ public sealed class LanguageHostClient : IAsyncDisposable
             _progress[token] = progress!;
         }
 
+        var connection = _process.Connection;
         try
         {
-            return await InvokeNullable(Methods.FixAll, new FixAllParams(action, scope) { WorkDoneToken = token }, ProtocolJsonContext.Default.FixAllParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken).ConfigureAwait(false);
+            var edit = await InvokeNullable(Methods.FixAll, new FixAllParams(action, scope) { WorkDoneToken = token }, ProtocolJsonContext.Default.FixAllParams, ProtocolJsonContext.Default.WorkspaceEdit, cancellationToken).ConfigureAwait(false);
+            if (token is not null)
+            {
+                // The answer can overtake the reports sent before it, which the token's removal then dropped.
+                await connection.WhenDispatchedAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return edit;
         }
         finally
         {

@@ -14,6 +14,49 @@ namespace Codalus.Shell.Tests;
 [Collection(PoolBlockingTests.Name)]
 public sealed class SweepStallMonitorTests
 {
+    /// <summary>
+    /// The Intel Mac's smoke: two short collections' pause (run 51602879695), one of 1950 ms that kept 3 MB (51768912502),
+    /// and a UI thread left without a core (51746998837, 49837680159). Anywhere else all of a wait counts.
+    /// </summary>
+    [Theory]
+    [InlineData(1030, 967, 0, null, null, 1000, true, false)]
+    [InlineData(1030, 967, 0, null, null, 1000, false, true)] // any other machine: a pause counts
+    [InlineData(1030, 967, 1, null, null, 1000, true, true)] // a gen2 collection: the app's heap, not the machine
+    [InlineData(1600, 500, 0, null, null, 1000, true, true)] // the command's own work is over the limit too
+    [InlineData(2190, 1966, 0, null, null, 2000, true, false)]
+    [InlineData(5100, 4900, 0, null, null, 2000, true, true)] // a hang, whatever the machine does
+    [InlineData(2785, 34, 0, 784.0, 100.0, 2000, true, false)]
+    [InlineData(2785, 34, 0, 784.0, 100.0, 2000, false, true)] // any other machine: a busy one's delays count
+    [InlineData(2038, 28, 0, 100.0, 100.0, 2000, true, false)]
+    [InlineData(2785, 34, 0, 784.0, 60.0, 2000, true, true)] // cores were free: the UI thread was blocked
+    [InlineData(2785, 34, 0, 2400.0, 100.0, 2000, true, true)] // it ran for too long itself
+    [InlineData(2785, 34, 0, null, 100.0, 2000, true, true)] // its time couldn't be read
+    [InlineData(990, 0, 0, null, null, 1000, false, false)]
+    public void Where_the_machine_starves_threads_only_the_apps_own_part_of_a_wait_counts(double stall, double gcPause, int gen2, double? uiRan, double? coresBusy, int limit, bool starves, bool fails) =>
+        Assert.Equal(fails, SmokeTest.SweepStalledTooLong(stall, gcPause, gen2, uiRan, coresBusy, TimeSpan.FromMilliseconds(limit), starves));
+
+    /// <summary>The sweep's first command was timed while the builds of the step before still had every core (run 51746998837).</summary>
+    [Theory]
+    [InlineData(new[] { 10, 10, 100 }, 2, null)] // quiet from the start: two polls
+    [InlineData(new[] { 100, 100, 20, 100, 30, 40, 100 }, 6, null)] // one gap in a build isn't its end
+    [InlineData(new[] { 100, 90, 20, 95, 100, 98, 97 }, 7, 97.0)] // it never is: how busy it still was
+    public async Task The_sweep_starts_once_the_machine_is_quiet(int[] percents, int polls, double? stillBusy)
+    {
+        var (busy, total, polled) = (0L, 0L, 0);
+        var answer = await SmokeTest.QuietMachineAsync(
+            () => (busy, total),
+            () =>
+            {
+                busy += percents[polled++];
+                total += 100;
+                return Task.CompletedTask;
+            },
+            percents.Length);
+        Assert.Equal(stillBusy, answer);
+        Assert.Equal(polls, polled);
+        Assert.Null(await SmokeTest.QuietMachineAsync(() => null, () => Task.CompletedTask, 60)); // can't be told: no wait
+    }
+
     [AvaloniaFact]
     public async Task A_busy_thread_pool_is_not_a_stalled_UI_thread_and_a_blocked_UI_thread_is()
     {

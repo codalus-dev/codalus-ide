@@ -1,10 +1,10 @@
 {
-  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-23",
+  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-25",
   "protocolVersion": 1,
   "agentInfo": {
     "name": "@agentclientprotocol/codex-acp",
     "title": "Codex",
-    "version": "2.17.0"
+    "version": "2.18.0"
   },
   "agentCapabilities": {
     "auth": {

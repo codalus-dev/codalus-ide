@@ -7,11 +7,14 @@ namespace Codalus.Shell.Infrastructure;
 /// <summary>One headline of a release: its bold title and the first sentence after it, as plain text.</summary>
 public sealed record ReleaseHeadline(string Title, string Summary);
 
-/// <summary>A release's notes: its version, its headlines (the <b>New since …</b> list) and its section as Markdown.</summary>
-public sealed record ReleaseNotesSection(string Version, IReadOnlyList<ReleaseHeadline> Headlines, string Markdown)
+/// <summary>
+/// A release's notes: its version, its headlines (the <b>New since …</b> list), the version they are from and its section
+/// as Markdown. A patch release's notes have no such list, so it shows its minor release's, whose section follows its own.
+/// </summary>
+public sealed record ReleaseNotesSection(string Version, IReadOnlyList<ReleaseHeadline> Headlines, string HeadlinesVersion, string Markdown)
 {
-    /// <summary>The version as the Start page names it: <c>1.4</c> for 1.4.0, <c>1.4.1</c> for a patch.</summary>
-    public string ShortVersion => Version.EndsWith(".0", StringComparison.Ordinal) ? Version[..^2] : Version;
+    /// <summary>The headlines' version as the Start page names it: <c>1.4</c> for 1.4.0 and its patches, <c>1.4.1</c> for a patch with headlines of its own.</summary>
+    public string ShortVersion => HeadlinesVersion.EndsWith(".0", StringComparison.Ordinal) ? HeadlinesVersion[..^2] : HeadlinesVersion;
 }
 
 /// <summary>
@@ -71,10 +74,33 @@ public static partial class ReleaseNotes
             return null;
         }
 
-        var start = best.Index + best.Length;
-        var next = headings.FirstOrDefault(h => h.Index > best.Index);
-        var section = text[start..(next?.Index ?? text.Length)].Trim('\n');
-        return new ReleaseNotesSection(best.Groups[1].Value, Headlines(section), section);
+        var newest = best.Groups[1].Value;
+        var section = Section(best);
+        var headlines = Headlines(section);
+        var headlinesVersion = newest;
+        var markdown = new StringBuilder(section);
+
+        // A patch without a New list: its minor release's sections below it, down to the one that has one.
+        for (var below = Next(best); headlines.Count == 0 && below is not null; below = Next(below))
+        {
+            if (!TryParse(below.Groups[1].Value, out var older) || (older.Major, older.Minor) != (bestVersion!.Major, bestVersion.Minor))
+            {
+                break;
+            }
+
+            section = Section(below);
+            headlines = Headlines(section);
+            headlinesVersion = below.Groups[1].Value;
+            markdown.Append("\n\n## ").Append(headlinesVersion).Append("\n\n").Append(section);
+        }
+
+        // Nothing with headlines: the notes are this version's own.
+        return headlines.Count == 0
+            ? new ReleaseNotesSection(newest, headlines, newest, Section(best))
+            : new ReleaseNotesSection(newest, headlines, headlinesVersion, markdown.ToString());
+
+        Match? Next(Match heading) => headings.FirstOrDefault(h => h.Index > heading.Index);
+        string Section(Match heading) => text[(heading.Index + heading.Length)..(Next(heading)?.Index ?? text.Length)].Trim('\n');
     }
 
     /// <summary>
