@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.8.0
+
+**New since 1.7.0:**
+- **Agents: several tasks at once** ([user guide](docs/user-guide/ai.md#agents-several-tasks-at-once), [ADR 0158](docs/adr/0158-parallel-agents.md)): the new **Agents** window gives agents tasks to work on side by side, each in a Git worktree and a branch of its own, while you go on with your work. It shows which agent works, waits for you, is ready or failed, with its console and its changes, and a notification when one needs you. A finished task is merged as one commit with a message you can edit, becomes a pull request, or is discarded; files that conflict are listed before anything is touched, for the agent or you to resolve. Three tasks work at once (`ai.tasks.maxRunning`), and the others wait their turn.
+
 ## 1.7.0
 
 **New since 1.6.0:**

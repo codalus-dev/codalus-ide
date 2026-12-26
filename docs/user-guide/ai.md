@@ -369,6 +369,37 @@ Not supported yet: find in a console, the IDE's tools and resuming for pi and Op
 
 **While it works**, the IDE shows which files it's on, its plan and when it waits for you: [See what an agent is doing](#see-what-an-agent-is-doing).
 
+## Agents: several tasks at once
+
+The **Agents** window (from 1.8; **View > Agents** or **Tools > AI > Agents**) runs agents on several tasks at the same time while you go on with your own work. Each task has a folder and a branch of its own (a Git [worktree](git.md#worktrees)), so agents don't edit over each other or over you. It needs a connected agent with a CLI ([Connecting one](#connecting-one)) and a folder in a Git repository.
+
+**Giving a task.** **New Task…** (or **New Agent Task…** in **Tools > AI** and the Command Palette) asks for the prompt, the agent and the branch to start from, your current one unless you pick another. `Ctrl+Enter` starts it. Codalus makes the branch `agent/<name>` and its folder in `<repository>-worktrees`, beside your repository, and starts the agent's own CLI there with your prompt. The task starts from the branch's last commit: New Task says so when you have uncommitted changes, which aren't in it. Files Git ignores, such as local settings, aren't in the new folder either.
+
+**Following it.** The list says where each task is, and the status bar how many agents work and wait for you:
+
+| State | Meaning |
+|---|---|
+| Queued | Waits for its turn: at most 3 tasks work at once (`ai.tasks.maxRunning`) |
+| Working | Its agent is at work |
+| Waiting for you | It asks for a permission or an answer: answer in its console |
+| Ready | The agent is done, and its changes are for you to review |
+| Failed | The CLI ended with an error, which its console shows |
+| Stopped | You stopped it, or the IDE was closed. **Resume** goes on with its conversation, where the CLI can |
+
+The selected task shows its console, where you can also write to the agent, and the files it changed: a click opens a file's diff against the commit the task started from. When a task needs you, fails or is ready while you're elsewhere, a notification says so, and **Show** goes to it. Claude reports its state by itself; for the other CLIs a task stays **Working** until the CLI ends or you choose **Mark as Ready**.
+
+**Open in New Window** opens the task's folder in a window of its own, to build, run, test or debug what the agent did.
+
+**Finishing it:**
+
+- **Merge…** brings the work to your current branch as one commit, whose message is suggested and yours to edit. The task's folder and branch are then deleted, unless you clear the check box. If the same lines changed on your branch, the window lists the files that conflict before anything is touched: **Ask Claude to Resolve Them** (or your task's agent) has the agent merge your branch into the task, and **Merge and Resolve Here** leaves the conflicts to you, in Git Changes and the merge editor. Commit or unstage your staged changes first: a merge would take them in.
+- **Create Pull Request…** opens the [pull request](git.md) form for the task's branch, and pushes the branch when you create it.
+- **Discard…** deletes the folder, the branch and everything the agent did there, after asking.
+
+> **Each task is an external agent's own CLI: it uses its own provider and data policy, and changes files and runs commands itself, asking you in its console.** It runs only where AI Console may: AI assistance on, the agent in your user settings, a trusted folder.
+
+**Limits.** A task's agent doesn't get [the IDE's tools](#the-ides-tools), which act on the folder open in the window. Its turns aren't in [Agent Changes](#agent-changes): the task's changes are in its own list. Tasks don't run in remote windows (WSL, SSH, containers). Each folder needs its own restore and build, which takes disk space and time.
+
 ## See what an agent is doing
 
 While an agent works, in [AI Console](#ai-console) or in AI Chat, the IDE shows what it does:
@@ -478,6 +509,7 @@ AI assistance has one gate that every request goes through:
 | `ai.console.agent` | `""` | The agent whose CLI a new AI Console starts (AI Console writes it) |
 | `ai.followAgent` | `false` | [Follow Agent](#see-what-an-agent-is-doing): open the file a running agent reads or changes (user settings only) |
 | `ai.rules.check` | `true` | [Agent rules](#agent-rules): show what they name and isn't there in the editor and the Error List |
+| `ai.tasks.maxRunning` | `3` | How many tasks of the [Agents window](#agents-several-tasks-at-once) work at the same time; the others wait in the queue |
 | `ai.turns.enabled` | `true` | [Agent Changes](#agent-changes): a checkpoint before and after each agent turn |
 | `ai.turns.keepDays` | `30` | How many days a turn and its checkpoints are kept (user settings only) |
 | `ai.turns.maxSizeMB` | `1024` | The most disk space a workspace's checkpoints take; past it the oldest turns go first (user settings only) |

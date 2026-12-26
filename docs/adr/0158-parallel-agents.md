@@ -21,7 +21,7 @@ An agent works for minutes at a time, and a second one in the same folder edits 
 
 **Finishing.** All three stop the agent first.
 - **Merge** puts the work on the current branch as one commit. The message is suggested from the task's title and prompt and can be edited. What the agent left uncommitted is committed on the task's branch first, so nothing is lost if the merge isn't finished. A merge is tried before anything changes (`git merge-tree`): with conflicts, the window names the files and offers to ask the agent to bring the base in, or to merge here and resolve in the merge editor. Staged changes or an operation in progress refuse the merge, since the commit would take them in. Hooks and signing run as for any commit.
-- **Pull request** pushes the branch and opens the IDE's Create Pull Request for it.
+- **Pull request** opens the IDE's Create Pull Request for the branch, which is pushed when the user creates it.
 - **Discard** removes the worktree and its branch, after asking, with the number of files that go.
 
 After a merge the worktree and its branch are removed, unless the user keeps them. A squash leaves the branch unmerged in git's eyes, so it is deleted by force, and only when it still is at the commit that was merged.

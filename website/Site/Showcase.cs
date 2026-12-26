@@ -47,6 +47,16 @@ internal static class Showcases
 
     private static readonly Dictionary<string, ShowcaseFeature[]> s_releases = new(StringComparer.Ordinal)
     {
+        ["1.8.0"] =
+        [
+            new("agent-tasks", "Agents, side by side", "View menu", "agent-tasks.png",
+                "The Agents window with two tasks, one ready and one working: the ready one's console, the file it added, and that file's diff in the editor",
+                "Give agents several tasks at once, and go on with your own work.",
+                ["Each task has a Git worktree and a branch of its own, so nobody edits over anybody",
+                 "See which agent works, waits for you or is ready, with its console and its changes",
+                 "Merge a finished task as one commit, open a pull request or discard it"],
+                "docs/ai/#agents-several-tasks-at-once"),
+        ],
         ["1.7.0"] =
         [
             new("dependency-audit", "Dependency Audit", "Project menu", "dependency-audit.png",

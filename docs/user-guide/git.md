@@ -134,6 +134,8 @@ Git → Worktrees lists the repository's worktrees: their folder, branch, and wh
 - **Open** opens its solution in this window; **Open in New Window** starts another Codalus IDE on it.
 - **Lock** (with a reason) and **Unlock**; **Remove** (a worktree with changes asks again before forcing); **Prune** forgets worktrees whose folders are gone.
 
+The [Agents window](ai.md#agents-several-tasks-at-once) makes worktrees of its own for the tasks you give agents, and removes them when you merge or discard a task.
+
 ## Git LFS
 
 Codalus IDE reads which files Git LFS tracks from `.gitattributes`, so it works whether or not git-lfs is installed.
