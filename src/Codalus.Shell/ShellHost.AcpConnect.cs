@@ -155,7 +155,10 @@ public sealed partial class ShellHost
         }
 
         actions.Add(new(Localizer.Get("msg.acp.manage.edit", "Edit in settings.json")) { Detail = AcpAgents.AgentsSetting + "." + name, Icon = "braces", Tag = "edit" });
-        actions.Add(new(Localizer.Get("msg.acp.manage.disconnect", "Disconnect…")) { Detail = Localizer.Get("msg.acp.manage.disconnectDetail", "Removes its entry and its key; can also sign it out"), Icon = "plug-disconnected", Tag = "disconnect" });
+        var disconnectDetail = agentTemplate?.CanSignOut == true
+            ? Localizer.Get("msg.acp.manage.disconnectDetail", "Removes its entry and its key; can also sign it out")
+            : Localizer.Get("msg.acp.manage.disconnectDetailOnly", "Removes its entry and its key");
+        actions.Add(new(Localizer.Get("msg.acp.manage.disconnect", "Disconnect…")) { Detail = disconnectDetail, Icon = "plug-disconnected", Tag = "disconnect" });
         var action = await Palette.ShowAsync(actions, Localizer.Format("msg.acp.manage.what", "What to do with {0}", label)).ConfigureAwait(true);
         switch (action?.Tag)
         {
@@ -185,8 +188,9 @@ public sealed partial class ShellHost
             return;
         }
 
+        var label = AcpAgentTemplates.FromTag(ExternalAgents.Configured.GetValueOrDefault(agent)?.Template)?.Name ?? agent;
         AcpTestResult result;
-        var task = Workbench.Progress.Begin(Localizer.Format("msg.acp.check.progress", "Checking {0}…", agent), "AI");
+        var task = Workbench.Progress.Begin(Localizer.Format("msg.acp.check.progress", "Checking {0}…", label), "AI");
         try
         {
             result = await Task.Run(() => AgentConnector.CheckConnectionAsync(agent, new ShellConnectHost(this), null, CancellationToken.None)).ConfigureAwait(true);
@@ -202,22 +206,23 @@ public sealed partial class ShellHost
 
         var title = result.Outcome switch
         {
-            AcpTestOutcome.Connected => Localizer.Format("msg.acp.check.connected", "{0} is connected", agent),
-            AcpTestOutcome.NotConfirmed => Localizer.Format("msg.acp.check.notConfirmed", "{0} started, but didn't say whether you're signed in", agent),
-            AcpTestOutcome.NeedsSignIn => Localizer.Format("msg.acp.check.needsSignIn", "{0} says you aren't signed in", agent),
-            _ => Localizer.Format("msg.acp.check.failed", "{0} didn't connect", agent),
+            AcpTestOutcome.Connected => Localizer.Format("msg.acp.check.connected", "{0} is connected", label),
+            AcpTestOutcome.NotConfirmed => Localizer.Format("msg.acp.check.notConfirmed", "{0} started, but didn't say whether you're signed in", label),
+            AcpTestOutcome.NeedsSignIn when result.KeyRefused => Localizer.Format("msg.acp.connect.keyNotAcceptedTitle", "{0} didn't accept the key", label),
+            AcpTestOutcome.NeedsSignIn => Localizer.Format("msg.acp.check.needsSignIn", "{0} says you aren't signed in", label),
+            _ => Localizer.Format("msg.acp.check.failed", "{0} didn't connect", label),
         };
         var close = Localizer.Get("msg.acp.connect.close", "Close");
         var output = Localizer.Get("msg.acp.connect.showOutput", "Show Output");
         var details = new List<DetailLine>();
         if (result.Agent is { } running)
         {
-            details.Add(new DetailLine($"{running} · ACP v{result.Protocol}"));
+            details.Add(new DetailLine($"{running} · ACP v{result.Protocol}", "note"));
         }
 
         if (result.SignedInAs is { } who)
         {
-            details.Add(new DetailLine(Localizer.Format("msg.acp.connect.reports", "{0} reports: {1}", agent, who)));
+            details.Add(new DetailLine(Localizer.Format("msg.acp.connect.reports", "{0} reports: {1}", label, who), "note"));
         }
 
         var choice = await Dialogs.ShowAsync(new DialogRequest(title, result.Message, [close, output])

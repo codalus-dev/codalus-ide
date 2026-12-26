@@ -9,11 +9,18 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **View Dependency Graph** ([user guide](docs/user-guide/architecture.md#the-dependency-graph), [ADR 0156](docs/adr/0156-dependency-graph.md)): the solution's projects and packages as a graph, with no build: the packages others bring in on request, **Why Is This Here** for every path that leads to one, packages in several versions and projects in a cycle marked, a reference removed from its menu, and saved as a code map (`.dgml`).
 - **Compare API with Released Version** ([user guide](docs/user-guide/packages.md#compare-the-api-with-a-release), [ADR 0155](docs/adr/0155-public-api-compatibility.md)): what changed in a library's public API since a release of its package, before you pack: types and members added, removed or changed, with both declarations. Breaking changes are in the Error List too, and an intended one is accepted with a reason, in the .NET SDK's own suppression file. The project's **Package** page turns on package validation and sets its baseline version.
 - **Review Changes with AI** ([user guide](docs/user-guide/ai.md#review-changes-before-a-commit), [ADR 0157](docs/adr/0157-ai-review-before-commit.md)): comments on the lines you're about to commit, in a list and in the diffs, each with a severity, **Fix with AI** and **Dismiss**. It reads the diff, the IDE's own errors, failed tests and breaking API changes, and the repository's `AGENTS.md`. On demand, or at every commit with `ai.review.beforeCommit`; a comparison of branches or commits can be reviewed too.
+- **Grok Build** ([user guide](docs/user-guide/ai.md#connecting-one), [#942](https://github.com/codalus-dev/codalus-ide/issues/942)): xAI's coding agent connects from AI Chat, **Tools > AI** or the first-run setup, with your Grok account, an xAI API key or a sign-in you already have on the computer. AI Console runs its own CLI too, and each console comes back with its conversation after a restart; the CLI doesn't get the IDE's tools there yet, as it does in AI Chat.
 
 **Fixed and changed since 1.6.0:**
 - **Fixed: `Ctrl+Enter` in the commit message added a line** instead of committing.
 - **Fixed: a dialog without a text box could leave the keyboard on the window behind it**: a plugin's dialog with only a tree, a table or text, and one that opened right after a file. Enter and Escape now go to the dialog.
 - **Code maps and diagrams**: Zoom to Fit fits a large one that needs less than 10 %, and the context menu opened from the keyboard is at its node.
+- **Fixed: Connect said "you aren't signed in" when an agent refused the API key**: it now says that the key wasn't accepted, and **Use Another Key…** goes back to it.
+- **Fixed: Escape didn't cancel Connect while it tested the connection or installed something**, for example while an agent waited for its sign-in in the browser.
+- **Fixed: every command of an agent that sets `NPM_CONFIG_PROGRESS` was refused**: that variable and three like it only change how progress is drawn, so an agent may set them now.
+- **Fixed: text and buttons of dialogs were cut off in a narrow window**: the ways to sign in in Connect, and the buttons of a dialog that has many.
+- **Fixed: thin lines showed in the terminal between the rows of a painted background**, most visibly in a light theme.
+- **Check Connection and Manage Agents** name the agent as you know it, and offer to sign out only of agents that can.
 
 ## 1.6.0
 

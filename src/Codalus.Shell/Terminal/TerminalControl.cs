@@ -327,7 +327,10 @@ public sealed class TerminalControl : Control
             var width = (x - start) * _cellWidth;
             if (background != _theme.Background)
             {
-                context.FillRectangle(_theme.Brush(background), new Rect(left, top, width, _cellHeight));
+                // A cell is seldom a whole number of pixels wide: its edges on whole ones, or the terminal's own background
+                // shows as a line between two runs of the same color (a CLI that paints its own, in a light theme).
+                var edge = Snap(left);
+                context.FillRectangle(_theme.Brush(background), new Rect(edge, Snap(top), Snap(left + width) - edge, Snap(top + _cellHeight) - Snap(top)));
             }
 
             if ((first.Attributes & CellAttributes.Invisible) != 0)
@@ -370,6 +373,13 @@ public sealed class TerminalControl : Control
                 context.FillRectangle(_theme.Selection, new Rect(Padding + (startColumn * _cellWidth), top, (endColumn - startColumn) * _cellWidth, _cellHeight));
             }
         }
+    }
+
+    /// <summary><paramref name="value"/> on the nearest whole pixel of the screen.</summary>
+    private double Snap(double value)
+    {
+        var scale = TopLevel.GetTopLevel(this)?.RenderScaling is { } scaling and > 0 ? scaling : 1;
+        return Math.Round(value * scale) / scale;
     }
 
     private bool IsHoveredLink(int row, int column) => _hoverLink is { } link && link.Row == row && column >= link.Column && column <= link.Column;

@@ -36,7 +36,7 @@ internal static class GuideMeta
         ["keyboard"] = ("Keyboard shortcuts on each OS", "The keyboard shortcuts of Codalus IDE on Windows, macOS and Linux, which keys the operating system keeps for itself, and what to press instead."),
         ["avalonia"] = ("Avalonia XAML editor and previewer", "Build Avalonia apps: .axaml completion and checked binding paths, a live XAML previewer beside the code, XAML Hot Reload and the Live Visual Tree."),
         ["remote"] = ("Remote .NET development: SSH and WSL", "Open a .NET solution on another machine over SSH, in WSL, in a container or in a Dev Container: builds, tests, terminals and the debugger run there."),
-        ["ai"] = ("AI chat, coding agents and MCP", "Use Claude, Codex, Gemini CLI or GitHub Copilot in a .NET IDE, or your own model, and give agents the compiler, tests and debugger over MCP."),
+        ["ai"] = ("AI chat, coding agents and MCP", "Use Claude, Codex, Gemini CLI, GitHub Copilot or Grok Build in a .NET IDE, or your own model, and give agents the compiler, tests and debugger over MCP."),
         ["maui"] = (".NET MAUI on Windows, macOS and Linux", "Build, run and debug .NET MAUI apps for Android and iOS: devices, emulators and simulators, a XAML previewer, Hot Reload, and a paired Mac for iOS."),
         ["visual-basic"] = ("Visual Basic on Windows, macOS and Linux", "Edit, build, test and debug Visual Basic .NET projects, on their own or mixed with C# in one solution, with navigation and rename across both."),
         ["fsharp"] = ("F# editing, F# Interactive and debugging", "Edit F# with FsAutoComplete and Fantomas, order files, run scripts and F# Interactive, and test and debug F# projects on Windows, macOS and Linux."),

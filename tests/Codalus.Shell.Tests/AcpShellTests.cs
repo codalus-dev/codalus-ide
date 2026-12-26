@@ -120,11 +120,11 @@ public sealed class AcpShellTests
         var menu = (MenuFlyout)picker.Flyout!;
         menu.ShowAt(picker);
         // Then Connect to each one-click agent not connected yet, More agents… and Manage Agents… (D43), in groups.
-        await ShellFixture.PumpUntil(() => menu.Items.Count == 10);
+        await ShellFixture.PumpUntil(() => menu.Items.Count == 11);
         Assert.Equal(
-            ["Built-in", "stand-in", "Connect to Claude…", "Connect to Codex…", "Connect to Gemini CLI…", "Connect to GitHub Copilot…", "More agents…", "Manage Agents…"],
+            ["Built-in", "stand-in", "Connect to Claude…", "Connect to Codex…", "Connect to Gemini CLI…", "Connect to GitHub Copilot…", "Connect to Grok Build…", "More agents…", "Manage Agents…"],
             menu.Items.OfType<MenuItem>().Select(i => i.Header as string));
-        Assert.Equal([false, false, true, false, false, false, false, true, false, false], menu.Items.Cast<object>().Select(i => i is Separator));
+        Assert.Equal([false, false, true, false, false, false, false, false, true, false, false], menu.Items.Cast<object>().Select(i => i is Separator));
         Assert.Equal([true, false], menu.Items.OfType<MenuItem>().Take(2).Select(i => i.IsChecked));
         menu.Items.OfType<MenuItem>().Single(i => (i.Header as string) == "stand-in").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         menu.Hide();
@@ -513,7 +513,7 @@ public sealed class AcpShellTests
         // The list: each template with its vendor and exact command; an agent whose CLI isn't on the PATH says so.
         await OpenMoreAgentsAsync(f);
         var rows = f.Shell.Palette.Rows;
-        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "pi", "OpenCode", "goose"], rows.Select(r => r.Label));
+        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "Grok Build", "pi", "OpenCode", "goose"], rows.Select(r => r.Label));
         Assert.Equal("Anthropic · npx -y @agentclientprotocol/claude-agent-acp@0.119.2", rows.Single(r => r.Label == "Claude").Detail);
         Assert.Equal("npx -y pi-acp@0.0.36 · needs the pi CLI 0.81.0 or later", rows.Single(r => r.Label == "pi").Detail);
         Assert.Equal("Its own CLI: goose acp (tested with 1.64.0)", rows.Single(r => r.Label == "goose").Detail);
