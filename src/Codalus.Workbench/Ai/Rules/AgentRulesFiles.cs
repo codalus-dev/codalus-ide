@@ -3,7 +3,7 @@ namespace Codalus.Workbench.Ai.Rules;
 /// <summary>Whose rules a file holds: every agent's that reads <c>AGENTS.md</c>, or one agent's own.</summary>
 public enum AgentRulesKind
 {
-    /// <summary><c>AGENTS.md</c>: Codex, GitHub Copilot, OpenCode, goose, and Claude where it has no file of its own.</summary>
+    /// <summary><c>AGENTS.md</c>: Codex, GitHub Copilot, Grok Build, OpenCode, goose, and Claude where it has no file of its own.</summary>
     Agents,
 
     /// <summary><c>CLAUDE.md</c>, <c>CLAUDE.local.md</c> and <c>.claude/rules/*.md</c>.</summary>

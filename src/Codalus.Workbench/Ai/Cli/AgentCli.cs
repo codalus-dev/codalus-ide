@@ -46,6 +46,9 @@ public enum AgentCliReference
 
     /// <summary><c>@src/App/Program.cs#L10-24</c> (Claude).</summary>
     AtPathWithLines,
+
+    /// <summary><c>@src/App/Program.cs:10-24</c> (Grok Build).</summary>
+    AtPathWithColonLines,
 }
 
 /// <summary>How a console starts its conversation.</summary>
@@ -135,6 +138,15 @@ public static class AgentClis
             ContinueArgs = ["--continue"],
             Reference = AgentCliReference.AtPath,
         },
+        // TODO(issue): the IDE's tools and hooks for Grok Build. Its --plugin-dir loads both for one run, but it documents the
+        // flag for grok agent stdio only, and loads no MCP servers from it on some sign-ins (its "daemon route").
+        new("grok", "grok")
+        {
+            NewSessionFlag = "--session-id",
+            ResumeSessionFlag = "--resume",
+            ContinueArgs = ["--continue"],
+            Reference = AgentCliReference.AtPathWithColonLines,
+        },
         // TODO(issue): the IDE's tools and resuming for pi and OpenCode, once their flags are confirmed from their
         // documentation (ADR 0095): they start a new conversation without the tools.
         new("pi", "pi"),
@@ -158,7 +170,7 @@ public static class AgentClis
 
     /// <summary>
     /// How <paramref name="cli"/> is installed when it isn't on the PATH: the template's own pinned install (pi, OpenCode,
-    /// goose), npm pinned to the catalog's version where the agent's package is its CLI (Gemini CLI, GitHub Copilot), or
+    /// goose), npm pinned to the catalog's version where the agent's package is its CLI (Gemini CLI, GitHub Copilot, Grok Build), or
     /// the CLI's own page.
     /// </summary>
     public static IReadOnlyList<AcpInstallOption> Install(AgentCli cli, Platform.PlatformKind platform)
@@ -210,6 +222,7 @@ public static class AgentConsoleReference
         return style switch
         {
             AgentCliReference.AtPathWithLines => "@" + quoted + (lines is null ? "" : "#L" + lines) + " ",
+            AgentCliReference.AtPathWithColonLines => "@" + quoted + (lines is null ? "" : ":" + lines) + " ",
             AgentCliReference.AtPath => "@" + quoted + (lines is null ? " " : lines.Contains('-', StringComparison.Ordinal) ? $" (lines {lines}) " : $" (line {lines}) "),
             _ => quoted + (lines is null ? "" : ":" + lines) + " ",
         };

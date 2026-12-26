@@ -50,7 +50,7 @@ public sealed partial class AcpAgentCatalogTests : IDisposable
     public void Every_entry_is_well_formed_and_pinned_and_the_user_guide_has_the_same_versions()
     {
         var agents = AcpAgentCatalog.Agents;
-        Assert.Equal(["pi", "claude", "codex", "gemini", "copilot", "opencode", "goose"], agents.Select(a => a.Id));
+        Assert.Equal(["pi", "claude", "codex", "gemini", "copilot", "grok", "opencode", "goose"], agents.Select(a => a.Id));
         Assert.Equal(agents.Count, agents.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count());
         var guide = File.ReadAllText(Path.Combine(DataHostTests.Metadata("CodalusRepoRoot"), "docs", "user-guide", "ai.md"));
         foreach (var agent in agents)
@@ -134,8 +134,8 @@ public sealed partial class AcpAgentCatalogTests : IDisposable
     public void Every_template_is_pinned_says_how_its_sign_in_is_checked_and_offers_its_agents_own_methods()
     {
         var recordings = Path.Combine(DataHostTests.Metadata("CodalusRepoRoot"), "tests", "Shared", "AcpRecordings");
-        Assert.Equal(["claude", "codex", "gemini", "copilot", "pi", "opencode", "goose"], AcpAgentTemplates.All.Select(t => t.Id));
-        Assert.Equal(["claude", "codex", "gemini", "copilot"], AcpAgentTemplates.All.Where(t => t.Tier == AcpTemplateTier.OneClick).Select(t => t.Id));
+        Assert.Equal(["claude", "codex", "gemini", "copilot", "grok", "pi", "opencode", "goose"], AcpAgentTemplates.All.Select(t => t.Id));
+        Assert.Equal(["claude", "codex", "gemini", "copilot", "grok"], AcpAgentTemplates.All.Where(t => t.Tier == AcpTemplateTier.OneClick).Select(t => t.Id));
         Assert.Equal("Claude", AcpAgentTemplates.Find("claude")!.Name); // never "Claude Code" as the agent's name (D43)
         foreach (var template in AcpAgentTemplates.All)
         {
@@ -193,6 +193,13 @@ public sealed partial class AcpAgentCatalogTests : IDisposable
         Assert.Equal(AcpSignInCheck.SessionNew, AcpAgentTemplates.Find("gemini")!.SignInCheck);
         Assert.Equal(["copilot", "pi", "opencode", "goose"], AcpAgentTemplates.All.Where(t => t.SignInCheck == AcpSignInCheck.Unknown).Select(t => t.Id));
         Assert.Equal(AcpSignInKind.ApiKeyOnce, AcpAgentTemplates.Find("codex")!.SignIn.Single(o => o.Id == "apikey").Kind); // Codex keeps its key itself
+
+        // Grok Build refuses session/new signed out (recorded), and takes its key from the environment without authenticate:
+        // with a key xAI accepts, session/new works at once.
+        var grok = AcpAgentTemplates.Find("grok")!;
+        Assert.Equal((AcpSignInCheck.SessionNew, false), (grok.SignInCheck, grok.CanSignOut));
+        Assert.Equal("grok.com", grok.SignIn.Single(o => o.Kind == AcpSignInKind.AgentMethod).MethodId);
+        Assert.Equal(("XAI_API_KEY", null), (grok.SignIn.Single(o => o.Id == "apikey").EnvVar, grok.SignIn.Single(o => o.Id == "apikey").MethodId));
     }
 
     [Theory]

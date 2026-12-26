@@ -699,6 +699,7 @@ public static class CommandIcons
         ["ai.agents.connect.codex"] = new("plug"),
         ["ai.agents.connect.gemini"] = new("plug"),
         ["ai.agents.connect.copilot"] = new("plug"),
+        ["ai.agents.connect.grok"] = new("plug"),
         ["ai.agents.connect.pi"] = new("plug"),
         ["ai.agents.connect.opencode"] = new("plug"),
         ["ai.agents.connect.goose"] = new("plug"),

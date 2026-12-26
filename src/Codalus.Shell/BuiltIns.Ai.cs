@@ -139,6 +139,7 @@ internal static partial class BuiltIns
         "codex" => "Connect to Codex…",
         "gemini" => "Connect to Gemini CLI…",
         "copilot" => "Connect to GitHub Copilot…",
+        "grok" => "Connect to Grok Build…",
         "pi" => "Connect to pi…",
         "opencode" => "Connect to OpenCode…",
         "goose" => "Connect to goose…",

@@ -91,10 +91,11 @@
       <!-- Footer: Shell.Dialog.Footer with a separator, a keyboard hint on the left, the buttons on the right in the OS's order. -->
       <Border DockPanel.Dock="Bottom" Classes="dialogFooter">
         <DockPanel>
+          <!-- More buttons than a narrow window has room for go on a second row: Close stays in sight. -->
           <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Buttons}" Margin="12,0,0,0">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
-                <StackPanel Orientation="Horizontal" Spacing="8" />
+                <WrapPanel ItemSpacing="8" LineSpacing="8" ItemsAlignment="End" />
               </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
