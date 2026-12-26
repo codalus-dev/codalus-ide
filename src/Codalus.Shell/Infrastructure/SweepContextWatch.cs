@@ -49,7 +49,12 @@ internal sealed class SweepContextWatch
             }
             catch (TimeoutException)
             {
-                return false;
+                if (clock.Elapsed >= limit)
+                {
+                    return false;
+                }
+
+                continue; // the timer counts whole milliseconds, so it can end just before the limit
             }
 
             if (Changes == changes && !busy())
