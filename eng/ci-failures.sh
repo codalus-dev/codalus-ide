@@ -40,11 +40,13 @@ gh api --help 2>&1 | grep -q -- --allow-escape-sequences && log_options=(--allow
 # live-<os>-<shard>-<attempt>-<n>, from the job's name "test (<os>, <shard>)".
 live_output() {
   local run="$1" attempt="$2" name="$3" prefix artifact id folder file sample shard
-  # A smoke job's is live-<os>-smoke-<attempt>-<n>, from "smoke (<os>)".
+  # A smoke job's is live-<os>-smoke-<attempt>-<n>, from "smoke (<os>)", and a benchmarks job's the same.
   if [[ "$name" =~ ^test\ \(([^,]+),\ ([^\)]+)\)$ ]]; then
     prefix="live-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-$attempt-"
   elif [[ "$name" =~ ^smoke\ \(([^\)]+)\)$ ]]; then
     prefix="live-${BASH_REMATCH[1]}-smoke-$attempt-"
+  elif [[ "$name" =~ ^benchmarks\ \(([^\)]+)\)$ ]]; then
+    prefix="live-${BASH_REMATCH[1]}-benchmarks-$attempt-"
   else
     return 0
   fi
@@ -68,6 +70,10 @@ live_output() {
     shard="$(basename "$(dirname "$file")")"
     if [[ "$shard" == build ]]; then # MSBuild's own log: the project it had just built
       tail -3 "$file" | while IFS= read -r line; do printf 'live\tbuild: %s\n' "${line:0:200}"; done
+      continue
+    fi
+    if [[ "$shard" == bench ]]; then # the scenario and the run it was in
+      tail -4 "$file" | while IFS= read -r line; do printf 'live\tbenchmarks: %s\n' "${line:0:200}"; done
       continue
     fi
     # The tests that had just ended (the one running then comes after them in the class), and the watchdog's word.
