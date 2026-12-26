@@ -8,11 +8,11 @@
 # temporary folder, and SSH_*, NO_BROWSER and the providers' key variables are unset (--ssh sets SSH_CONNECTION, to
 # record Claude's remote sign-in). Nothing it records holds a secret; read the files before committing them.
 #
-# Usage: eng/record-acp-initialize.sh <claude|codex|gemini|copilot|pi> [--ssh]
+# Usage: eng/record-acp-initialize.sh <claude|codex|gemini|copilot|grok|pi> [--ssh]
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-template="${1:?usage: eng/record-acp-initialize.sh <claude|codex|gemini|copilot|pi> [--ssh]}"
+template="${1:?usage: eng/record-acp-initialize.sh <claude|codex|gemini|copilot|grok|pi> [--ssh]}"
 ssh="${2:-}"
 
 # The pinned packages, as src/Codalus.Workbench/Ai/Acp/AcpAgentCatalog.cs has them.
@@ -21,6 +21,7 @@ case "$template" in
   codex) package="@agentclientprotocol/codex-acp"; version="2.18.0"; args=() ;;
   gemini) package="@google/gemini-cli"; version="0.74.1"; args=(--acp) ;;
   copilot) package="@github/copilot"; version="1.0.129"; args=(--acp) ;;
+  grok) package="@xai-official/grok"; version="1.0.120"; args=(agent stdio) ;;
   pi) package="pi-acp"; version="0.0.36"; args=() ;;
   *) echo "Unknown template: $template" >&2; exit 2 ;;
 esac
@@ -70,6 +71,8 @@ const call = (method, params) => new Promise(resolve => { const id = next++; pen
     clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true, session: { compaction: {}, notices: {} }, auth: { terminal: true } },
     clientInfo: { name: "codalus", title: "Codalus IDE", version: "0" },
   });
+  // Grok Build names the machine and its own ids there: not for a committed file.
+  for (const name of ["currentWorkingDirectory", "hostname", "agentId", "agentInstanceId"]) delete init.result?._meta?.[name];
   fs.writeFileSync(process.env.RECORD_INIT, JSON.stringify({ _source: "Recorded by eng/record-acp-initialize.sh on " + new Date().toISOString().slice(0, 10), ...(init.result ?? { error: init.error }) }, null, 2) + "\n");
   const created = await call("session/new", { cwd: process.env.RECORD_CWD, mcpServers: [] });
   fs.writeFileSync(process.env.RECORD_NEW, JSON.stringify({ _source: "Recorded signed out by eng/record-acp-initialize.sh on " + new Date().toISOString().slice(0, 10), ...(created.error ? { error: created.error } : { result: { sessionId: "<recorded>" } }) }, null, 2) + "\n");

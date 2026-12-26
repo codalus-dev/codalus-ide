@@ -62,3 +62,14 @@ Disconnect stops the agent's chat; with "Also sign out" (unchecked; offered when
 - Risks: Claude's check relies on a vendor `_meta` extension that may change; Codex continues session creation when its account read is unavailable; Copilot, pi, OpenCode and goose may create sessions signed out. Each of these is caught by the first prompt's `auth_required`, which now offers sign-in and sends the prompt again once (a new session after a terminal sign-in: no `session/load`).
 - Manual checks for the maintainer, not tests: connect the real agents once; refresh the recordings with `eng/record-acp-initialize.sh` (the committed ones are read from the packages' code); confirm the download step and `npx -y` share npm's cache; the snap channel and the winget id.
 - Deferred (`TODO(issue)`): the Options → AI → External Agents editor and "Update available" from the `template` field; templates as a plugin contribution point; elicitation (Codex's device code); agents and sign-in in remote windows; Claude's identity in the chat's header.
+## Amendment (2026-12-26): Grok Build
+
+Grok Build, xAI's agent, is a template (#942): `npx -y @xai-official/grok@1.0.120 agent stdio`, pinned to the registry's `grok-build`, one click like the first four. What was checked by running that version (its xAI API stood in for by a local server; `tests/Shared/AcpRecordings/grok-1.0.120-initialize.json` is its own answer):
+
+- Signed out, it offers one method, `grok.com` (its browser sign-in), and refuses `session/new`: the check is `SessionNew`.
+- With `XAI_API_KEY` it asks xAI about the key as it starts. With a key xAI accepts, `session/new` works without `authenticate`, so the key option names no method. With one xAI refuses, it's as signed out: Connect then says that the agent didn't accept the key, for any agent that gets its key as a variable.
+- A sign-in stored on the computer goes before the key (its documentation), which the key option's text says.
+- It offers no sign-out over ACP, so Disconnect doesn't offer one.
+- It reads, writes and runs commands through the IDE (`fs/read_text_file`, `fs/write_text_file`, `terminal/create`), so its edits are previewed and its commands approved, and it takes `codalus mcp` in `session/new`.
+- It sets the same twelve variables for every command, four of which (`NPM_CONFIG_PROGRESS`, `PIP_PROGRESS_BAR`, `CARGO_TERM_PROGRESS_WHEN`, `CARGO_TERM_PROGRESS_WIDTH`) begin like the ones Codalus refuses, so none of its commands ran. Those four names only change how progress is drawn: an agent may set them.
+- Its package needs Node.js 20 and glibc: on Alpine it doesn't run.

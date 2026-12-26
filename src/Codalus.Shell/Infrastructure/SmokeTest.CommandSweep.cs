@@ -211,6 +211,7 @@ internal sealed partial class SmokeTest
         ["ai.agents.connect.codex"] = "opens Connect to Codex, whose test downloads it from npm and starts it",
         ["ai.agents.connect.gemini"] = "opens Connect to Gemini CLI, whose test downloads it from npm and starts it",
         ["ai.agents.connect.copilot"] = "opens Connect to GitHub Copilot, whose test downloads it from npm and starts it",
+        ["ai.agents.connect.grok"] = "opens Connect to Grok Build, whose test downloads it from npm and starts it",
         ["ai.agents.connect.pi"] = "opens Connect to pi, whose test downloads it from npm and installs pi's CLI",
         ["ai.agents.connect.opencode"] = "opens Connect to OpenCode, whose install runs npm install -g",
         ["ai.agents.connect.goose"] = "opens Connect to goose, whose install runs Homebrew",

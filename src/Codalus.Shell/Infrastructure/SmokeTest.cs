@@ -5003,9 +5003,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             // detached by the click, with no agent, and the click did nothing (#144's Linux smoke).
             List<Avalonia.Controls.Button> Buttons() => [.. view.GetVisualDescendants().OfType<Avalonia.Controls.ItemsControl>().First(c => c.Name == "ConnectButtons").GetVisualDescendants().OfType<Avalonia.Controls.Button>().Where(b => b.IsAttachedToVisualTree())];
             bool Shown(Avalonia.Controls.Button b) => b.IsEffectivelyVisible && b.IsEffectivelyEnabled && b.Tag is string { Length: > 0 };
-            await WaitAsync(() => Buttons() is { Count: 4 } made && made.All(Shown), "the one-click agents' buttons are shown").ConfigureAwait(true);
+            await WaitAsync(() => Buttons() is { Count: 5 } made && made.All(Shown), "the one-click agents' buttons are shown").ConfigureAwait(true);
             var buttons = Buttons();
-            Check(buttons.Select(b => b.Content as string).SequenceEqual(["Claude", "Codex", "Gemini CLI", "GitHub Copilot"]), "the four one-click agents are buttons");
+            Check(buttons.Select(b => b.Content as string).SequenceEqual(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "Grok Build"]), "the five one-click agents are buttons");
             await RenderedAsync().ConfigureAwait(true);
             Screenshot("ai-chat-connect.png");
 
