@@ -1157,6 +1157,7 @@ internal sealed partial class SmokeTest
         var enabled = SweepContextWatch.Read(command.Enablement, shell.Workbench.Context);
         _sweepStall!.Reset();
         var gcMark = GcReport.Mark();
+        var workingSet = Environment.WorkingSet;
         string? problem = null;
         try
         {
@@ -1271,6 +1272,15 @@ internal sealed partial class SmokeTest
             // blocked on the window server and its render thread on the GPU, whose submissions macOS had been ignoring
             // since a step 40 minutes before, and the job keeps no memory samples (run 49070203629).
             problem += $" (the machine: {await Task.Run(MachineState).ConfigureAwait(true)})";
+
+            // A long pause also says how much of the process was in memory before and after: macOS had taken all but
+            // about 300 of 1,500 MB of it before the 1234 ms pause of a background collection, which reads the whole heap
+            // back (run 51935958470).
+            if (gcPause >= SweepGcReportMilliseconds)
+            {
+                var workingSetAfter = Environment.WorkingSet;
+                problem += $" (the collector: {await GcReport.BackgroundSinceAsync(gcMark, TimeSpan.FromSeconds(5)).ConfigureAwait(true)}; the process's working set {workingSet / (1024 * 1024)} MB before the run, {workingSetAfter / (1024 * 1024)} MB after)";
+            }
         }
 
         var unclosed = await CleanUpSweepAsync(before, saw).ConfigureAwait(true);
