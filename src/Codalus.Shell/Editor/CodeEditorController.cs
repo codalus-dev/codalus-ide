@@ -606,7 +606,13 @@ public sealed partial class CodeEditorController : IDisposable
 
     private bool _grammarCheckScheduled;
 
-    private void OnViewAttached(object? sender, VisualTreeAttachmentEventArgs e) => ScheduleGrammarCheck();
+    private void OnViewAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        ScheduleGrammarCheck();
+
+        // A file the exception opened: its editor asked before it was in the window. After the layout, which places the helper.
+        Dispatcher.UIThread.Post(ShowExceptionHelperIfStopped, DispatcherPriority.Loaded);
+    }
 
     private void OnViewDetached(object? sender, VisualTreeAttachmentEventArgs e) => ScheduleGrammarCheck();
 
@@ -3182,13 +3188,17 @@ public sealed partial class CodeEditorController : IDisposable
         }
     }
 
-    /// <summary>The exception helper, when the program stopped on an exception at a line of this document.</summary>
-    public bool IsExceptionHelperOpen => _exceptionPopup?.IsOpen == true;
+    /// <summary>
+    /// The exception helper, when the program stopped on an exception at a line of this document. Open is on the screen: a
+    /// popup opened over a view that isn't in a window yet says it's open and shows nothing.
+    /// </summary>
+    public bool IsExceptionHelperOpen => _exceptionPopup is { IsOpen: true, Child: { } helper } && TopLevel.GetTopLevel(helper) is not null;
 
     private void ShowExceptionHelperIfStopped()
     {
         var debugger = _services.Debugger;
         if (_disposed || _exceptionPopup is not { } popup || debugger.CurrentStop is not { Reason: "exception" } stop || ReferenceEquals(stop, _exceptionShownFor)
+            || TopLevel.GetTopLevel(Editor.TextArea.TextView) is null // not in a window yet: OnViewAttached asks again
             || (CurrentDebugLine() ?? ThrowSiteLine()) is not { } line || line > Model.Text.LineCount)
         {
             return;
