@@ -7,6 +7,7 @@ namespace Codalus.Shell.Infrastructure;
 public sealed class AiUi : ObservableObject
 {
     private bool _isEnabled;
+    private bool _canSendToAgent;
 
     public static AiUi Current { get; } = new();
 
@@ -14,5 +15,12 @@ public sealed class AiUi : ObservableObject
     {
         get => _isEnabled;
         set => SetField(ref _isEnabled, value);
+    }
+
+    /// <summary>Whether Send to Agent (M90) has an agent, or AI Chat, to send to.</summary>
+    public bool CanSendToAgent
+    {
+        get => _canSendToAgent;
+        set => SetField(ref _canSendToAgent, value);
     }
 }

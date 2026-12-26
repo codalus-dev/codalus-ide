@@ -331,10 +331,10 @@ public sealed partial class ShellHost
     }
 
     /// <summary>The CPU profile as text: its totals, the hot path (the widest call at each level), the top functions.</summary>
-    private async Task<string> CpuSummaryTextAsync(CpuTrace trace, ProfilerSession session, int top, string? root, CancellationToken cancellationToken)
+    private async Task<string> CpuSummaryTextAsync(CpuTrace trace, ProfilerSession session, int top, string? root, CancellationToken cancellationToken, CpuFilter? filter = null)
     {
         var summary = trace.Summary;
-        var filter = new CpuFilter();
+        filter ??= new CpuFilter();
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"CPU profile of {session.ProcessName} ({(session.ProcessId > 0 ? "process " + session.ProcessId.ToString(CultureInfo.InvariantCulture) : "a compose service")}): {summary.DurationMilliseconds / 1000:0.0} s, {summary.Samples} samples in managed code ({summary.ExternalSamples} in native code or waiting), {summary.Threads.Count(t => t.Samples > 0)} threads with samples.");
         sb.AppendLine().AppendLine("Its report is open in Codalus IDE.");

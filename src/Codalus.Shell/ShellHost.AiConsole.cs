@@ -38,6 +38,7 @@ public sealed partial class ShellHost : IAiConsoleHost
         _consoleState = new AgentConsoleState(Path.Combine(Paths.State, "ai-console.json"));
         AiConsole = new AiConsoleViewModel(this, TerminalLook, OpenTerminalLink);
         UpdateAiConsoleContext();
+        InitializeSendToAgent();
 
         // The gate, again, whenever what it reads changes: AI's state, the workspace and its trust, the agents.
         Ai.Changed += (_, _) => Ui.Post(EnforceAiConsole);
@@ -89,6 +90,7 @@ public sealed partial class ShellHost : IAiConsoleHost
     private void EnforceAiConsole()
     {
         UpdateAiConsoleContext();
+        UpdateSendToAgent();
         var root = Ai.WorkspaceRoot;
         if (AiConsole.Tabs.Count > 0 && (ExternalAgents.WhyNot() is not null || !string.Equals(root, _consoleRoot, StringComparison.Ordinal)))
         {
@@ -598,6 +600,33 @@ public sealed partial class ShellHost : IAiConsoleHost
             return;
         }
 
+        if (await ConsoleForPromptAsync().ConfigureAwait(true) is not { } tab)
+        {
+            return;
+        }
+
+        if (_models.TryGetValue(path, out var model) && model.IsModified)
+        {
+            ShowMessage(Localizer.Format("msg.aiConsole.unsaved", "{0} has unsaved changes: the agent reads the file as it is on the disk.", Path.GetFileName(path)));
+        }
+
+        var reference = AgentConsoleReference.Format(tab.Cli.Reference, path, root, firstLine, lastLine);
+        tab.Session!.Write(prompt is null ? reference : prompt(reference.TrimEnd()));
+    }
+
+    /// <summary>
+    /// AI Console with a console that takes a prompt: the selected one, another that runs, or a new one, ready to read its
+    /// terminal. Null when none may run or none started, which the window says.
+    /// </summary>
+    private async Task<AiConsoleTabViewModel?> ConsoleForPromptAsync()
+    {
+        if (ExternalAgents.WhyNot() is { } why)
+        {
+            ShowAiConsole();
+            ShowMessage(why);
+            return null;
+        }
+
         Layout.ShowToolWindow(AiConsoleViewModel.ToolWindowId, focus: true);
         AiConsole.Refresh();
         var tab = AiConsole.Selected is { Exited: false, Session: not null } selected ? selected : AiConsole.Tabs.FirstOrDefault(t => t is { Exited: false, Session: not null });
@@ -606,14 +635,14 @@ public sealed partial class ShellHost : IAiConsoleHost
             var agents = AiConsoleAgents;
             if (agents.Count == 0)
             {
-                return; // the window says why
+                return null; // the window says why
             }
 
-            _consoleStartedRoot = root;
+            _consoleStartedRoot = Ai.WorkspaceRoot;
             tab = await StartAiConsoleAsync(DefaultConsoleAgent(agents), AgentConsoleStart.Fresh, null, null).ConfigureAwait(true);
             if (tab?.Session is not { } started)
             {
-                return;
+                return null;
             }
 
             // Text sent before the CLI reads its terminal can be dropped.
@@ -621,13 +650,7 @@ public sealed partial class ShellHost : IAiConsoleHost
         }
 
         AiConsole.Selected = tab;
-        if (_models.TryGetValue(path, out var model) && model.IsModified)
-        {
-            ShowMessage(Localizer.Format("msg.aiConsole.unsaved", "{0} has unsaved changes: the agent reads the file as it is on the disk.", Path.GetFileName(path)));
-        }
-
-        var reference = AgentConsoleReference.Format(tab.Cli.Reference, path, root, firstLine, lastLine);
-        tab.Session!.Write(prompt is null ? reference : prompt(reference.TrimEnd()));
+        return tab;
     }
 
     /// <summary>A console's pipe for the IDE's tools and the config files of its run.</summary>

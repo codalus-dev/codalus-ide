@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Codalus.Shell.Controls;
+using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Output;
 
@@ -23,6 +24,14 @@ public sealed partial class OutputView : UserControl, IPaneView
         InitializeComponent();
         _tail = FollowTail.Attach(Editor);
         _presenter = new OutputPresenter(Editor, _tail);
+        if (Editor.ContextMenu is { } menu)
+        {
+            // The selected text, or the channel's last lines; the entry is there only while there's an agent.
+            var separator = new Separator();
+            var send = SendToAgentActions.Item(BuiltIns.OutputWindow);
+            menu.ItemsSource = new List<object?>([.. menu.ItemsSource!, separator, send]);
+            menu.Opening += (_, _) => separator.IsVisible = send.IsVisible = SendToAgentActions.IsAvailable;
+        }
     }
 
     /// <summary>Whether the view sticks to the end of the output (tests).</summary>
@@ -43,6 +52,7 @@ public sealed partial class OutputView : UserControl, IPaneView
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged += OnViewModelChanged;
+            _viewModel.SelectedText = () => Editor.SelectedText;
             Show(_viewModel.Selected);
         }
     }
@@ -53,6 +63,7 @@ public sealed partial class OutputView : UserControl, IPaneView
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;
+            _viewModel.SelectedText = null;
         }
 
         // The text stays: shown again with the same channel, unchanged, it isn't read again (M56).

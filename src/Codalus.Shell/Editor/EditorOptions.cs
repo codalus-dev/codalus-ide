@@ -239,6 +239,14 @@ public interface IEditorServices
     {
     }
 
+    /// <summary>There is an agent or AI Chat to send to: the exception helper offers Send to Agent (M90).</summary>
+    bool CanSendToAgent => false;
+
+    /// <summary>Send to Agent for the exception the debugger stopped on.</summary>
+    void SendExceptionToAgent()
+    {
+    }
+
     /// <summary>The key a command is bound to now, as menus show it (<c>Alt+Enter</c>), or null.</summary>
     string? KeyLabel(string commandId) => null;
 

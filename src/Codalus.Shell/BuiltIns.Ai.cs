@@ -119,6 +119,16 @@ internal static partial class BuiltIns
         Add("ai.reviewChanges", "Review Changes with AI", shell.ReviewChangesWithAiAsync, "aiEnabled && gitRepository");
         Add("ai.explainTest", "Ask AI Why the Test Fails", shell.ExplainTestWithAiAsync, "aiEnabled && testExplorerSelection");
 
+        // Send to Agent (M90): what the focused pane has selected, or a conflicted file (Git Changes' menu gives its path).
+        commands.Register(
+            new CommandDescriptor("ai.sendToAgent", "Send to Agent", ContributionSource.Shell) { Category = "AI", Enablement = WhenClause.Parse("canSendToAgent") },
+            async (args, _) =>
+            {
+                var path = args.Count > 0 && args[0].ValueKind == System.Text.Json.JsonValueKind.String ? args[0].GetString() : null;
+                await Infrastructure.Ui.RunAsync(() => shell.SendToAgentAsync(path is null ? null : GitChangesViewModel.ToolWindowId, path)).ConfigureAwait(false);
+                return null;
+            });
+
         // External agents from templates (D43, ADR 0083): offered while AI is off too (Connect can turn it on).
         Add("ai.agents.connect", "Connect to an Agent…", () => shell.ConnectExternalAgentAsync());
         foreach (var template in Workbench.Ai.Acp.AcpAgentTemplates.All)
@@ -176,6 +186,7 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.generateCommitMessage", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.reviewChanges", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.explainTest", "1-chat", "aiEnabled"),
+            Item(ToolsAiMenu, "ai.sendToAgent", "1-chat", "canSendToAgent"),
             Item(ToolsAiMenu, "ai.rules.generate", "1-rules", "solutionOpen"),
             Item(ToolsAiMenu, "ai.rules.import", "1-rules", "solutionOpen"),
             Item(ToolsAiMenu, "ai.rules.refine", "1-rules", "aiConsoleAvailable && solutionOpen"),

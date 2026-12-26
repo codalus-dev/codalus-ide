@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Codalus.Shell.Controls;
+using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 
 namespace Codalus.Shell.Views;
@@ -30,6 +31,13 @@ public sealed partial class ErrorListView : UserControl, IPaneView
             }
         };
         List.ContextRequested += OnContextRequested;
+        List.SelectionChanged += (_, _) =>
+        {
+            if (DataContext is ErrorListViewModel vm)
+            {
+                vm.SelectedRow = List.SelectedItem as ErrorListRow;
+            }
+        };
         Scope.SelectionChanged += (_, _) =>
         {
             if (DataContext is ErrorListViewModel vm)
@@ -108,6 +116,16 @@ public sealed partial class ErrorListView : UserControl, IPaneView
             items.Add(new Separator());
             items.Add(MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.fixWithAi", "Fix with AI"), "sparkle", click: () => _ = vm.FixWithAi?.Invoke(row)));
             items.Add(MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("errorList.explainWithAi", "Explain with AI"), "comment", click: () => _ = vm.ExplainWithAi?.Invoke(row)));
+        }
+
+        if (SendToAgentActions.IsAvailable)
+        {
+            if (!vm.CanUseAi())
+            {
+                items.Add(new Separator());
+            }
+
+            items.Add(SendToAgentActions.Item(ErrorListViewModel.ToolWindowId));
         }
 
         return items;

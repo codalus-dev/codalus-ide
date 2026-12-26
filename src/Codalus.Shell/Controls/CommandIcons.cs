@@ -696,6 +696,7 @@ public static class CommandIcons
         ["ai.agents.connect"] = new("bot"),
         ["ai.agents.showRunning"] = new("bot"),
         ["ai.tasks.show"] = new("agents"),
+        ["ai.sendToAgent"] = new("send"),
         ["ai.tasks.new"] = new("agents"),
         ["ai.rules.generate"] = new("file-add"),
         ["ai.rules.import"] = new("link"),

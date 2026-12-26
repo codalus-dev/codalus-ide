@@ -60,6 +60,9 @@ public sealed class OutputViewModel : ObservableObject
     }
 
     public ICommand ClearCommand { get; }
+
+    /// <summary>The text selected in the window, or null; set by its view.</summary>
+    public Func<string?>? SelectedText { get; set; }
 }
 
 public sealed class PluginRowViewModel(PluginDescription plugin, bool turnedOff, Action<string, bool>? setTurnedOff, long? hostMemory = null, PluginRowActions? actions = null)
