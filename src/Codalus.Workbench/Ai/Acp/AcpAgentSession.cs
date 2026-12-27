@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Codalus.Rpc;
 using Codalus.Workbench.Ai.Agent;
 using Codalus.Workbench.Localization;
@@ -25,7 +26,7 @@ public sealed class AcpAgentSession : IAcpClientHandler, IAsyncDisposable
     private readonly IAcpHost _host;
     private readonly AcpTerminals _terminals = new();
     private readonly Lock _gate = new();
-    private readonly HashSet<(string Path, string Text)> _reviewed = [];
+    private readonly HashSet<(string Path, string OldText, string Text)> _reviewed = [];
     private readonly HashSet<(string ToolCall, string Path)> _reloaded = [];
     private AcpClient? _client;
     private IDisposable? _mcpLifetime;
@@ -763,7 +764,7 @@ public sealed class AcpAgentSession : IAcpClientHandler, IAsyncDisposable
     private void OnToolCall(AiChatTurn turn, AcpToolCall call)
     {
         var locations = call.Locations?.Select(l => new AiAgentLocation(l.Path, l.Line is { } line ? Math.Max(1, line) : null)).ToList();
-        var diffs = call.Content?.Where(c => c.Type == "diff" && c.Path is { Length: > 0 }).Select(c => new AiStepDiff(c.Path!, c.OldText, c.NewText ?? "", IsReviewed(c.Path!, c.NewText ?? ""))).ToList();
+        var diffs = call.Content?.Where(c => c.Type == "diff" && c.Path is { Length: > 0 }).Select(c => new AiStepDiff(c.Path!, c.OldText, c.NewText ?? "", IsReviewed(c.Path!, c.OldText, c.NewText ?? ""))).ToList();
         var terminal = call.Content?.FirstOrDefault(c => c.Type == "terminal")?.TerminalId;
         var text = call.Content is { } content ? string.Join("\n", content.Where(c => c.Type == "content").Select(c => Text(c.Content))) : null;
         var existing = turn.FindStep(call.ToolCallId);
@@ -847,14 +848,21 @@ public sealed class AcpAgentSession : IAcpClientHandler, IAsyncDisposable
         }
     }
 
-    private bool IsReviewed(string path, string text)
+    /// <summary>
+    /// Whether a diff is of a write the user approved in the preview: it has the whole file, or the part that was replaced
+    /// (Grok Build), and replacing it, once or everywhere, gives what was written.
+    /// </summary>
+    private bool IsReviewed(string path, string? oldText, string newText)
     {
         try
         {
             var full = WorkspacePaths.Resolve(WorkspaceRoot, path);
             lock (_gate)
             {
-                return _reviewed.Contains((full, text));
+                return _reviewed.Any(r => r.Path == full && (r.Text == newText || (oldText is { Length: > 0 }
+                    && r.OldText.IndexOf(oldText, StringComparison.Ordinal) is >= 0 and var at
+                    && (r.Text == string.Concat(r.OldText.AsSpan(0, at), newText, r.OldText.AsSpan(at + oldText.Length))
+                        || r.Text == r.OldText.Replace(oldText, newText, StringComparison.Ordinal)))));
             }
         }
         catch (AgentToolException)
@@ -988,12 +996,12 @@ public sealed class AcpAgentSession : IAcpClientHandler, IAsyncDisposable
 
         lock (_gate)
         {
-            _reviewed.Add((full, request.Content));
+            _reviewed.Add((full, current ?? "", request.Content));
         }
 
         if (CurrentTurn() is { } turn)
         {
-            turn.UpdateSteps(s => s.Diffs.Any(d => !d.Reviewed && IsReviewed(d.Path, d.NewText)), s => s with { Diffs = [.. s.Diffs.Select(d => d with { Reviewed = d.Reviewed || IsReviewed(d.Path, d.NewText) })] });
+            turn.UpdateSteps(s => s.Diffs.Any(d => !d.Reviewed && IsReviewed(d.Path, d.OldText, d.NewText)), s => s with { Diffs = [.. s.Diffs.Select(d => d with { Reviewed = d.Reviewed || IsReviewed(d.Path, d.OldText, d.NewText) })] });
             Changed();
         }
     }
@@ -1006,9 +1014,14 @@ public sealed class AcpAgentSession : IAcpClientHandler, IAsyncDisposable
 
         // Allow always isn't offered (ADR 0063: no always-allow yet).
         var offered = options.Where(o => o.Kind is "allow_once" or "reject_once" or "reject_always").ToList();
-        var title = Redacted(call.Title) ?? CurrentTurn()?.FindStep(call.ToolCallId)?.Target ?? call.Kind ?? "a tool call";
-        var diffs = call.Content?.Where(c => c.Type == "diff" && c.Path is { Length: > 0 }).Select(c => new AiStepDiff(c.Path!, c.OldText, c.NewText ?? "", Reviewed: false)).ToList() ?? [];
-        var raw = call.RawInput is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) } input ? Redacted(Pretty(input)) : null;
+        // The request's tool call is an update of one the agent reported: what it leaves out is as reported (Grok Build
+        // sends an edit's diff just before, and asks without it).
+        var step = CurrentTurn()?.FindStep(call.ToolCallId);
+        var title = Redacted(call.Title) ?? step?.Target ?? call.Kind ?? "a tool call";
+        var diffs = call.Content is { } content
+            ? content.Where(c => c.Type == "diff" && c.Path is { Length: > 0 }).Select(c => new AiStepDiff(c.Path!, c.OldText, c.NewText ?? "", Reviewed: false)).ToList()
+            : step?.Diffs ?? [];
+        var raw = call.RawInput is { ValueKind: not (JsonValueKind.Undefined or JsonValueKind.Null) } input ? Redacted(Pretty(input, diffs)) : null;
         _ai.LogAgent(Name, $"{AcpMethods.SessionRequestPermission} {call.Kind ?? "other"} \"{Short(title)}\"");
 
         var turnToken = TurnToken;
@@ -1045,10 +1058,59 @@ public sealed class AcpAgentSession : IAcpClientHandler, IAsyncDisposable
         return new AcpRequestPermissionResponse(option is null ? AcpPermissionOutcome.Cancelled : AcpPermissionOutcome.Selected(option.OptionId));
     }
 
-    private static string Pretty(JsonElement element)
+    /// <summary>
+    /// A tool's input for the user to read, without the texts the diffs show already: as JSON they are one long line with
+    /// escapes. The rest stays, since it can change what the tool does (<c>replace_all</c>).
+    /// </summary>
+    private static string Pretty(JsonElement element, IReadOnlyList<AiStepDiff> diffs)
     {
+        if (diffs.Count > 0 && element.ValueKind == JsonValueKind.Object)
+        {
+            var rest = new JsonObject();
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Value.ValueKind != JsonValueKind.String || !diffs.Any(d => property.Value.ValueEquals(d.NewText) || property.Value.ValueEquals(d.OldText ?? "")))
+                {
+                    rest[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+                }
+            }
+
+            using var shown = JsonDocument.Parse(rest.ToJsonString());
+            element = shown.RootElement.Clone();
+        }
+
         var text = JsonSerializer.Serialize(element, AcpPrettyJson.Default.JsonElement);
+        text = WithLineBreaks(text);
         return text.Length > 4000 ? text[..4000] + "\n…" : text;
+    }
+
+    /// <summary>
+    /// The JSON with its strings' line breaks as such, so a file's text in it can be read. The quotes in a string stay
+    /// escaped, so its text can't pass for another property.
+    /// </summary>
+    private static string WithLineBreaks(string json)
+    {
+        var text = new StringBuilder(json.Length);
+        for (var i = 0; i < json.Length; i++)
+        {
+            if (json[i] != '\\' || i + 1 == json.Length)
+            {
+                text.Append(json[i]);
+                continue;
+            }
+
+            i++;
+            if (json[i] == 'n')
+            {
+                text.Append('\n');
+            }
+            else if (json[i] != 'r' || !json.AsSpan(i + 1).StartsWith("\\n", StringComparison.Ordinal))
+            {
+                text.Append('\\').Append(json[i]);
+            }
+        }
+
+        return text.ToString();
     }
 
     public async Task<AcpCreateTerminalResponse> CreateTerminalAsync(AcpCreateTerminalRequest request, CancellationToken cancellationToken)

@@ -177,14 +177,19 @@ public sealed partial class ShellHost
                     details.Add(new DetailLine(Localizer.Format("msg.acp.kind", "Kind: {0}", kind), "header"));
                 }
 
-                if (prompt.RawInput is { Length: > 0 } raw)
-                {
-                    details.AddRange(raw.Split('\n').Select(l => new DetailLine(l.TrimEnd('\r'))));
-                }
-
                 foreach (var diff in prompt.Diffs)
                 {
                     details.AddRange(DiffLines(diff));
+                }
+
+                if (prompt.RawInput is { Length: > 0 } raw)
+                {
+                    if (prompt.Diffs.Count > 0)
+                    {
+                        details.Add(new DetailLine(Localizer.Get("msg.acp.toolInput", "The tool's input:"), "header"));
+                    }
+
+                    details.AddRange(raw.Split('\n').Select(l => new DetailLine(l.TrimEnd('\r'))));
                 }
 
                 var choice = await shell.WhileAgentWaitsAsync(prompt.Title, () => shell.ShowCancellableAsync(new DialogRequest(

@@ -3200,6 +3200,7 @@
   "msg.acp.thinking": "Réflexion",
   "msg.acp.thinkingNow": "Réflexion…",
   "msg.acp.thought": "Réflexion",
+  "msg.acp.toolInput": "Entrée de l'outil :",
   "msg.acp.turnLimit": "L'agent a atteint sa limite de requêtes pour un tour.",
   "msg.acp.withEnvironment": "Avec ces variables d'environnement :",
   "msg.addNewItem.addsTo": "Ajouté à {0}",

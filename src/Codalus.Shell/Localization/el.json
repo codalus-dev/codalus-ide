@@ -3200,6 +3200,7 @@
   "msg.acp.thinking": "Σκέψη",
   "msg.acp.thinkingNow": "Σκέφτεται…",
   "msg.acp.thought": "Σκέψη",
+  "msg.acp.toolInput": "Είσοδος του εργαλείου:",
   "msg.acp.turnLimit": "Ο πράκτορας έφτασε το όριο αιτημάτων του για έναν γύρο.",
   "msg.acp.withEnvironment": "Με αυτές τις μεταβλητές περιβάλλοντος:",
   "msg.addNewItem.addsTo": "Προστίθεται στο {0}",
