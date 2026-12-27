@@ -435,6 +435,12 @@ public sealed class WebsiteTests : IDisposable
                 Assert.NotEmpty(f.Points);
                 Assert.StartsWith("docs/", f.Guide, StringComparison.Ordinal);
             });
+
+            // From 1.6 on, each is a recording of the IDE, and says where the feature is.
+            if (Version.Parse(version) >= new Version(1, 6, 0))
+            {
+                Assert.All(features, f => Assert.True(f is { Video: not null, Try: not null }, $"{version}'s {f.Key} has no video, or doesn't say how to try it"));
+            }
         }
 
         // A patch release shows its minor release's; a release without one, nothing.
