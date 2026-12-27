@@ -37,11 +37,24 @@ echo "== dnf ($channel) in Fedora 42"
 echo "== zypper ($channel) in openSUSE Tumbleweed"
 # The dnf repository and its .repo file serve zypper too, through the .repo file's mirror list (zypper ignores the
 # packages' xml:base); the key is trusted first, as the website's download page says.
+# When it fails, zypper's own log says why: its output can end with "Installation has completed with error." alone
+# (run 51978717075).
 "$runtime" run --rm "${mounts[@]}" registry.opensuse.org/opensuse/tumbleweed:latest bash -euc "
+  failed() {
+    code=\$?
+    cat /tmp/zypper.log
+    echo \"zypper's exit code: \$code. Free space:\"
+    df -h / /tmp
+    echo '== Its history (what packages scripts wrote is there):'
+    tail -n 60 /var/log/zypp/history || true
+    echo '== The end of its log:'
+    tail -n 150 /var/log/zypper.log | cut -c1-400 || true
+    exit 1
+  }
   rpm --import /site/codalus-packages.asc
   cp /site/rpm/codalus-$channel.repo /etc/zypp/repos.d/codalus.repo
-  zypper --non-interactive --quiet install codalus > /tmp/zypper.log 2>&1 || { cat /tmp/zypper.log; exit 1; }
+  zypper --non-interactive --quiet install codalus > /tmp/zypper.log 2>&1 || failed
   codalus --version
-  zypper --non-interactive --quiet remove codalus > /tmp/zypper.log 2>&1 || { cat /tmp/zypper.log; exit 1; }
+  zypper --non-interactive --quiet remove codalus > /tmp/zypper.log 2>&1 || failed
   $removed"
 echo "== The $channel repositories install and remove codalus"

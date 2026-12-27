@@ -336,11 +336,16 @@ internal sealed class CompletionFeature
             return item;
         }
 
-        if (key.Summary == true)
-        {
-            return Summarize(item, key, cancellationToken);
-        }
+        // On the thread pool, not the connection's dispatch loop, which runs a handler until it first yields: nothing here
+        // has to. The first description from an assembly reads its whole documentation file, without cancellation, and
+        // every later message (signature help, this request's own cancellation) waited for it (Windows CI, run
+        // 52025177716: 14 s, 11 messages). The item names its list, so nothing after it can change what it resolves to.
+        return await Task.Run(() => key.Summary == true ? Task.FromResult(Summarize(item, key, cancellationToken)) : DescribeAsync(item, key, cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
 
+    /// <summary>A C# item with its description and edits.</summary>
+    private async Task<LspCompletionItem> DescribeAsync(LspCompletionItem item, ItemData key, CancellationToken cancellationToken)
+    {
         Cached? cached;
         lock (_gate)
         {

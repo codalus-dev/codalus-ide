@@ -20,8 +20,11 @@ and it is never force-pushed.
   `website/Site/Showcase.cs`: its title, a sentence on what it does for you, two or three lines on how it's used, its
   guide section, and its picture, a smoke test's (taken with `SmokeTest`'s `WebsiteScreenshotAsync`, which closes
   the windows earlier steps left open, in a step added if none shows the feature) copied by `eng/update-screenshots.sh <run id> <picture>`, or a video recorded from a story of
-  `eng/showcase/` (`eng/showcase/record.sh <name>`), each listed in `website/screenshots.txt`. Look at each picture:
-  it shows the feature at work, not an empty window. The What's new page shows them above the release notes, the home
+  `eng/showcase/` (`eng/showcase/record.sh <name>`) with a still from it (`mark still`), each listed in
+  `website/screenshots.txt`. Look at each picture: it shows the feature at work, not an empty window. **Try** says where
+  it is in the IDE, and **Note** what a video doesn't show as it is (a stand-in, a wait that's sped up). What the release
+  made faster (`s_timings`, with the changelog's own numbers) and its smaller changes in a few groups (`s_smaller`) are
+  optional. The What's new page shows all of it above the release notes, the home
   page in its **New in X.Y** spotlight (in place of the changelog's first entries), and the Features page in its
   **New in X.Y** section; a patch release shows its minor release's. `WebsiteTests` fails once `VERSION` has moved
   past a minor release that has none.
