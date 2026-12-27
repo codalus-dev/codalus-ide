@@ -184,7 +184,7 @@ fade=0.8
 # Xvfb has no compositor: a popup is a black box for a frame before it paints. Those frames (many pure black pixels,
 # which no theme draws) are dropped, and fps= repeats the frame before in their place.
 flashes="$(ffmpeg -loglevel error -i "$WORK/raw.mkv" -vf "format=gray,lut=y='if(lte(val,1),255,0)',signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f null - \
-  | awk '/^frame:/ { split($2, f, ":"); n = f[2] } /YAVG/ { split($1, v, "="); if (v[2] > 0.3) printf "+eq(n,%d)", n }')"
+  | awk '/^frame:/ { split($1, f, ":"); n = f[2] } /YAVG/ { split($1, v, "="); if (v[2] > 0.3) printf "+eq(n,%d)", n }')"
 # shellcheck disable=SC2016 # the quotes are ffmpeg's; the list expands
 select="${flashes:+select='not(0${flashes})',}"
 [ -n "$flashes" ] && echo "dropped $(grep -o 'eq' <<< "$flashes" | wc -l) flash frames"
