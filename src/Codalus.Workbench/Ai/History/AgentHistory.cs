@@ -360,25 +360,44 @@ public sealed class AgentHistory : IDisposable
     }
 
     /// <summary>
-    /// The turn that wrote these <paramref name="lines"/> of a file, among those of the commit that blame names: the one
-    /// with the most of them, the last one when they're even. Null when the commit has them from somebody else.
+    /// For each of these <paramref name="lines"/> of a file, one run of a commit's as blame gives it, the turn that wrote
+    /// it: the last one that added such a line. A line that says too little to tell (empty, a brace) is its neighbor's.
+    /// Null where the commit has the line from somebody else.
     /// </summary>
     /// <param name="commit">Null for lines that aren't committed yet: any turn may have written them.</param>
-    public AgentSessionTurn? Wrote(string? commit, string path, IEnumerable<string> lines)
+    public IReadOnlyList<AgentSessionTurn?> Wrote(string? commit, string path, IReadOnlyList<string> lines)
     {
-        var wanted = lines.Select(AgentLines.Hash).OfType<long>().ToHashSet();
+        var wrote = new AgentSessionTurn?[lines.Count];
         var relative = Relative(path);
-        IReadOnlyList<AgentSessionTurn> turns;
+        var by = new Dictionary<long, AgentSessionTurn>();
         lock (_lock)
         {
-            turns = commit is null ? [.. Turns()] : OfCommit(commit);
+            foreach (var turn in commit is null ? [.. Turns().OrderBy(t => t.Turn.Started)] : OfCommit(commit))
+            {
+                foreach (var hash in turn.Turn.Files.Where(f => s_paths.Equals(f.Path, relative)).SelectMany(f => AgentLines.Unpack(f.Added)))
+                {
+                    by[hash] = turn;
+                }
+            }
         }
 
-        return turns
-            .Select(t => (Turn: t, Lines: t.Turn.Files.Where(f => s_paths.Equals(f.Path, relative)).SelectMany(f => AgentLines.Unpack(f.Added)).Count(wanted.Contains)))
-            .Where(t => t.Lines > 0)
-            .OrderByDescending(t => t.Lines).ThenByDescending(t => t.Turn.Turn.Started)
-            .Select(t => t.Turn).FirstOrDefault();
+        if (by.Count == 0)
+        {
+            return wrote;
+        }
+
+        var hashes = lines.Select(AgentLines.Hash).ToList();
+        for (var i = 0; i < wrote.Length; i++)
+        {
+            wrote[i] = hashes[i] is { } hash ? by.GetValueOrDefault(hash) : i > 0 ? wrote[i - 1] : null;
+        }
+
+        for (var i = wrote.Length - 2; i >= 0; i--)
+        {
+            wrote[i] ??= hashes[i] is null ? wrote[i + 1] : null; // the empty lines above the first one that tells
+        }
+
+        return wrote;
     }
 
     // ---------------------------------------------------------------- commits

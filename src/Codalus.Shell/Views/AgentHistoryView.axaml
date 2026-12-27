@@ -10,7 +10,7 @@
   <DockPanel>
     <controls:ToolbarPanel DockPanel.Dock="Top">
       <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="play" Content="{l:T agentHistory.resume}" Command="{Binding ResumeCommand}" ToolTip.Tip="{l:T agentHistory.resumeTip}" />
-      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="file-code" Command="{Binding OpenCommand}" ToolTip.Tip="{l:T agentHistory.openTip}" AutomationProperties.Name="{l:T agentHistory.open}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="compare" Command="{Binding OpenCommand}" ToolTip.Tip="{l:T agentHistory.openTip}" AutomationProperties.Name="{l:T agentHistory.open}" />
       <Border Classes="toolbarSeparator" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="trash" Command="{Binding DeleteCommand}" ToolTip.Tip="{l:T agentHistory.deleteTip}" AutomationProperties.Name="{l:T agentHistory.delete}" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="clear-all" Command="{Binding ClearCommand}" ToolTip.Tip="{l:T agentHistory.deleteAll}" AutomationProperties.Name="{l:T agentHistory.deleteAll}" />
@@ -41,7 +41,8 @@
       <views:TreeRowsList x:Name="RowList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T agentHistory.session}">
         <views:TreeRowsList.ContextMenu>
           <ContextMenu>
-            <MenuItem controls:MenuEntry.Icon="file-code" Header="{l:T agentHistory.open}" Command="{Binding OpenCommand}" />
+            <MenuItem controls:MenuEntry.Icon="compare" Header="{l:T agentHistory.open}" Command="{Binding OpenCommand}" />
+            <MenuItem controls:MenuEntry.Icon="file" Header="{l:T agentHistory.openFile}" Command="{Binding OpenFileCommand}" />
             <MenuItem controls:MenuEntry.Icon="copy" Header="{l:T agentHistory.copy}" Command="{Binding CopyCommand}" />
           </ContextMenu>
         </views:TreeRowsList.ContextMenu>

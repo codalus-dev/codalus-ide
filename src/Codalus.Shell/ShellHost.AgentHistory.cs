@@ -280,10 +280,12 @@ public sealed partial class ShellHost : IAgentHistoryHost, IEditorAgentHistory
         }
 
         var line = controller.Editor.TextArea.Caret.Line;
-        var text = controller.Editor.Document.GetText(controller.Editor.Document.GetLineByNumber(line));
         var blame = await Git.BlameInRepositoryAsync(model.Path, model.Text.Text).ConfigureAwait(true);
         var range = blame.FirstOrDefault(r => line >= r.StartLine && line < r.StartLine + r.LineCount);
-        if (history.Wrote(range is null or { IsUncommitted: true } ? null : range.Commit, model.Path, [text]) is { } turn)
+        var document = controller.Editor.Document;
+        var first = range?.StartLine ?? line;
+        var lines = Enumerable.Range(first, Math.Min(range?.LineCount ?? 1, document.LineCount - first + 1)).Select(n => document.GetText(document.GetLineByNumber(n))).ToList();
+        if (history.Wrote(range is null or { IsUncommitted: true } ? null : range.Commit, model.Path, lines)[line - first] is { } turn)
         {
             ShowAgentTurn(turn);
         }
@@ -408,7 +410,7 @@ public sealed partial class ShellHost : IAgentHistoryHost, IEditorAgentHistory
         remove => _editorAgentHistory -= value;
     }
 
-    AgentSessionTurn? IEditorAgentHistory.Wrote(string? commit, string path, IEnumerable<string> lines) => CurrentAgentHistory?.Wrote(commit, path, lines);
+    IReadOnlyList<AgentSessionTurn?> IEditorAgentHistory.Wrote(string? commit, string path, IReadOnlyList<string> lines) => CurrentAgentHistory?.Wrote(commit, path, lines) ?? [];
 
     void IEditorAgentHistory.Show(AgentSessionTurn turn) => ShowAgentTurn(turn);
 }

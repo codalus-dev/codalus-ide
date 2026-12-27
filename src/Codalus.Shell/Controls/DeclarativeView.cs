@@ -695,6 +695,7 @@ public sealed class DeclarativeView : UserControl
         {
             ItemsSource = rows.Select((r, i) => Row(r, header: false, i < icons.Length ? icons[i] : null)).ToList(),
             SelectionMode = node.MultiSelect ? SelectionMode.Multiple : SelectionMode.Single,
+            Background = Brushes.Transparent, // the window's, as the IDE's own lists: the theme's list color is a gray box in a pane
         };
         if (resizable)
         {

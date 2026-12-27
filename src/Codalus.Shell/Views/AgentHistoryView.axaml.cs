@@ -46,7 +46,12 @@ public sealed partial class AgentHistoryView : UserControl, IPaneView
         }, RoutingStrategies.Tunnel);
         SessionList.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e is { Key: Key.Delete, KeyModifiers: KeyModifiers.None } && _viewModel is { } vm && vm.DeleteCommand.CanExecute(null))
+            if (e is { Key: Key.Enter, KeyModifiers: KeyModifiers.None } && RowList.ItemCount > 0)
+            {
+                FocusSelected(RowList);
+                e.Handled = true;
+            }
+            else if (e is { Key: Key.Delete, KeyModifiers: KeyModifiers.None } && _viewModel is { } vm && vm.DeleteCommand.CanExecute(null))
             {
                 vm.DeleteCommand.Execute(null);
                 e.Handled = true;

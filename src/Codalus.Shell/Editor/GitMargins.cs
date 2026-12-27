@@ -254,12 +254,12 @@ public sealed class BlameMargin : AbstractMargin
     private static readonly Cursor s_hand = new(StandardCursorType.Hand);
     private IReadOnlyList<BlameRange> _ranges = [];
     private IReadOnlyDictionary<int, AgentSessionTurn> _agents = new Dictionary<int, AgentSessionTurn>();
-    private BlameRange? _hovered;
+    private (BlameRange? Range, AgentSessionTurn? Agent) _hovered;
 
-    /// <summary>A run of lines an agent wrote was clicked.</summary>
+    /// <summary>A line an agent wrote was clicked.</summary>
     public event EventHandler<AgentSessionTurn>? AgentClicked;
 
-    /// <summary>The agent turn that wrote a run of lines, by the run's first line (M92): marked with an icon, a click opens its session.</summary>
+    /// <summary>The agent turn that wrote a line (M92): a run with such lines is marked with an icon, a click on one opens its session.</summary>
     public IReadOnlyDictionary<int, AgentSessionTurn> Agents
     {
         get => _agents;
@@ -294,22 +294,21 @@ public sealed class BlameMargin : AbstractMargin
             + "\n" + Localizer.Get("msg.gitMargins.clickToOpenTheAgentSession", "Click to open the agent session.");
     }
 
-    private BlameRange? RangeAt(Point point) =>
-        TextView is { VisualLinesValid: true } view && view.GetVisualLineFromVisualTop(point.Y + view.VerticalOffset) is { } line
-            ? _ranges.FirstOrDefault(r => line.FirstDocumentLine.LineNumber >= r.StartLine && line.FirstDocumentLine.LineNumber < r.StartLine + r.LineCount)
-            : null;
+    private int? LineAt(Point point) =>
+        TextView is { VisualLinesValid: true } view ? view.GetVisualLineFromVisualTop(point.Y + view.VerticalOffset)?.FirstDocumentLine.LineNumber : null;
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var range = RangeAt(e.GetPosition(this));
-        if (range == _hovered)
+        var line = LineAt(e.GetPosition(this));
+        var range = _ranges.FirstOrDefault(r => line >= r.StartLine && line < r.StartLine + r.LineCount);
+        var agent = range is null ? null : _agents.GetValueOrDefault(line!.Value);
+        if ((range, agent) == _hovered)
         {
             return;
         }
 
-        _hovered = range;
-        var agent = range is null ? null : _agents.GetValueOrDefault(range.StartLine);
+        _hovered = (range, agent);
         Cursor = agent is null ? null : s_hand;
         ToolTip.SetIsOpen(this, false); // the next run's has its own delay
         ToolTip.SetTip(this, range is null ? null : Tip(range, agent));
@@ -318,16 +317,16 @@ public sealed class BlameMargin : AbstractMargin
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && RangeAt(e.GetPosition(this)) is { } range && Click(range.StartLine))
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && LineAt(e.GetPosition(this)) is { } line && Click(line))
         {
             e.Handled = true;
         }
     }
 
-    /// <summary>Clicks a run of lines by its first one (the tests and the smoke test, which send no pointer events).</summary>
-    internal bool Click(int startLine)
+    /// <summary>Clicks a line's annotation (the tests and the smoke test, which send no pointer events).</summary>
+    internal bool Click(int line)
     {
-        if (!_agents.TryGetValue(startLine, out var agent))
+        if (!_agents.TryGetValue(line, out var agent))
         {
             return false;
         }
@@ -390,7 +389,7 @@ public sealed class BlameMargin : AbstractMargin
             if (number == range.StartLine || line == view.VisualLines[0])
             {
                 var left = 4.0;
-                if (_agents.ContainsKey(range.StartLine) && IconSet.GetFilled("bot") is { } icon)
+                if (Enumerable.Range(range.StartLine, range.LineCount).Any(_agents.ContainsKey) && IconSet.GetFilled("bot") is { } icon)
                 {
                     const double IconSize = 12;
                     var brush = !Theming.ThemeService.IsHighContrast(ActualThemeVariant) && this.TryFindResource("Shell.Icon.Purple", ActualThemeVariant, out var token) && token is IBrush colored ? colored : foreground;

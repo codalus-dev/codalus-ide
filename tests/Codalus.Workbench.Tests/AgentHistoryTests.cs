@@ -167,19 +167,21 @@ public sealed class AgentHistoryTests : IDisposable
         var commit = Commit("Both");
         await _history.LinkAsync(Workspace, Ct);
         var file = Path.Combine(Workspace, "Order.cs");
-        Assert.Equal("Add a total", _history.Wrote(commit, file, ["\tdecimal Total() => _total  * Rate;"])?.Turn.Prompt); // a formatter's whitespace
-        Assert.Equal("Add a discount", _history.Wrote(commit, file, ["}", "    decimal Discount() => Total() * 0.9m;"])?.Turn.Prompt);
-        Assert.Null(_history.Wrote(commit, file, ["    decimal _total; // mine"]));
-        Assert.Null(_history.Wrote(commit, file, ["}"]));
-        Assert.Null(_history.Wrote("0000", file, ["    decimal Total() => _total * Rate;"]));
+        Assert.Equal(["Add a total"], Wrote(commit, "\tdecimal Total() => _total  * Rate;")); // a formatter's whitespace
+        Assert.Equal(["Add a total", null, "Add a discount", "Add a discount"], Wrote(commit, "    decimal Total() => _total * Rate;", "    decimal _total; // mine", "    decimal Discount() => Total() * 0.9m;", "}"));
+        Assert.Equal(["Add a total", "Add a total"], Wrote(commit, "", "    decimal Total() => _total * Rate;"));
+        Assert.Equal([null], Wrote(commit, "}"));
+        Assert.Equal([null], Wrote("0000", "    decimal Total() => _total * Rate;"));
+
+        IEnumerable<string?> Wrote(string of, params string[] lines) => _history.Wrote(of, file, lines).Select(t => t?.Turn.Prompt);
     }
 
     [Fact]
     public async Task What_a_turn_wrote_is_known_before_its_commit()
     {
         await TurnAsync("Add a total", () => Write("Order.cs", WithTotal));
-        Assert.Equal("Add a total", _history.Wrote(null, Path.Combine(Workspace, "Order.cs"), ["    const decimal Rate = 1.24m;"])?.Turn.Prompt);
-        Assert.Null(_history.Wrote(null, Path.Combine(Workspace, "Order.cs"), ["    int by_hand;"]));
+        Assert.Equal("Add a total", _history.Wrote(null, Path.Combine(Workspace, "Order.cs"), ["    const decimal Rate = 1.24m;"])[0]?.Turn.Prompt);
+        Assert.Null(_history.Wrote(null, Path.Combine(Workspace, "Order.cs"), ["    int by_hand;"])[0]);
     }
 
     [Fact]

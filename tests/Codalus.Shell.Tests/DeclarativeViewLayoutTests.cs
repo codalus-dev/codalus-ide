@@ -159,6 +159,7 @@ public sealed class DeclarativeViewLayoutTests
             Assert.Equal(2, list.ItemCount);
             Assert.Equal(2, list.GetVisualDescendants().OfType<Controls.Icon>().Count(i => i.Kind == "folder"));
             Assert.Contains("rows", list.Classes); // the IDE's own column tables' rows
+            Assert.Equal(Colors.Transparent, Assert.IsAssignableFrom<ISolidColorBrush>(list.Background).Color); // no box of another color in the pane
 
             // The icon button shows its icon, its text a tooltip.
             var refresh = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetAutomationId(b) == "refresh");

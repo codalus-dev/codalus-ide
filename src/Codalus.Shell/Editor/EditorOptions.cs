@@ -486,8 +486,8 @@ public interface IEditorAgentHistory
     /// <summary>A session was kept, linked to a commit or deleted.</summary>
     event EventHandler? Changed;
 
-    /// <summary>The turn that wrote these lines of a file in a commit (null: not committed yet); null when none did.</summary>
-    Workbench.Ai.History.AgentSessionTurn? Wrote(string? commit, string path, IEnumerable<string> lines);
+    /// <summary>The turn that wrote each of these lines of a file, a run of one commit (null: not committed yet); null where none did.</summary>
+    IReadOnlyList<Workbench.Ai.History.AgentSessionTurn?> Wrote(string? commit, string path, IReadOnlyList<string> lines);
 
     /// <summary>Opens Agent History at a turn.</summary>
     void Show(Workbench.Ai.History.AgentSessionTurn turn);

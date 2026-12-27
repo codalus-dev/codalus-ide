@@ -2904,9 +2904,9 @@ public sealed partial class CodeEditorController : IDisposable
 
         var lines = Model.Text.Text.Split('\n');
         margin.Agents = margin.Ranges
-            .Select(r => (r.StartLine, Turn: history.Wrote(r.IsUncommitted ? null : r.Commit, Model.Path, lines.Skip(r.StartLine - 1).Take(r.LineCount))))
-            .Where(r => r.Turn is not null)
-            .ToDictionary(r => r.StartLine, r => r.Turn!);
+            .SelectMany(r => history.Wrote(r.IsUncommitted ? null : r.Commit, Model.Path, [.. lines.Skip(r.StartLine - 1).Take(r.LineCount)]).Select((t, i) => (Line: r.StartLine + i, Turn: t)))
+            .Where(l => l.Turn is not null)
+            .ToDictionary(l => l.Line, l => l.Turn!);
     }
 
     // ------------------------------------------------------------------ debugging

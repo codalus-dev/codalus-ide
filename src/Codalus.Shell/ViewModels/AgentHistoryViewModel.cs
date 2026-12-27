@@ -53,6 +53,7 @@ public sealed class AgentHistoryViewModel : ObservableObject
     {
         _host = host;
         OpenCommand = new RelayCommand(() => _ = OpenAsync(), () => SelectedRow is { CanOpen: true });
+        OpenFileCommand = new RelayCommand(() => _ = _host.OpenAgentHistoryPathAsync(SelectedRow!.Path!), () => SelectedRow?.Path is not null);
         CopyCommand = new RelayCommand(() => _ = _host.CopyTextAsync(SelectedRow!.CopyText), () => SelectedRow is not null);
         ResumeCommand = new RelayCommand(() => _ = _host.ResumeAgentSessionAsync(Selected!.Session), () => Selected is { } s && _host.CanResumeAgentSession(s.Session));
         DeleteCommand = new RelayCommand(() => _ = _host.DeleteAgentSessionsAsync([Selected!.Session], all: false), () => Selected is not null);
@@ -66,6 +67,9 @@ public sealed class AgentHistoryViewModel : ObservableObject
     public ResettableCollection<AgentHistoryRowViewModel> Rows { get; } = [];
 
     public RelayCommand OpenCommand { get; }
+
+    /// <summary>The row's file as it is now.</summary>
+    public RelayCommand OpenFileCommand { get; }
 
     public RelayCommand CopyCommand { get; }
 
@@ -271,7 +275,7 @@ public sealed class AgentHistoryViewModel : ObservableObject
 
     private void UpdateCommands()
     {
-        foreach (var command in new[] { OpenCommand, CopyCommand, ResumeCommand, DeleteCommand, ClearCommand })
+        foreach (var command in new[] { OpenCommand, OpenFileCommand, CopyCommand, ResumeCommand, DeleteCommand, ClearCommand })
         {
             command.RaiseCanExecuteChanged();
         }
@@ -380,6 +384,9 @@ public sealed class AgentHistoryRowViewModel(AgentHistoryRowKind kind) : Observa
         AgentHistoryRowKind.Step => Step!.Kind is AgentStepKind.Read or AgentStepKind.Edit,
         _ => true,
     };
+
+    /// <summary>The file it's about.</summary>
+    public string? Path => File?.Path ?? (Step is { Kind: AgentStepKind.Read or AgentStepKind.Edit } step ? step.Target : null);
 
     public Avalonia.Thickness Indent => new(Depth * TreeMetrics.IndentPerLevel, 0, 0, 0);
 
