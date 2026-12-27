@@ -18,6 +18,13 @@ public sealed class DotNetTestUnbuiltFixture : DotNetTestFixture
         ("TUnitTests", "TUnit.Core", "[InheritsTests]", "Test", null!), // its source generator takes [Test] itself only
     ];
 
+    /// <summary>
+    /// Builds in the host's own MSBuild node. These tests are about the tests a build adds, and the worker nodes' pipes
+    /// starve on a busy Windows runner: a build of 10 s took over 4 minutes there (runs 51524193893 and 52019324534).
+    /// </summary>
+    protected override async Task<IReadOnlyDictionary<string, string>?> BuildHostEnvironmentAsync(string folder, CancellationToken cancellationToken) =>
+        new Dictionary<string, string>(await base.BuildHostEnvironmentAsync(folder, cancellationToken) ?? new Dictionary<string, string>()) { ["CODALUS_BUILD_IN_PROCESS"] = "1" };
+
     protected override async Task PrepareAsync(CancellationToken cancellationToken)
     {
         foreach (var (project, import, cls, test, attribute) in s_frameworks)

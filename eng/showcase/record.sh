@@ -2,7 +2,8 @@
 # Records one of the website's looping videos (website/screenshots.txt lists each with its story): starts Codalus on a
 # virtual 1280x800 display with its own user data, plays the story (eng/showcase/<name>.sh) with xdotool while ffmpeg
 # records the screen, then cuts the recording between the story's start and end marks, joins its end to its start with a
-# short crossfade so it loops, and encodes it for the web (H.264, no sound, a few hundred KB).
+# short crossfade so it loops, and encodes it for the web (H.264, no sound, a few hundred KB). A story that marks a still
+# also gets a picture of that moment, <name>.jpg, for the site to show until the video plays.
 #
 # Usage: eng/showcase/record.sh <name> [--codalus <path>] [--out <dir>] [--keep]
 #   <name>          a story: eng/showcase/<name>.sh
@@ -16,10 +17,12 @@
 #
 # A story is a bash file that defines:
 #   prepare   makes the fixture in "$WORK/src" and sets OPEN (codalus's arguments) and, optionally, SETTINGS (extra
-#             lines for settings.json) and LOAD (seconds the solution takes to load, default 30)
+#             lines for settings.json), LOAD (seconds the solution takes to load, default 30) and CROP (the part of the
+#             screen the video shows, as ffmpeg's width:height:x:y in the screen's proportions, default all of it)
 #   setup     optional: gets the window ready before the recording starts (a tool window open, a first build)
 #   teardown  optional: ends what prepare or setup started (a stand-in server)
-#   story     plays it: mark start ... mark end around what the video shows, with the helpers below
+#   story     plays it: mark start ... mark end around what the video shows, mark still where its picture is taken, and
+#             pace around a wait to speed up or leave out, with the helpers below
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -65,12 +68,19 @@ trap cleanup EXIT
 
 # mark <label>: the time of a moment in the story (start and end cut the video).
 mark() { echo "$(date +%s.%N) $1" >> "$WORK/marks.txt"; }
+# pace <n>: from here on, the video plays n times as fast (1 again after a build), or leaves out what happens (0).
+pace() { mark "pace:$1"; }
 # rest: the pointer goes where it hides nothing.
 rest() { xdotool mousemove 1180 420; }
 # click <x> <y>
 click() { xdotool mousemove --sync "$1" "$2"; sleep 0.3; xdotool click 1; sleep 0.2; }
+# glide <x1> <y1> <x2> <y2> [steps]: the pointer moves there as a hand moves it (with a button down, a smooth drag).
+glide() {
+  local i n="${5:-18}"
+  for i in $(seq "$n"); do xdotool mousemove $(($1 + ($3 - $1) * i / n)) $(($2 + ($4 - $2) * i / n)); sleep 0.025; done
+}
 # typed <delay ms> <text>: typed like a person, a key at a time.
-typed() { xdotool type --delay "$1" "$2"; }
+typed() { xdotool type --delay "$1" -- "$2"; }
 # pixel <x> <y>: the screen's color there, as "r g b".
 pixel() {
   ffmpeg -loglevel error -f x11grab -video_size 1280x800 -i :99 -vframes 1 -vf "crop=1:1:$1:$2" -f rawvideo -pix_fmt rgb24 - \
@@ -100,6 +110,7 @@ source "$story_file"
 OPEN=()
 SETTINGS=""
 LOAD=30
+CROP=""
 prepare
 
 trusted=""
@@ -120,15 +131,25 @@ XVFB_PID=$!
 sleep 2
 # Sign-ins in memory, and the app (and what it runs, whose environment a video can show) gets none of this machine's
 # agent, cloud, token or key variables, nor those that make Connect to an agent treat this as a remote session.
+# GIT_CONFIG_* goes whole: without its GIT_CONFIG_KEY_<n>, every git command fails on the count.
 hidden=()
 while IFS='=' read -r var _; do
   case "$var" in
-    AI_AGENT* | ANTHROPIC_* | AWS_* | AZURE_* | CLAUDE* | GH_* | GITHUB_* | *TOKEN* | *SECRET* | *PASSWORD* | *_KEY | *_KEY_* | \
+    AI_AGENT* | ANTHROPIC_* | AWS_* | AZURE_* | CLAUDE* | GH_* | GIT_CONFIG_* | GITHUB_* | *TOKEN* | *SECRET* | *PASSWORD* | *_KEY | *_KEY_* | \
       NO_BROWSER | SSH_CONNECTION | SSH_CLIENT | SSH_TTY) hidden+=(-u "$var") ;;
   esac
 done < <(env)
-CODALUS_CREDENTIAL_STORE=memory setsid env "${hidden[@]}" "$codalus" --user-data-dir "$WORK/ud" --skip-setup "${OPEN[@]}" > "$WORK/app.log" 2>&1 &
-APP_PID=$!
+# launch and quit: also for a setup that starts the app again, for a story about opening something.
+launch() {
+  CODALUS_CREDENTIAL_STORE=memory setsid env "${hidden[@]}" "$codalus" --user-data-dir "$WORK/ud" --skip-setup "${OPEN[@]}" >> "$WORK/app.log" 2>&1 &
+  APP_PID=$!
+}
+quit() {
+  pkill -TERM -s "$APP_PID" 2> /dev/null || true
+  for _ in $(seq 20); do pgrep -s "$APP_PID" > /dev/null || break; sleep 0.5; done
+  pkill -KILL -s "$APP_PID" 2> /dev/null || true
+}
+launch
 sleep "$LOAD"
 rest
 sleep 1
@@ -149,8 +170,15 @@ FF_PID=""
 
 at() { awk -v m="$1" '$2 == m { print $1 }' "$WORK/marks.txt"; }
 t0="$(at recording)"
-start="$(awk -v a="$(at start)" -v b="$t0" 'BEGIN { printf "%.3f", a - b }')"
-length="$(awk -v a="$(at end)" -v b="$(at start)" 'BEGIN { printf "%.3f", a - b }')"
+# The parts between the start, each change of pace and the end, as "from to pace", without those left out.
+parts="$(awk -v t0="$t0" '
+  $2 == "start" { from = $1; pace = 1; on = 1 }
+  on && ($2 == "end" || $2 ~ /^pace:/) {
+    if (pace > 0 && $1 > from) printf "%.3f %.3f %s\n", from - t0, $1 - t0, pace
+    from = $1; pace = substr($2, 6)
+  }
+  $2 == "end" { on = 0 }' "$WORK/marks.txt")"
+length="$(awk '{ l += ($2 - $1) / $3 } END { printf "%.3f", l }' <<< "$parts")"
 fade=0.8
 
 # Xvfb has no compositor: a popup is a black box for a frame before it paints. Those frames (many pure black pixels,
@@ -161,12 +189,30 @@ flashes="$(ffmpeg -loglevel error -i "$WORK/raw.mkv" -vf "format=gray,lut=y='if(
 select="${flashes:+select='not(0${flashes})',}"
 [ -n "$flashes" ] && echo "dropped $(grep -o 'eq' <<< "$flashes" | wc -l) flash frames"
 
+cut="" joined="" n=0
+while read -r from to pace; do
+  cut+="[p$n]trim=start=$from:end=$to,setpts=(PTS-STARTPTS)/$pace[c$n];"
+  joined+="[c$n]"
+  n=$((n + 1))
+done <<< "$parts"
+split="$(for i in $(seq 0 $((n - 1))); do printf '[p%d]' "$i"; done)"
+crop="${CROP:+crop=$CROP,}"
+
 # The loop: the video starts $fade into the story and ends crossfading into the story's first $fade, which leads
 # straight into the video's first frame.
 ffmpeg -y -loglevel error -i "$WORK/raw.mkv" -filter_complex "
-  [0:v]${select}fps=30,trim=start=$start:duration=$length,setpts=PTS-STARTPTS,split[a][b];
+  [0:v]${select}fps=30,${crop}split=$n$split;
+  $cut
+  ${joined}concat=n=$n,fps=30,split[a][b];
   [a]trim=start=$fade,setpts=PTS-STARTPTS[body];
   [b]trim=duration=$fade,setpts=PTS-STARTPTS[head];
   [body][head]xfade=transition=fade:duration=$fade:offset=$(awk -v l="$length" -v f="$fade" 'BEGIN { print l - 2 * f }'),format=yuv420p[v]" \
   -map "[v]" -an -c:v libx264 -preset veryslow -crf 30 -tune animation -movflags +faststart "$out/$name.mp4"
 echo "$out/$name.mp4: $(du -k "$out/$name.mp4" | cut -f1) KB, $(awk -v l="$length" -v f="$fade" 'BEGIN { print l - f }') s"
+
+still="$(at still)"
+if [ -n "$still" ]; then
+  ffmpeg -y -loglevel error -ss "$(awk -v a="$still" -v b="$t0" 'BEGIN { printf "%.3f", a - b }')" -i "$WORK/raw.mkv" \
+    -frames:v 1 -vf "${crop}format=yuvj420p" -q:v 3 "$out/$name.jpg"
+  echo "$out/$name.jpg: $(du -k "$out/$name.jpg" | cut -f1) KB"
+fi

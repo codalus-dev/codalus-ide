@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
@@ -385,7 +386,7 @@ public sealed class WebsiteTests : IDisposable
         Assert.InRange(whatsNew.IndexOf("id=\"headlines\"", StringComparison.Ordinal), 0, whatsNew.IndexOf("<article class=\"whats-new", StringComparison.Ordinal));
         Assert.Equal(
             features.Select(f => f.Key),
-            Regex.Matches(whatsNew, "<article class=\"showcase-item reveal\" id=\"new-(?<key>[a-z-]+)\"").Select(m => m.Groups["key"].Value));
+            Regex.Matches(whatsNew, "<article class=\"showcase-item\" id=\"new-(?<key>[a-z-]+)\"[^>]*>\\s*<div class=\"showcase-media reveal\">\\s*<div class=\"shot\">").Select(m => m.Groups["key"].Value));
 
         // Home: the New in X.Y spotlight in place of the changelog's first entries, the first feature shown as it loads.
         Assert.Equal(
@@ -425,6 +426,41 @@ public sealed class WebsiteTests : IDisposable
         Assert.Matches("<div class=\"card lift reveal\">\\s*<h3>", await Get(older, ""));
         Assert.DoesNotContain("showcase-item", await Get(older, "whats-new/"), StringComparison.Ordinal);
         Assert.DoesNotContain("showcase-card", await Get(older, "features/"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_whats_new_page_shows_how_to_try_each_feature_what_got_faster_and_the_smaller_changes()
+    {
+        var html = await Get(Options(stable: "v1.6.0"), "whats-new/");
+        var showcase = Showcases.For("1.6.0")!;
+
+        // Every band has its link at the top, which carries the page's path, and nothing keeps the text's own marks.
+        var section = html[html.IndexOf("<section class=\"showcase\"", StringComparison.Ordinal)..html.IndexOf("<article class=\"whats-new", StringComparison.Ordinal)];
+        Assert.Equal(
+            Regex.Matches(section, "<(?:article|div) class=\"showcase-item[^\"]*\" id=\"(?<id>[a-z-]+)\"").Select(m => m.Groups["id"].Value),
+            Regex.Matches(section, "<a href=\"whats-new/#(?<id>[a-z-]+)\">").Select(m => m.Groups["id"].Value));
+        Assert.DoesNotContain("**", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("`", section, StringComparison.Ordinal);
+        Assert.Contains("<strong>pencil</strong>", section, StringComparison.Ordinal);
+        Assert.Contains("<code>CODALUS_TUNNEL_URL</code>", section, StringComparison.Ordinal);
+
+        // Where each is in the IDE, and what a recording doesn't show as it is.
+        Assert.All(showcase.Features, f => Assert.NotNull(f.Try));
+        Assert.Equal(showcase.Features.Count + 1, Regex.Count(section, "class=\"showcase-try\""));
+        Assert.Equal(showcase.Features.Count(f => f.Note is not null) + 1, Regex.Count(section, "class=\"showcase-note\""));
+
+        // The bars, on one scale, whatever the server's culture; and each time is the changelog's.
+        Assert.Contains("style=\"width: 100%\"></span><span>21.2 s before</span>", section, StringComparison.Ordinal);
+        Assert.Contains("style=\"width: 3.3%\"></span><span>0.7 s in 1.6</span>", section, StringComparison.Ordinal);
+        var changelog = File.ReadAllText(Path.Combine(s_repoRoot, "CHANGELOG.md"));
+        Assert.All(showcase.Timings!.Rows, r => Assert.Matches(string.Create(CultureInfo.InvariantCulture, $@"{r.After:0.0} s[^.]* instead of {r.Before:0.0} s"), changelog));
+        Assert.Contains($"id=\"{showcase.Timings.Guide.Split('#')[1]}\"", await Get(Options(), showcase.Timings.Guide.Split('#')[0]), StringComparison.Ordinal);
+        Assert.All(showcase.Smaller, g => Assert.Contains($"<h4>{g.Title}</h4>", section, StringComparison.Ordinal));
+
+        // A release without them has neither.
+        var older = await Get(Options(stable: "v1.4.0"), "whats-new/");
+        Assert.DoesNotContain("class=\"timings\"", older, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"smaller\"", older, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -666,7 +702,9 @@ public sealed class WebsiteTests : IDisposable
         // Windows (eng/showcase/record.ps1); nothing else is there.
         Assert.All(entries.Where(e => !e[0].EndsWith(".png", StringComparison.Ordinal)), e =>
         {
-            Assert.EndsWith(".mp4", e[0], StringComparison.Ordinal);
+            Assert.Matches("\\.(mp4|jpg)$", e[0]);
+            // A still is from the recording of the video beside it.
+            Assert.True(entries.Any(v => v[0] == Path.ChangeExtension(e[0], ".mp4")), $"{e[0]} has no video");
             var story = $"eng/showcase/{Path.GetFileNameWithoutExtension(e[0])}";
             Assert.True((e[1], e[2]) == ("Linux", story + ".sh") || (e[1], e[2]) == ("Windows", story + ".ps1"), string.Join(' ', e));
             Assert.True(File.Exists(Path.Combine(s_repoRoot, e[2])), $"{e[0]}: there's no {e[2]}");
@@ -677,7 +715,7 @@ public sealed class WebsiteTests : IDisposable
     public async Task The_home_pages_videos_go_with_their_pictures_and_stay_small()
     {
         var html = await Get(Options(), "");
-        var videos = Regex.Matches(html, "<img src=\"(?<picture>assets/screenshots/[^\"]+\\.png)\"[^>]*data-video=\"(?<video>[^\"]+)\"")
+        var videos = Regex.Matches(html, "<img src=\"(?<picture>assets/screenshots/[^\"]+\\.(?:png|jpg))\"[^>]*data-video=\"(?<video>[^\"]+)\"")
             .Select(m => (Picture: m.Groups["picture"].Value, Video: m.Groups["video"].Value))
             .ToList();
 
