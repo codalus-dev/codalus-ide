@@ -333,7 +333,11 @@ internal sealed class LanguageServer : IAsyncDisposable
         }, [], semantics: Semantics.Analysis);
         OnDocument(Methods.CodeLens, json.CodeLensParams, json.CodeLensArray, p => p.TextDocument,
             async (document, _, ct) => await CodeLensFeature.LensesAsync(document, ct).ConfigureAwait(false), []);
-        _connection.OnRequest(Methods.CodeLensResolve, json.CodeLens, json.CodeLens, (lens, ct) => CodeLensFeature.ResolveAsync(_workspace.CurrentSolution, lens, ct));
+        // No count while the solution loads: the projects that use a symbol may not be here yet, and every lens said "0
+        // references" for the first seconds after a solution opened. Without a command, a lens is asked for again: the
+        // status that follows each update of the projects says when.
+        _connection.OnRequest(Methods.CodeLensResolve, json.CodeLens, json.CodeLens, (lens, ct) =>
+            _workspace.Loading ? Task.FromResult(lens) : CodeLensFeature.ResolveAsync(_workspace.CurrentSolution, lens, ct));
         OnDocument(Methods.SelectionRange, json.SelectionRangeParams, json.SelectionRangeArray, p => p.TextDocument,
             async (document, p, ct) => await EditingFeatures.SelectionRangesAsync(document, p.Positions, ct).ConfigureAwait(false), []);
         OnDocument(Methods.CodeCleanup, json.CodeCleanupParams, json.WorkspaceEdit, p => p.TextDocument,

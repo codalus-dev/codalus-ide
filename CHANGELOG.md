@@ -14,6 +14,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **Fixed and changed since 1.6.0:**
 - **Fixed: `Ctrl+Enter` in the commit message added a line** instead of committing.
+- **Fixed: CodeLens said "0 usages" while a solution loaded**, for about ten seconds the first time a large one opened. The rows now stay empty until the counts are right.
 - **Fixed: a dialog without a text box could leave the keyboard on the window behind it**: a plugin's dialog with only a tree, a table or text, and one that opened right after a file. Enter and Escape now go to the dialog.
 - **Code maps and diagrams**: Zoom to Fit fits a large one that needs less than 10 %, and the context menu opened from the keyboard is at its node.
 - **Fixed: Connect said "you aren't signed in" when an agent refused the API key**: it now says that the key wasn't accepted, and **Use Another Key…** goes back to it.

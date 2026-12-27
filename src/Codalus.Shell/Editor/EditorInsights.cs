@@ -840,6 +840,18 @@ public sealed class EditorInsights : IDisposable
         Restart(_symbolTimer);
     }
 
+    /// <summary>
+    /// The language service has more of the solution: the lenses still without a count are asked for again. It gives none
+    /// while the solution loads, and the pass that ends with "ready" can take a minute more on a large one.
+    /// </summary>
+    public void AskForMissingCounts()
+    {
+        if (_lenses.Any(l => !l.Resolved))
+        {
+            Restart(_lensTimer);
+        }
+    }
+
     /// <summary>The diagnostics changed: the inline messages follow.</summary>
     public void UpdateDiagnostics(IReadOnlyList<Diagnostic> diagnostics)
     {
@@ -1068,7 +1080,7 @@ public sealed class EditorInsights : IDisposable
                 // Keep the previous titles until the new counts arrive, so lenses don't flicker while typing: those still
                 // waiting for their counts too (out of view, a refresh before), or the next refresh dropped their rows.
                 var previous = _lenses.Where(l => l.Title is not null).GroupBy(l => (_editor.Document.GetLineByOffset(l.StartOffset).LineNumber, l.Lens.Data?.GetRawText()?.Split(',')[^1]))
-                    .ToDictionary(g => g.Key, g => g.First().Title);
+                    .ToDictionary(g => g.Key, g => g.First());
                 var collection = new TextSegmentCollection<LensSegment>(_editor.Document);
                 foreach (var lens in lenses)
                 {
@@ -1078,9 +1090,9 @@ public sealed class EditorInsights : IDisposable
                     {
                         segment.Resolve(command);
                     }
-                    else if (previous.TryGetValue((_editor.Document.GetLineByOffset(offset).LineNumber, lens.Data?.GetRawText()?.Split(',')[^1]), out var title))
+                    else if (previous.TryGetValue((_editor.Document.GetLineByOffset(offset).LineNumber, lens.Data?.GetRawText()?.Split(',')[^1]), out var kept))
                     {
-                        segment.Title = title;
+                        segment.Keep(kept);
                     }
 
                     collection.Add(segment);
@@ -1252,12 +1264,16 @@ public sealed class EditorInsights : IDisposable
             try
             {
                 var resolved = await client.ResolveCodeLensAsync(lens.Lens, token).ConfigureAwait(true);
-                if (token.IsCancellationRequested || _disposed || Model.Version != version || resolved.Command is not { } resolvedCommand)
+                if (token.IsCancellationRequested || _disposed || Model.Version != version)
                 {
                     return;
                 }
 
-                lens.Resolve(resolvedCommand);
+                if (resolved.Command is { } resolvedCommand)
+                {
+                    lens.Resolve(resolvedCommand);
+                }
+
                 if (_lenses.Contains(lens))
                 {
                     _editor.TextArea.TextView.Redraw(_editor.Document.GetLineByOffset(lens.StartOffset));
@@ -1269,7 +1285,8 @@ public sealed class EditorInsights : IDisposable
             }
         }
 
-        if (lens.Command is not { Arguments: [_, var at, ..] } command || string.IsNullOrEmpty(command.CommandId))
+        // No count yet (the solution is loading its projects again): the kept title still opens what it counted.
+        if ((lens.Command ?? lens.KeptCommand(Model.Uri)) is not { Arguments: [_, var at, ..] } command || string.IsNullOrEmpty(command.CommandId))
         {
             return;
         }
@@ -1400,11 +1417,33 @@ public sealed class EditorInsights : IDisposable
 
         public bool Resolved => Command is not null;
 
+        /// <summary>The command of the lens whose title this one keeps until its own count arrives.</summary>
+        private string? _keptCommandId;
+
         public void Resolve(Command command)
         {
             Command = command;
             Title = command.Title;
         }
+
+        /// <summary>Shows the title an earlier listing's lens of the same declaration had, until this one is resolved.</summary>
+        public void Keep(LensSegment previous)
+        {
+            Title = previous.Title;
+            _keptCommandId = previous.Command?.CommandId ?? previous._keptCommandId;
+        }
+
+        /// <summary>The kept title's command at this lens's declaration, or null when nothing was kept.</summary>
+        public Command? KeptCommand(string uri) => _keptCommandId is null || Title is null
+            ? null
+            : new Command(Title, _keptCommandId)
+            {
+                Arguments =
+                [
+                    System.Text.Json.JsonSerializer.SerializeToElement(uri, ProtocolJsonContext.Default.String),
+                    System.Text.Json.JsonSerializer.SerializeToElement(Lens.Range.Start, ProtocolJsonContext.Default.Position),
+                ],
+            };
     }
 
     // ------------------------------------------------------------------ rendering

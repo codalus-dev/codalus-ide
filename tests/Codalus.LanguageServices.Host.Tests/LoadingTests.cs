@@ -72,6 +72,29 @@ public sealed class LoadingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Code_lenses_have_no_count_until_loading_ends()
+    {
+        // The projects that use a type may not have arrived: every lens said "0 references" for the first seconds after
+        // a solution opened (about ten with 300 projects and nothing kept from an earlier session).
+        await _client.UpdateProjectsAsync([], Ct, loading: true);
+        var path = Path.Combine(_root, "Widget.cs");
+        const string Text = "class Widget { } class Maker { Widget made; }";
+        await File.WriteAllTextAsync(path, Text, Ct);
+        var uri = DocumentUris.FromPath(path);
+        await _client.DidOpenAsync(new OpenDocumentState(uri, "csharp", 1, Text), Ct);
+
+        // The rows are listed, so the editor keeps their room; none has a count, wrong as it could be.
+        var lenses = await _client.CodeLensesAsync(uri, Ct);
+        var widget = lenses.First(l => l.Data!.Value[3].GetString() == "references");
+        Assert.Null((await _client.ResolveCodeLensAsync(widget, Ct)).Command);
+
+        // The status that follows the end of the load is when the editor asks again: the count is there then, before
+        // the pass over every project has ended.
+        await _client.UpdateProjectsAsync([], Ct, loading: false);
+        Assert.Equal("1 reference", (await _client.ResolveCodeLensAsync(widget, Ct)).Command?.Title);
+    }
+
+    [Fact]
     public async Task A_Hot_Reload_session_starts_once_the_solution_has_loaded()
     {
         // M55: a baseline taken while projects were still arriving took their arrival for changed references, a
