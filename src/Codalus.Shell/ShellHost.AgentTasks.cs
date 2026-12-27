@@ -216,6 +216,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
         }
         else
         {
+            BeginTaskHistoryTurn(tasks!, task.Id, prompt);
             tasks!.Report(task.Id, AgentTaskReport.Began); // it doesn't say so itself
         }
 
@@ -293,6 +294,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
         switch (turnEvent)
         {
             case "begin":
+                BeginTaskHistoryTurn(tasks, id, text);
                 tasks.Report(id, AgentTaskReport.Began);
                 break;
             case "end":
@@ -306,6 +308,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
                 }
 
                 tasks.Report(id, AgentTaskReport.Active);
+                AddTaskHistoryStep(tasks, id, report);
                 if (AgentTasksWindow.Selected?.Task.Id == id && AgentTasksWindow.IsShown)
                 {
                     _taskFilesChanged.Request();
@@ -315,10 +318,11 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
         }
     }
 
-    private static void OnTaskInput(AgentTasks tasks, string id, TaskRun run, string input)
+    private void OnTaskInput(AgentTasks tasks, string id, TaskRun run, string input)
     {
-        if (run.Prompts?.Take(input, out _) == true)
+        if (run.Prompts?.Take(input, out var prompt) == true)
         {
+            BeginTaskHistoryTurn(tasks, id, prompt);
             tasks.Report(id, AgentTaskReport.Began);
         }
         else if (input.Contains('\r') || (input.Length == 1 && !char.IsControl(input[0])))
@@ -350,6 +354,10 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
         else
         {
             _taskStates[id] = task.State;
+            if (!task.IsRunning)
+            {
+                EndTaskHistoryTurn(tasks, task);
+            }
         }
 
         if (before != task?.State && _taskNotes.Remove(id, out var old))

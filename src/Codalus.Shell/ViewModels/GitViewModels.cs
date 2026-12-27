@@ -1906,6 +1906,9 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// </summary>
     public Func<Task<bool>>? BeforeCommit { get; set; }
 
+    /// <summary>The message as it's committed in a repository (M92: the line that names its agent sessions, where it's turned on).</summary>
+    public Func<GitService, string, bool, Task<string>>? PrepareMessage { get; set; }
+
     /// <summary>The commit waits for <see cref="BeforeCommit"/>: Commit waits too, so it's asked once.</summary>
     public bool IsCheckingCommit
     {
@@ -1964,7 +1967,8 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
                 await StageAllAsync().ConfigureAwait(true);
             }
 
-            await _git.CommitAsync(Message, Amend, all).ConfigureAwait(true);
+            var text = PrepareMessage is { } prepare ? await prepare(_git, Message, all).ConfigureAwait(true) : Message;
+            await _git.CommitAsync(text, Amend, all).ConfigureAwait(true);
         }
 
         _messageBeforeAmend = null;
@@ -1995,7 +1999,8 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
                 await git.StageAsync([.. status.Unstaged]).ConfigureAwait(false);
             }
 
-            await git.CommitAsync(message, amend: false, all).ConfigureAwait(false);
+            var text = PrepareMessage is { } prepare ? await prepare(git, message, all).ConfigureAwait(false) : message;
+            await git.CommitAsync(text, amend: false, all).ConfigureAwait(false);
         }).ConfigureAwait(true);
         if (failures.Count > 0)
         {

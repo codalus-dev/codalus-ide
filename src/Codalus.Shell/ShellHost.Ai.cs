@@ -52,6 +52,7 @@ public sealed partial class ShellHost : IAiChatHost
         InitializeAiChatChanges();
         InitializeAiConsole();
         InitializeAgentTurns();
+        InitializeAgentHistory();
         InitializeAgentActivity();
         InitializeAgentTasks();
         InitializeAgentRules();

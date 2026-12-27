@@ -776,6 +776,7 @@ public static class IconSet
         ["pull-request"] = Circle(4, 3.5, 1.5) + Circle(4, 12.5, 1.5) + Circle(12, 12.5, 1.5) + "M4,5 V11 M12,11 V6 C12,4.75 11.25,4 10,4 H7 M8.5,2.5 L7,4 L8.5,5.5",
         ["comment"] = "M2,3 H14 V11 H8 L5,13.75 V11 H2 Z",
         ["issue"] = Circle(8, 8, 6.25) + Circle(8, 8, 1.5),
+        ["agent-history"] = "M2,3 H14 V11 H8 L5,13.75 V11 H2 Z M8,5 V7.25 L9.75,8.25",
         ["agents"] = "M2,3.5 H9.5 M2,8 H7 M2,12.5 H9.5 " + Circle(11.5, 3.5, 1.75) + Circle(9, 8, 1.75) + Circle(11.5, 12.5, 1.75),
         ["worktree"] = "M8,14.5 V8 M8,8 C8,6 5.5,6 4,4.5 M8,8 C8,6 10.5,6 12,4.5 " + Circle(4, 3.5, 1.5) + Circle(12, 3.5, 1.5) + Circle(8, 14, 0.75),
         ["account"] = Circle(8, 5.5, 3) + "M2.5,14.5 C2.5,11.5 5,9.5 8,9.5 C11,9.5 13.5,11.5 13.5,14.5",

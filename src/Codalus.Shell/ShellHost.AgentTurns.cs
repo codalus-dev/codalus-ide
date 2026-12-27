@@ -2,6 +2,7 @@ using System.Text.Json;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Ai.Activity;
 using Codalus.Workbench.Ai.Turns;
 using Codalus.Workbench.Git;
 using Codalus.Workbench.Localization;
@@ -26,7 +27,18 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
         _turnsGit = new GitService(watch: false);
         AgentChanges = new AgentChangesViewModel(this);
         AiChat.Chat.AgentTurnStarting = (turn, agent) => BeginAgentTurnAsync(ChatTurnSource, agent ?? Localizer.Get("agentChanges.aiChat", "AI Chat"), agent, turn.Question);
-        AiChat.Chat.AgentTurnEnded = (_, _) => EndAgentTurnAsync(ChatTurnSource);
+        AiChat.Chat.AgentTurnEnded = (turn, _) =>
+        {
+            if (Ai.WorkspaceRoot is { } root)
+            {
+                foreach (var step in turn.Steps.Select(s => ChatActivity.Step(s, root)).OfType<AgentReport>())
+                {
+                    AddAgentHistoryStep(ChatTurnSource, step);
+                }
+            }
+
+            return EndAgentTurnAsync(ChatTurnSource);
+        };
         Ai.Changed += (_, _) => Ui.Post(UpdateAgentTurns);
         Solutions.SolutionChanged += (_, _) => Ui.Post(UpdateAgentTurns);
         Workbench.Settings.Changed += (_, e) =>
@@ -128,7 +140,21 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
     /// <summary>A turn begins: its checkpoint first. A failure is logged and never stops the agent.</summary>
     private Task BeginAgentTurnAsync(string source, string title, string? agent, string? prompt)
     {
+        // A CLI that doesn't say when a turn ends: the next one's prompt does, and what it changed is kept with its own.
+        var ended = CurrentAgentHistory?.IsRunning(source) == true ? EndAgentTurnAsync(source) : Task.CompletedTask;
         AgentActivity.Begin(source, title, keepPlan: source != ChatTurnSource); // what it does is shown (M91) even where its turns aren't recorded
+        BeginAgentHistoryTurn(source, title, agent, prompt);
+        return ended.IsCompleted ? BeginRecordedTurnAsync(source, title, agent, prompt) : BeginAfterAsync();
+
+        async Task BeginAfterAsync()
+        {
+            await ended.ConfigureAwait(false);
+            await BeginRecordedTurnAsync(source, title, agent, prompt).ConfigureAwait(false);
+        }
+    }
+
+    private Task BeginRecordedTurnAsync(string source, string title, string? agent, string? prompt)
+    {
         return CurrentAgentTurns is { } turns
             ? AgentTurnStepAsync(() => turns.BeginAsync(source, title, agent, prompt, _lifetime.Token))
             : Task.CompletedTask;
@@ -138,13 +164,32 @@ public sealed partial class ShellHost : IAgentChangesHost, IAgentTurnFiles
     private Task EndAgentTurnAsync(string source)
     {
         AgentActivity.End(source);
-        return CurrentAgentTurns is { } turns && turns.IsRunning(source)
-            ? AgentTurnStepAsync(async () =>
+        var history = CurrentAgentHistory;
+        var ended = history?.Take(source);
+        var turns = CurrentAgentTurns is { } current && current.IsRunning(source) ? current : null;
+        return turns is null && ended is null
+            ? Task.CompletedTask
+            : AgentTurnStepAsync(async () =>
             {
-                await turns.EndAsync(source, _lifetime.Token).ConfigureAwait(false);
-                await turns.PruneAsync(_lifetime.Token).ConfigureAwait(false);
-            })
-            : Task.CompletedTask;
+                AgentTurn? recorded = null;
+                try
+                {
+                    recorded = turns is null ? null : await turns.EndAsync(source, _lifetime.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (ended is not null)
+                    {
+                        // Before Agent Changes prunes: the history copies the texts it keeps.
+                        await KeepAgentHistoryTurnAsync(history!, ended, Codalus.Workbench.Ai.History.AgentHistory.ChangesOf(recorded, turns?.Checkpoints), sinceStart: false, _agentHistoryCommits).ConfigureAwait(false);
+                    }
+                }
+
+                if (turns is not null)
+                {
+                    await turns.PruneAsync(_lifetime.Token).ConfigureAwait(false);
+                }
+            });
     }
 
     private async Task AgentTurnStepAsync(Func<Task> step)

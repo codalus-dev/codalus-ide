@@ -127,6 +127,7 @@ public sealed partial class ShellHost : IAiConsoleHost
     private void EndAiConsole(AiConsoleTabViewModel tab)
     {
         _ = EndAgentTurnAsync(tab.TurnSource);
+        CurrentAgentHistory?.Close(tab.TurnSource);
         tab.Resources?.Dispose();
         tab.Resources = null;
         if (tab.Session is { } session)
@@ -460,6 +461,7 @@ public sealed partial class ShellHost : IAiConsoleHost
         }
 
         _ = EndAgentTurnAsync(tab.TurnSource);
+        CurrentAgentHistory?.Close(tab.TurnSource);
         tab.Resources?.Dispose();
         tab.Resources = null;
         if (!AiConsole.Tabs.Contains(tab))

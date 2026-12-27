@@ -36,6 +36,8 @@ public sealed partial class ShellHost
         {
             Run = (action, commit) => InRepositoryAsync(repository, () => CommitActionAsync(action, commit)),
             CreateDiff = (commit, file) => CommitFileDiff(repository, commit, file),
+            AgentTurns = () => CurrentAgentHistory?.OfCommit(hash) ?? [],
+            ShowAgentTurn = ShowAgentTurn,
             Explain = Ai.IsEnabled ? details => ExplainCommitWithAiAsync(repository, details) : null,
         });
         var document = new GitCommitDocument(viewModel, EditorFont, id);

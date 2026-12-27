@@ -44,6 +44,9 @@ public interface IAgentTasksHost
     /// <summary>A file of a task against the commit its changes are shown against.</summary>
     Task OpenAgentTaskChangeAsync(AgentTask task, string from, AgentTaskChange change);
 
+    /// <summary>A commit's message as it's made: with its agent session's line where the user turned that on (M92).</summary>
+    string AgentTaskMessage(AgentTask task, string message) => message;
+
     /// <summary>A task was merged into the current branch (<paramref name="conflicts"/>: its files wait to be resolved, with this message to commit them with).</summary>
     Task AgentTaskMergedAsync(AgentTask task, string message, bool conflicts);
 
@@ -735,7 +738,7 @@ public sealed class AgentTasksViewModel : ObservableObject
     private Task MergeAsync() => RunAsync(async () =>
     {
         var (item, merge, message, remove) = (Selected!, _merge!, Message.Trim(), RemoveAfterMerge);
-        var merged = await _tasks!.Git.MergeAsync(merge, message, CancellationToken.None).ConfigureAwait(true);
+        var merged = await _tasks!.Git.MergeAsync(merge, _host.AgentTaskMessage(item.Task, message), CancellationToken.None).ConfigureAwait(true);
         Page = AgentTasksPage.Task;
         _merge = null;
         if (merged && remove && !await _tasks.RemoveAsync(item.Task.Id, merge.Commit, CancellationToken.None).ConfigureAwait(true))
@@ -760,7 +763,7 @@ public sealed class AgentTasksViewModel : ObservableObject
         var item = Selected!;
         if (await StopToFinishAsync(item).ConfigureAwait(true))
         {
-            await _tasks!.Git.CommitAsync(item.Task, item.Task.SuggestedMessage(), asUser: true, CancellationToken.None).ConfigureAwait(true);
+            await _tasks!.Git.CommitAsync(item.Task, _host.AgentTaskMessage(item.Task, item.Task.SuggestedMessage()), asUser: true, CancellationToken.None).ConfigureAwait(true);
             await _host.CreateAgentTaskPullRequestAsync(item.Task).ConfigureAwait(true);
         }
     });

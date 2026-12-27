@@ -104,6 +104,7 @@ public static class CommandIcons
         // Disconnect in red, with close and delete.
         ["bot"] = Purple,
         ["agents"] = Purple,
+        ["agent-history"] = Purple,
         ["plug-disconnected"] = Red,
         ["database-update"] = Yellow,
         ["dump"] = Blue,
@@ -696,6 +697,8 @@ public static class CommandIcons
         ["ai.agents.connect"] = new("bot"),
         ["ai.agents.showRunning"] = new("bot"),
         ["ai.tasks.show"] = new("agents"),
+        ["ai.history.show"] = new("agent-history"),
+        ["ai.history.showForLine"] = new("bot"),
         ["ai.sendToAgent"] = new("send"),
         ["ai.tasks.new"] = new("agents"),
         ["ai.rules.generate"] = new("file-add"),

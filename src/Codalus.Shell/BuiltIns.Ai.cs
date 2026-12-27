@@ -28,6 +28,7 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(AiChatViewModel.ToolWindowId, "AI Chat", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "sparkle" };
         yield return new ToolWindowDescriptor(AiConsoleViewModel.ToolWindowId, "AI Console", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "bot" };
         yield return new ToolWindowDescriptor(AgentChangesViewModel.ToolWindowId, "Agent Changes", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "history" };
+        yield return new ToolWindowDescriptor(AgentHistoryViewModel.ToolWindowId, "Agent History", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "agent-history" };
         yield return new ToolWindowDescriptor(AgentTasksViewModel.ToolWindowId, "Agents", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "agents" };
     }
 
@@ -82,6 +83,9 @@ internal static partial class BuiltIns
         Add("ai.tasks.new", "New Agent Task…", shell.NewAgentTaskAsync, "aiConsoleAvailable && gitRepository");
 
         Add("ai.turns.show", "Agent Changes", () => Sync(shell.ShowAgentChanges));
+        // Agent History (M92, ADR 0160): the sessions once they end, and the one that wrote a line.
+        Add("ai.history.show", "Agent History", () => Sync(shell.ShowAgentHistory));
+        Add("ai.history.showForLine", "Show Agent Session for Line", shell.ShowAgentSessionAtCaretAsync, "gitRepository && activeDocumentKind == textFile && agentSessions");
         Add("ai.turns.clear", "Clear Agent Changes…", shell.ClearAgentTurnsAsync, "aiEnabled");
         const string Review = "activeDocumentKind == diff && diffTurnReview";
         Add("ai.turns.keepChange", "Keep Change", () => shell.OnDiffAsync(view => view.ApplyToChangeAsync(DiffAction.Keep)), Review);
@@ -182,6 +186,7 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.tasks.new", "1-chat", "aiConsoleAvailable && gitRepository"),
             Item(ToolsAiMenu, "ai.chat.show", "1-chat"),
             Item(ToolsAiMenu, "ai.turns.show", "1-chat"),
+            Item(ToolsAiMenu, "ai.history.show", "1-chat"),
             Item(ToolsAiMenu, "ai.followAgent", "1-chat") with { Checked = WhenClause.Parse("followAgent") },
             Item(ToolsAiMenu, "ai.generateCommitMessage", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.reviewChanges", "1-chat", "aiEnabled"),

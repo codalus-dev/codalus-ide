@@ -248,6 +248,7 @@ internal static partial class BuiltIns
             Item(GitFileMenu, "git.fileHistory", "3-history"),
             Item(GitFileMenu, "git.lineHistory", "3-history"),
             Item(GitFileMenu, "git.showCommit", "3-history"),
+            Item(GitFileMenu, "ai.history.showForLine", "3-history", when: "agentSessions"),
 
             Item(GitHostingMenu, "git.pullRequests", "1-pr"),
             Item(GitHostingMenu, "git.createPullRequest", "1-pr"),
@@ -589,6 +590,7 @@ internal static partial class BuiltIns
             Item(EditorGitMenu, "git.peekChange", "4-more", when: "gitRepository"),
             Item(EditorGitMenu, "git.lineHistory", "4-more", when: "gitRepository"),
             Item(EditorGitMenu, "git.showCommit", "4-more", when: "gitRepository"),
+            Item(EditorGitMenu, "ai.history.showForLine", "4-more", when: "gitRepository && agentSessions"),
             Item(EditorGitMenu, "git.compareWith", "4-more", when: "gitRepository"),
             Sub(Context, EditorOutliningMenu, "Outlining", "6-more"),
             Item(EditorOutliningMenu, "editor.action.toggleFold", "1-outlining"),

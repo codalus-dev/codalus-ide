@@ -388,6 +388,9 @@ public interface IEditorServices
     /// <summary>Agent turns' changes still to review, marked in the editor (M88b); null where turns aren't recorded.</summary>
     IEditorAgentChanges? AgentChanges => null;
 
+    /// <summary>The kept agent sessions (M92): which turn wrote a line; null where there are none.</summary>
+    IEditorAgentHistory? AgentHistory => null;
+
     /// <summary>Tests and their outcomes, for the test margin (ADR 0010).</summary>
     Codalus.Workbench.Testing.TestService Tests { get; }
 
@@ -475,4 +478,17 @@ public interface IEditorAgentChanges
 
     /// <summary>An editor's agent changes were worked out again (on the UI thread): the palette's commands follow.</summary>
     void EditsUpdated();
+}
+
+/// <summary>The kept agent sessions, as blame reads them (M92, ADR 0160).</summary>
+public interface IEditorAgentHistory
+{
+    /// <summary>A session was kept, linked to a commit or deleted.</summary>
+    event EventHandler? Changed;
+
+    /// <summary>The turn that wrote these lines of a file in a commit (null: not committed yet); null when none did.</summary>
+    Workbench.Ai.History.AgentSessionTurn? Wrote(string? commit, string path, IEnumerable<string> lines);
+
+    /// <summary>Opens Agent History at a turn.</summary>
+    void Show(Workbench.Ai.History.AgentSessionTurn turn);
 }

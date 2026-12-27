@@ -167,6 +167,7 @@ public sealed class ViewLocator : IDataTemplate
         AiChatViewModel vm => new AiChatView { DataContext = vm },
         AiConsoleViewModel vm => new AiConsoleView { DataContext = vm },
         AgentChangesViewModel vm => new AgentChangesView { DataContext = vm },
+        AgentHistoryViewModel vm => new AgentHistoryView { DataContext = vm },
         AgentTasksViewModel vm => new AgentTasksView { DataContext = vm },
         AspireViewModel vm => new AspireView { DataContext = vm },
         DiagnosticToolsViewModel vm => new DiagnosticToolsView { DataContext = vm },

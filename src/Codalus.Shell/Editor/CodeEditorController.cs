@@ -2849,8 +2849,7 @@ public sealed partial class CodeEditorController : IDisposable
     {
         if (_blameMargin is not null)
         {
-            Editor.TextArea.LeftMargins.Remove(_blameMargin);
-            _blameMargin = null;
+            RemoveBlame();
             return;
         }
 
@@ -2864,12 +2863,50 @@ public sealed partial class CodeEditorController : IDisposable
         {
             var ranges = await _services.Git.BlameInRepositoryAsync(Model.Path, Model.Text.Text).ConfigureAwait(true);
             _blameMargin = new BlameMargin { Ranges = ranges };
+            _blameMargin.AgentClicked += (_, turn) => _services.AgentHistory?.Show(turn);
             Editor.TextArea.LeftMargins.Insert(0, _blameMargin);
+            ShowBlameAgents();
+            if (_services.AgentHistory is { } history)
+            {
+                history.Changed += OnAgentHistoryChanged;
+            }
         }
         catch (GitException ex)
         {
             _services.ShowMessage(Localizer.Format("msg.codeEditor.blameFailed", "Blame failed: {0}", ex.Message));
         }
+    }
+
+    private void RemoveBlame()
+    {
+        if (_blameMargin is null)
+        {
+            return;
+        }
+
+        Editor.TextArea.LeftMargins.Remove(_blameMargin);
+        _blameMargin = null;
+        if (_services.AgentHistory is { } history)
+        {
+            history.Changed -= OnAgentHistoryChanged;
+        }
+    }
+
+    private void OnAgentHistoryChanged(object? sender, EventArgs e) => ShowBlameAgents();
+
+    /// <summary>The blamed runs of lines that an agent wrote (M92).</summary>
+    private void ShowBlameAgents()
+    {
+        if (_blameMargin is not { } margin || _services.AgentHistory is not { } history)
+        {
+            return;
+        }
+
+        var lines = Model.Text.Text.Split('\n');
+        margin.Agents = margin.Ranges
+            .Select(r => (r.StartLine, Turn: history.Wrote(r.IsUncommitted ? null : r.Commit, Model.Path, lines.Skip(r.StartLine - 1).Take(r.LineCount))))
+            .Where(r => r.Turn is not null)
+            .ToDictionary(r => r.StartLine, r => r.Turn!);
     }
 
     // ------------------------------------------------------------------ debugging
@@ -3602,11 +3639,7 @@ public sealed partial class CodeEditorController : IDisposable
         _services.Git.IndexChanged -= OnGitIndexChanged;
         Model.Text.TextChanged -= OnGitTextChanged;
         Editor.TextArea.LeftMargins.Remove(_gitMargin);
-        if (_blameMargin is not null)
-        {
-            Editor.TextArea.LeftMargins.Remove(_blameMargin);
-        }
-
+        RemoveBlame();
         if (_attached)
         {
             _dockable.Detach(this);

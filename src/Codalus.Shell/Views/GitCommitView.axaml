@@ -68,6 +68,24 @@
         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Committer}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,4,0,0" />
         <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="{Binding CommitDate}" VerticalAlignment="Center" Margin="8,4,0,0" />
       </Grid>
+      <!-- The agent turns whose changes it has (M92). -->
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="{Binding HasAgentLinks}">
+        <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{l:T gitCommit.agentSessions}" Margin="0,0,0,2" />
+        <ScrollViewer MaxHeight="96" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="AgentLinks" ItemsSource="{Binding AgentLinks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:GitCommitAgentLink">
+                <DockPanel>
+                  <controls:Icon DockPanel.Dock="Left" Kind="bot" Margin="0,0,6,0" VerticalAlignment="Center" />
+                  <Button Classes="link" HorizontalAlignment="Left" Command="{Binding ShowCommand}" ToolTip.Tip="{Binding Tooltip}" AutomationProperties.Name="{Binding Text}">
+                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                  </Button>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
       <TextBlock DockPanel.Dock="Top" Text="{Binding ChangesHeader}" FontWeight="SemiBold" Margin="0,0,0,4" />
       <!-- The changes' rows (M57): Git Changes' flattened tree, read-only, in a virtualized list; only a reveal scrolls. -->
       <views:TreeRowsList x:Name="Changes" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" ItemTemplate="{StaticResource ReadOnlyChangeRow}" AutoScrollToSelectedItem="False"
