@@ -5,23 +5,56 @@ internal static class WindowsDesktop
 {
     public const string WindowsTargetingProperty = "EnableWindowsTargeting";
 
+    /// <summary>The property whose files Microsoft.NET.Sdk.targets imports last; the SDK's own additions keep what it has.</summary>
+    public const string AfterSdkTargets = "AfterMicrosoftNETSdkTargets";
+
+    /// <summary>
+    /// Only for the projects that need it: with <c>EnableWindowsTargeting</c> the SDK downloads the Windows desktop
+    /// reference pack for every project, a plain library's too, whose restore then fails when its package sources don't
+    /// have the pack, while <c>dotnet restore</c> works. A project targets Windows, or (before .NET 5) references the
+    /// Windows desktop framework.
+    /// </summary>
+    internal const string WindowsTargetingTargetsText = """
+        <Project>
+          <!-- Written by Codalus IDE's build host (M40a, ADR 0071): projects that target Windows restore and build here too. -->
+          <PropertyGroup Condition="'$(EnableWindowsTargeting)' == '' and '$(TargetPlatformIdentifier)' == 'Windows'">
+            <EnableWindowsTargeting>true</EnableWindowsTargeting>
+          </PropertyGroup>
+          <Target Name="_CodalusEnableWindowsTargeting" BeforeTargets="ProcessFrameworkReferences" Condition="'$(EnableWindowsTargeting)' == ''">
+            <PropertyGroup>
+              <_CodalusFrameworkReferences>;@(FrameworkReference)</_CodalusFrameworkReferences>
+              <EnableWindowsTargeting Condition="$(_CodalusFrameworkReferences.Contains(';Microsoft.WindowsDesktop.App'))">true</EnableWindowsTargeting>
+            </PropertyGroup>
+          </Target>
+        </Project>
+        """;
+
     /// <summary>
     /// On Linux and macOS the SDK refuses to restore or build a project that targets Windows (NETSDK1100) unless
-    /// <c>EnableWindowsTargeting</c> is true. The build host sets it as an environment variable, the lowest-priority
-    /// source of MSBuild properties, so its evaluations, design-time builds and builds, and the <c>dotnet restore</c> it
-    /// starts, load such projects with IntelliSense, while a project or user that sets it keeps its value. Running them
-    /// stays Windows only (the shell says so).
+    /// <c>EnableWindowsTargeting</c> is true. The build host has the SDK import a targets file that sets it in those
+    /// projects, through an environment variable, the lowest-priority source of MSBuild properties, so its evaluations,
+    /// design-time builds and builds, and the <c>dotnet restore</c> it starts, load such projects with IntelliSense, while
+    /// a project or user that sets it keeps its value. Running them stays Windows only (the shell says so).
     /// </summary>
-    public static void EnableWindowsTargeting() => EnableWindowsTargeting(OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable);
+    public static void EnableWindowsTargeting() =>
+        EnableWindowsTargeting(OperatingSystem.IsWindows(), Path.Combine(Path.GetTempPath(), "codalus-buildhost"), Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable);
 
-    internal static bool EnableWindowsTargeting(bool windows, Func<string, string?> get, Action<string, string?> set)
+    internal static bool EnableWindowsTargeting(bool windows, string directory, Func<string, string?> get, Action<string, string?> set)
     {
         if (windows || !string.IsNullOrEmpty(get(WindowsTargetingProperty)))
         {
             return false; // Windows doesn't need it; a value set already wins
         }
 
-        set(WindowsTargetingProperty, "true");
+        if (string.IsNullOrEmpty(get(AfterSdkTargets)) && WriteTargets(directory, "Codalus.WindowsTargeting.targets", WindowsTargetingTargetsText) is { } path)
+        {
+            set(AfterSdkTargets, path);
+        }
+        else
+        {
+            set(WindowsTargetingProperty, "true"); // the user's own file has the place, or ours can't be written: for every project, then
+        }
+
         return true;
     }
 
@@ -54,20 +87,26 @@ internal static class WindowsDesktop
             return null;
         }
 
-        var path = Path.Combine(directory, "Codalus.WinUI.DesignTime.targets");
+        return WriteTargets(directory, "Codalus.WinUI.DesignTime.targets", WinUIDesignTimeTargetsText); // null: the design-time build then fails as before, saying why
+    }
+
+    /// <summary>The path of a targets file with this text, written once; null when it can't be written.</summary>
+    private static string? WriteTargets(string directory, string name, string text)
+    {
+        var path = Path.Combine(directory, name);
         lock (s_writeGate)
         {
             try
             {
-                if (!File.Exists(path) || File.ReadAllText(path) != WinUIDesignTimeTargetsText)
+                if (!File.Exists(path) || File.ReadAllText(path) != text)
                 {
                     Directory.CreateDirectory(directory);
-                    File.WriteAllText(path, WinUIDesignTimeTargetsText);
+                    File.WriteAllText(path, text);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return null; // the design-time build then fails as before, saying why
+                return null;
             }
         }
 
