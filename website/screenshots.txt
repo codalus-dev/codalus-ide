@@ -10,6 +10,7 @@ agent-activity.jpg        Linux     eng/showcase/agent-activity.sh
 agent-activity.mp4        Linux     eng/showcase/agent-activity.sh
 agent-changes.png         Linux     smoke-test-agent-changes.png
 agent-connect.png         Linux     agent-connect.png
+agent-history.png         Linux     smoke-test-agent-history.png
 agent-rules.jpg           Linux     eng/showcase/agent-rules.sh
 agent-rules.mp4           Linux     eng/showcase/agent-rules.sh
 agent-tasks.png           Linux     smoke-test-agent-tasks.png

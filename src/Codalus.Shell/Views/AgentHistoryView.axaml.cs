@@ -106,7 +106,17 @@ public sealed partial class AgentHistoryView : UserControl, IPaneView
         }
     }
 
-    private void Reveal(AgentHistoryRowViewModel row) => Dispatcher.UIThread.Post(() => RowList.ScrollIntoView(row), DispatcherPriority.Loaded);
+    /// <summary>Brings a prompt into view, with what its turn did below it as far as there is room.</summary>
+    private void Reveal(AgentHistoryRowViewModel row) => Dispatcher.UIThread.Post(() =>
+    {
+        if (_viewModel?.Rows.LastOrDefault(r => r.Turn == row.Turn) is { } last)
+        {
+            RowList.ScrollIntoView(last);
+            RowList.UpdateLayout();
+        }
+
+        RowList.ScrollIntoView(row);
+    }, DispatcherPriority.Loaded);
 
     private void OnRowKey(object? sender, KeyEventArgs e)
     {

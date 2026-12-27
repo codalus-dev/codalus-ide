@@ -875,6 +875,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M90: a problem handed to the agent in AI Console, with the same kind of stand-in.
         await StepAsync("ai.sendToAgent", "M90", "Send to Agent on an error types a prompt with a reference into AI Console, and get_context answers it with the error and its code", SendToAgentStepAsync, "language.ready").ConfigureAwait(true);
 
+        // M92: a session kept, linked to a commit made outside the IDE, and opened from blame. No agent.
+        await StepAsync("ai.agentHistory", "M92", "Agent History lists a session with its prompts, steps, file and commit; blame marks the lines it wrote and a click opens the prompt; the file opens as a diff", AgentHistoryStepAsync, "language.ready").ConfigureAwait(true);
+
         // M60b: this app as an agent starts it, headless (codalus mcp --folder) on the trusted solution: no window, no agent.
         await StepAsync("ai.headless", "M60b", "codalus mcp --folder: this app with no window on the trusted solution lists the IDE's tools, answers a read, runs an action under allow, refuses an untrusted folder, and ends when its input closes", HeadlessMcpStepAsync, "projects.open").ConfigureAwait(true);
 

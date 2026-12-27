@@ -367,7 +367,7 @@ AI Console runs a connected agent's own command-line interface (Claude's, Codex'
 
 **Your own CLI.** An entry of `ai.agents` you wrote by hand names its CLI with `console`: `"console": "mycli"`, or `"console": { "command": "mycli", "args": ["chat"] }`. It runs as written, without the IDE's tools.
 
-**What it changed.** Each prompt's changes are listed in [Agent Changes](#agent-changes), to keep or undo change by change, or rewind.
+**What it changed.** Each prompt's changes are listed in [Agent Changes](#agent-changes), to keep or undo change by change, or rewind. The conversation's prompts, steps and commits stay in [Agent History](#agent-history).
 
 Not supported yet: find in a console, the IDE's tools and resuming for pi and OpenCode, and AI Console in remote windows.
 
@@ -424,7 +424,7 @@ The selected task shows its console, where you can also write to the agent, and 
 
 > **Each task is an external agent's own CLI: it uses its own provider and data policy, and changes files and runs commands itself, asking you in its console.** It runs only where AI Console may: AI assistance on, the agent in your user settings, a trusted folder.
 
-**Limits.** A task's agent doesn't get [the IDE's tools](#the-ides-tools), which act on the folder open in the window. Its turns aren't in [Agent Changes](#agent-changes): the task's changes are in its own list. Tasks don't run in remote windows (WSL, SSH, containers). Each folder needs its own restore and build, which takes disk space and time.
+**Limits.** A task's agent doesn't get [the IDE's tools](#the-ides-tools), which act on the folder open in the window. Its turns aren't in [Agent Changes](#agent-changes): the task's changes are in its own list, and its prompts are in [Agent History](#agent-history). Tasks don't run in remote windows (WSL, SSH, containers). Each folder needs its own restore and build, which takes disk space and time.
 
 ## See what an agent is doing
 
@@ -492,6 +492,28 @@ Agent Changes records what each agent turn changed, so you can review it change 
 
 Not supported yet: Agent Changes in remote windows, and rewinding the conversation (only the files go back).
 
+## Agent History
+
+**Agent History** (from 1.8; **View > Other Windows > Agent History**, also **Tools > AI** and the Command Palette) keeps what you asked agents and what they did, after the console is closed, so you can find out weeks later why a line is the way it is. It has the sessions of [AI Console](#ai-console), of AI Chat's external agents and [agent mode](#agent-mode), and of the [Agents window](#agents-several-tasks-at-once)'s tasks, for the folder or solution you have open.
+
+**A session** is one conversation. Select one to see each prompt with the files it changed and its steps (the files the agent read and changed, the commands it ran), and below them the commits that have its changes. A check mark in the list says that a commit does. **Search** finds sessions by the words of a prompt, a file or a command.
+
+- **Enter** or a double-click on a file opens what that prompt changed in it, before and after; on a commit, the [commit's details](git.md#history); on the steps, the steps. `Shift+F10` or a right-click also has **Open File** and **Copy**.
+- **Resume** goes on with the conversation in AI Console, for the CLIs that can (Claude and Grok Build).
+- **Delete Session** (`Delete`) and **Delete All Sessions…** ask first. Your files and commits stay as they are.
+
+**From a line or a commit to its prompt:**
+
+- [Blame](git.md#in-the-editor) shows an agent icon on the lines an agent wrote. The tooltip has the prompt, and a click opens it.
+- **Show Agent Session for Line** (right-click in the editor > Git, or the Command Palette) does it for the caret's line, committed or not.
+- A commit's details list its **Agent Sessions** beside its message.
+
+**How a commit is linked.** Codalus compares the lines a commit adds with the lines agents wrote, whoever commits: you in the IDE or in a terminal, or the agent. The link is kept on this computer only and nothing is added to the commit. It's found again after an amend or a rebase. To have the session named in the commit itself, turn on **Agent History: Name the Session in Commit Messages** (`ai.history.commitLine`): commits you make in the IDE that have an agent's changes get a line such as `Agent-Session: 7f3a19c2b4d0 (Claude)`, which everybody who reads the history sees.
+
+**What is kept.** The prompts, the steps and the text of the changed files before and after each prompt; never the agent's own words. Secrets are replaced with `[redacted]` in prompts and commands, and files that are [never sent](#what-is-never-sent) aren't kept. Everything is in your own state folder on this computer, not in your repository. A session stays as long as a commit has its changes; the others are deleted after 90 days (`ai.history.keepDays`). Turn it off with **Agent History** (`ai.history.enabled`) in **Tools > Options > AI**.
+
+**Limits.** The changed files come from [Agent Changes](#agent-changes), so with that turned off a session has its prompts and steps, but no files and no commits (a task of the Agents window has them either way). At most 200 files are kept for a prompt, and no text over 1 MB. A CLI that doesn't report its steps, any but Claude's, shows fewer of them. A prompt still running when you close the IDE isn't kept. Codalus can't resume a task's session from here: use the Agents window. Remote windows (WSL, SSH, containers) keep no sessions.
+
 ## What is never sent
 
 AI assistance has one gate that every request goes through:
@@ -539,6 +561,9 @@ AI assistance has one gate that every request goes through:
 | `ai.turns.enabled` | `true` | [Agent Changes](#agent-changes): a checkpoint before and after each agent turn |
 | `ai.turns.keepDays` | `30` | How many days a turn and its checkpoints are kept (user settings only) |
 | `ai.turns.maxSizeMB` | `1024` | The most disk space a workspace's checkpoints take; past it the oldest turns go first (user settings only) |
+| `ai.history.enabled` | `true` | [Agent History](#agent-history): keep each agent session, its prompts, steps and changes, on this computer |
+| `ai.history.keepDays` | `90` | How many days a session is kept when no commit has its changes |
+| `ai.history.commitLine` | `false` | Name the agent sessions in the message of the commits you make in the IDE |
 | `ai.openai.endpoint` | `https://api.openai.com/v1` | The OpenAI-compatible server |
 | `ai.ollama.endpoint` | `http://localhost:11434/v1` | Ollama's address |
 | `ai.anthropic.endpoint` | `https://api.anthropic.com` | Anthropic's API, or a gateway |

@@ -88,6 +88,13 @@ internal static class Showcases
                  "The agent reads what the IDE knows: the stack and variables, the test's output, the request's SQL",
                  "You edit the prompt before you send it, and excluded files and secrets stay out"],
                 "docs/ai/#send-to-agent"),
+            new("agent-history", "Agent History", "View menu, Other Windows", "agent-history.png",
+                "Greeter.cs with blame, the lines an agent wrote marked with an icon; below, Agent History shows the prompt that wrote them, its steps, the file it changed and the commit",
+                "Find the prompt behind a line, long after the session ended.",
+                ["Blame marks the lines an agent wrote, and a click opens the prompt that wrote them",
+                 "Each session keeps its prompts, the files it read and changed, the commands it ran and its commits",
+                 "Everything stays on your computer, and nothing is added to your commits unless you turn it on"],
+                "docs/ai/#agent-history"),
         ],
         ["1.7.0"] =
         [
