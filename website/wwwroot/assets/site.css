@@ -22,6 +22,7 @@
   --surface: #161222;
   --surface-hover: #1b1530;
   --surface-strong: #221a3a;
+  --surface-band: #1c1335;
   --line: #241e36;
   --line-card: #261f38;
   --line-strong: #2e2744;
@@ -502,16 +503,47 @@ p code, span code { font-size: 0.88em; color: #dcd5ea; }
 .docs-toc a:hover { color: #fff; }
 
 .prose { line-height: 1.65; color: var(--text-soft); }
-/* What's new: the release's showcase (website/Site/Showcase.cs), each major feature with its picture and the text
-   beside it, the sides alternating on a wide screen, above the release notes. */
-.showcase { padding-top: 56px; display: flex; flex-direction: column; gap: clamp(40px, 6vw, 72px); }
-.showcase-item { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 48px; }
-.showcase-item:nth-of-type(even) { flex-direction: row-reverse; }
-.showcase-item > .shot { flex: 3 1 560px; min-width: 0; }
-.showcase-text { flex: 2 1 300px; display: flex; flex-direction: column; gap: 12px; }
-.showcase-text h3 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+/* What's new: the release's showcase (website/Site/Showcase.cs) above the release notes. Each major feature is a band
+   across the page, its picture or video large with the text beside it on a wide screen, the sides and the bands' colors
+   alternating; then what got faster, as bars, and the smaller changes in columns. */
+.showcase { padding-top: 56px; }
+.showcase-head { display: flex; flex-direction: column; gap: 24px; padding-bottom: clamp(24px, 3vw, 40px); }
+.showcase-head .chips { margin-bottom: 0; }
+.showcase-item {
+  --edge: max(var(--gutter), calc((100% - 1240px) / 2 + var(--gutter)));
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: clamp(20px, 3vw, 48px);
+  padding: clamp(36px, 5vw, 72px) var(--edge);
+}
+.showcase-item:nth-of-type(odd) { background: var(--surface-band); }
+.showcase-text { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.showcase-item h3 { margin: 0; font-size: clamp(27px, 3vw, 38px); font-weight: 800; letter-spacing: -0.025em; line-height: 1.1; text-wrap: balance; }
 .showcase-text p { margin: 0; color: var(--text-body); font-size: 17px; }
-.showcase-text ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); font-size: 15px; }
+.showcase-item ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 9px; color: var(--text-body); font-size: 16px; }
+.showcase-item li::marker { color: var(--violet); }
+.showcase-item strong { color: var(--text); font-weight: 600; }
+.showcase-item code, .model-what code { font-size: 0.88em; color: #dcd5ea; overflow-wrap: anywhere; }
+.showcase-text .showcase-try { padding-top: 14px; border-top: 1px solid var(--line-accent); font-size: 16px; }
+.showcase-note, .model-where .showcase-note { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
+@media (min-width: 1000px) {
+  .showcase-item { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+  .showcase-item:nth-of-type(even):not(.showcase-smaller) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); }
+  .showcase-item:nth-of-type(even) > .showcase-media { order: 2; }
+  .showcase-item.showcase-smaller { grid-template-columns: minmax(0, 1fr); }
+}
+/* In one column, the bars come under the heading that says what they are. */
+@media (max-width: 999px) { .showcase-media:has(> .timings) { order: 1; } }
+.timings { margin: 0; display: grid; gap: 24px; }
+.timings > div { display: grid; gap: 8px; }
+.timings dt { font-weight: 600; font-size: 18px; }
+/* The number stands after its bar: the longest bar leaves it room. */
+.timings dd { margin: 0; padding-right: 116px; display: flex; align-items: center; gap: 12px; color: var(--text-body); font-size: 15px; }
+.timings dd > span:last-child { flex: none; margin-right: -116px; }
+.timing-bar { flex: none; height: 22px; border-radius: 3px; background: #5b5077; }
+.timing-new { color: var(--text); font-weight: 600; }
+.timing-new .timing-bar { background: var(--amber); }
+.showcase-smaller { border-top: 1px solid var(--line); }
+.showcase-groups { display: grid; gap: 28px clamp(24px, 4vw, 56px); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.showcase-groups h4 { margin: 0 0 12px; font-size: 19px; font-weight: 700; }
 /* Features: the same features as cards, each with its picture. */
 .showcase-card > .shot { border-radius: 10px; }
 .whats-new { max-width: 860px; padding-block: 56px 96px; }

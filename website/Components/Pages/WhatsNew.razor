@@ -1,5 +1,6 @@
 @page "/whats-new"
 @page "/whats-new/{Version}"
+@using System.Globalization
 @inject ReleaseNotes Notes
 @inject Releases Releases
 @inject SiteOptions Site
@@ -38,33 +39,112 @@ else
         </div>
     </section>
 
-    @if (_note is { } release && Showcases.For(release.Version) is { } showcase)
-    {
-        <section class="showcase rise rise-2" aria-labelledby="headlines">
+</div>
+
+@if (_note is { } release && Showcases.For(release.Version) is { } showcase)
+{
+    <section class="showcase" aria-labelledby="headlines">
+        <div class="container showcase-head rise rise-2">
             <div class="section-head">
                 <p class="eyebrow">The headlines</p>
                 <h2 class="heading" id="headlines">What @showcase.Version @(_older ? "brought" : "brings").</h2>
             </div>
-            @foreach (var feature in showcase.Features)
-            {
-                <article class="showcase-item reveal" id="new-@feature.Key" aria-labelledby="new-@(feature.Key)-title">
+            <nav class="chips" aria-label="What @showcase.Version @(_older ? "brought" : "brings")">
+                @foreach (var feature in showcase.Features)
+                {
+                    <a href="@(CurrentPage)#new-@feature.Key">@feature.Title</a>
+                }
+                @if (showcase.Timings is { } faster)
+                {
+                    <a href="@(CurrentPage)#new-@faster.Key">@faster.Title</a>
+                }
+                @if (showcase.Smaller.Count > 0)
+                {
+                    <a href="@(CurrentPage)#smaller">Smaller things</a>
+                }
+            </nav>
+        </div>
+        @foreach (var feature in showcase.Features)
+        {
+            <article class="showcase-item" id="new-@feature.Key" aria-labelledby="new-@(feature.Key)-title">
+                <div class="showcase-media reveal">
                     <div class="shot"><figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" data-video="@feature.VideoUrl" alt="@feature.Alt" /></figure></div>
-                    <div class="showcase-text">
-                        <h3 id="new-@(feature.Key)-title">@feature.Title</h3>
-                        <p>@feature.Summary</p>
-                        <ul>
-                            @foreach (var point in feature.Points)
-                            {
-                                <li>@point</li>
-                            }
-                        </ul>
-                        <a class="link-arrow" href="@feature.Guide">@feature.Title in the guide <Icon Name="arrow" Size="16" /></a>
-                    </div>
-                </article>
-            }
-        </section>
-    }
+                    @if (feature.Note is { } aside)
+                    {
+                        <p class="showcase-note">@RichText.Html(aside)</p>
+                    }
+                </div>
+                <div class="showcase-text reveal">
+                    <h3 id="new-@(feature.Key)-title">@feature.Title</h3>
+                    <p>@feature.Summary</p>
+                    <ul>
+                        @foreach (var point in feature.Points)
+                        {
+                            <li>@RichText.Html(point)</li>
+                        }
+                    </ul>
+                    @if (feature.Try is { } how)
+                    {
+                        <p class="showcase-try"><strong>Try it:</strong> @RichText.Html(how)</p>
+                    }
+                    <a class="link-arrow" href="@feature.Guide">@feature.Title in the guide <Icon Name="arrow" Size="16" /></a>
+                </div>
+            </article>
+        }
+        @if (showcase.Timings is { } timings)
+        {
+            var longest = timings.Rows.Max(r => r.Before);
+            <article class="showcase-item" id="new-@timings.Key" aria-labelledby="new-@(timings.Key)-title">
+                <div class="showcase-media reveal">
+                    <dl class="timings">
+                        @foreach (var row in timings.Rows)
+                        {
+                            <div>
+                                <dt>@row.What</dt>
+                                <dd><span class="timing-bar" style="@Width(row.Before, longest)"></span><span>@Seconds(row.Before) before</span></dd>
+                                <dd class="timing-new"><span class="timing-bar" style="@Width(row.After, longest)"></span><span>@Seconds(row.After) in @showcase.Version</span></dd>
+                            </div>
+                        }
+                    </dl>
+                    <p class="showcase-note">@RichText.Html(timings.Note)</p>
+                </div>
+                <div class="showcase-text reveal">
+                    <h3 id="new-@(timings.Key)-title">@timings.Title</h3>
+                    <ul>
+                        @foreach (var point in timings.Points)
+                        {
+                            <li>@RichText.Html(point)</li>
+                        }
+                    </ul>
+                    <p class="showcase-try"><strong>Try it:</strong> @RichText.Html(timings.Try)</p>
+                    <a class="link-arrow" href="@timings.Guide">Reopening in the guide <Icon Name="arrow" Size="16" /></a>
+                </div>
+            </article>
+        }
+        @if (showcase.Smaller.Count > 0)
+        {
+            <div class="showcase-item showcase-smaller" id="smaller">
+                <h3>Smaller things you'll notice</h3>
+                <div class="showcase-groups">
+                    @foreach (var group in showcase.Smaller)
+                    {
+                        <div class="reveal">
+                            <h4>@group.Title</h4>
+                            <ul>
+                                @foreach (var point in group.Points)
+                                {
+                                    <li>@RichText.Html(point)</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+}
 
+<div class="container">
     <article class="whats-new rise rise-2">
         @if (_note is { } current)
         {
@@ -111,6 +191,13 @@ else
     private bool _older;
 
     [Parameter] public string? Version { get; set; }
+
+    /// <summary>This page's address relative to the base, for links within it.</summary>
+    private string CurrentPage => _older ? Notes.PageOf(_note!.Version) : ReleaseNotes.Url;
+
+    private static string Seconds(double seconds) => string.Create(CultureInfo.InvariantCulture, $"{seconds:0.0} s");
+
+    private static string Width(double seconds, double longest) => string.Create(CultureInfo.InvariantCulture, $"width: {seconds / longest * 100:0.#}%");
 
     protected override void OnParametersSet()
     {

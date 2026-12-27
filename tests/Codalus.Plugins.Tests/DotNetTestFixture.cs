@@ -93,7 +93,7 @@ public class DotNetTestFixture : IAsyncLifetime
         paths.EnsureCreated();
         Workbench = new WorkbenchServices(paths, PlatformInfo.Current, watchFiles: false);
         var policy = new SupervisionPolicy { InitialBackoff = TimeSpan.FromMilliseconds(50) };
-        Solutions = new SolutionService(() => Bin("Codalus.Projects.Host", "codalus-buildhost.dll"), policy);
+        Solutions = new SolutionService(() => Bin("Codalus.Projects.Host", "codalus-buildhost.dll"), policy, BuildHostEnvironmentAsync);
         var registry = new LanguageServiceRegistry();
         registry.Register(new LanguageServiceDescriptor("csharp", "C#", [".cs"], "C#", () => ProcessLaunchInfo.FromPath(Bin("Codalus.LanguageServices.Host", "codalus-lshost.dll"))));
         Languages = new LanguageService(registry, Solutions, policy);
@@ -116,6 +116,10 @@ public class DotNetTestFixture : IAsyncLifetime
         await Plugins.ActivateByEventAsync("onTestProjects", timeout.Token);
         await ReadyAsync(timeout.Token);
     }
+
+    /// <summary>The build host's environment for a solution folder, as the IDE starts it.</summary>
+    protected virtual Task<IReadOnlyDictionary<string, string>?> BuildHostEnvironmentAsync(string folder, CancellationToken cancellationToken) =>
+        BuildHostRuntime.EnvironmentAsync(folder, cancellationToken);
 
     /// <summary>Makes the copy of the fixture ready to open: built, so the runners can list its tests.</summary>
     protected virtual Task PrepareAsync(CancellationToken cancellationToken) =>

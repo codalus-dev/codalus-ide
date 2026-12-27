@@ -9,7 +9,7 @@ The tree shows the solution, its solution folders, projects, project folders and
 - packages, each with the packages it brings in under it, and theirs under them (once the project is restored)
 - projects
 - assemblies
-- analyzers, each with the files its source generators made in the project (expand it; click one to read it)
+- analyzers, each with the files its source generators made in the project (expand it; click one to read it). One that wrote none has no arrow once you expand it. A source generator that is a project of the solution has its files after its first build, and new ones after each build that changes it
 
 | To | Do |
 |---|---|

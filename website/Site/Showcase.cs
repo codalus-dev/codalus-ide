@@ -1,26 +1,45 @@
 namespace Codalus.Website.Site;
 
 /// <summary>
-/// One major feature of a release, shown with its picture: the picture from the smoke test (or a video from a story of
-/// <c>eng/showcase/</c>, played over it), both listed in <c>website/screenshots.txt</c>, what it does, and its guide page.
+/// One major feature of a release, shown with its picture: from the smoke test, or a still of the video that a story of
+/// <c>eng/showcase/</c> records and that plays over it, each listed in <c>website/screenshots.txt</c>; what it does, and its
+/// guide page. The points, the note and how to try it take <c>**bold**</c> and <c>`code`</c> (<see cref="RichText"/>).
 /// </summary>
 /// <param name="Key">The feature's id on a page (its tab and its section): lower-case letters and dashes.</param>
 /// <param name="Tag">A word or two for the home page's tab, beside the title (the menu or window it's in).</param>
 /// <param name="Picture">The picture's file in <c>wwwroot/assets/screenshots</c>.</param>
 /// <param name="Summary">One sentence: what it does for you.</param>
-/// <param name="Points">Two or three lines: what it shows and how you use it.</param>
+/// <param name="Points">A few lines: what it shows and how you use it.</param>
 /// <param name="Guide">Its guide page, relative to the site (<c>docs/debugging/#step-back</c>).</param>
 /// <param name="Video">The looping video's file, beside the picture, or none.</param>
+/// <param name="Try">Where it is in the IDE, for the What's new page.</param>
+/// <param name="Note">What the video doesn't show as it is: a stand-in, a wait that's sped up or left out.</param>
 internal sealed record ShowcaseFeature(
-    string Key, string Title, string Tag, string Picture, string Alt, string Summary, string[] Points, string Guide, string? Video = null)
+    string Key, string Title, string Tag, string Picture, string Alt, string Summary, string[] Points, string Guide, string? Video = null,
+    string? Try = null, string? Note = null)
 {
     public string PictureUrl => "assets/screenshots/" + Picture;
 
     public string? VideoUrl => Video is null ? null : "assets/screenshots/" + Video;
 }
 
+/// <summary>What a release made faster, as a chart on the What's new page: the changelog's own measurements.</summary>
+/// <param name="Note">How it was measured.</param>
+internal sealed record ShowcaseTimings(string Key, string Title, ShowcaseTiming[] Rows, string[] Points, string Guide, string Try, string Note);
+
+/// <summary>One measurement, in seconds, before the release and with it.</summary>
+internal sealed record ShowcaseTiming(string What, double Before, double After);
+
+/// <summary>Some of a release's smaller changes, under a heading: the changelog below them has them all.</summary>
+internal sealed record ShowcaseGroup(string Title, string[] Points);
+
 /// <summary>A minor release's showcase: its major features, for the version it names (<c>1.4</c>).</summary>
-internal sealed record ReleaseShowcase(string Version, IReadOnlyList<ShowcaseFeature> Features);
+internal sealed record ReleaseShowcase(string Version, IReadOnlyList<ShowcaseFeature> Features)
+{
+    public ShowcaseTimings? Timings { get; init; }
+
+    public IReadOnlyList<ShowcaseGroup> Smaller { get; init; } = [];
+}
 
 /// <summary>
 /// Each minor release's major new features, with a picture or a video each (docs/release/releasing.md, "Before"): the
@@ -39,7 +58,13 @@ internal static class Showcases
         }
 
         var name = $"{major}.{minor}";
-        return s_releases.TryGetValue(name + ".0", out var features) ? new ReleaseShowcase(name, features) : null;
+        return s_releases.TryGetValue(name + ".0", out var features)
+            ? new ReleaseShowcase(name, features)
+            {
+                Timings = s_timings.GetValueOrDefault(name + ".0"),
+                Smaller = s_smaller.GetValueOrDefault(name + ".0") ?? [],
+            }
+            : null;
     }
 
     /// <summary>The releases with a showcase, by their <c>X.Y.0</c> version: each from 1.4.0 on has one.</summary>
@@ -80,41 +105,54 @@ internal static class Showcases
         ],
         ["1.6.0"] =
         [
-            new("agent-activity", "See what an agent does", "AI Console", "agent-activity.png",
-                "An agent at work in AI Console: Calculator.cs with a pencil on its tab and the method it just added lit in the editor, CalculatorTests.cs with an eye, the agent's plan beside the console, and the status bar saying what it edits",
+            new("agent-activity", "See what an agent does", "AI Console", "agent-activity.jpg",
+                "An agent at work in AI Console: Cart.cs with a pencil on its tab and in Solution Explorer, the method the agent just added lit in the editor, and its plan beside the console with the first of four steps done",
                 "The files an agent reads and changes, marked as it works, with its plan and what it's on now.",
-                ["An eye on each file it has read and a pencil on each it has changed, on the tabs and in Solution Explorer; the lines it writes light up",
-                 "Its to-do list beside its console or in AI Chat, and a status bar item that says when it waits for you",
-                 "Follow Agent opens the file it's on in the preview tab, and leaves the editors alone while you type"],
-                "docs/ai/#see-what-an-agent-is-doing"),
-            new("agent-rules", "Agent rules", "Tools menu", "agent-rules.png",
+                ["An **eye** marks each file it has read and a **pencil** each file it has changed, on tabs and in Solution Explorer",
+                 "The lines it writes **light up** in the open editor",
+                 "Its **plan** is a checklist beside the console, or above the prompt in AI Chat",
+                 "The **status bar** says what it's on, and when it waits for you",
+                 "**Follow Agent** opens the file it's on, and leaves the editors alone while you type. It's off until you turn it on"],
+                "docs/ai/#see-what-an-agent-is-doing", "agent-activity.mp4",
+                "Tools → AI → AI Console, then the eye button for Follow Agent.",
+                "The agent here is a script standing in for Claude's CLI. It calls the same hooks the real one does, and the edits and the test run, which is sped up a little, are real."),
+            new("tunnels", "Public tunnels", "Start button", "tunnels.jpg",
+                "The Tunnels window with the Demo tunnel's public trycloudflare.com address, open to one email address, while the web app runs",
+                "A public URL for the web app you're running, for a phone, a webhook or a colleague.",
+                ["Through your own **cloudflared**, with no account, or your own **ngrok**",
+                 "Each new tunnel asks **who can open it**, with nothing picked for you: the email addresses you list, or anyone with the URL",
+                 "The URL **stays the same between runs** while the tunnel is open, and the app reads it from `CODALUS_TUNNEL_URL`",
+                 "**Expose a Port** does it for anything else that listens on your machine"],
+                "docs/web/#public-tunnels", "tunnels.mp4",
+                "The Start button's drop-down → Tunnel → New Tunnel.",
+                "cloudflared is a stand-in here, so the address isn't live. The build is sped up."),
+            new("css-colors", "CSS colors", "Editor", "css-colors.jpg",
+                "A stylesheet with a square of its color before each color, and the color picker open on the brand color with its area, hue and opacity bars, its value and the file's other colors",
+                "Every color in your styles shown beside its code, with a picker that writes the code.",
+                ["A **square of its color** before each color, in CSS, SCSS and Less, and in the CSS of HTML and Razor",
+                 "Click it, and **the code changes as you drag**",
+                 "Rewrite a color as **HEX, RGB, HSL, HWB, Lab, LCH, Oklab, OKLCH** or its name",
+                 "**Shift+click** goes through the formats without the picker"],
+                "docs/web/#css-colors", "css-colors.mp4",
+                "Open any stylesheet. From the keyboard: Edit → Advanced → Edit Color."),
+            new("agent-rules", "Agent rules", "Tools menu", "agent-rules.jpg",
                 "A generated AGENTS.md with the solution's commands and projects, listed under Agent Rules in Solution Explorer, and a link in it to a file that doesn't exist in the Error List",
                 "One place for what agents should know about your code, checked against the code.",
-                ["Generate Agent Rules writes a first AGENTS.md from the solution, without a model: its commands, projects and conventions",
-                 "Links, imports, paths and commands that name what isn't there show in the editor and the Error List",
-                 "Solution Explorer lists every agent's rules files, and one command has Claude and Gemini CLI follow the same one"],
-                "docs/ai/#agent-rules"),
-            new("tunnels", "Public tunnels", "Start button", "tunnels.png",
-                "The Tunnels window with a tunnel through Cloudflare for anyone with the URL, used when the app starts, and local port 8080 open at a public trycloudflare.com address",
-                "A public URL for the web app you're running, for a phone, a webhook or a colleague.",
-                ["Through your own cloudflared, with no account, or your own ngrok",
-                 "Each new tunnel asks who can open it: only the email addresses you list, or anyone with the URL",
-                 "Pick it in the Start button's drop-down and the browser opens at the public URL; Expose a Port does it for anything else that listens"],
-                "docs/web/#public-tunnels"),
-            new("css-colors", "CSS colors", "Editor", "css-colors.png",
-                "A stylesheet with a square of its color before each color, and the color picker open on an OKLCH color with its area, hue and opacity bars, its numbers and the file's other colors",
-                "Every color in your styles shown beside its code, with a picker that writes the code.",
-                ["In CSS, SCSS and Less, and in the CSS of HTML and Razor",
-                 "The code changes as you drag, in HEX, RGB, HSL, HWB, Lab, LCH, Oklab, OKLCH or by name",
-                 "Shift+click a square to go through the formats, or use Edit Color from the keyboard"],
-                "docs/web/#css-colors"),
-            new("fsharp", "F# from a fresh clone", "F#", "fsharp-tests.png",
+                ["**Generate Agent Rules** writes a first `AGENTS.md` from the solution, without a model: its commands, projects and conventions",
+                 "Links, imports, paths and commands that **name what isn't there** show in the editor and the Error List",
+                 "Solution Explorer **lists every agent's rules files**, nested ones too",
+                 "One command has Claude and Gemini CLI follow the same file"],
+                "docs/ai/#agent-rules", "agent-rules.mp4",
+                "Tools → AI → Generate Agent Rules (AGENTS.md)."),
+            new("fsharp", "F# from a fresh clone", "F#", "fsharp-tests.jpg",
                 "An F# solution that was never built: its Expecto tests in the Test Explorer, and a run icon beside each in the editor",
                 "Open an F# solution you've just cloned and its tests and references are there, before any build.",
-                ["xUnit, NUnit, MSTest and Expecto tests listed from the source, with run icons in the editor",
-                 "A C# or Visual Basic project your F# needs is built in the background, once",
-                 "The F# language service and formatter keep themselves up to date"],
-                "docs/fsharp/"),
+                ["**Tests are listed before any build**, with run icons in the editor: xUnit, NUnit, MSTest and Expecto",
+                 "A **C# or Visual Basic project your F# needs** is built in the background, once",
+                 "The F# language service and formatter **update by themselves**"],
+                "docs/fsharp/", "fsharp-tests.mp4",
+                "Open an F# solution you've just cloned, then Test → Test Explorer.",
+                "Nothing was built before this recording. The F# language service was already installed. A wait is cut and the tests' build is sped up."),
         ],
         ["1.5.0"] =
         [
@@ -191,6 +229,42 @@ internal static class Showcases
                  "Signed in with your Azure or AWS account, and connected through an SSH host or a Kubernetes cluster",
                  "Schema compare, with the script that brings one database level with the other"],
                 "docs/data/#the-database-explorer"),
+        ],
+    };
+
+    private static readonly Dictionary<string, ShowcaseTimings> s_timings = new(StringComparer.Ordinal)
+    {
+        ["1.6.0"] = new("reopening", "Large solutions reopen faster",
+            [new("300 projects: files in Solution Explorer", 5.9, 0.7), new("300 projects: C# ready", 9.0, 5.2), new("1,000 projects: C# ready", 21.2, 10.9)],
+            ["The projects show **as you left them**, and are checked again in the background",
+             "C# errors and warnings kept from the last session show **before the files are read again**",
+             "A project whose project file, imports or packages changed is evaluated **before it's shown**"],
+            "docs/solutions/#opening-a-solution-again",
+            "Open a large solution, close it, and open it again.",
+            "Medians of three to six opens on a 4-processor Linux machine. The first row is one change and the other two a second one, each timed on its own."),
+    };
+
+    private static readonly Dictionary<string, ShowcaseGroup[]> s_smaller = new(StringComparer.Ordinal)
+    {
+        ["1.6.0"] =
+        [
+            new("Projects and builds",
+                ["Source generators built in the same solution work after each build, without a restart",
+                 "Packages are restored on open when every project has several target frameworks",
+                 "Publish works for projects with several target frameworks",
+                 "New Project warns about a folder inside another project",
+                 "The NuGet source list is no longer blank"]),
+            new("Tests and debugging",
+                ["More tests listed before a build: inherited ones, custom attributes, `#if DEBUG` and Visual Basic",
+                 "An inherited test shows the result of every class that has it",
+                 "A netcoredbg session that freezes at the start is started again",
+                 "Edits made while debugging survive the Visual Basic workload arriving"]),
+            new("Safety and polish",
+                ["AI is no longer sent the changes of an excluded file whose name has a space or a quote",
+                 "MySQL and MariaDB connections check the server's certificate properly",
+                 "Refactoring previews show only the lines that change",
+                 "Enter in a dialog opened from the Start menu no longer starts the app",
+                 "Plugins can open the merge editor (plugin API 1.8.0)"]),
         ],
     };
 }
