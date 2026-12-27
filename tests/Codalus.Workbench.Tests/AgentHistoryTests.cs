@@ -137,7 +137,10 @@ public sealed class AgentHistoryTests : IDisposable
         Assert.NotEqual(amended, rebased);
         Assert.Same(session, Assert.Single(_history.OfCommit(rebased)).Session);
         Assert.Empty(_history.OfCommit(Git("rev-parse", "side")));
-        Assert.Contains(_history.CommitsOf(session), c => c.Commit == rebased);
+        
+        // The commits it was before are in no branch any more.
+        var link = Assert.Single(_history.CommitsOf(session));
+        Assert.Equal((rebased, "Total with tax"), (link.Commit, link.Link.Subject));
     }
 
     [Fact]
@@ -169,6 +172,48 @@ public sealed class AgentHistoryTests : IDisposable
         Assert.Null(_history.Wrote(commit, file, ["    decimal _total; // mine"]));
         Assert.Null(_history.Wrote(commit, file, ["}"]));
         Assert.Null(_history.Wrote("0000", file, ["    decimal Total() => _total * Rate;"]));
+    }
+
+    [Fact]
+    public async Task What_a_turn_wrote_is_known_before_its_commit()
+    {
+        await TurnAsync("Add a total", () => Write("Order.cs", WithTotal));
+        Assert.Equal("Add a total", _history.Wrote(null, Path.Combine(Workspace, "Order.cs"), ["    const decimal Rate = 1.24m;"])?.Turn.Prompt);
+        Assert.Null(_history.Wrote(null, Path.Combine(Workspace, "Order.cs"), ["    int by_hand;"]));
+    }
+
+    [Fact]
+    public async Task A_task_whose_files_are_read_against_its_start_keeps_what_each_turn_changed()
+    {
+        async Task KeepAsync(string prompt, params (string Path, char Status, string? Text)[] files)
+        {
+            _history.Begin("task:1", "Claude", "Claude", "task-1", prompt);
+            await _history.KeepAsync(_history.Take("task:1")!, [.. files.Select(f => new AgentChangedFile(f.Path, f.Status, _ => Task.FromResult<(byte[]?, byte[]?)>(
+                (f.Status == 'A' ? null : "base text\n"u8.ToArray(), f.Text is null ? null : System.Text.Encoding.UTF8.GetBytes(f.Text)))))], sinceStart: true, Ct);
+        }
+
+        await KeepAsync("One", ("a.cs", 'M', "first text\n"), ("b.cs", 'A', "another one\n"));
+        await KeepAsync("Two", ("a.cs", 'M', "second text\n"), ("b.cs", 'A', "another one\n"), ("c.cs", 'D', null));
+        var turns = Assert.Single(_history.Sessions).Turns;
+        Assert.Equal(["a.cs M", "b.cs A"], turns[0].Files.Select(f => $"{f.Path} {f.Status}"));
+        Assert.Equal(["a.cs M", "c.cs D"], turns[1].Files.Select(f => $"{f.Path} {f.Status}"));
+        Assert.Equal(("first text\n", "second text\n"), await _history.TextsAsync(turns[1].Files[0], Ct));
+    }
+
+    [Fact]
+    public async Task A_search_finds_sessions_by_prompt_file_agent_and_commit()
+    {
+        var total = await TurnAsync("Add a total", () => Write("Order.cs", WithTotal));
+        var commit = Commit("Total");
+        await _history.LinkAsync(Workspace, Ct);
+        await TurnAsync("Write notes", () => Write("notes.txt", "the first line\n"), "chat");
+        Assert.Equal([total], _history.Find("TOTAL order.cs"));
+        Assert.Equal([total], _history.Find(commit[..8]));
+        Assert.Equal(2, _history.Find("claude").Count);
+        Assert.Equal(2, _history.Find(" ").Count);
+        Assert.Empty(_history.Find("total notes.txt"));
+        Assert.False(_history.NeedsLink(Workspace, commit));
+        Assert.True(_history.NeedsLink(Workspace, "another"));
     }
 
     [Fact]
@@ -233,9 +278,9 @@ public sealed class AgentHistoryTests : IDisposable
     [Fact]
     public void A_patch_is_read_by_its_hunks_not_by_lines_that_look_like_headers()
     {
-        var commits = CommitLines.Parse("\0abc 100\n\ndiff --git a/x.md b/x.md\n--- a/x.md\n+++ b/x.md\n@@ -1 +1,2 @@\n--- a/old text\n+++ b/new text\n+diff --git text\ndiff --git a/gone.cs b/gone.cs\ndeleted file mode 100644\n--- a/gone.cs\n+++ /dev/null\n@@ -1 +0,0 @@\n-class Gone;\n\\ No newline at end of file\n");
+        var commits = CommitLines.Parse("\0abc 100 Some words\n\ndiff --git a/x.md b/x.md\n--- a/x.md\n+++ b/x.md\n@@ -1 +1,2 @@\n--- a/old text\n+++ b/new text\n+diff --git text\ndiff --git a/gone.cs b/gone.cs\ndeleted file mode 100644\n--- a/gone.cs\n+++ /dev/null\n@@ -1 +0,0 @@\n-class Gone;\n\\ No newline at end of file\n");
         var commit = Assert.Single(commits);
-        Assert.Equal(("abc", 100L), (commit.Hash, commit.At.ToUnixTimeSeconds()));
+        Assert.Equal(("abc", 100L, "Some words"), (commit.Hash, commit.At.ToUnixTimeSeconds(), commit.Subject));
         Assert.Equal(["x.md", "gone.cs"], commit.Files.Select(f => f.Path));
         Assert.Equal((2, 1), (commit.Files[0].Added.Count, commit.Files[0].Removed.Count));
         Assert.Equal((0, 1), (commit.Files[1].Added.Count, commit.Files[1].Removed.Count));

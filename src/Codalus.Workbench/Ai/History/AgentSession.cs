@@ -68,8 +68,11 @@ public sealed class AgentSession
     /// <summary>What the window shows: "Claude (AI Console)", "AI Chat".</summary>
     public required string Title { get; init; }
 
-    /// <summary>The agent's name in <c>ai.agents</c>; null for the IDE's own agent mode.</summary>
+    /// <summary>The agent's name; null for the IDE's own agent mode.</summary>
     public string? Agent { get; init; }
+
+    /// <summary>The agent's name in <c>ai.agents</c> when its CLI can resume the conversation in AI Console.</summary>
+    public string? Cli { get; init; }
 
     /// <summary>The conversation's id in the agent's own CLI, where one can be resumed.</summary>
     public string? Conversation { get; init; }
@@ -83,7 +86,7 @@ public sealed class AgentSession
 }
 
 /// <summary>A commit that has changes of these turns, and the repository it's in.</summary>
-public sealed record AgentCommitLink(string Repository, List<string> Turns);
+public sealed record AgentCommitLink(string Repository, List<string> Turns, string? Subject = null, DateTimeOffset At = default);
 
 /// <summary>A turn and the session it's of.</summary>
 public sealed record AgentSessionTurn(AgentSession Session, AgentHistoryTurn Turn);
@@ -100,3 +103,6 @@ internal sealed class AgentHistoryLinks
 [JsonSerializable(typeof(AgentSession))]
 [JsonSerializable(typeof(AgentHistoryLinks))]
 internal sealed partial class AgentHistoryJson : JsonSerializerContext;
+
+/// <summary>A file an ended turn changed, relative to the workspace, and how to read its bytes on either side.</summary>
+public sealed record AgentChangedFile(string Path, char Status, Func<CancellationToken, Task<(byte[]? Before, byte[]? After)>> ReadAsync);

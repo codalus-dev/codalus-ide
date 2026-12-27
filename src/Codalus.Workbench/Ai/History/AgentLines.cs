@@ -109,10 +109,10 @@ public static class AgentLines
 public sealed record CommitFileLines(string Path, HashSet<long> Added, HashSet<long> Removed);
 
 /// <summary>A commit as the history reads it: its time and its files' lines.</summary>
-public sealed record CommitLines(string Hash, DateTimeOffset At, IReadOnlyList<CommitFileLines> Files)
+public sealed record CommitLines(string Hash, DateTimeOffset At, string Subject, IReadOnlyList<CommitFileLines> Files)
 {
     /// <summary>The format <see cref="Parse"/> reads, for <c>git log -p --unified=0</c>.</summary>
-    public const string Format = "--format=%x00%H %ct";
+    public const string Format = "--format=%x00%H %ct %s";
 
     /// <summary>The commits of a log (or, with no header, one patch: what's staged, with an empty hash).</summary>
     public static IReadOnlyList<CommitLines> Parse(string output)
@@ -133,10 +133,10 @@ public sealed record CommitLines(string Hash, DateTimeOffset At, IReadOnlyList<C
             }
             else if (line.StartsWith('\0'))
             {
-                var parts = line[1..].Split(' ');
+                var parts = line[1..].Split(' ', 3);
                 files = [];
                 file = null;
-                commits.Add(new CommitLines(parts[0], DateTimeOffset.FromUnixTimeSeconds(parts.Length > 1 && long.TryParse(parts[1], out var at) ? at : 0), files));
+                commits.Add(new CommitLines(parts[0], DateTimeOffset.FromUnixTimeSeconds(parts.Length > 1 && long.TryParse(parts[1], out var at) ? at : 0), parts.Length > 2 ? parts[2].TrimEnd('\r') : string.Empty, files));
             }
             else if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
@@ -148,7 +148,7 @@ public sealed record CommitLines(string Hash, DateTimeOffset At, IReadOnlyList<C
                 file = new CommitFileLines(line[6..].TrimEnd('\t', '\r'), [], []);
                 if (files is null)
                 {
-                    commits.Add(new CommitLines(string.Empty, default, files = []));
+                    commits.Add(new CommitLines(string.Empty, default, string.Empty, files = []));
                 }
 
                 if (line[0] == '+' && files.Count > 0 && files[^1] is { Added.Count: 0, Removed.Count: 0 })

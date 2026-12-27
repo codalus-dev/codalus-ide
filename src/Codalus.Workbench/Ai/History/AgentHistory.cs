@@ -53,10 +53,19 @@ public sealed class AgentHistory : IDisposable
     private readonly List<AgentSession> _sessions = [];
     private readonly Dictionary<string, Running> _running = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AgentSession> _open = new(StringComparer.Ordinal);
+    private readonly HashSet<Running> _keeping = [];
     private AgentHistoryLinks _links = new();
     private bool _loaded;
 
-    private sealed record Running(AgentSession Session, AgentHistoryTurn Turn);
+    /// <summary>A turn that runs, or just ended and isn't kept yet.</summary>
+    public sealed class Running
+    {
+        internal Running(AgentSession session, AgentHistoryTurn turn) => (Session, Turn) = (session, turn);
+
+        internal AgentSession Session { get; }
+
+        internal AgentHistoryTurn Turn { get; }
+    }
 
     public AgentHistory(GitService git, string stateFolder, string workspaceRoot)
     {
@@ -117,7 +126,8 @@ public sealed class AgentHistory : IDisposable
     /// A turn of <paramref name="source"/> (a console, AI Chat) begins. It goes on with the source's session, or the kept
     /// one of the same <paramref name="conversation"/> (resumed after a restart), else a new one.
     /// </summary>
-    public void Begin(string source, string title, string? agent, string? conversation, string? prompt)
+    /// <param name="cli">The agent's name in <c>ai.agents</c> when its CLI can resume the conversation.</param>
+    public void Begin(string source, string title, string? agent, string? conversation, string? prompt, string? cli = null)
     {
         lock (_lock)
         {
@@ -125,7 +135,7 @@ public sealed class AgentHistory : IDisposable
             if (!_open.TryGetValue(source, out var session))
             {
                 session = (conversation is null ? null : _sessions.Find(s => s.Conversation == conversation && s.Agent == agent))
-                    ?? new AgentSession { Id = NewId(), Title = title, Agent = agent, Conversation = conversation, Started = Now() };
+                    ?? new AgentSession { Id = NewId(), Title = title, Agent = agent, Cli = cli, Conversation = conversation, Started = Now() };
                 _open[source] = session;
             }
 
@@ -150,30 +160,55 @@ public sealed class AgentHistory : IDisposable
         }
     }
 
-    /// <summary>
-    /// The running turn of a source ends: kept with what it changed (<paramref name="recorded"/>, from Agent Changes, when
-    /// it recorded any). A turn with no prompt, step or change isn't kept.
-    /// </summary>
-    public async Task EndAsync(string source, AgentTurn? recorded, AgentCheckpoints? checkpoints, CancellationToken cancellationToken)
+    /// <summary>Whether a turn of <paramref name="source"/> is running.</summary>
+    public bool IsRunning(string source)
     {
-        Running? running;
         lock (_lock)
         {
-            if (!_running.Remove(source, out running))
-            {
-                return;
-            }
+            return _running.ContainsKey(source);
         }
+    }
 
-        var (session, turn) = running;
-        turn.Ended = Now();
+    /// <summary>The running turn of a source ends, to be kept with <see cref="KeepAsync"/>: the next one may begin meanwhile. Null when none runs.</summary>
+    public Running? Take(string source)
+    {
+        lock (_lock)
+        {
+            if (!_running.Remove(source, out var running))
+            {
+                return null;
+            }
+
+            running.Turn.Ended = Now();
+            _keeping.Add(running);
+            return running;
+        }
+    }
+
+    /// <summary>Ends and keeps the running turn of a source, with what Agent Changes recorded of it.</summary>
+    public Task EndAsync(string source, AgentTurn? recorded, AgentCheckpoints? checkpoints, CancellationToken cancellationToken) =>
+        Take(source) is { } running ? KeepAsync(running, ChangesOf(recorded, checkpoints), sinceStart: false, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>What Agent Changes recorded of a turn, as <see cref="KeepAsync"/> takes it.</summary>
+    public static IReadOnlyList<AgentChangedFile> ChangesOf(AgentTurn? recorded, AgentCheckpoints? checkpoints) =>
+        recorded is not { After: { } after } || checkpoints is null ? [] : [.. recorded.Files.Select(f => new AgentChangedFile(f.Path, f.Status, async ct => (
+            f.Status == 'A' ? null : await checkpoints.ReadAsync(recorded.Before, f.Path, ct).ConfigureAwait(false),
+            f.Status == 'D' ? null : await checkpoints.ReadAsync(after, f.Path, ct).ConfigureAwait(false))))];
+
+    /// <summary>
+    /// Keeps an ended turn with the files it changed. A turn with no prompt, step or change isn't kept.
+    /// </summary>
+    /// <param name="sinceStart">The files are what the whole session changed (a task's worktree against its base): what its turns before this one did is left out.</param>
+    public async Task KeepAsync(Running running, IReadOnlyList<AgentChangedFile> changed, bool sinceStart, CancellationToken cancellationToken)
+    {
+        var (session, turn) = (running.Session, running.Turn);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await LoadLockedAsync(cancellationToken).ConfigureAwait(false);
-            if (recorded is { After: not null, Files.Count: > 0 } && checkpoints is not null)
+            if (changed.Count > 0)
             {
-                turn.Files = await FilesAsync(turn, recorded, checkpoints, cancellationToken).ConfigureAwait(false);
+                turn.Files = await FilesAsync(sinceStart ? session : null, turn, changed, cancellationToken).ConfigureAwait(false);
             }
 
             if (turn.Prompt is null && turn.Steps.Count == 0 && turn.Files.Count == 0)
@@ -194,6 +229,11 @@ public sealed class AgentHistory : IDisposable
         }
         finally
         {
+            lock (_lock)
+            {
+                _keeping.Remove(running);
+            }
+
             _gate.Release();
         }
 
@@ -209,11 +249,11 @@ public sealed class AgentHistory : IDisposable
         }
     }
 
-    private async Task<List<AgentHistoryFile>> FilesAsync(AgentHistoryTurn turn, AgentTurn recorded, AgentCheckpoints checkpoints, CancellationToken cancellationToken)
+    private async Task<List<AgentHistoryFile>> FilesAsync(AgentSession? since, AgentHistoryTurn turn, IReadOnlyList<AgentChangedFile> changed, CancellationToken cancellationToken)
     {
         var files = new List<AgentHistoryFile>();
         var keep = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in recorded.Files)
+        foreach (var file in changed)
         {
             if (files.Count >= MaxFiles)
             {
@@ -221,11 +261,22 @@ public sealed class AgentHistory : IDisposable
                 continue;
             }
 
-            var before = file.Status == 'A' ? null : await checkpoints.ReadAsync(recorded.Before, file.Path, cancellationToken).ConfigureAwait(false);
-            var after = file.Status == 'D' ? null : await checkpoints.ReadAsync(recorded.After!, file.Path, cancellationToken).ConfigureAwait(false);
+            var (before, after) = await file.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var status = file.Status;
+            if (since?.Turns.SelectMany(t => t.Files).LastOrDefault(f => s_paths.Equals(f.Path, file.Path)) is { ContentLeftOut: false } earlier)
+            {
+                before = earlier.After is null ? null : await _store.ReadAsync(earlier.After, null, cancellationToken).ConfigureAwait(false);
+                if ((before ?? []).AsSpan().SequenceEqual(after ?? []) && before is null == after is null)
+                {
+                    continue; // an earlier turn's
+                }
+
+                status = after is null ? 'D' : before is null ? 'A' : 'M';
+            }
+
             if (Math.Max(before?.Length ?? 0, after?.Length ?? 0) > MaxFileBytes || AgentTurns.AsText(before) is not { } old || AgentTurns.AsText(after) is not { } now)
             {
-                files.Add(new AgentHistoryFile { Path = file.Path, Status = file.Status, ContentLeftOut = true });
+                files.Add(new AgentHistoryFile { Path = file.Path, Status = status, ContentLeftOut = true });
                 continue;
             }
 
@@ -233,7 +284,7 @@ public sealed class AgentHistory : IDisposable
             files.Add(new AgentHistoryFile
             {
                 Path = file.Path,
-                Status = file.Status,
+                Status = status,
                 Before = await BlobAsync("b", before).ConfigureAwait(false),
                 After = await BlobAsync("a", after).ConfigureAwait(false),
                 Added = AgentLines.Pack(added),
@@ -270,13 +321,32 @@ public sealed class AgentHistory : IDisposable
             : (AgentTurns.AsText(before) ?? string.Empty, AgentTurns.AsText(after) ?? string.Empty);
     }
 
+    /// <summary>A path of the turns on the disk.</summary>
+    public string FullPath(string path) => Path.GetFullPath(path, WorkspaceRoot);
+
+    /// <summary>
+    /// The sessions that have every word of <paramref name="text"/> somewhere: in a prompt, a file's path, a command, the
+    /// agent's name or the start of a commit's hash.
+    /// </summary>
+    public IReadOnlyList<AgentSession> Find(string? text)
+    {
+        var words = (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 0 ? Sessions : [.. Sessions.Where(s =>
+        {
+            var commits = CommitsOf(s);
+            bool Has(string? value, string word) => value?.Contains(word, StringComparison.CurrentCultureIgnoreCase) == true;
+            return words.All(w => Has(s.Title, w) || Has(s.Agent, w) || commits.Any(c => w.Length >= 4 && c.Commit.StartsWith(w, StringComparison.OrdinalIgnoreCase))
+                || s.Turns.Exists(t => Has(t.Prompt, w) || t.Files.Exists(f => Has(f.Path, w)) || t.Steps.Exists(p => Has(p.Target, w))));
+        })];
+    }
+
     /// <summary>The commits that have changes of a session's turns, with the turns.</summary>
     public IReadOnlyList<(string Commit, AgentCommitLink Link)> CommitsOf(AgentSession session)
     {
         lock (_lock)
         {
             var turns = session.Turns.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
-            return [.. _links.Commits.Where(c => c.Value.Turns.Exists(turns.Contains)).Select(c => (c.Key, c.Value))];
+            return [.. _links.Commits.Where(c => c.Value.Turns.Exists(turns.Contains)).OrderBy(c => c.Value.At).Select(c => (c.Key, c.Value))];
         }
     }
 
@@ -293,11 +363,18 @@ public sealed class AgentHistory : IDisposable
     /// The turn that wrote these <paramref name="lines"/> of a file, among those of the commit that blame names: the one
     /// with the most of them, the last one when they're even. Null when the commit has them from somebody else.
     /// </summary>
-    public AgentSessionTurn? Wrote(string commit, string path, IEnumerable<string> lines)
+    /// <param name="commit">Null for lines that aren't committed yet: any turn may have written them.</param>
+    public AgentSessionTurn? Wrote(string? commit, string path, IEnumerable<string> lines)
     {
         var wanted = lines.Select(AgentLines.Hash).OfType<long>().ToHashSet();
         var relative = Relative(path);
-        return OfCommit(commit)
+        IReadOnlyList<AgentSessionTurn> turns;
+        lock (_lock)
+        {
+            turns = commit is null ? [.. Turns()] : OfCommit(commit);
+        }
+
+        return turns
             .Select(t => (Turn: t, Lines: t.Turn.Files.Where(f => s_paths.Equals(f.Path, relative)).SelectMany(f => AgentLines.Unpack(f.Added)).Count(wanted.Contains)))
             .Where(t => t.Lines > 0)
             .OrderByDescending(t => t.Lines).ThenByDescending(t => t.Turn.Turn.Started)
@@ -305,6 +382,15 @@ public sealed class AgentHistory : IDisposable
     }
 
     // ---------------------------------------------------------------- commits
+
+    /// <summary>Whether <see cref="LinkAsync"/> has something to read: a repository's HEAD moved since it last did, and there are turns to link.</summary>
+    public bool NeedsLink(string repository, string? head)
+    {
+        lock (_lock)
+        {
+            return head is not null && _loaded && _links.Heads.GetValueOrDefault(repository) != head && Turns().Any(t => t.Turn.Files.Count > 0);
+        }
+    }
 
     /// <summary>
     /// Reads the commits made in a repository since the last time and links those that have a turn's lines. While a turn
@@ -322,13 +408,13 @@ public sealed class AgentHistory : IDisposable
             lock (_lock)
             {
                 turns = [.. Turns().Where(t => t.Turn.Files.Count > 0)];
-                running = _running.Count > 0;
+                running = _running.Count + _keeping.Count > 0;
             }
 
             var (code, output, _) = await RunAsync(repository, ["rev-parse", "--verify", "-q", "HEAD"], cancellationToken).ConfigureAwait(false);
             var head = output.Trim();
             var last = _links.Heads.GetValueOrDefault(repository);
-            if (code != 0 || turns.Count == 0 || (head == last && !running))
+            if (code != 0 || turns.Count == 0 || head == last)
             {
                 return;
             }
@@ -346,6 +432,7 @@ public sealed class AgentHistory : IDisposable
                 return;
             }
 
+            var superseded = new HashSet<string>(StringComparer.Ordinal);
             foreach (var commit in CommitLines.Parse(output))
             {
                 var ids = Match(repository, commit, turns).Where(t => t.Turn.Started <= commit.At.AddSeconds(1)).Select(t => t.Turn.Id).ToList();
@@ -355,7 +442,21 @@ public sealed class AgentHistory : IDisposable
                     {
                         var before = _links.Commits.GetValueOrDefault(commit.Hash)?.Turns ?? [];
                         linked |= ids.Exists(i => !before.Contains(i));
-                        _links.Commits[commit.Hash] = new AgentCommitLink(repository, [.. before.Union(ids)]);
+                        superseded.UnionWith(_links.Commits.Where(c => c.Key != commit.Hash && c.Value.Repository == repository && c.Value.Turns.Intersect(ids).Any()).Select(c => c.Key));
+                        _links.Commits[commit.Hash] = new AgentCommitLink(repository, [.. before.Union(ids)], commit.Subject, commit.At);
+                    }
+                }
+            }
+
+            // An amend's or a rebase's new commits have the old ones' lines: those that no branch has any more go.
+            foreach (var commit in superseded)
+            {
+                (code, output, _) = await RunAsync(repository, ["branch", "--all", "--contains", commit, "--format=%(refname)"], cancellationToken).ConfigureAwait(false);
+                if (code == 0 && string.IsNullOrWhiteSpace(output))
+                {
+                    lock (_lock)
+                    {
+                        _links.Commits.Remove(commit);
                     }
                 }
             }
