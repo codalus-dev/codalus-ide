@@ -213,12 +213,16 @@ public sealed class AgentHistoryViewModel : ObservableObject
             _expanded.Add(row.Turn.Id);
         }
 
-        ShowRows();
+        // The same rows with the steps among them or not: the list keeps its place and the focus stays on this one.
+        row.IsExpanded = !row.IsExpanded;
+        var at = Rows.IndexOf(row) + 1;
+        ShowRows(row.IsExpanded
+            ? [.. Rows.Take(at), .. StepRows(row.Turn), .. Rows.Skip(at)]
+            : [.. Rows.Where(r => r.Kind != AgentHistoryRowKind.Step || r.Turn != row.Turn)]);
     }
 
     private void ShowRows()
     {
-        var key = SelectedRow?.Key;
         List<AgentHistoryRowViewModel> rows = [];
         if (Selected?.Session is { } session && _host.CurrentAgentHistory is { } history)
         {
@@ -232,7 +236,7 @@ public sealed class AgentHistoryViewModel : ObservableObject
                     rows.Add(new AgentHistoryRowViewModel(AgentHistoryRowKind.Steps) { Turn = turn, IsExpanded = open });
                     if (open)
                     {
-                        rows.AddRange(turn.Steps.Select((s, i) => new AgentHistoryRowViewModel(AgentHistoryRowKind.Step) { Turn = turn, Step = s, Index = i }));
+                        rows.AddRange(StepRows(turn));
                     }
                 }
             }
@@ -240,6 +244,15 @@ public sealed class AgentHistoryViewModel : ObservableObject
             rows.AddRange(history.CommitsOf(session).Select(c => new AgentHistoryRowViewModel(AgentHistoryRowKind.Commit) { Repository = c.Link.Repository, Commit = c.Commit, Subject = c.Link.Subject, At = c.Link.At }));
         }
 
+        ShowRows(rows);
+    }
+
+    private static IEnumerable<AgentHistoryRowViewModel> StepRows(AgentHistoryTurn turn) =>
+        turn.Steps.Select((s, i) => new AgentHistoryRowViewModel(AgentHistoryRowKind.Step) { Turn = turn, Step = s, Index = i });
+
+    private void ShowRows(IReadOnlyList<AgentHistoryRowViewModel> rows)
+    {
+        var key = SelectedRow?.Key;
         _refreshing = true;
         try
         {
@@ -266,8 +279,14 @@ public sealed class AgentHistoryViewModel : ObservableObject
 }
 
 /// <summary>A session in the list.</summary>
-public sealed class AgentHistorySessionViewModel(AgentSession session, int commits)
+public sealed class AgentHistorySessionViewModel(AgentSession session, int commits) : ITreeRow
 {
+    int ITreeRow.Depth => 0;
+
+    bool ITreeRow.HasChildren => false;
+
+    bool ITreeRow.IsExpanded => false;
+
     public AgentSession Session { get; } = session;
 
     public string Icon => commits > 0 ? "check" : "bot";
@@ -309,8 +328,10 @@ public enum AgentHistoryRowKind
 }
 
 /// <summary>A row of the selected session.</summary>
-public sealed class AgentHistoryRowViewModel(AgentHistoryRowKind kind)
+public sealed class AgentHistoryRowViewModel(AgentHistoryRowKind kind) : ObservableObject, ITreeRow
 {
+    private bool _isExpanded;
+
     public AgentHistoryRowKind Kind { get; } = kind;
 
     public AgentHistoryTurn? Turn { get; init; }
@@ -329,7 +350,22 @@ public sealed class AgentHistoryRowViewModel(AgentHistoryRowKind kind)
 
     public DateTimeOffset At { get; init; }
 
-    public bool IsExpanded { get; init; }
+    /// <summary>A turn's steps are shown.</summary>
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (SetField(ref _isExpanded, value))
+            {
+                OnPropertyChanged(nameof(Icon));
+            }
+        }
+    }
+
+    public bool HasChildren => Kind == AgentHistoryRowKind.Steps;
+
+    public int Depth => Kind switch { AgentHistoryRowKind.File or AgentHistoryRowKind.Steps => 1, AgentHistoryRowKind.Step => 2, _ => 0 };
 
     /// <summary>The same row after the list was read again.</summary>
     internal string Key => $"{Kind}:{Turn?.Id}:{File?.Path}:{Index}:{Commit}";
@@ -345,7 +381,7 @@ public sealed class AgentHistoryRowViewModel(AgentHistoryRowKind kind)
         _ => true,
     };
 
-    public Avalonia.Thickness Indent => new(Kind switch { AgentHistoryRowKind.File or AgentHistoryRowKind.Steps => 22, AgentHistoryRowKind.Step => 44, _ => 0 }, 0, 0, 0);
+    public Avalonia.Thickness Indent => new(Depth * TreeMetrics.IndentPerLevel, 0, 0, 0);
 
     public string Icon => Kind switch
     {

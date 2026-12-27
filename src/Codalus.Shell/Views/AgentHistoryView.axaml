@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Codalus.Shell.ViewModels"
              xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:views="using:Codalus.Shell.Views"
              x:Class="Codalus.Shell.Views.AgentHistoryView"
              x:DataType="vm:AgentHistoryViewModel">
   <!-- Agent History (M92, ADR 0160): the sessions, and beside them (above it in a narrow window) the selected one's turns. -->
@@ -17,14 +18,14 @@
     </controls:ToolbarPanel>
     <TextBlock DockPanel.Dock="Top" Classes="emptyState" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
     <Grid x:Name="Body" IsVisible="{Binding !HasMessage}">
-      <ListBox x:Name="SessionList" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Selected}" Background="Transparent" BorderBrush="{DynamicResource Shell.Border}" AutomationProperties.Name="{l:T agentHistory.sessions}">
-        <ListBox.Styles>
+      <views:TreeRowsList x:Name="SessionList" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Selected}" Background="Transparent" BorderBrush="{DynamicResource Shell.Border}" AutomationProperties.Name="{l:T agentHistory.sessions}">
+        <views:TreeRowsList.Styles>
           <Style Selector="ListBoxItem" x:DataType="vm:AgentHistorySessionViewModel">
             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
             <Setter Property="Padding" Value="8,4" />
           </Style>
-        </ListBox.Styles>
-        <ListBox.ItemTemplate>
+        </views:TreeRowsList.Styles>
+        <views:TreeRowsList.ItemTemplate>
           <DataTemplate x:DataType="vm:AgentHistorySessionViewModel">
             <DockPanel Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
               <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,0,8,0" VerticalAlignment="Center" />
@@ -34,25 +35,25 @@
               </StackPanel>
             </DockPanel>
           </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+        </views:TreeRowsList.ItemTemplate>
+      </views:TreeRowsList>
       <GridSplitter x:Name="ListSplitter" Background="Transparent" />
-      <ListBox x:Name="RowList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T agentHistory.session}">
-        <ListBox.ContextMenu>
+      <views:TreeRowsList x:Name="RowList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T agentHistory.session}">
+        <views:TreeRowsList.ContextMenu>
           <ContextMenu>
             <MenuItem controls:MenuEntry.Icon="file-code" Header="{l:T agentHistory.open}" Command="{Binding OpenCommand}" />
             <MenuItem controls:MenuEntry.Icon="copy" Header="{l:T agentHistory.copy}" Command="{Binding CopyCommand}" />
           </ContextMenu>
-        </ListBox.ContextMenu>
-        <ListBox.Styles>
+        </views:TreeRowsList.ContextMenu>
+        <views:TreeRowsList.Styles>
           <Style Selector="ListBoxItem" x:DataType="vm:AgentHistoryRowViewModel">
             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
             <Setter Property="MinHeight" Value="{DynamicResource Shell.Size.TreeRow}" />
             <Setter Property="Padding" Value="8,0" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
           </Style>
-        </ListBox.Styles>
-        <ListBox.ItemTemplate>
+        </views:TreeRowsList.Styles>
+        <views:TreeRowsList.ItemTemplate>
           <DataTemplate x:DataType="vm:AgentHistoryRowViewModel">
             <Panel Background="Transparent" Margin="{Binding Indent}">
               <DockPanel IsVisible="{Binding IsPrompt}" Margin="0,6,0,4">
@@ -67,8 +68,8 @@
               </Grid>
             </Panel>
           </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+        </views:TreeRowsList.ItemTemplate>
+      </views:TreeRowsList>
     </Grid>
   </DockPanel>
 </UserControl>

@@ -35,6 +35,15 @@ public sealed partial class AgentHistoryView : UserControl, IPaneView
                 e.Handled = true;
             }
         }, RoutingStrategies.Tunnel);
+        RowList.ExpandRow = (row, _) => _viewModel?.Toggle((AgentHistoryRowViewModel)row);
+        SearchBox.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e is { Key: Key.Down, KeyModifiers: KeyModifiers.None } && SessionList.ItemCount > 0)
+            {
+                FocusSelected(SessionList);
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
         SessionList.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e is { Key: Key.Delete, KeyModifiers: KeyModifiers.None } && _viewModel is { } vm && vm.DeleteCommand.CanExecute(null))
@@ -50,13 +59,28 @@ public sealed partial class AgentHistoryView : UserControl, IPaneView
     {
         if (_viewModel is { HasMessage: false })
         {
-            (_viewModel.SelectedRow is null ? SessionList : RowList).Focus(NavigationMethod.Tab);
+            FocusSelected(_viewModel.SelectedRow is null ? SessionList : RowList);
         }
         else
         {
             SearchBox.Focus();
         }
-    });
+    }, DispatcherPriority.Loaded); // once its rows are there
+
+    /// <summary>The keys go to the list's selected row (its first one without a selection).</summary>
+    private static void FocusSelected(ListBox list)
+    {
+        if (list.SelectedIndex < 0 && list.ItemCount > 0)
+        {
+            list.SelectedIndex = 0;
+        }
+
+        list.ScrollIntoView(list.SelectedIndex);
+        if (list.ContainerFromIndex(list.SelectedIndex)?.Focus(NavigationMethod.Tab) != true)
+        {
+            list.Focus();
+        }
+    }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
