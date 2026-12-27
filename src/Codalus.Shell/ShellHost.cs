@@ -1478,6 +1478,8 @@ public sealed partial class ShellHost : IAsyncDisposable
         Views.VariableActions.CanAskAi = Unless(Views.VariableActions.CanAskAi);
         SendToAgentActions.CanSend = Unless(SendToAgentActions.CanSend);
         SendToAgentActions.Send = Unless(SendToAgentActions.Send);
+        HandToAgentActions.CanHand = Unless(HandToAgentActions.CanHand);
+        HandToAgentActions.Hand = Unless(HandToAgentActions.Hand);
         Views.VariableActions.MakeObjectId = Unless(Views.VariableActions.MakeObjectId);
         Views.VariableActions.CanMakeObjectId = Unless(Views.VariableActions.CanMakeObjectId);
         Views.VariableActions.DeleteObjectId = Unless(Views.VariableActions.DeleteObjectId);

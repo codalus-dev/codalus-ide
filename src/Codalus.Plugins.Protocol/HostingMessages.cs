@@ -139,7 +139,7 @@ public sealed record BranchStatusDto(string State, StatusCheckDto[] Checks, stri
 /// <summary><c>hosting/workItems</c>.</summary>
 public sealed record HostingWorkItemsParams(string ProviderId, HostingRepositoryDto Repository, bool AssignedToMe, string? Text, int Limit);
 
-public sealed record WorkItemDto(string Number, string Title, string Reference, string WebUrl, string? State, string? Type, string? AssignedTo);
+public sealed record WorkItemDto(string Number, string Title, string Reference, string WebUrl, string? State, string? Type, string? AssignedTo, string? Description = null);
 
 public sealed record WorkItemsResult(WorkItemDto[] WorkItems);
 

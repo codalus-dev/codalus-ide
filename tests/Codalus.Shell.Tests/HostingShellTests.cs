@@ -82,7 +82,7 @@ public sealed class HostingShellTests
         github.Threads[1] = [new MockReviewThread("src/Greetings/Greeter.cs", 3, [("bo", "Should this be configurable?"), ("ada", "Later.")])];
         github.CheckRuns.Add(new MockCheckRun("build", "completed", "success"));
         github.CheckRuns.Add(new MockCheckRun("tests", "completed", "failure"));
-        github.Issues.Add(new MockIssue(12, "Greeter is rude", "ada"));
+        github.Issues.Add(new MockIssue(12, "Greeter is rude", "ada", "It says Hey.\r\nIt should say Hello."));
         github.Issues.Add(new MockIssue(120, "Docs for the greeter", null));
 
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
@@ -324,7 +324,16 @@ public sealed class HostingShellTests
         Assert.Equal("#12", f.Shell.WorkItems.Rows[0].Reference);
         await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<WorkItemsView>().Any());
 
+        // Its description comes along for Hand to Agent, which the window offers only when an agent can take it (M95).
+        Assert.Equal("It says Hey.\r\nIt should say Hello.", f.Shell.WorkItems.Rows[0].Item.Description);
         f.Shell.WorkItems.Selected = f.Shell.WorkItems.Rows[0];
+        ShellFixture.Pump();
+        Assert.Same(f.Shell.WorkItems.Rows[0], Assert.Single(f.Shell.WorkItems.SelectedRows));
+        Assert.Equal(["Open in Browser", "Mention in Commit Message"], WorkItemsView.MenuItems(f.Shell.WorkItems).OfType<Avalonia.Controls.MenuItem>().Select(i => i.Header));
+        var workItems = f.Window.GetVisualDescendants().OfType<WorkItemsView>().Single();
+        Assert.False(workItems.HandButton.IsVisible);
+        workItems.HandButton.IsVisible = true;
+        NavigationDepthTests.Screenshot(f, "m95-work-items");
         f.Shell.WorkItems.MentionCommand.Execute(null);
         Assert.Equal("#12 ", f.Shell.GitChanges.Message);
 

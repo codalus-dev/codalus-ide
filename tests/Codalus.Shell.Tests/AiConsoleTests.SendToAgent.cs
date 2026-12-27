@@ -200,6 +200,12 @@ public sealed partial class AiConsoleTests
         await ShellFixture.PumpUntil(() => !f.Shell.Tests.IsRunning && f.Shell.HasFailedTests([.. cls.Leaves().Select(l => l.Key)]), seconds: 240);
         Assert.True(f.Shell.HasFailedTests([cls.Key])); // a class's row: its failed tests
 
+        // Hand to Agent (M95): a task for the class, not another for each of its tests that are selected too. This
+        // folder isn't a repository, so the drafts are asked for as the command does.
+        var drafts = f.Shell.TestDrafts([cls.Key, .. cls.Leaves().Select(l => l.Key)], folder);
+        Assert.Equal("Fix the test CalculatorTests.Fails", Assert.Single(drafts).Summary);
+        Assert.Contains("Find out why this fails", drafts[0].Prompt, StringComparison.Ordinal);
+
         var explorer = f.Shell.TestExplorer;
         explorer.FilterText = "project:XunitV2Tests Fails";
         explorer.ApplyFilter();

@@ -41,6 +41,18 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
                 e.Handled = true;
             }
         }, RoutingStrategies.Tunnel);
+        NewForm.LayoutUpdated += (_, _) => FitForm(NewForm);
+        MergeForm.LayoutUpdated += (_, _) => FitForm(MergeForm);
+        DraftList.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e is { Key: Key.Delete, KeyModifiers: KeyModifiers.None } && _viewModel?.RemoveDraftCommand is { } remove && remove.CanExecute(null))
+            {
+                e.Handled = true;
+                remove.Execute(null);
+                Dispatcher.UIThread.Post(() => (_viewModel is { HasDrafts: true } ? (DraftList.ContainerFromIndex(DraftList.SelectedIndex) ?? DraftList) : (Control)PromptBox).Focus());
+            }
+        });
+        DraftList.AddHandler(KeyDownEvent, (_, e) => Submit(e, _viewModel?.CreateCommand), RoutingStrategies.Tunnel);
         PromptBox.AddHandler(KeyDownEvent, (_, e) => Submit(e, _viewModel?.CreateCommand), RoutingStrategies.Tunnel);
         MessageBox.AddHandler(KeyDownEvent, (_, e) => Submit(e, _viewModel is { HasConflicts: false } vm ? vm.FinishMergeCommand : null), RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, (_, e) =>
@@ -150,6 +162,34 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
         }
     }
 
+    private void OnRemoveDraft(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is { } vm && (sender as Control)?.DataContext is AgentTaskDraftViewModel draft && vm.RemoveDraftCommand.CanExecute(null))
+        {
+            vm.SelectedDraft = draft;
+            vm.RemoveDraftCommand.Execute(null);
+        }
+    }
+
+    /// <summary>
+    /// A form as high as the pane, whose text box takes what the rest leaves; in a pane too low for that it scrolls, instead
+    /// of drawing its rows over each other (a small window at 200 %).
+    /// </summary>
+    private static void FitForm(ScrollViewer form)
+    {
+        if (!form.IsEffectivelyVisible || form.Content is not DockPanel content)
+        {
+            return;
+        }
+
+        var rows = content.Children.SkipLast(1).Where(c => c.IsVisible && DockPanel.GetDock(c) is Avalonia.Controls.Dock.Top or Avalonia.Controls.Dock.Bottom).Sum(c => c.DesiredSize.Height);
+        var height = Math.Max(form.Bounds.Height - content.Margin.Top - content.Margin.Bottom, rows + content.Children[^1].MinHeight);
+        if (!(Math.Abs(content.Height - height) < 0.5)) // NaN at first
+        {
+            content.Height = height;
+        }
+    }
+
     /// <summary>The columns or rows that fit. Built again only when that changes, so a splitter's place stays.</summary>
     private void Arrange()
     {
@@ -171,6 +211,9 @@ public sealed partial class AgentTasksView : UserControl, IPaneView
                 Body.RowDefinitions[0].MaxHeight = 160;
             }
 
+            DockPanel.SetDock(DraftPane, sides ? Avalonia.Controls.Dock.Left : Avalonia.Controls.Dock.Top);
+            (DraftPane.Width, DraftPane.MaxHeight) = sides ? (240d, double.PositiveInfinity) : (double.NaN, 140d);
+            DraftPane.Margin = sides ? new Thickness(0, 0, 8, 0) : new Thickness(0, 0, 0, 8);
             Place(ListSplitter, 1, sides);
             Place(Detail, 2, sides);
             TaskList.BorderThickness = sides ? new Thickness(0, 0, 1, 0) : new Thickness(0, 0, 0, 1);

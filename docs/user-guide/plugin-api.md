@@ -1,6 +1,6 @@
 # Plugin API reference
 
-The plugin API, version 1.8.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
+The plugin API, version 1.9.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
 
 ## Codalus.Plugins
 
@@ -1067,7 +1067,7 @@ Constants of this version of the plugin API.
 | Member | Description |
 |---|---|
 | `const string DeprecationDiagnostic = "CODALUS0001"` | The diagnostic id of deprecated API members (`[Obsolete(..., DiagnosticId = "CODALUS0001")]`). |
-| `const string Version = "1.8.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
+| `const string Version = "1.9.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
 
 ### `PluginInfo`
 
@@ -1750,6 +1750,7 @@ An issue or work item.
 |---|---|
 | `WorkItem(string Number, string Title, string Reference, string WebUrl)` | An issue or work item. |
 | `string? AssignedTo { get; init; }` | Who it is assigned to. |
+| `string? Description { get; init; }` | What it says, as text or Markdown (since API 1.9.0): Hand to Agent gives it to the agent. |
 | `string Number { get; init; }` | Its number. |
 | `string Reference { get; init; }` | How a commit message mentions it, e.g. `#123`. |
 | `string? State { get; init; }` | Its state (open, Active, To Do…). |

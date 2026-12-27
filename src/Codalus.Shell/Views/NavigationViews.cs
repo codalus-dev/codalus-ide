@@ -274,7 +274,39 @@ public sealed partial class TaskListView : UserControl, IPaneView
                 e.Handled = true;
             }
         }, RoutingStrategies.Bubble);
+        List.SelectionChanged += (_, _) =>
+        {
+            if (DataContext is TaskListViewModel vm)
+            {
+                vm.SelectedRows = [.. (List.SelectedItems?.OfType<TaskRow>() ?? []).OrderBy(vm.Rows.IndexOf)];
+            }
+        };
+        List.ContextRequested += (_, e) =>
+        {
+            if (List.SelectedItem is TaskRow)
+            {
+                var menu = new ContextMenu();
+                foreach (var item in MenuItems())
+                {
+                    menu.Items.Add(item);
+                }
+
+                MenuEntry.OpenRowMenu(menu, List, e);
+            }
+        };
         RefreshButton.Click += (_, _) => _ = (DataContext as TaskListViewModel)?.RefreshAsync();
+    }
+
+    internal List<Control> MenuItems()
+    {
+        var items = new List<Control> { MenuEntry.Create(Codalus.Workbench.Localization.Localizer.Get("taskList.goTo", "Go To"), "go-to", click: Open) };
+        if (HandToAgentActions.IsAvailable)
+        {
+            items.Add(new Separator());
+            items.Add(HandToAgentActions.Item(TaskListViewModel.ToolWindowId));
+        }
+
+        return items;
     }
 
     public void FocusPrimary() => List.Focus();

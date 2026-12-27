@@ -59,13 +59,13 @@ public sealed class AgentTasks(string repository, AgentTaskGit git, AgentTaskSto
     public AgentTask? Find(string id) => _tasks.Find(t => t.Id == id);
 
     /// <summary>Makes a task's branch and worktree, and starts it or queues it.</summary>
-    public async Task<AgentTask> AddAsync(string agent, string prompt, string baseBranch, CancellationToken cancellationToken)
+    public async Task<AgentTask> AddAsync(string agent, string prompt, string baseBranch, CancellationToken cancellationToken, string? summary = null)
     {
         AgentTask task;
         await _creating.WaitAsync(cancellationToken).ConfigureAwait(true); // two at once would find the same name free
         try
         {
-            task = await Git.CreateAsync(agent, prompt, baseBranch, time.GetUtcNow(), cancellationToken).ConfigureAwait(true);
+            task = (await Git.CreateAsync(agent, prompt, baseBranch, time.GetUtcNow(), cancellationToken).ConfigureAwait(true)) with { Summary = summary };
         }
         finally
         {

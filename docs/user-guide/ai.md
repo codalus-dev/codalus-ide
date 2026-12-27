@@ -401,6 +401,21 @@ The **Agents** window (from 1.8; **View > Agents** or **Tools > AI > Agents**) r
 
 **Giving a task.** **New Task…** (or **New Agent Task…** in **Tools > AI** and the Command Palette) asks for the prompt, the agent and the branch to start from, your current one unless you pick another. `Ctrl+Enter` starts it. Codalus makes the branch `agent/<name>` and its folder in `<repository>-worktrees`, beside your repository, and starts the agent's own CLI there with your prompt. The task starts from the branch's last commit: New Task says so when you have uncommitted changes, which aren't in it. Files Git ignores, such as local settings, aren't in the new folder either.
 
+**Handing work over.** **Hand to Agent…** fills New Task from work the IDE already lists:
+
+| Where | The task |
+|---|---|
+| The [Task List](editing.md#bookmarks-and-the-task-list): a row's menu | Do what the `TODO` asks, and remove it |
+| Test Explorer: the menu of a failed test, or of a class or project with failed tests | Find out why it fails and fix it, with the messages, stacks and output |
+| [Work Items](git.md#github-azure-devops-and-gitlab): a row's menu, or the toolbar | Make the change the issue asks for, with its description |
+| The editor: **Tools > AI > Hand to Agent…** or the Command Palette | The `TODO` on the caret's line |
+
+Nothing starts yet: read the prompt, change what you want, then **Start**. Select several rows to hand them over together. Each is a task of its own, listed beside the prompt, where `Delete` leaves the selected one out; **Start 3 Tasks** starts them all, with the same agent and branch. You can hand over more while the form is open, up to 20 at once. The merge's suggested message is then the `TODO`, the test or the issue's title and number, not the whole prompt.
+
+An issue's description is somebody else's text, and the prompt tells the agent so. Read it before you start the task, above all in a public repository. Secrets are replaced, a long text is shortened, and a `TODO` in a file excluded from AI isn't handed over. The descriptions come from GitHub, GitLab and Azure DevOps (for a bug, its reproduction steps).
+
+[Send to Agent](#send-to-agent) is the other way round: it brings a problem to the agent you're talking to, in your own folder.
+
 **Following it.** The list says where each task is, and the status bar how many agents work and wait for you:
 
 | State | Meaning |

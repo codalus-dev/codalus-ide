@@ -24,7 +24,7 @@ public sealed class GitHubProviderTests : IAsyncLifetime
         _github.PullRequests.Add(new MockPullRequest(2, "Fix the build", "bo", "fix-build", "main") { Reviewers = ["ada"], Draft = true });
         _github.PullRequests.Add(new MockPullRequest(3, "From a fork", "cy", "patch-1", "main") { HeadRepository = "cy/app" });
         _github.Threads[1] = [new MockReviewThread("src/Greeter.cs", 3, [("bo", "Rename this?"), ("ada", "Done.")]), new MockReviewThread("README.md", 1, [("bo", "Typo")]) { Resolved = true }];
-        _github.Issues.Add(new MockIssue(12, "Greeter is rude", "ada"));
+        _github.Issues.Add(new MockIssue(12, "Greeter is rude", "ada", "It says Hey."));
         _github.Issues.Add(new MockIssue(120, "Docs for the greeter", null));
         _github.Issues.Add(new MockIssue(7, "Crash on start", "bo"));
         return ValueTask.CompletedTask;
@@ -198,6 +198,7 @@ public sealed class GitHubProviderTests : IAsyncLifetime
         Assert.Equal(["12"], assigned.Select(i => i.Number));
         Assert.Equal("#12", assigned[0].Reference);
 
+        Assert.Equal("It says Hey.", assigned[0].Description);
         var byNumber = await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { Text = "#12" }, Ct);
         Assert.Equal(["12", "120"], byNumber.Select(i => i.Number));
         var byWords = await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { Text = "greeter" }, Ct);

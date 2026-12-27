@@ -870,7 +870,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("ai.console", "ADR 0095", "AI Console runs a connected agent's own CLI in the bottom group: its label, the IDE's tools on a pipe of its own, a reference typed into its prompt, and Close ending it", AiConsoleStepAsync, "projects.open").ConfigureAwait(true);
 
         // M89: the Agents window, with the same kind of stand-in: worktrees beside the solution's repository, and no agent.
-        await StepAsync("ai.agentTasks", "M89", "Two agents work on two tasks, each in a worktree of its own: their states, one's changes and diff, Merge's suggested message, and nothing left after both are discarded", AgentTasksStepAsync, "projects.open").ConfigureAwait(true);
+        await StepAsync("ai.agentTasks", "M89, M95", "Two TODOs handed over fill New Task, and nothing starts by itself; two agents work on two tasks, each in a worktree of its own: their states, one's changes and diff, Merge's suggested message, and nothing left after both are discarded", AgentTasksStepAsync, "projects.open").ConfigureAwait(true);
 
         // M90: a problem handed to the agent in AI Console, with the same kind of stand-in.
         await StepAsync("ai.sendToAgent", "M90", "Send to Agent on an error types a prompt with a reference into AI Console, and get_context answers it with the error and its code", SendToAgentStepAsync, "language.ready").ConfigureAwait(true);

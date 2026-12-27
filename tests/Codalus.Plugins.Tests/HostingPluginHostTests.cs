@@ -51,7 +51,7 @@ public sealed class HostingPluginHostTests : IAsyncLifetime
         _github.PullRequests.Add(new MockPullRequest(1, "Add the greeter", "ada", "feature/greeter", "main"));
         _github.Threads[1] = [new MockReviewThread("src/Greeter.cs", 3, [("bo", "Rename this?")])];
         _github.CheckRuns.Add(new MockCheckRun("build", "completed", "success"));
-        _github.Issues.Add(new MockIssue(12, "Greeter is rude", "ada"));
+        _github.Issues.Add(new MockIssue(12, "Greeter is rude", "ada", "It says Hey."));
     }
 
     public async ValueTask DisposeAsync()
@@ -115,7 +115,7 @@ public sealed class HostingPluginHostTests : IAsyncLifetime
         var checkout = await _hosting.CheckoutAsync(match, pulls[0], Timeout());
         Assert.Equal(("origin", "feature/greeter", true), (checkout.Remote, checkout.LocalBranch, checkout.Track));
         Assert.Equal("success", (await _hosting.BranchStatusAsync(match, "main", null, Timeout())).State);
-        Assert.Equal(["#12"], (await _hosting.WorkItemsAsync(match, true, null, 20, Timeout())).Select(i => i.Reference));
+        Assert.Equal([("#12", "It says Hey.")], (await _hosting.WorkItemsAsync(match, true, null, 20, Timeout())).Select(i => (i.Reference, i.Description)));
         Assert.Equal("main", (await _hosting.RepositoryInfoAsync(match, Timeout())).DefaultBranch);
         var created = await _hosting.CreatePullRequestAsync(match, "Second", "More", "feature/two", "main", false, Timeout());
         Assert.Equal("2", created.Number);

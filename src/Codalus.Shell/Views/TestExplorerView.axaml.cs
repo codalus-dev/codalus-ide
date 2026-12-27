@@ -215,6 +215,11 @@ public sealed partial class TestExplorerView : UserControl, IPaneView
             menu.Items.Add(SendToAgentActions.Item(TestExplorerViewModel.ToolWindowId));
         }
 
+        if (HandToAgentActions.IsAvailable && shell.HasFailedTests(keys))
+        {
+            menu.Items.Add(HandToAgentActions.Item(TestExplorerViewModel.ToolWindowId));
+        }
+
         Controls.MenuEntry.OpenRowMenu(menu, List, e);
     }
 

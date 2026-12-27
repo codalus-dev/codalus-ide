@@ -10,9 +10,35 @@ namespace Codalus.Shell.Infrastructure;
 /// <summary>
 /// M89's smoke step (ADR 0158): two tasks in worktrees of their own beside the solution's repository, each with a
 /// stand-in <c>claude</c> that writes a file and waits; their states are played by the step. Both are discarded.
+/// Before them, M95's (ADR 0161): the Task List's TODOs handed over as new tasks.
 /// </summary>
 internal sealed partial class SmokeTest
 {
+    private async Task HandTodosOverAsync(AgentTasksViewModel agents)
+    {
+        var before = await File.ReadAllTextAsync(Greeter).ConfigureAwait(true);
+        try
+        {
+            var end = before.LastIndexOf('}');
+            await File.WriteAllTextAsync(Greeter, before[..end] + "\n    // TODO: greet people in their own language\n\n    // TODO: say goodbye too\n" + before[end..]).ConfigureAwait(true);
+            await OpenAsync(Greeter).ConfigureAwait(true);
+            await WaitAsync(() => shell.ActiveEditor?.Model.Text.Text.Contains("say goodbye too", StringComparison.Ordinal) == true, "the editor has the TODOs").ConfigureAwait(true);
+            await shell.TaskList.RefreshAsync().ConfigureAwait(true);
+            shell.TaskList.SelectedRows = [.. shell.TaskList.Rows.Where(r => r.Path == Greeter && r.Token == "TODO")];
+            Check(shell.TaskList.SelectedRows.Count == 2, $"the Task List has the TODOs ({shell.TaskList.SelectedRows.Count})");
+            await shell.HandToAgentAsync(TaskListViewModel.ToolWindowId).ConfigureAwait(true);
+            await WaitAsync(() => agents is { ShowsNew: true, Drafts.Count: 2, Items.Count: 0, Base: not null }, () => $"New Task has them both, and none is started ({agents.Drafts.Count}, {agents.Items.Count})").ConfigureAwait(true);
+            await SettleAsync().ConfigureAwait(true);
+            await WebsiteScreenshotAsync("smoke-test-hand-to-agent.png", AgentTasksViewModel.ToolWindowId, 0.4, wide: true).ConfigureAwait(true);
+        }
+        finally
+        {
+            agents.CancelCommand.Execute(null);
+            shell.TaskList.SelectedRows = [];
+            await File.WriteAllTextAsync(Greeter, before).ConfigureAwait(true);
+        }
+    }
+
     private async Task AgentTasksStepAsync()
     {
         const string Farewell = "Add a farewell to Greeter", Names = "Greet an empty name politely";
@@ -44,6 +70,7 @@ internal sealed partial class SmokeTest
             await shell.Workbench.Commands.ExecuteAsync("ai.tasks.show", [], CancellationToken.None).ConfigureAwait(true);
             await WaitAsync(() => window.GetVisualDescendants().OfType<AgentTasksView>().Any(v => v.IsEffectivelyVisible), "the Agents window opens").ConfigureAwait(true);
 
+            await HandTodosOverAsync(agents).ConfigureAwait(true);
             foreach (var prompt in new[] { Farewell, Names })
             {
                 await agents.ShowNewAsync().ConfigureAwait(true);

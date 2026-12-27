@@ -81,6 +81,8 @@ internal static partial class BuiltIns
         // Agents' tasks in worktrees of their own (M89, ADR 0158).
         Add("ai.tasks.show", "Agents", () => Sync(shell.ShowAgentTasks));
         Add("ai.tasks.new", "New Agent Task…", shell.NewAgentTaskAsync, "aiConsoleAvailable && gitRepository");
+        // The task inbox (M95, ADR 0161): the focused window's TODO, failed tests or issue as new tasks.
+        Add("ai.tasks.handOver", "Hand to Agent…", () => shell.HandToAgentAsync(null), "canHandToAgent");
 
         Add("ai.turns.show", "Agent Changes", () => Sync(shell.ShowAgentChanges));
         // Agent History (M92, ADR 0160): the sessions once they end, and the one that wrote a line.
@@ -192,6 +194,7 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.reviewChanges", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.explainTest", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.sendToAgent", "1-chat", "canSendToAgent"),
+            Item(ToolsAiMenu, "ai.tasks.handOver", "1-chat", "canHandToAgent"),
             Item(ToolsAiMenu, "ai.rules.generate", "1-rules", "solutionOpen"),
             Item(ToolsAiMenu, "ai.rules.import", "1-rules", "solutionOpen"),
             Item(ToolsAiMenu, "ai.rules.refine", "1-rules", "aiConsoleAvailable && solutionOpen"),

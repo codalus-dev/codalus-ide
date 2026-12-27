@@ -22,6 +22,7 @@ public sealed class AzureDevOpsProviderTests : IAsyncLifetime
     private AzureDevOpsProvider _provider = null!;
     private int _polls;
     private int _expiresIn = 3600;
+    private bool _hasReproSteps = true;
     private readonly List<string> _created = [];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -140,10 +141,17 @@ public sealed class AzureDevOpsProviderTests : IAsyncLifetime
                     ? """{ "workItems": [ { "id": 101 } ] }"""
                     : query.Contains("CONTAINS 'login'", StringComparison.Ordinal) ? """{ "workItems": [ { "id": 101 }, { "id": 102 } ] }""" : """{ "workItems": [] }""");
             case ("GET", "/contoso/_apis/wit/workitems"):
+                if (request.QueryValue("fields")!.Contains("ReproSteps", StringComparison.Ordinal))
+                {
+                    return _hasReproSteps
+                        ? MockHttpResponse.Json("""{ "value": [ { "id": 101, "fields": { "Microsoft.VSTS.TCM.ReproSteps": "<div>Sign&nbsp;in with <b>Ada &amp; Bo</b></div><ol><li>Open /login</li><li>Click</li></ol>" } } ] }""")
+                        : MockHttpResponse.Json("""{ "message": "TF51535: Cannot find field Microsoft.VSTS.TCM.ReproSteps." }""", 400);
+                }
+
                 var items = request.QueryValue("ids")!.Split(',').Select(id => id switch
                 {
                     "101" => """{ "id": 101, "fields": { "System.Title": "Login fails", "System.State": "Active", "System.WorkItemType": "Bug", "System.AssignedTo": { "displayName": "Ada Tester" } } }""",
-                    "102" => """{ "id": 102, "fields": { "System.Title": "Login page design", "System.State": "New", "System.WorkItemType": "User Story" } }""",
+                    "102" => """{ "id": 102, "fields": { "System.Title": "Login page design", "System.State": "New", "System.WorkItemType": "User Story", "System.Description": "<p>As a user</p><p>I sign in<br/>if x &lt; 3</p><style>p { color: red }</style>" } }""",
                     _ => "null",
                 });
                 return MockHttpResponse.Json("{ \"value\": [ " + string.Join(", ", items) + " ] }");
@@ -241,6 +249,12 @@ public sealed class AzureDevOpsProviderTests : IAsyncLifetime
         Assert.Equal($"{Server}/contoso/Web%20Apps/_workitems/edit/101", bug.WebUrl);
         Assert.Equal(["101", "102"], (await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { Text = "login" }, Ct)).Select(i => i.Number));
         Assert.Equal(["102"], (await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { Text = "#102" }, Ct)).Select(i => i.Number));
+
+        // What they say, as text: a bug's reproduction steps stand for a description, where the process has them.
+        Assert.Equal("Sign in with Ada & Bo\n\n- Open /login\n- Click", bug.Description);
+        _hasReproSteps = false;
+        var both = await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { Text = "login" }, Ct);
+        Assert.Equal([null, "As a user\n\nI sign in\nif x < 3"], both.Select(i => i.Description));
     }
 
     [Fact]

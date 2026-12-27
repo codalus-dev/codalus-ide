@@ -139,6 +139,31 @@ public sealed class AgentTaskChangeViewModel(AgentTaskChange change)
     };
 }
 
+/// <summary>A task the New Task form is about to start: typed there, or handed over from a window (M95).</summary>
+public sealed class AgentTaskDraftViewModel(AgentTaskDraft? handed = null) : ObservableObject
+{
+    private string _prompt = handed?.Prompt ?? string.Empty;
+
+    public AgentTaskDraft? Handed { get; } = handed;
+
+    public string Prompt
+    {
+        get => _prompt;
+        set
+        {
+            if (SetField(ref _prompt, value))
+            {
+                OnPropertyChanged(nameof(Title));
+            }
+        }
+    }
+
+    public bool HasPrompt => !string.IsNullOrWhiteSpace(_prompt);
+
+    /// <summary>What the task will be called: its prompt's first line.</summary>
+    public string Title => HasPrompt ? AgentTask.TitleOf(_prompt) : Localizer.Get("agentTasks.emptyDraft", "(no prompt)");
+}
+
 /// <summary>What the Agents window shows beside its list.</summary>
 public enum AgentTasksPage
 {
@@ -164,7 +189,7 @@ public sealed class AgentTasksViewModel : ObservableObject
     private string? _error;
     private bool _isBusy;
     private bool _noAgent;
-    private string _prompt = string.Empty;
+    private AgentTaskDraftViewModel? _draft;
     private AiConsoleAgentChoice? _agent;
     private string? _base;
     private int _uncommitted;
@@ -180,8 +205,9 @@ public sealed class AgentTasksViewModel : ObservableObject
         Appearance = appearance;
         OpenLink = openLink;
         NewCommand = new RelayCommand(() => _ = ShowNewAsync(), () => CanRun);
-        CreateCommand = new RelayCommand(() => _ = CreateAsync(), () => CanRun && !IsBusy && Prompt.Trim().Length > 0 && Agent is not null && Base is not null);
-        CancelCommand = new RelayCommand(() => Page = AgentTasksPage.Task, () => !IsBusy);
+        CreateCommand = new RelayCommand(() => _ = CreateAsync(), () => CanRun && !IsBusy && Drafts.Any(d => d.HasPrompt) && Agent is not null && Base is not null);
+        CancelCommand = new RelayCommand(Cancel, () => !IsBusy);
+        RemoveDraftCommand = new RelayCommand(() => RemoveDraft(SelectedDraft!), () => !IsBusy && HasDrafts);
         StopCommand = new RelayCommand(() => _ = _tasks!.StopAsync(Selected!.Task.Id), () => Selected?.Task is { } t && (t.IsRunning || t.State == AgentTaskState.Queued));
         ResumeCommand = new RelayCommand(() => _ = _tasks!.ResumeAsync(Selected!.Task.Id), () => CanAct && CanResume(Selected!));
         MarkReadyCommand = new RelayCommand(() => _tasks!.MarkReady(Selected!.Task.Id), () => Selected?.Task.IsRunning == true);
@@ -227,6 +253,9 @@ public sealed class AgentTasksViewModel : ObservableObject
     public RelayCommand CreateCommand { get; }
 
     public RelayCommand CancelCommand { get; }
+
+    /// <summary>Leaves the selected one of several new tasks out.</summary>
+    public RelayCommand RemoveDraftCommand { get; }
 
     public RelayCommand StopCommand { get; }
 
@@ -391,16 +420,109 @@ public sealed class AgentTasksViewModel : ObservableObject
 
     // ------------------------------------------------------------------ New Task
 
-    public string Prompt
+    /// <summary>The tasks the form is about to start: one, or those handed over together (M95), each with its prompt.</summary>
+    public ObservableCollection<AgentTaskDraftViewModel> Drafts { get; } = [new()];
+
+    /// <summary>The one whose prompt is in the box.</summary>
+    public AgentTaskDraftViewModel? SelectedDraft
     {
-        get => _prompt;
+        get => _draft ?? Drafts[0];
         set
         {
-            if (SetField(ref _prompt, value))
+            if (value is not null && SetField(ref _draft, value)) // null: the list clears its selection as rows go
             {
+                OnPropertyChanged(nameof(Prompt));
+            }
+        }
+    }
+
+    public bool HasDrafts => Drafts.Count > 1;
+
+    public string StartText => Drafts.Count(d => d.HasPrompt) is > 1 and var count
+        ? Localizer.Format("agentTasks.startMany", "Start {0} Tasks", count.ToString(CultureInfo.CurrentCulture))
+        : Localizer.Get("agentTasks.start", "Start");
+
+    public string Prompt
+    {
+        get => SelectedDraft!.Prompt;
+        set
+        {
+            if (SelectedDraft!.Prompt != value)
+            {
+                SelectedDraft.Prompt = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(StartText));
                 CreateCommand.RaiseCanExecuteChanged();
             }
         }
+    }
+
+    private void OnDraftsChanged()
+    {
+        OnPropertyChanged(nameof(HasDrafts));
+        OnPropertyChanged(nameof(StartText));
+        OnPropertyChanged(nameof(SelectedDraft));
+        OnPropertyChanged(nameof(Prompt));
+        CreateCommand.RaiseCanExecuteChanged();
+        RemoveDraftCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>Adds what a window handed over to the form's tasks; what the user typed or edited there stays.</summary>
+    private void AddDrafts(IReadOnlyList<AgentTaskDraft> handed)
+    {
+        AgentTaskDraftViewModel? first = null;
+        foreach (var draft in handed)
+        {
+            var there = Drafts.FirstOrDefault(d => d.Handed == draft);
+            if (there is null)
+            {
+                Drafts.Add(there = new AgentTaskDraftViewModel(draft));
+            }
+
+            first ??= there;
+        }
+
+        foreach (var empty in Drafts.Where(d => !d.HasPrompt && d.Handed is null).ToList())
+        {
+            Drafts.Remove(empty);
+        }
+
+        _draft = first;
+        OnDraftsChanged();
+    }
+
+    /// <summary>Takes one out; the form always has one, if only an empty one.</summary>
+    private void RemoveDraft(AgentTaskDraftViewModel draft)
+    {
+        var at = Drafts.IndexOf(draft);
+        if (Drafts.Count == 1)
+        {
+            Drafts.Add(new AgentTaskDraftViewModel());
+        }
+
+        var next = Drafts[at + 1 < Drafts.Count ? at + 1 : at - 1];
+        if (SelectedDraft == draft)
+        {
+            _draft = next;
+            OnPropertyChanged(nameof(SelectedDraft));
+        }
+
+        Drafts.Remove(draft);
+        OnDraftsChanged();
+    }
+
+    /// <summary>Back to the tasks. A prompt typed here is there the next time; what was handed over can be again.</summary>
+    private void Cancel()
+    {
+        if (Page == AgentTasksPage.New)
+        {
+            foreach (var draft in Drafts.Where(d => d.Handed is not null).ToList())
+            {
+                RemoveDraft(draft);
+            }
+        }
+
+        Page = AgentTasksPage.Task;
     }
 
     public AiConsoleAgentChoice? Agent
@@ -644,12 +766,17 @@ public sealed class AgentTasksViewModel : ObservableObject
 
     // ------------------------------------------------------------------ what the buttons do
 
-    /// <summary>The New Task form, with the agent and the branch most likely wanted.</summary>
-    public async Task ShowNewAsync()
+    /// <summary>The New Task form, with the agent and the branch most likely wanted, and with what a window handed over.</summary>
+    public async Task ShowNewAsync(IReadOnlyList<AgentTaskDraft>? handed = null)
     {
         if (!CanRun)
         {
             return; // the window says why
+        }
+
+        if (handed is not null)
+        {
+            AddDrafts(handed);
         }
 
         Page = AgentTasksPage.New;
@@ -678,10 +805,22 @@ public sealed class AgentTasksViewModel : ObservableObject
     private Task CreateAsync() => RunAsync(async () =>
     {
         var tasks = _tasks!;
-        var task = await tasks.AddAsync(Agent!.Name, Prompt.Trim(), Base!, CancellationToken.None).ConfigureAwait(true);
-        Prompt = string.Empty;
+        var (agent, from) = (Agent!.Name, Base!);
+        AgentTask? first = null;
+        foreach (var draft in Drafts.Where(d => d.HasPrompt).ToList())
+        {
+            var task = await tasks.AddAsync(agent, draft.Prompt.Trim(), from, CancellationToken.None, draft.Handed?.Summary).ConfigureAwait(true);
+            RemoveDraft(draft); // when a later one fails, the form has what isn't started
+            first ??= task;
+        }
+
+        foreach (var empty in Drafts.Where(d => !d.HasPrompt).ToList())
+        {
+            RemoveDraft(empty);
+        }
+
         Base = null; // the next one starts from the branch that is current then
-        Select(task.Id);
+        Select(first!.Id);
     });
 
     /// <summary>Its agent is stopped, after asking when it works, before its work is taken.</summary>
@@ -813,7 +952,7 @@ public sealed class AgentTasksViewModel : ObservableObject
 
     private void UpdateCommands()
     {
-        foreach (var command in new[] { NewCommand, CreateCommand, CancelCommand, StopCommand, ResumeCommand, MarkReadyCommand, MergeCommand, FinishMergeCommand, AskAgentCommand, PullRequestCommand, DiscardCommand, OpenWindowCommand, RefreshCommand })
+        foreach (var command in new[] { NewCommand, CreateCommand, CancelCommand, StopCommand, ResumeCommand, MarkReadyCommand, MergeCommand, FinishMergeCommand, AskAgentCommand, PullRequestCommand, DiscardCommand, OpenWindowCommand, RefreshCommand, RemoveDraftCommand })
         {
             command.RaiseCanExecuteChanged();
         }

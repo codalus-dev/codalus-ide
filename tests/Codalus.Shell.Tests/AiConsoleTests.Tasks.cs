@@ -224,14 +224,26 @@ public sealed partial class AiConsoleTests
         await ShellFixture.PumpUntil(() => Named<ListBox>("ChangeList").IsEffectivelyVisible && !view.Terminal.IsEffectivelyVisible);
         Assert.NotNull(item);
 
-        // The forms' buttons stay inside the pane, and a low pane keeps its list beside the rest.
+        // Too narrow and low for New Task's rows, the form scrolls instead of drawing them over each other and the
+        // toolbar; its button comes into view with the focus.
         await f.Shell.AgentTasksWindow.ShowNewAsync();
+        f.Shell.AgentTasksWindow.Prompt = "Greet";
         var start = Named<Button>("CreateButton");
-        await ShellFixture.PumpUntil(() => start.IsEffectivelyVisible && start.Bounds.Height > 0);
+        var form = Named<ScrollViewer>("NewForm");
+        var prompt = Named<TextBox>("PromptBox");
+        double Top(Control c) => c.TranslatePoint(new Point(0, 0), view)!.Value.Y;
+        await ShellFixture.PumpUntil(() => form.Extent.Height > form.Viewport.Height + 1, 20, () => $"the form is {form.Extent.Height} high in {form.Viewport.Height}");
         Assert.True(view.Bounds.Height < 300, $"the pane is {view.Bounds.Height} high");
-        Assert.InRange(start.TranslatePoint(new Point(0, start.Bounds.Height), view)!.Value.Y, 0, view.Bounds.Height);
+        Assert.True(prompt.Bounds.Height >= prompt.MinHeight);
+        Assert.True(Top(prompt) + prompt.Bounds.Height <= Top(start));
+        start.Focus();
+        await ShellFixture.PumpUntil(() => Top(start) >= Top(form) && Top(start) + start.Bounds.Height <= view.Bounds.Height, 20, () => $"the button is at {Top(start)} in {view.Bounds.Height}");
         Assert.True(Named<ListBox>("TaskList").TranslatePoint(new Point(0, 0), view)!.Value.X < start.TranslatePoint(new Point(0, 0), view)!.Value.X);
         Assert.InRange(Named<ListBox>("TaskList").Bounds.Width, 100, view.Bounds.Width / 2);
+
+        // With the height for them, all rows show.
+        f.Window.Height = 1400;
+        await ShellFixture.PumpUntil(() => form.Extent.Height <= form.Viewport.Height + 1 && Top(start) + start.Bounds.Height <= view.Bounds.Height, 20, () => $"the form is {form.Extent.Height} high in {form.Viewport.Height}");
     }
 
     [AvaloniaFact]

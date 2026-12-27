@@ -41,6 +41,9 @@ public sealed record AgentTask(string Id, string Agent, string Title, string Pro
     /// <summary>What the next start asks in the conversation; null: it waits for the user to type.</summary>
     public string? Next { get; init; }
 
+    /// <summary>What its merge suggests as the message, for a task handed over from a window (M95); null: its prompt.</summary>
+    public string? Summary { get; init; }
+
     /// <summary>Why it failed, or what it waits for, in words.</summary>
     public string? Note { get; init; }
 
@@ -96,6 +99,11 @@ public sealed record AgentTask(string Id, string Agent, string Title, string Pro
     /// <summary>The message suggested for the task's one commit: its title, then the prompt when the title isn't all of it.</summary>
     public string SuggestedMessage()
     {
+        if (Summary is { Length: > 0 } summary)
+        {
+            return summary;
+        }
+
         var prompt = Prompt.ReplaceLineEndings("\n").Trim();
         return prompt == Title ? Title : Title + "\n\n" + prompt;
     }

@@ -73,6 +73,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
                 Ui.Post(UpdateAgentTasks);
             }
         };
+        InitializeHandToAgent();
         UpdateAgentTasks();
     }
 
@@ -106,6 +107,7 @@ public sealed partial class ShellHost : IAgentTasksHost, IAgentTaskRunner
             }
         }
 
+        Workbench.Context.Set("canHandToAgent", CanHandToAgent);
         AgentTasksWindow.Refresh();
     }
 

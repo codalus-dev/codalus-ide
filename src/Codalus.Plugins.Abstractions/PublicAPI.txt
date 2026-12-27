@@ -531,7 +531,7 @@ class Codalus.Plugins.ParameterOutline
   Type { get; init; } : System.String
 static class Codalus.Plugins.PluginApi
   DeprecationDiagnostic : System.String = CODALUS0001
-  Version : System.String = 1.8.0
+  Version : System.String = 1.9.0
 class Codalus.Plugins.PluginInfo
   .ctor(System.String Id, System.String Version, System.String InstallPath)
   Deconstruct(out System.String Id, out System.String Version, out System.String InstallPath) -> System.Void
@@ -1131,6 +1131,7 @@ class Codalus.Plugins.WorkItem
   .ctor(System.String Number, System.String Title, System.String Reference, System.String WebUrl)
   AssignedTo { get; init; } : System.String?
   Deconstruct(out System.String Number, out System.String Title, out System.String Reference, out System.String WebUrl) -> System.Void
+  Description { get; init; } : System.String?
   Equals(Codalus.Plugins.WorkItem? other) -> System.Boolean
   Equals(System.Object? obj) -> System.Boolean
   GetHashCode() -> System.Int32

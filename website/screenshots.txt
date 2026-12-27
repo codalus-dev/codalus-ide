@@ -14,6 +14,7 @@ agent-history.png         Linux     smoke-test-agent-history.png
 agent-rules.jpg           Linux     eng/showcase/agent-rules.sh
 agent-rules.mp4           Linux     eng/showcase/agent-rules.sh
 agent-tasks.png           Linux     smoke-test-agent-tasks.png
+hand-to-agent.png         Linux     smoke-test-hand-to-agent.png
 ai-agent.mp4              Linux     eng/showcase/ai-agent.sh
 ai-chat-agent.png         Linux     ai-chat-agent.png
 ai-chat.mp4               Linux     eng/showcase/ai-chat.sh

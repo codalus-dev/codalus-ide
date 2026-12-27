@@ -225,7 +225,7 @@ A code fix can fix every occurrence of its problem at once, as in the classic ID
 ## Bookmarks and the Task List
 
 - **Bookmarks**: `Ctrl+K Ctrl+K` toggles one on the caret's line; `Ctrl+K Ctrl+N` and `Ctrl+K Ctrl+P` go to the next and previous; `Ctrl+K Ctrl+L` clears them. The Bookmarks window (View menu) lists them with their folder; `F2` names one and `Delete` removes it. Bookmarks belong to the open solution and come back with it (in `.codalus/state/`, see [What a solution reopens with](solutions.md#what-a-solution-reopens-with)); bookmarks in files opened without a solution are kept in your user data.
-- **Task List** (View menu): the `TODO`, `HACK` and `UNDONE` comments in the solution's files, unsaved edits included. **Refresh** scans again; type to filter. The tokens are a setting (**Task List → Tokens**).
+- **Task List** (View menu): the `TODO`, `HACK` and `UNDONE` comments in the solution's files, unsaved edits included. **Refresh** scans again; type to filter. Double-click a row, or press `Enter`, to go to it. The tokens are a setting (**Task List → Tokens**). With a coding agent connected, **Hand to Agent…** in the rows' menu makes each selected comment a task for an agent ([Handing work over](ai.md#agents-several-tasks-at-once)).
 
 ## Analysis
 
