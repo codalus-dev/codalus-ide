@@ -44,7 +44,7 @@ public sealed class ApiSuppressionsTests : IDisposable
                 <IsBaselineSuppression>true</IsBaselineSuppression>
               </Suppression>
             </Suppressions>
-            """.ReplaceLineEndings("\n"),
+            """.ReplaceLineEndings(),
             System.IO.File.ReadAllText(File));
         var ship = Differences()[1];
         Assert.Equal((true, false, "Replaced by Ship(string, bool) - - since 2.0"), (ship.IsAccepted, ship.IsBreaking, ship.Reason));
@@ -60,6 +60,26 @@ public sealed class ApiSuppressionsTests : IDisposable
         Assert.DoesNotContain("Ship", System.IO.File.ReadAllText(File));
         ApiSuppressions.Remove(File, [(s_gone, s_net10), (s_gone, s_standard)]);
         Assert.False(System.IO.File.Exists(File));
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void A_file_keeps_its_line_endings_on_every_platform(string newline)
+    {
+        ApiSuppressions.Accept(File, [(s_ship, s_net10)], "");
+        System.IO.File.WriteAllText(File, System.IO.File.ReadAllText(File).ReplaceLineEndings(newline));
+
+        ApiSuppressions.Accept(File, [(s_gone, s_net10)], "Gone on purpose");
+        AssertLineEndings();
+        ApiSuppressions.Remove(File, [(s_ship, s_net10)]);
+        AssertLineEndings();
+
+        void AssertLineEndings()
+        {
+            var text = System.IO.File.ReadAllText(File);
+            Assert.Equal(text.ReplaceLineEndings(newline), text);
+        }
     }
 
     [Fact]

@@ -64,7 +64,7 @@ Disconnect stops the agent's chat; with "Also sign out" (unchecked; offered when
 - Deferred (`TODO(issue)`): the Options → AI → External Agents editor and "Update available" from the `template` field; templates as a plugin contribution point; elicitation (Codex's device code); agents and sign-in in remote windows; Claude's identity in the chat's header.
 ## Amendment (2026-12-26): Grok Build
 
-Grok Build, xAI's agent, is a template (#942): `npx -y @xai-official/grok@1.0.120 agent stdio`, pinned to the registry's `grok-build`, one click like the first four. What was checked by running that version (its xAI API stood in for by a local server; `tests/Shared/AcpRecordings/grok-1.0.120-initialize.json` is its own answer):
+Grok Build, xAI's agent, is a template (#942): `npx -y @xai-official/grok@1.0.120 agent stdio`, pinned to the registry's `grok-build`, one click like the first four. What was checked by running that version (its xAI API stood in for by a local server; `tests/Shared/AcpRecordings/grok-<version>-initialize.json` is the pinned version's own answer; 1.0.121 answers the same):
 
 - Signed out, it offers one method, `grok.com` (its browser sign-in), and refuses `session/new`: the check is `SessionNew`.
 - With `XAI_API_KEY` it asks xAI about the key as it starts. With a key xAI accepts, `session/new` works without `authenticate`, so the key option names no method. With one xAI refuses, it's as signed out: Connect then says that the agent didn't accept the key, for any agent that gets its key as a variable.
