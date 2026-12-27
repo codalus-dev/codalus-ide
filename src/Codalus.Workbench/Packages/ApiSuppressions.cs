@@ -148,9 +148,19 @@ public static class ApiSuppressions
         return new string([.. text.Where(XmlConvert.IsXmlChar)]);
     }
 
+    /// <summary>Writes the file in the line endings it has, or a new one in the platform's, as the SDK writes it.</summary>
     private static void Save(XDocument file, string path)
     {
-        using var writer = XmlWriter.Create(path, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), Indent = false, OmitXmlDeclaration = false });
+        // Reading XML turns every line ending into \n, so they're looked up in the file's text.
+        var newline = !File.Exists(path) ? Environment.NewLine : File.ReadAllText(path).Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        using var writer = XmlWriter.Create(path, new XmlWriterSettings
+        {
+            Encoding = new System.Text.UTF8Encoding(false),
+            Indent = false,
+            OmitXmlDeclaration = false,
+            NewLineHandling = NewLineHandling.Replace,
+            NewLineChars = newline,
+        });
         file.Save(writer);
     }
 }
