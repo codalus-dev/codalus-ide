@@ -106,7 +106,9 @@ public class EditorTests
             $"client {f.Shell.Languages.RunningClient("csharp") is not null}, editor visible {program.Editor.TextArea.TextView.IsEffectivelyVisible}, focused {program.Editor.TextArea.IsKeyboardFocusWithin}, " +
             $"active {f.Shell.Layout.ActiveDocument?.Title}, text near caret '{program.Model.Text.GetText(Math.Max(0, program.Editor.CaretOffset - 20), 20)}', " +
             $"signature help {program.SignatureHelpOutcome} (caret {program.Editor.CaretOffset}). Log:\n" +
-            f.Shell.Workbench.Output.GetOrCreate("codalus.languages", "Language Services").GetText());
+            f.Shell.Workbench.Output.GetOrCreate("codalus.languages", "Language Services").GetText() +
+            // What the host's request waits on isn't in its log (run 52025177716: a completion resolve, blocked 14 s).
+            (f.Shell.Languages.HostProcessId("csharp") is { } host ? "\nThe C# host's stacks:\n" + Codalus.Tests.TestWatchdog.ManagedStacks(host) : string.Empty));
         Assert.Equal(2, program.SignatureWindow!.Count);
         Assert.EndsWith("with 2 signature(s)", program.SignatureHelpOutcome, StringComparison.Ordinal);
 

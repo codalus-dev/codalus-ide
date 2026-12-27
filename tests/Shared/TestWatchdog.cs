@@ -229,9 +229,12 @@ internal static class TestWatchdog
     /// The managed stacks of this process, now (dotnet-stack), for the failure message of a test that caught something
     /// blocked: the watchdog itself reports only after minutes, by when a bounded wait has let go of what blocked.
     /// </summary>
-    public static string ManagedStacks() =>
+    public static string ManagedStacks() => ManagedStacks(Environment.ProcessId);
+
+    /// <summary>The managed stacks of another .NET process, now: a host that stopped answering.</summary>
+    public static string ManagedStacks(int processId) =>
         FindTool("dotnet-stack") is { } tool
-            ? Run(tool, ["report", "-p", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)], TimeSpan.FromSeconds(60))
+            ? Run(tool, ["report", "-p", processId.ToString(CultureInfo.InvariantCulture)], TimeSpan.FromSeconds(60))
             : "dotnet-stack isn't installed (dotnet tool install -g dotnet-stack), so there are no stacks.";
 
     /// <summary>This process and the processes it started (<c>ps</c>; this process alone on Windows), with a table of them.</summary>
