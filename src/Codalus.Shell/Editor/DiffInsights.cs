@@ -149,6 +149,16 @@ public sealed class DiffInsights : IDisposable
         _ = RefreshAsync();
     }
 
+    /// <summary>The service has more of the solution: the lenses still without a count are asked for again (it gives none while the solution loads).</summary>
+    public void AskForMissingCounts()
+    {
+        if (!_disposed && _lenses.Values.Any(l => l.Any(lens => lens.Command is null)))
+        {
+            _resolveTimer.Stop();
+            _resolveTimer.Start();
+        }
+    }
+
     /// <summary>Quick Info at a position of the document, or null.</summary>
     public async Task<Hover?> HoverAsync(Position position, CancellationToken cancellationToken)
     {

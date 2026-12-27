@@ -1119,6 +1119,7 @@ public sealed partial class ShellHost : IEditorServices
         if (status.State != WorkspaceStates.Ready)
         {
             _languagesLoading.Add(languageId);
+            AskForMissingLensCounts();
             return;
         }
 
@@ -1135,6 +1136,24 @@ public sealed partial class ShellHost : IEditorServices
         else
         {
             RefreshEditorsAfterEdits();
+        }
+    }
+
+    /// <summary>
+    /// The language service took more projects, or its solution has loaded: the CodeLens rows in view that have no count
+    /// yet ask for one. It gives counts from the end of the load on, before the pass over every project that ends with
+    /// "ready".
+    /// </summary>
+    private void AskForMissingLensCounts()
+    {
+        foreach (var editor in LanguageViews)
+        {
+            editor.Controller?.AskForMissingCounts();
+        }
+
+        foreach (var diff in Layout.Documents.OfType<DiffDocument>())
+        {
+            diff.ViewModel.Insights?.AskForMissingCounts();
         }
     }
 
