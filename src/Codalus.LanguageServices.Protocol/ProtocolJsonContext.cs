@@ -32,6 +32,8 @@ namespace Codalus.LanguageServices.Protocol;
 [JsonSerializable(typeof(DidChangeConfigurationParams))]
 [JsonSerializable(typeof(ProjectsUpdateParams))]
 [JsonSerializable(typeof(ProjectsRemoveParams))]
+[JsonSerializable(typeof(ProjectsBuiltParams))]
+[JsonSerializable(typeof(GeneratedDocumentsChangedParams))]
 [JsonSerializable(typeof(DocumentOptionsParams))]
 [JsonSerializable(typeof(DocumentOptions))]
 [JsonSerializable(typeof(SourceGeneratedTextParams))]

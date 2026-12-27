@@ -18,7 +18,7 @@ public sealed class AgentRulesReviewTests : IDisposable
     }
 
     private async Task<string[]> For(params string[] changed) =>
-        [.. (await AgentRulesReview.ForAsync(_root, changed.Select(c => Path.Combine(_root, c)), TestContext.Current.CancellationToken)).Select(i => i.Label.Replace('\\', '/'))];
+        [.. (await AgentRulesReview.ForAsync(_root, changed.Select(c => Path.GetFullPath(Path.Combine(_root, c))), TestContext.Current.CancellationToken)).Select(i => i.Label.Replace('\\', '/'))];
 
     [Fact]
     public async Task The_rules_of_the_folders_that_hold_a_changed_file_go_with_it()

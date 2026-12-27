@@ -135,13 +135,17 @@
                                     <ul>
                                         @foreach (var point in feature.Points)
                                         {
-                                            <li>@point</li>
+                                            <li>@RichText.Html(point)</li>
                                         }
                                     </ul>
                                 </div>
                                 <div class="model-where">
                                     <p class="model-where-label">What it's for</p>
                                     <p>@feature.Summary</p>
+                                    @if (feature.Note is { } aside)
+                                    {
+                                        <p class="showcase-note">@RichText.Html(aside)</p>
+                                    }
                                     <a class="link-arrow" href="@feature.Guide">@feature.Title in the guide <Icon Name="arrow" Size="16" /></a>
                                 </div>
                             </div>

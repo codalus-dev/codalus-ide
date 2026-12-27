@@ -58,6 +58,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         // now, in the Language Services channel.
         _connection.HandlerFailed += (_, ex) => Log(MessageType.Error, "A notification failed: " + ex);
         _workspace.FilesReloaded += (_, paths) => FilesReloaded(paths);
+        _workspace.AnalyzersReloaded += (_, _) => ProjectsChanged();
     }
 
     /// <summary>
@@ -196,6 +197,10 @@ internal sealed class LanguageServer : IAsyncDisposable
             ProjectsChanged();
         });
 
+        // Done before the next message is read: a debug session that starts after its build takes its Hot Reload
+        // baseline with the generators of that build.
+        _connection.OnNotification(Methods.ProjectsBuilt, json.ProjectsBuiltParams, _ => _workspace.RefreshAnalyzers());
+
         // ------------------------------------------------------------ features
 
         OnPosition(Methods.Completion, json.CompletionParams, json.CompletionList, p => (p.TextDocument, p.Position),
@@ -333,7 +338,11 @@ internal sealed class LanguageServer : IAsyncDisposable
         }, [], semantics: Semantics.Analysis);
         OnDocument(Methods.CodeLens, json.CodeLensParams, json.CodeLensArray, p => p.TextDocument,
             async (document, _, ct) => await CodeLensFeature.LensesAsync(document, ct).ConfigureAwait(false), []);
-        _connection.OnRequest(Methods.CodeLensResolve, json.CodeLens, json.CodeLens, (lens, ct) => CodeLensFeature.ResolveAsync(_workspace.CurrentSolution, lens, ct));
+        // No count while the solution loads: the projects that use a symbol may not be here yet, and every lens said "0
+        // references" for the first seconds after a solution opened. Without a command, a lens is asked for again: the
+        // status that follows each update of the projects says when.
+        _connection.OnRequest(Methods.CodeLensResolve, json.CodeLens, json.CodeLens, (lens, ct) =>
+            _workspace.Loading ? Task.FromResult(lens) : CodeLensFeature.ResolveAsync(_workspace.CurrentSolution, lens, ct));
         OnDocument(Methods.SelectionRange, json.SelectionRangeParams, json.SelectionRangeArray, p => p.TextDocument,
             async (document, p, ct) => await EditingFeatures.SelectionRangesAsync(document, p.Positions, ct).ConfigureAwait(false), []);
         OnDocument(Methods.CodeCleanup, json.CodeCleanupParams, json.WorkspaceEdit, p => p.TextDocument,
@@ -476,6 +485,7 @@ internal sealed class LanguageServer : IAsyncDisposable
     private void ProjectsChanged()
     {
         _hotReload.ProjectsChanged();
+        _ = Notify(Methods.GeneratedDocumentsChanged, new GeneratedDocumentsChangedParams(), ProtocolJsonContext.Default.GeneratedDocumentsChangedParams);
         _ = Notify(Methods.WorkspaceStatus, new WorkspaceStatusParams(WorkspaceStates.Loading, _workspace.ProjectCount, 0), ProtocolJsonContext.Default.WorkspaceStatusParams);
 
         // Open documents may have moved between projects, or their references changed.

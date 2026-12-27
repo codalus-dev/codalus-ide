@@ -770,6 +770,18 @@ public sealed partial class CodeEditorController : IDisposable
         }
     }
 
+    private bool _countsWhenShown;
+
+    /// <summary>The language service has more of the solution: asks for the CodeLens counts it didn't have, at once or, when the editor is hidden, once it shows.</summary>
+    public void AskForMissingCounts()
+    {
+        _countsWhenShown = !IsShown;
+        if (!_countsWhenShown)
+        {
+            Insights.AskForMissingCounts();
+        }
+    }
+
     private void AfterTokens()
     {
         if (_refreshPending)
@@ -824,6 +836,12 @@ public sealed partial class CodeEditorController : IDisposable
         {
             _refreshWhenShown = false;
             RefreshAll();
+        }
+
+        if (_countsWhenShown && IsShown)
+        {
+            _countsWhenShown = false;
+            Insights.AskForMissingCounts();
         }
 
         if (_gitMarkersWhenShown && IsShown)
