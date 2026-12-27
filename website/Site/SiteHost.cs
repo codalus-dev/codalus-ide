@@ -113,6 +113,7 @@ internal static class SiteHost
         ("compare/", "website/Components/Pages/Compare.razor"),
         ("csharp-ide-linux/", "website/Components/Pages/LinuxIde.razor"),
         (ReleaseNotes.Url, "CHANGELOG.md"),
+        (ReleaseHistory.Url, "CHANGELOG.md"),
     ];
 
     private static void MapData(WebApplication app)
