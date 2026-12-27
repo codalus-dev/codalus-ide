@@ -1,11 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Codalus.Website.Site;
 
 /// <summary>
 /// When each page's source last changed, from git: the sitemap's <c>&lt;lastmod&gt;</c>. Search engines use it only
 /// while it's accurate, so there are no dates at all unless the repository's whole history is there: a shallow
-/// checkout (CI's default) would date every page to its newest commit.
+/// checkout (CI's default) would date every page to its newest commit. And the month of each release, from its tag.
 /// </summary>
 internal sealed class PageDates(SiteOptions options)
 {
@@ -16,6 +17,31 @@ internal sealed class PageDates(SiteOptions options)
     /// <summary>The day (<c>2026-10-24</c>) of the last commit that changed <paramref name="source"/>, a path
     /// relative to the repository root, or null.</summary>
     public string? Of(string source) => _dates.Value.GetValueOrDefault(source);
+
+    private readonly Lazy<IReadOnlyDictionary<string, string>> _releases = new(() => ReadTags(options.RepoRoot));
+
+    /// <summary>The month a version came out (<c>December 2026</c>), or null without its tag (a shallow checkout, no
+    /// git). Not the day: the tag is on the release's commit, and a release is published hours after it, often the next day.</summary>
+    public string? ReleasedIn(string version) => _releases.Value.GetValueOrDefault("v" + version);
+
+    private static Dictionary<string, string> ReadTags(string repoRoot)
+    {
+        var months = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Git(repoRoot, "rev-parse", "--show-prefix") is not ["", ..])
+        {
+            return months;
+        }
+
+        foreach (var line in Git(repoRoot, "for-each-ref", "--format=%(creatordate:format:%Y-%m) %(refname:short)", "refs/tags/v*") ?? [])
+        {
+            if (line.Split(' ') is [var month, var tag] && DateOnly.TryParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first))
+            {
+                months[tag] = first.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+            }
+        }
+
+        return months;
+    }
 
     private static Dictionary<string, string> Read(string repoRoot)
     {

@@ -26,7 +26,8 @@ and it is never force-pushed.
   made faster (`s_timings`, with the changelog's own numbers) and its smaller changes in a few groups (`s_smaller`) are
   optional. The What's new page shows all of it above the release notes, the home
   page in its **New in X.Y** spotlight (in place of the changelog's first entries), and the Features page in its
-  **New in X.Y** section; a patch release shows its minor release's. `WebsiteTests` fails once `VERSION` has moved
+  **New in X.Y** section; a patch release shows its minor release's. The Release history page (`release-history/`, in
+  the menu) keeps every release's showcase, so an old one's pictures stay in the repository. `WebsiteTests` fails once `VERSION` has moved
   past a minor release that has none.
 - The user guide agrees with that section: for each of its entries, no page still says the old behavior. Check the
   summaries (`docs/user-guide/whats-new.md`'s Known limits, `docs/user-guide/README.md`, `getting-started.md`, the
