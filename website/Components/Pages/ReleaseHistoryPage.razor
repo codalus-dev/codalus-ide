@@ -1,0 +1,144 @@
+@page "/release-history"
+@inject ReleaseNotes Notes
+@inject SiteOptions Site
+@inject Releases Releases
+@inject PageDates Dates
+
+<PageMeta Title="Release history" Description="Every release of Codalus IDE, newest first: the features each version brought, with pictures and recordings, and links to its full release notes." />
+
+<div class="container">
+    <section class="page-intro rise">
+        <p class="eyebrow">Release history</p>
+        <h1 class="display display-l">What each release brought.</h1>
+        <p class="lead">
+            Every version of Codalus IDE, the newest first. Each leads to a page of its own, with its features up close and everything that was fixed and changed.
+        </p>
+    </section>
+
+    @if (_minors.Count > 0)
+    {
+        <nav class="chips history-chips rise rise-2" aria-label="Versions">
+            @foreach (var minor in _minors.Where(m => !m.IsPreview))
+            {
+                <a href="@(ReleaseHistory.Url)#@minor.Id">@minor.Name</a>
+            }
+            @if (_minors.Any(m => m.IsPreview))
+            {
+                <a href="@(ReleaseHistory.Url)#before-1.0">Before 1.0</a>
+            }
+        </nav>
+    }
+    else
+    {
+        <p class="lead history-none">The first release isn't out yet. <a href="@Releases.ReleasesUrl">The releases page</a> lists the nightly builds.</p>
+    }
+
+    @foreach (var minor in _minors.Where(m => !m.IsPreview))
+    {
+        var address = Notes.PageOf(minor.First.Version);
+        <section class="history-release" id="@minor.Id" aria-labelledby="@(minor.Id)-title">
+            <div class="head-row">
+                <div class="section-head">
+                    @if (Dates.ReleasedIn(minor.First.Version) is { } month)
+                    {
+                        <p class="eyebrow">@month</p>
+                    }
+                    <h2 class="heading" id="@(minor.Id)-title">Codalus IDE @minor.Name</h2>
+                    @if (minor.Updates.Count > 0)
+                    {
+                        <p class="history-updates">
+                            @(minor.Updates.Count == 1 ? "Update:" : "Updates:")
+                            @foreach (var update in minor.Updates)
+                            {
+                                <a href="@Notes.PageOf(update.Version)">@update.Version</a>
+                            }
+                        </p>
+                    }
+                </div>
+                <a class="link-arrow" href="@address">Everything in @minor.First.Version <Icon Name="arrow" Size="16" /></a>
+            </div>
+            @if (minor.Showcase is { } showcase)
+            {
+                <div class="grid grid-wide">
+                    @foreach (var feature in showcase.Features)
+                    {
+                        <article class="card showcase-card lift reveal">
+                            <div class="shot">
+                                <figure><img src="@feature.PictureUrl" width="1280" height="800" loading="lazy" alt="@feature.Alt" /></figure>
+                            </div>
+                            <h3>@feature.Title</h3>
+                            <p>@feature.Summary</p>
+                            <a class="link-arrow" href="@(address)#new-@feature.Key">@(feature.Video is null ? "See it" : "Watch it")<span class="visually-hidden">: @feature.Title</span> <Icon Name="arrow" Size="16" /></a>
+                        </article>
+                    }
+                </div>
+                @if (showcase.Timings is not null || showcase.Smaller.Count > 0)
+                {
+                    <p class="history-also">
+                        Also in @minor.Name:
+                        @if (showcase.Timings is { } faster)
+                        {
+                            <a href="@(address)#new-@faster.Key">@faster.Title</a>
+                        }
+                        @if (showcase.Smaller.Count > 0)
+                        {
+                            <a href="@(address)#smaller">Smaller things you'll notice</a>
+                        }
+                    </p>
+                }
+            }
+            else
+            {
+                <ul class="history-news">
+                    @foreach (var item in minor.First.News.Take(ReleaseNotes.HighlightCount))
+                    {
+                        <li><strong>@item.Title</strong> @item.Summary</li>
+                    }
+                </ul>
+                @if (minor.First.News.Count > ReleaseNotes.HighlightCount)
+                {
+                    <p class="history-also">And @(minor.First.News.Count - ReleaseNotes.HighlightCount) more in <a href="@address">the notes of @minor.First.Version</a>.</p>
+                }
+            }
+        </section>
+    }
+
+    @if (_minors.Any(m => m.IsPreview))
+    {
+        <section class="history-release" id="before-1.0" aria-labelledby="before-title">
+            <div class="section-head">
+                <h2 class="heading" id="before-title">Before 1.0</h2>
+                <p class="muted">The previews that led to the first stable release.</p>
+            </div>
+            <ul class="history-previews">
+                @foreach (var minor in _minors.Where(m => m.IsPreview))
+                {
+                    <li>
+                        <h3><a href="@Notes.PageOf(minor.First.Version)">@minor.First.Version</a></h3>
+                        <div>
+                            <p>@ReleaseHistory.InALine(minor.First)</p>
+                            @if (minor.Updates.Count > 0)
+                            {
+                                <p class="history-updates">
+                                    @(minor.Updates.Count == 1 ? "Update:" : "Updates:")
+                                    @foreach (var update in minor.Updates)
+                                    {
+                                        <a href="@Notes.PageOf(update.Version)">@update.Version</a>
+                                    }
+                                </p>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <p class="history-end"><a class="link-arrow" href="@Site.Blob("CHANGELOG.md")">Every release in the changelog <Icon Name="arrow" Size="16" /></a></p>
+</div>
+
+@code {
+    private IReadOnlyList<MinorRelease> _minors = [];
+
+    protected override void OnInitialized() => _minors = ReleaseHistory.Of(Notes.All);
+}
