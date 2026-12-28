@@ -109,13 +109,34 @@ public sealed partial class LanguageServiceTests
         var resolved = new List<CodeLens>();
         foreach (var lens in lenses.Where(l => l.Range.Start.Line == interfaceLine))
         {
-            resolved.Add(await fixture.Client.ResolveCodeLensAsync(lens, Ct));
+            resolved.Add(await CountedAsync(lens));
         }
 
         Assert.Contains(resolved, l => l.Command!.Title == "3 implementations" && l.Command.CommandId == "editor.action.goToImplementation");
         var references = resolved.Single(l => l.Command!.Title.EndsWith("references", StringComparison.Ordinal) || l.Command.Title == "1 reference");
         Assert.Equal("2 references", references.Command!.Title); // Shape's base list and Geometry.Scale's parameter
         Assert.Equal(2, references.Command.Arguments!.Length);
+    }
+
+    /// <summary>
+    /// The lens with its count, asked for again while the solution loads, as the editor does: a source file another test
+    /// of this fixture added or removed loads the projects again, and until that ends a lens has no command (Windows
+    /// nightly, run 52241653328).
+    /// </summary>
+    private async Task<CodeLens> CountedAsync(CodeLens lens)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            var resolved = await fixture.Client.ResolveCodeLensAsync(lens, Ct);
+            if (resolved.Command is not null)
+            {
+                return resolved;
+            }
+
+            Assert.True(started.Elapsed < LanguageFixture.Timeout, $"No count: loading {fixture.Languages.IsLoading}, {fixture.Languages.Status("csharp")}\n{fixture.Languages.ProjectHistory()}");
+            await Task.Delay(50, Ct);
+        }
     }
 
     [Fact]
