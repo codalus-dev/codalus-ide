@@ -56,8 +56,8 @@
           <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
         </DockPanel>
         <DockPanel IsVisible="{Binding HasError}">
-          <Button DockPanel.Dock="Right" Classes="link" Content="{l:T aiReview.showLog}" Command="{Binding ShowLogCommand}" />
-          <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button DockPanel.Dock="Right" Classes="link" Content="{l:T aiReview.showRequest}" Command="{Binding ShowRequestCommand}" IsVisible="{Binding HasFailedRequest}" />
+          <TextBlock Classes.error="{Binding !WasStopped}" Classes.muted="{Binding WasStopped}" Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
         </DockPanel>
         <TextBlock Classes="muted" Text="{Binding Skipped}" TextWrapping="Wrap" IsVisible="{Binding HasSkipped}" />
       </StackPanel>

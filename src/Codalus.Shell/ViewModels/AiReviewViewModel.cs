@@ -63,13 +63,14 @@ public sealed record AiReviewChange(IReadOnlyList<AiReviewRequest> Requests, boo
 /// Asks AI for the fixes of several comments and shows them together to apply; the ones applied. The action hears of each
 /// comment as its turn comes (false) and ends (true), on the UI thread; the source stops it.
 /// </param>
+/// <param name="ShowRequest">Shows a failed request in AI Requests: what was asked, and what came back.</param>
 public sealed record AiReviewContext(
     AiService Ai,
     Func<AiReviewRequest, CancellationToken, Task<AiReviewRequest>> AddEvidence,
     Func<AiReviewCommentViewModel, Task> Open,
     Func<AiReviewCommentViewModel, Task<bool>> Fix,
     Func<IReadOnlyList<AiReviewCommentViewModel>, Action<AiReviewCommentViewModel, bool>, CancellationTokenSource, Task<IReadOnlyList<AiReviewCommentViewModel>>> FixMany,
-    Action ShowLog);
+    Action<AiRequest> ShowRequest);
 
 /// <summary>A comment in the review's list and in the diffs.</summary>
 public sealed class AiReviewCommentViewModel(AiReviewComment comment, string relativePath, bool? staged) : ObservableObject
@@ -138,6 +139,7 @@ public sealed class AiReviewViewModel : ObservableObject
     private CancellationTokenSource? _running;
     private AiReviewCommentViewModel? _selected;
     private string? _error;
+    private AiRequest? _failed;
     private string _progress = string.Empty;
     private string? _skipped;
     private string? _reviewed;
@@ -156,7 +158,13 @@ public sealed class AiReviewViewModel : ObservableObject
         _fixCommand = new RelayCommand(row => _ = FixAsync(row), row => !_fixing && Row(row) is { Staged: not null });
         _fixManyCommand = new RelayCommand(() => _ = FixManyAsync(), () => !_fixing && !IsBusy && CanFix);
         _dismissCommand = new RelayCommand(row => Dismiss(row is AiReviewCommentViewModel one ? [one] : _selection.Count > 0 ? _selection : _selected is { } selected ? [selected] : []), row => Row(row) is not null);
-        ShowLogCommand = new RelayCommand(context.ShowLog);
+        ShowRequestCommand = new RelayCommand(() =>
+        {
+            if (_failed is { } failed)
+            {
+                context.ShowRequest(failed);
+            }
+        });
     }
 
     public AiReviewScope Scope { get; }
@@ -181,7 +189,8 @@ public sealed class AiReviewViewModel : ObservableObject
     /// <summary>Without a comment, it takes every selected one.</summary>
     public ICommand DismissCommand => _dismissCommand;
 
-    public ICommand ShowLogCommand { get; }
+    /// <summary>Shows the request that failed the review in AI Requests.</summary>
+    public ICommand ShowRequestCommand { get; }
 
     /// <summary>A comparison's comments are on committed text: there's no file here to fix.</summary>
     public bool CanFix => Comments.Any(c => c.Staged is not null);
@@ -244,6 +253,12 @@ public sealed class AiReviewViewModel : ObservableObject
 
     public bool HasError => _error is not null;
 
+    /// <summary>The user stopped the review: <see cref="Error"/> says so, and it isn't drawn as a failure.</summary>
+    public bool WasStopped { get; private set; }
+
+    /// <summary>The review failed on a request, not before one was sent (no provider, a Git error).</summary>
+    public bool HasFailedRequest => _failed is not null;
+
     /// <summary>Which changed files weren't reviewed, and why.</summary>
     public string? Skipped
     {
@@ -295,11 +310,12 @@ public sealed class AiReviewViewModel : ObservableObject
 
         using var cancel = new CancellationTokenSource();
         _running = cancel;
-        Error = null;
+        SetFailure(null);
         Skipped = null;
         _reviewed = null;
         _dismissed = 0;
         _progress = Localizer.Get("msg.aiReview.reading", "Reading the changes…");
+        var last = _context.Ai.Requests.Items is [.., var newest] ? newest.Id : 0;
         Comments.Clear();
         Notify();
         try
@@ -338,15 +354,17 @@ public sealed class AiReviewViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             Comments.Clear();
-            Error = Localizer.Get("msg.aiReview.stopped", "The review was stopped.");
+            SetFailure(Localizer.Get("msg.aiReview.stopped", "The review was stopped."), wasStopped: true);
             return false;
         }
         catch (Exception ex) when (ex is AiUnavailableException or GitException or IOException)
         {
             Comments.Clear();
-            Error = ex is AiUnavailableException { NeedsConfiguration: true }
-                ? Localizer.Format("msg.ai.failedConfigure", "{0} Configure the provider in Tools → AI.", ex.Message)
-                : ex.Message;
+            SetFailure(
+                ex is AiUnavailableException { NeedsConfiguration: true }
+                    ? Localizer.Format("msg.ai.failedConfigure", "{0} Configure the provider in Tools → AI.", ex.Message)
+                    : ex.Message,
+                request: _context.Ai.Requests.Items.LastOrDefault(r => r.State == AiRequestState.Failed && r.Id > last));
             return false;
         }
         finally
@@ -354,6 +372,15 @@ public sealed class AiReviewViewModel : ObservableObject
             _running = null;
             Notify();
         }
+    }
+
+    private void SetFailure(string? error, bool wasStopped = false, AiRequest? request = null)
+    {
+        WasStopped = wasStopped;
+        _failed = request;
+        Error = error;
+        OnPropertyChanged(nameof(WasStopped));
+        OnPropertyChanged(nameof(HasFailedRequest));
     }
 
     /// <summary>

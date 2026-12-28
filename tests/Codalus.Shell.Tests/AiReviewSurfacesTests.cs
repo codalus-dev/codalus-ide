@@ -47,6 +47,9 @@ public sealed class AiReviewSurfacesTests
         /// <summary>Holds the answers with fixes while it isn't set.</summary>
         public ManualResetEventSlim Fixes { get; } = new(initialState: true);
 
+        /// <summary>Holds the reviews' answers while it isn't set.</summary>
+        public ManualResetEventSlim Replies { get; } = new(initialState: true);
+
         public int Reviews => Server.Requests.Count(r => r.Body.Contains("You review a change", StringComparison.Ordinal));
 
         public AiReviewViewModel Review => F.Shell.Layout.Documents.OfType<AiReviewDocument>().Single().ViewModel;
@@ -56,6 +59,7 @@ public sealed class AiReviewSurfacesTests
         public async ValueTask DisposeAsync()
         {
             Fixes.Set();
+            Replies.Set();
             await F.DisposeAsync();
             await Server.DisposeAsync();
         }
@@ -85,7 +89,8 @@ public sealed class AiReviewSurfacesTests
         {
             if (request.Body.Contains("You review a change", StringComparison.Ordinal))
             {
-                return made!.Reply;
+                made!.Replies.Wait(TimeSpan.FromSeconds(60));
+                return made.Reply;
             }
 
             made!.Fixes.Wait(TimeSpan.FromSeconds(60));
@@ -360,6 +365,36 @@ public sealed class AiReviewSurfacesTests
     {
         var edits = ShellHost.ReviewFixEdits(new AiFixedFile(new AiFileToFix("a.cs", "csharp", asked, []), @fixed, []), now);
         Assert.Equal(expected, edits is null ? null : ShellHost.ApplyToText(now, edits));
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_review_leads_to_its_request_and_a_stopped_one_is_no_failure()
+    {
+        await using var r = await SetUpAsync();
+        await r.F.Shell.Secrets.StoreAsync("codalus.openai", "apiKey:openai", "a wrong key", CancellationToken.None);
+        await r.F.Shell.ReviewChangesWithAiAsync();
+        Assert.True(r.Review.HasError);
+        Assert.False(r.Review.WasStopped);
+        Assert.True(r.Review.HasFailedRequest);
+        r.F.Shell.AiRequests.Part = 0;
+        r.Review.ShowRequestCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => r.F.Window.GetVisualDescendants().OfType<AiRequestsView>().Any(v => v.IsEffectivelyVisible));
+        Assert.Equal("Review with AI: Calc.txt", r.F.Shell.AiRequests.Selected!.Title);
+        Assert.StartsWith("Failed\n", r.F.Shell.AiRequests.Text.Text, StringComparison.Ordinal);
+
+        // Stopped: it says so, without the color of an error and with nothing to look into.
+        r.Replies.Reset();
+        await r.F.Shell.Secrets.StoreAsync("codalus.openai", "apiKey:openai", MockModelServers.Key, CancellationToken.None);
+        var review = r.Review.ReviewAsync();
+        await ShellFixture.PumpUntil(() => r.Reviews == 1);
+        r.Review.StopCommand.Execute(null);
+        Assert.False(await review);
+        Assert.Equal("The review was stopped.", r.Review.Error);
+        Assert.True(r.Review.WasStopped);
+        Assert.False(r.Review.HasFailedRequest);
+        var text = r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Single().GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == r.Review.Error);
+        Assert.DoesNotContain("error", text.Classes);
+        Assert.Contains("muted", text.Classes);
     }
 
     [AvaloniaFact]

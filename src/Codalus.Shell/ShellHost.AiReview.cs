@@ -80,7 +80,7 @@ public sealed partial class ShellHost
             return open.ViewModel;
         }
 
-        var viewModel = new AiReviewViewModel(scope, new AiReviewContext(Ai, (request, ct) => WithEvidenceAsync(request, scope.Id == ChangesReview, ct), OpenReviewCommentAsync, FixReviewCommentAsync, FixReviewCommentsAsync, ShowAiLog));
+        var viewModel = new AiReviewViewModel(scope, new AiReviewContext(Ai, (request, ct) => WithEvidenceAsync(request, scope.Id == ChangesReview, ct), OpenReviewCommentAsync, FixReviewCommentAsync, FixReviewCommentsAsync, ShowAiRequest));
         Layout.OpenDocument(new AiReviewDocument(viewModel), focus: true);
 
         // The diffs that are open already show its comments too.

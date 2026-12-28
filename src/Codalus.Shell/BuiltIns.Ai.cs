@@ -28,6 +28,7 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(AiChatViewModel.ToolWindowId, "AI Chat", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "sparkle" };
         yield return new ToolWindowDescriptor(AiConsoleViewModel.ToolWindowId, "AI Console", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "bot" };
         yield return new ToolWindowDescriptor(AgentChangesViewModel.ToolWindowId, "Agent Changes", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "history" };
+        yield return new ToolWindowDescriptor(AiRequestsViewModel.ToolWindowId, "AI Requests", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "sparkle" };
     }
 
     public static void RegisterAiCommands(ShellHost shell)
@@ -104,6 +105,7 @@ internal static partial class BuiltIns
         Add("ai.chooseProvider", "Choose AI Provider…", shell.ChooseAiProviderAsync, "aiEnabled");
         Add("ai.configureProvider", "Configure AI Provider…", shell.ConfigureAiProviderAsync, "aiEnabled");
         Add("ai.toggleForWorkspace", "Turn AI Off or On for This Workspace", shell.TurnOffAiForWorkspaceAsync, "solutionOpen");
+        Add("ai.requests.show", "AI Requests", () => Sync(shell.ShowAiRequests));
         Add("ai.showLog", "Show AI Request Log", () => Sync(shell.ShowAiLog));
         Add("ai.askAboutSelection", "Ask AI About the Selection", () => Sync(() => shell.AskAi(string.Empty)), "aiEnabled && editorHasSelection");
         Add("ai.explainSelection", "Explain the Selection", () => Sync(() => shell.AskAiNow("Explain what this code does.")), "aiEnabled && editorHasSelection");
@@ -181,6 +183,7 @@ internal static partial class BuiltIns
             Item(ToolsAiMenu, "ai.agents.connect", "2-setup"),
             Item(ToolsAiMenu, "ai.agents.manage", "2-setup", "externalAgentsConfigured"),
             Item(ToolsAiMenu, "ai.toggleForWorkspace", "3-privacy"),
+            Item(ToolsAiMenu, "ai.requests.show", "3-privacy"),
             Item(ToolsAiMenu, "ai.showLog", "3-privacy"),
             MenuItemRule.ForSubmenu(MenuLocations.EditorContext, EditorAiMenu, "AI", shell) with { Group = "5-send", Order = 100, When = WhenClause.Parse("aiEnabled") },
             Item(EditorAiMenu, "ai.explainSelection", "1-ask", "editorHasSelection"),

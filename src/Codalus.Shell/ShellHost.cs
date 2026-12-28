@@ -789,6 +789,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             AiChatViewModel.ToolWindowId => AiChat,
             AiConsoleViewModel.ToolWindowId => AiConsole,
             AgentChangesViewModel.ToolWindowId => AgentChanges,
+            AiRequestsViewModel.ToolWindowId => AiRequests,
             AspireViewModel.ToolWindowId => AspireWindow,
             DiagnosticToolsViewModel.ToolWindowId => DiagnosticTools,
             CountersViewModel.ToolWindowId => CountersWindow,
