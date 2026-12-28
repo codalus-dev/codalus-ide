@@ -35,3 +35,7 @@ What an agent does is known from different places. ACP agents and agent mode rep
 - A CLI's plan shows only when its model keeps a to-do list; Claude's newer models often work without one.
 - Claude runs a short process for each tool call and result. They run beside it, so its work isn't slowed.
 - Not yet: the marks in remote windows, where agents don't run.
+
+## Amendment 2026-12-28: the changes of a file Follow Agent opens
+
+Lines lit only when the text of an open editor changed, so a file Follow Agent opened after its change showed nothing lit, and stood at its first line when the agent hadn't said where it changed it. Now the file it opens (or brings in front of another tab) is compared with its text as the user last saw it while following, else with the turn's checkpoint: the lines that differ light up, and the editor goes to the change nearest after the line the agent said, else to the first one. A file the checkpoints leave out has nothing to compare with, and only opens at the line the agent said. The editor doesn't scroll when the user has started to use one meanwhile.

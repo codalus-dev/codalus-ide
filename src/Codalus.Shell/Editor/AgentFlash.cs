@@ -45,8 +45,15 @@ public sealed class AgentFlash : IBackgroundRenderer
         var document = _editor.Document;
         var first = document.GetLineByOffset(change.Offset);
         var last = document.GetLineByOffset(change.Offset + change.InsertionLength);
+        return Show(Changed(change, first, last));
+    }
+
+    /// <summary>Lights lines (1-based, both ends included); the first one's number, or null for none.</summary>
+    public int? Show(IEnumerable<(int From, int To)> lines)
+    {
+        var document = _editor.Document;
         int? shown = null;
-        foreach (var (from, to) in Changed(change, first, last))
+        foreach (var (from, to) in lines)
         {
             var start = document.GetLineByNumber(from);
             _lines.Add(new TextSegment { StartOffset = start.Offset, EndOffset = document.GetLineByNumber(to).EndOffset });
