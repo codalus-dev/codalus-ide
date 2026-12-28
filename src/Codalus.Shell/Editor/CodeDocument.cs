@@ -14,6 +14,9 @@ public sealed class CodeDocumentChangedEventArgs(int version, TextDocumentConten
     public TextDocumentContentChangeEvent[] Changes { get; } = changes;
 }
 
+/// <summary>Work under way for a document: what its editors say meanwhile, and how the user stops it.</summary>
+public sealed record EditorWork(string Text, Action Cancel);
+
 /// <summary>
 /// The text model of a file, shared by every view of it (tabs, split views). It keeps the file's encoding, BOM and
 /// line endings, saves atomically, and notices changes on disk: an unmodified document reloads, a modified one raises
@@ -149,6 +152,15 @@ public sealed class CodeDocument : ObservableObject, IDisposable
 
     /// <summary>The editor's bar saying the file is read-only shows: the document was edited and its file is still read-only.</summary>
     public bool ShowsReadOnlyBar => IsModified && IsFileReadOnly && !IsPreparingEdit;
+
+    /// <summary>What the IDE is working out for this document (AI writing a fix), shown over its editors; null when nothing.</summary>
+    public EditorWork? Work
+    {
+        get => _work;
+        set => SetField(ref _work, value);
+    }
+
+    private EditorWork? _work;
 
     /// <summary>The document was edited while its file is read-only on disk (the first edit since it was saved or opened).</summary>
     public event EventHandler? EditedWhileFileReadOnly;

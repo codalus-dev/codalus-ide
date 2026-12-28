@@ -8,7 +8,10 @@ using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
-/// <summary>An AI review's comments (M94): Enter or a double-click opens one's diff, Delete dismisses it, and its menu has it all.</summary>
+/// <summary>
+/// An AI review's comments (M94): Enter or a double-click opens one's diff, Delete dismisses the selected ones, Fix All fixes
+/// them all (or the selected ones, when there are several), and their menu has it all.
+/// </summary>
 public sealed partial class AiReviewView : UserControl, IPaneView
 {
     public AiReviewView()
@@ -18,6 +21,13 @@ public sealed partial class AiReviewView : UserControl, IPaneView
         Loaded += (_, _) => Watch(ViewModel);
         Unloaded += (_, _) => Watch(null);
         List.AddHandler(KeyDownEvent, OnListKeyDown, RoutingStrategies.Tunnel);
+        List.SelectionChanged += (_, _) =>
+        {
+            if (ViewModel is { } vm && List.SelectedItems is { } items)
+            {
+                vm.Selection = [.. items.OfType<AiReviewCommentViewModel>()];
+            }
+        };
         List.DoubleTapped += (_, e) =>
         {
             if (e.Source is Avalonia.Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is null && source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null)
@@ -25,6 +35,8 @@ public sealed partial class AiReviewView : UserControl, IPaneView
                 ViewModel?.OpenCommand.Execute(null);
             }
         };
+        // Review Again takes Stop's place, so a double-click on Stop would throw the comments away for new ones.
+        ReviewButton.AddHandler(PointerPressedEvent, (_, e) => e.Handled |= e.ClickCount > 1, RoutingStrategies.Tunnel);
         List.ContextRequested += (_, e) =>
         {
             if (ViewModel is { Selected: not null } vm)
@@ -79,7 +91,11 @@ public sealed partial class AiReviewView : UserControl, IPaneView
     {
         if (List.ItemCount > 0)
         {
-            List.SelectedIndex = Math.Max(0, List.SelectedIndex);
+            if (List.SelectedIndex < 0)
+            {
+                List.SelectedIndex = 0; // only then: setting it leaves one of several selected
+            }
+
             if (List.ContainerFromIndex(List.SelectedIndex) is { } item)
             {
                 item.Focus();
@@ -94,6 +110,21 @@ public sealed partial class AiReviewView : UserControl, IPaneView
     internal ContextMenu Menu(AiReviewViewModel vm)
     {
         var comment = vm.Selected!;
+        if (vm.Selection.Count > 1)
+        {
+            var selection = vm.Selection;
+            return new ContextMenu
+            {
+                ItemsSource = new Control[]
+                {
+                    MenuEntry.Create(vm.FixManyText, "sparkle", vm.FixManyCommand),
+                    MenuEntry.Create(Localizer.Get("aiReview.dismiss", "Dismiss"), "close", vm.DismissCommand, null, "Delete"),
+                    new Separator(),
+                    MenuEntry.Create(Localizer.Get("aiReview.copy", "Copy"), "copy", click: () => Copy(string.Join(Environment.NewLine, selection.Select(c => $"{c.Location}: {c.Text}")))),
+                },
+            };
+        }
+
         return new ContextMenu
         {
             ItemsSource = new Control[]
