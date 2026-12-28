@@ -471,7 +471,7 @@ public sealed partial class CodeEditorController : IDisposable
         editorOptions.EnableEmailHyperlinks = false;
         editorOptions.AllowScrollBelowDocument = true;
         Editor.WordWrap = options.WordWrap;
-        Editor.ShowLineNumbers = options.LineNumbers;
+        Editor.ShowLineNumbers = options.LineNumbers && !_inDiff; // a diff has numbers of its own
         OrderMargins();
         OptionsApplied?.Invoke(this, EventArgs.Empty);
     }

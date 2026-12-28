@@ -427,7 +427,7 @@ An issue's description is somebody else's text, and the prompt tells the agent s
 | Failed | The CLI ended with an error, which its console shows |
 | Stopped | You stopped it, or the IDE was closed. **Resume** goes on with its conversation, where the CLI can |
 
-The selected task shows its console, where you can also write to the agent, and the files it changed: a click opens a file's diff against the commit the task started from. When a task needs you, fails or is ready while you're elsewhere, a notification says so, and **Show** goes to it. Claude reports its state by itself; for the other CLIs a task stays **Working** until the CLI ends or you choose **Mark as Ready**.
+The selected task shows its console, where you can also write to the agent, and the files it changed: double-click a file for its diff against the commit the task started from. When a task needs you, fails or is ready while you're elsewhere, a notification says so, and **Show** goes to it. Claude reports its state by itself; for the other CLIs a task stays **Working** until the CLI ends or you choose **Mark as Ready**.
 
 **Open in New Window** opens the task's folder in a window of its own, to build, run, test or debug what the agent did.
 

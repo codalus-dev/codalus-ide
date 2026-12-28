@@ -16,6 +16,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - The exception helper didn't show when the exception opened a file that wasn't open yet.
 - What a program wrote as its terminal opened could be cut at the right edge.
 - In the Error List and the Test Explorer, `Shift+F10` opened the menu at the pointer instead of under the selected row.
+- A diff showed the line numbers twice on the side you can edit.
 - Tables in plugins' windows had a gray box behind them in some themes.
 
 ## 1.7.0
