@@ -1,6 +1,6 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/codalus-wordmark-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/codalus-wordmark-dark.svg">
     <img src="assets/logo/codalus-wordmark-light.svg" alt="Codalus IDE" width="420">
   </picture>
 </h1>
@@ -13,6 +13,7 @@
   <a href="https://codalus.dev/features/">Features</a> •
   <a href="https://codalus.dev/docs/">User guide</a> •
   <a href="docs/user-guide/whats-new.md">What's new</a> •
+  <a href="#plugins-and-related-repositories">Plugins</a> •
   <a href="docs/roadmap.md#status">Roadmap</a>
 </p>
 
@@ -24,28 +25,36 @@
 - **Work anywhere: remote development built in.** Open a folder over SSH, in WSL or in a Dev Container, and the build, C# language service, terminals, tests and debugger run on the far side, with ports forwarded and reconnecting after a drop ([remote](docs/user-guide/remote.md)).
 - **Debug and fix without restarting.** Codalus IDE's own debugger: conditional and dependent breakpoints, logpoints, Hot Reload while paused or running, Step Back through the calls before a stop, Set Next Statement, Step Into Specific, return values, data tips, visualizers, and every service of a compose file or an Aspire app debugged at once ([debugging](docs/user-guide/debugging.md)).
 - **See where time and memory go.** CPU call trees and flame graphs, allocations, memory snapshots compared object by object, what each object keeps alive and why, async, threads and counters, from your first run ([profiling](docs/user-guide/profiling.md)).
-- **Your coding agent uses the IDE too.** `codalus mcp` gives Claude Code, Codex, Copilot or any MCP agent the compiler, tests, debugger, profiler and Git: it builds, steps through code, reads variables, and clicks through the app it builds ([AI](docs/user-guide/ai.md#codalus-as-an-mcp-server)). Every turn it takes is checkpointed outside your repository: review its changes, keep or undo each one, or rewind ([Agent Changes](docs/user-guide/ai.md#agent-changes)). While it works you see the files it reads and changes, and its plan ([See what an agent is doing](docs/user-guide/ai.md#see-what-an-agent-is-doing)).
+- **Your coding agent uses the IDE too.** `codalus mcp` gives Claude Code, Codex, Copilot, Grok Build or any MCP agent the compiler, tests, debugger, profiler and Git: it builds, steps through code, reads variables, and clicks through the app it builds ([AI](docs/user-guide/ai.md#codalus-as-an-mcp-server)). Every turn it takes is checkpointed outside your repository: review its changes, keep or undo each one, or rewind ([Agent Changes](docs/user-guide/ai.md#agent-changes)). While it works you see the files it reads and changes, and its plan ([See what an agent is doing](docs/user-guide/ai.md#see-what-an-agent-is-doing)).
+- **Know what you ship.** Every package of the solution, those that others bring in too, checked for vulnerabilities, deprecated versions and licences, with fixes and a bill of materials ([Dependency Audit](docs/user-guide/packages.md#dependency-audit)); the solution's projects and packages as a graph ([dependency graph](docs/user-guide/architecture.md#the-dependency-graph)); and a library's breaking API changes before you publish it ([Compare API](docs/user-guide/packages.md#compare-the-api-with-a-release)).
 - **Fast.** A Native AOT shell with the heavy work in supervised processes, held to start-up, memory and typing-latency budgets in CI ([ADR 0002](docs/adr/0002-performance-budgets.md)).
 
 **Install:** `brew install --cask codalus-dev/tap/codalus` on macOS, `winget install Codalus.Codalus` on Windows (once the package is published in winget), the apt and dnf repositories on Linux, or an installer from the [download page](https://codalus.dev/download/) for Windows (x64, Arm64), macOS (Apple silicon, Intel) and Linux (x64, Arm64) ([installing](docs/user-guide/getting-started.md)). Codalus IDE speaks English, German, Greek, French, Italian, Spanish, Brazilian Portuguese, Simplified Chinese and Japanese.
 
-> **Status: stable (1.x).** 1.0 was the first stable release ([what's new](docs/user-guide/whats-new.md)), and the next milestones are under way ([roadmap](docs/roadmap.md#status)). Stable releases come from `master`, and nightly builds follow `develop`. The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
+> **Status: stable (1.x).** What's new is in the [user guide](docs/user-guide/whats-new.md) and, release by release, in the [changelog](CHANGELOG.md); what comes next is in the [roadmap](docs/roadmap.md#release-plan). Updates within 1.x keep your settings, command line and plugins working ([compatibility](docs/user-guide/compatibility.md)). Stable releases come from `master`, and nightly builds follow `develop`. The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
 
 ## Features
 
 - **Solutions and projects**:
   - `.sln` and `.slnx` solutions and SDK-style projects.
-  - A Solution Explorer with file operations, references, dependencies and analyzers.
+  - A Solution Explorer with file operations, references, dependencies and analyzers, and a File System view of everything in the solution's folder.
+  - A solution opened again shows its projects at once, while they're evaluated again in the background.
   - Configurations, multi-targeting, restore, and templates for new projects.
   - Project property pages that show where each value comes from, launch profiles, the Reference Manager, Configuration Manager, build dependencies, unloading projects, solution filters and SDK selection.
   - Folder trust: untrusted code doesn't run.
-- **NuGet**: a package manager for projects and the solution (browse, installed with transitive packages, updates, consolidate), Central Package Management, a dependency audit of the whole solution (vulnerable, deprecated and outdated packages, their licences, fixes with a preview), a graph of the solution's projects and packages with every path to one, a library's API changes since its last release with the breaking ones marked, package sources with source mapping, Pack, and .NET tools.
+- **NuGet**: a package manager for projects and the solution (browse, installed with transitive packages, updates, consolidate), Central Package Management, a dependency audit of the whole solution (vulnerable, deprecated and outdated packages, their licences, fixes with a preview, a CycloneDX or SPDX bill of materials), a graph of the solution's projects and packages with every path to one, a library's API changes since its last release with the breaking ones marked, package sources with source mapping, Pack, and .NET tools.
 - **Editor**:
   - Tabs with preview and split views, multiple carets, folding, a minimap and find/replace.
   - C# on Roslyn with your analyzers and source generators: semantic highlighting, completion, signature help, Quick Info, live diagnostics with an Error List.
   - Navigation: Go to Definition and Implementation (into generated and decompiled code), Find All References, Code Search (files, types, members and text with an editable preview, and Feature Search), Find in Files.
   - Refactoring: Rename, code fixes and refactorings (all with previews), and `.editorconfig` formatting.
-- **Testing**: a Test Explorer for xUnit, NUnit, MSTest and TUnit on VSTest and Microsoft.Testing.Platform, test margins in the editor, playlists, code coverage with Coverlet, continuous testing that runs the tests a save reaches, and pictures of the windows of failed Avalonia UI tests.
+- **AI, off until you turn it on** ([AI](docs/user-guide/ai.md)):
+  - AI Chat with the provider you choose: Anthropic, OpenAI or any server that speaks its API, or Ollama on your own machine. Edits show in a preview first, and commands ask first.
+  - Coding agents (Claude, Codex, Gemini CLI, GitHub Copilot, Grok Build and others) in AI Chat, or with their own CLI in AI Console, with Agent Changes to review, undo or rewind what they did.
+  - Review Changes with AI: comments on the lines you're about to commit, on demand or before every commit.
+  - Inline and next edit suggestions, commit messages, and help with errors, exceptions and failing tests.
+  - Agent rules: the repository's `AGENTS.md`, `CLAUDE.md` and similar files listed, checked for links and paths that don't exist, and a first one written from the solution.
+- **Testing**: a Test Explorer for xUnit, NUnit, MSTest and TUnit on VSTest and Microsoft.Testing.Platform, with the tests listed before the first build, test margins in the editor, playlists, code coverage with Coverlet, continuous testing that runs the tests a save reaches, and pictures of the windows of failed Avalonia UI tests.
 - **Build and run**: Build, Rebuild and Clean of the solution or a project (MSBuild, cancellable, errors in the Error List). Run the startup project with its launch profile (Ctrl+F5).
 - **Debugging** with the Codalus debugger, Codalus IDE's own (netcoredbg as a fallback):
   - launch (F5) and attach
@@ -71,17 +80,30 @@
 - **Containers, Aspire and publishing**: a Containers window for Docker and Podman, Add Docker Support, run and debug in a container, Compose; Aspire AppHosts run and debug with their resources; publish profiles for folders, single-file, trimmed, ReadyToRun, Native AOT and container images.
 - **Kubernetes**: a Kubernetes window over your own `kubectl` and kubeconfig, with resources by kind, Describe, YAML and followed pod logs, shells and port forwards; Apply to Cluster after the cluster's own dry run and its diff; changes that ask first, and production contexts that ask for their name; manifests checked and completed against your cluster's schemas, and Helm charts and kustomizations rendered and checked; and the .NET app in a pod debugged, from a debug container beside it when its image has no shell ([kubernetes](docs/user-guide/kubernetes.md)).
 - **Profiling**: CPU usage with call trees and flame graphs, .NET Counters, memory snapshots compared object by object (the objects created and freed, and what holds the new ones), retained sizes, the dominator tree and paths to roots (also of `.gcdump` files and dumps), allocations, .NET Async, threads, exceptions and file I/O, and BenchmarkDotNet results.
-- **.NET MAUI**: Android, iOS simulators, iPhones and iPads (over USB or Wi-Fi) and Mac Catalyst, with a device picker and the Devices window; Hot Reload on the device; a paired machine's devices from another machine; a XAML Previewer on every OS, and the Live Visual Tree and XAML Hot Reload in running apps.
+- **.NET MAUI**: Android, iOS simulators, iPhones and iPads (over USB or Wi-Fi), Mac Catalyst and Windows, with a device picker and the Devices window; Hot Reload on the device; a paired machine's devices from another machine; a XAML Previewer on every OS, and the Live Visual Tree and XAML Hot Reload in running apps.
 - **Windows desktop apps**: WPF with a XAML Previewer, a Windows Forms designer, WinUI 3 packaged and unpackaged, and the Live Visual Tree in all three; they run, debug, preview and design on Windows.
 - **Avalonia**: `.axaml` editing with completion and diagnostics from your types, a XAML Previewer, and the Live Visual Tree and Live Property Explorer for running apps.
 - **Remote development**: remote windows over SSH, in WSL and in containers (Dev Containers), with the build, language services, terminals and the debugger on the far side, port forwarding and reconnecting.
 - **Godot games**: Godot 4 games in C# and GDScript open, run and debug with the Godot you installed: New Project makes a C# game, F5 debugs the game's C# and GDScript in one session, with the running game's scene tree in the Live Visual Tree and Live Property Explorer and its scripts, scenes and resources applied to it when you save, GdUnit4 and GUT tests in the Test Explorer run and debugged in headless Godot, shaders checked as you type by Godot's own shader compiler front end, with completion, Run Current Scene runs the open scene, C# is checked against the game's scenes (`res://` paths, node paths and types, signals, scene connections, input actions) and completes them in strings, a fresh clone is imported on its first run, Godot's files are colored and scenes outlined, a file's `.uid` and `.import` companions move with it and the `res://` paths that named it follow through the preview of changes ([Godot games](docs/user-guide/godot.md)).
 - **.NET Framework and WCF**: `net48` and the other 4.x projects, SDK-style or old-style with `packages.config`, open and build on every system without a targeting pack (classic ASP.NET web applications open but don't build), and run, debug and test on Windows ([.NET Framework](docs/user-guide/net-framework.md)); WCF service references, CoreWCF services and a WCF Test Client on every system ([WCF](docs/user-guide/wcf.md)).
 - **.NET versions**: Codalus runs on .NET 11; .NET 11 projects with C# 15, every target framework from .NET Core 2.0 to .NET 10, and older SDKs pinned in `global.json`.
+- **Visual Basic and F#**: Visual Basic with the same language service as C#, rename and navigation across both ([Visual Basic](docs/user-guide/visual-basic.md)); F# with FsAutoComplete and Fantomas, its compile order, scripts and Expecto tests ([F#](docs/user-guide/fsharp.md)).
 - **Other languages**: highlighting for about forty languages from TextMate grammars; MSBuild editing with evaluated values on hover; JSON and YAML with schemas; `.editorconfig`; a Markdown preview; GDScript for Godot projects, with Godot's errors and warnings, completion, navigation, rename and the Godot 4.8 class reference ([GDScript](docs/user-guide/gdscript.md)); and any LSP language server through a plugin, without code.
-- **Extensible**: a versioned, out-of-process plugin API, 1.0 since 0.2.0 ([docs/plugins.md](docs/plugins.md)), a Plugin Gallery of NuGet packages, and `dotnet new codalus-plugin`.
+- **Extensible**: a stable (1.x), out-of-process plugin API ([docs/plugins.md](docs/plugins.md)), a Plugin Gallery of NuGet packages, and `dotnet new codalus-plugin`. The project's own plugins are [listed below](#plugins-and-related-repositories).
 - **Yours**: a first-run setup (where you come from, theme and font size, keyboard scheme, your settings from elsewhere, a tools check, and your AI experience, off unless you choose it), Fonts and Colors, profiles, settings sync through a folder or a Git repository, customizable menus and toolbars, a start window, Help → Check Environment, and self-update on the stable or nightly channel.
-- **Private**: no telemetry. Crash reports are local and opt-in.
+- **Private**: no telemetry, and the tools it runs have theirs turned off. Crash reports are local and opt-in.
+
+## Plugins and related repositories
+
+Plugins from the Codalus project, installed from the Plugin Gallery (**Tools → Browse Plugins…**):
+
+- **[TFVC](https://github.com/codalus-dev/codalus-tfvc)** (`codalus.tfvc`): Team Foundation Version Control on Azure DevOps Services and Server, through your own `tf` client, on Windows, macOS and Linux. Team Explorer with pending changes, check in and shelvesets, the Source Control Explorer, and workspaces. Resolving conflicts, branching and merging are in a preview: tick **Include prerelease** in the gallery.
+
+Other repositories:
+
+- **[homebrew-tap](https://github.com/codalus-dev/homebrew-tap)**: the Homebrew casks for macOS, `codalus` and `codalus@nightly`.
+
+To write a plugin, start with `dotnet new install Codalus.Templates` and [docs/plugins.md](docs/plugins.md); the sample plugins are in [`samples/plugins`](samples/plugins). GitHub, Azure DevOps, GitLab and the AI providers are plugins too, built into the IDE ([`src/Plugins`](src/Plugins)).
 
 ## How Codalus is built
 
@@ -101,8 +123,9 @@ Codalus is an independent project, not affiliated with or endorsed by Microsoft 
 ## Documentation
 
 - [Website](https://codalus.dev/): downloads, features and the user guide.
-- [User guide](docs/user-guide/README.md): installing, solutions, NuGet, editing, build and run, debugging, web development, data, containers, Kubernetes, profiling, Avalonia, remote development, testing, Git, terminal and C# Interactive, older .NET versions, settings, troubleshooting.
-- [Roadmap](docs/roadmap.md): the post-MVP milestones and the decisions behind them.
+- [User guide](docs/user-guide/README.md): installing, solutions, NuGet, editing, build and run, debugging, web development, data, containers, Kubernetes, profiling, Avalonia, remote development, testing, Git, AI, terminal and C# Interactive, older .NET versions, settings, troubleshooting.
+- [Changelog](CHANGELOG.md): what each release added, changed and fixed.
+- [Roadmap](docs/roadmap.md): the release plan, the milestones and the decisions behind them.
 - [Writing plugins](docs/plugins.md).
 - [Translating Codalus IDE](docs/translating.md): the catalogues, and the checks a translation passes.
 - [Architecture decisions](docs/adr), [environment variables](docs/environment-variables.md), [accessibility](docs/accessibility.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md).
@@ -117,24 +140,30 @@ The UI shell (`codalus`, Native AOT) is kept light and responsive. Heavy service
 |---|---|
 | `src/Codalus.Shell` | The IDE shell (`codalus`): Avalonia views on top of the workbench services. |
 | `src/Codalus.Workbench`, `src/Codalus.Platform` | UI-independent services: commands, key bindings, menus, settings, notifications, output, the plugin manager; OS conventions. |
-| `src/Codalus.Plugins.*`, `src/Plugins/` | The plugin SDK, protocol and host process, and the built-in plugins. |
+| `src/Codalus.Plugins.*`, `src/Plugins/` | The plugin API, its test library, the protocol and host process, and the built-in plugins. |
 | `src/Codalus.Projects.*` | The build host (`codalus-buildhost`): solutions, MSBuild evaluation, restore and project-file edits. |
 | `src/Codalus.Rpc`, `src/Codalus.LanguageServices.*` | JSON-RPC and process supervision; the C# language service host (`codalus-lshost`, Roslyn over LSP) and its client. |
-| `src/Codalus.Debugging`, `src/Codalus.Debugging.*` | The Debug Adapter Protocol client; the Codalus debugger's host (`codalus-debughost`) and the startup hook for debugging in the terminal. |
-| `src/Codalus.Data.*`, `src/Codalus.EntityFramework.Agent` | The data host (`codalus-datahost`: the Database Explorer and the SQL language server) and the EF Core model agent. |
+| `src/Codalus.Debugging`, `src/Codalus.Debugging.*` | The Debug Adapter Protocol client; the Codalus debugger's host (`codalus-debughost`), the startup hook for debugging in the terminal, and the debugger inside apps on iPhones and iPads. |
+| `src/Codalus.Recorder` | The call recorder behind Step Back (Rust). |
+| `src/Codalus.Data.*`, `src/Codalus.EntityFramework.Agent` | The data host (`codalus-datahost`: the Database Explorer and the SQL language server), its cloud and NoSQL part, and the EF Core model agent. |
 | `src/Codalus.Diagnostics.*` | The diagnostics host (`codalus-diaghost`) for profiling, and the benchmark events. |
 | `src/Codalus.Remote.*` | The remote server (`codalus-server`) and its protocol. |
 | `src/Codalus.Previewer.Agent` | The Avalonia previewer's and Live Visual Tree's agent. |
 | `src/Codalus.Windows.LiveAgent` | The agent a running Windows Forms or WinUI 3 app loads (a .NET startup hook) for the Live Visual Tree. |
 | `src/Codalus.Maui.LiveAgent` | The agent a MAUI app running on this machine loads (a .NET startup hook) for the Live Visual Tree and XAML Hot Reload. |
 | `src/Codalus.Previewer.Maui` | The .NET MAUI previewer's designer host (`codalus-mauipreviewer`): MAUI drawn by Avalonia's MAUI backend, on every OS. |
-| `src/Codalus.Previewer.Wpf`, `src/Codalus.WinForms.Designer` | Windows only: the WPF previewer's designer host and agent (`codalus-wpfpreviewer`), and the Windows Forms designer host (`codalus-winformsdesigner`). |
+| `src/Codalus.Previewer.Wpf`, `src/Codalus.WinForms.*` | Windows only: the WPF previewer's designer host and agent (`codalus-wpfpreviewer`), and the Windows Forms designer host (`codalus-winformsdesigner`). |
 | `src/ThirdParty` | Vendored sources: Mono's soft debugger client (`Mono.Debugger.Soft`) for the Mono debugger adapter. |
 | `src/Codalus.Templates` | The `dotnet new codalus-plugin` template. |
 | `src/Codalus.Markup.Host` | The markup host (`codalus-markuphost`): JSON with schemas, XML and MSBuild, YAML and `.editorconfig`. |
+| `src/Codalus.Godot`, `src/Codalus.GDScript` | Readers for Godot's text formats with an index of a game's scenes and scripts, and the GDScript front end, ported from Godot. |
 | `src/Codalus.GDScript.Host` | The GDScript host (`codalus-gdscripthost`): Godot projects' scripts, with Godot's parser, analyzer and class reference, and their shaders, with Godot's shader compiler front end. |
 | `src/Codalus.Interactive.*` | The C# Interactive host (`codalus-replhost`) and its protocol. |
 | `src/Codalus.TextTemplating.*` | The T4 host (`codalus-t4host`, Mono.TextTemplating) and its protocol. |
+| `src/Codalus.DependencyValidation` | The analyzer that checks code against layer diagrams (a NuGet package). |
+| `src/Codalus.Testing.Avalonia` | Pictures of failed Avalonia headless tests (a NuGet package). |
+| `src/Codalus.Analyzers` | The repository's architecture rules, as Roslyn analyzers. |
+| `src/Codalus.Setup` | Windows' Setup program, in front of Velopack's installer. |
 | `src/Codalus.Terminal` | The terminal's VT engine (the pseudo-terminals are in `Codalus.Platform`). |
 | `eng/` | Scripts and tools: `codalus-release` (`Codalus.Release`), packaging (`package.sh`), the smoke, validation, WSL and update tests, the Linux repositories and the AUR, fetching netcoredbg and the icons. |
 | `tests/` | Unit, integration and headless UI tests. |
