@@ -268,6 +268,20 @@ public sealed class MenuRegistry(CommandRegistry commands, KeybindingService key
         }
     }
 
+    /// <summary>
+    /// Whether an entry of the shell's own for <paramref name="command"/> applies in <paramref name="scope"/>, also when the
+    /// user took it off the menu (Tools → Customize); null when the shell has none at that location. A key asks this before
+    /// it runs the entry on a window's selection.
+    /// </summary>
+    public bool? AppliesTo(string location, string command, IContextKeyReader scope)
+    {
+        lock (_gate)
+        {
+            var rules = At(location).Where(r => r.Command == command && r.Source == ContributionSource.Shell).ToList();
+            return rules.Count == 0 ? null : rules.Any(r => r.When.Evaluate(scope));
+        }
+    }
+
     /// <summary>The visible items of a location, ordered by group then order; <see cref="MenuItem.Group"/> marks separators.</summary>
     public IReadOnlyList<MenuItem> GetItems(string location) => GetItems(location, context);
 

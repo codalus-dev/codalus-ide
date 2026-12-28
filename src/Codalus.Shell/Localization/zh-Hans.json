@@ -5640,6 +5640,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 个未跟踪的文件将被删除。",
   "msg.gitChanges.onlyTheseFilesAreStashed": "仅储藏 {1} 下的这 {0} 个文件；其他位置的更改保持不变。",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "仅储藏 {1} 下的这 {0} 个文件，其中 {2} 个未跟踪；其他位置的更改保持不变。",
+  "msg.gitChanges.openFileNeedsAFile": "没有要打开的文件：请先在“Git 更改”或“解决方案资源管理器”中选择一个文件。",
   "msg.gitChanges.operationContinueWhenReady": "{0} 准备好后请继续。",
   "msg.gitChanges.operationInRepository": "{0}：{1}",
   "msg.gitChanges.operationResolveConflicts": "{0} 请解决冲突，然后继续。",

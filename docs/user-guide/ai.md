@@ -375,8 +375,8 @@ Not supported yet: find in a console, the IDE's tools and resuming for pi and Op
 While an agent works, in [AI Console](#ai-console) or in AI Chat, the IDE shows what it does:
 
 - **Its files.** In Solution Explorer and on the document tabs, an eye marks a file the agent has read in this turn and a pencil one it has changed. A collapsed folder or project has the mark of what's inside it. The marks go when the turn ends; what it changed is then in [Agent Changes](#agent-changes).
-- **The lines it changes** light up for a moment in the editors you have open.
-- **Follow Agent** (the eye button in AI Console and AI Chat, **Tools > AI > Follow Agent**, or `ai.followAgent`; off by default) opens the file the agent reads or changes in the preview tab, at the line it's on. Your keyboard stays in the console. While you type or click in an editor it leaves the editors alone, until five seconds after.
+- **The lines it changes** light up for a moment in the editors you have open, and in a file Follow Agent opens.
+- **Follow Agent** (the eye button in AI Console and AI Chat, **Tools > AI > Follow Agent**, or `ai.followAgent`; off by default) opens the file the agent reads or changes in the preview tab, at the line it's on, with the lines it changed lit: those changed since you last saw the file, or since the turn began. (With Agent Changes off, a file you haven't seen in this turn opens at the line the agent says, with nothing lit.) Your keyboard stays in the console. While you type or click in an editor it leaves the editors alone, until five seconds after.
 - **Its plan**: the agent's plan or to-do list, with what's done and what it's on, beside the terminal in AI Console (when the window is wide enough) and above the prompt in AI Chat. It shows when the agent keeps one; Claude's newer models often work without a to-do list.
 - **The status bar** names each running agent and what it does (*Claude: reading Program.cs*), and says *Claude is waiting for you* when it asks for a permission or an answer. Click it, or use **AI: Show the Running Agent** in the Command Palette, to go to its console or chat.
 
