@@ -104,7 +104,7 @@ The actions that open in AI Chat show their question and answer there, and sugge
 - **Fix with AI** (✦ on the comment, in its menu and in the diff) opens the file and, once AI has written it, shows a fix to apply, as for an error, with the same bar and **Cancel** while it waits. Save the file (and stage it, if you reviewed staged changes) to commit the fix.
 - **Fix All** (from 1.8) asks for a fix of every comment. Select several first (`Ctrl+click`, `Shift+click`, `Ctrl+A`; `⌘+click` and `⌘A` on macOS) and it's **Fix Selected**, for those only. The review shows how many are done, and **Stop** ends it with nothing changed. Then one window shows every change, by file, with a single **Apply**: a file that's open changes in its editor, where you save it, and one that isn't changes on disk, as the window says. A comment that got no fix stays in the list. If AI stops answering half-way, the window has the fixes that came and says why.
 - **Dismiss** (`Delete`) takes the comment, or every selected one, off the list.
-- **Review Again** reviews the changes as they are now; **Stop** ends a review that's running.
+- **Review Again** reviews the changes as they are now; **Stop** ends a review that's running. A review that fails says why, and **Show in AI Requests** opens [what it asked and what came back](#see-the-prompt-and-the-reply).
 
 **A branch or two commits:** the review button of a [comparison](git.md#the-branch-drop-down) reviews what the other side changes. There's no Fix there, as that text is committed already.
 

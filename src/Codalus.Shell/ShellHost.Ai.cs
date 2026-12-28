@@ -195,6 +195,13 @@ public sealed partial class ShellHost : IAiChatHost
         return !full.StartsWith(@"\\", StringComparison.Ordinal) && full.Length > workspace.Length && Codalus.Workbench.FileSystem.FileSystems.IsUnder(full, workspace) ? full : null;
     }
 
+    /// <summary>Shows one request's reply in AI Requests: why it failed, for the action that did.</summary>
+    public void ShowAiRequest(AiRequest request)
+    {
+        AiRequests.Show(request);
+        ShowAiRequests();
+    }
+
     public void ShowAiRequests() => Layout.ShowToolWindow(AiRequestsViewModel.ToolWindowId, focus: true);
 
     public void ShowAiLog()

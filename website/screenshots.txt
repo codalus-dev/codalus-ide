@@ -18,6 +18,8 @@ ai-chat.mp4               Linux     eng/showcase/ai-chat.sh
 ai-chat.png               Linux     ai-chat.png
 ai-console.mp4            Windows   eng/showcase/ai-console.ps1
 ai-console.png            Linux     ai-console.png
+ai-requests.jpg           Linux     eng/showcase/ai-requests.sh
+ai-requests.mp4           Linux     eng/showcase/ai-requests.sh
 ai-review.jpg             Linux     eng/showcase/ai-review.sh
 ai-review.mp4             Linux     eng/showcase/ai-review.sh
 api-changes.jpg           Linux     eng/showcase/api-changes.sh

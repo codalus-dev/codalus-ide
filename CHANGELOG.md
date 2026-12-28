@@ -5,7 +5,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 ## 1.8.0
 
 **New since 1.7.0:**
-- **AI Requests** ([user guide](docs/user-guide/ai.md#see-the-prompt-and-the-reply), [ADR 0162](docs/adr/0162-ai-requests-window.md)): see what an AI action asked and what came back. **Tools > AI > AI Requests** lists each commit message, pull request text, Fix with AI and review with its model, time and state; select one to read the whole prompt, as it was sent, and the whole reply as it comes, an external agent's thinking and refused tools included. It's kept in memory only: closing the IDE forgets it.
+- **AI Requests** ([user guide](docs/user-guide/ai.md#see-the-prompt-and-the-reply), [ADR 0162](docs/adr/0162-ai-requests-window.md)): see what an AI action asked and what came back. **Tools > AI > AI Requests** lists each commit message, pull request text, Fix with AI and review with its model, time and state; select one to read the whole prompt, as it was sent, and the whole reply as it comes, an external agent's thinking and refused tools included. A failed AI review links to its request there. It's kept in memory only: closing the IDE forgets it.
 - **Fix All in an AI review** ([user guide](docs/user-guide/ai.md#review-changes-before-a-commit)): **Fix All** has AI fix every comment, and **Fix Selected** the ones you select, with progress and **Stop** meanwhile. One window then shows every change by file, with a single **Apply**. Several comments can be selected to dismiss or copy too.
 
 **Fixed and changed since 1.7.0:**

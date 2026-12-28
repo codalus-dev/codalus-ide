@@ -199,7 +199,7 @@
   "aiReview.open": "打开更改",
   "aiReview.reviewAgain": "重新审查",
   "aiReview.reviewAgainTip": "审查当前的更改",
-  "aiReview.showLog": "显示日志",
+  "aiReview.showRequest": "在 AI 请求中显示",
   "aiReview.stop": "停止",
   "androidDeviceManager.androidEmulators": "Android 模拟器",
   "androidDeviceManager.api": "API",

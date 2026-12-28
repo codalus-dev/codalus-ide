@@ -199,7 +199,7 @@
   "aiReview.open": "Open Changes",
   "aiReview.reviewAgain": "Review Again",
   "aiReview.reviewAgainTip": "Review the changes as they are now",
-  "aiReview.showLog": "Show Log",
+  "aiReview.showRequest": "Show in AI Requests",
   "aiReview.stop": "Stop",
   "androidDeviceManager.androidEmulators": "Android emulators",
   "androidDeviceManager.api": "API",

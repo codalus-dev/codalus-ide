@@ -199,7 +199,7 @@
   "aiReview.open": "変更を開く",
   "aiReview.reviewAgain": "もう一度レビュー",
   "aiReview.reviewAgainTip": "現在の変更をレビューします",
-  "aiReview.showLog": "ログを表示",
+  "aiReview.showRequest": "AI 要求に表示",
   "aiReview.stop": "停止",
   "androidDeviceManager.androidEmulators": "Android エミュレーター",
   "androidDeviceManager.api": "API",

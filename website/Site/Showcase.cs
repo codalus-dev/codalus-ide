@@ -72,6 +72,19 @@ internal static class Showcases
 
     private static readonly Dictionary<string, ShowcaseFeature[]> s_releases = new(StringComparer.Ordinal)
     {
+        ["1.8.0"] =
+        [
+            new("ai-requests", "AI Requests", "Tools menu, AI", "ai-requests.jpg",
+                "AI Requests under a finished AI review: the review's request selected, its prompt scrolled to the changed lines of Cart.cs as they were sent, numbered",
+                "See what an AI action asked, and everything that came back.",
+                ["Commit messages, pull request texts, **Fix with AI** and **reviews**, each with its model, time and state",
+                 "The **whole prompt**, word for word, as it was sent: excluded files and secrets aren't in it",
+                 "The **whole reply** as it streams in, with an external agent's thinking and the tools it was refused",
+                 "Kept in memory only: closing the IDE forgets it"],
+                "docs/ai/#see-the-prompt-and-the-reply", "ai-requests.mp4",
+                "Tools → AI → AI Requests.",
+                "A script stands in for the model here, so its reply was written beforehand. The prompt is the IDE's own."),
+        ],
         ["1.7.0"] =
         [
             new("dependency-audit", "Dependency Audit", "Project menu", "dependency-audit.jpg",

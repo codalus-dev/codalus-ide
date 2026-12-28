@@ -199,7 +199,7 @@
   "aiReview.open": "Άνοιγμα αλλαγών",
   "aiReview.reviewAgain": "Νέος έλεγχος",
   "aiReview.reviewAgainTip": "Έλεγχος των αλλαγών όπως είναι τώρα",
-  "aiReview.showLog": "Εμφάνιση αρχείου καταγραφής",
+  "aiReview.showRequest": "Εμφάνιση στα Αιτήματα ΤΝ",
   "aiReview.stop": "Διακοπή",
   "androidDeviceManager.androidEmulators": "Εξομοιωτές Android",
   "androidDeviceManager.api": "API",

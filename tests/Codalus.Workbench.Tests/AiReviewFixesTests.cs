@@ -115,7 +115,7 @@ public sealed partial class AiReviewFixesTests : IDisposable
 
         public string? Agent => "stand-in";
 
-        public Task<string> AnswerAsync(string agent, AiRoute route, string prompt, CancellationToken cancellationToken)
+        public Task<string> AnswerAsync(string agent, AiRoute route, string prompt, AiRequest? request, CancellationToken cancellationToken)
         {
             var question = Question().Match(prompt);
             var asked = int.Parse(question.Groups[1].Value, CultureInfo.InvariantCulture);

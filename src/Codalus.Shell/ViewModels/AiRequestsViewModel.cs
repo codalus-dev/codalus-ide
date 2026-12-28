@@ -158,6 +158,14 @@ public sealed class AiRequestsViewModel : ObservableObject
         UpdateCommands();
     }
 
+    /// <summary>Selects a request's reply: the action it was for says it failed.</summary>
+    public void Show(AiRequest request)
+    {
+        Refresh();
+        Selected = Rows.FirstOrDefault(r => r.Request == request) ?? Selected;
+        Part = 1;
+    }
+
     private void OnSelected()
     {
         OnPropertyChanged(nameof(HasSelection));
