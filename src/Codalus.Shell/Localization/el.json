@@ -5677,6 +5677,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 αρχείο χωρίς παρακολούθηση θα διαγραφεί.",
   "msg.gitChanges.onlyTheseFilesAreStashed": "Μόνο αυτά τα {0} αρχεία στο {1} μπαίνουν σε stash· οι αλλαγές αλλού παραμένουν.",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "Μόνο αυτά τα {0} αρχεία στο {1} μπαίνουν σε stash, {2} από αυτά χωρίς παρακολούθηση· οι αλλαγές αλλού παραμένουν.",
+  "msg.gitChanges.openFileNeedsAFile": "Δεν υπάρχει αρχείο για άνοιγμα: επιλέξτε πρώτα ένα στις «Αλλαγές Git» ή στην «Εξερεύνηση λύσεων».",
   "msg.gitChanges.operationContinueWhenReady": "{0} Συνέχεια όταν είστε έτοιμοι.",
   "msg.gitChanges.operationInRepository": "{0}: {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} Επιλύστε τις διενέξεις και, στη συνέχεια, επιλέξτε Συνέχεια.",

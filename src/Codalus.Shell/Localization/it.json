@@ -5677,6 +5677,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 file non monitorato verrà eliminato.",
   "msg.gitChanges.onlyTheseFilesAreStashed": "Solo questi {0} file in {1} vengono inseriti nello stash; le modifiche altrove restano.",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "Solo questi {0} file in {1} vengono inseriti nello stash, {2} dei quali non monitorati; le modifiche altrove restano.",
+  "msg.gitChanges.openFileNeedsAFile": "Nessun file da aprire: selezionarne prima uno in Modifiche Git o in Esplora soluzioni.",
   "msg.gitChanges.operationContinueWhenReady": "{0} Continuare quando si è pronti.",
   "msg.gitChanges.operationInRepository": "{0}: {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} Risolvere i conflitti, quindi scegliere Continua.",

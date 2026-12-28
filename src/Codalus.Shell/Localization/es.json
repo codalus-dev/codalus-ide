@@ -5677,6 +5677,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "Se eliminará 1 archivo sin seguimiento.",
   "msg.gitChanges.onlyTheseFilesAreStashed": "Solo estos {0} archivos de {1} se guardan en el alijo; los cambios de otros lugares permanecen.",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "Solo estos {0} archivos de {1} se guardan en el alijo, {2} de ellos sin seguimiento; los cambios de otros lugares permanecen.",
+  "msg.gitChanges.openFileNeedsAFile": "No hay ningún archivo que abrir: seleccione primero uno en Cambios de Git o en el Explorador de soluciones.",
   "msg.gitChanges.operationContinueWhenReady": "{0} Continúe cuando esté listo.",
   "msg.gitChanges.operationInRepository": "{0}: {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} Resuelva los conflictos y, a continuación, continúe.",
