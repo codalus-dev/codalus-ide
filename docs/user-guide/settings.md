@@ -245,6 +245,7 @@ Only the chosen scheme's own keys are bound, so menus and the shortcuts list sho
 
 Tools → Open Keyboard Shortcuts lists every command with its shortcut.
 - **Change a shortcut**: select a command and press the new key combination. Conflicts are shown.
+- **Commands that act on a selection**: a key for one of the [Git Changes menu's commands](git.md#the-git-changes-window), such as **Developer: Open File** or **Git: Stage**, acts on the row selected there.
 - **Where changes go**: `keybindings.json` in the user configuration folder (also editable as JSON).
 - **Chords**: shortcuts can be two-key chords, like `Ctrl+K Ctrl+D`.
 - **Context**: many shortcuts apply only in a context, such as an editor having focus.

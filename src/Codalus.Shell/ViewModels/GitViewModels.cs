@@ -2028,9 +2028,12 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// <summary>A node's menu from gitChanges/context: its path, section, kind (file, folder, repository) and the files shown; set by the shell.</summary>
     public Func<string, string, string, IReadOnlyList<string>, Avalonia.Controls.ContextMenu?>? MenuFor { get; set; }
 
+    /// <summary>A tree node's kind, as the menu's when-clauses read it.</summary>
+    public static string KindOf(GitChangeNode node) => node.IsRepository ? "repository" : node.IsFile ? "file" : "folder";
+
     /// <summary>The menu of a tree node (null when no entry applies).</summary>
     public Avalonia.Controls.ContextMenu? MenuOf(GitChangeNode node) =>
-        MenuFor?.Invoke(node.FullPath, node.Section, node.IsRepository ? "repository" : node.IsFile ? "file" : "folder", [.. node.Rows.Select(r => r.Status.Path)]);
+        MenuFor?.Invoke(node.FullPath, node.Section, KindOf(node), [.. node.Rows.Select(r => r.Status.Path)]);
 
     /// <summary>The menu of a list row (a file).</summary>
     public Avalonia.Controls.ContextMenu? MenuOf(GitFileRow row) =>

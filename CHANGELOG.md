@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.8.0
+
+**Fixed and changed since 1.7.0:**
+- **Fixed: a key bound to a command of Git Changes' context menu didn't act on the selected file** ([user guide](docs/user-guide/git.md#the-git-changes-window)): **Open File** failed with "expects a file path or file: URI", **Stage**, **Discard Changes…** and others did nothing, and **Copy Path** took the file selected in Solution Explorer. They now act on the selected row as the menu does, and the menu shows their keys. Open File's key also opens the file of the diff you're in, or the one selected in Solution Explorer.
+
 ## 1.7.0
 
 **New since 1.6.0:**

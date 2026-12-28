@@ -5621,6 +5621,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 個の未追跡ファイルが削除されます。",
   "msg.gitChanges.onlyTheseFilesAreStashed": "{1} 内のこれら {0} 個のファイルのみがスタッシュされます。他の場所の変更はそのままです。",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "{1} 内のこれら {0} 個のファイル (うち未追跡 {2} 個) のみがスタッシュされます。他の場所の変更はそのままです。",
+  "msg.gitChanges.openFileNeedsAFile": "開くファイルがありません。先に Git の変更またはソリューション エクスプローラーでファイルを選択してください。",
   "msg.gitChanges.operationContinueWhenReady": "{0} 準備ができたら続行してください。",
   "msg.gitChanges.operationInRepository": "{0}: {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} 競合を解決してから、続行してください。",

@@ -211,6 +211,14 @@ public sealed partial class GitChangesView : UserControl, IPaneView
         _reported?.SetViewShown(this, shown);
     }
 
+    /// <summary>
+    /// The selected row (a <see cref="GitFileRow"/> or <see cref="GitChangeRow"/>) of the list or tree that has the keyboard:
+    /// what a key bound to one of the menu's commands acts on. Null while the focus is elsewhere in the window (the commit
+    /// message, the filter).
+    /// </summary>
+    internal object? FocusedRow =>
+        new ListBox[] { StagedList, ChangesList, ConflictList, StagedTree, ChangesTree, ConflictTree }.FirstOrDefault(l => l.IsKeyboardFocusWithin)?.SelectedItem;
+
     private static object? RowAt(object? source) =>
         (source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext;
 

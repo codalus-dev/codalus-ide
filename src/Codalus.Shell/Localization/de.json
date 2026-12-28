@@ -5621,6 +5621,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 nicht nachverfolgte Datei wird gelöscht.",
   "msg.gitChanges.onlyTheseFilesAreStashed": "Nur diese {0} Dateien unter {1} werden gestasht; Änderungen an anderer Stelle bleiben.",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "Nur diese {0} Dateien unter {1} werden gestasht, davon {2} nicht nachverfolgt; Änderungen an anderer Stelle bleiben.",
+  "msg.gitChanges.openFileNeedsAFile": "Keine Datei zum Öffnen: Wählen Sie zuerst eine unter „Git-Änderungen“ oder im Projektmappen-Explorer aus.",
   "msg.gitChanges.operationContinueWhenReady": "{0} Klicken Sie auf „Fortsetzen“, wenn Sie bereit sind.",
   "msg.gitChanges.operationInRepository": "{0}: {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} Lösen Sie die Konflikte, und klicken Sie dann auf „Fortsetzen“.",
