@@ -34,7 +34,12 @@ set -euo pipefail
 # the last command.
 phase="start"
 key_file=""
-step() { phase="$1"; echo "== $1"; }
+# CODALUS_PACKAGE_STEPS_FD also gets each step's name: eng/test-update.sh keeps the output in a log and shows only those.
+step() {
+  phase="$1"
+  echo "== $1"
+  [ -z "${CODALUS_PACKAGE_STEPS_FD:-}" ] || echo "   $1" >&"$CODALUS_PACKAGE_STEPS_FD"
+}
 on_exit() {
   local status=$? command="$BASH_COMMAND"
   [ -z "$key_file" ] || rm -f "$key_file"
