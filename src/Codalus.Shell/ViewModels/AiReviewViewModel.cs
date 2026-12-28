@@ -76,6 +76,15 @@ public sealed class AiReviewCommentViewModel(AiReviewComment comment, string rel
 
     public string Text => Comment.Text;
 
+    /// <summary>AI is writing its fix, or its fix shows to apply.</summary>
+    public bool IsFixing
+    {
+        get => _isFixing;
+        internal set => SetField(ref _isFixing, value);
+    }
+
+    private bool _isFixing;
+
     public string FileName { get; } = Path.GetFileName(comment.Path);
 
     public string Folder { get; } = Path.GetDirectoryName(relativePath.Replace('/', Path.DirectorySeparatorChar)) ?? string.Empty;
@@ -342,6 +351,7 @@ public sealed class AiReviewViewModel : ObservableObject
         }
 
         _fixing = true;
+        comment.IsFixing = true;
         Requery();
         try
         {
@@ -353,6 +363,7 @@ public sealed class AiReviewViewModel : ObservableObject
         finally
         {
             _fixing = false;
+            comment.IsFixing = false;
             Requery();
         }
     }

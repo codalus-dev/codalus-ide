@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.8.0
+
+**Fixed and changed since 1.7.0:**
+- **Fix with AI shows that it's working** ([user guide](docs/user-guide/ai.md#review-changes-before-a-commit)): while AI writes a fix, for a comment of an AI review or for an error, a bar over the code and the status bar say so, both with **Cancel**, and the comment says *Fixing…* in the review. Only a short message in the status bar did, and then the fix's window opened. You can edit the rest of the file meanwhile: the fix goes where its lines are now.
+
 ## 1.7.0
 
 **New since 1.6.0:**

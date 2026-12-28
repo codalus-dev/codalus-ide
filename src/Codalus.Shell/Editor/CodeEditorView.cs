@@ -32,6 +32,8 @@ public sealed class CodeEditorView : UserControl, IPaneView
     private readonly Border _largeFileBar;
     private readonly Border _readOnlyBar;
     private readonly TextBlock _readOnlyText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border _workBar;
+    private readonly TextBlock _workText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Popup _hover = new() { IsLightDismissEnabled = true };
     private readonly Popup _exception = new() { IsLightDismissEnabled = true };
     private PeekPresenter? _peek;
@@ -125,6 +127,8 @@ public sealed class CodeEditorView : UserControl, IPaneView
         AutomationProperties.SetName(_readOnlyBar, Localizer.Get("msg.editor.readOnlyFile", "This file is read-only"));
         _readOnlyBar.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Shell.Border"));
         UpdateReadOnlyBar();
+        _workBar = CreateWorkBar();
+        UpdateWorkBar();
         _lightbulb.Click += (_, _) => _ = _services.ShowCodeActionsAsync();
         AutomationProperties.SetName(_lightbulb, Localizer.Get("msg.editor.showQuickActions", "Show quick actions (Ctrl+.)"));
         ToolTip.SetTip(_lightbulb, Localizer.Get("msg.editor.quickActions", "Quick actions (Ctrl+.)"));
@@ -143,6 +147,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
         layout.Children.Add(_largeFileBar);
         layout.Children.Add(_contextBar);
         layout.Children.Add(_navigationBar);
+        layout.Children.Add(_workBar); // right over the text it's about
         layout.Children.Add(_editors);
         var root = new Panel();
         root.Children.Add(layout);
@@ -189,7 +194,60 @@ public sealed class CodeEditorView : UserControl, IPaneView
         {
             Ui.Post(UpdateReadOnlyBar);
         }
+        else if (e.PropertyName == nameof(CodeDocument.Work))
+        {
+            Ui.Post(UpdateWorkBar);
+        }
     }
+
+    /// <summary>The bar that says what the IDE is working out for the document (AI writing a fix), with Cancel.</summary>
+    private Border CreateWorkBar()
+    {
+        var cancel = new Button { Content = Localizer.Get("msg.editor.cancelWork", "Cancel"), Classes = { "link" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        cancel.Click += (_, _) => _document.Model.Work?.Cancel();
+        DockPanel.SetDock(cancel, Avalonia.Controls.Dock.Right);
+        AutomationProperties.SetLiveSetting(_workText, AutomationLiveSetting.Polite);
+        var progress = new ProgressBar { IsIndeterminate = true, Height = 2, MinHeight = 2 };
+        progress.Bind(AutomationProperties.NameProperty, _workText.GetObservable(TextBlock.TextProperty));
+        var bar = new Border
+        {
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    new DockPanel
+                    {
+                        Margin = new Thickness(8, 3),
+                        Children =
+                        {
+                            cancel,
+                            new Icon { Kind = "sparkle", Width = 14, Height = 14, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, [DockPanel.DockProperty] = Avalonia.Controls.Dock.Left },
+                            _workText,
+                        },
+                    },
+                    progress,
+                },
+            },
+            IsVisible = false,
+        };
+        bar.Bind(Border.BackgroundProperty, this.GetResourceObservable("Shell.Panel"));
+        DockPanel.SetDock(bar, Avalonia.Controls.Dock.Top);
+        return bar;
+    }
+
+    private void UpdateWorkBar()
+    {
+        if (_document.Model.Work is { } work)
+        {
+            _workText.Text = work.Text;
+            ToolTip.SetTip(_workText, work.Text); // trimmed in a narrow editor
+        }
+
+        _workBar.IsVisible = _document.Model.Work is not null;
+    }
+
+    /// <summary>The bar over the text while the IDE works something out for the document (tests).</summary>
+    internal Border WorkBar => _workBar;
 
     public TextEditor Editor => _primary?.Editor ?? throw new InvalidOperationException("The view is not attached.");
 

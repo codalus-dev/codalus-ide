@@ -78,7 +78,7 @@ Where AI can help with something the IDE already shows, there's an action for it
 - **The exception helper: Ask AI.** When the debugger stops on an exception, Ask AI asks AI Chat why it was thrown, with the exception, its stack, the call stack and the code around the current statement.
 - **Test Explorer: Ask AI Why It Fails** (on a failed test's context menu, or **Tools > AI**) asks AI Chat with the test's message, expected and actual values, stack, output and test file.
 - **The debugger's values: Ask AI About the Value** (the menu of a value in Locals, Autos, Watch, QuickWatch and data tips) asks AI Chat whether the value is what the code expects there, with the value, its type and expression, the code around the current statement and the call stack.
-- **The editor: AI > Fix with AI** fixes the error or warning at the caret: the lines around it go to the model, and the fix shows in a preview before it is applied.
+- **The editor: AI > Fix with AI** fixes the error or warning at the caret: the lines around it go to the model, and the fix shows in a preview before it is applied. While AI writes it, a bar over the code and the status bar say so, both with **Cancel**; you can go on editing the rest of the file meanwhile.
 - **Quick actions (`Ctrl+.`)**: after the language's fixes and refactorings come **Fix with AI** and **Explain with AI** for the first error or warning on the line, and **Generate Tests with AI**, marked *AI*.
 - **The Error List**: a row's menu has **Fix with AI** (it opens the file at the error and fixes it as above) and **Explain with AI** (AI Chat explains it, with the lines around it), beside **Go To** and **Copy**.
 - **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); the assistant creates the test file through the preview.
@@ -89,7 +89,7 @@ Where AI can help with something the IDE already shows, there's an action for it
 *From 1.7.* **Git > Review Changes with AI** (the review button beside ✦ in Git Changes, **Tools > AI**, or the palette) reviews what **Commit** will commit: the staged changes, or, when nothing is staged, all of them, new files included. The comments open in a tab, **AI Review**, the most serious first, each with a severity (High, Medium, Low), its file and its line.
 
 - **`Enter` or a double-click** opens the file's diff at the line. The comments also show in the diffs themselves, above their lines: click one to read all of it.
-- **Fix with AI** (✦ on the comment, in its menu and in the diff) opens the file and shows a fix to apply, as for an error. Save the file (and stage it, if you reviewed staged changes) to commit the fix.
+- **Fix with AI** (✦ on the comment, in its menu and in the diff) opens the file and, once AI has written it, shows a fix to apply, as for an error, with the same bar and **Cancel** while it waits. Save the file (and stage it, if you reviewed staged changes) to commit the fix.
 - **Dismiss** (`Delete`) takes the comment off the list.
 - **Review Again** reviews the changes as they are now; **Stop** ends a review that's running.
 

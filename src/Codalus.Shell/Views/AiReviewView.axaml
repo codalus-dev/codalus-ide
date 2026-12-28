@@ -76,6 +76,11 @@
             <StackPanel Spacing="4" Background="Transparent">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" Margin="8,0,0,0">
+                  <!-- As Git Changes' "Writing with AI…". -->
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,6,0" VerticalAlignment="Center" IsVisible="{Binding IsFixing}">
+                    <ProgressBar IsIndeterminate="True" Width="36" MinWidth="0" Height="2" MinHeight="2" VerticalAlignment="Center" />
+                    <TextBlock Classes="muted small" Text="{l:T aiReview.fixing}" VerticalAlignment="Center" />
+                  </StackPanel>
                   <Button Classes="toolbar icon" controls:ButtonIcon.Kind="sparkle" IsTabStop="False" Command="{Binding $parent[UserControl].((vm:AiReviewViewModel)DataContext).FixCommand}" CommandParameter="{Binding}" IsVisible="{Binding $parent[UserControl].((vm:AiReviewViewModel)DataContext).CanFix}" ToolTip.Tip="{l:T aiReview.fixTip}" AutomationProperties.Name="{l:T aiReview.fix}" />
                   <Button Classes="toolbar icon" controls:ButtonIcon.Kind="close" IsTabStop="False" Command="{Binding $parent[UserControl].((vm:AiReviewViewModel)DataContext).DismissCommand}" CommandParameter="{Binding}" ToolTip.Tip="{l:T aiReview.dismissTip}" AutomationProperties.Name="{l:T aiReview.dismiss}" />
                 </StackPanel>
