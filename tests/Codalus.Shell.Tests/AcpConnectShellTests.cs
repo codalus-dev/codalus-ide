@@ -263,7 +263,7 @@ public sealed class AcpConnectShellTests
         await using var f = ShellFixture.Create();
         StandIns(f, "ACP_FAKE_AUTH=1");
         var dialog = await ConnectFromOffStateAsync(f, "Grok Build");
-        Assert.Equal("External agent · xAI · @xai-official/grok 1.0.121", dialog.Context);
+        Assert.Equal("External agent · xAI · @xai-official/grok 1.0.122", dialog.Context);
         Assert.Equal(["Grok account", "API key", "I'm signed in already"], dialog.SignInOptions.Select(o => o.Name));
         dialog.SignInOptions.Single(o => o.Id == "apikey").IsSelected = true;
         dialog.ApiKey = "xai-not-a-key-of-anyones-0123456789";
@@ -288,7 +288,7 @@ public sealed class AcpConnectShellTests
     {
         await using var f = ShellFixture.Create();
         await f.Shell.Workbench.Settings.SetAsync(AiService.EnabledSetting, JsonSerializer.SerializeToElement(true), SettingScope.User, CancellationToken.None);
-        var entry = JsonSerializer.SerializeToElement(new { grok = new { command = Dotnet, args = new[] { StandInAgent }, template = "grok@1.0.121" } }); // the stand-in, never npx
+        var entry = JsonSerializer.SerializeToElement(new { grok = new { command = Dotnet, args = new[] { StandInAgent }, template = "grok@1.0.122" } }); // the stand-in, never npx
         await f.Shell.Workbench.Settings.SetAsync(AcpAgents.AgentsSetting, entry, SettingScope.User, CancellationToken.None);
         await ShellFixture.PumpUntil(() => f.Shell.ExternalAgents.Configured.ContainsKey("grok"));
 
