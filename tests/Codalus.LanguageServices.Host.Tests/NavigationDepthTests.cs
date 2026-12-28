@@ -109,13 +109,41 @@ public sealed partial class LanguageServiceTests
         var resolved = new List<CodeLens>();
         foreach (var lens in lenses.Where(l => l.Range.Start.Line == interfaceLine))
         {
-            resolved.Add(await fixture.Client.ResolveCodeLensAsync(lens, Ct));
+            resolved.Add(await ResolveWithCountAsync(lens));
         }
 
         Assert.Contains(resolved, l => l.Command!.Title == "3 implementations" && l.Command.CommandId == "editor.action.goToImplementation");
         var references = resolved.Single(l => l.Command!.Title.EndsWith("references", StringComparison.Ordinal) || l.Command.Title == "1 reference");
         Assert.Equal("2 references", references.Command!.Title); // Shape's base list and Geometry.Scale's parameter
         Assert.Equal(2, references.Command.Arguments!.Length);
+    }
+
+    /// <summary>
+    /// A lens with its count, asked for as the editor does: without a command the solution is loading, and the next
+    /// status says when to ask again. The class's tests share a solution, and a file that the test before added has its
+    /// projects loaded again (Windows CI, run 52241653328).
+    /// </summary>
+    private async Task<CodeLens> ResolveWithCountAsync(CodeLens lens)
+    {
+        using var status = new SemaphoreSlim(0);
+        void OnStatus(object? sender, (string LanguageId, WorkspaceStatusParams Status) e) => status.Release();
+        fixture.Languages.StatusChanged += OnStatus;
+        try
+        {
+            while (true)
+            {
+                if (await fixture.Client.ResolveCodeLensAsync(lens, Ct) is { Command: not null } resolved)
+                {
+                    return resolved;
+                }
+
+                Assert.True(await status.WaitAsync(LanguageFixture.Timeout, Ct), $"No status after a lens without a count: {fixture.Languages.Status("csharp")}, loading {fixture.Languages.IsLoading}.\n{fixture.Languages.ProjectHistory()}");
+            }
+        }
+        finally
+        {
+            fixture.Languages.StatusChanged -= OnStatus;
+        }
     }
 
     [Fact]
