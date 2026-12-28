@@ -3337,6 +3337,7 @@
   "msg.acp.thinking": "Pensando",
   "msg.acp.thinkingNow": "Pensando…",
   "msg.acp.thought": "Pensó",
+  "msg.acp.toolInput": "Entrada de la herramienta:",
   "msg.acp.turnLimit": "El agente alcanzó su límite de solicitudes por turno.",
   "msg.acp.withEnvironment": "Con estas variables de entorno:",
   "msg.addNewItem.addsTo": "Se agrega a {0}",

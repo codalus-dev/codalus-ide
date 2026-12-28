@@ -56,6 +56,8 @@ namespace Codalus.Tests;
 /// <item><c>read &lt;path&gt; [line limit]</c>: a read tool call with a location, then <c>fs/read_text_file</c>; the message has what it got.</item>
 /// <item><c>write &lt;path&gt;</c>: an edit tool call, then <c>fs/write_text_file</c> of "written by the agent\n".</item>
 /// <item><c>permission</c>: <c>session/request_permission</c> with all four option kinds; the message says the outcome.</item>
+/// <item><c>editask &lt;path&gt;</c>: replaces "Hi" with "Hello" as Grok Build does: a diff of that part alone, then <c>session/request_permission</c> without it, then <c>fs/write_text_file</c>.</item>
+/// <item><c>createask</c>: <c>session/request_permission</c> for a new file, its text in the raw input alone.</item>
 /// <item><c>run &lt;command line&gt;</c>: <c>terminal/create</c>, a tool call that shows it, wait, output, release.</item>
 /// <item><c>diff &lt;path&gt;</c>: writes the file itself and reports a completed edit with its diff.</item>
 /// <item><c>slow</c>: a tool call that runs until <c>session/cancel</c>, with a permission request pending.</item>
@@ -589,6 +591,56 @@ public static class StandInAcpAgent
                 case "permission":
                     var outcome = await PermissionAsync("perm_1").ConfigureAwait(false);
                     await ChunkAsync("agent_message_chunk", "Permission: " + outcome).ConfigureAwait(false);
+                    return "end_turn";
+
+                case "createask":
+                    await RequestAsync("session/request_permission", new JsonObject
+                    {
+                        ["sessionId"] = _sessionId,
+                        ["toolCall"] = new JsonObject
+                        {
+                            ["toolCallId"] = "create_1",
+                            ["title"] = "Write `New.cs`",
+                            ["kind"] = "edit",
+                            ["rawInput"] = new JsonObject { ["file_path"] = "New.cs", ["content"] = "class New;\r\nvar a = \"\\n\";\n" },
+                        },
+                        ["options"] = new JsonArray(new JsonObject { ["optionId"] = "reject", ["name"] = "No", ["kind"] = "reject_once" }),
+                    }).ConfigureAwait(false);
+                    return "end_turn";
+
+                case "editask":
+                    // As Grok Build 1.0.121 does: the diff of the replaced part in an update of the call, then the request without it.
+                    var part = new JsonObject { ["type"] = "diff", ["path"] = rest, ["oldText"] = "\"Hi\"\n", ["newText"] = "\"Hello\"\n" };
+                    await UpdateAsync(new JsonObject { ["sessionUpdate"] = "tool_call", ["toolCallId"] = "edit_1", ["title"] = "search_replace" }).ConfigureAwait(false);
+                    await UpdateAsync(new JsonObject
+                    {
+                        ["sessionUpdate"] = "tool_call_update",
+                        ["toolCallId"] = "edit_1",
+                        ["kind"] = "edit",
+                        ["title"] = $"Edit `{rest}`",
+                        ["content"] = new JsonArray(part.DeepClone()),
+                    }).ConfigureAwait(false);
+                    var allowed = await RequestAsync("session/request_permission", new JsonObject
+                    {
+                        ["sessionId"] = _sessionId,
+                        ["toolCall"] = new JsonObject
+                        {
+                            ["toolCallId"] = "edit_1",
+                            ["title"] = $"Edit `{rest}`",
+                            ["kind"] = "edit",
+                            ["rawInput"] = new JsonObject { ["variant"] = "SearchReplace", ["file_path"] = rest, ["old_string"] = "\"Hi\"\n", ["new_string"] = "\"Hello\"\n", ["replace_all"] = true },
+                        },
+                        ["options"] = new JsonArray(
+                            new JsonObject { ["optionId"] = "allow", ["name"] = "Yes", ["kind"] = "allow_once" },
+                            new JsonObject { ["optionId"] = "reject", ["name"] = "No", ["kind"] = "reject_once" }),
+                    }).ConfigureAwait(false);
+                    if (allowed["outcome"]?["optionId"]?.GetValue<string>() == "allow")
+                    {
+                        var before = (await RequestAsync("fs/read_text_file", new JsonObject { ["sessionId"] = _sessionId, ["path"] = rest }).ConfigureAwait(false))["content"]!.GetValue<string>();
+                        await RequestAsync("fs/write_text_file", new JsonObject { ["sessionId"] = _sessionId, ["path"] = rest, ["content"] = before.Replace("\"Hi\"\n", "\"Hello\"\n", StringComparison.Ordinal) }).ConfigureAwait(false);
+                        await UpdateAsync(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "edit_1", ["status"] = "completed", ["content"] = new JsonArray(part.DeepClone()) }).ConfigureAwait(false);
+                    }
+
                     return "end_turn";
 
                 case "run":

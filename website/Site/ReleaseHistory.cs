@@ -4,7 +4,7 @@ namespace Codalus.Website.Site;
 /// <param name="Name">The version without its patch number (<c>1.5</c>).</param>
 /// <param name="First">The minor release itself (<c>1.5.0</c>), which has its new features.</param>
 /// <param name="Updates">Its patch releases, newest first.</param>
-/// <param name="Showcase">Its major features with their pictures, or none before 1.4.</param>
+/// <param name="Showcase">Its major features with their pictures, or none before 1.0.</param>
 internal sealed record MinorRelease(string Name, ReleaseNote First, IReadOnlyList<ReleaseNote> Updates, ReleaseShowcase? Showcase)
 {
     /// <summary>Its section's id on the Release history page.</summary>

@@ -3337,6 +3337,7 @@
   "msg.acp.thinking": "思考",
   "msg.acp.thinkingNow": "思考中…",
   "msg.acp.thought": "思考済み",
+  "msg.acp.toolInput": "ツールの入力:",
   "msg.acp.turnLimit": "エージェントが 1 ターンあたりの要求の上限に達しました。",
   "msg.acp.withEnvironment": "次の環境変数を使用:",
   "msg.addNewItem.addsTo": "追加先: {0}",

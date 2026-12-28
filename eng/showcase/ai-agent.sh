@@ -8,9 +8,7 @@ port=5317
 
 prepare() {
   local app="$WORK/src/HelloApp"
-  _hello_prepare
-  printf 'using Greetings;\n\nstring[] names = ["Ada", "Grace", "Linus"];\n\nforeach (var name in names)\n{\n    Console.WriteLine(Greeter.Greet(name));\n}\n' > "$app/src/Hello/Program.cs"
-  git -C "$app" -c user.name=Demo -c user.email=demo@example.com commit -qam "Greet everyone"
+  _greet_prepare
   OPEN=("$app/HelloApp.slnx" --open "$app/src/Greetings/Greeter.cs")
   SETTINGS="  \"ai.enabled\": true,
   \"ai.provider\": \"openai\",
@@ -19,6 +17,14 @@ prepare() {
   answers > "$WORK/answers.json"
   python3 -I "$root/eng/showcase/model-stand-in.py" "$port" "$WORK/answers.json" > "$WORK/model.log" 2>&1 &
   MODEL_PID=$!
+}
+
+# HelloApp, with everyone greeted.
+_greet_prepare() {
+  local app="$WORK/src/HelloApp"
+  _hello_prepare
+  printf 'using Greetings;\n\nstring[] names = ["Ada", "Grace", "Linus"];\n\nforeach (var name in names)\n{\n    Console.WriteLine(Greeter.Greet(name));\n}\n' > "$app/src/Hello/Program.cs"
+  git -C "$app" -c user.name=Demo -c user.email=demo@example.com commit -qam "Greet everyone"
 }
 
 # The stand-in model's answers (eng/showcase/model-stand-in.py).

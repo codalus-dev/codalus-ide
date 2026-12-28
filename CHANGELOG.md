@@ -35,6 +35,8 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Code maps and diagrams**: Zoom to Fit fits a large one that needs less than 10 %, and the context menu opened from the keyboard is at its node.
 - **Fixed: Connect said "you aren't signed in" when an agent refused the API key**: it now says that the key wasn't accepted, and **Use Another Key…** goes back to it.
 - **Fixed: Escape didn't cancel Connect while it tested the connection or installed something**, for example while an agent waited for its sign-in in the browser.
+- **Fixed: an external agent's permission to edit a file could show raw JSON** instead of the change (Grok Build): it shows the lines removed and added, then the rest of the tool's input. An edit you approved no longer says that the file changed on disk.
+- **Fixed: on Linux and macOS, a project could fail to restore in the IDE but not with `dotnet restore`** when its package sources didn't have `Microsoft.WindowsDesktop.App.Ref`: the IDE asked for the Windows reference assemblies for every project, and now only for those that target Windows.
 - **Fixed: every command of an agent that sets `NPM_CONFIG_PROGRESS` was refused**: that variable and three like it only change how progress is drawn, so an agent may set them now.
 - **Fixed: text and buttons of dialogs were cut off in a narrow window**: the ways to sign in in Connect, and the buttons of a dialog that has many.
 - **Fixed: thin lines showed in the terminal between the rows of a painted background**, most visibly in a light theme.

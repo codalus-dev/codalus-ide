@@ -3337,6 +3337,7 @@
   "msg.acp.thinking": "Denkt nach",
   "msg.acp.thinkingNow": "Denkt nach…",
   "msg.acp.thought": "Überlegung",
+  "msg.acp.toolInput": "Eingabe des Tools:",
   "msg.acp.turnLimit": "Der Agent hat sein Limit an Anforderungen für einen Durchgang erreicht.",
   "msg.acp.withEnvironment": "Mit diesen Umgebungsvariablen:",
   "msg.addNewItem.addsTo": "Wird zu {0} hinzugefügt",

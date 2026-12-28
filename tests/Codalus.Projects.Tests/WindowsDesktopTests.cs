@@ -9,7 +9,7 @@ namespace Codalus.Projects.Tests;
 
 /// <summary>
 /// WinForms and WPF projects (M40a, ADR 0071) in the real build host on a copy of samples/WindowsDesktop, on every OS:
-/// on Linux and macOS the host sets <c>EnableWindowsTargeting</c>, so they restore, load with their XAML as additional
+/// on Linux and macOS the host sets <c>EnableWindowsTargeting</c> in them, so they restore, load with their XAML as additional
 /// files, and build, and the WPF markup compiler's errors come back with their file and line.
 /// </summary>
 public sealed class WindowsDesktopTests : IAsyncLifetime
@@ -82,15 +82,51 @@ public sealed class WindowsDesktopTests : IAsyncLifetime
     public void The_build_host_enables_windows_targeting_off_windows_unless_it_is_set()
     {
         var environment = new Dictionary<string, string?>();
-        Assert.False(WindowsDesktop.EnableWindowsTargeting(windows: true, n => environment.GetValueOrDefault(n), (n, v) => environment[n] = v));
+        var directory = Path.Combine(_root, "targets");
+        bool Enable(bool windows, string? folder = null) => WindowsDesktop.EnableWindowsTargeting(windows, folder ?? directory, n => environment.GetValueOrDefault(n), (n, v) => environment[n] = v);
+        Assert.False(Enable(windows: true));
         Assert.Empty(environment);
 
-        Assert.True(WindowsDesktop.EnableWindowsTargeting(windows: false, n => environment.GetValueOrDefault(n), (n, v) => environment[n] = v));
-        Assert.Equal("true", environment["EnableWindowsTargeting"]);
+        Assert.True(Enable(windows: false));
+        Assert.Equal(["AfterMicrosoftNETSdkTargets"], environment.Keys);
+        Assert.Equal(WindowsDesktop.WindowsTargetingTargetsText, File.ReadAllText(environment["AfterMicrosoftNETSdkTargets"]!));
+
+        // The user's own file keeps its place, and so does a folder that can't be written: every project then has the property.
+        environment = new() { ["AfterMicrosoftNETSdkTargets"] = "/mine.targets" };
+        Assert.True(Enable(windows: false));
+        Assert.Equal(("/mine.targets", "true"), (environment["AfterMicrosoftNETSdkTargets"], environment["EnableWindowsTargeting"]));
+        environment = [];
+        Assert.True(Enable(windows: false, Path.Combine(directory, "Codalus.WindowsTargeting.targets", "under-a-file")));
+        Assert.Equal(["EnableWindowsTargeting"], environment.Keys);
 
         environment["EnableWindowsTargeting"] = "false"; // the user's own value wins
-        Assert.False(WindowsDesktop.EnableWindowsTargeting(windows: false, n => environment.GetValueOrDefault(n), (n, v) => environment[n] = v));
+        Assert.False(Enable(windows: false));
         Assert.Equal("false", environment["EnableWindowsTargeting"]);
+    }
+
+    /// <summary>
+    /// A library whose only package source doesn't have the Windows desktop reference pack restores off Windows, as with
+    /// <c>dotnet restore</c>: the SDK would download the pack for every project with EnableWindowsTargeting.
+    /// </summary>
+    [Fact]
+    public async Task A_plain_library_restores_without_the_windows_desktop_pack()
+    {
+        var folder = Path.Combine(_root, "Plain");
+        var project = Path.Combine(folder, "Contoso.Plain.csproj");
+        Directory.CreateDirectory(Path.Combine(folder, "feed"));
+        await File.WriteAllTextAsync(project, """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>""", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "nuget.config"), """
+            <configuration>
+              <config><add key="globalPackagesFolder" value="packages" /></config>
+              <packageSources><clear /><add key="feed" value="feed" /></packageSources>
+              <fallbackPackageFolders><clear /></fallbackPackageFolders>
+            </configuration>
+            """, TestContext.Current.CancellationToken);
+        var restored = new System.Collections.Concurrent.ConcurrentQueue<(string State, string? Message)>();
+        _solutions.RestoreStateChanged += (_, e) => restored.Enqueue((e.State, e.Message));
+        await _solutions.OpenAsync(project, trusted: true, restore: true, Timeout());
+        await WaitUntilAsync(() => restored.Any(r => r.State is "succeeded" or "failed"), () => $"restore: {string.Join(", ", restored)}");
+        Assert.DoesNotContain(restored, r => r.State == "failed");
     }
 
     [Fact]
