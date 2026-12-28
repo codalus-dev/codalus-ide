@@ -32,6 +32,7 @@ public sealed partial class GitCompareView : UserControl
                 e.Handled = true;
             }
         }, RoutingStrategies.Tunnel);
+        ReviewButton.Click += (_, _) => _ = (DataContext as GitCompareViewModel)?.Review?.Invoke();
         RefreshButton.Click += (_, _) => _ = (DataContext as GitCompareViewModel)?.LoadAsync();
         HistoryButton.Click += (_, _) => _ = (DataContext as GitCompareViewModel)?.ShowHistory?.Invoke();
     }

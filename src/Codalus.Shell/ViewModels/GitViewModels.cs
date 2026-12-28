@@ -1432,7 +1432,7 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
             : Localizer.Get("msg.gitChanges.commitAllAndSync", "Commit All and Sync");
 
     /// <summary>A message is required, and something to commit (or the last commit to amend).</summary>
-    public bool CanCommit => !string.IsNullOrWhiteSpace(_message) && (HasStaged || HasChanges || Amend);
+    public bool CanCommit => !_isCheckingCommit && !string.IsNullOrWhiteSpace(_message) && (HasStaged || HasChanges || Amend);
 
     /// <summary>Amend is one repository's: hidden while all are shown.</summary>
     public bool CanAmend => !_isAllRepositories;
@@ -1901,14 +1901,56 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     public Task OpenDiffAsync(GitFileRow row) => _openDiff(row.Status.Path, row.Staged);
 
     /// <summary>
-    /// Commits the staged changes, or with <paramref name="all"/> every change (untracked files too: they're staged
-    /// first); clears the message on success.
+    /// Asked before a commit is made, set by the shell (the AI review of each commit, M94): false and there's no commit,
+    /// the shell having said why.
     /// </summary>
-    public async Task CommitAsync(bool all)
+    public Func<Task<bool>>? BeforeCommit { get; set; }
+
+    /// <summary>The commit waits for <see cref="BeforeCommit"/>: Commit waits too, so it's asked once.</summary>
+    public bool IsCheckingCommit
+    {
+        get => _isCheckingCommit;
+        private set
+        {
+            if (SetField(ref _isCheckingCommit, value))
+            {
+                OnPropertyChanged(nameof(CanCommit));
+            }
+        }
+    }
+
+    private bool _isCheckingCommit;
+
+    /// <summary>
+    /// Commits the staged changes, or with <paramref name="all"/> every change (untracked files too: they're staged
+    /// first); clears the message on success. False when <see cref="BeforeCommit"/> kept it from being made.
+    /// </summary>
+    public async Task<bool> CommitAsync(bool all)
     {
         if (string.IsNullOrWhiteSpace(Message))
         {
             throw new GitException(Localizer.Get("msg.gitChanges.enterCommitMessage", "Enter a commit message."), -1);
+        }
+
+        if (BeforeCommit is { } check)
+        {
+            if (_isCheckingCommit)
+            {
+                return false;
+            }
+
+            IsCheckingCommit = true;
+            try
+            {
+                if (!await check().ConfigureAwait(true))
+                {
+                    return false;
+                }
+            }
+            finally
+            {
+                IsCheckingCommit = false;
+            }
         }
 
         if (_isAllRepositories)
@@ -1929,6 +1971,7 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
         _amend = false;
         OnPropertyChanged(nameof(Amend));
         Message = string.Empty;
+        return true;
     }
 
     /// <summary>
@@ -1968,7 +2011,11 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// <summary>Commits (staged changes when there are some, otherwise all), then pushes, or with <paramref name="sync"/> pulls and pushes.</summary>
     public async Task CommitAndPushAsync(bool sync)
     {
-        await CommitAsync(all: !HasStaged).ConfigureAwait(true);
+        if (!await CommitAsync(all: !HasStaged).ConfigureAwait(true))
+        {
+            return;
+        }
+
         await _run(sync ? "git.sync" : "git.push").ConfigureAwait(true);
     }
 

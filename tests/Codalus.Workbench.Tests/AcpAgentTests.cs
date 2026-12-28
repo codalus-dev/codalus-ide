@@ -376,6 +376,45 @@ public sealed partial class AcpAgentTests : IAsyncDisposable
         Assert.Contains("session/request_permission delete \"Delete the build output\"", AiLog, StringComparison.Ordinal);
     }
 
+    /// <summary>Grok Build sends an edit's diff before it asks, and the request has only the tool's input.</summary>
+    [Fact]
+    public async Task A_permission_shows_the_diff_its_tool_call_had_and_not_its_texts_as_json()
+    {
+        await ConfigureAsync();
+        _host.Permission = _ => null;
+        await AskAsync("editask src/Greeter.cs");
+        var prompt = _host.Permissions.Single();
+        Assert.Equal(new AiStepDiff("src/Greeter.cs", "\"Hi\"\n", "\"Hello\"\n", false), Assert.Single(prompt.Diffs));
+        Assert.DoesNotContain("Hello", prompt.RawInput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hi", prompt.RawInput, StringComparison.Ordinal);
+        Assert.Contains("\"replace_all\": true", prompt.RawInput, StringComparison.Ordinal); // it changes what the edit does
+        Assert.Contains("\"file_path\": \"src/Greeter.cs\"", prompt.RawInput, StringComparison.Ordinal);
+    }
+
+    /// <summary>Its diff has the replaced part, the write the whole file: it was reviewed all the same, and the editor has it.</summary>
+    [Fact]
+    public async Task An_approved_edit_whose_diff_is_a_part_of_the_file_counts_as_reviewed()
+    {
+        await ConfigureAsync();
+        File.WriteAllText(Path.Combine(_root, "src", "Greeter.cs"), "first\n\"Hi\"\nlast\n");
+        _host.Apply = true;
+        _host.Permission = p => p.Options.Single(o => o.Kind == "allow_once").OptionId;
+        var turn = await AskAsync("editask src/Greeter.cs");
+        Assert.Equal("first\n\"Hello\"\nlast\n", _host.Proposed.Single().Item3);
+        Assert.Equal("completed", turn.Steps.Single().Status);
+        Assert.True(Assert.Single(turn.Steps.Single().Diffs).Reviewed);
+        Assert.Empty(_host.Reloaded); // a reload would say that the file changed on disk, and offer to drop the edit
+    }
+
+    [Fact]
+    public async Task A_permission_shows_a_text_in_the_raw_input_with_its_line_breaks()
+    {
+        await ConfigureAsync();
+        _host.Permission = _ => null;
+        await AskAsync("createask");
+        Assert.Contains("class New;\nvar a = \\\"\\\\n\\\";\n\"", _host.Permissions.Single().RawInput!.Replace("\\u0022", "\\\"", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_terminal_command_asks_first_shows_its_output_and_is_released()
     {
@@ -602,6 +641,12 @@ public sealed partial class AcpAgentTests : IAsyncDisposable
 
         Assert.Equal("NPM_CONFIG_REGISTRY", AcpTerminals.RefusedVariable(["HELLO", "NPM_CONFIG_REGISTRY"]));
         Assert.Null(AcpTerminals.RefusedVariable(["HELLO", "RUST_LOG", "CI"]));
+
+        // What Grok Build 1.0.120 sets for every command it runs: how output and progress look, nothing that changes what
+        // runs. A name that only starts like one of them is still refused.
+        Assert.Null(AcpTerminals.RefusedVariable(["TERM", "CARGO_TERM_PROGRESS_WHEN", "CLICOLOR", "NPM_CONFIG_PROGRESS", "CLICOLOR_FORCE", "PIP_PROGRESS_BAR", "GRADLE_OPTS", "FORCE_COLOR", "GROK_SESSION_ID", "MAVEN_OPTS", "COLORTERM", "CARGO_TERM_PROGRESS_WIDTH"]));
+        Assert.Equal("NPM_CONFIG_PROGRESS_X", AcpTerminals.RefusedVariable(["NPM_CONFIG_PROGRESS_X"]));
+        Assert.Equal("CARGO_BUILD_RUSTC", AcpTerminals.RefusedVariable(["CARGO_TERM_PROGRESS_WHEN", "CARGO_BUILD_RUSTC"]));
     }
 
     [Fact]

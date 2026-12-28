@@ -12,7 +12,7 @@ namespace Codalus.Projects.Host;
 /// but look for the reference assemblies only where the classic IDE's targeting packs install them. The build host gives
 /// them the same reference assemblies package, restored into the global packages folder: a targets file imported
 /// through <c>CustomBeforeMicrosoftCommonTargets</c> (an environment variable, the lowest-priority property source, as
-/// <c>EnableWindowsTargeting</c>) points <c>TargetFrameworkRootPath</c> at it, as the package's own targets do for
+/// Windows targeting's file) points <c>TargetFrameworkRootPath</c> at it, as the package's own targets do for
 /// SDK-style projects, when the framework's reference assemblies aren't installed.</item>
 /// <item>Old-style projects that import the classic IDE's own targets (under <c>MSBuild\Microsoft\VisualStudio</c>) open
 /// but can't build: those targets come only with the classic IDE's MSBuild, which is proprietary.</item>

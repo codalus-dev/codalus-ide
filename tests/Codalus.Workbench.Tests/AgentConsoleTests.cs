@@ -120,8 +120,16 @@ public sealed class AgentConsoleTests : IDisposable
             Assert.False(Cli(id).CanResume);
         });
 
-        // Only Claude gets an id of Codalus's: the others have no flag for one, so none is passed.
-        Assert.All(AgentClis.Known.Where(c => c.Id != "claude"), c => Assert.DoesNotContain("11111111-2222-3333-4444-555555555555", Build(c.Id).Arguments));
+        // Grok Build gets an id of Codalus's, as Claude does; its flag for the tools isn't one its own prompt documents, so
+        // it starts without them.
+        var grok = Build("grok", mcp: s_mcp);
+        Assert.Equal((false, "--session-id 11111111-2222-3333-4444-555555555555"), (grok.IdeTools, string.Join(' ', grok.Arguments)));
+        Assert.Empty(grok.Files);
+        Assert.Equal(["--resume", "11111111-2222-3333-4444-555555555555"], Build("grok", AgentConsoleStart.ResumeOwn).Arguments);
+        Assert.Equal(["--continue"], Build("grok", AgentConsoleStart.ContinueLast, session: null).Arguments);
+
+        // The others have no flag for an id, so none is passed.
+        Assert.All(AgentClis.Known.Where(c => c.Id is not ("claude" or "grok")), c => Assert.DoesNotContain("11111111-2222-3333-4444-555555555555", Build(c.Id).Arguments));
     }
 
     [Fact]
@@ -192,6 +200,9 @@ public sealed class AgentConsoleTests : IDisposable
         Assert.Equal("@src/App/Program.cs#L10-24 ", AgentConsoleReference.Format(AgentCliReference.AtPathWithLines, file, root, 10, 24));
         Assert.Equal("@src/App/Program.cs#L7 ", AgentConsoleReference.Format(AgentCliReference.AtPathWithLines, file, root, 7, 7));
         Assert.Equal("@src/App/Program.cs ", AgentConsoleReference.Format(AgentCliReference.AtPathWithLines, file, root));
+        Assert.Equal("@src/App/Program.cs:10-24 ", AgentConsoleReference.Format(AgentCliReference.AtPathWithColonLines, file, root, 10, 24));
+        Assert.Equal("@src/App/Program.cs:7 ", AgentConsoleReference.Format(AgentCliReference.AtPathWithColonLines, file, root, 7, 7));
+        Assert.Equal("@src/App/Program.cs ", AgentConsoleReference.Format(AgentCliReference.AtPathWithColonLines, file, root));
         Assert.Equal("@src/App/Program.cs (lines 10-24) ", AgentConsoleReference.Format(AgentCliReference.AtPath, file, root, 10, 24));
         Assert.Equal("@src/App/Program.cs (line 7) ", AgentConsoleReference.Format(AgentCliReference.AtPath, file, root, 7));
         Assert.Equal("@src/App/Program.cs ", AgentConsoleReference.Format(AgentCliReference.AtPath, file, root));

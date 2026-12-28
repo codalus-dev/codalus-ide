@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Codalus.Shell.Controls;
@@ -18,6 +19,7 @@ public sealed partial class CodeMapView : UserControl, IPaneView
         Canvas.ActivateRequested += (_, id) => _document?.Activate(id);
         Canvas.RemoveRequested += (_, ids) => _document?.Remove(ids);
         Canvas.NodesMoved += (_, ids) => _document?.Moved(ids);
+        Canvas.AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Tunnel);
         Canvas.SelectionChanged += (_, _) =>
         {
             if (_document is not null)
@@ -28,6 +30,16 @@ public sealed partial class CodeMapView : UserControl, IPaneView
     }
 
     public void FocusPrimary() => Canvas.Focus();
+
+    // Shift+F10 and the Menu key open the menu under the selected node; a right-click opens it at the pointer.
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        var node = e.TryGetPosition(Canvas, out _) ? null : Canvas.SelectedNode;
+        Menu.Placement = node is null ? PlacementMode.Pointer : PlacementMode.AnchorAndGravity;
+        Menu.PlacementAnchor = Avalonia.Controls.Primitives.PopupPositioning.PopupAnchor.BottomLeft;
+        Menu.PlacementGravity = Avalonia.Controls.Primitives.PopupPositioning.PopupGravity.BottomRight;
+        Menu.PlacementRect = node is null ? null : Canvas.ToScreen(node.Box);
+    }
 
     protected override void OnDataContextChanged(EventArgs e)
     {

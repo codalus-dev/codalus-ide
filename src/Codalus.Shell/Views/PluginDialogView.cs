@@ -261,11 +261,19 @@ public sealed class PluginDialogView : UserControl
             box.Focus(NavigationMethod.Tab);
             box.SelectAll();
         }
-        else if (first is not null)
+        else if (first is TreeView or ListBox)
         {
-            first.Focus(NavigationMethod.Tab);
+            // A tree or a list doesn't take the focus itself, its items do: the selected one, else the first.
+            var items = first.GetVisualDescendants().Where(v => v is TreeViewItem or ListBoxItem).OfType<InputElement>().ToList();
+            (items.FirstOrDefault(i => i is TreeViewItem { IsSelected: true } or ListBoxItem { IsSelected: true }) ?? items.FirstOrDefault())?.Focus(NavigationMethod.Tab);
         }
         else
+        {
+            first?.Focus(NavigationMethod.Tab);
+        }
+
+        // Nothing took it (an empty list, only text): the keyboard must not stay on what's behind the dialog.
+        if (!IsKeyboardFocusWithin)
         {
             _frame.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("accent"))?.Focus(NavigationMethod.Tab);
         }

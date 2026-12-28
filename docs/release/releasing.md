@@ -16,17 +16,17 @@ and it is never force-pushed.
   `whats-new/`, has the whole section; the home page shows the first six entries of its **New since …** list, each
   entry's bold title, its first sentence without asides, and its first link, unless the release has a showcase).
   Put the headlines first, and give each one a link to its guide page.
-- A minor release (`X.Y.0`) showcases each of its major new features, with a screenshot or a video each, in
-  `website/Site/Showcase.cs`: its title, a sentence on what it does for you, two or three lines on how it's used, its
-  guide section, and its picture, a smoke test's (taken with `SmokeTest`'s `WebsiteScreenshotAsync`, which closes
-  the windows earlier steps left open, in a step added if none shows the feature) copied by `eng/update-screenshots.sh <run id> <picture>`, or a video recorded from a story of
-  `eng/showcase/` (`eng/showcase/record.sh <name>`) with a still from it (`mark still`), each listed in
+- A minor release (`X.Y.0`) showcases each of its major new features with a short recording of the real IDE, built
+  from the release's code, in `website/Site/Showcase.cs`: its title, a sentence on what it does for you, a few
+  lines on how it's used, its guide section, and its video, recorded from a story of `eng/showcase/`
+  (`eng/showcase/record.sh <name>`) with a still from it (`mark still`), each listed in
   `website/screenshots.txt`. Look at each picture: it shows the feature at work, not an empty window. **Try** says where
   it is in the IDE, and **Note** what a video doesn't show as it is (a stand-in, a wait that's sped up). What the release
   made faster (`s_timings`, with the changelog's own numbers) and its smaller changes in a few groups (`s_smaller`) are
   optional. The What's new page shows all of it above the release notes, the home
   page in its **New in X.Y** spotlight (in place of the changelog's first entries), and the Features page in its
-  **New in X.Y** section; a patch release shows its minor release's. `WebsiteTests` fails once `VERSION` has moved
+  **New in X.Y** section; a patch release shows its minor release's. The Release history page (`release-history/`, in
+  the menu) keeps every release's showcase, so an old one's pictures stay in the repository. `WebsiteTests` fails once `VERSION` has moved
   past a minor release that has none.
 - The user guide agrees with that section: for each of its entries, no page still says the old behavior. Check the
   summaries (`docs/user-guide/whats-new.md`'s Known limits, `docs/user-guide/README.md`, `getting-started.md`, the

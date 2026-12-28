@@ -11,7 +11,8 @@ namespace Codalus.Shell.Views;
 /// <summary>
 /// Connect to <em>agent</em> (D43): the in-window dialog frame at its widest, 720 px (narrower only in a window too small
 /// for that). Enter chooses the primary button when it's enabled, Escape (or the header's close button) cancels, Tab
-/// stays inside; the focus goes to the first thing to do in each state (the chosen radio button, the key, the primary).
+/// stays inside; the focus goes to the first thing to do in each state (the chosen radio button, the key, the primary), and
+/// to the dialog itself while an install or the test runs.
 /// </summary>
 public sealed partial class ConnectAgentView : UserControl
 {
@@ -56,6 +57,14 @@ public sealed partial class ConnectAgentView : UserControl
     {
         if (_viewModel is not { IsOpen: true } vm)
         {
+            return;
+        }
+
+        // While something runs there's nothing to choose: the dialog itself has the keyboard, so Escape still cancels and an
+        // Enter pressed twice doesn't. The button that had the focus is disabled or gone, and Avalonia would leave it nowhere.
+        if (vm.Mode is ConnectAgentMode.Installing or ConnectAgentMode.Testing)
+        {
+            Frame.Focus();
             return;
         }
 

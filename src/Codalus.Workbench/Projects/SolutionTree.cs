@@ -308,7 +308,7 @@ public static class SolutionTree
         ExplorerOptions? options = null,
         SolutionTreeCache? cache = null)
     {
-        if (solution.IsFolder && options?.FolderListings is { } listings)
+        if (options?.FolderListings is { } listings)
         {
             return FolderView(solution, listings);
         }
@@ -410,7 +410,7 @@ public static class SolutionTree
                     Path = e.Path,
                     ProjectPath = isProject && loaded.Contains(e.Path) ? e.Path : owner?.Path,
                     Icon = isProject ? "project" : FileIcon(name),
-                    Detail = isProject && !loaded.Contains(e.Path) ? Localization.Localizer.Get("msg.solutionTree.notLoaded", "(not loaded)") : null,
+                    Detail = solution.IsFolder && isProject && !loaded.Contains(e.Path) ? Localization.Localizer.Get("msg.solutionTree.notLoaded", "(not loaded)") : null,
                     IsMuted = muted,
                     Children = companions is not null && companions.TryGetValue(name, out var nested) ? [.. nested.Select(File)] : [],
                 };
@@ -441,11 +441,13 @@ public static class SolutionTree
 
         var count = solution.Projects.Length;
         var rootListing = listings.GetValueOrDefault(root);
-        return new ExplorerNode("solution", ExplorerNodeKind.Solution, Localization.Localizer.Format("msg.solutionTree.folderRoot", "Folder '{0}'", solution.Name))
+        var folderName = solution.IsFolder ? solution.Name : System.IO.Path.GetFileName(root) is { Length: > 0 } last ? last : root;
+        return new ExplorerNode("solution", ExplorerNodeKind.Solution, Localization.Localizer.Format("msg.solutionTree.folderRoot", "Folder '{0}'", folderName))
         {
-            Path = solution.Path,
+            // An open solution's folder, not its file: what acts on the row (Copy Path, a drop, New File) acts on the folder.
+            Path = solution.IsFolder ? solution.Path : root,
             Icon = "folder",
-            Detail = count == 1 ? Localization.Localizer.Get("msg.solutionTree.oneProjectLoaded", "(1 project loaded)") : Localization.Localizer.Format("msg.solutionTree.projectsLoaded", "({0} projects loaded)", count),
+            Detail = !solution.IsFolder ? $"({root})" : count == 1 ? Localization.Localizer.Get("msg.solutionTree.oneProjectLoaded", "(1 project loaded)") : Localization.Localizer.Format("msg.solutionTree.projectsLoaded", "({0} projects loaded)", count),
             IsUnlisted = rootListing is null,
             Children = rootListing is null ? [] : NodesOf("solution", rootListing, rootOwner, muted: false, game: false),
         };

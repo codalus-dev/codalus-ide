@@ -423,12 +423,28 @@ public sealed class TableHeader : Border
         if (_alignedTo is { } old)
         {
             old.LayoutUpdated -= OnTargetLayoutUpdated;
+            old.RemoveHandler(RequestBringIntoViewEvent, OnTargetBringIntoView);
         }
 
         _alignedTo = target;
         if (target is not null)
         {
             target.LayoutUpdated += OnTargetLayoutUpdated;
+            target.AddHandler(RequestBringIntoViewEvent, OnTargetBringIntoView);
+        }
+    }
+
+    /// <summary>
+    /// A row that's selected or focused comes into view up and down only: in a table wider than its pane, the pane
+    /// scrolled sideways to the row's end, away from the first column. What's inside a row (an editor in a cell) still
+    /// scrolls to where it is.
+    /// </summary>
+    private void OnTargetBringIntoView(object? sender, RequestBringIntoViewEventArgs e)
+    {
+        if (e.TargetObject is ListBoxItem or TreeViewItem && e.TargetObject is Visual row
+            && Target?.FindAncestorOfType<ScrollViewer>() is { Content: Visual table } pane && row.TranslatePoint(default, table) is { } start)
+        {
+            e.TargetRect = new Rect(Math.Clamp(pane.Offset.X - start.X, 0, Math.Max(0, row.Bounds.Width)), e.TargetRect.Y, 0, e.TargetRect.Height);
         }
     }
 

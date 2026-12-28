@@ -13,6 +13,7 @@ public sealed class PackageService
     public const string OfflineSetting = "nuget.offline";
 
     private static readonly TimeSpan s_networkTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan s_auditTimeout = TimeSpan.FromMinutes(10); // hundreds of packages, each asked of the feeds
     private static readonly TimeSpan s_toolTimeout = TimeSpan.FromMinutes(5);
 
     private readonly SolutionService _solutions;
@@ -65,6 +66,46 @@ public sealed class PackageService
 
     public Task<PackageStatusResult> StatusAsync(IReadOnlyList<PackageStatusQuery> packages, bool prerelease, CancellationToken cancellationToken, bool refresh = false) =>
         _solutions.RequestAsync(PackageMethods.Status, new PackageStatusParams([.. packages], prerelease, Offline, refresh), Json.PackageStatusParams, Json.PackageStatusResult, cancellationToken, s_networkTimeout);
+
+    /// <summary>Every restored package of the solution with its vulnerabilities, deprecation, newer versions and licence (M82).</summary>
+    public Task<PackageAuditResult> AuditAsync(bool prerelease, CancellationToken cancellationToken, bool refresh = false) =>
+        _solutions.RequestAsync(PackageMethods.Audit, new PackageAuditParams(prerelease, Offline, refresh), Json.PackageAuditParams, Json.PackageAuditResult, cancellationToken, s_auditTimeout);
+
+    /// <summary>What would move audited packages to a safe or their latest version, for a preview; changes nothing (M82).</summary>
+    public Task<PackageFixPlan> PlanFixesAsync(IReadOnlyList<PackageFixRequest> packages, bool prerelease, bool pinTransitive, CancellationToken cancellationToken) =>
+        _solutions.RequestAsync(PackageMethods.PlanFixes, new PackageFixParams([.. packages], prerelease, pinTransitive, Offline), Json.PackageFixParams, Json.PackageFixPlan, cancellationToken, s_auditTimeout);
+
+    /// <summary>
+    /// A library's public API against a released version of its package, or a built assembly (M84). Builds the project,
+    /// so it takes as long as that does; cancel it with the token.
+    /// </summary>
+    public Task<ApiComparisonResult> CompareApiAsync(string project, CancellationToken cancellationToken, string? version = null, string? assembly = null) =>
+        _solutions.RequestAsync(PackageMethods.CompareApi, new ApiComparisonParams(project, version, assembly, Offline: Offline), Json.ApiComparisonParams, Json.ApiComparisonResult, cancellationToken, Timeout.InfiniteTimeSpan);
+
+    /// <summary>Writes a plan's versions into the projects, or their <c>Directory.Packages.props</c>, and restores once. Returns the changed files.</summary>
+    public async Task<IReadOnlyList<string>> ApplyFixesAsync(IReadOnlyList<PackageFix> fixes, CancellationToken cancellationToken)
+    {
+        var updated = new List<string>();
+        try
+        {
+            foreach (var fix in fixes)
+            {
+                var edit = new PackageInstallParams([.. fix.Projects.Select(p => new PackageEditTarget(p.Project))], fix.Id, fix.To, Restore: false);
+                updated.AddRange((await _solutions.RequestAsync(PackageMethods.Install, edit, Json.PackageInstallParams, Json.PackageEditResult, cancellationToken).ConfigureAwait(false)).UpdatedFiles);
+            }
+        }
+        finally
+        {
+            // Also after a failure or a cancellation part of the way: the files that changed need their restore.
+            if (updated.Count > 0)
+            {
+                PackagesChanged?.Invoke(this, EventArgs.Empty);
+                await _solutions.RestoreAsync(null, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        return [.. updated.Distinct(StringComparer.Ordinal)];
+    }
 
     /// <summary>Installed packages of one project, or of every loaded project when <paramref name="project"/> is null.</summary>
     public async Task<IReadOnlyList<ProjectPackages>> InstalledAsync(string? project, CancellationToken cancellationToken) =>

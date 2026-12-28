@@ -255,6 +255,37 @@ public class CodeLensStyleTests
         await ShellFixture.PumpUntil(() => !popup.IsOpen);
     }
 
+    [AvaloniaFact]
+    public async Task Counts_kept_while_the_projects_load_again_still_open_and_new_ones_come_when_they_have()
+    {
+        // The C# service gives no counts while the solution loads (they'd be wrong). A row edited meanwhile, after a
+        // change to a project file for example, keeps its title, and a click on it isn't dead.
+        await using var f = ShellFixture.Create();
+        f.Window.Width = 1200;
+        f.Window.Height = 1600;
+        var ct = TestContext.Current.CancellationToken;
+        var shapes = await OpenShapesAsync(f);
+        string? Row() => shapes.Insights.LensRowAbove(LineOf(shapes, "public interface IShape"));
+        string Describe() => $"row '{Row()}'; {shapes.Insights.DescribeLenses()}; {f.Shell.Languages.Status(ShellHost.CSharpLanguageId)}";
+        await ShellFixture.PumpUntil(() => Row() is { } row && row.Contains("3 implementations", StringComparison.Ordinal) && row.Contains("2 usages", StringComparison.Ordinal)
+            && f.Shell.Languages is { HasProjectsToSend: false } && f.Shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: Codalus.LanguageServices.Protocol.WorkspaceStates.Ready }, seconds: 60, Describe);
+
+        var client = f.Shell.Languages.RunningClient(ShellHost.CSharpLanguageId)!;
+        await client.UpdateProjectsAsync([], ct, loading: true);
+        shapes.Editor.Document.Insert(0, "// Moves every row down a line.\n");
+        await ShellFixture.PumpUntil(() => shapes.Insights.LensResolvedAbove(LineOf(shapes, "public interface IShape")) == false, seconds: 60, Describe);
+        Assert.Contains("2 usages", Row(), StringComparison.Ordinal);
+
+        await ClickTitleAsync(f, shapes, LineOf(shapes, "public interface IShape"), "2 usages");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor!.View!.LensResults is { IsOpen: true, Title: "Usages of 'IShape'" }, describe: Describe);
+        f.Press(Key.Escape);
+        Assert.False(shapes.Insights.LensResolvedAbove(LineOf(shapes, "public interface IShape")), Describe());
+
+        await client.UpdateProjectsAsync([], ct, loading: false);
+        await ShellFixture.PumpUntil(() => shapes.Insights.LensResolvedAbove(LineOf(shapes, "public interface IShape")) == true, seconds: 60, Describe);
+        Assert.Contains("2 usages", Row(), StringComparison.Ordinal);
+    }
+
     private static string CaretLine(CodeEditorController editor)
     {
         var line = editor.Model.Text.GetLineByOffset(editor.Editor.CaretOffset);

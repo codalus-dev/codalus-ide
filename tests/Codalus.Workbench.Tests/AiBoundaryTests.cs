@@ -144,17 +144,19 @@ public sealed class AiBoundaryTests : IDisposable
         // agent's PowerShell gives one, and the header it builds.
         const string oldPat = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrst";
         var newPat = new string('A', 40) + new string('7', 36) + "AZDO" + "wxyz";
+        const string xaiKey = "xai-abcdefghijklmnopqrstuvwxyz0123456789";
         var text = string.Join('\n',
             "$pat = \"not-a-known-shape-but-named\"",
             "AZURE_DEVOPS_PAT='another-named-one'",
             "$headers = @{ Authorization = \"Basic dXNlcjpwYXNzd29yZDEyMzQ=\" }",
             "curl -H \"Authorization: Bearer abc.def123.ghi456xyz\"",
             "token: " + oldPat,
-            newPat);
+            newPat,
+            "grok uses " + xaiKey);
 
         var redacted = SecretRedactor.Redact(text).Text;
 
-        foreach (var secret in new[] { "not-a-known-shape-but-named", "another-named-one", "dXNlcjpwYXNzd29yZDEyMzQ", "abc.def123.ghi456xyz", oldPat, newPat })
+        foreach (var secret in new[] { "not-a-known-shape-but-named", "another-named-one", "dXNlcjpwYXNzd29yZDEyMzQ", "abc.def123.ghi456xyz", oldPat, newPat, xaiKey })
         {
             Assert.DoesNotContain(secret, redacted, StringComparison.Ordinal);
         }

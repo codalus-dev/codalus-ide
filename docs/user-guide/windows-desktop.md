@@ -17,7 +17,7 @@ Codalus IDE opens, edits and builds WPF and Windows Forms projects on modern .NE
 
 ## Opening and building on Linux and macOS
 
-The .NET SDK refuses to restore or build a project that targets Windows on another OS (error NETSDK1100), unless the `EnableWindowsTargeting` property is `true`. Codalus IDE sets it for its own restores, design-time builds and builds there, so these projects load with IntelliSense and build without any change to them. The SDK downloads the Windows Desktop reference assemblies from NuGet the first time.
+The .NET SDK refuses to restore or build a project that targets Windows on another OS (error NETSDK1100), unless the `EnableWindowsTargeting` property is `true`. Codalus IDE sets it in these projects for its own restores, design-time builds and builds there, so they load with IntelliSense and build without any change to them. The SDK downloads the Windows Desktop reference assemblies from NuGet the first time, so one of the project's package sources must have `Microsoft.WindowsDesktop.App.Ref` (nuget.org does). Other projects don't need it.
 
 A project, or an `EnableWindowsTargeting` environment variable you set yourself, keeps its own value. On the command line, outside the IDE, pass `-p:EnableWindowsTargeting=true` to `dotnet build`.
 

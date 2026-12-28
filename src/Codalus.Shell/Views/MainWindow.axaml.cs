@@ -330,7 +330,7 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
-        var modal = _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen;
+        var modal = IsModalOpen;
         if (modal && !_modalWasOpen)
         {
             _focusBeforeModal = FocusManager?.GetFocusedElement() is Visual focused && !ModalLayers.IsVisualAncestorOf(focused) && FocusOwner(focused) is { } owner
@@ -347,10 +347,20 @@ public sealed partial class MainWindow : Window, IShellWindow
             }
 
             _focusBeforeModal = [];
+            if (_focusAfterModal is { } dockable)
+            {
+                _focusAfterModal = null;
+                FocusDockableSoon(dockable, attempts: 10);
+            }
         }
 
         _modalWasOpen = modal;
     }
+
+    private bool IsModalOpen => _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen;
+
+    /// <summary>A pane that was to get the focus while a dialog was open: it gets it once the dialog closes.</summary>
+    private IDockable? _focusAfterModal;
 
     /// <summary>
     /// The element here the focus goes back to: the focused one, or, for an item of a context menu (whose popup is gone
@@ -807,6 +817,20 @@ public sealed partial class MainWindow : Window, IShellWindow
         return file?.TryGetLocalPath();
     }
 
+    public async Task<(string Path, int Type)?> SaveFileAsync(string title, string suggestedName, IReadOnlyList<(string Name, string[] Patterns)> types, string? folder)
+    {
+        using var start = folder is not null && Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(folder).ConfigureAwait(true) : null;
+        var choices = types.Select(t => new Avalonia.Platform.Storage.FilePickerFileType(t.Name) { Patterns = t.Patterns }).ToList();
+        var result = await StorageProvider.SaveFilePickerWithResultAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedStartLocation = start,
+            SuggestedFileName = suggestedName,
+            FileTypeChoices = choices,
+        }).ConfigureAwait(true);
+        return result.File?.TryGetLocalPath() is { } path ? (path, Math.Max(0, choices.FindIndex(c => c.Name == result.SelectedFileType?.Name))) : null;
+    }
+
     public async Task<IReadOnlyList<string>> PickFilesAsync(string title)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = title, AllowMultiple = true }).ConfigureAwait(true);
@@ -1208,6 +1232,13 @@ public sealed partial class MainWindow : Window, IShellWindow
     {
         Dispatcher.UIThread.Post(() =>
         {
+            if (_shell.OverlayWindow is null && IsModalOpen)
+            {
+                // A file opened just before its dialog: taking the focus now would send the dialog's Enter into the file.
+                _focusAfterModal = dockable;
+                return;
+            }
+
             if (PaneHost.VisiblePanes(this).FirstOrDefault(p => p.Dockable == dockable) is { } pane)
             {
                 pane.FocusContent();

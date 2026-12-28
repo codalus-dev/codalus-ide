@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -67,6 +69,34 @@ public sealed class TerminalTests
         vm.Kill(vm.Selected);
         await ShellFixture.PumpUntil(() => vm.Tabs.Count == 0, seconds: 20);
         Assert.Empty(f.Shell.Terminals.Sessions);
+    }
+
+    /// <summary>
+    /// A background a program paints has no lines in it where two runs meet: a cell isn't a whole number of pixels wide, and
+    /// the terminal's own background showed through each run's soft edges (found with Grok Build's CLI in a light theme).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_background_painted_in_several_runs_has_no_lines_between_them()
+    {
+        await using var f = ShellFixture.Create();
+        f.Window.Width = 1200;
+        f.Window.Height = 800;
+        var session = f.Shell.ShowTerminal(newTerminal: true, profile: Profile());
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<TerminalControl>().Any(c => c.Session == session && c.Columns > 40));
+        var control = f.Window.GetVisualDescendants().OfType<TerminalControl>().First(c => c.Session == session);
+
+        // Runs of three spaces that differ only in their text's color, all on magenta, on a row the shell doesn't write to.
+        var runs = string.Concat(Enumerable.Range(0, 12).Select(i => $"\u001b[3{(i % 6) + 1}m   "));
+        session!.Terminal.Feed("\u001b7\u001b[6;1H\u001b[48;2;255;0;255m" + runs + "\u001b[0m\u001b8");
+        control.InvalidateVisual();
+        ShellFixture.RenderFrame(f.Window);
+        using var frame = f.Window.CaptureRenderedFrame()!;
+        var origin = control.TranslatePoint(new Point(0, 0), f.Window)!.Value;
+        using var buffer = frame.Lock();
+        List<int> Painted(int y) => [.. Enumerable.Range((int)origin.X, (int)control.Bounds.Width).Where(x => (System.Runtime.InteropServices.Marshal.ReadInt32(buffer.Address, (y * buffer.RowBytes) + (x * 4)) & 0xFFFFFF) == 0xFF00FF)];
+        var rows = Enumerable.Range((int)origin.Y, (int)control.Bounds.Height).Select(Painted).Where(p => p.Count > 0).ToList();
+        Assert.True(rows.Count > 8, $"{rows.Count} rows of pixels are painted");
+        Assert.All(rows, p => Assert.Equal(p[^1] - p[0] + 1, p.Count));
     }
 
     /// <summary>

@@ -37,6 +37,8 @@ Packages that require **licence acceptance** ask before they are installed. Afte
 
 The project file is edited exactly as `dotnet add package` and `dotnet remove package` would edit it, with its formatting kept.
 
+To see a package's place in the whole solution, with every path to it, use the [dependency graph](architecture.md#the-dependency-graph).
+
 ### Central Package Management
 
 When a project manages versions centrally (`ManagePackageVersionsCentrally` in `Directory.Packages.props`):
@@ -48,6 +50,48 @@ When a project manages versions centrally (`ManagePackageVersionsCentrally` in `
 ### Offline
 
 Setting **NuGet → Offline** limits the package manager to local sources (folders) and the global packages folder. Restore is not affected.
+
+## Dependency Audit
+
+**Project → Audit Dependencies** (also in the solution's context menu) checks every package of the solution at once, those that other packages bring in too:
+
+| Tab | Shows |
+|---|---|
+| **All** | Every package and version the projects were restored with. |
+| **Vulnerable** | Packages with a **known vulnerability**, and how severe it is. |
+| **Deprecated** | Versions their owners deprecated, with the package to use instead when they name one. |
+| **Outdated** | Packages your projects ask for that have a newer version supporting the projects' frameworks. |
+| **Different versions** | Packages that projects use at different versions. |
+| **License** | Packages whose licence the solution doesn't allow, once you say [which ones it does](#allowed-licences). |
+
+Each row has the package's licence and who uses it: the projects that ask for it, or *through* the package that brings it in. Select one for its advisories, the lowest newer version without a known vulnerability, and each project's use of it. The search box looks in packages, licences and projects; a click on a column's header sorts by it.
+
+Known vulnerabilities come from the sources that publish them, as nuget.org does (`auditSources` in `NuGet.Config`, or your package sources). When none does, or you're [offline](#offline), the window says that they weren't checked. A project that hasn't been restored, or asks for a package that no source has, is named, with **Restore Packages**.
+
+### Fixing what it finds
+
+- **Fix Vulnerable Packages…** moves every vulnerable package to the lowest version without a known vulnerability. For one that another package brings in, it updates **the package that brings it in**, to the lowest version that brings in a safe one. When there's no such version, it adds a reference of its own for the vulnerable package.
+- **Update Selected…** moves the ticked packages to their latest version, or, from its arrow, **To the Lowest Safe Version…**.
+
+You see the changes first, with the files they're written to (`Directory.Packages.props` under [Central Package Management](#central-package-management)), and can untick any. What can't be updated is listed with the reason. Then the solution is restored and checked again.
+
+### Bill of materials
+
+**Export SBOM…** writes a software bill of materials of the solution, as CycloneDX 1.6 JSON or SPDX 2.3 JSON, whichever type you pick in the Save dialog: its projects and every restored package, with its version, licence, hash, and what depends on what. It holds no vulnerabilities: they change after the file is written, and the tools that read it look them up.
+
+### Allowed licences
+
+On the **License** tab, **Allowed Licenses…** lists the licences your packages have, to tick the ones the solution may use. From then on, packages with any other licence are marked. With an expression such as `MIT OR GPL-3.0-only`, one allowed side is enough; with `AND`, both must be allowed.
+
+Some packages name no standard licence, only a file or a web page. They're marked too, for somebody to read it: then **Accept for This Version**, or tick several and **Accept Selected**. A new version is asked about again, since licences change.
+
+The lists are the settings `nuget.allowedLicenses` and `nuget.acceptedLicensePackages`, kept in the solution's `.codalus/settings.json`, so the team shares them through Git.
+
+### Warnings and agents
+
+NuGet's own warnings about vulnerable packages (`NU1901` to `NU1904`) have **Show in Dependency Audit** in their menu in the Error List.
+
+Agents can ask for the same findings ([tools for agents](ai.md#the-ides-tools)). Projects with a `packages.config` aren't checked, and the window names them ([Convert to SDK-style](net-framework.md#convert-to-sdk-style) moves their packages into the project file, where they are); nor are npm packages.
 
 ## Package sources
 
@@ -68,6 +112,33 @@ Saving writes each change to the file that defines the source. New sources and m
 ## Pack
 
 **Pack** (the project's context menu, or Build → Pack Project) runs `dotnet pack` with the active configuration. The output goes to View → Output → Build, and a notification opens the folder with the new `.nupkg`.
+
+Turn on **Validate the package** on the project's **Package** property page and `dotnet pack` checks the package too: that its frameworks fit together and, with a **Baseline version**, that it doesn't break the users of that release. A failed check is in the Error List as `CP0001` and up; double-click it to open its change in [API Changes](#compare-the-api-with-a-release).
+
+## Compare the API with a release
+
+**Project → Compare API with Released Version** (also in the project's context menu) builds a library and lists what changed in its public API since a release of its package, before you pack: every type and member that was added, removed or changed, and which of the changes **break** the code that uses the library.
+
+| Tab | Shows |
+|---|---|
+| **All** | Every difference. |
+| **Breaking** | Changes that stop code written or compiled against the release from working. |
+| **Accepted** | Breaking changes you accepted, each with its reason. |
+| **Added** | New types and members. One can break too: a class that implements an interface doesn't have its new member. |
+
+Select a change for what it does to the library's users and for its declaration in the release and now, each with **Go to Definition** (the released one opens as read-only source). The breaking changes are also warnings in the Error List while the window is open; double-click one to select it in the window.
+
+**What it compares with** is the version the project names for package validation (**Baseline version**, `PackageValidationBaselineVersion`), else the latest stable version on your package sources. **Change Baseline…** picks another version, or an assembly you built. Each framework of the project is compared with the one of the release that it would replace, and frameworks the project no longer supports are named, since dropping one breaks its users.
+
+### Accepting a breaking change
+
+When a break is intended, **Accept…** asks why and writes the change to the project's `CompatibilitySuppressions.xml`, with the reason above it. It's the .NET SDK's own file, so `dotnet pack` accepts the change too, on your machine and in CI. Tick several and use **Accept Selected…** to give one reason for all. **Undo Accept** takes a change out again. (If you let the SDK write the file again, with `GenerateCompatibilitySuppressionFile`, it leaves out the reasons.)
+
+### Limits
+
+- It needs the .NET 8 SDK or later, and a project that builds.
+- The comparison is the SDK's, so it finds what the SDK's rules cover. Changed parameter names and attributes count only when the project turns their rules on (`ApiCompatEnableRuleCannotChangeParameterName`, `ApiCompatEnableRuleAttributesMustMatch`).
+- Declarations and Go to Definition are for C# projects.
 
 ## .NET tools
 

@@ -113,3 +113,8 @@ A CLI that ends by itself leaves its tab with what it printed and isn't kept; Re
   - find in a console;
   - AI Console in remote windows;
   - pinned installs for Claude's and Codex's CLIs.
+## Amendment (2026-12-26): Grok Build's CLI
+
+`AgentClis.Known` has `grok` (#942). It takes a conversation's id as Claude does (`--session-id <uuid>` at start, `--resume <uuid>`, `--continue` for the folder's last), so each of its consoles comes back with its own conversation, and its file references are `@src/App/Program.cs:10-24`. When it isn't installed, the console offers its npm package, pinned to the catalog's version.
+
+It starts without the IDE's tools. Its `--plugin-dir` loaded an MCP server and hooks for one run when tried with an API key, but its documentation gives the flag to `grok agent stdio` only and says that some sign-ins don't load MCP servers from it. `codalus mcp` can be added to its own configuration by hand (**AI: Set Up Agents Outside the IDE…** has the command). Deferred (`TODO(issue)`): the tools and the hooks for one run, once its documentation has a way for the prompt.

@@ -177,16 +177,15 @@ public partial class PolishTests
             return icons;
         }
 
-        // Solution Explorer (the maintainer's finding): Home blue, Sync green, Track Active Item blue (M50), Collapse All and
-        // Switch Views purple, Show All Files tan, Properties blue.
+        // Solution Explorer (the maintainer's finding): Home blue, Sync green, Track Active Item blue (M50), Collapse All
+        // purple, Show All Files tan, Properties blue. (The Solution and File System switch has text, no icon.)
         var explorer = Toolbar(new SolutionExplorerView { DataContext = f.Shell.Explorer });
-        Assert.True(explorer.Count == 7, string.Join(", ", explorer));
+        Assert.True(explorer.Count == 6, string.Join(", ", explorer));
         Assert.Equal(Token("Shell.Icon.Blue", variant), explorer.Single(i => i.Name == "Track Active Item").Color);
         Assert.True(explorer.Select(i => i.Color).Distinct().Count() >= 4, string.Join(", ", explorer));
         Assert.Equal(Token("Shell.Icon.Blue", variant), explorer.Single(i => i.Name == "Home").Color);
         Assert.Equal(Token("Shell.Icon.Green", variant), explorer.Single(i => i.Name == "Sync with Active Document").Color);
         Assert.Equal(Token("Shell.Icon.Folder", variant), explorer.Single(i => i.Name == "Show All Files").Color);
-        Assert.Equal(Token("Shell.Icon.Purple", variant), explorer.Single(i => i.Name == "Switch Views").Color);
         Assert.Equal(Token("Shell.Icon.Purple", variant), explorer.Single(i => i.Name == "Collapse All").Color);
 
         // The others that were one color: Git Changes' Git commands in the Git family's color (as in the menus), the Live

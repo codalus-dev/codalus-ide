@@ -245,9 +245,9 @@ public sealed class DialogFocusTests
     }
 
     [AvaloniaFact]
-    public async Task The_focus_stays_where_the_dialogs_action_moved_it()
+    public async Task The_focus_goes_where_the_dialogs_action_moved_it_once_the_dialog_closes()
     {
-        // A dialog's choice that opens something (a tool window, another document) keeps the focus there.
+        // A dialog's choice that opens something (a tool window, another document) has the focus once the dialog closes.
         await using var f = ShellFixture.Create();
         await OpenFocusedAsync(f);
 
@@ -255,12 +255,12 @@ public sealed class DialogFocusTests
         await DialogFocusedAsync(f);
         f.Shell.Layout.ShowToolWindow(BuiltIns.OutputWindow, focus: true);
         ShellFixture.Pump();
-        var output = f.Window.FocusManager?.GetFocusedElement() as Visual;
-        Assert.True(output is not null && output.FindAncestorOfType<DialogView>() is null, $"the focus is on {Focused(f)}");
+
+        // Not while the dialog is open: its Enter would go behind it (M94's QA: Fix with AI's into the file it opened).
+        Assert.True(f.Window.FocusManager?.GetFocusedElement() is Visual open && open.FindAncestorOfType<DialogView>() is not null, $"the focus is on {Focused(f)}");
 
         f.Shell.Dialogs.Cancel();
         Assert.False(await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
-        ShellFixture.Pump();
-        Assert.Same(output, f.Window.FocusManager?.GetFocusedElement());
+        await ShellFixture.PumpUntil(() => (f.Window.FocusManager?.GetFocusedElement() as Visual)?.FindAncestorOfType<OutputView>(includeSelf: true) is not null, describe: () => $"the focus is on {Focused(f)}");
     }
 }

@@ -8,7 +8,8 @@ namespace Codalus.Website.Site;
 
 /// <summary>What one release has in it: its section of <c>CHANGELOG.md</c> as HTML, and the headline features.</summary>
 /// <param name="Highlights">The first entries of its <b>New since …</b> list, for the home page.</param>
-internal sealed record ReleaseNote(string Version, string Html, IReadOnlyList<ReleaseHighlight> Highlights);
+/// <param name="News">That list's entries without the fixes, which early sections have among them, for the Release history page.</param>
+internal sealed record ReleaseNote(string Version, string Html, IReadOnlyList<ReleaseHighlight> Highlights, IReadOnlyList<ReleaseHighlight> News);
 
 /// <summary>One headline feature of a release: its title, its first sentence, and its first link (the guide page about it).</summary>
 internal sealed record ReleaseHighlight(string Title, string Summary, string? Link)
@@ -102,7 +103,10 @@ internal sealed partial class ReleaseNotes(SiteOptions options, Releases release
             link.Url = guide.SiteLink(Source, page, link.Url ?? "", link.IsImage, errors);
         }
 
-        return new ReleaseNote(version, document.ToHtml(UserGuide.Pipeline), Highlights(document));
+        var entries = Entries(document);
+        return new ReleaseNote(
+            version, document.ToHtml(UserGuide.Pipeline), entries.Take(HighlightCount).ToList(),
+            entries.Where(e => !e.Title.StartsWith("Fixed", StringComparison.Ordinal)).ToList());
     }
 
     /// <summary>The text under <c>## version</c>, up to the next release's heading.</summary>
@@ -120,7 +124,7 @@ internal sealed partial class ReleaseNotes(SiteOptions options, Releases release
     }
 
     /// <summary>The entries of the list under the first <b>New…</b> heading, else of the section's first list.</summary>
-    private static List<ReleaseHighlight> Highlights(MarkdownDocument document)
+    private static List<ReleaseHighlight> Entries(MarkdownDocument document)
     {
         ListBlock? list = null;
         var underNew = false;
@@ -147,7 +151,6 @@ internal sealed partial class ReleaseNotes(SiteOptions options, Releases release
             : list.OfType<ListItemBlock>()
                 .Select(item => item.OfType<ParagraphBlock>().FirstOrDefault() is { Inline: { } inline } ? Highlight(inline) : null)
                 .OfType<ReleaseHighlight>()
-                .Take(HighlightCount)
                 .ToList();
     }
 

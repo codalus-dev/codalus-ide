@@ -171,6 +171,41 @@ public sealed class DiffViewModel : ObservableObject
     /// <summary>The new side's 1-based line whose change the view shows first, instead of the first change (the change peek's).</summary>
     public int? StartLine { get; set; }
 
+    /// <summary>The one-based line of the new side to open at, changed or not (an AI review's comment): goes before <see cref="StartLine"/>.</summary>
+    public int? RevealLine { get; set; }
+
+    /// <summary>The AI review whose comments show on the new side's lines (M94), or null.</summary>
+    public AiReviewViewModel? Review
+    {
+        get => _review;
+        set
+        {
+            if (_review != value)
+            {
+                _review = value;
+                ReviewChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    private AiReviewViewModel? _review;
+
+    public event EventHandler? ReviewChanged;
+
+    /// <summary>The row that shows a one-based line of the new side, or null.</summary>
+    public int? RowOfNewLine(int line)
+    {
+        for (var row = 0; row < Rows.Count; row++)
+        {
+            if (Rows[row].NewLine == line)
+            {
+                return row;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Whether the staging column shows each change's Stage and Discard (or Unstage) buttons (D45 question 5, the
     /// <c>git.diff.showStagingControls</c> setting, off by default). Hidden, the commands are still on the context menu.

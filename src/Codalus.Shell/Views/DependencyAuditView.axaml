@@ -1,0 +1,228 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             x:Class="Codalus.Shell.Views.DependencyAuditView"
+             x:DataType="vm:DependencyAuditViewModel">
+  <!-- The dependency audit (M82, ADR 0154): the solution's packages with what's wrong with each, and the selected one's details. -->
+  <UserControl.Styles>
+    <!-- The tabs and badges are the NuGet Package Manager's. -->
+    <Style Selector="ToggleButton.tab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ToggleButton.tab:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
+    </Style>
+    <Style Selector="Border.badge.warning">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Warning}" />
+    </Style>
+    <Style Selector="Border.badge.warning > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Warning.Foreground}" />
+    </Style>
+    <Style Selector="Border.badge.error">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Error}" />
+    </Style>
+    <Style Selector="Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Error.Foreground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.badge">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.badge.warning > TextBlock, ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge">
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+    </Style>
+    <Style Selector="ListBox:not(:focus-within) ListBoxItem:selected Border.badge.warning > TextBlock, ListBox:not(:focus-within) ListBoxItem:selected Border.badge.error > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Shell.Border}" Padding="8,4,8,6">
+      <StackPanel Spacing="6">
+        <ItemsControl x:Name="FilterTabs" ItemsSource="{Binding Filters}" AutomationProperties.Name="{l:T dependencyAudit.filters}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AuditFilterViewModel">
+              <ToggleButton Classes="tab" Content="{Binding Label}" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Label}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+          <TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="{l:T dependencyAudit.searchPlaceholder}" AutomationProperties.Name="{l:T dependencyAudit.search}" />
+          <CheckBox Grid.Column="1" Margin="10,0,0,0" Content="{l:T packageManager.includePrerelease}" IsChecked="{Binding IncludePrerelease}" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Classes="toolbar" Margin="4,0,0,0" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T dependencyAudit.refresh}" AutomationProperties.Name="{l:T dependencyAudit.refresh}">
+            <controls:Icon Kind="refresh" />
+          </Button>
+          <Button x:Name="ExportButton" Grid.Column="3" Margin="8,0,0,0" Content="{l:T dependencyAudit.export}" Command="{Binding ExportCommand}" ToolTip.Tip="{l:T dependencyAudit.exportTip}" AutomationProperties.Name="{l:T dependencyAudit.export}" />
+        </Grid>
+        <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" />
+        <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+        <TextBlock Classes="warning" FontSize="{DynamicResource Shell.FontSize.Body}" Text="{Binding Warning}" TextWrapping="Wrap" IsVisible="{Binding HasWarning}" />
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasUnrestored}">
+          <TextBlock Classes="warning" FontSize="{DynamicResource Shell.FontSize.Body}" Text="{Binding Unrestored}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button x:Name="RestoreButton" Grid.Column="1" Classes="compact" Margin="8,0,0,0" Content="{l:T dependencyAudit.restore}" Command="{Binding RestoreCommand}" AutomationProperties.Name="{l:T dependencyAudit.restore}" />
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasRestoreStatus}">
+          <TextBlock Classes="muted" Text="{Binding RestoreStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="link" Content="{l:T packageManager.showOutput}" Command="{Binding ShowRestoreOutputCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+    <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="2" MinHeight="2" IsVisible="{Binding IsWorking}" />
+
+    <Grid ColumnDefinitions="3*,4,2*">
+      <DockPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="8,6" ItemSpacing="8" LineSpacing="4">
+          <CheckBox x:Name="SelectAll" Content="{l:T packageManager.selectAllPackages}" IsThreeState="False" IsChecked="{Binding AllChecked}" VerticalAlignment="Center" AutomationProperties.Name="{l:T packageManager.selectAllPackages}" />
+          <Button x:Name="FixButton" Classes="accent" Content="{l:T dependencyAudit.fixVulnerable}" Command="{Binding FixVulnerableCommand}" IsVisible="{Binding HasVulnerable}" ToolTip.Tip="{l:T dependencyAudit.fixVulnerableTip}" AutomationProperties.Name="{l:T dependencyAudit.fixVulnerable}" />
+          <SplitButton x:Name="UpdateButton" Content="{l:T dependencyAudit.updateSelected}" Command="{Binding UpdateSelectedCommand}" ToolTip.Tip="{l:T dependencyAudit.updateSelectedTip}" AutomationProperties.Name="{l:T dependencyAudit.updateSelected}">
+            <SplitButton.Flyout>
+              <MenuFlyout>
+                <MenuItem controls:MenuEntry.Icon="update" Header="{l:T dependencyAudit.toLatest}" Command="{Binding UpdateSelectedCommand}" />
+                <MenuItem controls:MenuEntry.Icon="shield" Header="{l:T dependencyAudit.toSafe}" Command="{Binding FixSelectedCommand}" />
+              </MenuFlyout>
+            </SplitButton.Flyout>
+          </SplitButton>
+          <Button x:Name="LicensesButton" Content="{l:T dependencyAudit.allowedLicenses}" Command="{Binding AllowedLicensesCommand}" IsVisible="{Binding IsLicenseFilter}" ToolTip.Tip="{l:T dependencyAudit.allowedLicensesTip}" AutomationProperties.Name="{l:T dependencyAudit.allowedLicenses}" />
+          <Button x:Name="AcceptCheckedButton" Content="{l:T dependencyAudit.acceptSelected}" Command="{Binding AcceptCheckedCommand}" IsVisible="{Binding IsLicenseFilter}" ToolTip.Tip="{l:T dependencyAudit.acceptSelectedTip}" AutomationProperties.Name="{l:T dependencyAudit.acceptSelected}" />
+        </WrapPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <DockPanel MinWidth="{Binding #Header.TableWidth}" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
+            <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="dependencyAudit" Target="{Binding #List}" ItemsSource="{Binding Rows}">
+              <controls:TableColumn ToolTip="{l:T dependencyAudit.checked}" Width="28" IsFixed="True" />
+              <controls:TableColumn Header="{l:T dependencyAudit.package}" Width="200" SortKey="package" />
+              <controls:TableColumn Header="{l:T dependencyAudit.version}" Width="72" SortKey="version" />
+              <controls:TableColumn Header="{l:T dependencyAudit.latest}" Width="72" SortKey="latest" />
+              <controls:TableColumn Header="{l:T dependencyAudit.findings}" Width="164" SortKey="findings" />
+              <controls:TableColumn Header="{l:T dependencyAudit.license}" Width="80" SortKey="license" />
+              <controls:TableColumn Header="{l:T dependencyAudit.usedBy}" SortKey="usedBy" />
+            </controls:TableHeader>
+            <Panel>
+              <TextBlock Classes="emptyState" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" />
+              <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T packageManager.packages}">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem" x:DataType="vm:AuditRowViewModel">
+                    <Setter Property="Padding" Value="2" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AuditRowViewModel">
+                    <controls:ColumnsPanel>
+                      <CheckBox IsChecked="{Binding IsChecked}" IsTabStop="False" VerticalAlignment="Center" AutomationProperties.Name="{Binding Id, StringFormat={l:T packageManager.selectPackage}}" />
+                      <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Id}" ToolTip.Tip="{Binding Id}" />
+                      <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Version}" ToolTip.Tip="{Binding Version}" />
+                      <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Latest}" ToolTip.Tip="{Binding Latest}" />
+                      <DockPanel controls:ColumnsPanel.Column="4" LastChildFill="False" Margin="4,0,0,0" VerticalAlignment="Center">
+                        <Border Classes="badge error" IsVisible="{Binding IsVulnerable}" ToolTip.Tip="{l:T dependencyAudit.vulnerableTip}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding SeverityLabel}" TextTrimming="CharacterEllipsis" /></Border>
+                        <Border Classes="badge warning" IsVisible="{Binding IsDeprecated}" ToolTip.Tip="{Binding DeprecationText}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T packageManager.deprecated}" TextTrimming="CharacterEllipsis" /></Border>
+                        <Border Classes="badge warning" IsVisible="{Binding IsLicenseNotAllowed}" ToolTip.Tip="{Binding LicenseText}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T dependencyAudit.licenseBadge}" TextTrimming="CharacterEllipsis" /></Border>
+                        <Border Classes="badge" IsVisible="{Binding IsInconsistent}" ToolTip.Tip="{l:T dependencyAudit.inconsistentTip}"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{l:T dependencyAudit.inconsistent}" TextTrimming="CharacterEllipsis" /></Border>
+                      </DockPanel>
+                      <TextBlock controls:ColumnsPanel.Column="5" Classes="tableCell" Text="{Binding License}" ToolTip.Tip="{Binding License}" />
+                      <TextBlock controls:ColumnsPanel.Column="6" Classes="tableCell muted" Text="{Binding UsedBy}" ToolTip.Tip="{Binding UsedBy}" />
+                    </controls:ColumnsPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Panel>
+          </DockPanel>
+        </ScrollViewer>
+      </DockPanel>
+
+      <GridSplitter Grid.Column="1" Background="{DynamicResource Shell.Border}" ResizeDirection="Columns" />
+
+      <Panel Grid.Column="2">
+        <TextBlock Classes="muted" Margin="16" TextWrapping="Wrap" Text="{l:T packageManager.selectAPackageToSeeIts}" IsVisible="{Binding !HasSelection}" />
+        <ScrollViewer DataContext="{Binding Selected}" IsVisible="{Binding $parent[UserControl].((vm:DependencyAuditViewModel)DataContext).HasSelection}">
+          <StackPanel Margin="16,12" Spacing="10" x:DataType="vm:AuditRowViewModel">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="heading" Text="{Binding Id}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="{Binding Version}" />
+            </StackPanel>
+            <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Shell.Error}" Padding="8,4" IsVisible="{Binding IsVulnerable}">
+              <StackPanel Spacing="4">
+                <TextBlock FontWeight="SemiBold" Text="{l:T dependencyAudit.knownVulnerabilities}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Advisories}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AdvisoryViewModel">
+                      <DockPanel Margin="0,1">
+                        <Border DockPanel.Dock="Left" Classes="badge error"><TextBlock FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Severity}" /></Border>
+                        <Button Classes="link" Content="{Binding Url}" ToolTip.Tip="{Binding Url}" Command="{Binding $parent[UserControl].((vm:DependencyAuditViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding Url}" AutomationProperties.Name="{Binding Url}" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding SafeVersionText}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Shell.Warning}" Padding="8,4" IsVisible="{Binding IsDeprecated}">
+              <TextBlock TextWrapping="Wrap" Text="{Binding DeprecationText}" />
+            </Border>
+            <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource Shell.Warning}" Padding="8,4" IsVisible="{Binding IsLicenseNotAllowed}">
+              <StackPanel Spacing="6">
+                <TextBlock TextWrapping="Wrap" Text="{Binding LicenseText}" />
+                <Button x:Name="AcceptLicenseButton" Classes="compact" Content="{l:T dependencyAudit.acceptLicense}" Command="{Binding $parent[UserControl].((vm:DependencyAuditViewModel)DataContext).AcceptLicenseCommand}" ToolTip.Tip="{l:T dependencyAudit.acceptLicenseTip}" AutomationProperties.Name="{l:T dependencyAudit.acceptLicense}" />
+              </StackPanel>
+            </Border>
+
+            <StackPanel Spacing="4">
+              <TextBlock FontWeight="SemiBold" Text="{l:T dependencyAudit.usedBy}" />
+              <ItemsControl ItemsSource="{Binding Uses}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AuditUseViewModel">
+                    <TextBlock TextWrapping="Wrap" Margin="0,1"><Run Text="{Binding Project}" /> <Run Text="{Binding How}" Foreground="{DynamicResource Shell.MutedForeground}" /></TextBlock>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <StackPanel Spacing="4" IsVisible="{Binding HasBroughtBy}">
+              <TextBlock FontWeight="SemiBold" Text="{l:T dependencyAudit.broughtBy}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding BroughtByText}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
+              <TextBlock Classes="muted" Margin="0,0,12,2" Text="{l:T dependencyAudit.latestLabel}" />
+              <TextBlock Grid.Column="1" Text="{Binding LatestText}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.license}" />
+              <DockPanel Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left">
+                <Button DockPanel.Dock="Right" Classes="link" Margin="6,0,0,0" Content="{l:T packageManager.viewLicense}" Command="{Binding $parent[UserControl].((vm:DependencyAuditViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding LicenseUrl}" IsVisible="{Binding HasLicenseUrl}" />
+                <TextBlock Text="{Binding License}" TextWrapping="Wrap" />
+              </DockPanel>
+              <TextBlock Grid.Row="2" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.authors}" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Authors}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="3" Classes="muted" Margin="0,0,12,2" Text="{l:T packageManager.projectUrl}" />
+              <Button Grid.Row="3" Grid.Column="1" Classes="link" HorizontalAlignment="Left" Content="{Binding ProjectUrl}" ToolTip.Tip="{Binding ProjectUrl}" Command="{Binding $parent[UserControl].((vm:DependencyAuditViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}" IsVisible="{Binding HasProjectUrl}" AutomationProperties.Name="{Binding ProjectUrl}" />
+            </Grid>
+            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</UserControl>

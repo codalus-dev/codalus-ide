@@ -151,7 +151,7 @@ public class ChromeTests
         // list scrolled only when its selection changed.
         var revealed = new List<string>();
         explorer.RevealRequested += (_, row) => revealed.Add(row.Node.Path ?? row.Id);
-        var list = f.Window.GetVisualDescendants().OfType<SolutionExplorerView>().Single().GetVisualDescendants().OfType<ListBox>().First();
+        var list = f.Window.GetVisualDescendants().OfType<SolutionExplorerView>().Single().GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "List");
         f.Window.Height = 360;
         ShellFixture.Pump();
         var scroller = list.GetVisualDescendants().OfType<ScrollViewer>().First();

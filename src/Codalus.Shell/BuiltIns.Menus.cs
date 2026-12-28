@@ -207,6 +207,7 @@ internal static partial class BuiltIns
 
             // Git.
             Item(Git, "git.commit", "1-commit"),
+            Item(Git, "ai.reviewChanges", "1-commit", "Review Changes with AI", "aiEnabled"),
             Item(Git, ViewCommandPrefix + ViewModels.GitChangesViewModel.ToolWindowId, "1-commit", "Git Changes"),
             Item(Git, "git.history", "1-commit"),
             Item(Git, "git.manageBranches", "1-commit"),
@@ -274,6 +275,9 @@ internal static partial class BuiltIns
             Item(Project, "web.serviceReferences", "2-references"),
             Item(Project, "packages.manage", "3-packages"),
             Item(Project, "packages.manageSolution", "3-packages"),
+            Item(Project, "packages.audit", "3-packages"),
+            Item(Project, "packages.compareApi", "3-packages"),
+            Item(Project, "packages.viewDependencyGraph", "3-packages"),
             Sub(Project, ProjectPackagesMenu, "Packages and Tools", "3-packages"),
             Item(ProjectPackagesMenu, "solution.restore", "1-restore"),
             Item(ProjectPackagesMenu, "npm.restore", "1-restore"),

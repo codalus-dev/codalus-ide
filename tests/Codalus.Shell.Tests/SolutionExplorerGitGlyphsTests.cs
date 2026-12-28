@@ -234,7 +234,7 @@ public sealed class SolutionExplorerGitGlyphsTests
         try
         {
             ShellFixture.RenderFrame(window);
-            var list = window.GetVisualDescendants().OfType<ListBox>().Single();
+            var list = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "List");
             double Left(Icon icon) => icon.TranslatePoint(default, window)!.Value.X;
             var readmeIcons = list.GetVisualDescendants().OfType<ListBoxItem>().Single(i => i.DataContext is ExplorerRowViewModel { Id: var id } && id == "f:" + readme).GetVisualDescendants().OfType<Icon>().Where(i => i.IsEffectivelyVisible).ToArray();
             var glyph = readmeIcons.Single(i => i.Kind == "git-unchanged");

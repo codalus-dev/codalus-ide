@@ -256,11 +256,11 @@ public sealed class WebsiteTests : IDisposable
     [Fact]
     public async Task The_home_page_shows_the_latest_releases_headlines_and_its_pill_leads_to_their_page()
     {
-        var html = await Get(Options(stable: "v1.3.0"), "");
+        var html = await Get(WithoutAShowcase(), "");
 
         Assert.Contains("<a class=\"pill rise\" href=\"whats-new/\">", html, StringComparison.Ordinal);
         var band = Regex.Match(html, @"<section class=""section"" aria-labelledby=""new"">.*?</section>", RegexOptions.Singleline).Value;
-        Assert.Contains("Codalus IDE 1.3.0 is out.", band, StringComparison.Ordinal);
+        Assert.Contains("Codalus IDE 9.9.0 is out.", band, StringComparison.Ordinal);
         Assert.Contains("href=\"whats-new/\"", band, StringComparison.Ordinal);
         Assert.Contains("<h3>Edit in the diff, as in the classic IDE</h3>", band, StringComparison.Ordinal);
         Assert.Contains("<p>A side whose text is a file of your working tree is a full editor on that file.</p>", band, StringComparison.Ordinal);
@@ -318,6 +318,80 @@ public sealed class WebsiteTests : IDisposable
         Assert.DoesNotContain("<loc>https://codalus.dev/whats-new/1.3.0/</loc>", sitemap, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_release_history_in_the_menu_has_every_version_with_its_showcase_or_its_news_in_words()
+    {
+        var options = Options(stable: "v1.6.0");
+        using var site = await RunningSite.StartAsync(options);
+        async Task<string> Page(string path) => await site.Http.GetStringAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+        var html = await Page("release-history/");
+
+        // In the menu of every page, and marked on its own.
+        var menu = Regex.Match(await Page("features/"), "<nav class=\"site-nav.*?</nav>", RegexOptions.Singleline).Value;
+        Assert.Contains("<a href=\"release-history/\">Release history</a>", menu, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"release-history/\" aria-current=\"page\">Release history</a>", html, StringComparison.Ordinal);
+
+        // Every released version is linked, to its own page; 1.7.0, which isn't out, isn't there.
+        var versions = Regex.Matches(File.ReadAllText(Path.Combine(s_repoRoot, "CHANGELOG.md")), @"^## (?<version>\d+\.\d+\.\d+)\s*$", RegexOptions.Multiline)
+            .Select(m => m.Groups["version"].Value).Where(v => Version.Parse(v) <= new Version(1, 6, 0)).ToList();
+        Assert.True(versions.Count >= 25, $"{versions.Count} versions");
+        var main = html[html.IndexOf("<main", StringComparison.Ordinal)..html.IndexOf("</main>", StringComparison.Ordinal)];
+        Assert.All(versions, v => Assert.Contains(v == "1.6.0" ? "href=\"whats-new/\"" : $"href=\"whats-new/{v}/\"", main, StringComparison.Ordinal));
+        Assert.DoesNotContain("1.7", main, StringComparison.Ordinal);
+
+        // Newest first, each minor version once with its updates.
+        Assert.Equal(
+            ["v1.6", "v1.5", "v1.4", "v1.3", "v1.2", "v1.1", "v1.0", "before-1.0"],
+            Regex.Matches(main, "<section class=\"history-release\" id=\"(?<id>[^\"]+)\"").Select(m => m.Groups["id"].Value));
+        string Section(string id) => Regex.Match(main, $"<section class=\"history-release\" id=\"{Regex.Escape(id)}\".*?</section>", RegexOptions.Singleline).Value;
+        Assert.Contains("<a href=\"whats-new/1.5.1/\">1.5.1</a>", Section("v1.5"), StringComparison.Ordinal);
+
+        // A version with a showcase has all of it, each feature leading to its place on the version's page.
+        foreach (var (version, features) in Showcases.Releases.Where(r => Version.Parse(r.Key) <= new Version(1, 6, 0)))
+        {
+            var section = Section("v" + version[..^2]);
+            var page = version == "1.6.0" ? "whats-new/" : $"whats-new/{version}/";
+            var target = await Page(page);
+            Assert.Equal(features.Length, Regex.Count(section, "<article "));
+            Assert.All(features, f =>
+            {
+                Assert.Matches($"<div class=\"shot\">\\s*<figure><img src=\"{Regex.Escape(f.PictureUrl)}\"[^>]*loading=\"lazy\"[^>]*></figure>", section);
+                Assert.Contains($"href=\"{page}#new-{f.Key}\"", section, StringComparison.Ordinal);
+                Assert.Contains($"id=\"new-{f.Key}\"", target, StringComparison.Ordinal);
+            });
+        }
+
+        Assert.Contains("href=\"whats-new/#smaller\"", Section("v1.6"), StringComparison.Ordinal);
+
+        // The ones without have their new features in words, never their fixes.
+        Assert.Contains("Manage Branches", Section("before-1.0"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Fixed", main, StringComparison.Ordinal);
+        Assert.DoesNotContain("<p></p>", main, StringComparison.Ordinal);
+
+        Assert.Contains("<loc>https://codalus.dev/release-history/</loc>", await Page("sitemap.xml"), StringComparison.Ordinal);
+
+        // Before the first release there's nothing to list.
+        Assert.Contains("The first release isn&#x27;t out yet.", await Get(Options(), "release-history/"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_release_history_says_the_month_of_a_release_from_its_tag()
+    {
+        var repo = FakeRepository("The guide.", changelog: "# Changelog\n\n## 9.9.0\n\n**New since 9.8.0:**\n- **A thing**: it does it.\n\n## 9.8.0\n\n- **Fixed: a bug**: gone.\n");
+        var options = Options(stable: "v9.9.0") with { RepoRoot = repo };
+        Assert.DoesNotContain("2026", await Get(options, "release-history/"), StringComparison.Ordinal);
+
+        Git(repo, null, "init", "-q");
+        Git(repo, "2026-10-31T12:00:00Z", "add", "CHANGELOG.md");
+        Git(repo, "2026-10-31T12:00:00Z", "commit", "-q", "-m", "Release");
+        Git(repo, null, "tag", "v9.9.0");
+
+        var html = await Get(options, "release-history/");
+        Assert.Matches("<p class=\"eyebrow\">October 2026</p>\\s*<h2 class=\"heading\" id=\"v9.9-title\">Codalus IDE 9.9</h2>", html);
+        Assert.Contains("<strong>A thing</strong>", html, StringComparison.Ordinal); // no showcase: its news in words
+        Assert.Single(Regex.Matches(html, "October 2026")); // 9.8.0 has no tag here
+    }
+
     [Theory]
     [InlineData("1.4.0")]
     [InlineData("9.9.9")]
@@ -335,14 +409,14 @@ public sealed class WebsiteTests : IDisposable
     [Fact]
     public void Every_minor_release_once_it_is_out_showcases_its_major_features_with_pictures()
     {
-        // docs/release/releasing.md, "Before": each minor release from 1.4.0 on has a showcase (Showcase.cs). The
+        // docs/release/releasing.md, "Before": each minor release from 1.0.0 on has a showcase (Showcase.cs). The
         // changelog's sections older than VERSION, the next version, are out.
         var next = Version.Parse(File.ReadAllText(Path.Combine(s_repoRoot, "VERSION")).Trim());
         var released = Regex.Matches(File.ReadAllText(Path.Combine(s_repoRoot, "CHANGELOG.md")), @"^## (?<version>\d+\.\d+\.0)\s*$", RegexOptions.Multiline)
             .Select(m => Version.Parse(m.Groups["version"].Value))
-            .Where(v => v >= new Version(1, 4, 0) && v < next)
+            .Where(v => v >= new Version(1, 0, 0) && v < next)
             .ToList();
-        Assert.Contains(new Version(1, 4, 0), released);
+        Assert.Contains(new Version(1, 0, 0), released);
         Assert.All(released, v => Assert.True(Showcases.Releases.ContainsKey(v.ToString()), $"{v} has no showcase in website/Site/Showcase.cs"));
 
         var listed = File.ReadLines(Path.Combine(s_repoRoot, "website", "screenshots.txt"))
@@ -361,19 +435,30 @@ public sealed class WebsiteTests : IDisposable
                 Assert.NotEmpty(f.Points);
                 Assert.StartsWith("docs/", f.Guide, StringComparison.Ordinal);
             });
+
+            // From 1.6 on, each is a recording of the IDE, and says where the feature is.
+            if (Version.Parse(version) >= new Version(1, 6, 0))
+            {
+                Assert.All(features, f => Assert.True(f is { Video: not null, Try: not null }, $"{version}'s {f.Key} has no video, or doesn't say how to try it"));
+            }
         }
 
         // A patch release shows its minor release's; a release without one, nothing.
         Assert.Equal("1.4", Showcases.For("1.4.1")?.Version);
         Assert.Same(Showcases.For("1.4.0")!.Features, Showcases.For("1.4.2")!.Features);
-        Assert.Null(Showcases.For("1.3.0"));
+        Assert.Null(Showcases.For("0.14.0"));
         Assert.Null(Showcases.For(null));
     }
 
     [Theory]
+    [InlineData("1.0")]
+    [InlineData("1.1")]
+    [InlineData("1.2")]
+    [InlineData("1.3")]
     [InlineData("1.4")]
     [InlineData("1.5")]
     [InlineData("1.6")]
+    [InlineData("1.7")]
     public async Task The_releases_showcase_is_on_the_whats_new_home_and_features_pages_with_its_pictures_and_guide_sections(string release)
     {
         var options = Options(stable: $"v{release}.0");
@@ -421,7 +506,7 @@ public sealed class WebsiteTests : IDisposable
         }
 
         // A release without a showcase keeps the changelog's headlines on the home page, and nothing on the others.
-        var older = Options(stable: "v1.3.0");
+        var older = WithoutAShowcase();
         Assert.DoesNotContain("newtab-", await Get(older, ""), StringComparison.Ordinal);
         Assert.Matches("<div class=\"card lift reveal\">\\s*<h3>", await Get(older, ""));
         Assert.DoesNotContain("showcase-item", await Get(older, "whats-new/"), StringComparison.Ordinal);
@@ -784,6 +869,21 @@ public sealed class WebsiteTests : IDisposable
     {
         using var site = await RunningSite.StartAsync(options);
         return await site.Http.GetStringAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>A release that has no showcase: 1.3.0's notes, under a version of their own, and the real guide.</summary>
+    private SiteOptions WithoutAShowcase()
+    {
+        var notes = Regex.Match(File.ReadAllText(Path.Combine(s_repoRoot, "CHANGELOG.md")), @"^## 1\.3\.0\s*$(?<notes>.*?)(?=^## )", RegexOptions.Multiline | RegexOptions.Singleline).Groups["notes"].Value;
+        var repo = FakeRepository("The guide.", changelog: "# Changelog\n\n## 9.9.0\n" + notes);
+        foreach (var page in Directory.GetFiles(Path.Combine(s_repoRoot, "docs", "user-guide"), "*.md"))
+        {
+            File.Copy(page, Path.Combine(repo, "docs", "user-guide", Path.GetFileName(page)), overwrite: true); // the notes' links
+        }
+
+        File.Copy(Path.Combine(s_repoRoot, "docs", "plugins.md"), Path.Combine(repo, "docs", "plugins.md"));
+
+        return Options(stable: "v9.9.0") with { RepoRoot = repo };
     }
 
     /// <summary>A repository with the real website files and a two-page guide.</summary>

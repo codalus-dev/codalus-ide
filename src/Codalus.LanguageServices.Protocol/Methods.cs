@@ -61,6 +61,11 @@ public static class Methods
     public const string GeneratedDocuments = "codalus/generatedDocuments";
     public const string Browse = "codalus/browse";
     public const string BrowseDescribe = "codalus/browse/describe";
+    /// <summary>How symbols are declared in a released assembly and in the project's source (M84).</summary>
+    public const string ApiSymbols = "codalus/api/symbols";
+
+    /// <summary>Where a symbol is declared in a released assembly: a read-only <c>codalus-metadata</c> document (M84).</summary>
+    public const string ApiReleasedDefinition = "codalus/api/releasedDefinition";
     public const string MetadataText = "codalus/metadataText";
 
     /// <summary>A module decompiled whole into a portable PDB that embeds the decompiled text, for the debugger (M68a).</summary>

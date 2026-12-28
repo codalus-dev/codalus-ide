@@ -34,6 +34,12 @@ internal static class MetadataFeature
             return [];
         }
 
+        return Definition(assemblyPath, symbol) is { } location ? [location] : [];
+    }
+
+    /// <summary>The declaration of a symbol of the assembly at <paramref name="assemblyPath"/>, in its type's read-only document.</summary>
+    public static Location? Definition(string assemblyPath, ISymbol symbol)
+    {
         var type = symbol as INamedTypeSymbol ?? symbol.ContainingType;
         while (type?.ContainingType is { } outer)
         {
@@ -42,13 +48,13 @@ internal static class MetadataFeature
 
         if (type is null)
         {
-            return [];
+            return null;
         }
 
         var metadataName = MetadataName(type);
         var text = PdbSources.Find(assemblyPath, metadataName)?.Text ?? Decompile(assemblyPath, metadataName);
         var uri = DocumentUris.FromMetadata(assemblyPath, metadataName);
-        return [new Location(uri, Find(text, symbol))];
+        return new Location(uri, Find(text, symbol));
     }
 
     public static MetadataText? Text(string uri)

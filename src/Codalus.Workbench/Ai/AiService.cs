@@ -27,6 +27,9 @@ public enum AiContextKind
 
     /// <summary>A profiling report's summary (M28b).</summary>
     Profile,
+
+    /// <summary>The repository's rules for agents, for a review of its changes (M94).</summary>
+    Rules,
 }
 
 /// <summary>A piece of context the user can see and turn off before it is sent.</summary>
@@ -205,6 +208,9 @@ public sealed class AiService
 
     public string? WorkspaceRoot => _workspaceRoot();
 
+    /// <summary>The most characters of context one request carries (<see cref="MaxContextSetting"/>).</summary>
+    public int MaxContextCharacters => Math.Max(1_000, _settings.GetInt32(MaxContextSetting, 120_000));
+
     /// <summary>
     /// Applies the boundary to <paramref name="items"/>: drops files that are excluded (or every file of an untrusted
     /// workspace), redacts secrets, and cuts what goes over the budget.
@@ -214,7 +220,7 @@ public sealed class AiService
         var included = new List<AiContextItem>();
         var excluded = new List<AiExcludedItem>();
         var redactions = 0;
-        var budget = Math.Max(1_000, _settings.GetInt32(MaxContextSetting, 120_000));
+        var budget = MaxContextCharacters;
         var root = WorkspaceRoot;
         var trusted = IsWorkspaceTrusted;
         foreach (var item in items)
@@ -295,6 +301,7 @@ public sealed class AiService
         AiContextKind.TestResult => "Test result: " + item.Label,
         AiContextKind.Changes => "Changes: " + item.Label,
         AiContextKind.Profile => "Profile: " + item.Label,
+        AiContextKind.Rules => "The repository's rules: " + item.Label,
         _ => "Solution: " + item.Label,
     };
 

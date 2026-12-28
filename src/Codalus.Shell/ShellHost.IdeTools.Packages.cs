@@ -44,6 +44,7 @@ public sealed partial class ShellHost
             {
                 "list_packages" => new(await ListPackagesTextAsync(args, root, cancellationToken).ConfigureAwait(true)),
                 "search_packages" => new(await SearchPackagesTextAsync(args, cancellationToken).ConfigureAwait(true)),
+                "audit_packages" => new(await AuditPackagesTextAsync(args, root, cancellationToken).ConfigureAwait(true)),
                 "add_package" => new(await AddPackageAsync(args, root, cancellationToken).ConfigureAwait(true)),
                 "update_package" => new(await UpdatePackageAsync(args, root, cancellationToken).ConfigureAwait(true)),
                 "remove_package" => new(await RemovePackageAsync(args, root, cancellationToken).ConfigureAwait(true)),
@@ -241,7 +242,7 @@ public sealed partial class ShellHost
 
             if (package.VulnerabilitySeverity >= 0)
             {
-                sb.Append(" [vulnerable: ").Append(package.VulnerabilitySeverity switch { 0 => "low", 1 => "moderate", 2 => "high", _ => "critical" }).Append(']');
+                sb.Append(" [vulnerable: ").Append(SeverityText(package.VulnerabilitySeverity)).Append(']');
             }
 
             sb.AppendLine();
@@ -259,6 +260,126 @@ public sealed partial class ShellHost
         foreach (var error in result.Errors)
         {
             sb.AppendLine(PackageSourceErrorText(error));
+        }
+
+        return sb.ToString();
+    }
+
+    private static string SeverityText(int severity) => severity switch { 0 => "low", 1 => "moderate", 2 => "high", _ => "critical" };
+
+    /// <summary>The Dependency Audit window's findings (M82) as text; what only projects excluded from AI use is left out.</summary>
+    private async Task<string> AuditPackagesTextAsync(JsonElement args, string root, CancellationToken cancellationToken)
+    {
+        var project = Str(args, "project") is { Length: > 0 } name ? await PackageProjectAsync(name, root, change: false, cancellationToken).ConfigureAwait(true) : null;
+        var finding = Str(args, "finding") switch
+        {
+            null or "" => AuditFindings.None,
+            "vulnerable" => AuditFindings.Vulnerable,
+            "deprecated" => AuditFindings.Deprecated,
+            "outdated" => AuditFindings.Outdated,
+            "inconsistent" => AuditFindings.Inconsistent,
+            "license" => AuditFindings.License,
+            var other => throw new IdeToolException($"'{other}' isn't a finding: vulnerable, deprecated, outdated, inconsistent or license."),
+        };
+        var result = await Packages.AuditAsync(Bool(args, "prerelease") == true, cancellationToken).ConfigureAwait(true);
+        var shown = new List<AuditedProject>();
+        foreach (var audited in result.Projects)
+        {
+            if (!await IsExcludedAsync(audited.Project, root, cancellationToken).ConfigureAwait(true))
+            {
+                shown.Add(audited);
+            }
+        }
+
+        var names = shown.ToDictionary(p => p.Project, p => p.Name, SolutionPaths.PathComparer);
+        var audit = DependencyAudit.Create(result with
+        {
+            Projects = [.. shown],
+            Packages = [.. result.Packages.Select(p => p with { Uses = [.. p.Uses.Where(u => names.ContainsKey(u.Project))] }).Where(p => p.Uses.Length > 0)],
+        }, LicenseRules.From(Workbench.Settings));
+        var sb = new StringBuilder();
+        var entries = audit.Entries.Where(e => project is null || e.Projects.Contains(project, SolutionPaths.PathComparer)).ToList();
+        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{entries.Count} packages in {(project is null ? names.Count : 1)} project(s)."));
+        foreach (var error in result.Errors)
+        {
+            sb.AppendLine(PackageSourceErrorText(error));
+        }
+
+        if (result.AdvisorySources.Length == 0)
+        {
+            sb.AppendLine("Known vulnerabilities weren't checked: no package source that was asked publishes them.");
+        }
+
+        if (shown.Where(p => !p.Restored && (project is null || SolutionPaths.PathComparer.Equals(p.Project, project))).Select(p => p.Name).ToList() is { Count: > 0 } unrestored)
+        {
+            sb.Append("Not restored, so their packages aren't here: ").Append(string.Join(", ", unrestored)).AppendLine(".");
+        }
+
+        if (shown.Where(p => p.Missing.Length > 0 && (project is null || SolutionPaths.PathComparer.Equals(p.Project, project))).Select(p => $"{string.Join(", ", p.Missing)} ({p.Name})").ToList() is { Count: > 0 } missing)
+        {
+            sb.Append("Asked for but not restored, so not checked: ").Append(string.Join(", ", missing)).AppendLine(".");
+        }
+
+        if (shown.Where(p => p.PackagesConfig && (project is null || SolutionPaths.PathComparer.Equals(p.Project, project))).Select(p => p.Name).ToList() is { Count: > 0 } packagesConfig)
+        {
+            sb.Append("With a packages.config, which the audit doesn't read: ").Append(string.Join(", ", packagesConfig)).AppendLine(".");
+        }
+
+        var found = entries.Where(e => finding == AuditFindings.None ? e.Findings != AuditFindings.None : e.Findings.HasFlag(finding)).ToList();
+        foreach (var entry in found)
+        {
+            var package = entry.Package;
+            sb.Append(package.Id).Append(' ').Append(package.Version).Append(" (").Append(string.Join(", ", entry.Projects.Select(p => names[p]))).AppendLine(")");
+            foreach (var vulnerability in package.Vulnerabilities)
+            {
+                sb.Append("  vulnerable, ").Append(SeverityText(vulnerability.Severity)).Append(": ").AppendLine(vulnerability.AdvisoryUrl);
+            }
+
+            if (package.Vulnerabilities.Length > 0)
+            {
+                sb.AppendLine(package.SafeVersion is { } safe ? $"  lowest newer version without a known vulnerability: {safe}" : "  no newer version without a known vulnerability fits the projects");
+            }
+
+            if (package.Deprecation is { } deprecation)
+            {
+                sb.Append("  deprecated (").Append(string.Join(", ", deprecation.Reasons)).Append(')').AppendLine(deprecation.AlternateId is { } alternate ? $", use {alternate} instead" : string.Empty);
+            }
+
+            if (entry.Findings.HasFlag(AuditFindings.Outdated))
+            {
+                sb.Append("  latest: ").AppendLine(package.Latest);
+            }
+
+            if (entry.Findings.HasFlag(AuditFindings.Inconsistent))
+            {
+                sb.AppendLine("  projects use different versions of it");
+            }
+
+            if (entry.Findings.HasFlag(AuditFindings.License))
+            {
+                sb.Append("  license not allowed: ").AppendLine(package.License.Expression ?? package.License.File ?? package.License.Url ?? "unknown");
+            }
+
+            if (entry.BroughtBy.Count > 0)
+            {
+                sb.Append("  brought in by ").AppendLine(string.Join(", ", entry.BroughtBy.Select(b => b.Replace('/', ' '))));
+            }
+        }
+
+        if (found.Count == 0)
+        {
+            sb.AppendLine(finding switch
+            {
+                AuditFindings.None => "Nothing was found wrong with them.",
+                AuditFindings.License when audit.Licenses is null => "The solution lists no allowed licenses (nuget.allowedLicenses), so they weren't checked.",
+                AuditFindings.License => "Every license is allowed.",
+                _ => $"None is {Str(args, "finding")}.",
+            });
+        }
+
+        if (shown.Count < result.Projects.Length)
+        {
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{result.Projects.Length - shown.Count} project(s) excluded from AI aren't shown."));
         }
 
         return sb.ToString();

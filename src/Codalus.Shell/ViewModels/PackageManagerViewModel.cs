@@ -1571,11 +1571,12 @@ public sealed class PackageDetailsViewModel : ObservableObject
         }
     }
 
-    public string? DeprecationText => Package?.Deprecation is { } deprecation
-        ? (deprecation.Reasons.Length > 0 ? Localizer.Format("msg.packageManagerViewModel.deprecatedReasons", "This version is deprecated ({0}).", string.Join(", ", deprecation.Reasons)) : Localizer.Get("msg.packageManagerViewModel.deprecated", "This version is deprecated."))
+    public string? DeprecationText => Describe(Package?.Deprecation);
+
+    internal static string? Describe(PackageDeprecation? deprecation) => deprecation is null ? null
+        : (deprecation.Reasons.Length > 0 ? Localizer.Format("msg.packageManagerViewModel.deprecatedReasons", "This version is deprecated ({0}).", string.Join(", ", deprecation.Reasons)) : Localizer.Get("msg.packageManagerViewModel.deprecated", "This version is deprecated."))
           + (deprecation.Message is { } message ? " " + message : string.Empty)
-          + (deprecation.AlternateId is { } alternate ? " " + Localizer.Format("msg.packageManagerViewModel.alternative", "Alternative: {0}.", deprecation.AlternateRange is { } range ? alternate + " " + range : alternate) : string.Empty)
-        : null;
+          + (deprecation.AlternateId is { } alternate ? " " + Localizer.Format("msg.packageManagerViewModel.alternative", "Alternative: {0}.", deprecation.AlternateRange is { } range ? alternate + " " + range : alternate) : string.Empty);
 
     public bool IsDeprecated => DeprecationText is not null;
 

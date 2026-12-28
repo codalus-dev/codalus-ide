@@ -223,6 +223,9 @@ internal sealed class BuildHostServer : IAsyncDisposable, IHostEvents
         OnRequest(PackageMethods.Search, json.PackageSearchParams, json.PackageSearchResult, (p, ct) => GuardNuGet(() => Session.NuGet.SearchAsync(p, ct)));
         OnRequest(PackageMethods.Details, json.PackageDetailsParams, json.PackageDetails, (p, ct) => GuardNuGet(() => Session.NuGet.DetailsAsync(p, ct)));
         OnRequest(PackageMethods.Status, json.PackageStatusParams, json.PackageStatusResult, (p, ct) => GuardNuGet(() => Session.NuGet.StatusAsync(p, ct)));
+        OnRequest(PackageMethods.Audit, json.PackageAuditParams, json.PackageAuditResult, (p, ct) => GuardNuGet(() => Session.AuditPackagesAsync(p, ct)));
+        OnRequest(PackageMethods.PlanFixes, json.PackageFixParams, json.PackageFixPlan, (p, ct) => GuardNuGet(() => Session.PlanPackageFixesAsync(p, ct)));
+        OnRequest(PackageMethods.CompareApi, json.ApiComparisonParams, json.ApiComparisonResult, (p, ct) => GuardNuGet(() => Session.CompareApiAsync(p, ct)));
         OnRequest(PackageMethods.Installed, json.InstalledPackagesParams, json.InstalledPackagesResult, (p, ct) => Guard(() => Session.InstalledPackagesAsync(p, ct)));
         OnRequest(PackageMethods.Why, json.PackageWhyParams, json.PackageWhyResult, (p, _) => Guard(() => Task.Run(() => Session.WhyPackage(p))));
         OnRequest(PackageMethods.Install, json.PackageInstallParams, json.PackageEditResult, (p, ct) => Guard(() => Session.InstallPackageAsync(p, ct)));

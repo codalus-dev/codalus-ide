@@ -32,6 +32,21 @@ The layout is MSAGL's (Microsoft Automatic Graph Layout), computed by the langua
 
 **File → Save** (`Ctrl+S`) writes the map as `.dgml`: its nodes, their groups and positions, the links and their kinds. The first save suggests the solution's folder; a map saved there, outside every project's folder, is added to the solution's **Solution Items** (`.sln` and `.slnx`), so it is in Solution Explorer to open again. A map saved in a project's folder is in that project already. Opening a `.dgml` file from Solution Explorer shows it as it was saved; expanding its groups asks the language service again.
 
+## The dependency graph
+
+**Project → View Dependency Graph** (also on the solution's and a project's context menu) draws the solution's projects and packages instead of its code: which project references which, and the packages each one references, with their versions. It needs no build and no language service, and it follows the projects as you change them until you save it. From a project's menu, that project is selected.
+
+- **Transitive Packages** adds the packages that others bring in, drawn dashed.
+- **Why Is This Here** (a node's context menu) shows only the paths from the projects to a package or project. A path is one project's own restore, so a project where the same package brings in another version isn't on it. **Show All** goes back.
+- **The filter** shows the projects and packages with that in their name, and what leads to them.
+- **Several versions**: a package the solution has in more than one version is a node for each, outlined in the warning color; the tooltip names the others. [Consolidate](packages.md#the-nuget-package-manager) puts projects on one version.
+- **Cycles**: projects that reference each other in a circle can't build. They and their links are red.
+- **From a node**: `Enter` or a double-click opens the project's file, or the package in the package manager; the context menu also has **Show in Solution Explorer** and **Remove Reference From**, with the projects that reference it themselves.
+
+It's a `.dgml` document like a code map, so moving, zooming, the legend and saving work as they do there. A saved graph opens as it was; it reads the solution again when you press **Refresh** or change what it shows.
+
+A project that isn't restored shows the versions it asks for, not what its packages bring in, and the graph says which projects those are. .NET Framework projects with `packages.config` show their own packages only.
+
 ## Layer diagrams
 
 A **layer diagram** draws your application's layers (a UI, its business logic, its data access…), the code each one holds, and which layers may use which. It is a `.layerdiagram` file, the classic IDE's format, with the shapes' places in a `.layerdiagram.layout` file beside it, so a diagram made in the classic IDE opens here and one saved here opens there. **Validate** checks the solution's code against it, and [dependency validation](#dependency-validation) checks it in every build.

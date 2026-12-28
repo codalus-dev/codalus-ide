@@ -337,6 +337,7 @@
               <TextBlock Grid.Column="1" Classes="muted small" Text="{l:T gitChanges.writingTheMessage}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,4,0">
+              <Button Classes="toolbar icon" controls:ButtonIcon.Kind="comment" Tag="ai.reviewChanges" Click="OnCommand" IsVisible="{Binding IsEnabled, Source={x:Static l:AiUi.Current}}" ToolTip.Tip="{l:T gitChanges.reviewWithAi}" AutomationProperties.Name="{l:T gitChanges.reviewWithAi}" />
               <Button Classes="toolbar icon" controls:ButtonIcon.Kind="sparkle" Tag="ai.generateCommitMessage" Click="OnCommand" IsVisible="{Binding IsEnabled, Source={x:Static l:AiUi.Current}}" IsEnabled="{Binding !IsWritingMessage}" ToolTip.Tip="{l:T gitChanges.writeTheMessageWithAi}" AutomationProperties.Name="{l:T gitChanges.writeTheMessageWithAi}" />
               <Button Classes="toolbar icon" controls:ButtonIcon.Kind="mention" Click="OnMention" ToolTip.Tip="{l:T gitChanges.mentionAnIssueOrWorkItem}" AutomationProperties.Name="{l:T gitChanges.mentionAnIssueOrWorkItem}" />
             </StackPanel>

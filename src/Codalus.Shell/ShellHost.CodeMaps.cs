@@ -97,9 +97,9 @@ public sealed partial class ShellHost
     private static bool IsCodeFile(string path) =>
         path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
 
-    private CodeMapDocument NewCodeMap(string? path)
+    private CodeMapDocument NewCodeMap(string? path, string? title = null)
     {
-        var document = new CodeMapDocument(path, CodeMaps, PickCodeMapPathAsync);
+        var document = new CodeMapDocument(path, CodeMaps, PickCodeMapPathAsync, Dependencies, title);
         document.CloseRequested += (_, _) => _ = ConfirmCloseAsync(document);
         document.SavedAs += (_, saved) => _ = AddCodeMapToSolutionAsync(saved);
         return document;

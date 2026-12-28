@@ -102,6 +102,9 @@ public sealed record AcpTestResult(AcpTestOutcome Outcome, string Message)
     /// <summary>The ways the agent offered to sign in, by name.</summary>
     public IReadOnlyList<string> Offered { get; init; } = [];
 
+    /// <summary>It was given an API key and says it isn't signed in: the key is what to correct.</summary>
+    public bool KeyRefused { get; init; }
+
     /// <summary>Lines of the tool's own output for a failure (npm's errors), secrets redacted.</summary>
     public IReadOnlyList<string> Output { get; init; } = [];
 }
@@ -821,6 +824,12 @@ public sealed partial class AcpAgentConnector(SettingsService settings, AiServic
             {
                 progress?.Report(new AcpTestProgress(AcpTestStep.Check, AcpStepState.Failed, null));
                 Log(id, "session/new → sign-in needed");
+                if (config.SecretEnv.Count > 0)
+                {
+                    // Signed out although it was given a key: the key is what's wrong (Grok Build checks it as it starts).
+                    return Result(AcpTestOutcome.NeedsSignIn, Localizer.Get("msg.acp.connect.keyNotAccepted", "Check that the key is complete and still valid. Nothing was saved.")) with { FailedStep = AcpTestStep.Check, KeyRefused = true };
+                }
+
                 return Result(AcpTestOutcome.NeedsSignIn, Localizer.Format("msg.acp.connect.needsSignIn", "{0} says you aren't signed in. Nothing was saved.", name)) with { FailedStep = AcpTestStep.Check };
             }
             catch (AcpException ex)

@@ -38,3 +38,7 @@ D31 moved WinForms and WPF into scope as Windows-only features: they run, debug 
 - Binding paths with no data context the editor can see (set in code) aren't completed or checked; resource keys of a library or behind another assembly's dictionary aren't checked. Both are warnings when they are, never errors.
 - The WPF previewer and the Live Visual Tree for WPF are M40b ([ADR 0072](0072-wpf-previewer-hosting.md), "WPF previewer hosting").
 - WinUI 3's XAML dialect, in the same engine, is M44's ([ADR 0074](0074-maui-on-windows-and-winui.md)): `XamlContext` tells WPF's, WinUI's, MAUI's and Avalonia's files apart.
+
+## Amendment (2026-12-27): only projects that target Windows get EnableWindowsTargeting
+
+With the property in the environment of every project, the SDK asked for the Windows desktop reference pack in plain libraries too, and a library whose package sources don't have it failed to restore (NU1101), while `dotnet restore` worked. The build host now writes a targets file, which the SDK imports through `AfterMicrosoftNETSdkTargets` (an environment variable, so still the lowest priority; the SDK appends its own files to it). It sets `EnableWindowsTargeting` when the target platform is Windows or, before .NET 5, when the project references the Windows desktop framework. When the user's environment has that variable already, or the file can't be written, every project gets the property, as before.

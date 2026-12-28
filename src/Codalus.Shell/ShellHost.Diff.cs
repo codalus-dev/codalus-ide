@@ -202,6 +202,7 @@ public sealed partial class ShellHost
         viewModel.LoadStagingControls(Workbench.Settings.GetBoolean(BuiltIns.DiffStagingControlsSetting, false));
         viewModel.SaveStagingControls = vm => _ = SaveDiffSettingAsync(BuiltIns.DiffStagingControlsSetting, vm.ShowStagingControls);
         viewModel.Services ??= DiffServices;
+        viewModel.Review ??= ReviewOf(viewModel);
     }
 
     private Task SaveDiffLayoutAsync(DiffViewModel viewModel) =>

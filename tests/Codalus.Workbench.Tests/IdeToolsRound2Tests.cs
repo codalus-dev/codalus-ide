@@ -84,15 +84,17 @@ public sealed class IdeToolsRound2Tests
     {
         var program = Path.Combine(Path.GetTempPath(), "Codalus IDE", "codalus");
         var setups = McpSetups.For(program, null, null);
-        Assert.Equal(["Claude Code", "Codex", "Gemini CLI", "GitHub Copilot CLI", ".mcp.json"], setups.Select(s => s.Agent));
+        Assert.Equal(["Claude Code", "Codex", "Gemini CLI", "Grok Build", "GitHub Copilot CLI", ".mcp.json"], setups.Select(s => s.Agent));
         Assert.Equal($"claude mcp add codalus -- \"{Path.GetFullPath(program)}\" mcp", setups[0].Text);
         Assert.StartsWith("codex mcp add codalus -- ", setups[1].Text, StringComparison.Ordinal);
+
+        Assert.Equal($"grok mcp add codalus -- \"{Path.GetFullPath(program)}\" mcp", setups[3].Text);
 
         using var json = JsonDocument.Parse(setups[^1].Text);
         var server = json.RootElement.GetProperty("mcpServers").GetProperty("codalus");
         Assert.Equal(Path.GetFullPath(program), server.GetProperty("command").GetString());
         Assert.Equal(["mcp"], server.GetProperty("args").EnumerateArray().Select(a => a.GetString()));
-        using var copilot = JsonDocument.Parse(setups[3].Text);
+        using var copilot = JsonDocument.Parse(setups[4].Text);
         Assert.Equal("local", copilot.RootElement.GetProperty("mcpServers").GetProperty("codalus").GetProperty("type").GetString());
 
         // A development build run through dotnet, with its own user data.

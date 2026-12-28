@@ -854,6 +854,7 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
         OnPropertyChanged(nameof(StepsTitle));
         OnPropertyChanged(nameof(StepsScope));
         UpdateButtons();
+        Opened?.Invoke(this, EventArgs.Empty);
         try
         {
             if (option.IsCodalusNode)
@@ -977,6 +978,7 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
         OnPropertyChanged(nameof(StepsTitle));
         OnPropertyChanged(nameof(StepsScope));
         UpdateButtons();
+        Opened?.Invoke(this, EventArgs.Empty);
         AcpTestResult result;
         try
         {
@@ -1145,7 +1147,9 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
         else
         {
             ResultIcon = "test-failed";
-            ResultTitle = result.Outcome == AcpTestOutcome.NeedsSignIn
+            ResultTitle = result.KeyRefused
+                ? Localizer.Format("msg.acp.connect.keyNotAcceptedTitle", "{0} didn't accept the key", template.Name)
+                : result.Outcome == AcpTestOutcome.NeedsSignIn
                 ? Localizer.Format("msg.acp.connect.notSignedInTitle", "{0} says you aren't signed in", template.Name)
                 : result.FailedStep switch
                 {
@@ -1158,6 +1162,11 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
             if (result.SignedInAs is { } who)
             {
                 ResultRows.Add(new ConnectResultRow(Localizer.Get("msg.acp.connect.rowSignedIn", "Signed in"), Localizer.Format("msg.acp.connect.reports", "{0} reports: {1}", template.Name, who)));
+            }
+
+            if (result.KeyRefused)
+            {
+                Fixes.Add(new ConnectFix(Localizer.Get("msg.acp.connect.useAnotherKey", "Use Another Key…"), "key", new RelayCommand(() => BackToForm(request.SignIn.Id))));
             }
 
             if (result.Outcome == AcpTestOutcome.NeedsSignIn)
@@ -1176,7 +1185,9 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
                 Fixes.Add(new ConnectFix(Localizer.Get("msg.acp.connect.npmProxySettings", "npm's Proxy Settings"), "link-external", new RelayCommand(() => _host.OpenUrl("https://docs.npmjs.com/cli/using-npm/config#proxy"))));
             }
 
-            FooterHint = Localizer.Get("msg.acp.connect.tryAgainHint", "Try Again tests it again, for a sign-in made elsewhere.");
+            FooterHint = result.KeyRefused
+                ? Localizer.Get("msg.acp.connect.tryAgainKeyHint", "Try Again tests the same key again.")
+                : Localizer.Get("msg.acp.connect.tryAgainHint", "Try Again tests it again, for a sign-in made elsewhere.");
             FooterLink = Localizer.Get("msg.acp.connect.showOutput", "Show Output");
             _footerLinkRun = _host.ShowOutput;
             SetButtons(

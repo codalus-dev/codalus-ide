@@ -894,8 +894,8 @@ public sealed class FirstRunSetupTests
         }
 
         Assert.True(window.FindControl<StackPanel>("AiAgentPanel")!.IsEffectivelyVisible);
-        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "More agents…"], model.AiAgents.Select(a => a.Title));
-        Assert.Equal(["Anthropic", "OpenAI", "Google", "GitHub", "pi, OpenCode, goose"], model.AiAgents.Select(a => a.Description));
+        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "Grok Build", "More agents…"], model.AiAgents.Select(a => a.Title));
+        Assert.Equal(["Anthropic", "OpenAI", "Google", "GitHub", "xAI", "pi, OpenCode, goose"], model.AiAgents.Select(a => a.Description));
         Assert.All(model.AiAgents, a => Assert.False(a.IsSelected)); // an agent is chosen, never assumed
         Assert.Equal(3, model.AgentBenefits.Count); // short lines: the user guide has the rest
         Assert.Contains("the IDE's tools", model.AgentBenefits[0], StringComparison.Ordinal);
@@ -1109,7 +1109,7 @@ public sealed class FirstRunSetupTests
         await ToAiAsync(model);
         Assert.Equal(new SetupAiChoice(SetupAiPath.Agent, Agent: "mine"), model.AiChoice);
         Assert.False(model.AiChanged);
-        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "mine", "More agents…"], model.AiAgents.Select(a => a.Title));
+        Assert.Equal(["Claude", "Codex", "Gemini CLI", "GitHub Copilot", "Grok Build", "mine", "More agents…"], model.AiAgents.Select(a => a.Title));
         Assert.Equal("Connected", model.AiAgents.Single(a => a.Id == "claude").Description);
         Assert.Equal("Connected", model.AiAgents.Single(a => a.Id == "mine").Description);
         Assert.True(model.AiAgents.Single(a => a.Id == "mine").IsSelected);
