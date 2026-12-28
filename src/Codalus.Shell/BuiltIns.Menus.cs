@@ -202,8 +202,6 @@ internal static partial class BuiltIns
             Item(View, "terminal.new", "view", when: null) with { Order = 85 },
             MenuItemRule.ForSubmenu(View, OtherWindowsMenu, "Other Windows", shell) with { Group = "view", Order = 1000 },
             new MenuItemRule(OtherWindowsMenu, "workbench.view.objectBrowser", shell) { Group = "windows", Order = AlphabeticalOrder("Object Browser") },
-            Item(View, "workbench.focusNextPane", "layout"),
-            Item(View, "workbench.focusPreviousPane", "layout"),
 
             // Git.
             Item(Git, "git.commit", "1-commit"),
@@ -484,6 +482,8 @@ internal static partial class BuiltIns
             Item(Window, "workbench.closeAllDocuments", "3-close"),
             Item(Window, "workbench.closeUnpinnedDocuments", "3-close"),
             Item(Window, "workbench.closeDocumentsToTheRight", "3-close"),
+            Item(Window, "workbench.focusNextPane", "4-layout"),
+            Item(Window, "workbench.focusPreviousPane", "4-layout"),
             Item(Window, "workbench.saveWindowLayout", "4-layout"),
             Item(Window, "workbench.applyWindowLayout", "4-layout"),
             Item(Window, "workbench.deleteWindowLayout", "4-layout"),

@@ -13,6 +13,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fix All in an AI review** ([user guide](docs/user-guide/ai.md#review-changes-before-a-commit)): **Fix All** has AI fix every comment, and **Fix Selected** the ones you select, with progress and **Stop** meanwhile. One window then shows every change by file, with a single **Apply**. Several comments can be selected to dismiss or copy too.
 - **Plugin API 1.9.0**: `WorkItem.Description`, so that an issue handed to an agent comes with its text ([changelog](docs/plugins.md#changelog)).
 - **Menus where there were none**: the Call Stack, Requests, Find Results, Output, Task List and Work Items windows have a context menu, and several rows of the last two can be selected.
+- **Focus Next Pane** and **Focus Previous Pane** moved from the View menu to the Window menu, as **Agents** is on the View menu now. Their keys are the same. **Agent Changes** is on **Tools > AI** only, no longer under **Other Windows** too.
 
 **Fixed and changed since 1.7.0:**
 - **Fix with AI shows that it's working** ([user guide](docs/user-guide/ai.md#review-changes-before-a-commit)): while AI writes a fix, for a comment of an AI review or for an error, a bar over the code and the status bar say so, both with **Cancel**, and the comment says *Fixing…* in the review. Only a short message in the status bar did, and then the fix's window opened. You can edit the rest of the file meanwhile: the fix goes where its lines are now.
