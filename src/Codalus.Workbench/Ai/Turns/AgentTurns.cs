@@ -246,23 +246,58 @@ public sealed class AgentTurns : IDisposable
     /// </summary>
     public (AgentTurn Turn, AgentTurnFile File)? PendingFor(string path)
     {
-        var relative = Path.GetRelativePath(WorkspaceRoot, path).Replace('\\', '/');
-        if (relative.StartsWith("../", StringComparison.Ordinal) || relative == ".." || Path.IsPathRooted(relative))
+        if (RelativePath(path) is not { } relative)
         {
             return null;
         }
 
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var turns = Turns;
         for (var i = turns.Count - 1; i >= 0; i--)
         {
-            if (turns[i] is { IsRunning: false } turn && turn.Files.FirstOrDefault(f => !f.Reviewed && string.Equals(f.Path, relative, comparison)) is { } file)
+            if (turns[i] is { IsRunning: false } turn && turn.Files.FirstOrDefault(f => !f.Reviewed && string.Equals(f.Path, relative, PathComparison)) is { } file)
             {
                 return (turn, file);
             }
         }
 
         return null;
+    }
+
+    private static StringComparison PathComparison =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>A path of this system as Git names it in the workspace; null outside it.</summary>
+    private string? RelativePath(string path)
+    {
+        var relative = Path.GetRelativePath(WorkspaceRoot, path).Replace('\\', '/');
+        return relative.StartsWith("../", StringComparison.Ordinal) || relative == ".." || Path.IsPathRooted(relative) ? null : relative;
+    }
+
+    /// <summary>
+    /// A file's text before <paramref name="turn"/> (a full path): empty when the turn created it, null when the checkpoint
+    /// can't say (a file it leaves out, one outside the workspace, not UTF-8 text).
+    /// </summary>
+    public async Task<string?> TextBeforeAsync(AgentTurn turn, string path, CancellationToken cancellationToken)
+    {
+        if (RelativePath(path) is not { } relative)
+        {
+            return null;
+        }
+
+        var bytes = await Checkpoints.ReadAsync(turn.Before, relative, cancellationToken).ConfigureAwait(false);
+        if (bytes is null)
+        {
+            // Not there by that name: created since, named in another case (Windows, macOS), or left out of the checkpoints.
+            var change = (await ChangesSoFarAsync(turn, cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => string.Equals(c.Path, relative, PathComparison));
+            if (change is null)
+            {
+                return null;
+            }
+
+            bytes = change.Status == 'A' ? [] : await Checkpoints.ReadAsync(turn.Before, change.Path, cancellationToken).ConfigureAwait(false);
+        }
+
+        return bytes is null ? null : AsText(bytes);
     }
 
     /// <summary>

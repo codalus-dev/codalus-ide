@@ -6,6 +6,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **Fixed and changed since 1.7.0:**
 - **Fixed: a key bound to a command of Git Changes' context menu didn't act on the selected file** ([user guide](docs/user-guide/git.md#the-git-changes-window)): **Open File** failed with "expects a file path or file: URI", **Stage**, **Discard Changes…** and others did nothing, and **Copy Path** took the file selected in Solution Explorer. They now act on the selected row as the menu does, and the menu shows their keys. Open File's key also opens the file of the diff you're in, or the one selected in Solution Explorer.
+- **Fixed: Follow Agent didn't light or scroll to an agent's changes in a file that wasn't open** ([user guide](docs/user-guide/ai.md#see-what-an-agent-is-doing)): it opened the file with nothing lit, and at its first line when the agent hadn't said where it changed it. The changed lines now light up in a file it opens or brings in front of another tab, and the editor goes to them.
 
 ## 1.7.0
 
