@@ -35,6 +35,8 @@ public sealed partial class AiReviewView : UserControl, IPaneView
                 ViewModel?.OpenCommand.Execute(null);
             }
         };
+        // Review Again takes Stop's place, so a double-click on Stop would throw the comments away for new ones.
+        ReviewButton.AddHandler(PointerPressedEvent, (_, e) => e.Handled |= e.ClickCount > 1, RoutingStrategies.Tunnel);
         List.ContextRequested += (_, e) =>
         {
             if (ViewModel is { Selected: not null } vm)
@@ -89,7 +91,11 @@ public sealed partial class AiReviewView : UserControl, IPaneView
     {
         if (List.ItemCount > 0)
         {
-            List.SelectedIndex = Math.Max(0, List.SelectedIndex);
+            if (List.SelectedIndex < 0)
+            {
+                List.SelectedIndex = 0; // only then: setting it leaves one of several selected
+            }
+
             if (List.ContainerFromIndex(List.SelectedIndex) is { } item)
             {
                 item.Focus();

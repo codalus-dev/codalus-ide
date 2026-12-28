@@ -318,8 +318,10 @@ public sealed class AiReviewSurfacesTests
         Assert.Equal(["Fix Selected (2)", "Dismiss", "Copy"], view.Menu(r.Review).ItemsSource!.OfType<MenuItem>().Select(i => i.Header is string text ? text : ((Control)i.Header!).GetLogicalDescendants().OfType<TextBlock>().Last().Text));
 
         r.Fixes.Reset();
+        view.FindControl<Button>("FixManyButton")!.Focus();
         r.Review.FixManyCommand.Execute(null);
         await ShellFixture.PumpUntil(() => r.Review.Comments.Count(c => c.IsFixing) == 2);
+        await ShellFixture.PumpUntil(() => list.IsKeyboardFocusWithin); // the button is gone
         Assert.Equal("Asking AI for fixes: 0 of 2 comments done…", r.Review.Summary);
         r.Review.StopCommand.Execute(null);
         await ShellFixture.PumpUntil(() => !r.Review.IsBusy);
@@ -329,12 +331,23 @@ public sealed class AiReviewSurfacesTests
         Assert.Equal(After.Replace("\n", "\r\n", StringComparison.Ordinal), File.ReadAllText(other));
         Assert.Equal(2, r.Review.Selection.Count); // to ask again
 
+        // Review Again came where Stop was: a double-click's second press there doesn't ask for new comments.
+        var again = view.FindControl<Button>("ReviewButton")!;
+        Press(again, clicks: 2);
+        Assert.False(again.IsPressed);
+        Press(again, clicks: 1);
+        Assert.True(again.IsPressed);
+
         // Delete dismisses every selected comment; the button on a row, that one alone.
         list.ContainerFromIndex(0)!.Focus();
         r.F.Window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
         Assert.Equal("Leave it.", Assert.Single(r.Review.Comments).Text);
         Assert.Equal("Fix All", r.Review.FixManyText);
     }
+
+    private static void Press(Button button, int clicks) => button.RaiseEvent(new PointerPressedEventArgs(
+        button, new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true), button, default, 0,
+        new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, clicks));
 
     /// <summary>The edits of a fixed file go on its text as it is now, in its line endings; none when both changed the same line.</summary>
     [Theory]
