@@ -4,8 +4,12 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 ## 1.8.0
 
+**New since 1.7.0:**
+- **Fix All in an AI review** ([user guide](docs/user-guide/ai.md#review-changes-before-a-commit)): **Fix All** has AI fix every comment, and **Fix Selected** the ones you select, with progress and **Stop** meanwhile. One window then shows every change by file, with a single **Apply**. Several comments can be selected to dismiss or copy too.
+
 **Fixed and changed since 1.7.0:**
 - **Fix with AI shows that it's working** ([user guide](docs/user-guide/ai.md#review-changes-before-a-commit)): while AI writes a fix, for a comment of an AI review or for an error, a bar over the code and the status bar say so, both with **Cancel**, and the comment says *Fixing…* in the review. Only a short message in the status bar did, and then the fix's window opened. You can edit the rest of the file meanwhile: the fix goes where its lines are now.
+- **Fixed: Fix with AI near the end of a file took its last line break away**, or a blank line after the code it fixed.
 
 ## 1.7.0
 

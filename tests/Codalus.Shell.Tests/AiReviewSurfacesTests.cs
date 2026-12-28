@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Codalus.Shell.Editor;
 using Codalus.Workbench.Git;
@@ -37,6 +40,9 @@ public sealed class AiReviewSurfacesTests
 
         /// <summary>What a review answers.</summary>
         public string Reply { get; set; } = OneComment;
+
+        /// <summary>What a fix's question (the request's body) answers.</summary>
+        public Func<string, string> Fix { get; set; } = _ => "```\n        return a + b;\n```";
 
         /// <summary>Holds the answers with fixes while it isn't set.</summary>
         public ManualResetEventSlim Fixes { get; } = new(initialState: true);
@@ -83,7 +89,7 @@ public sealed class AiReviewSurfacesTests
             }
 
             made!.Fixes.Wait(TimeSpan.FromSeconds(60));
-            return "```\n        return a + b;\n```";
+            return made.Fix(request.Body);
         });
         var f = ShellFixture.Create(builtInPlugins: ShellFixture.PluginBin("Codalus.Plugins.OpenAI"));
         var settings = f.Shell.Workbench.Settings;
@@ -225,6 +231,122 @@ public sealed class AiReviewSurfacesTests
         await ShellFixture.PumpUntil(() => r.Review.Comments.Count == 0);
         Assert.StartsWith("// first\n// line 1\n", model.Text.Text, StringComparison.Ordinal);
         Assert.Contains("// line 22\n        return a + b;", model.Text.Text, StringComparison.Ordinal);
+    }
+
+    private const string ThreeComments =
+        """
+        [{"path": "Calc.txt", "line": 5, "severity": "high", "comment": "Add subtracts: use + here."},
+         {"path": "Calc.txt", "line": 1, "severity": "medium", "comment": "Leave it."},
+         {"path": "Other.txt", "line": 5, "severity": "low", "comment": "Add subtracts here too."}]
+        """;
+
+    /// <summary>Calc.txt open and Other.txt not, both changed and reviewed with <see cref="ThreeComments"/>; a fix adds on the line it's asked about.</summary>
+    private static async Task<(Reviewed R, string Other, AiReviewView View)> ReviewTwoFilesAsync()
+    {
+        var r = await SetUpAsync();
+        var other = Path.Combine(r.Folder, "Other.txt");
+        File.WriteAllText(other, After.Replace("\n", "\r\n", StringComparison.Ordinal));
+        await r.F.Shell.Git.RefreshAsync(TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => r.F.Shell.GitChanges.Changes.Count == 2);
+        await r.F.Shell.OpenFileAsync(r.Calc);
+        r.Reply = ThreeComments;
+        r.Fix = body =>
+        {
+            using var json = JsonDocument.Parse(body);
+            var sent = json.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+            var asked = Regex.Match(sent, @"at line (\d+):").Groups[1].Value;
+            return "```\n" + string.Join('\n', Regex.Matches(sent, @"^(\d+) \| ?(.*)$", RegexOptions.Multiline)
+                .Select(m => m.Groups[1].Value == asked ? m.Groups[2].Value.Replace("a - b", "a + b", StringComparison.Ordinal) : m.Groups[2].Value)) + "\n```";
+        };
+        await r.F.Shell.ReviewChangesWithAiAsync();
+        await ShellFixture.PumpUntil(() => r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Any(v => v.IsEffectivelyVisible));
+        return (r, other, r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Single());
+    }
+
+    [AvaloniaFact]
+    public async Task Fix_All_shows_every_fix_in_one_window_and_applies_them_together()
+    {
+        var (r, other, view) = await ReviewTwoFilesAsync();
+        await using var _ = r;
+        Assert.Equal(3, r.Review.Comments.Count);
+        var button = view.FindControl<Button>("FixManyButton")!;
+        Assert.True(button is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Content: "Fix All" });
+
+        r.Fixes.Reset();
+        button.Command!.Execute(null);
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count(c => c.IsFixing) == 2); // one of each file
+        Assert.Equal("Asking AI for fixes: 0 of 3 comments done…", r.Review.Summary);
+        Assert.True(view.FindControl<Button>("StopButton")!.IsEffectivelyVisible);
+        Assert.False(button.IsEffectivelyVisible);
+        Assert.False(r.Review.FixCommand.CanExecute(r.Review.Comments[0]));
+        await ShellFixture.PumpUntil(() => r.F.Shell.StatusBar is { HasProgress: true, CanCancelProgress: true, DisplayMessage: "Asking AI for fixes…" });
+
+        // The open file is edited meanwhile: the fix goes in beside the edit.
+        var model = r.F.Shell.Editors.Single().Model;
+        model.Text.Insert(model.Text.TextLength, "// after\n");
+        r.Fixes.Set();
+        await ShellFixture.PumpUntil(() => r.F.Shell.Dialogs.IsOpen && r.F.Shell.Dialogs.HasDetails, 30);
+        Assert.Equal("Fix 2 comments with AI?", r.F.Shell.Dialogs.Title);
+        var details = r.F.Shell.Dialogs.Details.Select(d => d.Text).ToList();
+        Assert.Contains("1 comment has no fix here: it stays in the review.", details);
+        Assert.Contains("1 of these files isn't open: it is changed on disk, where Undo can't take it back.", details);
+        Assert.Contains(r.Calc, details);
+        Assert.Contains(other, details);
+        Assert.Equal(After.Replace("\n", "\r\n", StringComparison.Ordinal), File.ReadAllText(other)); // nothing yet
+
+        r.F.Shell.Dialogs.Accept();
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count == 1 && !r.Review.IsBusy);
+        Assert.Equal("Leave it.", r.Review.Comments[0].Text);
+        Assert.Equal(Before + "// after\n", model.Text.Text);
+        Assert.True(model.IsModified);
+        Assert.Equal(After, File.ReadAllText(r.Calc)); // the open one is the user's to save
+        Assert.Equal(Before.Replace("\n", "\r\n", StringComparison.Ordinal), File.ReadAllText(other));
+        Assert.Single(r.F.Shell.Editors); // the other file wasn't opened for it
+    }
+
+    [AvaloniaFact]
+    public async Task Several_comments_are_selected_to_fix_or_dismiss_and_Stop_changes_nothing()
+    {
+        var (r, other, view) = await ReviewTwoFilesAsync();
+        await using var _ = r;
+        var list = view.FindControl<ListBox>("List")!;
+        list.SelectedItems!.Clear();
+        list.SelectedItems.Add(r.Review.Comments[2]);
+        list.SelectedItems.Add(r.Review.Comments[0]);
+        Assert.Equal([r.Review.Comments[0], r.Review.Comments[2]], r.Review.Selection);
+        Assert.Equal("Fix Selected (2)", view.FindControl<Button>("FixManyButton")!.Content);
+        Assert.Equal(["Fix Selected (2)", "Dismiss", "Copy"], view.Menu(r.Review).ItemsSource!.OfType<MenuItem>().Select(i => i.Header is string text ? text : ((Control)i.Header!).GetLogicalDescendants().OfType<TextBlock>().Last().Text));
+
+        r.Fixes.Reset();
+        r.Review.FixManyCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count(c => c.IsFixing) == 2);
+        Assert.Equal("Asking AI for fixes: 0 of 2 comments done…", r.Review.Summary);
+        r.Review.StopCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => !r.Review.IsBusy);
+        Assert.Equal("The fixes were stopped: nothing was changed.", r.F.Shell.StatusBar.DisplayMessage);
+        Assert.False(r.F.Shell.Dialogs.IsOpen);
+        Assert.DoesNotContain(r.Review.Comments, c => c.IsFixing);
+        Assert.Equal(After.Replace("\n", "\r\n", StringComparison.Ordinal), File.ReadAllText(other));
+        Assert.Equal(2, r.Review.Selection.Count); // to ask again
+
+        // Delete dismisses every selected comment; the button on a row, that one alone.
+        list.ContainerFromIndex(0)!.Focus();
+        r.F.Window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+        Assert.Equal("Leave it.", Assert.Single(r.Review.Comments).Text);
+        Assert.Equal("Fix All", r.Review.FixManyText);
+    }
+
+    /// <summary>The edits of a fixed file go on its text as it is now, in its line endings; none when both changed the same line.</summary>
+    [Theory]
+    [InlineData("a\r\nb\r\nc", "a\nb\nX\nY", "a\r\nb\r\nc", "a\r\nb\r\nX\r\nY")]
+    [InlineData("a\nb\nc", "a\nb", "a\nb\nc", "a\nb")]
+    [InlineData("a\nb\nc\n", "a\nB\nc\n", "new\na\nb\nc\n", "new\na\nB\nc\n")]
+    [InlineData("a", "b", "a", "b")]
+    [InlineData("a\nb\nc\n", "a\nB\nc\n", "a\nother\nc\n", null)]
+    public void A_fixed_files_edits_apply_to_its_text_now(string asked, string @fixed, string now, string? expected)
+    {
+        var edits = ShellHost.ReviewFixEdits(new AiFixedFile(new AiFileToFix("a.cs", "csharp", asked, []), @fixed, []), now);
+        Assert.Equal(expected, edits is null ? null : ShellHost.ApplyToText(now, edits));
     }
 
     [AvaloniaFact]

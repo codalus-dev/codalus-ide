@@ -59,11 +59,16 @@ public sealed record AiReviewChange(IReadOnlyList<AiReviewRequest> Requests, boo
 /// <param name="AddEvidence">What the IDE knows about a request's files, and the rules that hold for them.</param>
 /// <param name="Open">Opens a comment's diff at its line.</param>
 /// <param name="Fix">Asks AI for a fix and shows it to apply; true when it was applied.</param>
+/// <param name="FixMany">
+/// Asks AI for the fixes of several comments and shows them together to apply; the ones applied. The action hears of each
+/// comment as its turn comes (false) and ends (true), on the UI thread; the source stops it.
+/// </param>
 public sealed record AiReviewContext(
     AiService Ai,
     Func<AiReviewRequest, CancellationToken, Task<AiReviewRequest>> AddEvidence,
     Func<AiReviewCommentViewModel, Task> Open,
     Func<AiReviewCommentViewModel, Task<bool>> Fix,
+    Func<IReadOnlyList<AiReviewCommentViewModel>, Action<AiReviewCommentViewModel, bool>, CancellationTokenSource, Task<IReadOnlyList<AiReviewCommentViewModel>>> FixMany,
     Action ShowLog);
 
 /// <summary>A comment in the review's list and in the diffs.</summary>
@@ -128,6 +133,7 @@ public sealed class AiReviewViewModel : ObservableObject
     private readonly RelayCommand _stopCommand;
     private readonly RelayCommand _openCommand;
     private readonly RelayCommand _fixCommand;
+    private readonly RelayCommand _fixManyCommand;
     private readonly RelayCommand _dismissCommand;
     private CancellationTokenSource? _running;
     private AiReviewCommentViewModel? _selected;
@@ -137,16 +143,19 @@ public sealed class AiReviewViewModel : ObservableObject
     private string? _reviewed;
     private int _files;
     private bool _fixing;
+    private CancellationTokenSource? _fixingMany;
+    private IReadOnlyList<AiReviewCommentViewModel> _selection = [];
 
     public AiReviewViewModel(AiReviewScope scope, AiReviewContext context)
     {
         Scope = scope;
         _context = context;
-        _reviewCommand = new RelayCommand(() => _ = ReviewAsync(), () => !IsRunning);
-        _stopCommand = new RelayCommand(() => _running?.Cancel(), () => IsRunning);
+        _reviewCommand = new RelayCommand(() => _ = ReviewAsync(), () => !IsBusy);
+        _stopCommand = new RelayCommand(() => (_running ?? _fixingMany)?.Cancel(), () => IsBusy);
         _openCommand = new RelayCommand(row => _ = OpenAsync(row), row => Row(row) is not null);
         _fixCommand = new RelayCommand(row => _ = FixAsync(row), row => !_fixing && Row(row) is { Staged: not null });
-        _dismissCommand = new RelayCommand(row => Dismiss(row), row => Row(row) is not null);
+        _fixManyCommand = new RelayCommand(() => _ = FixManyAsync(), () => !_fixing && !IsBusy && CanFix);
+        _dismissCommand = new RelayCommand(row => Dismiss(row is AiReviewCommentViewModel one ? [one] : _selection.Count > 0 ? _selection : _selected is { } selected ? [selected] : []), row => Row(row) is not null);
         ShowLogCommand = new RelayCommand(context.ShowLog);
     }
 
@@ -166,12 +175,19 @@ public sealed class AiReviewViewModel : ObservableObject
 
     public ICommand FixCommand => _fixCommand;
 
+    /// <summary>Fixes the selected comments when there are several, else all of them.</summary>
+    public ICommand FixManyCommand => _fixManyCommand;
+
+    /// <summary>Without a comment, it takes every selected one.</summary>
     public ICommand DismissCommand => _dismissCommand;
 
     public ICommand ShowLogCommand { get; }
 
     /// <summary>A comparison's comments are on committed text: there's no file here to fix.</summary>
     public bool CanFix => Comments.Any(c => c.Staged is not null);
+
+    /// <summary>Fix All shows: there are comments to fix, and nothing runs.</summary>
+    public bool CanFixMany => CanFix && !IsBusy;
 
     public AiReviewCommentViewModel? Selected
     {
@@ -185,7 +201,34 @@ public sealed class AiReviewViewModel : ObservableObject
         }
     }
 
+    /// <summary>The selected comments, in the list's order (set by the view); <see cref="Selected"/> is one of them.</summary>
+    public IReadOnlyList<AiReviewCommentViewModel> Selection
+    {
+        get => _selection;
+        set
+        {
+            _selection = [.. Comments.Where(value.Contains)];
+            OnPropertyChanged(nameof(FixManyText));
+            OnPropertyChanged(nameof(FixManyTip));
+        }
+    }
+
+    /// <summary>"Fix All", or "Fix Selected (3)" with several selected.</summary>
+    public string FixManyText => _selection.Count > 1
+        ? Localizer.Format("msg.aiReview.fixSelected", "Fix Selected ({0})", _selection.Count)
+        : Localizer.Get("msg.aiReview.fixAll", "Fix All");
+
+    public string FixManyTip => _selection.Count > 1
+        ? Localizer.Get("msg.aiReview.fixSelectedTip", "Ask AI to fix the selected comments, shown together as changes to apply")
+        : Localizer.Get("msg.aiReview.fixAllTip", "Ask AI to fix every comment, shown together as changes to apply. Select some (Ctrl+click, Shift+click) to fix only those.");
+
     public bool IsRunning => _running is not null;
+
+    /// <summary>AI is fixing several comments.</summary>
+    public bool IsFixingMany => _fixingMany is not null;
+
+    /// <summary>A review runs, or AI fixes several comments: Stop ends it.</summary>
+    public bool IsBusy => IsRunning || IsFixingMany;
 
     public string? Error
     {
@@ -219,7 +262,7 @@ public sealed class AiReviewViewModel : ObservableObject
     /// <summary>What the last review was of: null before one ended well.</summary>
     public bool? Staged { get; private set; }
 
-    public string Summary => IsRunning ? _progress
+    public string Summary => IsBusy ? _progress
         : _reviewed is null ? string.Empty
         : Comments.Count == 0 ? string.Empty
         : Comments.Count == 1 ? Localizer.Get("msg.aiReview.oneComment", "1 comment. AI can be wrong: check each one.")
@@ -245,7 +288,7 @@ public sealed class AiReviewViewModel : ObservableObject
     /// </summary>
     public async Task<bool> ReviewAsync(AiReviewChange? change = null)
     {
-        if (IsRunning)
+        if (IsBusy)
         {
             return false;
         }
@@ -334,6 +377,7 @@ public sealed class AiReviewViewModel : ObservableObject
     public void Close()
     {
         _running?.Cancel();
+        _fixingMany?.Cancel();
         Comments.Clear();
         _reviewed = null;
         CommentsChanged?.Invoke(this, EventArgs.Empty);
@@ -357,7 +401,7 @@ public sealed class AiReviewViewModel : ObservableObject
         {
             if (await _context.Fix(comment).ConfigureAwait(true))
             {
-                Dismiss(comment);
+                Dismiss([comment]);
             }
         }
         finally
@@ -368,16 +412,77 @@ public sealed class AiReviewViewModel : ObservableObject
         }
     }
 
-    private void Dismiss(object? row)
+    private async Task FixManyAsync()
     {
-        if (Row(row) is not { } comment || Comments.IndexOf(comment) is not (>= 0 and var index))
+        if (_fixing || IsBusy)
         {
             return;
         }
 
-        Comments.RemoveAt(index);
-        _dismissed++;
-        Selected = Comments.Count > 0 ? Comments[Math.Min(index, Comments.Count - 1)] : null;
+        IReadOnlyList<AiReviewCommentViewModel> comments = [.. (_selection.Count > 1 ? _selection : Comments).Where(c => c.Staged is not null)];
+        if (comments.Count == 0)
+        {
+            return;
+        }
+
+        using var cancel = new CancellationTokenSource();
+        var ended = 0;
+        void Say() => _progress = comments.Count == 1 ? Localizer.Get("msg.aiReview.fixing", "Asking AI for a fix…")
+            : Localizer.Format("msg.aiReview.fixingMany", "Asking AI for fixes: {0} of {1} comments done…", ended, comments.Count);
+        _fixing = true;
+        _fixingMany = cancel;
+        Say();
+        Notify();
+        IReadOnlyList<AiReviewCommentViewModel> applied = [];
+        try
+        {
+            applied = await _context.FixMany(comments, (comment, isDone) =>
+            {
+                if (_fixingMany != cancel)
+                {
+                    return; // heard late
+                }
+
+                comment.IsFixing = !isDone;
+                ended += isDone ? 1 : 0;
+                Say();
+                OnPropertyChanged(nameof(Summary));
+            }, cancel).ConfigureAwait(true);
+        }
+        finally
+        {
+            foreach (var comment in comments)
+            {
+                comment.IsFixing = false;
+            }
+
+            _fixing = false;
+            _fixingMany = null;
+            Notify();
+        }
+
+        Dismiss(applied);
+    }
+
+    private void Dismiss(IReadOnlyList<AiReviewCommentViewModel> comments)
+    {
+        var first = -1;
+        foreach (var comment in comments.ToList())
+        {
+            if (Comments.IndexOf(comment) is >= 0 and var index)
+            {
+                first = first < 0 ? index : Math.Min(first, index);
+                Comments.RemoveAt(index);
+                _dismissed++;
+            }
+        }
+
+        if (first < 0)
+        {
+            return;
+        }
+
+        Selected = Comments.Count > 0 ? Comments[Math.Min(first, Comments.Count - 1)] : null;
         Notify();
     }
 
@@ -398,7 +503,8 @@ public sealed class AiReviewViewModel : ObservableObject
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(IsRunning), nameof(Summary), nameof(IsEmpty), nameof(EmptyText), nameof(CanFix) })
+        Selection = _selection; // without the comments that went
+        foreach (var name in new[] { nameof(IsRunning), nameof(IsBusy), nameof(IsFixingMany), nameof(Summary), nameof(IsEmpty), nameof(EmptyText), nameof(CanFix), nameof(CanFixMany) })
         {
             OnPropertyChanged(name);
         }
@@ -409,7 +515,7 @@ public sealed class AiReviewViewModel : ObservableObject
 
     private void Requery()
     {
-        foreach (var command in new[] { _reviewCommand, _stopCommand, _openCommand, _fixCommand, _dismissCommand })
+        foreach (var command in new[] { _reviewCommand, _stopCommand, _openCommand, _fixCommand, _fixManyCommand, _dismissCommand })
         {
             command.RaiseCanExecuteChanged();
         }
