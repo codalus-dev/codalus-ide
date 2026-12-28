@@ -41,6 +41,9 @@ public sealed partial class ShellHost : IAiChatHost
     /// <summary>AI next-edit suggestions (M28b), used by each editor.</summary>
     public AiNextEdit AiNextEdit { get; private set; } = null!;
 
+    /// <summary>What the AI actions sent and got back, word for word (ADR 0162).</summary>
+    public AiRequestsViewModel AiRequests { get; private set; } = null!;
+
     private void InitializeAi()
     {
         Workbench.Settings.Register(AiSettings.Descriptors(ContributionSource.Shell));
@@ -48,6 +51,7 @@ public sealed partial class ShellHost : IAiChatHost
         PluginAiTools = new Codalus.Workbench.Ai.Ide.PluginAiTools(Plugins);
         Ai = new AiService(Workbench.Settings, LanguageModels, Workbench.Output, () => Solutions.Solution?.Directory, () => Solutions.Solution?.Trusted ?? true);
         InitializeExternalAgents();
+        AiRequests = new AiRequestsViewModel(new AiRequestsContext(Ai.Requests, answerer => LanguageModels.Provider(answerer)?.Label ?? answerer, CopyTextAsync, ShowAiLog, EditorFont));
         AiChat = new AiChatViewModel(this);
         InitializeAiChatChanges();
         InitializeAiConsole();
@@ -190,6 +194,8 @@ public sealed partial class ShellHost : IAiChatHost
         var workspace = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         return !full.StartsWith(@"\\", StringComparison.Ordinal) && full.Length > workspace.Length && Codalus.Workbench.FileSystem.FileSystems.IsUnder(full, workspace) ? full : null;
     }
+
+    public void ShowAiRequests() => Layout.ShowToolWindow(AiRequestsViewModel.ToolWindowId, focus: true);
 
     public void ShowAiLog()
     {

@@ -194,7 +194,7 @@ public sealed class AiReviewTests : IDisposable
 
         public string? Agent => "stand-in";
 
-        public Task<string> AnswerAsync(string agent, AiRoute route, string prompt, CancellationToken cancellationToken)
+        public Task<string> AnswerAsync(string agent, AiRoute route, string prompt, AiRequest? request, CancellationToken cancellationToken)
         {
             Prompts.Add(prompt);
             return Task.FromResult(Next.Dequeue());

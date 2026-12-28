@@ -84,6 +84,18 @@ Where AI can help with something the IDE already shows, there's an action for it
 - **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); the assistant creates the test file through the preview.
 - **A CPU profiling report: Summarize with AI** asks AI Chat where the time goes, with the report's summary and its top 40 functions.
 
+## See the prompt and the reply
+
+*From 1.8.* **Tools > AI > AI Requests** (also in the palette) opens a window that lists what the AI actions asked and what came back: commit messages, pull request texts, Fix with AI and reviews. Each row says what it was for, when it started, the provider and model (or the external agent) that answers, and how it stands: working, how long it took, cancelled or failed. The newest is on top, and selected as it starts unless you're reading an older one.
+
+- **Prompt** is everything that was sent, word for word: the instructions, the question, and the code or diff that went along, each under its heading. It's the text after the checks in [What is never sent](#what-is-never-sent), so a secret shows as `[redacted]` here too.
+- **Reply** is everything that came back, as it comes: the text, before the IDE reads the fix or the comments out of it, and from an external agent also its thinking and each tool it asked for and was refused. A request that failed says why.
+- Beside them are the characters sent and received, and the tokens when the provider reports them.
+- **Copy** (`Ctrl+C` in the list) copies the prompt and the reply of the selected request. **Clear** forgets the ones that have ended. **Show AI Request Log** opens the log, which lists names only.
+- With the keyboard: `Up` and `Down` in the list, `Enter` to go to the text.
+
+The actions that open in AI Chat show their question and answer there, and suggestions while you type aren't listed. The window keeps the last 100 requests in memory (fewer when they're very large): nothing is written to disk, and closing the IDE forgets them. They contain your code, so read what you copy before you share it.
+
 ## Review changes before a commit
 
 *From 1.7.* **Git > Review Changes with AI** (the review button beside ✦ in Git Changes, **Tools > AI**, or the palette) reviews what **Commit** will commit: the staged changes, or, when nothing is staged, all of them, new files included. The comments open in a tab, **AI Review**, the most serious first, each with a severity (High, Medium, Low), its file and its line.
@@ -99,7 +111,7 @@ Where AI can help with something the IDE already shows, there's an action for it
 
 **What it sends:** the diff, with a few lines around each change; the errors and warnings the IDE shows in the changed files; the tests that failed in the last run; the breaking changes [Compare API with Released Version](packages.md) listed; and the repository's `AGENTS.md` files that hold for the changed files (or, without any, the rules file of one other agent). Nothing is built or run for it. It goes to your provider, or to the external agent picked in AI Chat. Files that are never sent (below) are named on the tab as not reviewed.
 
-**Limits:** AI can be wrong, and can miss things: check each comment. A review sends at most about 380,000 characters of diff, in up to 8 requests, and names the files that didn't fit. A folder in restricted mode isn't reviewed. The commits agents make with the IDE's tools aren't reviewed by the setting.
+**Limits:** AI can be wrong, and can miss things: check each comment. A review sends at most about 380,000 characters of diff, in up to 8 requests, and names the files that didn't fit; each request is a row of [AI Requests](#see-the-prompt-and-the-reply). A folder in restricted mode isn't reviewed. The commits agents make with the IDE's tools aren't reviewed by the setting.
 
 ## Agent mode
 
@@ -335,7 +347,7 @@ What Codalus can't check:
 When AI Chat has an external agent picked, that agent also answers the IDE's other AI features: [inline suggestions](#inline-suggestions), [next edit suggestions](#next-edit-suggestions) and every [AI action](#ai-actions). No provider is needed. Pick **Built-in** in AI Chat to go back to your provider for all of them.
 
 - **Actions that open in AI Chat** (Explain, Ask AI, Ask AI Why It Fails, Generate Tests, Summarize with AI) are questions in the agent's chat, with everything above: its steps, the preview, the approvals.
-- **Everything else** (suggestions while typing, the commit message, the pull request's text, Fix with AI) goes to a session of its own on the same agent process, never shown in the chat. It gets the same context a provider would (the same exclusions, redaction and size limits), and nothing else from the IDE: it has no `codalus mcp` tools, and Codalus refuses every file, command and permission request it makes, without asking you (the *AI* Output channel lists each one). As with any external agent, it can still read files by itself and sends what it has to its provider.
+- **Everything else** (suggestions while typing, the commit message, the pull request's text, Fix with AI) goes to a session of its own on the same agent process, never shown in the chat. It gets the same context a provider would (the same exclusions, redaction and size limits), and nothing else from the IDE: it has no `codalus mcp` tools, and Codalus refuses every file, command and permission request it makes, without asking you (the *AI* Output channel lists each one, and [AI Requests](#see-the-prompt-and-the-reply) shows them in the action's reply). As with any external agent, it can still read files by itself and sends what it has to its provider.
 - **Suggestions while typing** keep their own switches, off by default. Each pause in typing is a turn of the agent, which takes longer than a provider's completion and counts against your agent's plan or key, so it waits for a longer pause (1 second unless you set **Inline Suggestions Delay**) and uses a small model: the one you pick with **Suggestions:** in AI Chat's toolbar (shown while suggestions are on and the agent offers models; kept as `ai.agents.<agent>.suggestions.model`), or, on **Automatic**, one Codalus guesses by its name (*haiku*, *mini*, *flash*, *nano*, *lite*), else the chat's model. The *AI* Output channel says which it used. Actions use the chat's model.
 - The agent starts when a feature needs it, if AI Chat hasn't started it. While you type it never signs in; an action you choose asks, as a question in AI Chat does. In a folder where the agent may not run (not trusted, AI off, a remote window), suggestions don't show and an action says why.
 
@@ -447,7 +459,7 @@ AI assistance has one gate that every request goes through:
 
 **Size.** Up to 120,000 characters of context go with a question (`ai.chat.maxContextCharacters`). A longer file is cut, and the chat says so.
 
-**The request log.** **Tools > AI > Show AI Request Log** (or **Request Log** in AI Chat) opens the *AI* Output channel: each request's time, provider, model and size, which context went with it and which didn't, the redactions, and the tokens the provider reported. It lists names, never the content, and it stays on your machine.
+**The request log.** **Tools > AI > Show AI Request Log** (or **Request Log** in AI Chat) opens the *AI* Output channel: each request's time, provider, model and size, which context went with it and which didn't, the redactions, and the tokens the provider reported. It lists names, never the content, and it stays on your machine. To read what an AI action sent, word for word, open [AI Requests](#see-the-prompt-and-the-reply).
 
 ## Turning it off
 

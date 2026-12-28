@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.8.0
+
+**New since 1.7.0:**
+- **AI Requests** ([user guide](docs/user-guide/ai.md#see-the-prompt-and-the-reply), [ADR 0162](docs/adr/0162-ai-requests-window.md)): see what an AI action asked and what came back. **Tools > AI > AI Requests** lists each commit message, pull request text, Fix with AI and review with its model, time and state; select one to read the whole prompt, as it was sent, and the whole reply as it comes, an external agent's thinking and refused tools included. It's kept in memory only: closing the IDE forgets it.
+
 ## 1.7.0
 
 **New since 1.6.0:**

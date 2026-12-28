@@ -37,6 +37,7 @@ public sealed class AcpTextSession : IAcpClientHandler, IAsyncDisposable
     private readonly Lock _gate = new();
     private IDisposable? _route;
     private StringBuilder? _reply;
+    private AiRequest? _request;
     private int _refused;
     private int _disposed;
 
@@ -176,8 +177,9 @@ public sealed class AcpTextSession : IAcpClientHandler, IAsyncDisposable
     /// Sends <paramref name="prompt"/> and returns the agent's message once it ends its turn (thoughts and tool calls left
     /// out). One prompt at a time: the next waits. Cancelling sends <c>session/cancel</c> and waits up to
     /// <see cref="CancelGrace"/> for the agent to confirm. A crash or a refusal throws <see cref="AcpException"/>.
+    /// <paramref name="request"/> takes all of it as it comes, thoughts and refusals included (ADR 0162).
     /// </summary>
-    public async Task<string> AskAsync(string prompt, CancellationToken cancellationToken)
+    public async Task<string> AskAsync(string prompt, CancellationToken cancellationToken, AiRequest? request = null)
     {
         await _one.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -191,6 +193,12 @@ public sealed class AcpTextSession : IAcpClientHandler, IAsyncDisposable
             lock (_gate)
             {
                 _reply = reply;
+                _request = request;
+            }
+
+            if (request is not null)
+            {
+                request.Model = Model;
             }
 
             Volatile.Write(ref _refused, 0);
@@ -244,6 +252,7 @@ public sealed class AcpTextSession : IAcpClientHandler, IAsyncDisposable
             lock (_gate)
             {
                 _reply = null;
+                _request = null;
             }
 
             _one.Release();
@@ -252,22 +261,44 @@ public sealed class AcpTextSession : IAcpClientHandler, IAsyncDisposable
 
     public Task OnUpdateAsync(AcpSessionNotification notification)
     {
-        if (notification.Update.ValueKind == JsonValueKind.Object
-            && notification.Update.TryGetProperty("sessionUpdate", out var kind) && kind.GetString() == "agent_message_chunk"
-            && notification.Update.Deserialize(AcpJsonContext.Default.AcpContentChunk)?.Content is { Type: "text", Text: { } text })
+        if (notification.Update.ValueKind != JsonValueKind.Object || !notification.Update.TryGetProperty("sessionUpdate", out var kind)
+            || kind.GetString() is not ("agent_message_chunk" or "agent_thought_chunk")
+            || notification.Update.Deserialize(AcpJsonContext.Default.AcpContentChunk)?.Content is not { Type: "text", Text: { } text })
         {
-            lock (_gate)
+            return Task.CompletedTask;
+        }
+
+        var isThought = kind.GetString() == "agent_thought_chunk";
+        AiRequest? request;
+        lock (_gate)
+        {
+            request = _request;
+            if (!isThought)
             {
                 _reply?.Append(text);
             }
         }
 
+        request?.Append(isThought ? AiReplyPartKind.Thought : AiReplyPartKind.Text, text);
         return Task.CompletedTask;
     }
 
-    private JsonRpcHandlerException Refuse(string method)
+    /// <summary>Counts a refusal, and shows the action's request what was refused.</summary>
+    private void NoteRefused(string what)
     {
         Interlocked.Increment(ref _refused);
+        AiRequest? request;
+        lock (_gate)
+        {
+            request = _request;
+        }
+
+        request?.Append(AiReplyPartKind.Refused, what);
+    }
+
+    private JsonRpcHandlerException Refuse(string method, string? detail = null)
+    {
+        NoteRefused(detail is { Length: > 0 } ? $"{method} {detail}" : method);
         _ai.LogAgent(Agent, string.Create(CultureInfo.InvariantCulture, $"{method} → refused ({Describe(Purpose)} ask for text only)"));
         return new JsonRpcHandlerException(JsonRpcConnection.InvalidParams, RefusalMessage);
     }
@@ -279,7 +310,7 @@ public sealed class AcpTextSession : IAcpClientHandler, IAsyncDisposable
     /// </summary>
     public Task<AcpRequestPermissionResponse> RequestPermissionAsync(AcpRequestPermissionRequest request, CancellationToken cancellationToken)
     {
-        Interlocked.Increment(ref _refused);
+        NoteRefused(SecretRedactor.Redact(request.ToolCall?.Title ?? request.ToolCall?.Kind ?? AcpMethods.SessionRequestPermission).Text);
         var options = request.Options ?? [];
         var reject = options.FirstOrDefault(o => o.Kind == "reject_once") ?? options.FirstOrDefault(o => o.Kind == "reject_always");
         _ai.LogAgent(Agent, $"{AcpMethods.SessionRequestPermission} {request.ToolCall?.Kind ?? "tool"} → {(reject is null ? "cancelled" : "rejected")} ({Describe(Purpose)} ask for text only)");
@@ -287,13 +318,13 @@ public sealed class AcpTextSession : IAcpClientHandler, IAsyncDisposable
     }
 
     public Task<AcpReadTextFileResponse> ReadTextFileAsync(AcpReadTextFileRequest request, CancellationToken cancellationToken) =>
-        Task.FromException<AcpReadTextFileResponse>(Refuse(AcpMethods.ReadTextFile));
+        Task.FromException<AcpReadTextFileResponse>(Refuse(AcpMethods.ReadTextFile, request.Path));
 
     public Task WriteTextFileAsync(AcpWriteTextFileRequest request, CancellationToken cancellationToken) =>
-        Task.FromException(Refuse(AcpMethods.WriteTextFile));
+        Task.FromException(Refuse(AcpMethods.WriteTextFile, request.Path));
 
     public Task<AcpCreateTerminalResponse> CreateTerminalAsync(AcpCreateTerminalRequest request, CancellationToken cancellationToken) =>
-        Task.FromException<AcpCreateTerminalResponse>(Refuse(AcpMethods.TerminalCreate));
+        Task.FromException<AcpCreateTerminalResponse>(Refuse(AcpMethods.TerminalCreate, SecretRedactor.Redact(string.Join(' ', [request.Command, .. request.Args ?? []])).Text));
 
     public Task<AcpTerminalOutputResponse> TerminalOutputAsync(AcpTerminalRequest request, CancellationToken cancellationToken) =>
         Task.FromException<AcpTerminalOutputResponse>(Refuse(AcpMethods.TerminalOutput));
