@@ -4,6 +4,7 @@ using System.Text;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Projects.Protocol;
 using Codalus.Shell.Editor;
+using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Ai;
 using Codalus.Workbench.Ai.Rules;
@@ -79,7 +80,7 @@ public sealed partial class ShellHost
             return open.ViewModel;
         }
 
-        var viewModel = new AiReviewViewModel(scope, new AiReviewContext(Ai, (request, ct) => WithEvidenceAsync(request, scope.Id == ChangesReview, ct), OpenReviewCommentAsync, FixReviewCommentAsync, ShowAiLog));
+        var viewModel = new AiReviewViewModel(scope, new AiReviewContext(Ai, (request, ct) => WithEvidenceAsync(request, scope.Id == ChangesReview, ct), OpenReviewCommentAsync, FixReviewCommentAsync, FixReviewCommentsAsync, ShowAiRequest));
         Layout.OpenDocument(new AiReviewDocument(viewModel), focus: true);
 
         // The diffs that are open already show its comments too.
@@ -124,6 +125,12 @@ public sealed partial class ShellHost
         {
             ShowMessage(Localizer.Get("msg.aiReview.beforeCommit", "Reviewing the changes with AI before the commit…"));
             review = OpenReview(scope);
+            if (review.IsFixingMany)
+            {
+                ShowMessage(Localizer.Get("msg.aiReview.stillFixing", "AI is fixing the review's comments: commit when it's done."));
+                return false;
+            }
+
             if (review.IsRunning)
             {
                 ShowMessage(Localizer.Get("msg.aiReview.stillRunning", "The changes are being reviewed: commit when the review is done."));
@@ -298,7 +305,7 @@ public sealed partial class ShellHost
             return false;
         }
 
-        if (!await FixWithAiAsync(document.Model, line, "the review comment", comment.Text,
+        if (!await FixWithAiAsync(document.Model, line, AiReview.FixCode, comment.Text,
                 Localizer.Get("msg.aiReview.fixing", "Asking AI for a fix…"), Localizer.Get("msg.aiReview.fixTitle", "Fix this comment with AI?")).ConfigureAwait(true))
         {
             return false;
@@ -308,5 +315,166 @@ public sealed partial class ShellHost
             ? Localizer.Format("msg.aiReview.stageTheFix", "The fix is in {0}: save and stage the file to commit it.", comment.FileName)
             : Localizer.Format("msg.aiReview.saveTheFix", "The fix is in {0}: save the file to commit it.", comment.FileName));
         return true;
+    }
+    /// <summary>
+    /// Fix All or Fix Selected: AI fixes the comments file by file without opening them, and one window shows every change to
+    /// apply. An open file changes in its editor (unsaved, as with one fix), another on disk, as the window says. The comments
+    /// whose fixes were applied come back; the others stay in the review, and the window says how many.
+    /// </summary>
+    private async Task<IReadOnlyList<AiReviewCommentViewModel>> FixReviewCommentsAsync(IReadOnlyList<AiReviewCommentViewModel> comments, Action<AiReviewCommentViewModel, bool> onComment, CancellationTokenSource cancel)
+    {
+        if (!await EnsureAiAsync().ConfigureAwait(true))
+        {
+            return [];
+        }
+
+        var task = Workbench.Progress.Begin(Localizer.Get("msg.aiReview.fixingTask", "Asking AI for fixes"), "AI", cancel.Cancel);
+        AiReviewFixesResult result;
+        try
+        {
+            var files = new List<AiFileToFix>();
+            foreach (var file in comments.GroupBy(c => c.Comment.Path, SolutionService.PathComparer))
+            {
+                if (await TextNowAsync(file.Key, cancel.Token).ConfigureAwait(true) is { } text)
+                {
+                    files.Add(new AiFileToFix(file.Key, Languages.LanguageIdOf(file.Key), text, [.. file.Select(c => c.Comment)]));
+                }
+            }
+
+            var rows = comments.ToDictionary<AiReviewCommentViewModel, AiReviewComment>(c => c.Comment, ReferenceEqualityComparer.Instance);
+            var ended = 0;
+            void OnComment(AiReviewComment comment, bool isDone) => Ui.Post(() =>
+            {
+                if (cancel.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                ended += isDone ? 1 : 0;
+                task.Report(null, 100.0 * ended / comments.Count);
+                onComment(rows[comment], isDone);
+            });
+            result = await Task.Run(() => AiReviewFixes.RunAsync(Ai, files, OnComment, cancel.Token), cancel.Token).ConfigureAwait(true);
+            cancel.Token.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            ShowMessage(Localizer.Get("msg.aiReview.fixesCancelled", "The fixes were stopped: nothing was changed."));
+            return [];
+        }
+        finally
+        {
+            task.End();
+        }
+
+        // What the files say now, as they can be edited while AI works: the fixes go in beside the edits.
+        var changes = new List<TextDocumentEdit>();
+        var applied = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach (var file in result.Files)
+        {
+            if (await TextNowAsync(file.File.Path, CancellationToken.None).ConfigureAwait(true) is { } now && ReviewFixEdits(file, now) is { Length: > 0 } edits)
+            {
+                int? version = _models.TryGetValue(file.File.Path, out var model) ? model.Version : null;
+                changes.Add(new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(file.File.Path), version), edits));
+                applied.UnionWith(file.Fixed);
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            if (result.Failure is { } failure)
+            {
+                ReportAiFailure(failure);
+            }
+            else
+            {
+                Workbench.Notifications.Info(Localizer.Get("msg.aiReview.noFixes", "No fixes came back: the code changed since the review, its files are excluded from AI, or AI had nothing to change."));
+            }
+
+            return [];
+        }
+
+        var notes = new List<string>();
+        if (result.Failure is { } stopped)
+        {
+            notes.Add(Localizer.Format("msg.aiReview.fixesFailed", "AI stopped answering before the end: {0}", stopped.Message));
+        }
+
+        if (comments.Count - applied.Count is > 0 and var left)
+        {
+            notes.Add(left == 1 ? Localizer.Get("msg.aiReview.oneNotFixed", "1 comment has no fix here: it stays in the review.")
+                : Localizer.Format("msg.aiReview.notFixed", "{0} comments have no fix here: they stay in the review.", left));
+        }
+
+        var title = applied.Count == 1 ? Localizer.Get("msg.aiReview.fixTitle", "Fix this comment with AI?")
+            : Localizer.Format("msg.aiReview.fixManyTitle", "Fix {0} comments with AI?", applied.Count);
+        var edit = new WorkspaceEdit([.. changes]);
+        var preview = await FixAllPreviewAsync(edit).ConfigureAwait(true);
+        var apply = Localizer.Get("msg.refactoring.apply", "Apply");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(title, preview.Message, [apply, Localizer.Get("msg.refactoring.cancel", "Cancel")])
+        {
+            Details = [.. notes.Select(n => new DetailLine(n, "note")), .. preview.Details],
+        }).ConfigureAwait(true);
+        if (choice.Button != apply || !await ApplyWorkspaceEditAsync(edit).ConfigureAwait(true))
+        {
+            return [];
+        }
+
+        ShowMessage(comments[0].Staged == true
+            ? Localizer.Get("msg.aiReview.stageTheFixes", "The fixes are in the files: save and stage them to commit them.")
+            : Localizer.Get("msg.aiReview.saveTheFixes", "The fixes are in the files: save the open ones to commit them."));
+        return [.. comments.Where(c => applied.Contains(c.Comment))];
+    }
+
+    /// <summary>A file's text: the editor's when it's open, else the disk's; null when it can't be read.</summary>
+    private async Task<string?> TextNowAsync(string path, CancellationToken cancellationToken)
+    {
+        if (OpenTextOf(path) is { } open)
+        {
+            return open;
+        }
+
+        try
+        {
+            return (await TextFiles.ReadAsync(path, cancellationToken).ConfigureAwait(true)).Text;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null; // deleted since the review: its comments stay
+        }
+    }
+
+    /// <summary>
+    /// A fixed file's edits on its text now, line by line; null when it was edited, while AI worked, where the fixes are.
+    /// </summary>
+    internal static TextEdit[]? ReviewFixEdits(AiFixedFile file, string now)
+    {
+        var lines = AiReviewFixes.Split(now);
+        var text = file.Text;
+        if (now != file.File.Text)
+        {
+            text = ThreeWayMerge.Merge(string.Join('\n', AiReviewFixes.Split(file.File.Text)), string.Join('\n', lines), file.Text);
+            if (ThreeWayMerge.ConflictLabels(text) is not null)
+            {
+                return null;
+            }
+        }
+
+        var newLine = now.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        return [.. AiReviewFixes.Edits(lines, AiReviewFixes.Split(text)).Select(e =>
+        {
+            var added = string.Concat(e.Added.Select(l => l + newLine));
+            if (e.Line + e.Removed < lines.Length)
+            {
+                return new TextEdit(new Codalus.LanguageServices.Protocol.Range(new Position(e.Line, 0), new Position(e.Line + e.Removed, 0)), added);
+            }
+
+            // The last line, which has no line break of its own: the one before it goes along.
+            var end = new Position(lines.Length - 1, lines[^1].Length);
+            added = added.Length == 0 ? added : added[..^newLine.Length];
+            return e.Line == 0
+                ? new TextEdit(new Codalus.LanguageServices.Protocol.Range(new Position(0, 0), end), added)
+                : new TextEdit(new Codalus.LanguageServices.Protocol.Range(new Position(e.Line - 1, lines[e.Line - 1].Length), end), e.Added.Length == 0 ? added : newLine + added);
+        })];
     }
 }

@@ -1116,6 +1116,7 @@ public sealed partial class ShellHost : IEditorServices
     /// <summary>Forgets a model no editor shows: the language service closes its file, and its watcher stops.</summary>
     private void Forget(CodeDocument model)
     {
+        model.Work?.Cancel(); // a fix for it would have nowhere to go
         _models.Remove(model.IsReadOnly ? model.Uri : model.Path);
         lock (_snapshots)
         {

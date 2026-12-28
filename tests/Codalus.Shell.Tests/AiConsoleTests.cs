@@ -730,4 +730,90 @@ public sealed partial class AiConsoleTests
         Assert.True(asked.Elapsed > TimeSpan.FromSeconds(4), $"it opened after {asked.Elapsed}");
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Controller?.Editor.TextArea.IsKeyboardFocusWithin == true);
     }
+
+    /// <summary>
+    /// A file opened by Follow Agent after its change was made has no edit to light: it opened at its first line with
+    /// nothing lit, unless it was open already.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Follow_agent_lights_and_scrolls_to_the_changes_of_a_file_that_was_not_open()
+    {
+        await using var f = ShellFixture.Create();
+        var setup = await SetUpAsync(f);
+        string Code(string name, params (int Line, string Text)[] changed)
+        {
+            var lines = Enumerable.Range(1, 300).Select(i => "// line " + i).ToArray();
+            foreach (var (line, text) in changed)
+            {
+                lines[line - 1] = text;
+            }
+
+            var path = Path.Combine(setup.Folder, name);
+            File.WriteAllText(path, string.Join('\n', lines) + "\n");
+            return path;
+        }
+
+        var first = Code("First.cs");
+        var second = Code("Second.cs");
+        await f.RunAsync("ai.followAgent");
+        await ShellFixture.PumpUntil(() => f.Shell.FollowsAgent && f.Shell.CurrentAgentTurns is not null);
+        var began = f.Shell.CurrentAgentTurns!.BeginAsync("test", "Claude", "Claude", null, TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => began.IsCompleted, 30);
+        await began;
+        f.Shell.AgentActivity.Begin("test", "Claude");
+        void Changed(string path, int? line = null) => f.Shell.AgentActivity.Report("test", new AgentReport(null) { Files = [(path, AgentFileMark.Changed, line)] });
+        IReadOnlyList<(int First, int Last)> Lit(string path) =>
+            f.Shell.ActiveEditor is { Controller: { } controller } editor && editor.Model.Path == path ? controller.AgentFlash.Lit : [];
+        bool InView(int line)
+        {
+            var view = f.Shell.ActiveEditor!.Controller!.Editor.TextArea.TextView;
+            view.EnsureVisualLines();
+            return view.GetVisualLine(line) is { } shown && shown.VisualTop >= view.VerticalOffset && shown.VisualTop + shown.Height <= view.VerticalOffset + view.Bounds.Height;
+        }
+
+        // No line said, as for a CLI without hooks: the turn's checkpoint tells what changed.
+        Code("First.cs", (200, "// changed"), (201, "// too"));
+        Changed(first);
+        await ShellFixture.PumpUntil(() => Lit(first).Count > 0, 30);
+        Assert.Equal([(200, 201)], Lit(first));
+        await ShellFixture.PumpUntil(() => InView(200));
+        Assert.True(f.Shell.ActiveEditor!.IsPreview);
+
+        // Two changes, and the agent says where the last one is (its patch starts a few lines above): both are lit, that one shown.
+        Code("Second.cs", (20, "// changed"), (250, "// changed"));
+        Changed(second, 247);
+        await ShellFixture.PumpUntil(() => Lit(second).Count > 0, 30);
+        Assert.Equal([(20, 20), (250, 250)], Lit(second).Order());
+        await ShellFixture.PumpUntil(() => InView(250));
+
+        // Back in the first file, whose tab the second took: only what changed since it was shown.
+        Assert.DoesNotContain(f.Shell.Editors, e => e.Model.Path == first);
+        Code("First.cs", (100, "// later"), (200, "// changed"), (201, "// too"));
+        Changed(first);
+        await ShellFixture.PumpUntil(() => Lit(first).Count > 0, 30);
+        Assert.Equal([(100, 100)], Lit(first));
+        await ShellFixture.PumpUntil(() => InView(100));
+
+        // Open behind another tab, its lines were lit where nobody saw them: they light again when it's shown.
+        await f.Shell.OpenFileAsync(first);
+        await f.Shell.OpenFileAsync(second);
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor is { Controller: not null } e && e.Model.Path == second);
+        Code("First.cs", (100, "// later"), (200, "// changed"), (201, "// too"), (280, "// behind"));
+        await ShellFixture.PumpUntil(() => f.Shell.Editors.Single(e => e.Model.Path == first).Model.Text.Text.Contains("// behind", StringComparison.Ordinal), 30);
+        Changed(first);
+        await ShellFixture.PumpUntil(() => Lit(first).Contains((280, 280)) && InView(280), 30);
+
+        // A file the agent wrote is new as a whole.
+        var added = Path.Combine(setup.Folder, "Added.cs");
+        File.WriteAllText(added, "class Added\n{\n}\n");
+        Changed(added);
+        await ShellFixture.PumpUntil(() => Lit(added).Count > 0, 30);
+        Assert.Equal([(1, 3)], Lit(added));
+
+        // One it only read isn't lit.
+        var read = Code("Read.cs");
+        f.Shell.AgentActivity.Report("test", new AgentReport(null) { Files = [(read, AgentFileMark.Read, 150)] });
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor is { Controller: not null } e && e.Model.Path == read && InView(150), 30);
+        Assert.Empty(Lit(read));
+    }
 }

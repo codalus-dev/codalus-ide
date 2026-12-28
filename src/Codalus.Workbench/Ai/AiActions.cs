@@ -328,7 +328,15 @@ public static partial class AiActions
             newLines = [.. newLines.Select(l => LineNumber().Replace(l, "", 1))];
         }
 
-        return new AiFix(start, end, string.Join('\n', newLines));
+        // Blank lines that end the region (the file's last line break is one) aren't the fix's to take away: a reply's code
+        // comes without them.
+        var blank = 0;
+        while (blank < end - start && lines[end - 1 - blank].Trim().Length == 0)
+        {
+            blank++;
+        }
+
+        return new AiFix(start, end, string.Join('\n', newLines.AsEnumerable().Reverse().SkipWhile(l => l.Trim().Length == 0).Reverse().Concat(lines[(end - blank)..end])));
     }
 
     /// <summary>The text of a reply that is one fenced block, or the reply itself.</summary>

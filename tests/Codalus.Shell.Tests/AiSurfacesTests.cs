@@ -130,7 +130,7 @@ public sealed class AiSurfacesTests
     }
 
     [AvaloniaFact]
-    public async Task The_Error_Lists_menu_offers_Fix_and_Explain_with_AI_while_AI_is_on()
+    public async Task The_Error_Lists_menu_offers_Fix_Explain_and_Send_to_Agent_while_AI_is_on()
     {
         await using var server = MockModelServers.OpenAI(Reply);
         var (f, path) = await SetUpAsync(server, aiOn: false);
@@ -144,7 +144,7 @@ public sealed class AiSurfacesTests
         Assert.Equal("CS0103\tThe name 'c' does not exist in the current context\t\tCalc.txt\t5", ErrorListViewModel.CopyText(row));
 
         await f.Shell.Workbench.Settings.SetAsync(AiService.EnabledSetting, true, SettingScope.User, CancellationToken.None);
-        Assert.Equal(["Go To", "Copy", "Fix with AI", "Explain with AI"], Headers(view.MenuItems(f.Shell.ErrorList, row)));
+        Assert.Equal(["Go To", "Copy", "Fix with AI", "Explain with AI", "Send to Agent"], Headers(view.MenuItems(f.Shell.ErrorList, row)));
 
         // Explain with AI asks AI Chat about the error, with the lines around it.
         await f.Shell.ErrorList.ExplainWithAi!(row);

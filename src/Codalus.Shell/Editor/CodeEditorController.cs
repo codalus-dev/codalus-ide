@@ -2782,11 +2782,42 @@ public sealed partial class CodeEditorController : IDisposable
         // Several changes at once end with the document's update: the lines are read after it.
         Ui.Post(() =>
         {
-            if (!_disposed && e.Offset + e.InsertionLength <= Model.Text.TextLength && _agentFlash.Show(e) is { } line && agents.IsFollowed(Model.Path))
+            if (_disposed || e.Offset + e.InsertionLength > Model.Text.TextLength || _agentFlash.Show(e) is not { } line)
+            {
+                return;
+            }
+
+            if (Editor.IsEffectivelyVisible)
+            {
+                agents.NoteSeen(Model.Path, Model.Text.Text);
+            }
+
+            if (agents.IsFollowed(Model.Path))
             {
                 Editor.ScrollToLine(line);
             }
         });
+    }
+
+    /// <summary>
+    /// Follow Agent opened the file after an agent changed it, so no edit of the open text lit its lines: they light now.
+    /// With <paramref name="scroll"/> the editor goes to the change at <paramref name="near"/> (the line the agent said it
+    /// changed), else to the first one.
+    /// </summary>
+    internal void ShowAgentChanges(IReadOnlyList<Codalus.Workbench.Git.LineChange> changes, int? near, bool scroll)
+    {
+        if (_disposed || changes.Count == 0)
+        {
+            return;
+        }
+
+        var count = Model.Text.LineCount;
+        _agentFlash.Show(changes.Where(c => c.Count > 0 && c.Line <= count).Select(c => (c.Line, Math.Min(c.Line + c.Count - 1, count))));
+        if (scroll)
+        {
+            var change = (near is { } line ? changes.FirstOrDefault(c => c.Line + Math.Max(c.Count, 1) > line) : null) ?? changes[0];
+            Navigate(new Position(Math.Min(change.Line, count) - 1, 0), focus: false);
+        }
     }
 
     /// <summary>A turn ended, or a change was kept or undone: the turn's sides are read again, with the markers.</summary>

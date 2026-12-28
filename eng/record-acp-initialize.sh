@@ -21,7 +21,7 @@ case "$template" in
   codex) package="@agentclientprotocol/codex-acp"; version="2.18.0"; args=() ;;
   gemini) package="@google/gemini-cli"; version="0.74.1"; args=(--acp) ;;
   copilot) package="@github/copilot"; version="1.0.129"; args=(--acp) ;;
-  grok) package="@xai-official/grok"; version="1.0.121"; args=(agent stdio) ;;
+  grok) package="@xai-official/grok"; version="1.0.122"; args=(agent stdio) ;;
   pi) package="pi-acp"; version="0.0.36"; args=() ;;
   *) echo "Unknown template: $template" >&2; exit 2 ;;
 esac

@@ -227,6 +227,13 @@ runs:
         [ -x "$chrome" ] || { echo "::error::Playwright's Chromium wasn't found"; exit 1; }
         sudo ln -sf "$chrome" /usr/local/bin/chromium
         chromium --version
+    - name: Spotlight off (macOS)
+      # It indexes the build's output as the tests start, and the test runners on Macs that went silent did so in the
+      # tests' first minutes, with their cores full (docs/ci-flakes.md, runs 45328698794, 51555125608 and 52253146300).
+      # Nothing here searches with it. Only a warning when it can't be turned off: the job works with it, slower.
+      if: runner.os == 'macOS'
+      shell: bash
+      run: sudo mdutil -a -i off || echo "::warning::Spotlight's indexing couldn't be turned off"
     - name: Developer tools access (macOS)
       # Otherwise the system asks for a password that nobody answers on a runner, and dumps and attaching time out (as
       # a person would approve once). The windowed app runs in the runner's GUI session, where the task port right

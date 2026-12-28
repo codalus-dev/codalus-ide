@@ -1,11 +1,16 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
+using Codalus.Shell.Docking;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Workbench.Git;
+using Codalus.Workbench.Keybindings;
 using Codalus.Workbench.Menus;
 
 namespace Codalus.Shell.Tests;
@@ -303,6 +308,113 @@ public sealed class GitChangesMenuTests
         Assert.Contains("/notes/", File.ReadAllText(P(".gitignore")), StringComparison.Ordinal);
 
         static IEnumerable<GitChangeNode> Folders(GitChangeNode node) => node.IsFile ? [] : node.Children.SelectMany(Folders).Prepend(node);
+    }
+
+    /// <summary>
+    /// A key bound to one of the menu's commands acts on the selected row, in the tree and in the list: Open opens the file
+    /// (a key ran it without one, and it failed with "expects a file path"), Stage takes the row's too, and
+    /// the menu shows the key. An entry the row's menu doesn't have never runs on something else, View History's key still
+    /// means the repository, and Open File from the diff that has the keyboard opens its file.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_key_runs_the_menus_command_on_the_selected_row()
+    {
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(f.UserData, "Keys");
+        Directory.CreateDirectory(folder);
+        Git(folder, "init", "-q", "-b", "main");
+        Configure(folder);
+        foreach (var file in new[] { "src/One.cs", "src/Two.cs", "src/Gone.cs" })
+        {
+            Write(folder, file, "initial " + file);
+        }
+
+        Git(folder, "add", ".");
+        Git(folder, "commit", "-q", "-m", "initial");
+        Write(folder, "src/One.cs", "changed one");
+        Write(folder, "src/Two.cs", "changed two");
+        File.Delete(Path.Combine(folder, "src", "Gone.cs"));
+
+        await OpenAsync(f, folder);
+        var shell = f.Shell;
+        var vm = shell.GitChanges;
+        shell.Workbench.Keybindings.SetUserRules(KeybindingService.ParseRules(
+            """
+            [
+              { "key": "ctrl+alt+f1", "command": "workbench.openFile" },
+              { "key": "ctrl+alt+f2", "command": "git.stage" },
+              { "key": "ctrl+alt+f3", "command": "git.unstage" },
+              { "key": "ctrl+alt+f4", "command": "git.history" }
+            ]
+            """, KeybindingSource.User, shell.Workbench.Platform, null, null));
+        shell.Layout.ShowToolWindow(GitChangesViewModel.ToolWindowId, focus: true);
+        await ShellFixture.PumpUntil(() => vm.IsViewShown && vm.Changes.Count == 3 && vm.ChangesTree.Count == 1 && !vm.IsRefreshing);
+        var view = f.Window.GetVisualDescendants().OfType<GitChangesView>().Single();
+        string P(string name) => Path.Combine(folder, "src", name);
+        string? Active() => (shell.Layout.ActiveDocument as ShellDocument)?.FilePath;
+        void Press(PhysicalKey key) => f.Window.KeyPressQwerty(key, RawInputModifiers.Control | RawInputModifiers.Alt);
+
+        async Task SelectAsync(string list, string file)
+        {
+            var box = view.FindControl<ListBox>(list)!;
+            object? Row() => box.Items.FirstOrDefault(i => (i as GitFileRow ?? (i as GitChangeRow)?.Node.Row)?.Status.Path == P(file));
+            await ShellFixture.PumpUntil(() => box.IsEffectivelyVisible && Row() is { } row && box.ContainerFromItem(row) is not null);
+            box.SelectedItem = Row();
+            box.ContainerFromItem(Row()!)!.Focus();
+            ShellFixture.Pump();
+            Assert.Equal(GitChangesViewModel.ToolWindowId, shell.Workbench.Context.GetValue("focusedView"));
+        }
+
+        // Nothing selected: the status bar says what to do, and nothing fails.
+        shell.RunFromKey("workbench.openFile", []);
+        Assert.Equal("No file to open: select one in Git Changes or Solution Explorer first.", shell.StatusBar.Message);
+
+        // The tree, then the list.
+        Assert.True(vm.IsTreeView);
+        await SelectAsync("ChangesTree", "One.cs");
+        Press(PhysicalKey.F1);
+        await ShellFixture.PumpUntil(() => Active() == P("One.cs"));
+        Assert.Equal("textFile", (shell.Layout.ActiveDocument as ShellDocument)?.Kind); // not its diff
+        vm.IsTreeView = false;
+        await SelectAsync("ChangesList", "Two.cs");
+        Press(PhysicalKey.F1);
+        await ShellFixture.PumpUntil(() => Active() == P("Two.cs"));
+
+        // A deleted file's menu has no Open, and an unstaged file's no Unstage: the key says so and opens nothing.
+        await SelectAsync("ChangesList", "Gone.cs");
+        Press(PhysicalKey.F1);
+        Assert.Contains("is not available right now", shell.StatusBar.Message, StringComparison.Ordinal);
+        Assert.Equal(P("Two.cs"), Active());
+        shell.StatusBar.ClearMessage();
+        Press(PhysicalKey.F3);
+        Assert.Contains("Unstage” is not available right now", shell.StatusBar.Message, StringComparison.Ordinal);
+
+        // The menu shows the key where it does what the entry does: not View History's, which is the repository's.
+        var entries = vm.MenuOf(vm.Changes.Single(r => r.Name == "One.cs"))!.Items.OfType<Avalonia.Controls.MenuItem>().ToDictionary(e => AutomationProperties.GetName(e)!);
+        Assert.NotNull(KeyOf(entries["Open"]));
+        Assert.NotNull(KeyOf(entries["Stage"]));
+        Assert.Null(KeyOf(entries["View History"]));
+
+        // Stage, on the selected file only.
+        await SelectAsync("ChangesList", "One.cs");
+        Press(PhysicalKey.F2);
+        await ShellFixture.PumpUntil(() => vm.Staged.Count == 1 && !vm.IsRefreshing);
+        Assert.Equal("One.cs", vm.Staged[0].Name);
+        Assert.Equal(2, vm.Changes.Count);
+
+        // From the diff: its file.
+        await shell.RunAsync("git.showDiff", GitChangesViewModel.ArgumentsFor(P("Two.cs"), "changes", [P("Two.cs")]), shell.GitChangeScope(P("Two.cs"), "changes", "file"));
+        await ShellFixture.PumpUntil(() => shell.Layout.ActiveDocument is DiffDocument { View: not null, ViewModel.IsLoading: false });
+        shell.Workbench.Context.Set("focusedView", "diff");
+        Press(PhysicalKey.F1);
+        await ShellFixture.PumpUntil(() => shell.Layout.ActiveDocument is ShellDocument { Kind: "textFile" } && Active() == P("Two.cs"));
+
+        // The history's key is the repository's, with a file selected too.
+        await SelectAsync("ChangesList", "Two.cs");
+        Press(PhysicalKey.F4);
+        await ShellFixture.PumpUntil(() => shell.Layout.ActiveDocument is GitRepositoryDocument);
+
+        static string? KeyOf(Avalonia.Controls.MenuItem item) => AutomationProperties.GetAcceleratorKey(item);
     }
 
     /// <summary>A bare origin with main, feature/sign-in (diverged), release/0.6 (behind) and fix/null-greeting (only there), and local-only here.</summary>

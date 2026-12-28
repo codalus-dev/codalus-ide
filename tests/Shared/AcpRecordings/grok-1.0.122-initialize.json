@@ -1,5 +1,5 @@
 {
-  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-27",
+  "_source": "Recorded by eng/record-acp-initialize.sh on 2026-12-28",
   "protocolVersion": 1,
   "agentCapabilities": {
     "loadSession": true,
@@ -54,7 +54,7 @@
     }
   ],
   "_meta": {
-    "agentVersion": "1.0.121",
+    "agentVersion": "1.0.122",
     "metadata": null,
     "grokShell": true,
     "defaultAuthMethodId": null,

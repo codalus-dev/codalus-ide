@@ -82,9 +82,10 @@ public interface IAiExternalAnswerer
 
     /// <summary>
     /// The agent's answer to <paramref name="prompt"/>. Throws <see cref="AiUnavailableException"/> when it may not run here
-    /// (the gate of ADR 0079) or fails.
+    /// (the gate of ADR 0079) or fails. <paramref name="request"/>, for an action, takes the model and everything the agent
+    /// says as it comes (ADR 0162).
     /// </summary>
-    Task<string> AnswerAsync(string agent, AiRoute route, string prompt, CancellationToken cancellationToken);
+    Task<string> AnswerAsync(string agent, AiRoute route, string prompt, AiRequest? request, CancellationToken cancellationToken);
 }
 
 /// <summary>Why AI can't run now.</summary>
@@ -162,6 +163,9 @@ public sealed class AiService
     public LanguageModelService Models { get; }
 
     public AiExclusions Exclusions { get; }
+
+    /// <summary>The AI actions' requests with their full prompts and answers, in memory (the AI Requests window, ADR 0162).</summary>
+    public AiRequests Requests { get; } = new();
 
     /// <summary>The state, the provider or the model changed (any thread).</summary>
     public event EventHandler? Changed;
@@ -340,6 +344,8 @@ public sealed class AiService
         Log(string.Create(CultureInfo.InvariantCulture, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {feature}: {providerId}/{modelId}, {messages.Count} messages, {size:N0} characters"));
         LogContext(context);
 
+        // Chat shows its conversation itself, and a suggestion while typing is no action the user asked for.
+        var request = route == AiRoute.Action ? Requests.Start(feature, providerId, modelId, messages, context) : null;
         var text = new StringBuilder();
         var toolCalls = new List<ChatToolCallDto>();
         if (!quiet)
@@ -355,6 +361,7 @@ public sealed class AiService
                 if (part.Text is { Length: > 0 } chunk)
                 {
                     text.Append(chunk);
+                    request?.Append(AiReplyPartKind.Text, chunk);
                     onText(chunk);
                 }
 
@@ -367,20 +374,24 @@ public sealed class AiService
                 }
             }, cancellationToken, tools: tools, maxOutputTokens: maxOutputTokens).ConfigureAwait(false);
             Log(string.Create(CultureInfo.InvariantCulture, $"    done: {result.FinishReason}, {result.InputTokens?.ToString(CultureInfo.InvariantCulture) ?? "?"} tokens in, {result.OutputTokens?.ToString(CultureInfo.InvariantCulture) ?? "?"} out"));
+            request?.End(AiRequestState.Done, inputTokens: result.InputTokens, outputTokens: result.OutputTokens);
             return new AiReply(text.ToString(), result.FinishReason, result.InputTokens, result.OutputTokens) { ToolCalls = toolCalls };
         }
         catch (LanguageModelRequestException ex)
         {
             Log("    failed: " + ex.Message);
+            request?.End(AiRequestState.Failed, ex.Message);
             throw new AiUnavailableException(ex.Message, ex.NeedsConfiguration);
         }
         catch (OperationCanceledException)
         {
             Log("    stopped");
+            request?.End(AiRequestState.Stopped);
             throw;
         }
         finally
         {
+            request?.EndIfRunning();
             if (!quiet)
             {
                 Interlocked.Decrement(ref _busy);
@@ -411,6 +422,7 @@ public sealed class AiService
         var text = prompt.ToString().TrimEnd() + "\n";
         Log(string.Create(CultureInfo.InvariantCulture, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {feature}: external agent {agent} (its own provider), {text.Length:N0} characters"));
         LogContext(context);
+        var request = route == AiRoute.Action ? Requests.Start(feature, agent, null, [new ChatMessageDto("user", text, null, null, false)], context) : null;
         if (!quiet)
         {
             BeginRequest();
@@ -418,23 +430,32 @@ public sealed class AiService
 
         try
         {
-            var reply = await ExternalAnswerer!.AnswerAsync(agent, route, text, cancellationToken).ConfigureAwait(false);
+            var reply = await ExternalAnswerer!.AnswerAsync(agent, route, text, request, cancellationToken).ConfigureAwait(false);
             Log(string.Create(CultureInfo.InvariantCulture, $"    done: {reply.Length:N0} characters"));
+            if (request is { ReplyCharacters: 0 })
+            {
+                request.Append(AiReplyPartKind.Text, reply); // an answerer that says nothing on its way
+            }
+
+            request?.End(AiRequestState.Done);
             onText(reply);
             return new AiReply(reply, "stop", null, null);
         }
         catch (AiUnavailableException ex)
         {
             Log("    failed: " + ex.Message);
+            request?.End(AiRequestState.Failed, ex.Message);
             throw;
         }
         catch (OperationCanceledException)
         {
             Log("    stopped");
+            request?.End(AiRequestState.Stopped);
             throw;
         }
         finally
         {
+            request?.EndIfRunning();
             if (!quiet)
             {
                 EndRequest();

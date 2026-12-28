@@ -612,7 +612,7 @@ New Project is the classic IDE's three-page wizard, part of the IDE ([ADR 0082](
 
 ### Git Changes menus (Codalus IDE 0.6, no API version change)
 
-Additive: the menu locations `gitChanges/context` (the Git Changes window's menu for a file, a folder or the repository node: the path, the section and the files shown as arguments) and `gitChanges/branch` (a branch's menu in its branch drop-down: the branch's full ref as the argument), each with context keys set for that menu only ([Contribution points](#contribution-points)). An entry's keys show only when its contribution names them, since the commands' own bindings run them without the arguments.
+Additive: the menu locations `gitChanges/context` (the Git Changes window's menu for a file, a folder or the repository node: the path, the section and the files shown as arguments) and `gitChanges/branch` (a branch's menu in its branch drop-down: the branch's full ref as the argument), each with context keys set for that menu only ([Contribution points](#contribution-points)). An entry's keys show only when its contribution names them, since the commands' own bindings run them without the arguments. (Since Codalus IDE 1.8, a key bound to one of the IDE's own entries of `gitChanges/context`, except View History and Stash Changes…, runs it on the selected row, and the menu shows that key; a plugin's entries are as before.)
 
 ### 1.1.0 (Codalus IDE 0.5)
 

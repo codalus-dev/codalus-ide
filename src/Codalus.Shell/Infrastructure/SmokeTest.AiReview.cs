@@ -9,7 +9,8 @@ namespace Codalus.Shell.Infrastructure;
 
 /// <summary>
 /// <c>ai.review</c> (M94, ADR 0157): in the shipped app, the change in the solution's repository is reviewed by a mock
-/// model, and its comment shows in the list and in the diff. The file is put back at the end.
+/// model, and its comment shows in the list and in the diff; AI Requests (ADR 0162) shows what was asked and answered.
+/// The file is put back at the end.
 /// </summary>
 internal sealed partial class SmokeTest
 {
@@ -46,6 +47,16 @@ internal sealed partial class SmokeTest
             await WaitAsync(() => window.GetVisualDescendants().OfType<AiReviewView>().Any(v => v.IsEffectivelyVisible), "the AI Review tab shows").ConfigureAwait(true);
             await RenderedAsync().ConfigureAwait(true);
             Screenshot("smoke-test-ai-review.png");
+
+            await shell.Workbench.Commands.ExecuteAsync("ai.requests.show", [], CancellationToken.None).ConfigureAwait(true);
+            await WaitAsync(() => window.GetVisualDescendants().OfType<AiRequestsView>().Any(v => v.IsEffectivelyVisible), "the AI Requests window shows").ConfigureAwait(true);
+            await WaitAsync(() => shell.AiRequests.Selected is { Request.State: AiRequestState.Done }, "AI Requests lists the review").ConfigureAwait(true);
+            Check(shell.AiRequests.Text.Text.Contains(Added, StringComparison.Ordinal), "its prompt holds the change");
+            shell.AiRequests.Part = 1;
+            Check(shell.AiRequests.Text.Text.Contains("A leftover from trying things out", StringComparison.Ordinal), "and its reply the model's comment");
+            shell.AiRequests.Part = 0;
+            await RenderedAsync().ConfigureAwait(true);
+            Screenshot("smoke-test-ai-requests.png");
 
             var comment = review.ViewModel.Comments[0];
             review.ViewModel.OpenCommand.Execute(comment);

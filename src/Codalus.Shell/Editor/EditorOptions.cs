@@ -471,6 +471,11 @@ public interface IEditorAgentChanges
     /// <summary>Follow Agent shows this file now: its editor scrolls to what the agent changes.</summary>
     bool IsFollowed(string path) => false;
 
+    /// <summary>The user sees the file with this text, an agent's change just lit in it: Follow Agent lights only later ones.</summary>
+    void NoteSeen(string path, string text)
+    {
+    }
+
     /// <summary>A key or a mouse button was pressed in an editor: Follow Agent waits.</summary>
     void NoteUse()
     {
