@@ -35,6 +35,12 @@ old="$base-test.1"
 rid="$(dotnet --info | awk '/RID:/ {print $2; exit}')"
 new="$base-test.2"
 fail() { echo "error: $*" >&2; exit 1; }
+
+# Packages a version: what it says goes to the log, and its steps' names here too as they start, so that a build stopped
+# by CI's limit shows where its time went (the Intel Mac's in run 52313041469 showed nothing).
+package() {
+  CODALUS_PACKAGE_STEPS_FD=3 bash "$repo/eng/package.sh" "$2" test 3>&1 > "$1" 2>&1
+}
 native() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
 if runs build-old; then
@@ -53,14 +59,14 @@ export CODALUS_PACKAGES_OUT="$work/out"
 
 if runs build-old; then
   echo "== Building $old"
-  bash "$repo/eng/package.sh" "$old" test > "$work/package-old.log" 2>&1 || { tail -40 "$work/package-old.log"; fail "packaging $old failed"; }
+  package "$work/package-old.log" "$old" || { tail -40 "$work/package-old.log"; fail "packaging $old failed"; }
   rm -rf "$work/old"
   cp -R "$work/out" "$work/old"
 fi
 if runs build-new; then
   [ -d "$work/old/velopack" ] || fail "$work has no build of $old: run --phase build-old first"
   echo "== Building $new (with a delta against $old)"
-  CODALUS_PREVIOUS_RELEASE="$work/old/velopack" bash "$repo/eng/package.sh" "$new" test > "$work/package-new.log" 2>&1 \
+  CODALUS_PREVIOUS_RELEASE="$work/old/velopack" package "$work/package-new.log" "$new" \
     || { tail -40 "$work/package-new.log"; fail "packaging $new failed"; }
   rm -rf "$work/new"
   cp -R "$work/out" "$work/new"
