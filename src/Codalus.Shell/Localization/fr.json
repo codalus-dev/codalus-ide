@@ -5621,6 +5621,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 fichier non suivi sera supprimé.",
   "msg.gitChanges.onlyTheseFilesAreStashed": "Seuls ces {0} fichiers sous {1} sont remisés ; les modifications ailleurs restent.",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "Seuls ces {0} fichiers sous {1} sont remisés, dont {2} non suivis ; les modifications ailleurs restent.",
+  "msg.gitChanges.openFileNeedsAFile": "Aucun fichier à ouvrir : sélectionnez-en d'abord un dans Modifications Git ou dans l'Explorateur de solutions.",
   "msg.gitChanges.operationContinueWhenReady": "{0} Continuez quand vous êtes prêt.",
   "msg.gitChanges.operationInRepository": "{0} : {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} Résolvez les conflits, puis Continuer.",

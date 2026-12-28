@@ -5617,6 +5617,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 untracked file will be deleted.",
   "msg.gitChanges.onlyTheseFilesAreStashed": "Only these {0} files under {1} are stashed; changes elsewhere stay.",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "Only these {0} files under {1} are stashed, {2} of them untracked; changes elsewhere stay.",
+  "msg.gitChanges.openFileNeedsAFile": "No file to open: select one in Git Changes or Solution Explorer first.",
   "msg.gitChanges.operationContinueWhenReady": "{0} Continue when ready.",
   "msg.gitChanges.operationInRepository": "{0}: {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} Resolve the conflicts, then Continue.",

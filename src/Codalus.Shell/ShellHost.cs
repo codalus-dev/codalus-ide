@@ -877,7 +877,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         }
         catch (CommandNotEnabledException)
         {
-            Ui.Post(() => StatusBar.ShowMessage(Localizer.Format("msg.shellHost.isNotAvailableRightNow", "“{0}” is not available right now.", Title(commandId)), TimeSpan.FromSeconds(4)));
+            Ui.Post(() => ReportNotAvailable(commandId));
         }
         catch (Exception ex)
         {
@@ -885,6 +885,9 @@ public sealed partial class ShellHost : IAsyncDisposable
             ReportError(Localizer.Format("msg.shellHost.commandFailed", "“{0}” failed: {1}", Title(commandId), ex.Message));
         }
     }
+
+    private void ReportNotAvailable(string commandId) =>
+        StatusBar.ShowMessage(Localizer.Format("msg.shellHost.isNotAvailableRightNow", "“{0}” is not available right now.", Title(commandId)), TimeSpan.FromSeconds(4));
 
     /// <summary>
     /// An error notification whose "Show Logs" action opens <paramref name="log"/>, the channel that has the failure's

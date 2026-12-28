@@ -1096,7 +1096,7 @@ public sealed partial class MainWindow : Window, IShellWindow
                 _chordPending = false;
                 e.Handled = true;
                 _shell.StatusBar.ClearMessage();
-                _shell.Run(result.Rule!.Command, Arguments(result.Rule));
+                _shell.RunFromKey(result.Rule!.Command, Arguments(result.Rule));
                 break;
 
             default:

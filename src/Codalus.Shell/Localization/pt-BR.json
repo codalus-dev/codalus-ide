@@ -5621,6 +5621,7 @@
   "msg.gitChanges.oneUntrackedFileWillBeDeleted": "1 arquivo não rastreado será excluído.",
   "msg.gitChanges.onlyTheseFilesAreStashed": "Somente estes {0} arquivos em {1} passam por stash; as alterações em outros lugares permanecem.",
   "msg.gitChanges.onlyTheseFilesAreStashedUntracked": "Somente estes {0} arquivos em {1} passam por stash, {2} deles não rastreados; as alterações em outros lugares permanecem.",
+  "msg.gitChanges.openFileNeedsAFile": "Nenhum arquivo para abrir: selecione primeiro um em Alterações do Git ou no Gerenciador de Soluções.",
   "msg.gitChanges.operationContinueWhenReady": "{0} Continue quando estiver pronto.",
   "msg.gitChanges.operationInRepository": "{0}: {1}",
   "msg.gitChanges.operationResolveConflicts": "{0} Resolva os conflitos e depois Continue.",
