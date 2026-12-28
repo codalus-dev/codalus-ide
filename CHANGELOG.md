@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.8.0
+
+**Fixed and changed since 1.7.0:**
+- **Fixed: Follow Agent didn't light or scroll to an agent's changes in a file that wasn't open** ([user guide](docs/user-guide/ai.md#see-what-an-agent-is-doing)): it opened the file with nothing lit, and at its first line when the agent hadn't said where it changed it. The changed lines now light up in a file it opens or brings in front of another tab, and the editor goes to them.
+
 ## 1.7.0
 
 **New since 1.6.0:**

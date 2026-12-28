@@ -123,6 +123,32 @@ public sealed class AgentTurnsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_files_text_before_a_running_turn_is_its_checkpoints()
+    {
+        Write(".gitignore", "bin/\n");
+        Write("src/a.txt", "a\n");
+        Write("bin/kept.txt", "old\n");
+        using var turns = NewTurns();
+        var turn = await turns.BeginAsync("chat", "AI Chat", null, null, Ct);
+        Write("src/a.txt", "A\n");
+        Write("src/new.txt", "new\n");
+        Write("bin/kept.txt", "written\n");
+
+        Assert.Equal("a\n", await turns.TextBeforeAsync(turn, Path.Combine(Workspace, "src", "a.txt"), Ct));
+        Assert.Equal("", await turns.TextBeforeAsync(turn, Path.Combine(Workspace, "src", "new.txt"), Ct));
+
+        // Left out of the checkpoints, or outside the workspace: not known, rather than new.
+        Assert.Null(await turns.TextBeforeAsync(turn, Path.Combine(Workspace, "bin", "kept.txt"), Ct));
+        Assert.Null(await turns.TextBeforeAsync(turn, Path.Combine(Path.GetDirectoryName(Workspace)!, "outside.txt"), Ct));
+
+        // Windows and macOS find a file whatever the case an agent names it in.
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Equal("a\n", await turns.TextBeforeAsync(turn, Path.Combine(Workspace, "SRC", "A.txt"), Ct));
+        }
+    }
+
+    [Fact]
     public async Task A_repositorys_own_git_folder_is_never_touched()
     {
         Directory.CreateDirectory(Workspace);
