@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The xcrun that vpk finds first on its PATH (eng/package.sh). vpk notarizes the app itself, between signing it and
+# packing it, with `xcrun notarytool submit -f json --wait --keychain-profile <profile> [--keychain <path>] <file>`,
+# which gives up on the first status request that fails. That one call goes to notarize.sh, which asks again; vpk reads
+# the same JSON from it. Everything else is the real xcrun's. Bash 3.2 (macOS).
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+rest=":$PATH:"
+rest="${rest//:$here:/:}"
+rest="${rest#:}"
+export PATH="${rest%:}"
+
+if [ "${1:-}" = notarytool ] && [ "${2:-}" = submit ] && [[ " $* " == *" --wait "* ]]; then
+  shift 2
+  file=""
+  options=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --wait) shift ;;
+      -f|--output-format) shift 2 ;;
+      --keychain-profile|--keychain) options+=("$1" "$2"); shift 2 ;;
+      -*) echo "error: eng/packaging/macos/vpk-bin/xcrun doesn't know notarytool submit's $1: has vpk changed?" >&2; exit 64 ;;
+      *) file="$1"; shift ;;
+    esac
+  done
+  exec bash "$here/../notarize.sh" "$file" ${options[@]+"${options[@]}"}
+fi
+
+exec xcrun "$@"
