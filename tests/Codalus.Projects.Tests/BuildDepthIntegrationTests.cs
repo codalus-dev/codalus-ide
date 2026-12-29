@@ -352,4 +352,55 @@ public sealed class BuildDepthIntegrationTests : IAsyncLifetime
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(app)!, "bin", "Debug", "net11.0", "PlainLibrary.dll")));
         Assert.Contains("\"netstandard2.0\"", File.ReadAllText(Path.Combine(Path.GetDirectoryName(library)!, "obj", "project.assets.json")), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// F5 on MAUI's Windows target restored the app for that framework alone, while the editor shows the first one
+    /// (Android): its packages were gone from the assets file, and every type of theirs was an error until the next Build
+    /// (#962). A build for one framework, and a publish, which restores for its runtime alone, leave the editor's framework
+    /// restored.
+    /// </summary>
+    [Theory]
+    [InlineData(BuildTargets.Build)]
+    [InlineData(BuildTargets.Publish)]
+    public async Task A_build_for_one_framework_leaves_the_editors_restored(string target)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Two (the app's) Frameworks")).FullName;
+        File.WriteAllText(Path.Combine(folder, "Type.cs"), "public class Type1\n{\n}\n");
+        var project = Path.Combine(folder, "TwoFrameworks.csproj");
+        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>\n  netstandard2.0;\n  net11.0\n</TargetFrameworks></PropertyGroup>"
+            // As MAUI's Windows target: the framework that runs has a runtime identifier, which the restore must read per framework.
+            + $"<PropertyGroup Condition=\"'$(TargetFramework)' == 'net11.0'\"><RuntimeIdentifier>{System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}</RuntimeIdentifier><SelfContained>false</SelfContained></PropertyGroup></Project>");
+        var assets = Path.Combine(folder, "obj", "project.assets.json");
+        bool EditorsRestored() => Codalus.Projects.Host.AssetsFile.RestoredFrameworks(assets).Contains("netstandard2.0");
+        var given = new System.Collections.Concurrent.ConcurrentQueue<CompilerInputsInfo>();
+        static bool HasPackages(CompilerInputsInfo inputs) => inputs is { State: CompilerInputStates.Ok, TargetFramework: "netstandard2.0" }
+            && inputs.Arguments.Any(a => a.Contains("netstandard.library", StringComparison.OrdinalIgnoreCase));
+        _solutions.CompilerInputsChanged += (_, inputs) => given.Enqueue(inputs);
+        await _solutions.OpenAsync(project, trusted: true, restore: true, Timeout());
+        await WaitUntilAsync(() => EditorsRestored() && given.Any(HasPackages) && _solutions.DesignTimeProgress is { Completed: true });
+        var properties = new Dictionary<string, string> { ["TargetFramework"] = "net11.0" };
+        if (target == BuildTargets.Publish)
+        {
+            properties["RuntimeIdentifier"] = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+            properties["SelfContained"] = "false";
+        }
+
+        // Twice: the second build finds the assets file as the first one left it.
+        for (var run = 1; run <= 2; run++)
+        {
+            given.Clear();
+            var result = await _builds.BuildAsync(target, project, properties, BuildLimit.Token());
+
+            Assert.True(result.Succeeded, _builds.Channel.GetText());
+            if (target == BuildTargets.Build)
+            {
+                Assert.True(EditorsRestored(), "The build's restore dropped the editor's framework.");
+            }
+
+            await WaitUntilAsync(EditorsRestored);
+            await _solutions.DesignTimeBuildAsync(project, Timeout());
+            await WaitUntilAsync(() => given.LastOrDefault() is { } last && HasPackages(last));
+            Assert.True(target == BuildTargets.Publish || given.All(HasPackages), "The editor lost its framework's packages for a while.");
+        }
+    }
 }

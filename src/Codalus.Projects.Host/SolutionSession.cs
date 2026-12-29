@@ -992,10 +992,44 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                     await RestoreNetFrameworkForBuildAsync(events, token).ConfigureAwait(false);
                 }
 
-                return await BuildWithCheckAsync(path, parameters.Target, parameters.Restore, properties, scope, BuildGlobals(perProject, properties), parameters.Options, events, token).ConfigureAwait(false);
+                var before = parameters.Restore && FrameworkRestore.DropsRestored(parameters.Target, properties) ? RestoredFrameworks() : [];
+                try
+                {
+                    return await BuildWithCheckAsync(path, parameters.Target, parameters.Restore, properties, scope, BuildGlobals(perProject, properties), parameters.Options, events, token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    RestoreDroppedFrameworks(before);
+                }
             },
             new BuildResultInfo(false, true, 0, 0, 0),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The frameworks each multi-targeted project's assets file has now.</summary>
+    private Dictionary<string, string[]> RestoredFrameworks() =>
+        _evaluated.Where(p => p.Value.Info.TargetFrameworks.Length > 1)
+            .ToDictionary(p => p.Key, p => AssetsFile.RestoredFrameworks(p.Value.AssetsFile), s_pathComparer);
+
+    /// <summary>
+    /// After a publish or an archive for one framework, whose restore left only that one in the assets files: restores the
+    /// projects that had others (<paramref name="before"/>) again, once the build is over. The editor shows one of those,
+    /// and its design-time build finds no packages without saying that it failed (#962).
+    /// </summary>
+    private void RestoreDroppedFrameworks(Dictionary<string, string[]> before)
+    {
+        if (before.Count == 0 || _lifetime.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var after = RestoredFrameworks();
+        var dropped = before.Where(p => after.TryGetValue(p.Key, out var now) && p.Value.Except(now, StringComparer.OrdinalIgnoreCase).Any())
+            .Select(p => p.Key).ToList();
+        if (dropped.Count > 0)
+        {
+            StartRestore(dropped.Count == 1 ? dropped[0] : null);
+        }
     }
 
     /// <summary>
