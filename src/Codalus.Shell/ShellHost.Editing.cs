@@ -34,6 +34,11 @@ public sealed partial class ShellHost
     /// </summary>
     private readonly Lock _disabledSnippetsGate = new();
 
+    // The manager's changes still being written (under the gate). Until the last one is, the registry has what the user
+    // chose and the settings' reloads bring earlier choices: one of those set the registry back, and the next change was
+    // made from it, or not at all, as the check box had gone back with it (Linux CI, run 52533240451).
+    private int _disabledSnippetsWrites;
+
     private string UserSnippetsDirectory => Path.Combine(Path.GetDirectoryName(Workbench.Paths.SettingsFile)!, "snippets");
 
     SnippetRegistry IEditorServices.Snippets => Workbench.Snippets;
@@ -60,7 +65,10 @@ public sealed partial class ShellHost
             {
                 lock (_disabledSnippetsGate)
                 {
-                    Workbench.Snippets.SetDisabled(Workbench.Settings.GetStrings(DisabledSnippetsSetting));
+                    if (_disabledSnippetsWrites == 0)
+                    {
+                        Workbench.Snippets.SetDisabled(Workbench.Settings.GetStrings(DisabledSnippetsSetting));
+                    }
                 }
             }
         };
@@ -80,10 +88,25 @@ public sealed partial class ShellHost
             }
 
             keys.Sort(StringComparer.Ordinal);
+            _disabledSnippetsWrites++;
             Workbench.Snippets.SetDisabled(keys); // at once: the file's change comes back after the write
         }
 
-        await Workbench.Settings.SetAsync(DisabledSnippetsSetting, keys.Count == 0 ? null : System.Text.Json.JsonSerializer.SerializeToElement(keys.ToArray(), Docking.ShellJsonContext.Default.StringArray), SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        try
+        {
+            await Workbench.Settings.SetAsync(DisabledSnippetsSetting, keys.Count == 0 ? null : System.Text.Json.JsonSerializer.SerializeToElement(keys.ToArray(), Docking.ShellJsonContext.Default.StringArray), SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        }
+        finally
+        {
+            lock (_disabledSnippetsGate)
+            {
+                if (--_disabledSnippetsWrites == 0)
+                {
+                    // Written and read back: what the setting says now, a change made in the file meanwhile too.
+                    Workbench.Snippets.SetDisabled(Workbench.Settings.GetStrings(DisabledSnippetsSetting));
+                }
+            }
+        }
     }
 
     /// <summary>Whether the completion list offers snippets (<see cref="EditorOptions.SnippetSuggestionsKey"/>, not per language).</summary>
