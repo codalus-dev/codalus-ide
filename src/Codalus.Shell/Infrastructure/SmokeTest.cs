@@ -1013,6 +1013,11 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             vm.Tab = PackageTab.Installed;
             vm.Search = string.Empty; // the search box also filters the Installed tab
             await WaitAsync(() => vm.Rows.Any(r => r is { Id: "Codalus.Sample.Text", IsTransitive: true }), "the new transitive dependency is listed", 120).ConfigureAwait(true);
+            vm.Selected = vm.Rows.First(r => r.Id == "Codalus.Sample.Text");
+            Check(vm.Selected.HasFrom, "the transitive dependency says what it comes from");
+            await WaitAsync(() => vm.Details?.Why is { Rows.Count: 2 }, "its details show the way to it, from Codalus.Sample.Greeting").ConfigureAwait(true);
+            vm.Details!.ShowInSolutionExplorerCommand.Execute(null);
+            await WaitAsync(() => shell.Explorer.Selected is { Name: "Codalus.Sample.Text", HasSource: true }, "Show in Solution Explorer selects it in the project's Transitive Packages").ConfigureAwait(true);
         }, "projects.open").ConfigureAwait(true);
 
         await StepAsync("packages.audit", "M82", "Audit Dependencies lists the solution's packages with what brings each in, plans an update, and writes the bill of materials", async () =>

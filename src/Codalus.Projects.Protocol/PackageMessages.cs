@@ -13,7 +13,6 @@ public static class PackageMethods
     public const string Details = "packages/details";
     public const string Installed = "packages/installed";
     public const string Status = "packages/status";
-    public const string Why = "packages/why";
     public const string Install = "packages/install";
     public const string Uninstall = "packages/uninstall";
     public const string Sources = "packages/sources";
@@ -183,14 +182,6 @@ public sealed record InstalledPackage(
     string? DefinedIn);
 
 public sealed record TransitivePackage(string Id, string Resolved, string[] Frameworks);
-
-/// <summary>Why a package is in a project's graph: every chain from a top-level dependency to it.</summary>
-public sealed record PackageWhyParams(string Project, string Id);
-
-/// <summary>Each path starts at a top-level package or project reference and ends at the package (<c>id/version</c> steps).</summary>
-public sealed record PackageWhyResult(PackageWhyPath[] Paths);
-
-public sealed record PackageWhyPath(string Framework, string[] Chain);
 
 // ------------------------------------------------------------------ status (updates, badges)
 
@@ -371,8 +362,6 @@ public sealed record ToolCommandResult(bool Succeeded, string Output);
 [JsonSerializable(typeof(PackageDetails))]
 [JsonSerializable(typeof(InstalledPackagesParams))]
 [JsonSerializable(typeof(InstalledPackagesResult))]
-[JsonSerializable(typeof(PackageWhyParams))]
-[JsonSerializable(typeof(PackageWhyResult))]
 [JsonSerializable(typeof(PackageStatusParams))]
 [JsonSerializable(typeof(PackageStatusResult))]
 [JsonSerializable(typeof(PackageAuditParams))]

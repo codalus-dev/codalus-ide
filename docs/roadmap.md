@@ -5252,3 +5252,4 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-27: M92 built ([m92](checkpoints/m92.md), [ADR 0160](adr/0160-agent-history.md)): Agent History, from blame and a commit to the prompt that wrote them, D85 settled by the maintainer the same day. M95 is what's left of 1.8.
 - 2026-12-27: M95 built ([m95](checkpoints/m95.md), [ADR 0161](adr/0161-hand-to-agent.md)): Hand to Agent, TODOs, failed tests and issues as tasks of the Agents window, D88 settled by the maintainer the same day. 1.8's milestones are all built.
 - 2026-12-28: the AI Requests window ([ADR 0162](adr/0162-ai-requests-window.md)), the maintainer's request, in 1.8: the whole prompt and reply of each AI action.
+- 2026-12-29: where a project's packages come from ([ADR 0163](adr/0163-where-packages-come-from.md)), the maintainer's request, in 1.8: Transitive Packages in Solution Explorer, and the source of each in the NuGet Package Manager.

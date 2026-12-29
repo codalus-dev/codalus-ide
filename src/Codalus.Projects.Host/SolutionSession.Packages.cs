@@ -70,13 +70,6 @@ internal sealed partial class SolutionSession
         return new InstalledPackagesResult([.. results.OfType<ProjectPackages>()]);
     }
 
-    public PackageWhyResult WhyPackage(PackageWhyParams parameters)
-    {
-        RequireTrusted("Package management");
-        using var evaluation = EvaluateForPackages(parameters.Project);
-        return PackageReferences.Why(evaluation, parameters.Id);
-    }
-
     public async Task<PackageEditResult> InstallPackageAsync(PackageInstallParams parameters, CancellationToken cancellationToken)
     {
         RequireTrusted("Package management");

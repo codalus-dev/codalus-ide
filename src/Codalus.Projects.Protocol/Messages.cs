@@ -235,6 +235,12 @@ public sealed record ProjectInfo(
     public PackageDependencyInfo[] Packages { get; init; } = [];
 
     /// <summary>
+    /// The projects in each target framework's restore, those this one references and those they bring in, with the
+    /// packages and projects each depends on: with <see cref="Packages"/>, where every package comes from.
+    /// </summary>
+    public ProjectDependencyInfo[] ReferencedProjects { get; init; } = [];
+
+    /// <summary>
     /// A non-SDK-style ("old-style") project (M43a): it imports <c>Microsoft.CSharp.targets</c> itself, lists its files,
     /// and has its packages in <c>packages.config</c>. Its target framework is .NET Framework's (<c>net472</c>).
     /// </summary>
@@ -260,6 +266,12 @@ public sealed record ProjectInfo(
 
 /// <summary>A restored package for a target framework, and the packages it depends on (their ids).</summary>
 public sealed record PackageDependencyInfo(string TargetFramework, string Name, string Version, string[] Dependencies);
+
+/// <summary>
+/// A project in the restore of a target framework. <see cref="Name"/> is its name there (its package id), which the
+/// <see cref="Dependencies"/> of others have; <see cref="Path"/> is its file.
+/// </summary>
+public sealed record ProjectDependencyInfo(string TargetFramework, string Name, string Path, string[] Dependencies);
 
 public static class TestPlatforms
 {

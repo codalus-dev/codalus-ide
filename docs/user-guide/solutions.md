@@ -7,6 +7,7 @@ Codalus IDE opens `.sln` and `.slnx` solutions and C#, F# and Visual Basic proje
 The tree shows the solution, its solution folders, projects, project folders and files (nested files, like `Form.Designer.cs`, sit under their parents). Folders come before files, each sorted by name with `_` before letters; a project's `Properties` (`My Project` in Visual Basic) and `wwwroot` folders come first. Each project also has its **Dependencies**:
 - frameworks
 - packages, each with the packages it brings in under it, and theirs under them (once the project is restored)
+- transitive packages: every package the project gets without referencing it, through its packages or the projects it references, with its source at the right; expand one to see the way to it ([Where a package comes from](packages.md#where-a-package-comes-from))
 - projects
 - assemblies
 - analyzers, each with the files its source generators made in the project (expand it; click one to read it). One that wrote none has no arrow once you expand it. A source generator that is a project of the solution has its files after its first build, and new ones after each build that changes it. A project with several target frameworks has them under each framework: those of the frameworks the editor isn't showing are read when you expand them, and a generated file's tab names its framework (`Hello.g.cs [generated, net11.0]`)

@@ -22,6 +22,7 @@ public sealed partial class PackageManagerView : UserControl, IPaneView
     {
         InitializeComponent();
         SearchBox.AddHandler(KeyDownEvent, OnSearchKeyDown, RoutingStrategies.Tunnel);
+        TreeRows.Attach(WhyTree, () => _details?.Why);
     }
 
     public void FocusPrimary() => SearchBox.Focus();

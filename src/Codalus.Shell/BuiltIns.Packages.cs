@@ -70,6 +70,13 @@ internal static partial class BuiltIns
         }, Trusted);
         Add("packages.compareApi", "Compare API with Released Version", shell.CompareApiAsync, Trusted);
         Add("packages.viewDependencyGraph", "View Dependency Graph", shell.ViewDependencyGraphAsync, Trusted);
+        const string SelectedPackage = Trusted + " && explorerItemIsPackage";
+        Add("packages.showInManager", "Show in NuGet Package Manager", _ =>
+        {
+            shell.ShowSelectedPackage();
+            return Task.CompletedTask;
+        }, SelectedPackage, palette: false);
+        Add("packages.showInDependencyGraph", "Show in Dependency Graph", _ => shell.ShowSelectedPackageInDependencyGraphAsync(), SelectedPackage, palette: false);
         Add("packages.sources", "Package Sources…", _ =>
         {
             shell.OpenPackageSources();
@@ -99,6 +106,8 @@ internal static partial class BuiltIns
             Item(Context, "packages.audit", "2-references", 3, "explorerItemKind == solution"),
             Item(Context, "packages.compareApi", "2-references", 3, "explorerItemKind == project && !explorerProjectShared"),
             Item(Context, "packages.viewDependencyGraph", "2-references", 4, "explorerItemKind == solution || (explorerItemKind == project && !explorerProjectShared)"),
+            Item(Context, "packages.showInManager", "2-references", 5, "explorerItemIsPackage"),
+            Item(Context, "packages.showInDependencyGraph", "2-references", 6, "explorerItemIsPackage"),
             Item(Context, "project.pack", "0-build", 4, "explorerItemKind == project && !explorerProjectShared"),
         ]);
     }

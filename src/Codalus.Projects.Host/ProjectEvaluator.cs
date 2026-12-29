@@ -219,6 +219,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 MissingWorkloadPacks = [.. missingPacks],
                 CoreClrFrameworks = [.. coreClr],
                 Packages = assets is null ? [] : [.. frameworks.SelectMany(assets.Graph)],
+                ReferencedProjects = assets is null ? [] : [.. frameworks.SelectMany(f => assets.Projects(f, outer.DirectoryPath))],
             };
             var distinctImports = imports.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var assetsStamp = assetsFile is not null && File.Exists(assetsFile) ? File.GetLastWriteTimeUtc(assetsFile) : DateTime.MinValue;

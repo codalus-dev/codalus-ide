@@ -242,8 +242,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
             return;
         }
 
-        menu.Open(List);
-        e.Handled = true;
+        MenuEntry.OpenRowMenu(menu, List, e);
     }
 
     // ------------------------------------------------------------------ drag and drop

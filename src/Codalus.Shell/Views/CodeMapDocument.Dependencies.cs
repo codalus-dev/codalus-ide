@@ -151,6 +151,20 @@ public sealed partial class CodeMapDocument
         }
     }
 
+    /// <summary>
+    /// Every path from the projects to a package, selected: its <paramref name="version"/>, or another when the graph
+    /// doesn't have that one.
+    /// </summary>
+    public void ShowPackage(string name, string? version)
+    {
+        if ((_graph?.Find(DependencyGraph.PackageId(name, version))
+            ?? _graph?.Nodes.FirstOrDefault(n => !n.IsProject && n.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) is { } package)
+        {
+            ShowPathsTo(package.Id);
+            SelectNode(package.Id);
+        }
+    }
+
     /// <summary>Every path from the projects to a node (Why Is This Here), in place of the filter's; null shows the whole graph again.</summary>
     public void ShowPathsTo(string? id)
     {

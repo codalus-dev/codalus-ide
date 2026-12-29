@@ -98,10 +98,10 @@ public sealed class PackageManagerTests
         // Installed: the top-level package and, after the restore, the transitive one with "why".
         vm.Tab = PackageTab.Installed;
         await ShellFixture.PumpUntil(() => vm.Rows.Any(r => r.Id == "Codalus.Sample.Text" && r.IsTransitive), seconds: 120);
-        Assert.Equal(["Top-level packages", "Codalus.Sample.Greeting", "Transitive packages", "Codalus.Sample.Text"], vm.Rows.Select(r => r.Id));
+        Assert.Equal(["Top-level packages", "Codalus.Sample.Greeting", "Transitive packages (1)", "Codalus.Sample.Text"], vm.Rows.Select(r => r.Id));
         vm.Selected = vm.Rows.Single(r => r.Id == "Codalus.Sample.Text");
         await ShellFixture.PumpUntil(() => vm.Details?.Why is not null);
-        Assert.Equal("Codalus.Sample.Greeting/1.1.0 → Codalus.Sample.Text/1.0.0", vm.Details!.Why);
+        Assert.Equal(["Codalus.Sample.Greeting (1.1.0)", "Codalus.Sample.Text (1.0.0)"], vm.Details!.Why!.Rows.Select(r => $"{r.Name} {r.Detail}"));
 
         // Licence acceptance: declining installs nothing; accepting installs.
         vm.Tab = PackageTab.Browse;

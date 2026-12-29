@@ -563,6 +563,8 @@ public static class CommandIcons
         ["packages.audit"] = new("shield"),
         ["packages.compareApi"] = new("compare"),
         ["packages.viewDependencyGraph"] = new("diagram"),
+        ["packages.showInManager"] = new("package"),
+        ["packages.showInDependencyGraph"] = new("diagram"),
         ["solution.restore"] = new("download"),
         ["containers.addDockerSupport"] = new("container"),
         ["web.manageUserSecrets"] = new("key"),

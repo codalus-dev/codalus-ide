@@ -88,10 +88,31 @@ public sealed partial class ShellHost
             () => Workbench.Output.Show(RestoreLog))
         {
             SignIn = SignInToPackageSourceAsync,
+            ShowInDependencyGraph = (of, package) => _ = ShowPackageInDependencyGraphAsync(of, package),
+            ShowInSolutionExplorer = ShowTransitivePackageInSolutionExplorer,
         };
         var viewModel = new PackageManagerViewModel(Packages, Solutions, project, context);
         Layout.OpenDocument(new PackageManagerDocument(viewModel), focus: true);
         return viewModel;
+    }
+
+    /// <summary>Selects a package that a project gets without referencing it, in Solution Explorer.</summary>
+    private void ShowTransitivePackageInSolutionExplorer(string project, string package)
+    {
+        Layout.ShowToolWindow(ViewModels.SolutionExplorerViewModel.ToolWindowId);
+        if (!Explorer.RevealTransitivePackage(project, package))
+        {
+            StatusBar.ShowMessage(Localizer.Format("msg.packages.notTransitive", "{0} isn't a transitive package of {1}.", package, Path.GetFileNameWithoutExtension(project)), TimeSpan.FromSeconds(4));
+        }
+    }
+
+    /// <summary>Opens the NuGet Package Manager of the project whose package is selected in Solution Explorer, at that package.</summary>
+    public void ShowSelectedPackage()
+    {
+        if (Explorer.Selected?.Node is { ProjectPath: { } project } node && SolutionExplorerViewModel.IsPackage(node))
+        {
+            OpenPackageManager(project)?.ShowInstalled(node.Name);
+        }
     }
 
     /// <summary>Opens the dependency audit of the solution (M82).</summary>
