@@ -778,6 +778,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             var greeter = await OpenAsync(Greeter).ConfigureAwait(true);
             await greeter.ToggleBlameAsync().ConfigureAwait(true);
             await WaitAsync(() => greeter.Blame is { Ranges.Count: > 0 } b && b.Ranges.Any(r => r.Summary == "Smoke test"), "blame shows the new commit").ConfigureAwait(true);
+            // Off again: left on, ai.agentHistory's Toggle Blame turned it off and waited in vain (run 52530883028).
+            await greeter.ToggleBlameAsync().ConfigureAwait(true);
+            Check(greeter.Blame is null, "blame is off again");
 
             await shell.Git.CreateBranchAsync("smoke/branch", switchTo: true).ConfigureAwait(true);
             await WaitAsync(() => shell.Git.Status is { Branch: "smoke/branch" }, "the new branch is checked out").ConfigureAwait(true);
