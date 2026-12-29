@@ -33,6 +33,7 @@ public sealed partial class AiConsoleTests
         // The Task List's rows, one draft each, beside what the user had typed.
         await window.ShowNewAsync();
         window.Prompt = "Mine";
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Progress is { Completed: true }, 120); // it lists the projects' files (Linux CI, run 52548631190)
         await f.Shell.TaskList.RefreshAsync();
         var rows = f.Shell.TaskList.Rows.Where(r => r.Path == file).ToList();
         Assert.Equal(["TODO", "HACK"], rows.Select(r => r.Token));

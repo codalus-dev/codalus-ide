@@ -22,6 +22,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed: after debugging a .NET MAUI app on Windows, its code showed errors** such as `ContentPage` not found, until the next Build ([user guide](docs/user-guide/solutions.md#configurations-and-target-frameworks), [#962](https://github.com/codalus-dev/codalus-ide/issues/962)): F5 restored the packages of the Windows target only, while the editor showed the app's Android code. A build for one target framework now keeps the packages of the others, and after a publish or an archive for one, the others are restored again.
 - **Fixed: Follow Agent didn't light or scroll to an agent's changes in a file that wasn't open** ([user guide](docs/user-guide/ai.md#see-what-an-agent-is-doing)): it opened the file with nothing lit, and at its first line when the agent hadn't said where it changed it. The changed lines now light up in a file it opens or brings in front of another tab, and the editor goes to them.
 - **Fixed**: The exception helper didn't show when the exception opened a file that wasn't open yet.
+- **Fixed**: A Task List open while a solution loads said "No tasks" until **Refresh**. It scans again when the projects have been read.
 - **Fixed**: What a program wrote as its terminal opened could be cut at the right edge.
 - **Fixed**: In the Error List and the Test Explorer, `Shift+F10` opened the menu at the pointer instead of under the selected row.
 - **Fixed**: A diff showed the line numbers twice on the side you can edit.

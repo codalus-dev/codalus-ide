@@ -333,6 +333,26 @@ public sealed class FloodResponsivenessTests
         Assert.Contains(f.Shell.TaskList.Rows, r => r.Text == "zzloose gone" && r.Path == gone);
     }
 
+    [AvaloniaFact]
+    public async Task A_task_list_shown_before_the_solutions_projects_are_read_scans_again_when_they_are()
+    {
+        // The window open from the last session scans at once, when no project's files are known: it stayed at "No tasks"
+        // until Refresh.
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample("BuildAndRun");
+        var file = Path.Combine(folder, "src", "Greetings", "Greeter.cs");
+        await File.WriteAllTextAsync(file, "// TODO: zzloading\n" + await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        f.Shell.TaskList.EnsureScanned();
+        await ShellFixture.PumpUntil(() => f.Shell.TaskList.Summary.StartsWith("No tasks", StringComparison.Ordinal));
+
+        await f.Shell.OpenSolutionAsync(Path.Combine(folder, "BuildAndRun.slnx"));
+        await ShellFixture.PumpUntil(() => f.Shell.TaskList.Rows.Any(r => r.Text == "zzloading" && r.Path == file), 120, () => f.Shell.TaskList.Summary);
+
+        await f.Shell.CloseSolutionAsync();
+        await ShellFixture.PumpUntil(() => f.Shell.TaskList.Rows.Count == 0, 20, () => f.Shell.TaskList.Summary);
+    }
+
     [Fact]
     public async Task A_task_list_refresh_replaced_while_it_lists_the_files_ends_quietly_and_shows_the_newer_rows()
     {
