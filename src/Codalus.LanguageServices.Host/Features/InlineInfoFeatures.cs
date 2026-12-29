@@ -236,14 +236,17 @@ internal static class CodeLensFeature
     private static CodeLens Lens(Protocol.Range range, LensData data) =>
         new(range) { Data = JsonSerializer.SerializeToElement(new[] { data.Uri, data.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), data.Character.ToString(System.Globalization.CultureInfo.InvariantCulture), data.Kind }, ProtocolJsonContext.Default.StringArray) };
 
-    public static async Task<CodeLens> ResolveAsync(Solution solution, CodeLens lens, CancellationToken cancellationToken)
+    public static async Task<CodeLens> ResolveAsync(Solution solution, CodeLens lens, CancellationToken cancellationToken,
+        Func<Solution, string, CancellationToken, ValueTask<Document?>>? find = null)
     {
+        find ??= WorkspaceManager.FindDocumentAsync;
         if (lens.Data is not { ValueKind: JsonValueKind.Array } data || data.GetArrayLength() != 4
-            || await WorkspaceManager.FindDocumentAsync(solution, data[0].GetString()!, cancellationToken).ConfigureAwait(false) is not { } document)
+            || await find(solution, data[0].GetString()!, cancellationToken).ConfigureAwait(false) is not { } document)
         {
             return lens with { Command = new Command("-", string.Empty) };
         }
 
+        solution = document.Project.Solution; // another one for a generated file of a framework that isn't active (#943)
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var position = new Position(int.Parse(data[1].GetString()!, System.Globalization.CultureInfo.InvariantCulture), int.Parse(data[2].GetString()!, System.Globalization.CultureInfo.InvariantCulture));
         var offset = Positions.ToOffset(text, position);

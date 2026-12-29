@@ -620,6 +620,13 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
         await _service.SetActiveFrameworkAsync(CoreProject, "netstandard2.0", Timeout());
         await WaitUntilAsync(() => _service.CompilerInputs[CoreProject].TargetFramework == "netstandard2.0");
         Assert.Contains(_service.CompilerInputs[CoreProject].Arguments, a => a.StartsWith("/define:", StringComparison.Ordinal) && a.Contains("NETSTANDARD2_0", StringComparison.Ordinal));
+
+        // The other framework's, asked for (#943): the active one and what the language service has stay as they were.
+        var other = await _service.FrameworkInputsAsync(CoreProject, "net10.0", Timeout());
+        Assert.Equal((CompilerInputStates.Ok, "net10.0"), (other.State, other.TargetFramework));
+        Assert.Contains(other.Arguments, a => a.StartsWith("/define:", StringComparison.Ordinal) && a.Contains("NET10_0", StringComparison.Ordinal));
+        Assert.Equal("netstandard2.0", _service.CompilerInputs[CoreProject].TargetFramework);
+        await Assert.ThrowsAsync<Codalus.Rpc.JsonRpcRemoteException>(() => _service.FrameworkInputsAsync(CoreProject, "net472", Timeout()));
         Assert.Equal("netstandard2.0", _service.ActiveFramework(CoreProject));
     }
 

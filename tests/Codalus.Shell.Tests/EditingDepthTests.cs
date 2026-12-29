@@ -411,6 +411,43 @@ public class EditingDepthTests
         Assert.Contains(registry.For("csharp"), s => s.Name == "exception");
     }
 
+    [AvaloniaFact]
+    public async Task Turning_snippets_off_quickly_keeps_each_change()
+    {
+        // While a change was still being written, the settings' reload for an earlier one set the registry back to it. The
+        // manager's check box went back with it, so the next click did nothing, or the next snippet turned off was saved
+        // without the one before (Linux CI, run 52533240451: a snippet turned on again stayed off).
+        await using var f = ShellFixture.Create();
+        var snippets = f.Shell.Workbench.Snippets.For("csharp").Take(12).ToList();
+        var registry = f.Shell.Workbench.Snippets;
+        var wrong = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        IReadOnlyList<string> expected = [];
+        registry.Changed += (_, _) =>
+        {
+            var (now, meant) = (registry.Disabled, Volatile.Read(ref expected));
+            if (!now.SequenceEqual(meant))
+            {
+                wrong.Enqueue($"[{string.Join(", ", now)}] instead of [{string.Join(", ", meant)}]");
+            }
+        };
+        var writes = new List<Task>();
+        foreach (var off in new[] { true, false, true })
+        {
+            for (var i = 0; i < snippets.Count; i++)
+            {
+                var keys = snippets.Where((_, at) => at <= i == off).Select(SnippetRegistry.KeyOf);
+                Volatile.Write(ref expected, [.. keys.Order(StringComparer.Ordinal)]);
+                writes.Add(f.Shell.SetSnippetEnabledAsync(snippets[i], !off));
+                await Task.Delay(i % 3, TestContext.Current.CancellationToken);
+            }
+        }
+
+        await Task.WhenAll(writes);
+        Assert.Empty(wrong);
+        Assert.Equal(expected, registry.Disabled);
+        Assert.Equal(expected, f.Shell.Workbench.Settings.GetStrings(ShellHost.DisabledSnippetsSetting));
+    }
+
     [Theory]
     [InlineData(true, "source.js", "comment.line.double-slash.js")]
     [InlineData(true, "source.js", "comment.block.documentation.js", "punctuation.definition.comment.begin.js")]

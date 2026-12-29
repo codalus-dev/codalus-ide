@@ -26,7 +26,7 @@ internal sealed class CodalusWorkspace(HostServices host) : Workspace(host, "Cod
 /// comes from the editor. Files that belong to no loaded project go to a "Miscellaneous Files" project with
 /// framework references only. Closed files are reloaded when they change on disk.
 /// </summary>
-internal sealed class WorkspaceManager : IDisposable
+internal sealed partial class WorkspaceManager : IDisposable
 {
     private static readonly Lazy<HostServices> s_host = new(() => MefHostServices.Create(
         MefHostServices.DefaultAssemblies
@@ -284,6 +284,9 @@ internal sealed class WorkspaceManager : IDisposable
 
         public IReadOnlyList<ProjectReference> AppliedProjects { get; set; } = [];
 
+        /// <summary>The target framework the solution has it for.</summary>
+        public string? AppliedFramework { get; set; }
+
         /// <summary>How many design-time builds of it this host was sent, and when the last came (<see cref="DescribeProject"/>).</summary>
         public int Updates { get; set; }
 
@@ -362,6 +365,7 @@ internal sealed class WorkspaceManager : IDisposable
                 }
 
                 entry.Parsed = parsed;
+                ForgetFramework(path, data.TargetFramework); // the solution has it now
                 entry.Updates++;
                 entry.Updated = DateTime.UtcNow;
                 Watch(Path.GetDirectoryName(path)!);
@@ -468,6 +472,11 @@ internal sealed class WorkspaceManager : IDisposable
 
         if (applied == 0)
         {
+            if (FrameworkAnalyzersChanged(pass))
+            {
+                AnalyzersReloaded?.Invoke(this, EventArgs.Empty); // one that only another target framework uses
+            }
+
             return false;
         }
 
@@ -483,6 +492,7 @@ internal sealed class WorkspaceManager : IDisposable
             var solution = _workspace.CurrentSolution;
             foreach (var path in paths.Select(Path.GetFullPath))
             {
+                ForgetFramework(path, null);
                 if (_projects.Remove(path, out var entry))
                 {
                     // Other projects drop their references to it first.
@@ -535,6 +545,16 @@ internal sealed class WorkspaceManager : IDisposable
     {
         var id = entry.Id;
         var data = parsed.Data;
+        if (entry.AppliedFramework is { } framework && framework != data.TargetFramework && solution.ContainsProject(id))
+        {
+            // Switched to another target framework: added anew under its id, which the projects that reference it keep.
+            // Updated, it kept its generators' run, which gives their files the paths of the framework it started for, so
+            // the two frameworks' files had the same addresses (#943).
+            solution = solution.RemoveProject(id);
+            (entry.AppliedMetadata, entry.AppliedProjects) = ([], []);
+        }
+
+        entry.AppliedFramework = data.TargetFramework;
         if (solution.GetProject(id) is not { } project)
         {
             if (references is not null)
@@ -628,9 +648,12 @@ internal sealed class WorkspaceManager : IDisposable
     /// Metadata and project references of every project. A reference to another loaded project's output (or reference
     /// assembly) becomes a project reference; everything else is a file reference.
     /// </summary>
-    private Dictionary<ProjectEntry, ProjectReferences> References()
+    private Dictionary<ProjectEntry, ProjectReferences> References() => References([.. _projects.Values.Where(e => e.Parsed is not null)], null);
+
+    /// <summary>The references of <paramref name="loaded"/>'s projects to files and to each other, or of <paramref name="only"/> alone.</summary>
+    private Dictionary<ProjectEntry, ProjectReferences> References(List<ProjectEntry> loaded, ProjectEntry? only)
     {
-        var loaded = _projects.Values.Where(e => e.Parsed is not null).ToList();
+        var wanted = only is null ? loaded : [only];
         var outputs = new Dictionary<string, ProjectId>(Paths.Comparer);
         foreach (var entry in loaded)
         {
@@ -652,7 +675,7 @@ internal sealed class WorkspaceManager : IDisposable
         // Each file's reference is created in parallel first (0.9): reading hundreds of assemblies one at a time took 1.5 s
         // of a 94-project solution's load, the host's messages waiting behind it.
         var distinct = new HashSet<string>(Paths.Comparer);
-        foreach (var entry in loaded)
+        foreach (var entry in wanted)
         {
             foreach (var (path, properties) in entry.Parsed!.References)
             {
@@ -671,8 +694,8 @@ internal sealed class WorkspaceManager : IDisposable
             files[path] = reference;
         }
 
-        var computed = new Dictionary<ProjectEntry, ProjectReferences>(loaded.Count);
-        foreach (var entry in loaded)
+        var computed = new Dictionary<ProjectEntry, ProjectReferences>(wanted.Count);
+        foreach (var entry in wanted)
         {
             var metadata = new List<MetadataReference>();
             var projects = new List<ProjectReference>();

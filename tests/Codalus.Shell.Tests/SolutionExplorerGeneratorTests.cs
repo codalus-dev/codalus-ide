@@ -100,6 +100,75 @@ public sealed class SolutionExplorerGeneratorTests
         string Describe() => $"files: {string.Join(", ", Files())}; errors: {string.Join(" | ", Errors())}";
     }
 
+    [AvaloniaFact]
+    public async Task Every_target_framework_lists_its_analyzers_and_their_files()
+    {
+        // The reporter's solution (#943): the test project targets net10.0 and net11.0, and only net10.0 had Analyzers.
+        await using var f = ShellFixture.Create();
+        var folder = f.CopySample("Debugging");
+        var target = Path.Combine(folder, "GeneratorTarget", "GeneratorTarget.csproj");
+        File.WriteAllText(target, File.ReadAllText(target).Replace("<TargetFramework>net11.0</TargetFramework>", "<TargetFrameworks>net10.0;net11.0</TargetFrameworks>", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(folder, "GeneratorTarget", "Newer.cs"), """
+            #if NET11_0_OR_GREATER
+            internal sealed class Newer { }
+            #endif
+            """);
+        var solution = Path.Combine(folder, "Generators.slnx");
+        File.WriteAllText(solution, """
+            <Solution>
+              <Project Path="Generator/Generator.csproj" />
+              <Project Path="GeneratorTarget/GeneratorTarget.csproj" />
+            </Solution>
+            """);
+        f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
+        await f.Shell.OpenSolutionAsync(solution);
+        await ShellFixture.PumpUntil(() => f.Shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: "ready", Projects: 2 }, seconds: 180);
+        var explorer = f.Shell.Explorer;
+        var group = $"deps:{target}|net11.0|{Codalus.Projects.Protocol.ReferenceKinds.Analyzer}";
+
+        // Before any build: the other framework's analyzers are read when they are expanded.
+        await ShellFixture.PumpUntil(() => explorer.Root is { } root && Find(root, n => n.Id == group) is not null, seconds: 90);
+        explorer.Reveal(group);
+        Assert.True(Row(group)!.HasChildren);
+        explorer.SetExpanded(Row(group)!, true);
+        await ShellFixture.PumpUntil(() => Row(group + "|Generator") is { Node.IsWarning: true }, seconds: 90, Describe);
+
+        // Built: its files, which aren't the active framework's.
+        Assert.True((await f.Shell.Builds.BuildAsync("Build", null, TestContext.Current.CancellationToken))?.Succeeded, "The build failed.");
+        await ShellFixture.PumpUntil(() => Row(group + "|Generator") is { Node.IsWarning: false }, seconds: 90, Describe);
+        explorer.SetExpanded(Row(group + "|Generator")!, true);
+        await ShellFixture.PumpUntil(() => Files().Count == 1, seconds: 60, Describe);
+        await explorer.ActivateAsync(Files()[0]);
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model is { IsReadOnly: true, Name: "Hello.g.cs" }, seconds: 30);
+        var eleven = f.Shell.ActiveEditor!.Model;
+        Assert.Contains("Newer", eleven.Text.Text, StringComparison.Ordinal);
+        Assert.Equal("Hello.g.cs [generated, net11.0]", f.Shell.ActiveEditor.Title);
+
+        var active = $"deps:{target}|net10.0|{Codalus.Projects.Protocol.ReferenceKinds.Analyzer}|Generator";
+        explorer.Reveal(active);
+        explorer.SetExpanded(Row(active)!, true);
+        await ShellFixture.PumpUntil(() => Files().Count == 2, seconds: 60, Describe);
+        await explorer.ActivateAsync(Files().First(r => r.Id.StartsWith(active, StringComparison.Ordinal)));
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model is { IsReadOnly: true } model && model != eleven, seconds: 30);
+        Assert.DoesNotContain("Newer", f.Shell.ActiveEditor!.Model.Text.Text, StringComparison.Ordinal);
+        Assert.Equal("Hello.g.cs [generated, net10.0]", f.Shell.ActiveEditor.Title);
+
+        // An edit reaches the open file of the framework that isn't active too.
+        await f.Shell.OpenFileAsync(Path.Combine(folder, "GeneratorTarget", "Program.cs"));
+        var code = f.Shell.ActiveEditor!.Model.Text;
+        code.Insert(code.TextLength, "\ninternal sealed class Invoice { }\n");
+        await ShellFixture.PumpUntil(() => eleven.Text.Text.Contains("Invoice", StringComparison.Ordinal), seconds: 60, () => eleven.Text.Text);
+
+        // Switched to it: the groups change places, and what was expanded stays.
+        await f.Shell.SetActiveFrameworkAsync(target, "net11.0");
+        await ShellFixture.PumpUntil(() => Row(group)?.Node.OtherFramework is null && Row(group + "|Generator") is not null
+                                           && Row($"deps:{target}|net10.0|{Codalus.Projects.Protocol.ReferenceKinds.Analyzer}")?.Node.OtherFramework == "net10.0" && Files().Count == 2, seconds: 90, Describe);
+
+        ExplorerRowViewModel? Row(string id) => explorer.Rows.FirstOrDefault(r => r.Id == id);
+        List<ExplorerRowViewModel> Files() => [.. explorer.Rows.Where(r => r.Node.Kind == ExplorerNodeKind.GeneratedFile)];
+        string Describe() => string.Join("\n", explorer.Rows.Where(r => r.Id.StartsWith("deps:" + target, StringComparison.Ordinal)).Select(r => $"{r.Id} {r.Node.Name} {r.Node.IsWarning}"));
+    }
+
     private static string? Find(ExplorerNode node, Func<ExplorerNode, bool> match) =>
         match(node) ? node.Id : node.Children.Select(c => Find(c, match)).FirstOrDefault(id => id is not null);
 }

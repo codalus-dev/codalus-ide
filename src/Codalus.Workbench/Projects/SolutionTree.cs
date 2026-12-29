@@ -77,6 +77,12 @@ public sealed record ExplorerNode(string Id, ExplorerNodeKind Kind, string Name)
     /// </summary>
     public bool IsMuted { get; init; }
 
+    /// <summary>
+    /// For the Analyzers group of a multi-targeted project, and the analyzers in it: the target framework they are for, when
+    /// it isn't the one the language service sees (#943).
+    /// </summary>
+    public string? OtherFramework { get; init; }
+
     public IReadOnlyList<ExplorerNode> Children { get; init; } = [];
 
     /// <summary>For <see cref="ExplorerNodeKind.Member"/>: where it is declared (zero-based line and character).</summary>
@@ -94,6 +100,12 @@ public sealed record ExplorerOptions
 
     /// <summary>The folder view: each listed folder's listing, by folder (null: the solution view).</summary>
     public IReadOnlyDictionary<string, FolderListing>? FolderListings { get; init; }
+
+    /// <summary>
+    /// By project, the compiler inputs asked for of its other target frameworks than the one the language service sees
+    /// (#943). A framework without them shows its Analyzers group with nothing in it yet, for the shell to ask once it's expanded.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<CompilerInputsInfo>>? FrameworkInputs { get; init; }
 }
 
 /// <summary>
@@ -201,7 +213,7 @@ public sealed class SolutionTreeCache
 
     private sealed record ContentsEntry(ProjectInfo Info, IReadOnlyList<DirectoryEntry>? Disk, IReadOnlyList<ExplorerNode> Nodes);
 
-    private sealed record Entry(SolutionProjectInfo Project, ProjectInfo? Info, bool Trusted, CompilerInputsInfo? Inputs, IReadOnlyList<DirectoryEntry>? Disk, ExplorerNode Node);
+    private sealed record Entry(SolutionProjectInfo Project, ProjectInfo? Info, bool Trusted, CompilerInputsInfo? Inputs, IReadOnlyList<CompilerInputsInfo>? Others, IReadOnlyList<DirectoryEntry>? Disk, ExplorerNode Node);
 
     /// <summary>The projects whose subtrees the last build reused (tests).</summary>
     public int Reused { get; private set; }
@@ -217,17 +229,17 @@ public sealed class SolutionTreeCache
         ContentsReused = 0;
     }
 
-    internal ExplorerNode Project(SolutionProjectInfo project, ProjectInfo? info, bool trusted, CompilerInputsInfo? inputs, IReadOnlyList<DirectoryEntry>? disk)
+    internal ExplorerNode Project(SolutionProjectInfo project, ProjectInfo? info, bool trusted, CompilerInputsInfo? inputs, IReadOnlyList<CompilerInputsInfo>? others, IReadOnlyList<DirectoryEntry>? disk)
     {
         if (_projects.TryGetValue(project.Path, out var cached) && cached.Project == project && ReferenceEquals(cached.Info, info)
-            && cached.Trusted == trusted && ReferenceEquals(cached.Inputs, inputs) && ReferenceEquals(cached.Disk, disk))
+            && cached.Trusted == trusted && ReferenceEquals(cached.Inputs, inputs) && ReferenceEquals(cached.Others, others) && ReferenceEquals(cached.Disk, disk))
         {
             Reused++;
             _built[project.Path] = cached;
             return cached.Node;
         }
 
-        var entry = new Entry(project, info, trusted, inputs, disk, SolutionTree.Project(project, info, trusted, inputs, disk, Contents));
+        var entry = new Entry(project, info, trusted, inputs, others, disk, SolutionTree.Project(project, info, trusted, inputs, others, disk, Contents));
         _built[project.Path] = entry;
         return entry.Node;
 
@@ -338,7 +350,8 @@ public static class SolutionTree
                 var info = projects.GetValueOrDefault(project.Path);
                 var inputs = compilerInputs?.GetValueOrDefault(project.Path);
                 var disk = options?.DiskEntries?.GetValueOrDefault(project.Path);
-                nodes.Add(cache is null ? Project(project, info, solution.Trusted, inputs, disk) : cache.Project(project, info, solution.Trusted, inputs, disk));
+                var others = options?.FrameworkInputs?.GetValueOrDefault(project.Path);
+                nodes.Add(cache is null ? Project(project, info, solution.Trusted, inputs, others, disk, null) : cache.Project(project, info, solution.Trusted, inputs, others, disk));
             }
 
             return nodes;
@@ -477,10 +490,10 @@ public static class SolutionTree
         IsProjectFile(path) || System.IO.Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".slnx" or ".slnf" or ".sqlproj" or ".dcproj";
 
     public static ExplorerNode Project(SolutionProjectInfo entry, ProjectInfo? info, bool trusted, CompilerInputsInfo? inputs = null, IReadOnlyList<DirectoryEntry>? disk = null) =>
-        Project(entry, info, trusted, inputs, disk, null);
+        Project(entry, info, trusted, inputs, null, disk, null);
 
     /// <summary>As <see cref="Project(SolutionProjectInfo, ProjectInfo?, bool, CompilerInputsInfo?, IReadOnlyList{DirectoryEntry}?)"/>, its files from <paramref name="contents"/> (<see cref="SolutionTreeCache"/>).</summary>
-    internal static ExplorerNode Project(SolutionProjectInfo entry, ProjectInfo? info, bool trusted, CompilerInputsInfo? inputs, IReadOnlyList<DirectoryEntry>? disk,
+    internal static ExplorerNode Project(SolutionProjectInfo entry, ProjectInfo? info, bool trusted, CompilerInputsInfo? inputs, IReadOnlyList<CompilerInputsInfo>? others, IReadOnlyList<DirectoryEntry>? disk,
         Func<ProjectInfo, IReadOnlyList<DirectoryEntry>?, IReadOnlyList<ExplorerNode>>? contents)
     {
         var node = new ExplorerNode("p:" + entry.Path, ExplorerNodeKind.Project, entry.Name)
@@ -517,7 +530,7 @@ public static class SolutionTree
             };
         }
 
-        var dependencies = Dependencies(entry.Path, info, inputs);
+        var dependencies = Dependencies(entry.Path, info, inputs, others);
 
         // A non-SDK-style project (M43a) says so; one that needs the classic IDE's targets says why it doesn't build.
         ExplorerNode[] cannotBuild = info.CannotBuildReason is { } reason
@@ -867,11 +880,12 @@ public static class SolutionTree
     public const int TransitiveLimit = 2000;
 
     /// <summary>
-    /// The Dependencies node. Analyzers come from the design-time build of the active target framework. A package shows
+    /// The Dependencies node. Analyzers come from the design-time build of the active target framework, and those of the
+    /// project's other ones from <paramref name="others"/>, once the shell has asked for them (#943). A package shows
     /// the packages it depends on under it, and theirs under them (from the assets file, <see cref="ProjectInfo.Packages"/>),
     /// up to <see cref="TransitiveLimit"/> nodes for the project.
     /// </summary>
-    private static ExplorerNode? Dependencies(string projectPath, ProjectInfo info, CompilerInputsInfo? inputs)
+    private static ExplorerNode? Dependencies(string projectPath, ProjectInfo info, CompilerInputsInfo? inputs, IReadOnlyList<CompilerInputsInfo>? others)
     {
         if (info.References.Length == 0 && info.TargetFrameworks.Length == 0)
         {
@@ -879,11 +893,16 @@ public static class SolutionTree
         }
 
         var id = "deps:" + projectPath;
-        var analyzers = inputs is { State: CompilerInputStates.Ok } ? AnalyzerPaths(inputs.Arguments) : [];
 
         // Which analyzers are missing comes with the inputs from the build host, which owns the disk: a File.Exists for each
         // here cost a 300-project solution 6,000 checks on the UI thread for each build of the tree (M56).
-        var missing = new HashSet<string>(inputs?.MissingAnalyzers ?? [], SolutionService.PathComparer);
+        IEnumerable<ReferenceInfo> Analyzers(CompilerInputsInfo of)
+        {
+            var missing = new HashSet<string>(of.MissingAnalyzers ?? [], SolutionService.PathComparer);
+            return AnalyzerPaths(of.State == CompilerInputStates.Ok ? of.Arguments : [])
+                .Select(a => new ReferenceInfo(ReferenceKinds.Analyzer, System.IO.Path.GetFileNameWithoutExtension(a), null, a, of.TargetFramework, !missing.Contains(a)));
+        }
+
         var graph = info.Packages
             .GroupBy(p => (p.TargetFramework, p.Name), PackageKey.Comparer)
             .ToDictionary(g => g.Key, g => g.First(), PackageKey.Comparer);
@@ -922,12 +941,13 @@ public static class SolutionTree
             return children;
         }
 
-        IReadOnlyList<ExplorerNode> Groups(string prefix, IEnumerable<ReferenceInfo> references, bool withAnalyzers)
+        // of: the framework's inputs; other: the framework, when it isn't the one the language service sees.
+        IReadOnlyList<ExplorerNode> Groups(string prefix, IEnumerable<ReferenceInfo> references, CompilerInputsInfo? of, string? other = null)
         {
             var list = references.ToList();
-            if (withAnalyzers)
+            if (of is not null)
             {
-                list.AddRange(analyzers.Select(a => new ReferenceInfo(ReferenceKinds.Analyzer, System.IO.Path.GetFileNameWithoutExtension(a), null, a, inputs!.TargetFramework, !missing.Contains(a))));
+                list.AddRange(Analyzers(of));
             }
 
             var groups = new List<ExplorerNode>();
@@ -941,8 +961,25 @@ public static class SolutionTree
                      })
             {
                 var members = list.Where(r => r.Kind == kind).OrderBy(r => r.Name, s_names).ToList();
+                if (members.Count == 0 && (kind != ReferenceKinds.Analyzer || other is null))
+                {
+                    continue;
+                }
+
+                var framework = kind == ReferenceKinds.Analyzer ? other : null;
                 if (members.Count == 0)
                 {
+                    // Asked for once it's expanded (of is null until then), and then it says why nothing is in it.
+                    groups.Add(new ExplorerNode($"{prefix}|{kind}", ExplorerNodeKind.DependencyGroup, title)
+                    {
+                        ProjectPath = projectPath,
+                        Icon = icon,
+                        OtherFramework = framework,
+                        IsWarning = of is { State: CompilerInputStates.Failed },
+                        Children = of is null ? [] : [new ExplorerNode($"{prefix}|{kind}|none", ExplorerNodeKind.Message, of.State == CompilerInputStates.Failed
+                            ? Localization.Localizer.Format("msg.solutionTree.analyzersFailed", "The analyzers couldn't be read: {0}", of.Error?.Split('\n')[0].TrimEnd() ?? string.Empty)
+                            : Localization.Localizer.Get("msg.solutionTree.noAnalyzers", "No analyzers")) { Icon = "dot", ProjectPath = projectPath }],
+                    });
                     continue;
                 }
 
@@ -951,12 +988,14 @@ public static class SolutionTree
                 {
                     ProjectPath = projectPath,
                     Icon = icon,
+                    OtherFramework = framework,
                     IsWarning = unresolved,
                     Children = [.. members.Select(m => new ExplorerNode($"{prefix}|{kind}|{m.Name}", ExplorerNodeKind.Dependency, m.Name)
                     {
                         ProjectPath = projectPath,
                         Path = m.Path,
                         Icon = icon,
+                        OtherFramework = framework,
                         Detail = m.Version is null ? null : $"({m.Version})",
                         IsWarning = !m.Resolved,
                         Children = kind == ReferenceKinds.Package ? Transitive($"{prefix}|{kind}|{m.Name}", m.TargetFramework, m.Name, PackageChain.Of(m.Name)) : [],
@@ -967,15 +1006,25 @@ public static class SolutionTree
             return groups;
         }
 
+        IReadOnlyList<ExplorerNode> OfFramework(string tfm)
+        {
+            var references = info.References.Where(r => r.TargetFramework == tfm);
+
+            // Before the project's own design-time build there is nothing to say of any framework; F# has no analyzers here.
+            return inputs is null || string.Equals(inputs.TargetFramework, tfm, StringComparison.OrdinalIgnoreCase) || inputs.Language == "F#"
+                ? Groups($"{id}|{tfm}", references, string.Equals(inputs?.TargetFramework, tfm, StringComparison.OrdinalIgnoreCase) ? inputs : null)
+                : Groups($"{id}|{tfm}", references, others?.FirstOrDefault(o => string.Equals(o.TargetFramework, tfm, StringComparison.OrdinalIgnoreCase)), tfm);
+        }
+
         var notRestored = !info.Restored && info.References.Any(r => r.Kind == ReferenceKinds.Package);
         IReadOnlyList<ExplorerNode> children = info.TargetFrameworks.Length > 1
             ? [.. info.TargetFrameworks.Select(tfm => new ExplorerNode($"{id}|{tfm}", ExplorerNodeKind.DependencyGroup, tfm)
             {
                 ProjectPath = projectPath,
                 Icon = "layout",
-                Children = Groups($"{id}|{tfm}", info.References.Where(r => r.TargetFramework == tfm), string.Equals(inputs?.TargetFramework, tfm, StringComparison.OrdinalIgnoreCase)),
+                Children = OfFramework(tfm),
             })]
-            : Groups(id, info.References, withAnalyzers: true);
+            : Groups(id, info.References, inputs);
         return new ExplorerNode(id, ExplorerNodeKind.Dependencies, Localization.Localizer.Get("msg.solutionTree.dependencies", "Dependencies"))
         {
             ProjectPath = projectPath,

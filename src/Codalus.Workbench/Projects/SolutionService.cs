@@ -451,6 +451,13 @@ public sealed class SolutionService : IAsyncDisposable
         _activeFrameworks[projectPath] = targetFramework;
     }
 
+    /// <summary>
+    /// The compiler inputs of one target framework of a project, whichever one the language service sees (#943): a
+    /// design-time build of it, unless the build host has its last one.
+    /// </summary>
+    public Task<CompilerInputsInfo> FrameworkInputsAsync(string projectPath, string targetFramework, CancellationToken cancellationToken) =>
+        Connection.InvokeAsync(ProjectMethods.FrameworkInputs, new FrameworkInputsParams(projectPath, targetFramework), ProjectJsonContext.Default.FrameworkInputsParams, ProjectJsonContext.Default.CompilerInputsInfo, cancellationToken);
+
     /// <summary>Runs design-time builds again (one project, or every project when null).</summary>
     public Task DesignTimeBuildAsync(string? projectPath, CancellationToken cancellationToken) =>
         InvokeAsync(ProjectMethods.DesignTimeBuild, new DesignTimeBuildParams(projectPath), ProjectJsonContext.Default.DesignTimeBuildParams, cancellationToken);

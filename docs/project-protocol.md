@@ -42,6 +42,7 @@ The build host (`codalus-buildhost`, [ADR 0004](adr/0004-project-system.md)) own
 | `solution/move` | `{item, targetFolder?}` | `{}` | `item` is a project path or a folder id; null target = solution root. |
 | `project/addReference`, `project/removeReference` | `{projectPath, referencePath}` | `{}` | `ProjectReference` items, relative paths. |
 | `project/setActiveFramework` | `{path, targetFramework}` | `{}` | The framework of a multi-targeted project that design-time builds (and so the language service) use. Default: the first one. |
+| `project/frameworkInputs` | `{path, targetFramework}` | `CompilerInputsInfo` | A design-time build of a multi-targeted project for one of its frameworks, active or not, from the cache when nothing changed (#943). It isn't reported as `project/compilerInputs` and doesn't change the active framework: Solution Explorer asks for it when the framework's Analyzers node is expanded. |
 | `project/designTimeBuild` | `{path?}` | `{}` | Runs design-time builds again (all projects when `path` is null); trusted only. |
 | `build/run` | `{target: build \| rebuild \| clean \| pack, project?, restore}` | `{succeeded, canceled, errors, warnings, elapsedMilliseconds}` | Builds the solution (`project` null) or a project with the active configuration (ADR 0006); restore first unless `restore` is false (never for clean). Completes after the build's last `build/output` and `build/diagnostic`. One at a time; trusted only. |
 | `build/cancel` | `{}` | `{}` | Stops the running build; its `build/run` result has `canceled: true`. |
