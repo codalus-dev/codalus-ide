@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -141,9 +142,22 @@ public sealed class ApiChangesShellTests
         await PrepareAsync(f, release: false);
         await f.RunAsync("packages.compareApi"); // nothing is selected: the solution's only project
         var api = Assert.IsType<ApiChangesDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
-        await ShellFixture.PumpUntil(() => api.IsLoading);
-        api.CancelCommand.Execute(null);
-        await ShellFixture.PumpUntil(() => !api.IsLoading, seconds: 60);
+
+        // Cancelled as it starts, when the view shows: with nothing to build, the comparison is over in 200 ms, and on a
+        // fast machine it began and ended between two looks at IsLoading (macOS CI, run 52483420276).
+        var cancelled = false;
+        void CancelFirst(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(api.IsLoading) && api.IsLoading)
+            {
+                api.PropertyChanged -= CancelFirst;
+                api.CancelCommand.Execute(null);
+                cancelled = true;
+            }
+        }
+
+        api.PropertyChanged += CancelFirst;
+        await ShellFixture.PumpUntil(() => cancelled && !api.IsLoading, seconds: 60);
         Assert.Equal((null, "Cancelled, so nothing was compared."), (api.Error, api.Summary));
 
         api.CompareCommand.Execute(null);
