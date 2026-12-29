@@ -630,6 +630,63 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
         Assert.Equal("netstandard2.0", _service.ActiveFramework(CoreProject));
     }
 
+    /// <summary>
+    /// A library is open for the framework of the project that uses it (#943): for its first one, net11.0, a test project
+    /// open for net10.0 had errors no build has (CS1705, the library uses a higher version of System.Runtime).
+    /// </summary>
+    [Fact]
+    public async Task A_library_opens_for_the_framework_of_the_projects_that_use_it()
+    {
+        var folder = Path.Combine(_root, "Shared");
+        string Write(string name, string frameworks, string items = "")
+        {
+            var path = Path.Combine(folder, name, name + ".csproj");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFrameworks>{frameworks}</TargetFrameworks></PropertyGroup>
+                  <ItemGroup>{items}</ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(folder, name, name + ".cs"), $"public class {name} {{ }}");
+            return path;
+        }
+
+        // Two frameworks every SDK the tests run with has the reference packs of, without a restore from nuget.org.
+        var library = Write("Library", "net10.0;netstandard2.0");
+        var user = Write("User", "netstandard2.0;net10.0", """<ProjectReference Include="../Library/Library.csproj" />""");
+        var slnx = Path.Combine(folder, "Shared.slnx");
+        File.WriteAllText(slnx, """<Solution><Project Path="Library/Library.csproj" /><Project Path="User/User.csproj" /></Solution>""");
+        string? Open(string path) => _service.CompilerInputs.TryGetValue(path, out var i) && i.State == CompilerInputStates.Ok ? i.TargetFramework : null;
+
+        await _service.OpenAsync(slnx, trusted: true, restore: true, Timeout());
+        await WaitUntilAsync(() => Open(user) == "netstandard2.0" && Open(library) == "netstandard2.0", TimeSpan.FromMinutes(4));
+        Assert.Equal("netstandard2.0", _service.EditorFramework(library)); // what the editor's Project context shows
+        Assert.Equal("net10.0", _service.ActiveFramework(library)); // what it runs for doesn't follow its users
+
+        // The library follows the project that uses it, without being asked about.
+        await _service.SetActiveFrameworkAsync(user, "net10.0", Timeout());
+        await WaitUntilAsync(() => Open(user) == "net10.0" && Open(library) == "net10.0");
+        Assert.Equal("net10.0", _service.EditorFramework(library));
+
+        // Without a project that uses it, it is open for its first; with it back, for its framework again.
+        var management = new ProjectManagementService(_service);
+        await _service.SetActiveFrameworkAsync(user, "netstandard2.0", Timeout());
+        await WaitUntilAsync(() => Open(user) == "netstandard2.0" && Open(library) == "netstandard2.0");
+        await management.UnloadAsync(user, Timeout());
+        await WaitUntilAsync(() => Open(library) == "net10.0");
+        await management.ReloadAsync(user, Timeout());
+        await WaitUntilAsync(() => Open(user) == "netstandard2.0" && Open(library) == "netstandard2.0");
+
+        // A framework picked for the library itself stays.
+        await _service.SetActiveFrameworkAsync(library, "net10.0", Timeout());
+        await WaitUntilAsync(() => Open(library) == "net10.0");
+        await _service.SetActiveFrameworkAsync(user, "net10.0", Timeout());
+        await _service.SetActiveFrameworkAsync(user, "netstandard2.0", Timeout());
+        await WaitUntilAsync(() => Open(user) == "netstandard2.0" && _service.DesignTimeProgress is { Completed: true });
+        Assert.Equal(("net10.0", "net10.0"), (Open(library), _service.EditorFramework(library)));
+    }
+
     [Fact]
     public async Task A_target_failing_in_a_design_time_build_says_why_on_its_own_project()
     {

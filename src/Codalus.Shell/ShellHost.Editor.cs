@@ -1327,7 +1327,7 @@ public sealed partial class ShellHost : IEditorServices
 
     public ProjectContext? ProjectContextOf(CodeDocument document) =>
         (_contextIndex ??= ContextIndex()).TryGetValue(document.Path, out var project)
-            ? new ProjectContext(project.Path, project.Name, project.TargetFrameworks, Solutions.ActiveFramework(project.Path) ?? project.TargetFrameworks[0])
+            ? new ProjectContext(project.Path, project.Name, project.TargetFrameworks, Solutions.EditorFramework(project.Path) ?? project.TargetFrameworks[0])
             : null;
 
     /// <summary>
