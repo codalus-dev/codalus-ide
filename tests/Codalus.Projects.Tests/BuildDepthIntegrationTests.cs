@@ -367,7 +367,9 @@ public sealed class BuildDepthIntegrationTests : IAsyncLifetime
         var folder = Directory.CreateDirectory(Path.Combine(_root, "Two (the app's) Frameworks")).FullName;
         File.WriteAllText(Path.Combine(folder, "Type.cs"), "public class Type1\n{\n}\n");
         var project = Path.Combine(folder, "TwoFrameworks.csproj");
-        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>\n  netstandard2.0;\n  net11.0\n</TargetFrameworks></PropertyGroup></Project>");
+        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>\n  netstandard2.0;\n  net11.0\n</TargetFrameworks></PropertyGroup>"
+            // As MAUI's Windows target: the framework that runs has a runtime identifier, which the restore must read per framework.
+            + $"<PropertyGroup Condition=\"'$(TargetFramework)' == 'net11.0'\"><RuntimeIdentifier>{System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier}</RuntimeIdentifier><SelfContained>false</SelfContained></PropertyGroup></Project>");
         var assets = Path.Combine(folder, "obj", "project.assets.json");
         bool EditorsRestored() => Codalus.Projects.Host.AssetsFile.RestoredFrameworks(assets).Contains("netstandard2.0");
         var given = new System.Collections.Concurrent.ConcurrentQueue<CompilerInputsInfo>();

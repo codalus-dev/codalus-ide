@@ -39,7 +39,8 @@ internal static class FrameworkRestore
             <_CodalusRestoredFrameworks>$([System.Text.RegularExpressions.Regex]::Replace('$(_CodalusRestoredFrameworks)', '\s', ''))</_CodalusRestoredFrameworks>
             <!-- The project's list without the frameworks that aren't after the bar. -->
             <_CodalusRestoreFrameworks>$([System.Text.RegularExpressions.Regex]::Replace('$(_CodalusRestoreFrameworks)|"$(CodalusRestoreTargetFramework)"$(_CodalusRestoredFrameworks)', '(?i)(?&lt;=;)([^;|]+);(?!.*\|.*"\1")', ''))</_CodalusRestoreFrameworks>
-            <TargetFrameworks>$([System.Text.RegularExpressions.Regex]::Replace('$(_CodalusRestoreFrameworks)', '^;|;\|.*$', ''))</TargetFrameworks>
+            <!-- Unescaped: a function's result has its semicolons escaped, and the list would be one framework named "a;b", restored without its runtime identifiers. -->
+            <TargetFrameworks>$([MSBuild]::Unescape($([System.Text.RegularExpressions.Regex]::Replace('$(_CodalusRestoreFrameworks)', '^;|;\|.*$', ''))))</TargetFrameworks>
           </PropertyGroup>
         </Project>
         """;
