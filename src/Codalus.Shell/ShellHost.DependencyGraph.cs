@@ -47,6 +47,33 @@ public sealed partial class ShellHost
             project = selected;
         }
 
+        var document = await OpenDependencyGraphAsync().ConfigureAwait(true);
+        if (project is not null)
+        {
+            document.SelectNode(DependencyGraph.ProjectId(project, Solutions.Solution?.Directory));
+        }
+    }
+
+    /// <summary>Opens the graph with every path to a package, in the version that a project has.</summary>
+    public async Task ShowPackageInDependencyGraphAsync(string project, string package)
+    {
+        if (!RequireTrustedSolution(Localizer.Get("msg.packages.dependencyGraphFeature", "the dependency graph")))
+        {
+            return;
+        }
+
+        var version = Solutions.Projects.GetValueOrDefault(project)?.Packages.FirstOrDefault(p => p.Name.Equals(package, StringComparison.OrdinalIgnoreCase))?.Version;
+        (await OpenDependencyGraphAsync().ConfigureAwait(true)).ShowPackage(package, version);
+    }
+
+    /// <summary>Opens the graph with every path to the package that is selected in Solution Explorer.</summary>
+    public Task ShowSelectedPackageInDependencyGraphAsync() =>
+        Explorer.Selected?.Node is { ProjectPath: { } project } node && SolutionExplorerViewModel.IsPackage(node)
+            ? ShowPackageInDependencyGraphAsync(project, node.Name)
+            : Task.CompletedTask;
+
+    private async Task<CodeMapDocument> OpenDependencyGraphAsync()
+    {
         var document = Layout.Documents.OfType<CodeMapDocument>().FirstOrDefault(d => d is { IsDependencyGraph: true, IsUntitled: true });
         if (document is null)
         {
@@ -59,10 +86,7 @@ public sealed partial class ShellHost
             Layout.OpenDocument(document, focus: true);
         }
 
-        if (project is not null)
-        {
-            document.SelectNode(DependencyGraph.ProjectId(project, Solutions.Solution?.Directory));
-        }
+        return document;
     }
 
     /// <summary>Open graphs read the solution's projects again.</summary>

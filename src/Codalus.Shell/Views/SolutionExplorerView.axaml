@@ -91,7 +91,7 @@
                            IsVisible="{Binding $parent[views:SolutionExplorerView].((vm:SolutionExplorerViewModel)DataContext).ShowsGitGlyphs}" />
             <controls:Icon DockPanel.Dock="Left" Margin="4,0" Kind="{Binding Icon}" Classes.warning="{Binding IsWarning}" VerticalAlignment="Center" />
             <!-- What a running agent did to the file (M91), after the name: at the right edge it was far from it in a wide pane. -->
-            <Panel HorizontalAlignment="Left">
+            <Panel DockPanel.Dock="Left" HorizontalAlignment="Left">
             <DockPanel>
             <controls:Icon DockPanel.Dock="Right" Width="12" Height="12" Margin="5,0,4,0" Kind="{Binding AgentMarkIcon}" VerticalAlignment="Center"
                            IsVisible="{Binding AgentMarkIcon, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -101,6 +101,10 @@
             </TextBlock>
             </DockPanel>
             </Panel>
+            <!-- What brings a transitive package in: one column at the right edge, the first to give way in a narrow pane. -->
+            <controls:YieldingText x:Name="Source" Margin="12,0,8,0" HorizontalAlignment="Right" IsVisible="{Binding HasSource}">
+              <TextBlock Classes="muted" VerticalAlignment="Center" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Source}" TextTrimming="CharacterEllipsis" />
+            </controls:YieldingText>
           </DockPanel>
           </Panel>
         </DataTemplate>

@@ -49,9 +49,17 @@ public sealed class PackageChangesTests
         Assert.True(changes.Observe(Project(8, Package("Serilog", "4.0.0")) with { Restored = false }));
         await WaitUntil(() => Volatile.Read(ref announced) == 3);
 
+        // A referenced project got another package: this one's transitive packages changed, its own references didn't.
+        Assert.True(changes.Observe(Project(9, Package("Serilog", "4.0.0")) with
+        {
+            ReferencedProjects = [new ProjectDependencyInfo("net10.0", "Contoso.Data", "/solution/Data/Contoso.Data.csproj", ["Dapper"])],
+            Packages = [new PackageDependencyInfo("net10.0", "Dapper", "2.0.0", [])],
+        }));
+        await WaitUntil(() => Volatile.Read(ref announced) == 4);
+
         // Another solution: its projects' first evaluations announce again.
         changes.Clear();
         Assert.True(changes.Observe(Project(1, Package("Serilog", "4.0.0"))));
-        await WaitUntil(() => Volatile.Read(ref announced) == 4);
+        await WaitUntil(() => Volatile.Read(ref announced) == 5);
     }
 }

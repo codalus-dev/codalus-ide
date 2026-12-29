@@ -4,16 +4,22 @@ namespace Codalus.Projects.Host;
 
 /// <summary>
 /// The parts of NuGet's <c>obj/project.assets.json</c> the Dependencies node needs: resolved package versions per
-/// target framework, and each package's own dependencies (the transitive packages). The file exists once the project
-/// has been restored.
+/// target framework, and what each package and each referenced project depends on (the transitive packages, and where
+/// they come from). The file exists once the project has been restored.
 /// </summary>
 internal sealed class AssetsFile
 {
     private readonly Dictionary<string, Dictionary<string, string>> _packages;
     private readonly Dictionary<string, Dictionary<string, string[]>> _dependencies;
+    private readonly Dictionary<string, Dictionary<string, string[]>> _projects;
+    private readonly Dictionary<string, string> _projectPaths;
 
-    private AssetsFile(Dictionary<string, Dictionary<string, string>> packages, Dictionary<string, Dictionary<string, string[]>> dependencies) =>
-        (_packages, _dependencies) = (packages, dependencies);
+    private AssetsFile(
+        Dictionary<string, Dictionary<string, string>> packages,
+        Dictionary<string, Dictionary<string, string[]>> dependencies,
+        Dictionary<string, Dictionary<string, string[]>> projects,
+        Dictionary<string, string> projectPaths) =>
+        (_packages, _dependencies, _projects, _projectPaths) = (packages, dependencies, projects, projectPaths);
 
     public static AssetsFile? TryLoad(string? path, ICollection<string> diagnostics)
     {
@@ -28,6 +34,7 @@ internal sealed class AssetsFile
             using var document = JsonDocument.Parse(stream);
             var packages = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             var dependencies = new Dictionary<string, Dictionary<string, string[]>>(StringComparer.OrdinalIgnoreCase);
+            var projects = new Dictionary<string, Dictionary<string, string[]>>(StringComparer.OrdinalIgnoreCase);
             if (document.RootElement.TryGetProperty("targets", out var targets))
             {
                 foreach (var target in targets.EnumerateObject())
@@ -40,30 +47,63 @@ internal sealed class AssetsFile
 
                     var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     var edges = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+                    var referenced = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
                     foreach (var library in target.Value.EnumerateObject())
                     {
-                        if (library.Value.TryGetProperty("type", out var type) && type.GetString() == "package"
-                            && library.Name.Split('/') is [var name, var version])
+                        if (!library.Value.TryGetProperty("type", out var type) || library.Name.Split('/') is not [var name, var version])
                         {
-                            versions[name] = version;
-                            edges[name] = library.Value.TryGetProperty("dependencies", out var needs) && needs.ValueKind == JsonValueKind.Object
-                                ? [.. needs.EnumerateObject().Select(d => d.Name)]
-                                : [];
+                            continue;
+                        }
+
+                        string[] needed = library.Value.TryGetProperty("dependencies", out var needs) && needs.ValueKind == JsonValueKind.Object
+                            ? [.. needs.EnumerateObject().Select(d => d.Name)]
+                            : [];
+                        switch (type.GetString())
+                        {
+                            case "package":
+                                versions[name] = version;
+                                edges[name] = needed;
+                                break;
+                            case "project":
+                                referenced[name] = needed;
+                                break;
                         }
                     }
 
                     packages[target.Name] = versions;
                     dependencies[target.Name] = edges;
+                    projects[target.Name] = referenced;
                 }
             }
 
-            return new AssetsFile(packages, dependencies);
+            return new AssetsFile(packages, dependencies, projects, ProjectPaths(document.RootElement));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             diagnostics.Add($"Could not read {path}: {ex.Message}");
             return null;
         }
+    }
+
+    /// <summary>The project files of the graph's projects by their names in it, as the file has them: relative to the restored project's folder.</summary>
+    private static Dictionary<string, string> ProjectPaths(JsonElement root)
+    {
+        var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (root.TryGetProperty("libraries", out var libraries))
+        {
+            foreach (var library in libraries.EnumerateObject())
+            {
+                if (library.Value.TryGetProperty("type", out var type) && type.GetString() == "project"
+                    && library.Name.Split('/') is [var name, _]
+                    && (library.Value.TryGetProperty("msbuildProject", out var file) || library.Value.TryGetProperty("path", out file))
+                    && file.GetString() is { Length: > 0 } path)
+                {
+                    paths[name] = path;
+                }
+            }
+        }
+
+        return paths;
     }
 
     /// <summary>The frameworks <paramref name="path"/> was restored for, as the project names them; none without a readable file.</summary>
@@ -108,10 +148,7 @@ internal sealed class AssetsFile
     /// </summary>
     public IEnumerable<Protocol.PackageDependencyInfo> Graph(string framework)
     {
-        var key = _packages.ContainsKey(framework) ? framework
-                  : _packages.Keys.FirstOrDefault(k => FrameworkMatches(k, framework))
-                  ?? (_packages.Count == 1 ? _packages.Keys.First() : null);
-        if (key is null)
+        if (KeyOf(framework) is not { } key)
         {
             yield break;
         }
@@ -122,6 +159,33 @@ internal sealed class AssetsFile
             yield return new Protocol.PackageDependencyInfo(framework, name, versions[name], [.. needs.Where(versions.ContainsKey)]);
         }
     }
+
+    /// <summary>
+    /// The projects restored for <paramref name="framework"/> (referenced by the project in <paramref name="directory"/>, or
+    /// by one of those), with the packages and projects of the graph each depends on.
+    /// </summary>
+    public IEnumerable<Protocol.ProjectDependencyInfo> Projects(string framework, string directory)
+    {
+        if (KeyOf(framework) is not { } key)
+        {
+            yield break;
+        }
+
+        var (versions, projects) = (_packages[key], _projects[key]);
+        foreach (var (name, needs) in projects)
+        {
+            if (_projectPaths.TryGetValue(name, out var path))
+            {
+                var file = Path.GetFullPath(Path.Combine(directory, Path.DirectorySeparatorChar == '\\' ? path : path.Replace('\\', '/')));
+                yield return new Protocol.ProjectDependencyInfo(framework, name, file, [.. needs.Where(n => versions.ContainsKey(n) || projects.ContainsKey(n))]);
+            }
+        }
+    }
+
+    private string? KeyOf(string framework) =>
+        _packages.ContainsKey(framework) ? framework
+        : _packages.Keys.FirstOrDefault(k => FrameworkMatches(k, framework))
+        ?? (_packages.Count == 1 ? _packages.Keys.First() : null);
 
     private static bool FrameworkMatches(string assetsKey, string alias) =>
         assetsKey.Replace(".", string.Empty, StringComparison.Ordinal)

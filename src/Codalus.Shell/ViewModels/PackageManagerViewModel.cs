@@ -50,6 +50,12 @@ public sealed record PackageManagerContext(
 {
     /// <summary>Signs in to a package source by name (deferred from M9a); true when it did.</summary>
     public Func<string, Task<bool>>? SignIn { get; init; }
+
+    /// <summary>Shows a package of a project in the dependency graph, with every path to it.</summary>
+    public Action<string, string>? ShowInDependencyGraph { get; init; }
+
+    /// <summary>Selects a transitive package of a project in Solution Explorer.</summary>
+    public Action<string, string>? ShowInSolutionExplorer { get; init; }
 }
 
 public enum PackageTab
@@ -102,6 +108,9 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     private int _consolidateCount;
     private int _installedGeneration;
     private bool _disposed;
+    private bool _groupBySource;
+    private string? _toSelect; // the installed package to select once it's listed (ShowInstalled)
+    private (ProjectInfo Project, IReadOnlyList<(string Framework, PackageOrigins Origins)> Frameworks)? _origins;
 
     public PackageManagerViewModel(PackageService packages, SolutionService solutions, string? project, PackageManagerContext context)
     {
@@ -221,6 +230,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsInstalledTab));
                 OnPropertyChanged(nameof(IsUpdatesTab));
                 OnPropertyChanged(nameof(IsConsolidateTab));
+                OnPropertyChanged(nameof(CanGroupBySource));
                 OnPropertyChanged(nameof(SearchPlaceholder));
                 Selected = null;
                 _ = LoadListAsync(refresh: false);
@@ -280,7 +290,25 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 
     public string ConsolidateLabel => _consolidateCount > 0 ? Localizer.Format("msg.packageManagerViewModel.consolidateCount", "Consolidate {0}", _consolidateCount) : Localizer.Get("msg.packageManagerViewModel.consolidate", "Consolidate");
 
-    public string SearchPlaceholder => _tab == PackageTab.Browse ? Localizer.Get("msg.packageManagerViewModel.searchPackages", "Search packages (Enter)") : Localizer.Get("msg.packageManagerViewModel.filterPackages", "Filter packages");
+    public string SearchPlaceholder => _tab == PackageTab.Browse ? Localizer.Get("msg.packageManagerViewModel.searchPackages", "Search packages (Enter)")
+        : CanGroupBySource ? Localizer.Get("msg.packageManagerViewModel.filterPackagesOrSources", "Filter packages, or what they come from")
+        : Localizer.Get("msg.packageManagerViewModel.filterPackages", "Filter packages");
+
+    /// <summary>Whether the list has transitive packages, which can be grouped by what brings them in: a project's Installed.</summary>
+    public bool CanGroupBySource => _tab == PackageTab.Installed && !IsSolution;
+
+    /// <summary>How Installed groups the transitive packages: 0 in one list, 1 by source, a package under each of its own.</summary>
+    public int GroupIndex
+    {
+        get => _groupBySource ? 1 : 0;
+        set
+        {
+            if (value is 0 or 1 && SetField(ref _groupBySource, value == 1))
+            {
+                BuildLocalRows();
+            }
+        }
+    }
 
     public string Search
     {
@@ -429,7 +457,8 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 
     public string EmptyText => _tab switch
     {
-        PackageTab.Browse => _search.Length == 0 ? Localizer.Get("msg.packageManagerViewModel.searchOrBrowse", "Search for packages, or browse the most popular ones.") : Localizer.Get("msg.packageManagerViewModel.noPackagesMatch", "No packages match your search."),
+        _ when _search.Trim().Length > 0 => Localizer.Get("msg.packageManagerViewModel.noPackagesMatch", "No packages match your search."),
+        PackageTab.Browse => Localizer.Get("msg.packageManagerViewModel.searchOrBrowse", "Search for packages, or browse the most popular ones."),
         PackageTab.Installed => Localizer.Get("msg.packageManagerViewModel.noPackagesInstalled", "No packages are installed."),
         PackageTab.Updates => Localizer.Get("msg.packageManagerViewModel.allUpToDate", "All packages are up to date."),
         _ => Localizer.Get("msg.packageManagerViewModel.allConsolidated", "Every package uses the same version in all projects."),
@@ -772,7 +801,12 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     /// <summary>After a rebuild: the row of the package that was selected (its details stay), or none.</summary>
     private void Reselect(string? selectedId)
     {
-        if (selectedId is not null && Rows.FirstOrDefault(r => !r.IsHeader && r.Id.Equals(selectedId, StringComparison.OrdinalIgnoreCase)) is { } again)
+        if (_toSelect is { } wanted && _tab == PackageTab.Installed && RowOf(wanted) is { } found)
+        {
+            _toSelect = null;
+            Selected = found;
+        }
+        else if (selectedId is not null && RowOf(selectedId, _selected?.Group) is { } again)
         {
             _selected = again;
             OnPropertyChanged(nameof(Selected));
@@ -780,6 +814,109 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         else if (selectedId is not null)
         {
             Selected = null;
+        }
+    }
+
+    /// <summary>The row of a package, in <paramref name="group"/> when it's there too: grouped by source, it can be in several.</summary>
+    private PackageRowViewModel? RowOf(string id, string? group = null)
+    {
+        var rows = Rows.Where(r => !r.IsHeader && r.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).ToList();
+        return rows.FirstOrDefault(r => r.Group == group) ?? rows.FirstOrDefault();
+    }
+
+    /// <summary>Shows a package in Installed and selects it, once the installed packages are read.</summary>
+    public void ShowInstalled(string id)
+    {
+        _toSelect = id;
+        _search = string.Empty;
+        OnPropertyChanged(nameof(Search));
+        if (_tab == PackageTab.Installed)
+        {
+            BuildLocalRows();
+        }
+        else
+        {
+            Tab = PackageTab.Installed;
+        }
+    }
+
+    // ------------------------------------------------------------------ where the transitive packages come from
+
+    /// <summary>Where the project's packages come from, for each target framework; read again when the project was evaluated.</summary>
+    private IReadOnlyList<(string Framework, PackageOrigins Origins)> Origins()
+    {
+        if (Project is null || !_solutions.Projects.TryGetValue(Project, out var info))
+        {
+            return [];
+        }
+
+        if (_origins is not { } known || !ReferenceEquals(known.Project, info))
+        {
+            _origins = known = (info, [.. info.TargetFrameworks.Select(f => (f, PackageOrigins.Of(info, f)))]);
+        }
+
+        return known.Frameworks;
+    }
+
+    /// <summary>What brings a package in, in any of the project's frameworks: packages first, by name.</summary>
+    private static IReadOnlyList<PackageOrigin> OriginsOf(IReadOnlyList<(string Framework, PackageOrigins Origins)> frameworks, string id) =>
+    [
+        .. frameworks.SelectMany(f => f.Origins.Find(id)?.Origins ?? []).Distinct()
+            .OrderBy(o => o.ProjectPath is not null).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase),
+    ];
+
+    /// <summary>Every way from the project's references to a package, or null when nothing it references leads to it.</summary>
+    private PackagePathTreeViewModel? PathsTo(string id)
+    {
+        var frameworks = Origins();
+        var paths = frameworks.Select(f => (f.Framework, Steps: f.Origins.PathsTo(id))).Where(f => f.Steps.Count > 0).ToList();
+        return paths.Count == 0 ? null : new PackagePathTreeViewModel(paths, nameFrameworks: frameworks.Count > 1);
+    }
+
+    internal void ShowInDependencyGraph(string id) => _context.ShowInDependencyGraph?.Invoke(Project!, id);
+
+    internal void ShowInSolutionExplorer(string id) => _context.ShowInSolutionExplorer?.Invoke(Project!, id);
+
+    private void AddTransitiveRows()
+    {
+        var frameworks = Origins();
+        var search = _search.Trim();
+        var shown = _installed.SelectMany(p => p.Transitive)
+            .Select(t => (Package: t, Origins: OriginsOf(frameworks, t.Id)))
+            .Where(t => t.Package.Id.Contains(search, StringComparison.OrdinalIgnoreCase) || t.Origins.Any(o => o.Name.Contains(search, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(t => t.Package.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (_groupBySource)
+        {
+            // Under each source that matches the search, or every one of a package that matches it itself.
+            foreach (var group in shown
+                .SelectMany(t => t.Origins.Where(o => t.Package.Id.Contains(search, StringComparison.OrdinalIgnoreCase) || o.Name.Contains(search, StringComparison.OrdinalIgnoreCase)), (t, o) => (t.Package, t.Origins, Origin: o))
+                .GroupBy(t => t.Origin)
+                .OrderBy(g => g.Key.ProjectPath is not null).ThenBy(g => g.Key.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                Add(Localizer.Format("msg.packageManagerViewModel.transitiveFrom", "Transitive, from {0} ({1})", group.Key.Name, group.Count()), group.Key.ProjectPath ?? group.Key.Name, group.Select(t => (t.Package, t.Origins)));
+            }
+
+            shown.RemoveAll(t => t.Origins.Count > 0);
+        }
+
+        Add(Localizer.Format("msg.packageManagerViewModel.transitivePackagesCount", "Transitive packages ({0})", shown.Count), null, shown);
+
+        void Add(string header, string? group, IEnumerable<(TransitivePackage Package, IReadOnlyList<PackageOrigin> Origins)> packages)
+        {
+            var rows = packages.Select(p => new PackageRowViewModel(p.Package.Id)
+            {
+                Version = p.Package.Resolved,
+                InstalledVersion = p.Package.Resolved,
+                IsTransitive = true,
+                From = group is not null && p.Origins.Count == 1 ? null : PackageOriginText.From(p.Origins), // its group says it
+                Group = group,
+            }).ToList();
+            if (rows.Count > 0)
+            {
+                Rows.Add(PackageRowViewModel.Header(header));
+                rows.ForEach(Rows.Add);
+            }
         }
     }
 
@@ -824,17 +961,9 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             });
         }
 
-        if (_tab == PackageTab.Installed && !IsSolution)
+        if (CanGroupBySource)
         {
-            var transitive = _installed.SelectMany(p => p.Transitive).Where(t => Matches(t.Id)).OrderBy(t => t.Id, StringComparer.OrdinalIgnoreCase).ToList();
-            if (transitive.Count > 0)
-            {
-                Rows.Add(PackageRowViewModel.Header(Localizer.Get("msg.packageManagerViewModel.transitivePackages", "Transitive packages")));
-                foreach (var package in transitive)
-                {
-                    Rows.Add(new PackageRowViewModel(package.Id) { Version = package.Resolved, InstalledVersion = package.Resolved, IsTransitive = true });
-                }
-            }
+            AddTransitiveRows();
         }
 
         HasMore = false;
@@ -875,11 +1004,6 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         details.Error = null;
         Details = details;
         UpdateDetailsInstallState(details);
-        if (row.IsTransitive && Project is not null)
-        {
-            _ = LoadWhyAsync(details, Project, row.Id);
-        }
-
         try
         {
             // The installed version first (Installed/Updates show what you have), else the latest.
@@ -914,21 +1038,6 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 
     internal Task SelectVersionAsync(string version) => _selected is { } row ? LoadDetailsAsync(row, version) : Task.CompletedTask;
 
-    private async Task LoadWhyAsync(PackageDetailsViewModel details, string project, string id)
-    {
-        try
-        {
-            var paths = await _packages.WhyAsync(project, id, CancellationToken.None).ConfigureAwait(true);
-            details.Why = paths.Count == 0
-                ? null
-                : string.Join("\n", paths.Select(p => (paths.Select(x => x.Framework).Distinct().Count() > 1 ? p.Framework + ": " : string.Empty) + string.Join(" → ", p.Chain)));
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            details.Why = ex.Message;
-        }
-    }
-
     /// <summary>Installed version, project choices (solution level) and what the buttons do.</summary>
     private void UpdateDetailsInstallState(PackageDetailsViewModel details)
     {
@@ -936,7 +1045,10 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         details.InstalledVersion = uses.Count == 0 ? null : VersionText(uses);
         var package = uses.FirstOrDefault().Package;
         details.IsGlobal = package?.Kind == InstalledPackageKinds.Global;
-        details.IsTransitiveOnly = uses.Count == 0 && Rows.Any(r => r.IsTransitive && r.Id.Equals(details.Id, StringComparison.OrdinalIgnoreCase));
+        details.TransitiveVersion = uses.Count == 0 && !IsSolution
+            ? _installed.SelectMany(p => p.Transitive).FirstOrDefault(t => t.Id.Equals(details.Id, StringComparison.OrdinalIgnoreCase))?.Resolved
+            : null;
+        details.Why = details.TransitiveVersion is null ? null : PathsTo(details.Id);
         var central = _installed.FirstOrDefault(p => p.CentralPackageManagement);
         details.IsCentral = !IsSolution && central is not null;
         details.CentralNote = details.IsCentral
@@ -1235,6 +1347,14 @@ public sealed class PackageRowViewModel(string id) : ObservableObject
 
     public bool IsTransitive { get; init; }
 
+    /// <summary>"from Contoso.Data, Serilog": what brings a transitive package in.</summary>
+    public string? From { get; init; }
+
+    public bool HasFrom => From is not null;
+
+    /// <summary>The source it's listed under, when the list is grouped by source: a package can be under several.</summary>
+    public string? Group { get; init; }
+
     /// <summary><c>central</c>, <c>override</c> or <c>global</c> (CPM), shown as a tag.</summary>
     public string? Note { get; init; }
 
@@ -1383,7 +1503,8 @@ public sealed class PackageDetailsViewModel : ObservableObject
     private bool _isLoading;
     private string? _error;
     private string? _installedVersion;
-    private string? _why;
+    private PackagePathTreeViewModel? _why;
+    private string? _transitiveVersion;
     private bool _useVersionOverride;
     private bool _applying;
 
@@ -1394,6 +1515,8 @@ public sealed class PackageDetailsViewModel : ObservableObject
         InstallCommand = new RelayCommand(() => _ = owner.InstallAsync(this), () => CanInstall);
         UninstallCommand = new RelayCommand(() => _ = owner.UninstallAsync(this), () => CanUninstall);
         OpenLinkCommand = new RelayCommand(url => owner.OpenUrl((string)url!), url => url is string { Length: > 0 });
+        ShowInDependencyGraphCommand = new RelayCommand(() => owner.ShowInDependencyGraph(id));
+        ShowInSolutionExplorerCommand = new RelayCommand(() => owner.ShowInSolutionExplorer(id));
     }
 
     public string Id { get; }
@@ -1411,6 +1534,10 @@ public sealed class PackageDetailsViewModel : ObservableObject
     public ICommand UninstallCommand { get; }
 
     public ICommand OpenLinkCommand { get; }
+
+    public ICommand ShowInDependencyGraphCommand { get; }
+
+    public ICommand ShowInSolutionExplorerCommand { get; }
 
     public PackageVersionChoice? SelectedVersion
     {
@@ -1464,11 +1591,23 @@ public sealed class PackageDetailsViewModel : ObservableObject
 
     public bool IsInstalled => _installedVersion is not null;
 
-    public string InstalledText => _installedVersion is null ? Localizer.Get("msg.packageManagerViewModel.notInstalled", "Not installed") : Localizer.Format("msg.packageManagerViewModel.installedVersion", "Installed: {0}", _installedVersion);
+    public string InstalledText => _transitiveVersion is not null ? Localizer.Format("msg.packageManagerViewModel.transitiveVersion", "Transitive: {0}, not referenced by the project itself", _transitiveVersion)
+        : _installedVersion is null ? Localizer.Get("msg.packageManagerViewModel.notInstalled", "Not installed") : Localizer.Format("msg.packageManagerViewModel.installedVersion", "Installed: {0}", _installedVersion);
 
     public bool IsGlobal { get; set; }
 
-    public bool IsTransitiveOnly { get; set; }
+    /// <summary>The restored version of a package the project gets without referencing it; null for any other.</summary>
+    public string? TransitiveVersion
+    {
+        get => _transitiveVersion;
+        set
+        {
+            if (SetField(ref _transitiveVersion, value))
+            {
+                OnPropertyChanged(nameof(InstalledText));
+            }
+        }
+    }
 
     public bool IsCentral { get; set; }
 
@@ -1483,8 +1622,8 @@ public sealed class PackageDetailsViewModel : ObservableObject
         set => SetField(ref _useVersionOverride, value);
     }
 
-    /// <summary>"Why is this here": the dependency chains to a transitive package.</summary>
-    public string? Why
+    /// <summary>"Why is this package here": the ways from the project's references to a transitive package.</summary>
+    public PackagePathTreeViewModel? Why
     {
         get => _why;
         set

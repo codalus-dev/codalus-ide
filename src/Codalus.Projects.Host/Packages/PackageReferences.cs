@@ -138,19 +138,6 @@ internal static class PackageReferences
             [.. transitive.OrderBy(t => t.Key, StringComparer.OrdinalIgnoreCase).Select(t => new TransitivePackage(t.Key, t.Value.Version, [.. t.Value.Frameworks]))]);
     }
 
-    public static PackageWhyResult Why(Evaluation evaluation, string id)
-    {
-        var graph = PackageGraph.TryLoad(evaluation.Outer.GetPropertyValue("ProjectAssetsFile"))
-                    ?? throw new InvalidOperationException($"{Path.GetFileName(evaluation.Outer.FullPath)} has not been restored.");
-        var paths = new List<PackageWhyPath>();
-        foreach (var framework in graph.Frameworks)
-        {
-            paths.AddRange(PackageGraph.Paths(framework, id).Select(chain => new PackageWhyPath(framework.Name, chain)));
-        }
-
-        return new PackageWhyResult([.. paths]);
-    }
-
     // ------------------------------------------------------------------ editing
 
     /// <summary>

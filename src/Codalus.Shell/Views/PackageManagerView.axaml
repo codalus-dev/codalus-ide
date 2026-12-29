@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Codalus.Shell.ViewModels"
              xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:views="using:Codalus.Shell.Views"
              x:Class="Codalus.Shell.Views.PackageManagerView"
              x:DataType="vm:PackageManagerViewModel">
   <UserControl.Styles>
@@ -144,6 +145,13 @@
     <Grid ColumnDefinitions="2*,4,3*">
       <!-- The package list. -->
       <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="8,4" IsVisible="{Binding CanGroupBySource}">
+          <TextBlock x:Name="GroupByLabel" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" Text="{l:T packageManager.groupBy}" />
+          <controls:SegmentedControl x:Name="GroupBy" HorizontalAlignment="Left" SelectedIndex="{Binding GroupIndex}" AutomationProperties.Name="{l:T packageManager.groupBy}">
+            <controls:SegmentedControlItem Content="{l:T packageManager.groupByNone}" ToolTip.Tip="{l:T packageManager.groupByNoneTip}" />
+            <controls:SegmentedControlItem Content="{l:T packageManager.groupBySource}" ToolTip.Tip="{l:T packageManager.groupBySourceTip}" />
+          </controls:SegmentedControl>
+        </DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="8,4" IsVisible="{Binding IsUpdatesTab}">
           <CheckBox Content="{l:T packageManager.selectAllPackages}" IsChecked="{Binding SelectAllUpdates}" />
           <Button Grid.Column="1" Content="{l:T packageManager.update}" Command="{Binding UpdateSelectedCommand}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="{l:T packageManager.updateSelectedPackages}" />
@@ -185,7 +193,8 @@
                         </DockPanel>
                         <TextBlock Classes="muted" Margin="6,0,0,0" FontSize="{DynamicResource Shell.FontSize.Small}" VerticalAlignment="Center" Text="{Binding Byline}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Byline}" />
                       </DockPanel>
-                      <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                      <TextBlock x:Name="From" Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding From}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding From}" IsVisible="{Binding HasFrom}" />
+                      <TextBlock Classes="muted" FontSize="{DynamicResource Shell.FontSize.Small}" Text="{Binding Description}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
                     <StackPanel Grid.Column="3" Spacing="3" Margin="8,0,0,0" HorizontalAlignment="Right">
                       <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
@@ -283,9 +292,42 @@
               </StackPanel>
             </Border>
 
-            <StackPanel Spacing="2" IsVisible="{Binding HasWhy}">
+            <StackPanel Spacing="6" IsVisible="{Binding HasWhy}">
               <TextBlock FontWeight="SemiBold" Text="{l:T packageManager.whyIsThisPackageHere}" />
-              <TextBlock FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" TextWrapping="Wrap" Text="{Binding Why}" />
+              <Border BorderThickness="1" BorderBrush="{DynamicResource Shell.Border}" CornerRadius="3" Padding="0,2">
+                <views:TreeRowsList x:Name="WhyTree" ItemsSource="{Binding Why.Rows}" Background="Transparent" MaxHeight="360"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T packageManager.whyIsThisPackageHere}">
+                  <views:TreeRowsList.Styles>
+                    <Style Selector="ListBoxItem" x:DataType="vm:PackagePathRow">
+                      <Setter Property="Padding" Value="0" />
+                      <Setter Property="MinHeight" Value="{DynamicResource Shell.Size.TreeRow}" />
+                      <Setter Property="VerticalContentAlignment" Value="Center" />
+                      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                    </Style>
+                    <Style Selector="TextBlock.target">
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </Style>
+                  </views:TreeRowsList.Styles>
+                  <views:TreeRowsList.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PackagePathRow">
+                      <DockPanel Margin="{Binding Indent}" Background="Transparent" ToolTip.Tip="{Binding ToolTip}">
+                        <Border DockPanel.Dock="Left" Classes="chevron" Width="16" Height="18" Background="Transparent">
+                          <controls:Icon Kind="{Binding Chevron}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <controls:Icon DockPanel.Dock="Left" Margin="4,0" Kind="{Binding Icon}" VerticalAlignment="Center" />
+                        <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes.target="{Binding IsTarget}">
+                          <Run Text="{Binding Name}" />
+                          <Run Text="{Binding Detail}" FontSize="{DynamicResource Shell.FontSize.Small}" FontWeight="Normal" Classes="muted" />
+                        </TextBlock>
+                      </DockPanel>
+                    </DataTemplate>
+                  </views:TreeRowsList.ItemTemplate>
+                </views:TreeRowsList>
+              </Border>
+              <WrapPanel>
+                <Button x:Name="ShowInGraphButton" Margin="0,0,8,4" Content="{l:T packageManager.showInDependencyGraph}" Command="{Binding ShowInDependencyGraphCommand}" />
+                <Button x:Name="ShowInExplorerButton" Margin="0,0,0,4" Content="{l:T packageManager.showInSolutionExplorer}" Command="{Binding ShowInSolutionExplorerCommand}" />
+              </WrapPanel>
             </StackPanel>
 
             <TextBlock FontWeight="SemiBold" Text="{l:T packageManager.description}" />

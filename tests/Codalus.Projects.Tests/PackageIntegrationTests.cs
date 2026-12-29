@@ -384,8 +384,10 @@ public sealed class PackageIntegrationTests : IAsyncLifetime
         Assert.Equal("1.1.0", plain.Packages[0].Resolved);
         var text = Assert.Single(plain.Transitive);
         Assert.Equal(("Codalus.Sample.Text", "1.0.0"), (text.Id, text.Resolved));
-        var why = Assert.Single(await _packages.WhyAsync(Plain, "Codalus.Sample.Text", Timeout()));
-        Assert.Equal(["Codalus.Sample.Greeting/1.1.0", "Codalus.Sample.Text/1.0.0"], why.Chain);
+        await WaitUntilAsync(() => _service.Projects.GetValueOrDefault(Plain)?.Packages.Length == 2);
+        var origins = PackageOrigins.Of(_service.Projects[Plain], "net10.0");
+        var step = Assert.Single(origins.PathsTo("Codalus.Sample.Text"));
+        Assert.Equal(("Codalus.Sample.Greeting", "1.1.0", "Codalus.Sample.Text", "1.0.0"), (step.Name, step.Version, step.Next[0].Name, step.Next[0].Version));
     }
 
     /// <summary>
