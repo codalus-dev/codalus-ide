@@ -102,7 +102,9 @@ case "$status" in
   *) echo "netcoredbg for $rid couldn't be downloaded (exit $status)." >&2; exit "$status" ;;
 esac
 # The x64 debugger, for the programs of .NET 5 and earlier that run as x64 under Rosetta 2 (M33, ADR 0030).
-if [ "$rid" = osx-arm64 ] && [ -d "$app/debugger" ] && "$repo/eng/get-netcoredbg.sh" --x64 "$stage/netcoredbg-x64"; then
+# A failed download stops the package, as above: it never ships without a debugger it should have.
+if [ "$rid" = osx-arm64 ] && [ -d "$app/debugger" ]; then
+  "$repo/eng/get-netcoredbg.sh" --x64 "$stage/netcoredbg-x64"
   cp -R "$stage/netcoredbg-x64" "$app/debugger/x64"
 fi
 
