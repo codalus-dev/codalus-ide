@@ -53,14 +53,16 @@ echo "== zypper ($channel) in openSUSE Tumbleweed"
   }
   # openSUSE's own repositories first, while they're the only ones: their download server can time out (run
   # 52429448611, where zypper then skipped them and said that nothing provides fontconfig). That says nothing about
-  # Codalus's repository, so they are asked for up to 3 times, and the error names them. The install reads what this
-  # downloaded.
+  # Codalus's repository, so they are asked for up to 3 times, and the error names them. download.opensuse.org sends
+  # each network to a mirror near it, so the same file timed out again 3 hours later: after the first try they are read
+  # from openSUSE's own server without mirrors. The install reads what this downloaded.
   for attempt in 1 2 3; do
     code=0
     zypper --non-interactive refresh > /tmp/zypper.log 2>&1 || code=\$?
     [ \$code -ne 0 ] || break
     echo \"openSUSE's own repositories couldn't be read (attempt \$attempt of 3)\"
     [ \$attempt -lt 3 ] || (exit \$code) || failed
+    sed -i 's|//download\.opensuse\.org/|//downloadcontent.opensuse.org/|' /etc/zypp/repos.d/repo-*.repo
     sleep 15
   done
   rpm --import /site/codalus-packages.asc
