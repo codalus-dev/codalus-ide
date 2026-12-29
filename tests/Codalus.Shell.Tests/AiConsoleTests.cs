@@ -24,7 +24,7 @@ namespace Codalus.Shell.Tests;
 /// consoles that come back with their conversation, a CLI that isn't installed or sits inside the workspace, references
 /// typed into the prompt, and the entry points.
 /// </summary>
-public sealed class AiConsoleTests
+public sealed partial class AiConsoleTests
 {
     private static string ShellDll => Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "bin", ShellFixture.Configuration, Codalus.Tests.RepoBuild.TargetFramework, "codalus.dll");
 
@@ -345,6 +345,20 @@ public sealed class AiConsoleTests
         await ShellFixture.PumpUntil(() => console.Tabs.Count == 0 && console.CanConnect, 20);
         Assert.Contains("No agent with a CLI of its own is connected", console.Notice, StringComparison.Ordinal);
         Assert.Equal(false, f.Shell.Workbench.Context.GetValue("aiConsoleAvailable"));
+    }
+
+    [AvaloniaFact]
+    public void A_terminal_shown_for_the_first_time_has_its_size_at_once()
+    {
+        // Not after the pause that waits for a window's resize to end: a prompt typed meanwhile was laid out for the
+        // default width and cut when the terminal narrowed.
+        var control = new Codalus.Shell.Terminal.TerminalControl();
+        var before = control.Columns;
+        var window = new Window { Width = 300, Height = 200, Content = control };
+        window.Show();
+        window.UpdateLayout();
+        Assert.InRange(control.Columns, 10, before - 1);
+        window.Close();
     }
 
     [AvaloniaFact]

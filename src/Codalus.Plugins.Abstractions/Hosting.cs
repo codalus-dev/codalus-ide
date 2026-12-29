@@ -355,6 +355,9 @@ public sealed record WorkItem(string Number, string Title, string Reference, str
 
     /// <summary>Who it is assigned to.</summary>
     public string? AssignedTo { get; init; }
+
+    /// <summary>What it says, as text or Markdown (since API 1.9.0): Hand to Agent gives it to the agent.</summary>
+    public string? Description { get; init; }
 }
 
 /// <summary>Where a repository can be created.</summary>

@@ -124,6 +124,7 @@ public sealed partial class ShellHost
         if (ClaudeToolHook.Read(hook) is { } report)
         {
             AgentActivity.Report(source, report);
+            AddAgentHistoryStep(source, report);
         }
     }
 
@@ -168,6 +169,11 @@ public sealed partial class ShellHost
             var path = WorkspacePath(relative, Solutions.Solution?.Directory);
             if (File.Exists(path))
             {
+                if (source != ChatTurnSource)
+                {
+                    AddAgentHistoryStep(source, new AgentReport(AgentDoing.Reading, path)); // AI Chat's own steps have it
+                }
+
                 AgentActivity.Report(source, new AgentReport(null) { Files = [(path, AgentFileMark.Read, args.TryGetProperty("line", out var line) && line.ValueKind == JsonValueKind.Number && line.TryGetInt32(out var at) && at > 0 ? at : null)] });
             }
         }

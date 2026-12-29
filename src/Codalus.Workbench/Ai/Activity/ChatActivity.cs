@@ -73,6 +73,10 @@ public sealed class ChatActivity
         }
     }
 
+    /// <summary>What a step did, as a console's hook says it; null while it runs, and for one that was refused or failed.</summary>
+    public static AgentReport? Step(AiAgentStep step, string root) =>
+        step.Outcome is null || step.IsError || step.Outcome == "cancelled" ? null : new AgentReport(Doing(step), Target(step, root));
+
     private static AgentDoing Doing(AiAgentStep step) => (step.Kind ?? step.Tool) switch
     {
         "read" or "read_file" => AgentDoing.Reading,

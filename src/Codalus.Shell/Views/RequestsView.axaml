@@ -67,6 +67,7 @@
       <DockPanel Grid.Row="2" Height="260" IsVisible="{Binding HasSelection}" x:Name="Details">
         <DockPanel DockPanel.Dock="Top" Margin="6,2">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+            <Button Content="{l:T sendToAgent.sendToAgent}" Click="OnSendToAgent" IsVisible="{Binding CanSendToAgent, Source={x:Static l:AiUi.Current}}" ToolTip.Tip="{l:T requests.sendToAgentTip}" />
             <Button Content="{l:T requests.goToEndpoint}" Click="OnGoToEndpoint" IsEnabled="{Binding HasEndpoint}" ToolTip.Tip="{l:T requests.goToEndpointTip}" />
             <Button Content="{l:T requests.copyAsHttp}" Click="OnCopyAsHttp" ToolTip.Tip="{l:T requests.copyAsHttpTip}" />
             <Button Content="{l:T requests.copy}" Click="OnCopy" ToolTip.Tip="{l:T requests.copyTip}" />

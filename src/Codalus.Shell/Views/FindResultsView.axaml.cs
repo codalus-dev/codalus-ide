@@ -4,7 +4,9 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Codalus.Shell.Controls;
+using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -25,6 +27,19 @@ public sealed partial class FindResultsView : UserControl, IPaneView
                 case Key.Left or Key.Right when Page is { } page && List.SelectedItem is FindResultRow { IsCollapsible: true } header:
                     e.Handled = page.SetExpanded(header, e.Key == Key.Right);
                     break;
+            }
+        };
+
+        List.ContextRequested += (_, e) =>
+        {
+            if (e.Source is StyledElement { DataContext: FindResultRow under })
+            {
+                List.SelectedItem = under;
+            }
+
+            if (List.SelectedItem is FindResultRow row)
+            {
+                MenuEntry.OpenRowMenu(new ContextMenu { ItemsSource = MenuItems(row) }, List, e);
             }
         };
 
@@ -54,6 +69,26 @@ public sealed partial class FindResultsView : UserControl, IPaneView
     }
 
     private FindResultsPage? Page => (DataContext as FindResultsViewModel)?.CurrentPage;
+
+    /// <summary>The items of a row's menu (tests): Send to Agent sends every result the page shows.</summary>
+    internal List<Control> MenuItems(FindResultRow row)
+    {
+        var items = new List<Control>
+        {
+            row.IsHeader
+                ? MenuEntry.Create(row.IsExpanded ? Localizer.Get("findResults.collapse", "Collapse") : Localizer.Get("findResults.expand", "Expand"), row.IsExpanded ? "chevron-down" : "chevron-right", click: Activate)
+                : MenuEntry.Create(Localizer.Get("findResults.goToResult", "Go to Result"), "go-to", click: Activate),
+            MenuEntry.Create(Localizer.Get("findResults.copy", "Copy"), "copy", click: () => _ = TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard
+                ? SafeClipboard.TrySetTextAsync(clipboard, row.IsHeader ? row.Path : $"{row.Path}({row.Line},{row.Column}): {row.Text.Trim()}") : Task.CompletedTask),
+        };
+        if (SendToAgentActions.IsAvailable && Page is { HasMatches: true })
+        {
+            items.Add(new Separator());
+            items.Add(MenuEntry.Create(Localizer.Get("findResults.sendAll", "Send Results to Agent"), "send", click: () => _ = SendToAgentActions.Send?.Invoke(FindResultsViewModel.ToolWindowId)));
+        }
+
+        return items;
+    }
 
     /// <summary>Opens the selected match, or collapses or expands the selected header.</summary>
     private void Activate()

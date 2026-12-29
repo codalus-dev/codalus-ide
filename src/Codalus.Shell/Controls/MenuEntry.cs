@@ -2,6 +2,7 @@ using System.Windows.Input;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 
 namespace Codalus.Shell.Controls;
@@ -85,6 +86,23 @@ public static class MenuEntry
         var item = Create(title, null);
         item.IsEnabled = false;
         return item;
+    }
+
+    /// <summary>
+    /// Opens a list's row menu: at the pointer, or from the keyboard (Shift+F10, the Menu key) under the selected row
+    /// rather than where the pointer last was.
+    /// </summary>
+    public static void OpenRowMenu(ContextMenu menu, ListBox list, ContextRequestedEventArgs e)
+    {
+        e.Handled = true;
+        if (!e.TryGetPosition(list, out _) && list.SelectedItem is { } row && list.ContainerFromItem(row) is Control container)
+        {
+            menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
+            menu.Open(container);
+            return;
+        }
+
+        menu.Open(list);
     }
 
     /// <summary>An entry's header: its title, and its shortcut on the right in muted text.</summary>

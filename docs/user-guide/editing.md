@@ -132,6 +132,7 @@ Plugins can add languages, grammars and language servers ([plugins.md](../plugin
 - **Search Find Results**, the box at the right of the toolbar, shows only the matches whose code or file name contains its text, under their files' headers; the headers' counts and the summary below count what's shown.
 - **Tree** or **List**: Tree groups the matches by **Group by**: **File** (a header per file, the default), **Path and file** (a header per folder, below the folder searched or the solution's, with its files under it), or **None**. Each header shows its folder or file icon and how many matches it holds. Headers collapse and expand: click the chevron, double-click the header, or use `Left` and `Right`. Next and Previous skip what's collapsed. **List** shows the matches in one flat list with each file's full path in the File column.
 - **Keep Results** (the pin) keeps the current results: the next Find All opens a new page, **Find Results 2**, and so on, shown as tabs at the top of the window, each with its count. A kept page stays until you close its tab; Modify Find on it brings back its own search. Closing the last page clears it.
+- **A row's menu** (right-click, or `Shift+F10`) goes to the match, copies it, or sends the matches shown to your coding agent ([Send to Agent](ai.md#send-to-agent)).
 - **Clear All** empties the page, and **Stop Searching** stops a search that is still running.
 
 ## Find All References
@@ -224,7 +225,7 @@ A code fix can fix every occurrence of its problem at once, as in the classic ID
 ## Bookmarks and the Task List
 
 - **Bookmarks**: `Ctrl+K Ctrl+K` toggles one on the caret's line; `Ctrl+K Ctrl+N` and `Ctrl+K Ctrl+P` go to the next and previous; `Ctrl+K Ctrl+L` clears them. The Bookmarks window (View menu) lists them with their folder; `F2` names one and `Delete` removes it. Bookmarks belong to the open solution and come back with it (in `.codalus/state/`, see [What a solution reopens with](solutions.md#what-a-solution-reopens-with)); bookmarks in files opened without a solution are kept in your user data.
-- **Task List** (View menu): the `TODO`, `HACK` and `UNDONE` comments in the solution's files, unsaved edits included. **Refresh** scans again; type to filter. The tokens are a setting (**Task List → Tokens**).
+- **Task List** (View menu): the `TODO`, `HACK` and `UNDONE` comments in the solution's files, unsaved edits included. **Refresh** scans again; type to filter. Double-click a row, or press `Enter`, to go to it. The tokens are a setting (**Task List → Tokens**). With a coding agent connected, **Hand to Agent…** in the rows' menu makes each selected comment a task for an agent ([Handing work over](ai.md#agents-several-tasks-at-once)).
 
 ## Analysis
 

@@ -2,7 +2,7 @@
 
 Plugins extend Codalus IDE with commands, menus, key bindings, settings, tool windows, notifications, output channels and status bar items. This guide walks through the sample in [`samples/plugins/HelloWorld`](../samples/plugins/HelloWorld). The design and its reasons are in [ADR 0003](adr/0003-plugin-api.md), and the wire protocol is in [plugin-protocol.md](plugin-protocol.md).
 
-**API version 1.8.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0`, `^1.5.0`, `^1.6.0`, `^1.7.0` or `^1.8.0` when you use what that version added. See the [changelog](#changelog).
+**API version 1.9.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0`, `^1.5.0`, `^1.6.0`, `^1.7.0`, `^1.8.0` or `^1.9.0` when you use what that version added. See the [changelog](#changelog).
 
 ## How plugins run
 
@@ -391,7 +391,7 @@ Since 0.2.6 ([ADR 0031](adr/0031-git-hosting-and-repository-features.md)):
 
 - **`Hosting`: Git hosting providers.** Declare the provider in the manifest (`contributes.hostingProviders`), then `RegisterProvider` an instance of your `HostingProvider` subclass when the plugin activates. The shell shows the Accounts page, the Pull Requests and Work Items windows, review comments in editors, CI status and `#` completion in commit messages; the provider talks to its host.
   - Required: `ResolveRepository` (the repository a remote URL points to, or null when it's another host's), `GetAccountAsync` (from the stored session; no network call), `SignInAsync` (the OAuth device flow: show the code with the `IDeviceCodePrompt` the shell passes, then poll the host) and `SignOutAsync`.
-  - Optional (the defaults throw `NotSupportedException`, and the shell leaves the feature out): `SignInWithTokenAsync`, `SignInIntegratedAsync` (since 1.2.0: the operating system's user, through Negotiate, on a self-hosted server; the manifest's `integratedSignIn` shows the button), `GetRepositoryInfoAsync`, `GetPullRequestsAsync` (all, mine, review requested), `GetPullRequestAsync` (description, review threads on file lines, conversation), `GetCheckoutAsync` (a remote or a fork's URL, a ref, the local branch), `CreatePullRequestAsync`, `GetBranchStatusAsync`, `GetWorkItemsAsync` (assigned to the user, or by number or words), `GetOwnersAsync` and `PublishAsync`.
+  - Optional (the defaults throw `NotSupportedException`, and the shell leaves the feature out): `SignInWithTokenAsync`, `SignInIntegratedAsync` (since 1.2.0: the operating system's user, through Negotiate, on a self-hosted server; the manifest's `integratedSignIn` shows the button), `GetRepositoryInfoAsync`, `GetPullRequestsAsync` (all, mine, review requested), `GetPullRequestAsync` (description, review threads on file lines, conversation), `GetCheckoutAsync` (a remote or a fork's URL, a ref, the local branch), `CreatePullRequestAsync`, `GetBranchStatusAsync`, `GetWorkItemsAsync` (assigned to the user, or by number or words; since 1.9.0 with a `Description`, which Hand to Agent gives the agent), `GetOwnersAsync` and `PublishAsync`.
   - Throw `HostingAuthenticationException` when the stored session is no longer valid: the shell forgets the account and asks the user to sign in again.
 - **`Secrets`: the plugin's own secrets** (`GetAsync`, `StoreAsync`, `DeleteAsync` by key), kept in the OS credential store: Windows Credential Manager, the macOS Keychain, or the Secret Service through libsecret. Never write a token anywhere else.
 
@@ -518,6 +518,10 @@ Plugins are NuGet packages of type `CodalusPlugin` ([ADR 0060](adr/0060-plugin-d
 - An update is a new version: installed copies update at their next start.
 
 ## Changelog
+
+### 1.9.0 (Codalus IDE 1.8)
+
+Added: `WorkItem.Description`, what an issue or work item says, as text or Markdown. A hosting provider that sets it in `GetWorkItemsAsync` gives **Hand to Agent** more than the title; the IDE keeps the first 20,000 characters. `PublicAPI.txt` adds the property. Plugins built for 1.0 to 1.8 keep working.
 
 ### 1.8.0 (Codalus IDE 1.6)
 

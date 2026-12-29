@@ -20,7 +20,7 @@ Git → Git Changes (`Ctrl+0 Ctrl+G`).
 - **The Changes menu (⋯)**: **Open File as Default Action** (double-click opens the file instead of its diff, at its first change: the first line that differs from the staged version, or from the last commit for a staged file), **Switch to List View** (Name and Path columns; click a title to sort, again for the other way, and drag its right edge to resize the column in both lists) or back to the tree, and **Show Filter** (only the files whose path contains the text, applied once typing pauses).
 - **Stashes**: double-click one to apply it; right-click to apply, pop or drop it. **Drop All** drops every stash.
 - **An operation in progress** (a merge, rebase, cherry-pick or revert) shows a banner with **Continue**, **Skip** (to leave out the commit that stopped it) and **Abort**.
-- **Merge Conflicts**: double-click one to open it in the merge editor, or right-click it, or a folder of them, to take one side's whole files.
+- **Merge Conflicts**: double-click one to open it in the merge editor, or right-click it, or a folder of them, to take one side's whole files. A file's menu can also hand the conflict to your coding agent ([Send to Agent](ai.md#send-to-agent)).
 
 ## The branch drop-down
 
@@ -87,12 +87,13 @@ git config --global core.editor "codalus --wait"
 Git → View History (`Ctrl+0 Ctrl+H`), **View all commits** in Git Changes and a branch's **View History** open the [Git Repository](#managing-branches) document with the branch selected (the current one by default), its history beside the tree. The history has the classic IDE's columns: **Branch / Tag** (the current branch highlighted; a commit with more branches and tags than fit shows the first eight, and its tooltip names them all), **Graph**, **Message**, **Author**, **Date** and **ID**. Drag a title's right edge to resize its column (Message takes the rest; Graph widens with the branches); the history keeps its order.
 - **The toolbar**: **Refresh**; **Show All Branches**, the commits of every branch in one graph; whether the Branch / Tag column shows remote branches and tags. The toggles are remembered (`git.history.showAllBranches`, `git.history.showRemoteBranches`, `git.history.showTags`).
 - **Filter History** shows the commits whose message or author contains the text, or the commit whose ID starts with it (`98aa44a1`), even one that isn't on the branch.
-- **Double-click a commit, or press `Enter`** (or **View Commit Details** on its menu) to open it in a tab of its own, "Commit 98aa44a1": the diff of the selected file against the commit's parent on the left, and on the right its ID with **Revert**, **Reset** (keeping changes staged, keeping changes, or discarding them) and **⋯** (cherry-pick, checkout, new branch, tag, copy the ID), its message, its author and committer with their dates, and **Changes (n)**, the files it changed as a tree, every folder open, with the [same keys as Git Changes'](#the-git-changes-window); select a file for its diff (the first is selected when the tab opens). A commit of 10,000 files opens without a pause, and the tab keeps its selection and folders when you switch away and back. With AI on, **Explain** asks AI Chat about the commit (its message and diff, the AI exclusions applied).
+- **Double-click a commit, or press `Enter`** (or **View Commit Details** on its menu) to open it in a tab of its own, "Commit 98aa44a1": the diff of the selected file against the commit's parent on the left, and on the right its ID with **Revert**, **Reset** (keeping changes staged, keeping changes, or discarding them) and **⋯** (cherry-pick, checkout, new branch, tag, copy the ID), its message, its author and committer with their dates, and **Changes (n)**, the files it changed as a tree, every folder open, with the [same keys as Git Changes'](#the-git-changes-window); select a file for its diff (the first is selected when the tab opens). A commit of 10,000 files opens without a pause, and the tab keeps its selection and folders when you switch away and back. A commit that has a coding agent's changes lists its **Agent Sessions** (from 1.8): a click opens the prompt in [Agent History](ai.md#agent-history). With AI on, **Explain** asks AI Chat about the commit (its message and diff, the AI exclusions applied).
 - **On a commit** (right-click): View Commit Details, Compare with Previous, Checkout, New Branch Here, Create Tag, Cherry-Pick, Revert, Reset (keeping changes staged, keeping changes, or discarding them, after a confirmation), Interactive Rebase from Here, Copy Commit Hash.
 - **Compare commits**: `Ctrl`+click or `Shift`+click selects several commits; with two selected, **Compare Commits** on the menu opens a document named "1a2b3c4d → 5e6f7a8b" with the files they differ in, the older first, as a tree or a list with their status letters; double-click one for its diff, the older commit on the left. **Compare with Previous** does the same for one commit and its parent (the first, for a merge). With several commits selected, the commands that act on one commit are disabled.
 - **File history**: Git → View File History, or the Solution Explorer's context menu, for the active file or a folder, in a tab of its own with the same columns, filter and commit details. Renames are followed.
 - **Line history**: select lines and choose View Line History (editor context menu): only the commits that changed them.
 - **Show Commit for Line**: the tab of the commit that last changed the caret's line, from blame.
+- **Show Agent Session for Line** (from 1.8): the prompt that had an agent write the caret's line, committed or not ([Agent History](ai.md#agent-history)).
 - **Compare with Branch or Commit**: the active file against its version on a branch, a tag, or any commit.
 
 ## Stash, rebase, tags and remotes
@@ -134,6 +135,8 @@ Git → Worktrees lists the repository's worktrees: their folder, branch, and wh
 - **Add** a worktree for a new branch or an existing one, in a folder next to the repository.
 - **Open** opens its solution in this window; **Open in New Window** starts another Codalus IDE on it.
 - **Lock** (with a reason) and **Unlock**; **Remove** (a worktree with changes asks again before forcing); **Prune** forgets worktrees whose folders are gone.
+
+The [Agents window](ai.md#agents-several-tasks-at-once) makes worktrees of its own for the tasks you give agents, and removes them when you merge or discard a task.
 
 ## Git LFS
 
@@ -178,7 +181,7 @@ The repository's host is found from its remotes (`origin` first). Then:
 - **Review comments in the editor**: when the current branch has an open pull request, its unresolved review comments show at the end of their lines (◆ who: what). Click one for the whole thread. Settings: `hosting.reviewComments`, `hosting.showResolvedComments`.
 - **Create Pull Request** (Git Changes' pull request button, the Git menu, or the Pull Requests window's toolbar): a title (from the branch name), a description in Markdown, the branch to merge into (the default branch first), draft. The branch is pushed first if it needs to be. Once it's created, the form is done: its fields lock, **Create Pull Request** goes away, and it links to the new pull request with **Open in Browser** and **Show in Pull Requests**, where it's selected. When the branch already has an open pull request into the branch you chose, the form says so with the same two links and doesn't offer **Create Pull Request**, as the host would refuse a second one; pushing to the branch updates that one, or choose another branch to merge into.
 - **CI status**: the current branch's checks (GitHub check runs and statuses, Azure Pipelines builds, GitLab's latest pipeline) in the status bar and Git Changes; click for the list, and pick one to open it. It's read again when you switch branches, push, and every `hosting.statusRefreshSeconds` (120). `hosting.ciStatus` turns it off.
-- **Work Items** (Git → Work Items): the issues or work items assigned to you, or found by number or words. **Mention in Commit Message** adds its reference to the commit message.
+- **Work Items** (Git → Work Items): the issues or work items assigned to you, or found by number or words. **Mention in Commit Message** adds its reference to the commit message. With a coding agent connected, **Hand to Agent…** makes the selected ones tasks for an agent, with their descriptions ([Handing work over](ai.md#agents-several-tasks-at-once)).
 - **`#` in the commit message** completes issues and work items: type `#` and a number or words, then pick one (Up, Down, Enter).
 
 `hosting.enabled` turns all of this off: no call is made to any host.
@@ -230,13 +233,13 @@ Each file, project and the solution show their state in a column just left of th
   - **Stage Lines** stages the change at the diff's caret, or the lines you select. As in the diff, the file is saved first, and nothing is staged if saving changed its text.
   - **Undo Lines** puts the staged version's lines back in the editor. It doesn't ask and doesn't save: it's an edit like any other, so Undo (`Ctrl+Z`; `⌘Z` on macOS) brings the lines back.
   - Either one closes the peek. So do `Esc`, ×, and another click on the same marker; **Open** opens the diff as a document.
-- **Blame** (Git → Toggle Blame, `Ctrl+Shift+Alt+B`; `⌘⌥B` on macOS): the commit, author, date and summary of each block of lines. Lines you haven't committed say so.
+- **Blame** (Git → Toggle Blame, `Ctrl+Shift+Alt+B`; `⌘⌥B` on macOS): the commit, author, date and summary of each block of lines. Lines you haven't committed say so. Lines a coding agent wrote (from 1.8) have an agent icon: the tooltip has the prompt, and a click opens it in [Agent History](ai.md#agent-history).
 - **The editor's Git menu** (right-click → Git), as in the classic IDE, acts on the file you're editing:
   - **Commit or Stash…** opens [Git Changes](#the-git-changes-window).
   - **Undo Changes** takes the file back to the last commit, dropping both its staged and unstaged changes and any unsaved edits. It always asks first, with Cancel the default. A file the last commit doesn't have (untracked, or newly added) is deleted, and the question says so. It shows only while the file has changes, and never for a file with a merge conflict.
   - **View History**, **Compare with Unmodified…** and **Blame (Annotate)**: the file's [history](#history), its [diff](#diffs), and blame on or off.
   - **Ignore and Untrack item** adds the file to the repository's root `.gitignore` and, when git tracks it, removes it from the index. The file stays on disk, and its removal is staged for your next commit. It doesn't ask: the status bar says what it did, and you can undo it by unstaging the removal (or with Undo Changes) and removing the line from `.gitignore`. It shows only while git doesn't already ignore the file.
-  - Then Peek Change (the change peek above, at the caret's line), View Line History, Show Commit for Line and Compare with Branch or Commit ([History](#history)).
+  - Then Peek Change (the change peek above, at the caret's line), View Line History, Show Commit for Line, Show Agent Session for Line (once an agent session is kept) and Compare with Branch or Commit ([History](#history)).
 
 ## Branches and remotes
 

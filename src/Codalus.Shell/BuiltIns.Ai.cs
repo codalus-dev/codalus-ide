@@ -28,6 +28,8 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(AiChatViewModel.ToolWindowId, "AI Chat", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "sparkle" };
         yield return new ToolWindowDescriptor(AiConsoleViewModel.ToolWindowId, "AI Console", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "bot" };
         yield return new ToolWindowDescriptor(AgentChangesViewModel.ToolWindowId, "Agent Changes", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "history" };
+        yield return new ToolWindowDescriptor(AgentHistoryViewModel.ToolWindowId, "Agent History", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "agent-history" };
+        yield return new ToolWindowDescriptor(AgentTasksViewModel.ToolWindowId, "Agents", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "agents" };
         yield return new ToolWindowDescriptor(AiRequestsViewModel.ToolWindowId, "AI Requests", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "sparkle" };
     }
 
@@ -77,7 +79,16 @@ internal static partial class BuiltIns
         Add("ai.rules.import", "Import AGENTS.md Where Needed", shell.AddAgentRulesPointersAsync, Local);
         Add("ai.rules.refine", "Refine Agent Rules with an Agent", shell.RefineAgentRulesAsync, Local + " && aiConsoleAvailable");
         // Agent Changes (M88, ADR 0144): each agent turn's files, reviewed in a diff with Keep and Undo.
+        // Agents' tasks in worktrees of their own (M89, ADR 0158).
+        Add("ai.tasks.show", "Agents", () => Sync(shell.ShowAgentTasks));
+        Add("ai.tasks.new", "New Agent Task…", shell.NewAgentTaskAsync, "aiConsoleAvailable && gitRepository");
+        // The task inbox (M95, ADR 0161): the focused window's TODO, failed tests or issue as new tasks.
+        Add("ai.tasks.handOver", "Hand to Agent…", () => shell.HandToAgentAsync(null), "canHandToAgent");
+
         Add("ai.turns.show", "Agent Changes", () => Sync(shell.ShowAgentChanges));
+        // Agent History (M92, ADR 0160): the sessions once they end, and the one that wrote a line.
+        Add("ai.history.show", "Agent History", () => Sync(shell.ShowAgentHistory));
+        Add("ai.history.showForLine", "Show Agent Session for Line", shell.ShowAgentSessionAtCaretAsync, "gitRepository && activeDocumentKind == textFile && agentSessions");
         Add("ai.turns.clear", "Clear Agent Changes…", shell.ClearAgentTurnsAsync, "aiEnabled");
         const string Review = "activeDocumentKind == diff && diffTurnReview";
         Add("ai.turns.keepChange", "Keep Change", () => shell.OnDiffAsync(view => view.ApplyToChangeAsync(DiffAction.Keep)), Review);
@@ -115,6 +126,16 @@ internal static partial class BuiltIns
         Add("ai.generateCommitMessage", "Write the Commit Message with AI", shell.GenerateCommitMessageAsync, "aiEnabled && gitRepository");
         Add("ai.reviewChanges", "Review Changes with AI", shell.ReviewChangesWithAiAsync, "aiEnabled && gitRepository");
         Add("ai.explainTest", "Ask AI Why the Test Fails", shell.ExplainTestWithAiAsync, "aiEnabled && testExplorerSelection");
+
+        // Send to Agent (M90): what the focused pane has selected, or a conflicted file (Git Changes' menu gives its path).
+        commands.Register(
+            new CommandDescriptor("ai.sendToAgent", "Send to Agent", ContributionSource.Shell) { Category = "AI", Enablement = WhenClause.Parse("canSendToAgent") },
+            async (args, _) =>
+            {
+                var path = args.Count > 0 && args[0].ValueKind == System.Text.Json.JsonValueKind.String ? args[0].GetString() : null;
+                await Infrastructure.Ui.RunAsync(() => shell.SendToAgentAsync(path is null ? null : GitChangesViewModel.ToolWindowId, path)).ConfigureAwait(false);
+                return null;
+            });
 
         // External agents from templates (D43, ADR 0083): offered while AI is off too (Connect can turn it on).
         Add("ai.agents.connect", "Connect to an Agent…", () => shell.ConnectExternalAgentAsync());
@@ -161,15 +182,21 @@ internal static partial class BuiltIns
         [
             Item(view, "ai.console.show", "view") with { Order = 85 },
             Item(view, "ai.chat.show", "view") with { Order = 86 },
+            Item(view, "ai.tasks.show", "view") with { Order = 87 },
             MenuItemRule.ForSubmenu(tools, ToolsAiMenu, "AI", shell) with { Group = "1-data", Order = 50 },
             Item(ToolsAiMenu, "ai.console.show", "1-chat"),
             Item(ToolsAiMenu, "ai.console.new", "1-chat", "aiConsoleAvailable"),
+            Item(ToolsAiMenu, "ai.tasks.show", "1-chat"),
+            Item(ToolsAiMenu, "ai.tasks.new", "1-chat", "aiConsoleAvailable && gitRepository"),
             Item(ToolsAiMenu, "ai.chat.show", "1-chat"),
             Item(ToolsAiMenu, "ai.turns.show", "1-chat"),
+            Item(ToolsAiMenu, "ai.history.show", "1-chat"),
             Item(ToolsAiMenu, "ai.followAgent", "1-chat") with { Checked = WhenClause.Parse("followAgent") },
             Item(ToolsAiMenu, "ai.generateCommitMessage", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.reviewChanges", "1-chat", "aiEnabled"),
             Item(ToolsAiMenu, "ai.explainTest", "1-chat", "aiEnabled"),
+            Item(ToolsAiMenu, "ai.sendToAgent", "1-chat", "canSendToAgent"),
+            Item(ToolsAiMenu, "ai.tasks.handOver", "1-chat", "canHandToAgent"),
             Item(ToolsAiMenu, "ai.rules.generate", "1-rules", "solutionOpen"),
             Item(ToolsAiMenu, "ai.rules.import", "1-rules", "solutionOpen"),
             Item(ToolsAiMenu, "ai.rules.refine", "1-rules", "aiConsoleAvailable && solutionOpen"),

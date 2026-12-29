@@ -318,9 +318,9 @@ public sealed partial class ShellHost
                 }
             });
 
-        public (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent) => StartMcpServer(agent, null);
+        public (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent) => StartMcpServer(agent, null, ideTools: true);
 
-        public (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent, Func<string, string?, Task>? turns)
+        public (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent, Func<string, string?, Task>? turns, bool ideTools)
         {
             var token = McpBridge.NewSessionToken();
             var pipe = McpBridge.SessionPipeName(SingleInstance.PipeName(shell.Paths.State), token);
@@ -338,6 +338,12 @@ public sealed partial class ShellHost
                     }
 
                     return new Codalus.Workbench.Ai.Ide.IdeToolResult(string.Empty);
+                }
+
+                // A task's agent (M89, ADR 0158) has only its hooks: the tools act on the window's folder, not on its worktree.
+                if (!ideTools)
+                {
+                    throw new McpException("The IDE's tools aren't available to an agent's task.");
                 }
 
                 // An external agent's session pipe (M48, ADR 0079): only while it may run.

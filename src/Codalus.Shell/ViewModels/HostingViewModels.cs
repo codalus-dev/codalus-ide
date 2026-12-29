@@ -1243,6 +1243,9 @@ public sealed class WorkItemsViewModel : ObservableObject, IDisposable
 
     public bool HasSelection => _selected is not null;
 
+    /// <summary>All the rows selected, in the list's order (Hand to Agent takes them).</summary>
+    public IReadOnlyList<WorkItemRow> SelectedRows { get; set; } = [];
+
     /// <summary>Empty: the ones assigned to the user; otherwise a number or words.</summary>
     public string Search
     {

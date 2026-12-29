@@ -4,7 +4,9 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
 using Codalus.Shell.Controls;
@@ -21,6 +23,31 @@ namespace Codalus.Shell.Tests;
 public sealed partial class MenuEntryTests
 {
     private const string ControlsNamespace = "using:Codalus.Shell.Controls";
+
+    [AvaloniaFact]
+    public void A_row_menu_from_the_keyboard_opens_under_the_selected_row()
+    {
+        var list = new ListBox { ItemsSource = new[] { "one", "two", "three" }, SelectedIndex = 1 };
+        var window = new Window { Width = 400, Height = 300, Content = list };
+        window.Show();
+        window.UpdateLayout();
+        var menu = new ContextMenu { ItemsSource = new[] { MenuEntry.Create("Copy", "copy") } };
+        try
+        {
+            var request = new ContextRequestedEventArgs(); // Shift+F10, the Menu key: no pointer
+            MenuEntry.OpenRowMenu(menu, list, request);
+
+            Assert.True(request.Handled);
+            Assert.True(menu.IsOpen);
+            Assert.Equal(PlacementMode.BottomEdgeAlignedLeft, menu.Placement);
+            Assert.Same(list.ContainerFromIndex(1), Assert.IsType<Popup>(menu.Parent).PlacementTarget);
+        }
+        finally
+        {
+            menu.Close();
+            window.Close();
+        }
+    }
 
     [AvaloniaFact]
     public async Task Every_menu_lines_up_its_text_in_24_px_rows_with_or_without_icons()

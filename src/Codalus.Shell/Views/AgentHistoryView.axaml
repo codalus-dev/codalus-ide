@@ -1,0 +1,76 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:views="using:Codalus.Shell.Views"
+             x:Class="Codalus.Shell.Views.AgentHistoryView"
+             x:DataType="vm:AgentHistoryViewModel">
+  <!-- Agent History (M92, ADR 0160): the sessions, and beside them (above it in a narrow window) the selected one's turns. -->
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="play" Content="{l:T agentHistory.resume}" Command="{Binding ResumeCommand}" ToolTip.Tip="{l:T agentHistory.resumeTip}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="compare" Command="{Binding OpenCommand}" ToolTip.Tip="{l:T agentHistory.openTip}" AutomationProperties.Name="{l:T agentHistory.open}" />
+      <Border Classes="toolbarSeparator" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="trash" Command="{Binding DeleteCommand}" ToolTip.Tip="{l:T agentHistory.deleteTip}" AutomationProperties.Name="{l:T agentHistory.delete}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="clear-all" Command="{Binding ClearCommand}" ToolTip.Tip="{l:T agentHistory.deleteAll}" AutomationProperties.Name="{l:T agentHistory.deleteAll}" />
+      <TextBox x:Name="SearchBox" Classes="search" Width="220" Text="{Binding Search}" PlaceholderText="{l:T agentHistory.searchPlaceholder}" AutomationProperties.Name="{l:T agentHistory.search}" />
+    </controls:ToolbarPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="emptyState" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+    <Grid x:Name="Body" IsVisible="{Binding !HasMessage}">
+      <views:TreeRowsList x:Name="SessionList" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Selected}" Background="Transparent" BorderBrush="{DynamicResource Shell.Border}" AutomationProperties.Name="{l:T agentHistory.sessions}">
+        <views:TreeRowsList.Styles>
+          <Style Selector="ListBoxItem" x:DataType="vm:AgentHistorySessionViewModel">
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            <Setter Property="Padding" Value="8,4" />
+          </Style>
+        </views:TreeRowsList.Styles>
+        <views:TreeRowsList.ItemTemplate>
+          <DataTemplate x:DataType="vm:AgentHistorySessionViewModel">
+            <DockPanel Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+              <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <StackPanel>
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                <TextBlock Classes="muted small" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </views:TreeRowsList.ItemTemplate>
+      </views:TreeRowsList>
+      <GridSplitter x:Name="ListSplitter" Background="Transparent" />
+      <views:TreeRowsList x:Name="RowList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T agentHistory.session}">
+        <views:TreeRowsList.ContextMenu>
+          <ContextMenu>
+            <MenuItem controls:MenuEntry.Icon="compare" Header="{l:T agentHistory.open}" Command="{Binding OpenCommand}" />
+            <MenuItem controls:MenuEntry.Icon="file" Header="{l:T agentHistory.openFile}" Command="{Binding OpenFileCommand}" />
+            <MenuItem controls:MenuEntry.Icon="copy" Header="{l:T agentHistory.copy}" Command="{Binding CopyCommand}" />
+          </ContextMenu>
+        </views:TreeRowsList.ContextMenu>
+        <views:TreeRowsList.Styles>
+          <Style Selector="ListBoxItem" x:DataType="vm:AgentHistoryRowViewModel">
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            <Setter Property="MinHeight" Value="{DynamicResource Shell.Size.TreeRow}" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+          </Style>
+        </views:TreeRowsList.Styles>
+        <views:TreeRowsList.ItemTemplate>
+          <DataTemplate x:DataType="vm:AgentHistoryRowViewModel">
+            <Panel Background="Transparent" Margin="{Binding Indent}">
+              <DockPanel IsVisible="{Binding IsPrompt}" Margin="0,6,0,4">
+                <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,1,6,0" VerticalAlignment="Top" />
+                <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding Detail}" Margin="12,1,0,0" VerticalAlignment="Top" />
+                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tooltip}" />
+              </DockPanel>
+              <Grid ColumnDefinitions="Auto,Auto,*" IsVisible="{Binding IsLine}" ToolTip.Tip="{Binding Tooltip}">
+                <controls:Icon Kind="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Grid.ColumnSpan="{Binding LabelColumns}" Text="{Binding Label}" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" />
+              </Grid>
+            </Panel>
+          </DataTemplate>
+        </views:TreeRowsList.ItemTemplate>
+      </views:TreeRowsList>
+    </Grid>
+  </DockPanel>
+</UserControl>

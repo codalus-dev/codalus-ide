@@ -323,6 +323,8 @@ public sealed partial class ShellHost
 
             case "get_project_rules":
                 return new(await ProjectRulesTextAsync(args, root, cancellationToken).ConfigureAwait(true));
+            case "get_context":
+                return new(SentContexts.Describe(Str(args, "id")));
             case "get_build_output":
                 return new(BuildOutputText());
             case "find_symbols":
@@ -1480,7 +1482,7 @@ public sealed partial class ShellHost
                 if (frame.Source?.Path is { } path && IsInWorkspace(path, root))
                 {
                     sb.Append(string.Create(CultureInfo.InvariantCulture, $" at {Relative(path, root)}:{frame.Line}"));
-                    if (i == 0 && await lines.LineAsync(path, frame.Line - 1, CancellationToken.None).ConfigureAwait(true) is { } text)
+                    if (i == 0 && !await IsExcludedAsync(path, root, CancellationToken.None).ConfigureAwait(true) && await lines.LineAsync(path, frame.Line - 1, CancellationToken.None).ConfigureAwait(true) is { } text)
                     {
                         sb.Append(" → ").Append(text.Trim());
                     }

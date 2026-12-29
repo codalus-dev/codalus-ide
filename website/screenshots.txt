@@ -10,8 +10,14 @@ agent-activity.jpg        Linux     eng/showcase/agent-activity.sh
 agent-activity.mp4        Linux     eng/showcase/agent-activity.sh
 agent-changes.png         Linux     smoke-test-agent-changes.png
 agent-connect.png         Linux     agent-connect.png
+agent-history.jpg         Linux     eng/showcase/agent-history.sh
+agent-history.mp4         Linux     eng/showcase/agent-history.sh
 agent-rules.jpg           Linux     eng/showcase/agent-rules.sh
 agent-rules.mp4           Linux     eng/showcase/agent-rules.sh
+agent-tasks.jpg           Linux     eng/showcase/agent-tasks.sh
+agent-tasks.mp4           Linux     eng/showcase/agent-tasks.sh
+hand-to-agent.jpg         Linux     eng/showcase/hand-to-agent.sh
+hand-to-agent.mp4         Linux     eng/showcase/hand-to-agent.sh
 ai-agent.mp4              Linux     eng/showcase/ai-agent.sh
 ai-chat-agent.png         Linux     ai-chat-agent.png
 ai-chat.mp4               Linux     eng/showcase/ai-chat.sh
@@ -87,6 +93,8 @@ program-output.mp4        Linux     eng/showcase/program-output.sh
 read-only.jpg             Linux     eng/showcase/read-only.sh
 read-only.mp4             Linux     eng/showcase/read-only.sh
 references.png            Linux     smoke-test-references.png
+send-to-agent.jpg         Linux     eng/showcase/send-to-agent.sh
+send-to-agent.mp4         Linux     eng/showcase/send-to-agent.sh
 setup-ai.png              Linux     setup-ai.png
 setup.png                 Linux     setup-appearance.png
 snapshot-points.png       Linux     smoke-test-debug-snapshots.png

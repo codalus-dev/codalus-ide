@@ -91,6 +91,12 @@ public sealed record AgentCli(string Id, string Program)
 
     public AgentCliReference Reference { get; init; }
 
+    /// <summary>
+    /// What comes before a first prompt on the command line of an interactive start (M89): empty when the prompt is the
+    /// CLI's argument, <c>-i</c> for a flag; null when its documentation gives none, and the prompt is typed instead.
+    /// </summary>
+    public IReadOnlyList<string>? PromptArgs { get; init; }
+
     /// <summary>Where the CLI's own install instructions are, for a CLI Codalus has no pinned install for.</summary>
     public string? InstallPage { get; init; }
 
@@ -115,6 +121,7 @@ public static class AgentClis
             Turns = AgentCliTurns.ClaudeHooks,
             NewSessionFlag = "--session-id",
             ResumeSessionFlag = "--resume",
+            PromptArgs = [],
             ContinueArgs = ["--continue"],
             Reference = AgentCliReference.AtPathWithLines,
             InstallPage = "https://code.claude.com/docs/en/setup",
@@ -123,17 +130,20 @@ public static class AgentClis
         {
             Mcp = AgentCliMcp.CodexConfigOverride,
             Turns = AgentCliTurns.CodexNotify,
+            PromptArgs = [],
             ContinueArgs = ["resume", "--last"],
             Reference = AgentCliReference.AtPath,
             InstallPage = "https://developers.openai.com/codex/cli",
         },
         new("gemini", "gemini")
         {
+            PromptArgs = ["-i"],
             ContinueArgs = ["--resume", "latest"],
             Reference = AgentCliReference.AtPath,
         },
         new("copilot", "copilot")
         {
+            PromptArgs = ["-i"],
             Mcp = AgentCliMcp.CopilotConfigFile,
             ContinueArgs = ["--continue"],
             Reference = AgentCliReference.AtPath,

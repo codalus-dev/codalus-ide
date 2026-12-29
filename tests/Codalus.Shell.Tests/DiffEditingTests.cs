@@ -29,6 +29,7 @@ public sealed class DiffEditingTests
         Assert.False(view.EditorOf(DiffPaneSide.New).IsReadOnly);
         Assert.NotNull(view.ControllerOf(DiffPaneSide.New));
         Assert.Null(view.ControllerOf(DiffPaneSide.Old));
+        Assert.False(view.EditorOf(DiffPaneSide.New).ShowLineNumbers); // the diff's own numbers alone, as on the other side
 
         // The side's text is the file's own buffer: no filler lines in it, and its document is the one an editor tab
         // on the same file would show.

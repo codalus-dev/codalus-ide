@@ -180,6 +180,7 @@ internal static partial class BuiltIns
             Item(Change, "workbench.openFile", "1-open", 3, "gitChangeKind == file && gitChangeExists", Localizer.Get("msg.gitChanges.menuOpen", "Open")),
             Item(Change, "git.takeCurrent", "1-resolve", 1, "gitChangeSection == conflicts"),
             Item(Change, "git.takeIncoming", "1-resolve", 2, "gitChangeSection == conflicts"),
+            Item(Change, "ai.sendToAgent", "1-resolve", 3, "gitChangeKind == file && gitChangeSection == conflicts && canSendToAgent"),
             Item(Change, "git.stage", "2-stage", 1, "gitChangeSection != staged"),
             Item(Change, "git.unstage", "2-stage", 2, "gitChangeSection == staged"),
             Item(Change, "git.discard", "2-stage", 3, "gitChangeSection == changes"),

@@ -84,6 +84,8 @@ public sealed partial class ProfilingReportView : LoadingView
         };
     }
 
+    private void OnSendToAgent(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => _ = Infrastructure.SendToAgentActions.Send?.Invoke(ShellHost.ProfilingReportView);
+
     /// <summary>A caller or callee becomes the function shown.</summary>
     private void Navigate(ListBox list)
     {

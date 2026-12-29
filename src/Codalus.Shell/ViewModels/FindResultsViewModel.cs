@@ -572,6 +572,9 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
             : !r.IsHeader && r.Source == selected.Source);
     }
 
+    /// <summary>The matches the page shows, its filter applied, without the groups' headers.</summary>
+    internal IReadOnlyList<FindResultRow> ShownMatches => [.. _matches.Where(PassesFilter)];
+
     private List<FindResultRow> Arrange()
     {
         var shown = new List<FindResultRow>();

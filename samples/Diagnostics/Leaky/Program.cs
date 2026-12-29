@@ -1,22 +1,26 @@
 #nullable enable
 // Leaky: a leak for memory snapshots and their diffs (M18b): a static cache that only grows, with event handlers that
 // keep their subscribers alive. Runs for the seconds given (default 30; 0: until killed), printing the heap size every second.
+// A second argument is how many batches of orders it adds (default: until it ends): it then only holds them, for a dump that
+// doesn't catch it while it adds one.
 using System.Globalization;
 
 var seconds = args.Length > 0 && double.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var given) ? given : 30;
+var batches = args.Length > 1 && int.TryParse(args[1], CultureInfo.InvariantCulture, out var most) ? most : int.MaxValue;
 var until = seconds <= 0 ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(seconds);
 Console.WriteLine($"Leaky {Environment.ProcessId} started");
 var next = DateTime.UtcNow;
 var id = 0;
 while (DateTime.UtcNow < until)
 {
-    for (var i = 0; i < 1_000; i++)
+    for (var i = 0; i < 1_000 && batches > 0; i++)
     {
         var order = new Order(id++, new string('x', 64));
         Cache.Orders[order.Id] = order;
         Cache.Changed += order.OnChanged; // never unsubscribed
     }
 
+    batches = Math.Max(0, batches - 1);
     if (DateTime.UtcNow >= next)
     {
         Console.WriteLine($"{Cache.Orders.Count} orders, {GC.GetTotalMemory(false) / 1024 / 1024} MB");
