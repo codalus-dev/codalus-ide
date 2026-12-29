@@ -48,10 +48,17 @@ public sealed record DocumentOptions(bool? InsertSpaces, int? TabSize, int? Inde
 /// <summary>The text of a source-generated document (URIs with the <c>codalus-generated</c> scheme).</summary>
 public sealed record SourceGeneratedTextParams(TextDocumentIdentifier TextDocument);
 
-public sealed record SourceGeneratedText(string Text, string HintName, string GeneratorName);
+/// <param name="Project">The project file whose generator made it.</param>
+/// <param name="TargetFramework">The target framework of the project it was made for.</param>
+public sealed record SourceGeneratedText(string Text, string HintName, string GeneratorName, string? Project = null, string? TargetFramework = null);
 
-/// <summary><c>codalus/generatedDocuments</c>: the source-generated files of a project (by its project file).</summary>
-public sealed record GeneratedDocumentsParams(string Project);
+/// <summary>
+/// <c>codalus/generatedDocuments</c>: the source-generated files of a project (by its project file).
+/// <see cref="Inputs"/>, when set, is the project as the compiler sees it for another of its target frameworks than the
+/// one loaded: the files its generators write there (#943). They have URIs of their own, which the document requests take
+/// while the host runs and the project is loaded.
+/// </summary>
+public sealed record GeneratedDocumentsParams(string Project, ProjectData? Inputs = null);
 
 /// <summary>
 /// One generated file: its <c>codalus-generated</c> URI (its text through <c>codalus/sourceGeneratedText</c>), hint

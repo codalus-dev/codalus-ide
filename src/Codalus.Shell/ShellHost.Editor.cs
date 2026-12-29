@@ -829,7 +829,7 @@ public sealed partial class ShellHost : IEditorServices
         }
         else if (await client.SourceGeneratedTextAsync(uri, CancellationToken.None).ConfigureAwait(true) is { } generated)
         {
-            model = CodeDocument.ReadOnly(DocumentUris.GeneratedPath(uri)!, uri, generated.Text, "generated");
+            model = CodeDocument.ReadOnly(DocumentUris.GeneratedPath(uri)!, uri, generated.Text, GeneratedLabel(generated));
         }
         else
         {
@@ -848,6 +848,12 @@ public sealed partial class ShellHost : IEditorServices
 
         return view;
     }
+
+    /// <summary>What the tab says: of a multi-targeted project the framework too, as each one has a file of that name (#943).</summary>
+    private string GeneratedLabel(SourceGeneratedText generated) =>
+        generated is { Project: { } project, TargetFramework: { } framework } && Solutions.Projects.TryGetValue(project, out var info) && info.TargetFrameworks.Length > 1
+            ? $"generated, {framework}"
+            : "generated";
 
     private UiDebouncer? _generatedDocuments;
     private CancellationTokenSource? _generatedDocumentsCts;

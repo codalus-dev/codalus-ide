@@ -208,7 +208,7 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
 /// folder as it is on disk, each folder listed once it's expanded (M57). TODO(issue): multi-selection. (Open documents whose files were deleted are flagged in their tabs.)
 /// </summary>
 #pragma warning disable CA1001 // The disk listings' token sources are only cancelled (a newer listing, Show All Files off, the solution closed), never waited on: no handle to free.
-public sealed class SolutionExplorerViewModel : ObservableObject
+public sealed partial class SolutionExplorerViewModel : ObservableObject
 #pragma warning restore CA1001
 {
     public const string ToolWindowId = "solutionExplorer";
@@ -397,7 +397,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 });
             }
         };
-        solutions.CompilerInputsChanged += (_, _) => QueueRefresh();
+        solutions.CompilerInputsChanged += (_, inputs) =>
+        {
+            QueueRefresh();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnFrameworkInputsOutdated(inputs));
+        };
         solutions.SolutionChanged += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(OnSolutionChangedForDisk);
         solutions.HostRestarted += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(OnHostRestarted);
         solutions.ProjectChanged += (_, project) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -507,12 +511,14 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             ForgetFolderListings();
             _folderViewOf = null;
             _analyzersFound.Clear();
+            ForgetFrameworks(null);
             return;
         }
 
         // The projects the solution lost lose their listings (and what a batch on its way brings for them); the ones it
         // gained are listed once they've loaded.
         var projects = solution.Projects.Select(p => p.Path).ToHashSet(SolutionService.PathComparer);
+        ForgetFrameworks(projects);
         foreach (var gone in _diskFolders.Keys.Where(p => !projects.Contains(p)).ToList())
         {
             _disk.Remove(gone);
@@ -582,6 +588,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     {
         RefreshDisk(project);
         FindMissingAnalyzers();
+        RefreshFrameworksAfterBuild();
     }
 
     /// <summary>
@@ -1935,6 +1942,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             : SolutionTree.Build(solution, solutions.Projects, WithAnalyzersFound(solutions.CompilerInputs), new ExplorerOptions
             {
                 DiskEntries = _showAllFiles ? _disk : null,
+                FrameworkInputs = _frameworkInputs,
             }, _treeCache));
         OnPropertyChanged(nameof(HasSolution));
         OnPropertyChanged(nameof(ShowsTree));
@@ -2267,9 +2275,13 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         {
             _ = LoadMembersAsync(file);
         }
-        else if (expanded && IsAnalyzer(row.Node) && !_generated.ContainsKey(row.Node.ProjectPath!))
+        else if (expanded && IsAnalyzer(row.Node) && !_generated.ContainsKey(GeneratedKey(row.Node)))
         {
-            _ = LoadGeneratedAsync(row.Node.ProjectPath!);
+            _ = LoadGeneratedAsync(row.Node.ProjectPath!, row.Node.OtherFramework);
+        }
+        else if (expanded && IsOtherFrameworksAnalyzers(row.Node) && NeedsFramework(row.Node))
+        {
+            _ = LoadFrameworkAsync(row.Node.ProjectPath!, row.Node.OtherFramework!);
         }
         else if (expanded && IsUnlisted(row.Node))
         {
@@ -2505,6 +2517,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return WithGeneratedFiles(node);
         }
 
+        if (IsOtherFrameworksAnalyzers(node))
+        {
+            return WithFrameworkAnalyzers(node);
+        }
+
         if (node.IsUnlisted)
         {
             // The folder view (M57): expanded (by the user, a reveal, the expansion restored) and not listed yet, it's
@@ -2670,6 +2687,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
     // ------------------------------------------------------------------ generated sources under analyzers (deferred from M12a)
 
+    // By project, and for the analyzers of a framework the language service doesn't see, by project and framework.
     private readonly Dictionary<string, IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo>> _generated = new(SolutionService.PathComparer);
     private readonly HashSet<string> _loadingGenerated = new(SolutionService.PathComparer);
     private int _generatedVersion; // moves with each change, so an answer from before one isn't kept
@@ -2681,11 +2699,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     private ExplorerNode WithGeneratedFiles(ExplorerNode node)
     {
         var project = node.ProjectPath!;
-        if (!_generated.TryGetValue(project, out var documents))
+        if (!_generated.TryGetValue(GeneratedKey(node), out var documents))
         {
             if (_expanded.Contains(node.Id))
             {
-                _ = LoadGeneratedAsync(project);
+                _ = LoadGeneratedAsync(project, node.OtherFramework);
             }
 
             return node with { Children = [new ExplorerNode(node.Id + "|generated-loading", ExplorerNodeKind.Message, Localizer.Get("msg.solutionExplorer.loadingMembers", "Loading…")) { Icon = "dot", ProjectPath = project }] };
@@ -2704,9 +2722,14 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         };
     }
 
-    private async Task LoadGeneratedAsync(string project)
+    private static string GeneratedKey(string project, string? framework) => framework is null ? project : project + "|" + framework;
+
+    private static string GeneratedKey(ExplorerNode analyzer) => GeneratedKey(analyzer.ProjectPath!, analyzer.OtherFramework);
+
+    private async Task LoadGeneratedAsync(string project, string? framework)
     {
-        if (!_loadingGenerated.Add(project))
+        var key = GeneratedKey(project, framework);
+        if (!_loadingGenerated.Add(key))
         {
             return;
         }
@@ -2715,9 +2738,10 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo> documents = [];
         try
         {
-            if (_shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client)
+            var inputs = framework is null ? null : FrameworkInputs(project, framework);
+            if (_shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client && (framework is null || inputs is not null))
             {
-                documents = (await client.GeneratedDocumentsAsync(project, CancellationToken.None).ConfigureAwait(true)).Documents;
+                documents = (await client.GeneratedDocumentsAsync(project, CancellationToken.None, inputs is null ? null : Codalus.Workbench.Languages.LanguageService.ProjectDataOf(inputs)).ConfigureAwait(true)).Documents;
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or System.Text.Json.JsonException or OperationCanceledException)
@@ -2726,12 +2750,12 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
         finally
         {
-            _loadingGenerated.Remove(project);
+            _loadingGenerated.Remove(key);
         }
 
         if (version == _generatedVersion)
         {
-            _generated[project] = documents;
+            _generated[key] = documents;
         }
 
         QueueRefresh(); // and with an answer from before a change, the shown analyzers ask again
