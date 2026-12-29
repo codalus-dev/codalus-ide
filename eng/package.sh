@@ -212,42 +212,6 @@ if [ -n "${CODALUS_RELEASE_NOTES:-}" ] && [ -f "$CODALUS_RELEASE_NOTES" ]; then
   vpk_args+=(--releaseNotes "$(native "$CODALUS_RELEASE_NOTES")")
 fi
 
-# Notarizes a signed installer and waits for Apple's verdict on that one submission. `notarytool submit --wait` gives up
-# on the first status request that fails: the nightly of 2026-12-16 (run 49789100485) uploaded its .pkg, and one poll of
-# appstoreconnect.apple.com timed out ("The request timed out", NSURLErrorDomain -1001) while Apple was still
-# processing it, which stopped the release. A failed poll now asks again about the same submission, never submits
-# again; Apple's verdict decides: Accepted goes on, Invalid or Rejected fails with its log. Bash 3.2 (macOS).
-notarize_pkg() {
-  local pkg="$1" result id status attempt
-  shift
-  result="$(mktemp)"
-  xcrun notarytool submit "$pkg" --keychain-profile "$CODALUS_NOTARY_PROFILE" "$@" --output-format json > "$result"
-  id="$(plutil -extract id raw -o - "$result")"
-  echo "Notarization submission $id for $(basename "$pkg")"
-  for attempt in 1 2 3 4 5; do
-    # Its exit code is the poll's; the verdict is read below either way.
-    xcrun notarytool wait "$id" --keychain-profile "$CODALUS_NOTARY_PROFILE" "$@" --timeout 30m || true
-    if xcrun notarytool info "$id" --keychain-profile "$CODALUS_NOTARY_PROFILE" "$@" --output-format json > "$result"; then
-      status="$(plutil -extract status raw -o - "$result")"
-    else
-      status="unknown (the status request failed)"
-    fi
-    case "$status" in
-      Accepted) rm -f "$result"; return 0 ;;
-      Invalid|Rejected)
-        echo "::error::Apple's notary service answered $status for submission $id ($(basename "$pkg"))." >&2
-        xcrun notarytool log "$id" --keychain-profile "$CODALUS_NOTARY_PROFILE" "$@" >&2 || true
-        rm -f "$result"
-        return 1 ;;
-    esac
-    echo "Submission $id is $status after wait $attempt of 5; asking again." >&2
-    sleep 30
-  done
-  rm -f "$result"
-  echo "::error::Apple's notary service gave no verdict for submission $id ($(basename "$pkg")) in five waits." >&2
-  return 1
-}
-
 case "$rid" in
   win-*)
     step "Windows: zip"
@@ -311,7 +275,9 @@ case "$rid" in
         echo "CODALUS_NOTARY_PROFILE isn't set: the app and the installer are signed but not notarized, and Gatekeeper refuses them." >&2
       fi
     fi
-    "$vpk" pack "${vpk_args[@]}" --packDir "$app" --mainExe codalus --icon "$stage/codalus.icns" --plist "$stage/Info.plist" \
+    # vpk-bin's xcrun comes first: vpk's own wait for Apple's verdict on the app ends at the first failed status request.
+    PATH="$repo/eng/packaging/macos/vpk-bin:$PATH" \
+      "$vpk" pack "${vpk_args[@]}" --packDir "$app" --mainExe codalus --icon "$stage/codalus.icns" --plist "$stage/Info.plist" \
       ${sign_args[@]+"${sign_args[@]}"} # macOS bash 3.2 calls an empty array unbound under set -u
     # The app belongs to the user who installs it, so its updates need no administrator's password.
     bash "$repo/eng/packaging/macos/user-owned-pkg.sh" "$feed/$packid-$channel-Setup.pkg" "$out/$name.pkg" "Codalus IDE.app"
@@ -322,7 +288,8 @@ case "$rid" in
         "$out/$name.pkg" "$stage/signed.pkg"
       mv "$stage/signed.pkg" "$out/$name.pkg"
       if [ -n "${CODALUS_NOTARY_PROFILE:-}" ]; then
-        notarize_pkg "$out/$name.pkg" ${keychain_args[@]+"${keychain_args[@]}"}
+        bash "$repo/eng/packaging/macos/notarize.sh" "$out/$name.pkg" --keychain-profile "$CODALUS_NOTARY_PROFILE" \
+          ${keychain_args[@]+"${keychain_args[@]}"}
         xcrun stapler staple "$out/$name.pkg"
         # What a downloaded copy meets: Gatekeeper's verdict on the installer and on the app the portable zip holds.
         spctl --assess --type install -vv "$out/$name.pkg"

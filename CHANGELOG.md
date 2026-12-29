@@ -25,6 +25,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed**: In the Error List and the Test Explorer, `Shift+F10` opened the menu at the pointer instead of under the selected row.
 - **Fixed**: A diff showed the line numbers twice on the side you can edit.
 - **Fixed**: Tables in plugins' windows had a gray box behind them in some themes.
+- **The website has an [`llms.txt`](https://codalus.dev/llms.txt)** ([#965](https://github.com/codalus-dev/codalus-ide/issues/965)): what Codalus IDE is, how a coding agent uses it over MCP, and a list of the site's pages and the user guide's, for AI agents that look for one.
 
 ## 1.7.0
 
