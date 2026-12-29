@@ -66,6 +66,29 @@ internal sealed class AssetsFile
         }
     }
 
+    /// <summary>The frameworks <paramref name="path"/> was restored for, as the project names them; none without a readable file.</summary>
+    public static string[] RestoredFrameworks(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var document = JsonDocument.Parse(stream);
+            return document.RootElement.TryGetProperty("project", out var project) && project.TryGetProperty("restore", out var restore)
+                && restore.TryGetProperty("originalTargetFrameworks", out var frameworks) && frameworks.ValueKind == JsonValueKind.Array
+                ? [.. frameworks.EnumerateArray().Select(f => f.GetString()).OfType<string>()]
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>
     /// The resolved version of <paramref name="package"/> for <paramref name="framework"/> (the TFM alias used in
     /// the project). Assets files key targets by normalized framework names, so an alias lookup falls back to the

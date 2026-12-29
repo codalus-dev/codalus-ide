@@ -2,6 +2,10 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.7.1
+
+- **Fixed: after debugging a .NET MAUI app on Windows, its code showed errors** such as `ContentPage` not found, until the next Build ([user guide](docs/user-guide/solutions.md#configurations-and-target-frameworks), [#962](https://github.com/codalus-dev/codalus-ide/issues/962)): F5 restored the packages of the Windows target only, while the editor showed the app's Android code. A build for one target framework now keeps the packages of the others, and after a publish or an archive for one, the others are restored again. If a project already shows these errors, build it once after updating.
+
 ## 1.7.0
 
 **New since 1.6.0:**
