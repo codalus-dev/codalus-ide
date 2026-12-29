@@ -46,6 +46,7 @@ public sealed class WebsiteTests : IDisposable
             files.Count(f => f.StartsWith("docs/", StringComparison.Ordinal) && f.EndsWith("index.html", StringComparison.Ordinal)));
         Assert.Contains("docs/search-index.json", files);
         Assert.Contains("sitemap.xml", files);
+        Assert.Contains("llms.txt", files);
         Assert.Contains("assets/site.css", files);
         Assert.Contains("assets/fonts/schibsted-grotesk.woff2", files);
         Assert.Contains("assets/fonts/OFL-schibsted-grotesk.txt", files);
@@ -642,6 +643,40 @@ public sealed class WebsiteTests : IDisposable
 
         var guide = pages.Where(p => p.StartsWith("docs/", StringComparison.Ordinal)).Select(p => p["docs/".Length..].TrimEnd('/')).ToHashSet(StringComparer.Ordinal);
         Assert.DoesNotContain(GuideMeta.All.Keys, slug => !guide.Contains(slug)); // an entry whose page is gone
+    }
+
+    [Fact]
+    public async Task Llms_txt_lists_the_sites_pages_and_every_link_in_it_works()
+    {
+        using var site = await RunningSite.StartAsync(Options(stable: "v1.4.0"));
+        var text = await site.Http.GetStringAsync(new Uri("llms.txt", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        // The layout of llmstxt.org: a title, a summary, then sections that hold nothing but links with a note each.
+        Assert.StartsWith("# Codalus IDE\n\n> ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\r", text, StringComparison.Ordinal);
+        var lists = text[text.IndexOf("\n## ", StringComparison.Ordinal)..].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(["## Pages", "## User guide", "## Source"], lists.Where(l => l.StartsWith('#')));
+        Assert.All(lists.Where(l => !l.StartsWith('#')), l => Assert.Matches(@"^- \[[^\[\]]+\]\(https://[^\s()]+\): \S.*$", l));
+
+        // Every page of the sitemap but the older releases' own, which the release history leads to.
+        var links = Regex.Matches(text, @"\]\(https://codalus\.dev/(?<path>[^)]*)\)").Select(m => m.Groups["path"].Value).ToList();
+        var sitemap = await site.Http.GetStringAsync(new Uri("sitemap.xml", UriKind.Relative), TestContext.Current.CancellationToken);
+        var pages = Regex.Matches(sitemap, "<loc>https://codalus.dev/(?<path>[^<]*)</loc>").Select(m => m.Groups["path"].Value)
+            .Where(p => !Regex.IsMatch(p, @"^whats-new/\d"));
+        Assert.Equal(pages, links);
+        Assert.Contains("release-history/", links);
+
+        // The exporter follows links in pages only, so the ones here are checked here.
+        foreach (Match link in Regex.Matches(text, @"https://codalus\.dev/(?<path>[^\s)#]*)(#(?<id>[^\s)]+))?"))
+        {
+            var html = await site.Http.GetStringAsync(new Uri(link.Groups["path"].Value, UriKind.Relative), TestContext.Current.CancellationToken);
+            Assert.True(!link.Groups["id"].Success || html.Contains($"id=\"{link.Groups["id"].Value}\"", StringComparison.Ordinal), $"{link.Value} has no such heading");
+        }
+
+        foreach (Match link in Regex.Matches(text, @"https://github\.com/codalus-dev/codalus-ide/(?:blob|tree)/master/(?<path>[^\s)]+)"))
+        {
+            Assert.True(Path.Exists(Path.Combine(s_repoRoot, link.Groups["path"].Value)), $"{link.Value} isn't in the repository");
+        }
     }
 
     [Fact]
