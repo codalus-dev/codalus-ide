@@ -550,12 +550,23 @@ jobs:
         run: |
           live=artifacts/smoke-live/smoke
           mkdir -p "$live"
-          # The free memory, the largest processes, the room left and the load every 30 s, for the live output. Windows'
-          # too: its smoke runner went silent in profiler.memory with nothing but the console, which had stopped growing
-          # (run 45434861768, docs/ci-flakes.md). The room is the temporary folder's, where the debugger steps write full
-          # dumps: macOS's runner went silent writing one under netcoredbg with its memory 77% free (PR #684's run
-          # 47454774614), and nothing said whether its disk was full or its CPU starved.
-          bash eng/sample-machine.sh "$live/memory.txt" > /dev/null 2>&1 &
+          # The free memory and the largest processes every 30 s, for the live output: what a runner that went silent was
+          # short of, and, as the file grows, when it went silent (the uploader sends only what changed). Windows' too: its
+          # smoke runner went silent in profiler.memory with nothing but the console, which had stopped growing (run
+          # 45434861768, docs/ci-flakes.md). Also the room left in the temporary folder, where the debugger steps write full
+          # dumps, and the load: macOS's runner went silent writing one under netcoredbg with its memory 77% free (PR #684's
+          # run 47454774614), and nothing said whether its disk was full or its CPU starved.
+          (
+            while sleep 30; do
+              room="room=$(df -Pk "${TMPDIR:-/tmp}" 2> /dev/null | awk 'NR == 2 { printf "%.1fG", $4 / 1048576 }')"
+              case "$RUNNER_OS" in
+                macOS) sample="free=$(sysctl -n kern.memorystatus_level)% $room load=$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ print $1 }') largest: $(ps -A -o rss=,comm= | sort -rn | head -3 | awk '{ printf "%dM %s  ", $1 / 1024, $2 }')" ;;
+                Windows) sample="$(powershell -NoProfile -NonInteractive -Command '$f = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024); $p = (Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 3 | ForEach-Object { "{0}M {1}" -f [int]($_.WorkingSet64 / 1MB), $_.ProcessName }) -join "  "; "available=${f}M largest: $p"' 2>&1 | tr -d '\r') $room" ;;
+                *) sample="$(awk '/^MemAvailable:/ { print "available=" int($2 / 1024) "M" }' /proc/meminfo) $room load=$(cut -d ' ' -f 1 /proc/loadavg) largest: $(ps -A -o rss=,comm= | sort -rn | head -3 | awk '{ printf "%dM %s  ", $1 / 1024, $2 }')" ;;
+              esac
+              echo "$(date +%H:%M:%S) $sample" >> "$live/memory.txt"
+            done
+          ) > /dev/null 2>&1 &
           sampler=$!
           # Through a process substitution, not a pipe: a pipe into tee ends only when every process holding it has, and
           # a process the smoke test left running held it on Windows, so the step ran on to its
@@ -997,12 +1008,6 @@ jobs:
           case "$RUNNER_OS" in macOS) own=(debugger-osx-x64 debugger-ios-arm64) ;; Windows) own=(debugger-win-x86) ;; esac
           bash eng/package-components.sh "$(tr -d '[:space:]' < VERSION)-bench" artifacts/components remote-hosts server-linux-x64 \
             server-linux-arm64 debugger-linux-x64 debugger-linux-arm64 debugger-android-x64 debugger-android-arm64 ${own[@]+"${own[@]}"}
-      # The benchmarks' live output, as the smoke test's: the 1.6.0 release run's Windows runner went silent in them, at
-      # some point of 45 minutes, and left neither log nor artifact (run 51978717075, docs/ci-flakes.md).
-      - uses: ./.github/actions/live-output
-        with:
-          name: live-${{ matrix.os }}-benchmarks-${{ github.run_attempt }}
-          path: artifacts/bench-live
       - name: Run benchmarks
         # Bounded below the job's limit: a slow run still reports what it measured, and its log is kept. Cold start takes
         # 6 launches (its p50 of 5 warm ones; with 3 it was the lower of 2), a few seconds each; the heavier scenarios 3
@@ -1010,15 +1015,7 @@ jobs:
         timeout-minutes: 70
         shell: bash
         run: |
-          # The live output's console and samples. A process substitution, not a pipe, as in the smoke test's step: a
-          # process left running holds a pipe open. Samples once a minute only, as they run beside what is measured.
-          live=artifacts/bench-live/bench
-          mkdir -p "$live"
-          bash eng/sample-machine.sh "$live/memory.txt" 60 > /dev/null 2>&1 &
-          sampler=$!
-          trap 'kill "$sampler" 2> /dev/null || true' EXIT
-          exec > >(tee "$live/console.txt") 2>&1
-          bench() { echo "$(date +%H:%M:%S) bench $*"; dotnet run --project benchmarks/Codalus.Benchmarks.Harness -c Release -- run --results ci-results --targets shell,vscode "$@"; }
+          bench() { dotnet run --project benchmarks/Codalus.Benchmarks.Harness -c Release -- run --results ci-results --targets shell,vscode "$@"; }
           status=0
           bench --scenarios cold-start --runs 6 || status=$?
           bench --scenarios editor-100k,self-driven,binary-size --runs 3 || status=$?
