@@ -7,7 +7,7 @@ namespace Codalus.Website.Site;
 
 /// <summary>
 /// The website as an ASP.NET Core app: Razor components rendered on the server (static SSR, no interactivity), the
-/// files in <c>wwwroot</c>, and the docs search index, sitemap and robots.txt. <c>--export &lt;dir&gt;</c> starts it on
+/// files in <c>wwwroot</c>, and the docs search index, sitemap, robots.txt and llms.txt. <c>--export &lt;dir&gt;</c> starts it on
 /// a loopback port, writes every page to static files for GitHub Pages (<see cref="SiteExporter"/>) and stops.
 /// </summary>
 internal static class SiteHost
@@ -101,19 +101,21 @@ internal static class SiteHost
 
     /// <summary>The pages a sitemap lists, relative to the site's base, with the file each is written in.</summary>
     public static IEnumerable<(string Url, string Source)> Pages(UserGuide guide, ReleaseNotes notes) =>
-        s_pages
+        MainPages.Select(p => (p.Url, p.Source))
             .Concat(notes.All.Where(n => n != notes.Latest).Select(n => (notes.PageOf(n.Version), "CHANGELOG.md")))
             .Concat(guide.Pages.Select(p => (p.Url, p.Source)));
 
-    private static readonly (string Url, string Source)[] s_pages =
+    /// <summary>The pages beside the user guide and the older releases, with the file each is written in and what
+    /// <c>llms.txt</c> says about it.</summary>
+    internal static readonly IReadOnlyList<(string Url, string Source, string Title, string About)> MainPages =
     [
-        ("", "website/Components/Pages/Home.razor"),
-        ("features/", "website/Components/Pages/Features.razor"),
-        ("download/", "website/Components/Pages/Download.razor"),
-        ("compare/", "website/Components/Pages/Compare.razor"),
-        ("csharp-ide-linux/", "website/Components/Pages/LinuxIde.razor"),
-        (ReleaseNotes.Url, "CHANGELOG.md"),
-        (ReleaseHistory.Url, "CHANGELOG.md"),
+        ("", "website/Components/Pages/Home.razor", "Home", "What Codalus IDE is and the kinds of .NET app it builds."),
+        ("features/", "website/Components/Pages/Features.razor", "Features", "Everything the IDE does, area by area."),
+        ("download/", "website/Components/Pages/Download.razor", "Download", "Installers and package manager commands for Windows, macOS and Linux, x64 and arm64."),
+        ("compare/", "website/Components/Pages/Compare.razor", "Compare", "Codalus IDE next to Visual Studio, JetBrains Rider and VS Code, and when to choose each."),
+        ("csharp-ide-linux/", "website/Components/Pages/LinuxIde.razor", "C# IDE on Linux", "What works on Linux and how to install it on each distribution."),
+        (ReleaseNotes.Url, "CHANGELOG.md", "What's new", "The newest release: its features, fixes and changes."),
+        (ReleaseHistory.Url, "CHANGELOG.md", "Release history", "Every release, newest first, with links to its full notes."),
     ];
 
     private static void MapData(WebApplication app)
@@ -139,5 +141,7 @@ internal static class SiteHost
         });
 
         app.MapGet("/robots.txt", (SiteOptions site) => Results.Text($"User-agent: *\nAllow: /\nSitemap: {site.BaseUrl}sitemap.xml\n"));
+
+        app.MapGet("/" + LlmsTxt.Url, (UserGuide guide, SiteOptions site) => Results.Text(LlmsTxt.Write(site, guide), "text/plain", Encoding.UTF8));
     }
 }
