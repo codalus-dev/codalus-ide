@@ -113,7 +113,7 @@ The switch at the start of the Solution Explorer's toolbar chooses what the tree
 ## Configurations and target frameworks
 
 - The status bar shows the solution configuration (`Debug | Any CPU`). Click it to switch. Projects are evaluated again with the configuration they map to.
-- For a project that targets several frameworks, the editor's project-context picker (top of the editor) chooses which framework the language service uses.
+- For a project that targets several frameworks, the editor's project-context picker (top of the editor) chooses which framework the language service uses. It needn't be the one you run or publish: a build for one framework keeps the packages restored for the others.
 
 ## Restore
 
