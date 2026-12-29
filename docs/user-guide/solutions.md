@@ -114,6 +114,7 @@ The switch at the start of the Solution Explorer's toolbar chooses what the tree
 
 - The status bar shows the solution configuration (`Debug | Any CPU`). Click it to switch. Projects are evaluated again with the configuration they map to.
 - For a project that targets several frameworks, the editor's project-context picker (top of the editor) chooses which framework the language service uses. It needn't be the one you run or publish: a build for one framework keeps the packages restored for the others.
+- Until you pick one, a library is open for the framework of the projects that use it: with a test project open for `net10.0`, its library is too, even when it lists `net11.0` first, and switching the test project to `net11.0` switches both. When its users are open for different frameworks, the library is open for one that most of them can use, so a project open for a newer framework can show an error on something the library has only for that one, which the build doesn't have; pick that framework in the library's own files then. A project no other uses is open for its first framework. The one you pick yourself stays, also when you open the solution again.
 
 ## Restore
 

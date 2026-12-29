@@ -680,6 +680,9 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             return;
         }
 
+        // The projects that are open for another framework now: the one a project that uses them switched to.
+        projects = [.. projects.Union(UpdateEditorFrameworks(), s_pathComparer)];
+
         // SQL database projects (.sqlproj, ADR 0038) have no compiler command line: they build, but get no design-time build.
         // Compose projects (.dcproj, ADR 0042) and shared projects (.shproj) aren't MSBuild projects to us at all.
         if (!_designTimeQueue.Add([.. projects.Where(p => !IsUnloaded(p) && !p.EndsWith(".sqlproj", StringComparison.OrdinalIgnoreCase) && !IsReadFromXml(p))]))
@@ -735,7 +738,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             // A project that lists one framework in TargetFrameworks builds it, not MSBuild's outer build.
             var framework = !project.PerFramework ? null
                 : frameworks.Length == 1 ? frameworks[0]
-                : _activeFrameworks.TryGetValue(path, out var active) && frameworks.Contains(active, StringComparer.OrdinalIgnoreCase) ? active : frameworks[0];
+                : EditorFramework(path, frameworks);
             var (configuration, platform) = ProjectConfiguration(path, solutionProjects);
             var request = DesignTimeRequest(path, project, configuration, platform, framework);
 

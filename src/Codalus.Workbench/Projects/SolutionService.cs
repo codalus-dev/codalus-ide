@@ -433,13 +433,28 @@ public sealed class SolutionService : IAsyncDisposable
     public Task RestoreAsync(string? path, CancellationToken cancellationToken) =>
         InvokeAsync(ProjectMethods.Restore, new RestoreParams(path), ProjectJsonContext.Default.RestoreParams, cancellationToken);
 
-    /// <summary>The target framework the language service sees for a multi-targeted project.</summary>
+    /// <summary>
+    /// The target framework a multi-targeted project runs, publishes and hot-reloads for: the picked one, else its first.
+    /// The editor may have it open for another (<see cref="EditorFramework"/>).
+    /// </summary>
     public string? ActiveFramework(string projectPath)
     {
         var frameworks = _projects.TryGetValue(projectPath, out var project) ? project.TargetFrameworks : [];
         return _activeFrameworks.TryGetValue(projectPath, out var framework) && (frameworks.Length == 0 || frameworks.Contains(framework, StringComparer.OrdinalIgnoreCase))
             ? framework // a kept choice the project no longer targets falls back to its first framework
             : frameworks.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The target framework the language service has a multi-targeted project open for: the picked one, else the one the
+    /// build host found from the projects that use it (#943), which its compiler inputs say; its first until they come.
+    /// </summary>
+    public string? EditorFramework(string projectPath)
+    {
+        var frameworks = _projects.TryGetValue(projectPath, out var project) ? project.TargetFrameworks : [];
+        return Find(_activeFrameworks.GetValueOrDefault(projectPath)) ?? Find(_compilerInputs.GetValueOrDefault(projectPath)?.TargetFramework) ?? frameworks.FirstOrDefault();
+
+        string? Find(string? framework) => frameworks.FirstOrDefault(f => f.Equals(framework, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The target frameworks chosen for multi-targeted projects (kept with the solution).</summary>
