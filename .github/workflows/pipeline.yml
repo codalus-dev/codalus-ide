@@ -76,6 +76,10 @@ env:
   AVALONIA_TELEMETRY_OPTOUT: "1"
   TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
   DOTNET_SVCUTIL_TELEMETRY_OPTOUT: "1"
+  # A checkout that stalls (under 1 KB/s for two minutes) ends, and actions/checkout asks again: one waited 18 minutes
+  # for a commit and its tests ran out of the job's time (run 52331910958, docs/ci-flakes.md).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "120"
 
 jobs:
   # What this run releases: a nightly from develop's schedule (or a dispatch on develop), a stable release from master,
