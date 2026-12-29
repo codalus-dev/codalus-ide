@@ -576,9 +576,12 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<DocumentOptions?> DocumentOptionsAsync(string uri, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.DocumentOptions, new DocumentOptionsParams(new TextDocumentIdentifier(uri)), ProtocolJsonContext.Default.DocumentOptionsParams, ProtocolJsonContext.Default.DocumentOptions, cancellationToken);
 
-    /// <summary><c>codalus/generatedDocuments</c>: a project's source-generated files.</summary>
-    public Task<GeneratedDocumentsResult> GeneratedDocumentsAsync(string project, CancellationToken cancellationToken) =>
-        Invoke(Methods.GeneratedDocuments, new GeneratedDocumentsParams(project), ProtocolJsonContext.Default.GeneratedDocumentsParams, ProtocolJsonContext.Default.GeneratedDocumentsResult, cancellationToken);
+    /// <summary>
+    /// <c>codalus/generatedDocuments</c>: a project's source-generated files; with <paramref name="inputs"/>, those of the
+    /// target framework they are for, one the project isn't loaded for.
+    /// </summary>
+    public Task<GeneratedDocumentsResult> GeneratedDocumentsAsync(string project, CancellationToken cancellationToken, ProjectData? inputs = null) =>
+        Invoke(Methods.GeneratedDocuments, new GeneratedDocumentsParams(project, inputs), ProtocolJsonContext.Default.GeneratedDocumentsParams, ProtocolJsonContext.Default.GeneratedDocumentsResult, cancellationToken);
 
     /// <summary><c>codalus/browse</c>: Class View's and the Object Browser's items, a level at a time.</summary>
     public Task<BrowseResult> BrowseAsync(BrowseParams parameters, CancellationToken cancellationToken) =>

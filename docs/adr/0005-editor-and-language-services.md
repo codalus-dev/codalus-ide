@@ -61,3 +61,11 @@ The decision's incremental `didChange` and its open documents went out from the 
 - **Cancellation.** A request cancelled while queued is never written and sends no `$/cancelRequest`; one written sends it, as before. A queued notification is never dropped: its token stops only the caller's wait.
 - **Razor's HTML** (ADR 0027) is projected off the UI thread from a snapshot at the Razor file's version, sent with that version, and dropped when a newer projection went first or the file closed meanwhile.
 - `TODO(issue)`: Code Search still makes every open snapshot a string on the UI thread for its text results; streaming the snapshot's chunks to the stream without one big string.
+
+## Amendment (2026-12-29): the other target frameworks' generated files (#943)
+
+A project is in the Roslyn solution once, for its active framework, so a multi-targeted project showed analyzers and generated files for that framework only. Solution Explorer now shows them under every framework, and the decision stands: the solution still has one framework per project.
+- **Asked for on expansion.** `project/frameworkInputs` runs the design-time build of one framework, or answers from its cache entry. A solution that opens doesn't pay for frameworks nobody looks at.
+- **On the side.** The language host takes the current solution and adds the project anew for the other framework, under the same id, in a solution of its own that the workspace never sees: no diagnostic, reference or symbol comes twice. The last three keep their compilation. While only texts change, they are carried over, so the generators run again for what changed only.
+- **Addresses.** A generated file's path is under its framework's output folder, so its URI tells the frameworks apart and stays the same when the framework becomes the active one. Roslyn's generator driver keeps the folder it started with, so a project whose framework changes is added anew too, rather than updated. When both frameworks have one output folder, the side one's files are under a folder named after the framework.
+- **Not in it:** loading every framework into the workspace, as the classic IDE does. It would multiply memory, analysis and duplicate results for a list that is seldom open.

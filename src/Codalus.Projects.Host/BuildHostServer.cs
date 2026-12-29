@@ -97,6 +97,7 @@ internal sealed class BuildHostServer : IAsyncDisposable, IHostEvents
         OnRequest(ProjectMethods.RemoveProjectReference, json.ProjectReferenceParams, json.EmptyResult, (p, _) => Sync(() => Session.RemoveProjectReference(p)));
         OnRequest(ProjectMethods.SetActiveFramework, json.SetActiveFrameworkParams, json.EmptyResult, (p, _) => Sync(() => Session.SetActiveFramework(p)));
         OnRequest(ProjectMethods.DesignTimeBuild, json.DesignTimeBuildParams, json.EmptyResult, (p, _) => Sync(() => Session.RequestDesignTimeBuild(p.Path)));
+        OnRequest(ProjectMethods.FrameworkInputs, json.FrameworkInputsParams, json.CompilerInputsInfo, (p, ct) => Guard(() => Session.FrameworkInputsAsync(p, ct)));
         OnRequest(ProjectMethods.Build, json.BuildParams, json.BuildResultInfo, async (p, ct) =>
         {
             return await Guard(() => Session.BuildAsync(p, this, ct)).ConfigureAwait(false);

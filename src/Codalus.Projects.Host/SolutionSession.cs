@@ -737,12 +737,7 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 : frameworks.Length == 1 ? frameworks[0]
                 : _activeFrameworks.TryGetValue(path, out var active) && frameworks.Contains(active, StringComparer.OrdinalIgnoreCase) ? active : frameworks[0];
             var (configuration, platform) = ProjectConfiguration(path, solutionProjects);
-            var request = new DesignTimeBuilder.Request(path, configuration, platform, framework)
-            {
-                WinUI = project.Info.UsesWinUI,
-                FrameworkLabel = project.Info.IsNonSdkStyle ? project.Info.TargetFrameworks.FirstOrDefault() : null,
-                IgnoreMissingImports = project.Info.CannotBuildReason is not null,
-            };
+            var request = DesignTimeRequest(path, project, configuration, platform, framework);
 
             // The persisted cache (M34b): unchanged inputs give the last build's command line without building.
             if (project.IntermediateDirectory is not { } obj || DesignTimeKey(path, framework, properties) is not { } key)
