@@ -87,15 +87,23 @@ public sealed class TerminalTests
 
         // Runs of three spaces that differ only in their text's color, all on magenta, on a row the shell doesn't write to.
         var runs = string.Concat(Enumerable.Range(0, 12).Select(i => $"\u001b[3{(i % 6) + 1}m   "));
-        session!.Terminal.Feed("\u001b7\u001b[6;1H\u001b[48;2;255;0;255m" + runs + "\u001b[0m\u001b8");
-        control.InvalidateVisual();
-        ShellFixture.RenderFrame(f.Window);
-        using var frame = f.Window.CaptureRenderedFrame()!;
+        // Fed and drawn with the shell's output held back: it is parsed on the PTY's reader thread, and what cmd's console
+        // writes as it starts cleared the screen between the two (Windows CI, run 52550393029).
+        Avalonia.Media.Imaging.WriteableBitmap captured;
+        lock (session!.Terminal.SyncRoot)
+        {
+            session.Terminal.Feed("\u001b7\u001b[6;1H\u001b[48;2;255;0;255m" + runs + "\u001b[0m\u001b8");
+            control.InvalidateVisual();
+            ShellFixture.RenderFrame(f.Window);
+            captured = f.Window.CaptureRenderedFrame()!;
+        }
+
+        using var frame = captured;
         var origin = control.TranslatePoint(new Point(0, 0), f.Window)!.Value;
         using var buffer = frame.Lock();
         List<int> Painted(int y) => [.. Enumerable.Range((int)origin.X, (int)control.Bounds.Width).Where(x => (System.Runtime.InteropServices.Marshal.ReadInt32(buffer.Address, (y * buffer.RowBytes) + (x * 4)) & 0xFFFFFF) == 0xFF00FF)];
         var rows = Enumerable.Range((int)origin.Y, (int)control.Bounds.Height).Select(Painted).Where(p => p.Count > 0).ToList();
-        Assert.True(rows.Count > 8, $"{rows.Count} rows of pixels are painted");
+        Assert.True(rows.Count > 8, $"{rows.Count} rows of pixels are painted; the screen: {Screen(control)}");
         Assert.All(rows, p => Assert.Equal(p[^1] - p[0] + 1, p.Count));
     }
 
