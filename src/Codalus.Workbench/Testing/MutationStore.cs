@@ -17,9 +17,8 @@ public sealed class MutationStore
     private readonly Lock _gate = new();
     private readonly SortedDictionary<string, MutatedProject> _projects = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset? _ranAt;
-    private bool _isVisible = true;
 
-    /// <summary>Results arrived, were cleared, or <see cref="IsVisible"/> changed.</summary>
+    /// <summary>Results arrived or were cleared.</summary>
     public event EventHandler? Changed;
 
     /// <summary>When the shown results' run began (null: none): a file saved later no longer matches them for sure.</summary>
@@ -46,19 +45,6 @@ public sealed class MutationStore
     }
 
     public bool HasResults => RanAt is not null;
-
-    /// <summary>Whether the editor marks the mutants that no test noticed.</summary>
-    public bool IsVisible
-    {
-        get => Volatile.Read(ref _isVisible);
-        set
-        {
-            if (Interlocked.Exchange(ref _isVisible, value) != value)
-            {
-                Changed?.Invoke(this, EventArgs.Empty);
-            }
-        }
-    }
 
     /// <summary>A run begins: the results of the one before are gone.</summary>
     public void Begin(DateTimeOffset now)

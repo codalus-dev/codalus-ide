@@ -48,14 +48,15 @@ public sealed record Mutant(string Id, string Path, string Mutator, Position Sta
     /// <summary>The file's text with this change made; null when its code isn't there any more, or the report doesn't say what it became.</summary>
     public string? ApplyTo(string text)
     {
-        if (Replacement is null || Offset(text, Start) is not { } from || Offset(text, End) is not { } to || to < from
-            || !string.Equals(text[from..to].ReplaceLineEndings("\n"), Original, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        return string.Concat(text.AsSpan(0, from), Replacement, text.AsSpan(to));
+        return Replacement is null || Find(text) is not var (from, to) ? null : string.Concat(text.AsSpan(0, from), Replacement, text.AsSpan(to));
     }
+
+    /// <summary>Where its code is in the file's text; null when it isn't there any more.</summary>
+    public (int Start, int End)? Find(string text) =>
+        Offset(text, Start) is { } from && Offset(text, End) is { } to && to >= from
+            && string.Equals(text[from..to].ReplaceLineEndings("\n"), Original, StringComparison.Ordinal)
+            ? (from, to)
+            : null;
 
     private static int? Offset(string text, Position position)
     {

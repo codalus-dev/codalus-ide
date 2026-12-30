@@ -9282,6 +9282,7 @@
   "mutationResults.selectOne": "Sélectionnez une modification pour voir ce qu'elle a fait et quels tests l'ont exécutée.",
   "mutationResults.showAll": "Afficher aussi les modifications remarquées",
   "mutationResults.showChange": "Afficher la modification",
+  "mutationResults.showInResults": "Afficher dans les résultats de mutation",
   "mutationResults.stop": "Arrêter",
   "mutationResults.tests": "Tests qui exécutent ce code",
   "mutationResults.title": "Résultats de mutation",

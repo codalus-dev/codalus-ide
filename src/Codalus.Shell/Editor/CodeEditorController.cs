@@ -70,6 +70,7 @@ public sealed partial class CodeEditorController : IDisposable
     private readonly HttpRequestMargin _httpMargin;
     private readonly BenchmarkMargin _benchmarkMargin;
     private readonly CoverageMargin _coverageMargin;
+    private readonly MutationMargin _mutationMargin;
     private readonly HotLineMargin _hotLineMargin;
     private readonly EditorInsights _insights;
     private readonly ColorSwatches? _colorSwatches;
@@ -171,12 +172,14 @@ public sealed partial class CodeEditorController : IDisposable
             Recorded = () => services.Debugger.InRecordedHistory,
         };
         _testMargin = new TestMargin(() => Model.Path, services.Tests, services.ShowTestMenu);
+        _mutationMargin = new MutationMargin(document, () => Model.Path, services.Mutations, services.ShowMutantMenu);
         _httpMargin = new HttpRequestMargin(() => Model.LanguageId == "http", line => services.SendHttpRequestAsync(Model.Path, Model.Text.Text, line));
         _benchmarkMargin = new BenchmarkMargin(() => Model.Path, services.Benchmarks, services.RunBenchmarkAsync);
         _bookmarkMargin = new BookmarkMargin(document, () => Model.Path, services.Bookmarks);
         if (!inDiff)
         {
             editor.TextArea.LeftMargins.Insert(0, _breakpointMargin);
+            editor.TextArea.LeftMargins.Insert(1, _mutationMargin);
             editor.TextArea.LeftMargins.Insert(1, _testMargin);
             editor.TextArea.LeftMargins.Insert(1, _httpMargin);
             editor.TextArea.LeftMargins.Insert(1, _benchmarkMargin);
@@ -290,6 +293,9 @@ public sealed partial class CodeEditorController : IDisposable
 
     /// <summary>The coverage coloring (tests and the headless UI test).</summary>
     public CoverageMargin CoverageMargin => _coverageMargin;
+
+    /// <summary>The changes that no test noticed (tests).</summary>
+    internal MutationMargin MutationMargin => _mutationMargin;
 
     /// <summary>The profiler's hot lines (M18; tests).</summary>
     public HotLineMargin HotLineMargin => _hotLineMargin;
@@ -701,6 +707,7 @@ public sealed partial class CodeEditorController : IDisposable
         _highlights.Set(HighlightRenderer.Kind.Read, []);
         _highlights.Set(HighlightRenderer.Kind.Write, []);
         _coverageMargin.MarkEdited();
+        _mutationMargin.MarkEdited();
         if (_dockable.IsPreview)
         {
             _dockable.IsPreview = false; // editing keeps a preview tab open
@@ -710,6 +717,7 @@ public sealed partial class CodeEditorController : IDisposable
     private void OnReloaded(object? sender, EventArgs e)
     {
         _insights.Reloaded();
+        _mutationMargin.Refresh();
         RefreshAll();
     }
 
@@ -3729,6 +3737,8 @@ public sealed partial class CodeEditorController : IDisposable
         _breakpointMargin.Detach();
         Editor.TextArea.LeftMargins.Remove(_testMargin);
         _testMargin.Detach();
+        Editor.TextArea.LeftMargins.Remove(_mutationMargin);
+        _mutationMargin.Detach();
         Editor.TextArea.LeftMargins.Remove(_benchmarkMargin);
         _benchmarkMargin.Detach();
         _bookmarkMargin.Detach();

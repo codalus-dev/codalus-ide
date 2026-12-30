@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Projects.Protocol;
 using Codalus.Shell.Infrastructure;
@@ -250,6 +251,42 @@ public sealed partial class ShellHost
             text,
             Localizer.Get("msg.mutation.withChange", "With the change"),
             changed).ConfigureAwait(true);
+    }
+
+    /// <summary>The editor margin's menu: what to do with the line's change, or with each of its changes.</summary>
+    void Editor.IEditorServices.ShowMutantMenu(IReadOnlyList<Mutant> mutants, Control anchor)
+    {
+        var menu = new ContextMenu();
+        foreach (var mutant in mutants)
+        {
+            var items = menu.Items;
+            if (mutants.Count > 1)
+            {
+                var entry = new MenuItem { Header = new TextBlock { Text = MutationResultsViewModel.Describe(mutant) } }; // not a header with access keys: code has underscores
+                menu.Items.Add(entry);
+                items = entry.Items;
+            }
+
+            if (mutant.Replacement is not null)
+            {
+                items.Add(Controls.MenuEntry.Create(Localizer.Get("mutationResults.showChange", "Show the Change"), "compare", click: () => _ = ShowMutantChangeAsync(mutant)));
+            }
+
+            if (mutant.CoveredBy.Count > 0)
+            {
+                items.Add(Controls.MenuEntry.Create(Localizer.Get("mutationResults.runTests", "Run These Tests"), "play", click: () => _ = RunMutantTestsAsync(mutant)));
+            }
+
+            items.Add(Controls.MenuEntry.Create(Localizer.Get("mutationResults.showInResults", "Show in Mutation Results"), "shield", click: () => ShowInMutationResults(mutant)));
+        }
+
+        menu.Open(anchor);
+    }
+
+    internal void ShowInMutationResults(Mutant mutant)
+    {
+        Layout.ShowToolWindow(MutationResultsViewModel.ToolWindowId);
+        MutationResults.Reveal(mutant);
     }
 
     /// <summary>The Test Explorer's tests that run a mutant's code, by the names the tool gives.</summary>

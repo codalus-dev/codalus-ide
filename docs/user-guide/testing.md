@@ -112,6 +112,9 @@ that reach each one. A change that no test fails on shows what they miss.
   name or code.
 - **Select a change** to see the code before and after it and the tests that run it. `Enter` goes to the code, **Show the
   Change** opens it as a diff, and **Run These Tests** runs those tests.
+- **In the editor**, a mark left of the line numbers shows each line with a change that no test noticed: a warning sign
+  where a change survived, a crossed-out eye where no test runs the code. Hover it for the changes, and click it for the
+  same actions. A mark goes when you edit its code, and all of them with **Clear Mutation Results**.
 
 Not every change that survives is a missing test: some make no difference to what the program does.
 

@@ -9282,6 +9282,7 @@
   "mutationResults.selectOne": "変更を選択すると、その内容と、それを実行したテストが表示されます。",
   "mutationResults.showAll": "気付かれた変更も表示",
   "mutationResults.showChange": "変更を表示",
+  "mutationResults.showInResults": "ミューテーション結果に表示",
   "mutationResults.stop": "停止",
   "mutationResults.tests": "このコードを実行するテスト",
   "mutationResults.title": "ミューテーション結果",

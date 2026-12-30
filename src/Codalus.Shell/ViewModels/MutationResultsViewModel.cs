@@ -418,6 +418,20 @@ public sealed class MutationResultsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Selects a mutant, with what hides it out of the way: a search, or its project or file collapsed.</summary>
+    internal void Reveal(Mutant mutant)
+    {
+        FilterText = string.Empty;
+        foreach (var project in _store.Projects.Where(p => p.Files.Any(f => f.Mutants.Contains(mutant))))
+        {
+            _collapsed.Remove(project.Path);
+            _collapsed.Remove(project.Path + "|" + mutant.Path);
+        }
+
+        Refresh();
+        Selected = Rows.FirstOrDefault(r => ReferenceEquals(r.Mutant, mutant));
+    }
+
     /// <summary>Goes to the selected mutant's code, or opens the selected file.</summary>
     public Task OpenSelectedAsync() => _selected switch
     {

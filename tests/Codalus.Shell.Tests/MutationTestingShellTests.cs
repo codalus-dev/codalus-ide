@@ -135,6 +135,22 @@ public sealed class MutationTestingShellTests
         await results.OpenSelectedAsync();
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == code);
         Assert.Equal(6, f.Shell.ActiveEditor!.Controller!.Editor.TextArea.Caret.Line);
+
+        // The editor marks the lines of what no test noticed; a mark follows edits above it and goes with its own code.
+        var margin = f.Shell.ActiveEditor.Controller.MutationMargin;
+        Assert.Equal([6, 12], margin.Glyphs.Keys.Order().Take(2));
+        Assert.Equal(["total > 100 → total >= 100", survived.Label], margin.Glyphs[6].Select(MutationResultsViewModel.Describe));
+        var document = f.Shell.ActiveEditor.Controller.Editor.Document;
+        document.Insert(0, "// a line\n");
+        Assert.Contains(7, margin.Glyphs.Keys);
+        document.Replace(document.Text.IndexOf("total > 100", StringComparison.Ordinal), "total > 100".Length, "total > 200");
+        Assert.DoesNotContain(7, margin.Glyphs.Keys);
+        document.UndoStack.Undo();
+        document.UndoStack.Undo();
+        results.SetExpanded(results.Rows[0], false);
+        f.Shell.ShowInMutationResults(survived.Mutant!);
+        Assert.Same(survived.Mutant, results.Selected?.Mutant);
+
         results.ShowChangeCommand.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is DiffDocument);
         var diff = (DiffDocument)f.Shell.Layout.ActiveDocument!;
@@ -146,6 +162,7 @@ public sealed class MutationTestingShellTests
         await f.RunAsync("testing.mutation.clear");
         await ShellFixture.PumpUntil(() => !results.HasRows);
         Assert.True(results.ShowsEmpty);
+        Assert.Empty(margin.Glyphs);
     }
 
     [AvaloniaFact]

@@ -9282,6 +9282,7 @@
   "mutationResults.selectOne": "选择一处更改，查看它做了什么以及哪些测试运行了它。",
   "mutationResults.showAll": "同时显示已发现的更改",
   "mutationResults.showChange": "显示更改",
+  "mutationResults.showInResults": "在变异测试结果中显示",
   "mutationResults.stop": "停止",
   "mutationResults.tests": "运行此代码的测试",
   "mutationResults.title": "变异测试结果",

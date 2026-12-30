@@ -9282,6 +9282,7 @@
   "mutationResults.selectOne": "Επιλέξτε μια αλλαγή για να δείτε τι έκανε και ποιοι έλεγχοι την εκτέλεσαν.",
   "mutationResults.showAll": "Εμφάνιση και των αλλαγών που εντοπίστηκαν",
   "mutationResults.showChange": "Εμφάνιση της αλλαγής",
+  "mutationResults.showInResults": "Εμφάνιση στα αποτελέσματα μετάλλαξης",
   "mutationResults.stop": "Διακοπή",
   "mutationResults.tests": "Έλεγχοι που εκτελούν αυτόν τον κώδικα",
   "mutationResults.title": "Αποτελέσματα μετάλλαξης",
