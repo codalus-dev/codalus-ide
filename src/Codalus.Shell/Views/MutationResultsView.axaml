@@ -1,0 +1,103 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:views="using:Codalus.Shell.Views"
+             x:Class="Codalus.Shell.Views.MutationResultsView"
+             x:DataType="vm:MutationResultsViewModel">
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button x:Name="RunButton" Classes="toolbar iconText" controls:ButtonIcon.Kind="play" Content="{l:T mutationResults.run}" Command="{Binding RunCommand}" ToolTip.Tip="{l:T mutationResults.runTip}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="run-all" Command="{Binding RunAllCommand}" ToolTip.Tip="{l:T mutationResults.runAll}" AutomationProperties.Name="{l:T mutationResults.runAll}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="stop" Command="{Binding StopCommand}" ToolTip.Tip="{l:T mutationResults.stop}" AutomationProperties.Name="{l:T mutationResults.stop}" />
+      <Border Classes="toolbarSeparator" />
+      <ToggleButton Classes="toolbar icon" controls:ButtonIcon.Kind="check-circle" IsChecked="{Binding ShowAll}" ToolTip.Tip="{l:T mutationResults.showAll}" AutomationProperties.Name="{l:T mutationResults.showAll}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="output" Command="{Binding OutputCommand}" ToolTip.Tip="{l:T mutationResults.output}" AutomationProperties.Name="{l:T mutationResults.output}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="clear-all" Command="{Binding ClearCommand}" ToolTip.Tip="{l:T mutationResults.clear}" AutomationProperties.Name="{l:T mutationResults.clear}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="collapse-all" Command="{Binding CollapseAllCommand}" ToolTip.Tip="{l:T mutationResults.collapseAll}" AutomationProperties.Name="{l:T mutationResults.collapseAll}" />
+      <TextBox x:Name="Filter" Text="{Binding FilterText}" MinWidth="180" Margin="4,0" PlaceholderText="{l:T mutationResults.search}" AutomationProperties.Name="{l:T mutationResults.search}" />
+    </controls:ToolbarPanel>
+    <StackPanel DockPanel.Dock="Top" IsVisible="{Binding IsRunning}" Margin="8,0,8,4" Spacing="2">
+      <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <ProgressBar IsIndeterminate="{Binding IsRunning}" Height="3" MinHeight="3" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="muted small" Margin="8,0,8,4" TextWrapping="Wrap" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasMessage}" Margin="8,0,8,6" Spacing="4">
+      <DockPanel>
+        <controls:Icon DockPanel.Dock="Left" Kind="warning" Margin="0,1,6,0" VerticalAlignment="Top" IsVisible="{Binding IsFailure}" />
+        <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+      <Button Classes="link" HorizontalAlignment="Left" Content="{l:T mutationResults.runAll}" IsVisible="{Binding OffersAll}" Command="{Binding RunAllCommand}" />
+      <Button Classes="link" HorizontalAlignment="Left" Content="{l:T mutationResults.output}" IsVisible="{Binding IsFailure}" Command="{Binding OutputCommand}" />
+    </StackPanel>
+    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="mutationResults" Target="{Binding #List}" IsVisible="{Binding HasRows}">
+      <controls:TableColumn Header="{l:T mutationResults.name}" />
+      <controls:TableColumn Header="{l:T mutationResults.noticed}" Width="100" />
+      <controls:TableColumn Header="{l:T mutationResults.score}" Width="70" AlignRight="True" />
+      <controls:TableColumn Header="{l:T mutationResults.notNoticed}" Width="90" AlignRight="True" />
+    </controls:TableHeader>
+    <Grid RowDefinitions="*,Auto,Auto">
+      <TextBlock Classes="emptyState" Text="{Binding EmptyText}" IsVisible="{Binding ShowsEmpty}" />
+      <views:TreeRowsList x:Name="List"
+                          ItemsSource="{Binding Rows}"
+                          SelectedItem="{Binding Selected}"
+                          IsVisible="{Binding HasRows}"
+                          Background="Transparent"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          AutomationProperties.Name="{l:T mutationResults.title}">
+        <views:TreeRowsList.Styles>
+          <Style Selector="ListBoxItem" x:DataType="vm:MutationRowViewModel">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="{DynamicResource Shell.Size.TreeRow}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+          </Style>
+        </views:TreeRowsList.Styles>
+        <views:TreeRowsList.ItemTemplate>
+          <DataTemplate x:DataType="vm:MutationRowViewModel">
+            <controls:ColumnsPanel Margin="4,0" Background="Transparent">
+              <DockPanel Margin="{Binding Indent}" ToolTip.Tip="{Binding AccessibleName}">
+                <Border DockPanel.Dock="Left" Classes="chevron" Width="16" Height="18" Background="Transparent">
+                  <controls:Icon Kind="{Binding Chevron}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <controls:Icon DockPanel.Dock="Left" Margin="4,0" Kind="{Binding Icon}" VerticalAlignment="Center" />
+                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                  <Run Text="{Binding Label}" />
+                  <Run Text="{Binding Detail}" FontSize="{DynamicResource Shell.FontSize.Small}" Classes="muted" />
+                </TextBlock>
+              </DockPanel>
+              <ProgressBar controls:ColumnsPanel.Column="1" Minimum="0" Maximum="1" Value="{Binding Ratio}" IsVisible="{Binding HasBar}" Height="6" MinHeight="6" MinWidth="0" Margin="4,0" VerticalAlignment="Center" />
+              <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Score}" TextAlignment="Right" />
+              <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Undetected}" TextAlignment="Right" />
+            </controls:ColumnsPanel>
+          </DataTemplate>
+        </views:TreeRowsList.ItemTemplate>
+      </views:TreeRowsList>
+
+      <GridSplitter Grid.Row="1" Height="4" ResizeDirection="Rows" Background="{DynamicResource Shell.Border}" IsVisible="{Binding HasDetails}" />
+
+      <!-- The selected change: the code before and after, and the tests that ran it. -->
+      <ScrollViewer Grid.Row="2" MaxHeight="260" IsVisible="{Binding HasDetails}" AutomationProperties.Name="{l:T mutationResults.details}">
+        <StackPanel Margin="10,6" Spacing="6">
+          <SelectableTextBlock Text="{Binding DetailsTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding DetailsStatus}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+            <TextBlock Classes="muted" Text="{l:T mutationResults.before}" />
+            <SelectableTextBlock Grid.Column="1" Text="{Binding Original}" FontFamily="{DynamicResource Shell.MonospaceFont}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="1" Classes="muted" Text="{l:T mutationResults.after}" IsVisible="{Binding HasReplacement}" />
+            <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Replacement}" IsVisible="{Binding HasReplacement}" FontFamily="{DynamicResource Shell.MonospaceFont}" TextWrapping="Wrap" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Classes="link" Content="{l:T mutationResults.showChange}" Command="{Binding ShowChangeCommand}" IsVisible="{Binding HasReplacement}" />
+            <Button Classes="link" Content="{l:T mutationResults.runTests}" Command="{Binding RunTestsCommand}" IsVisible="{Binding HasCoveringTests}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding HasCoveringTests}" Spacing="2">
+            <TextBlock Classes="muted" Text="{l:T mutationResults.tests}" />
+            <SelectableTextBlock Text="{Binding CoveringTests}" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

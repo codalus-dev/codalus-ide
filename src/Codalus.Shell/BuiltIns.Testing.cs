@@ -30,6 +30,9 @@ internal static partial class BuiltIns
     public static ToolWindowDescriptor CoverageToolWindow() =>
         new(CoverageResultsViewModel.ToolWindowId, "Coverage Results", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "coverage" };
 
+    public static ToolWindowDescriptor MutationToolWindow() =>
+        new(MutationResultsViewModel.ToolWindowId, "Mutation Results", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "shield" };
+
     public static IReadOnlyList<SettingDescriptor> TestingSettings()
     {
         var shell = ContributionSource.Shell;
@@ -113,5 +116,19 @@ internal static partial class BuiltIns
             shell.Tests.Coverage.Clear();
             return Task.CompletedTask;
         }, "coverageAvailable");
+
+        // Mutation testing (M81).
+        Add("testing.mutation.run", "Run Mutation Tests", () => shell.RunMutationTestsAsync(everything: false), "solutionOpen && !mutationTestsRunning");
+        Add("testing.mutation.runAll", "Run Mutation Tests on All Code", () => shell.RunMutationTestsAsync(everything: true), "solutionOpen && !mutationTestsRunning");
+        Add("testing.mutation.cancel", "Stop Mutation Tests", () =>
+        {
+            shell.CancelMutationTests();
+            return Task.CompletedTask;
+        }, "mutationTestsRunning");
+        Add("testing.mutation.clear", "Clear Mutation Results", () =>
+        {
+            shell.Mutations.Clear();
+            return Task.CompletedTask;
+        }, "mutationResultsAvailable && !mutationTestsRunning");
     }
 }

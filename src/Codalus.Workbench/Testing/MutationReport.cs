@@ -44,6 +44,33 @@ public sealed record Mutant(string Id, string Path, string Mutator, Position Sta
 
     /// <summary>Whether a test noticed it.</summary>
     public bool IsDetected => Status is MutantStatus.Killed or MutantStatus.Timeout;
+
+    /// <summary>The file's text with this change made; null when its code isn't there any more, or the report doesn't say what it became.</summary>
+    public string? ApplyTo(string text)
+    {
+        if (Replacement is null || Offset(text, Start) is not { } from || Offset(text, End) is not { } to || to < from
+            || !string.Equals(text[from..to].ReplaceLineEndings("\n"), Original, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return string.Concat(text.AsSpan(0, from), Replacement, text.AsSpan(to));
+    }
+
+    private static int? Offset(string text, Position position)
+    {
+        var start = 0;
+        for (var line = 0; line < position.Line; line++)
+        {
+            start = text.IndexOf('\n', start) + 1;
+            if (start == 0)
+            {
+                return null;
+            }
+        }
+
+        return start + position.Character <= text.Length ? start + position.Character : null;
+    }
 }
 
 /// <summary>The mutants of a file, or of several, counted.</summary>
