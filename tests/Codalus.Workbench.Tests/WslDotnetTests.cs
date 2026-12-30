@@ -178,8 +178,7 @@ public sealed class WslDotnetTests
             // A stand-in dotnet in ~/.dotnet, and the same one linked from a folder on PATH: listed once, as the shell's.
             var dotnetDir = Directory.CreateDirectory(Path.Combine(home, ".dotnet")).FullName;
             var dotnet = Path.Combine(dotnetDir, "dotnet");
-            await File.WriteAllTextAsync(dotnet, "#!/bin/sh\n[ \"$1\" = --list-runtimes ] && echo \"Microsoft.NETCore.App 8.0.11 [$HOME/.dotnet/shared/Microsoft.NETCore.App]\"\n", TestContext.Current.CancellationToken);
-            File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Codalus.Tests.StandInScript.Write(dotnet, "#!/bin/sh\n[ \"$1\" = --list-runtimes ] && echo \"Microsoft.NETCore.App 8.0.11 [$HOME/.dotnet/shared/Microsoft.NETCore.App]\"\n");
 
             // The PATH holds only the tools the probe uses: a runner's own dotnet (/usr/bin/dotnet on GitHub's Ubuntu
             // images) would be the shell's (Linux CI, run 44517642464).

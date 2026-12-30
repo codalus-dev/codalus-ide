@@ -174,7 +174,7 @@ public sealed class RetryLostRunnersTests : IDisposable
         }
 
         var gh = Path.Combine(_dir, "gh");
-        await File.WriteAllTextAsync(gh, """
+        Codalus.Tests.StandInScript.Write(gh, """
             #!/usr/bin/env bash
             all="$*"
             case "$all" in
@@ -185,8 +185,7 @@ public sealed class RetryLostRunnersTests : IDisposable
               */pulls*) cat "$STAND_IN/open" ;;
               *) echo "unexpected: $all" >&2; exit 1 ;;
             esac
-            """, Ct);
-        File.SetUnixFileMode(gh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            """);
         var start = new ProcessStartInfo("bash", [Path.Combine(Repo, "eng", "retry-lost-runners.sh"), .. arguments])
         {
             RedirectStandardOutput = true,

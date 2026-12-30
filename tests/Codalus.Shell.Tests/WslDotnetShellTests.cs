@@ -156,11 +156,7 @@ public sealed class WslDotnetShellTests
 
     private static void Executable(string path, string script)
     {
-        File.WriteAllText(path, script);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        Codalus.Tests.StandInScript.Write(path, script);
     }
 
     private static async Task Within(ShellFixture f, Task operation, int seconds, string what)

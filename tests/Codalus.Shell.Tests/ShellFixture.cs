@@ -111,6 +111,15 @@ internal sealed class ShellFixture : IAsyncDisposable
             Codalus.Workbench.Setup.OsLauncher.Current(userData), Path.Combine(userData, "os", "data"), Path.Combine(userData, "os", "config"),
             (_, _, _, _) => Task.FromResult((0, string.Empty)), _ => null);
 
+        // Nor does the list of devices use this machine's tools: a mobile solution's test ran the real SDK's adb, which
+        // leaves a server running that outlives the tests and holds their output open. The tests of devices bring their own.
+        bool Own(string path) => path.StartsWith(userData, StringComparison.OrdinalIgnoreCase);
+        Shell.UseMobileService(new Codalus.Workbench.Mobile.MobileService(
+            Shell.Workbench.Platform,
+            new Codalus.Workbench.Mobile.AndroidToolchain(Shell.Workbench.Platform, _ => null, userData, path => Own(path) && File.Exists(path),
+                folder => Own(folder) && Directory.Exists(folder) ? Directory.EnumerateDirectories(folder) : []),
+            (_, _, _, _) => Task.FromResult((127, string.Empty)), (_, _, _) => false, Shell.Workbench.Settings));
+
         // Nothing installs for real: an install meant for the terminal (Microsoft's .pkg or a package under sudo, a
         // workload, the Android SDK) is recorded and fails, whatever plan this machine's real .NET makes the one that fits.
         Shell.TerminalInstallStandIn = plan =>

@@ -160,7 +160,7 @@ public sealed class TemplateServiceTests : IDisposable
         // reach it): what was printed before the limit used to be lost waiting for the pipe to close (macOS, M55's
         // validation, the test below, where "started" was missing).
         Assert.SkipWhen(OperatingSystem.IsWindows(), "A detached child holding the pipe is the sh stand-in's.");
-        File.WriteAllText(StandIn, $"#!/bin/sh\necho started\n: > '{Printed}'\n(sleep 12 &)\nsleep 12\n");
+        Codalus.Tests.StandInScript.Write(StandIn, $"#!/bin/sh\necho started\n: > '{Printed}'\n(sleep 12 &)\nsleep 12\n");
         var clock = new LimitClock();
         var service = new TemplateService(null, Neutral, () => StandIn) { CommandTimeout = TimeSpan.FromSeconds(1), Time = clock };
         var result = await clock.RunToLimitAsync(() => ((ITemplateCli)service).RunAsync(["new", "install", "Slow.Templates"], TestContext.Current.CancellationToken), Printed);
@@ -177,7 +177,7 @@ public sealed class TemplateServiceTests : IDisposable
         }
         else
         {
-            File.WriteAllText(StandIn, $"#!/bin/sh\necho started\n: > '{Printed}'\nsleep 30\n");
+            Codalus.Tests.StandInScript.Write(StandIn, $"#!/bin/sh\necho started\n: > '{Printed}'\nsleep 30\n");
         }
 
         var clock = new LimitClock();

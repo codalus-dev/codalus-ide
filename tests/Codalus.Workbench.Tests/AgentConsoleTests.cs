@@ -208,11 +208,7 @@ public sealed class AgentConsoleTests : IDisposable
     private static string Program(string folder, string name)
     {
         var file = Path.Combine(folder, OperatingSystem.IsWindows() ? name + ".cmd" : name);
-        File.WriteAllText(file, OperatingSystem.IsWindows() ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        Codalus.Tests.StandInScript.Write(file, OperatingSystem.IsWindows() ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
 
         return file;
     }
