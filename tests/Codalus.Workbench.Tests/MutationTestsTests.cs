@@ -86,4 +86,109 @@ public sealed class MutationTestsTests
         });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopped.RunAsync(new("stryker", []), new("/src/T/T.csproj"), null, cancel.Token));
     }
+
+    [Fact]
+    public void Two_test_projects_results_of_a_project_are_one_and_the_best_counts()
+    {
+        var store = new MutationStore();
+        var changes = 0;
+        store.Changed += (_, _) => changes++;
+        static MutationReport Report(params Mutant[] mutants) => new([new("/src/Lib/A.cs", mutants)]);
+        static Mutant At(int line, MutantStatus status, params string[] by) => new(line + status.ToString(), "/src/Lib/A.cs", "Equality mutation", new(line, 0), new(line, 5), "a > b", "a < b", status, null) { CoveredBy = by };
+
+        store.Begin(DateTimeOffset.UnixEpoch);
+        store.Add("/src/Lib/Lib.csproj", Report(At(1, MutantStatus.NoCoverage), At(2, MutantStatus.Survived, "T.One"), At(3, MutantStatus.Survived)));
+        store.Add("/src/Lib/Lib.csproj", Report(At(1, MutantStatus.Killed, "U.Two"), At(2, MutantStatus.Survived, "U.Two"), At(3, MutantStatus.NoCoverage)));
+
+        var project = Assert.Single(store.Projects);
+        Assert.Equal(("Lib", new MutationCounts(1, 2, 0)), (project.Name, project.Counts));
+        Assert.Equal([2, 3], store.UndetectedIn("/src/Lib/A.cs").Select(m => m.Start.Line));
+        Assert.Equal(["T.One", "U.Two"], store.UndetectedIn("/src/Lib/A.cs")[0].CoveredBy);
+        Assert.Equal(3, changes);
+
+        store.Begin(DateTimeOffset.UnixEpoch); // the next run's results replace them
+        Assert.Empty(store.Projects);
+        Assert.True(store.HasResults);
+        store.Clear();
+        Assert.False(store.HasResults);
+    }
+
+    [Fact]
+    public void A_run_goes_over_each_test_project_with_each_project_it_references()
+    {
+        static string At(string relative) => Path.GetFullPath(Path.Combine(Path.GetTempPath(), "Contoso", relative));
+        var (lib, web, libTests, webTests, fsharp) = (At("Lib/Lib.csproj"), At("Web/Web.csproj"), At("Lib/Tests/Lib.Tests.csproj"), At("Web.Tests/Web.Tests.csproj"), At("F/F.fsproj"));
+        MutationProject[] projects =
+        [
+            new(lib, false, false, []),
+            new(web, false, false, [lib]),
+            new(fsharp, false, false, []),
+            new(libTests, true, false, [lib, fsharp]),
+            new(webTests, true, true, [web, lib, libTests]),
+        ];
+        IEnumerable<(string, string)> Pairs(string? scope, MutationBase? since) => MutationPlan.For(projects, scope, since).Select(r => (Path.GetFileName(r.TestProject), Path.GetFileName(r.Project!)));
+
+        Assert.Equal([("Lib.Tests.csproj", "Lib.csproj"), ("Web.Tests.csproj", "Lib.csproj"), ("Web.Tests.csproj", "Web.csproj")], Pairs(null, null));
+        Assert.Equal([("Lib.Tests.csproj", "Lib.csproj")], Pairs(libTests, null));
+        Assert.Equal([("Web.Tests.csproj", "Web.csproj")], Pairs(web, null));
+
+        // Only what changed: a project's own code, or its tests' (a test project inside the project's folder is its own).
+        Assert.Equal([("Web.Tests.csproj", "Web.csproj")], Pairs(null, new("abc", "main", [At("Web/Pages/Home.cs"), At("Lib/readme.md")])));
+        Assert.Equal([("Lib.Tests.csproj", "Lib.csproj")], Pairs(null, new("abc", "main", [At("Lib/Tests/LibTests.cs")])));
+        Assert.Empty(Pairs(null, new("abc", null, [])));
+        var run = Assert.Single(MutationPlan.For(projects, web, new("abc", "main", [At("Web/A.cs")])));
+        Assert.Equal(("abc", true), (run.Since, run.TestingPlatform));
+    }
+
+    [Fact]
+    public async Task Your_changes_are_those_since_the_branch_left_the_main_one()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var root = Directory.CreateTempSubdirectory("codalus-mutation-git-").FullName;
+        using var git = new Codalus.Workbench.Git.GitService(watch: false);
+        async Task<string> Git(params string[] arguments) =>
+            (await git.RunAsync(root, ["-c", "user.name=Contoso", "-c", "user.email=dev@contoso.com", "-c", "commit.gpgsign=false", .. arguments], cancellation)).Output.Trim();
+        Task Write(string name) => File.WriteAllTextAsync(Path.Combine(root, name), name + Guid.NewGuid(), cancellation);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "src"));
+            Assert.Null(await MutationBase.FindAsync(git, root, cancellation)); // no repository
+
+            await Git("init", "-q", "-b", "main");
+            Assert.Null(await MutationBase.FindAsync(git, root, cancellation)); // no commit yet
+            await Write("A.cs");
+            await Git("add", ".");
+            await Git("commit", "-q", "-m", "one");
+            var first = await Git("rev-parse", "HEAD");
+            await Write("A.cs");
+            await Write("Nouveauté.cs");
+
+            // On the main branch with no remote: what isn't committed, new files too.
+            var since = await MutationBase.FindAsync(git, Path.Combine(root, "src"), cancellation);
+            Assert.Equal((first, null), (since!.Commit, since.Name));
+            Assert.Equal([Path.Combine(root, "A.cs"), Path.Combine(root, "Nouveauté.cs")], since.Changed.Order(StringComparer.Ordinal));
+
+            // On a branch: its commits too, but not what the main branch got since.
+            await Git("switch", "-q", "-c", "feature");
+            await Git("add", ".");
+            await Git("commit", "-q", "-m", "two");
+            await Git("switch", "-q", "main");
+            await Write("Other.cs");
+            await Git("add", ".");
+            await Git("commit", "-q", "-m", "three");
+            await Git("switch", "-q", "feature");
+            since = await MutationBase.FindAsync(git, root, cancellation);
+            Assert.Equal((first, "main"), (since!.Commit, since.Name));
+            Assert.Equal([Path.Combine(root, "A.cs"), Path.Combine(root, "Nouveauté.cs")], since.Changed.Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal); // git's objects are read-only: Windows wouldn't delete them
+            }
+
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
