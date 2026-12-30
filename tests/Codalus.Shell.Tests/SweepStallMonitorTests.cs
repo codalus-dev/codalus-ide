@@ -16,24 +16,29 @@ public sealed class SweepStallMonitorTests
 {
     /// <summary>
     /// The Intel Mac's smoke: two short collections' pause (run 51602879695), one of 1950 ms that kept 3 MB (51768912502),
-    /// and a UI thread left without a core (51746998837, 49837680159). Anywhere else all of a wait counts.
+    /// a UI thread left without a core (51746998837, 49837680159), and one left asleep by an idle machine (52705725405).
+    /// Anywhere else all of a wait counts.
     /// </summary>
     [Theory]
-    [InlineData(1030, 967, 0, null, null, 1000, true, false)]
-    [InlineData(1030, 967, 0, null, null, 1000, false, true)] // any other machine: a pause counts
-    [InlineData(1030, 967, 1, null, null, 1000, true, true)] // a gen2 collection: the app's heap, not the machine
-    [InlineData(1600, 500, 0, null, null, 1000, true, true)] // the command's own work is over the limit too
-    [InlineData(2190, 1966, 0, null, null, 2000, true, false)]
-    [InlineData(5100, 4900, 0, null, null, 2000, true, true)] // a hang, whatever the machine does
-    [InlineData(2785, 34, 0, 784.0, 100.0, 2000, true, false)]
-    [InlineData(2785, 34, 0, 784.0, 100.0, 2000, false, true)] // any other machine: a busy one's delays count
-    [InlineData(2038, 28, 0, 100.0, 100.0, 2000, true, false)]
-    [InlineData(2785, 34, 0, 784.0, 60.0, 2000, true, true)] // cores were free: the UI thread was blocked
-    [InlineData(2785, 34, 0, 2400.0, 100.0, 2000, true, true)] // it ran for too long itself
-    [InlineData(2785, 34, 0, null, 100.0, 2000, true, true)] // its time couldn't be read
-    [InlineData(990, 0, 0, null, null, 1000, false, false)]
-    public void Where_the_machine_starves_threads_only_the_apps_own_part_of_a_wait_counts(double stall, double gcPause, int gen2, double? uiRan, double? coresBusy, int limit, bool starves, bool fails) =>
-        Assert.Equal(fails, SmokeTest.SweepStalledTooLong(stall, gcPause, gen2, uiRan, coresBusy, TimeSpan.FromMilliseconds(limit), starves));
+    [InlineData(1030, 967, 0, null, null, false, 1000, true, false)]
+    [InlineData(1030, 967, 0, null, null, false, 1000, false, true)] // any other machine: a pause counts
+    [InlineData(1030, 967, 1, null, null, false, 1000, true, true)] // a gen2 collection: the app's heap, not the machine
+    [InlineData(1600, 500, 0, null, null, false, 1000, true, true)] // the command's own work is over the limit too
+    [InlineData(2190, 1966, 0, null, null, false, 2000, true, false)]
+    [InlineData(5100, 4900, 0, null, null, false, 2000, true, true)] // a hang, whatever the machine does
+    [InlineData(2785, 34, 0, 784.0, 100.0, false, 2000, true, false)]
+    [InlineData(2785, 34, 0, 784.0, 100.0, false, 2000, false, true)] // any other machine: a busy one's delays count
+    [InlineData(2038, 28, 0, 100.0, 100.0, false, 2000, true, false)]
+    [InlineData(2785, 34, 0, 784.0, 60.0, false, 2000, true, true)] // cores were free: the UI thread was blocked
+    [InlineData(2785, 34, 0, 2400.0, 100.0, false, 2000, true, true)] // it ran for too long itself
+    [InlineData(2785, 34, 0, null, 100.0, false, 2000, true, true)] // its time couldn't be read
+    [InlineData(1069, 15, 0, 9.0, 12.0, true, 1000, true, false)] // macOS left it asleep in its event wait (run 52705725405)
+    [InlineData(1069, 15, 0, 9.0, 12.0, true, 1000, false, true)] // on any other machine that counts
+    [InlineData(1069, 15, 0, 9.0, 12.0, false, 1000, true, true)] // blocked in the app's code: it wasn't in its event wait
+    [InlineData(5100, 0, 0, 9.0, 12.0, true, 1000, true, true)] // a hang, asleep or not
+    [InlineData(990, 0, 0, null, null, false, 1000, false, false)]
+    public void Where_the_machine_starves_threads_only_the_apps_own_part_of_a_wait_counts(double stall, double gcPause, int gen2, double? uiRan, double? coresBusy, bool leftAsleep, int limit, bool starves, bool fails) =>
+        Assert.Equal(fails, SmokeTest.SweepStalledTooLong(stall, gcPause, gen2, uiRan, coresBusy, leftAsleep, TimeSpan.FromMilliseconds(limit), starves));
 
     /// <summary>The sweep's first command was timed while the builds of the step before still had every core (run 51746998837).</summary>
     [Theory]
@@ -215,6 +220,7 @@ public sealed class SweepStallMonitorTests
             release.Wait(TimeSpan.FromSeconds(70));
             Assert.Null(await sampled);
             await PumpUntilRecordedAsync(stall);
+            Assert.False(stall.LeftAsleepInMax); // asleep in the app's own code, not in macOS's event wait
 
             if (OperatingSystem.IsMacOS())
             {
