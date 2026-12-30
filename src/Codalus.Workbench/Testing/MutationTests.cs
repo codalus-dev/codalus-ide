@@ -1,0 +1,107 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Codalus.Workbench.Mobile;
+
+namespace Codalus.Workbench.Testing;
+
+/// <summary>What a mutation run checks.</summary>
+/// <param name="TestProject">The test project's file.</param>
+/// <param name="Project">The file of the project whose code is changed, when the test project references several.</param>
+/// <param name="Since">The commit or branch to compare with: only files changed since are checked (uncommitted and new ones too). Null: the whole project.</param>
+/// <param name="TestingPlatform">Whether the tests run on Microsoft.Testing.Platform instead of VSTest.</param>
+public sealed record MutationRunRequest(string TestProject, string? Project = null, string? Since = null, bool TestingPlatform = false);
+
+/// <summary>A run that ended without a report, with what the tool said.</summary>
+public sealed class MutationRunException(string message) : Exception(message);
+
+/// <summary>
+/// Mutation testing (M81) with Stryker.NET (Apache-2.0), the user's own .NET tool: one process per run, its reports in a
+/// folder of the run's own, outside the project. It copies nothing and changes no source file: it compiles the changed
+/// code into the tests' output folder. Which tool runs is the caller's question (a tool manifest's, a global one).
+/// </summary>
+public sealed partial class MutationTests(ToolProcessRunner run)
+{
+    public const string Package = "dotnet-stryker";
+
+    /// <summary>The arguments after the tool's name.</summary>
+    public static IReadOnlyList<string> Arguments(MutationRunRequest request, string output)
+    {
+        List<string> arguments = ["--reporter", "json", "--output", output, "--skip-version-check"];
+        if (request.Project is { } project)
+        {
+            arguments.AddRange(["--project", Path.GetFileName(project)]);
+        }
+
+        if (request.Since is { } since)
+        {
+            arguments.Add("--since:" + since); // its value is optional: only the colon form carries one
+        }
+
+        if (request.TestingPlatform)
+        {
+            arguments.AddRange(["--test-runner", "mtp"]);
+        }
+
+        return arguments;
+    }
+
+    /// <summary>Runs the tool in the test project's folder and reads its report; each line it writes goes to <paramref name="onLine"/>, without colors.</summary>
+    /// <param name="tool">The program and its first arguments: <c>dotnet tool run dotnet-stryker --</c>, or the tool itself.</param>
+    /// <exception cref="MutationRunException">It ended without a report.</exception>
+    public async Task<MutationReport> RunAsync(ToolCommand tool, MutationRunRequest request, Action<string>? onLine, CancellationToken cancellationToken)
+    {
+        var output = Directory.CreateTempSubdirectory("codalus-mutation-").FullName;
+        try
+        {
+            var problems = new List<string>();
+            var exit = await run(
+                tool with { Arguments = [.. tool.Arguments, .. Arguments(request, output)], WorkingDirectory = Path.GetDirectoryName(request.TestProject) },
+                line =>
+                {
+                    var text = Colors().Replace(line, string.Empty);
+                    if (Problem().Match(text) is { Success: true } problem)
+                    {
+                        problems.Add(problem.Groups[1].Value);
+                    }
+
+                    onLine?.Invoke(text);
+                },
+                cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // The exit code isn't the answer: a score under the project's own threshold fails the tool, with a report.
+            var report = Path.Combine(output, "reports", "mutation-report.json");
+            if (!File.Exists(report))
+            {
+                throw new MutationRunException(problems.Count > 0 ? string.Join(Environment.NewLine, problems) : $"Stryker.NET ended with exit code {exit} and wrote no report.");
+            }
+
+            try
+            {
+                return MutationReport.Parse(await File.ReadAllTextAsync(report, cancellationToken).ConfigureAwait(false));
+            }
+            catch (JsonException ex)
+            {
+                throw new MutationRunException("Stryker.NET's report can't be read: " + ex.Message);
+            }
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(output, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A process that's still ending holds it: the system's temp folder is cleaned by itself.
+            }
+        }
+    }
+
+    [GeneratedRegex(@"\x1b(\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(\x07|\x1b\\))")]
+    private static partial Regex Colors();
+
+    /// <summary><c>[05:22:56 ERR] …</c>, as its log writes errors.</summary>
+    [GeneratedRegex(@"^\[\d\d:\d\d:\d\d (?:ERR|FTL)\] (.+)$")]
+    private static partial Regex Problem();
+}
