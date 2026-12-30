@@ -36,7 +36,7 @@ public sealed partial class ShellHost
     private void InitializeBuild()
     {
         Builds = new BuildService(Solutions, Workbench.Output);
-        Runs = new RunService(Solutions, Workbench.Output, uri => OpenExternalUrl(RunPage(uri)));
+        Runs = new RunService(Solutions, Workbench.Output, uri => OpenRunPage(uri, TryOpenBrowser));
         Runs.CheckProjectRuntime = CheckProjectRuntimeAsync;
         Runs.PrepareWsl = PrepareWslAsync; // the WSL launch profile's .NET there (M14c)
         Builds.Started += (_, request) =>

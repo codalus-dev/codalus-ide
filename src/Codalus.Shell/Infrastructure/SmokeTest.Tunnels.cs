@@ -22,6 +22,8 @@ internal sealed partial class SmokeTest
         var settings = shell.Workbench.Settings;
         var vm = shell.TunnelsWindow;
         shell.Tunnels.Environment["CODALUS_FAKE_CLOUDFLARED"] = folder;
+        var resolves = shell.Tunnels.Resolves;
+        shell.Tunnels.Resolves = (_, _) => Task.FromResult<bool?>(true); // the stand-in's name is in no DNS
         try
         {
             await settings.SetAsync(Cloudflared.ToolSetting, "dotnet \"" + cloudflared + "\"", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
@@ -50,7 +52,7 @@ internal sealed partial class SmokeTest
             shell.Dialogs.InputText = "8080";
             DialogButton("Expose").Command.Execute(null);
             await exposing.WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(true);
-            await WaitAsync(() => vm.Rows.Any(r => r.IsOpen && r.Detail.StartsWith("https://", StringComparison.Ordinal)), () => $"the port has a public URL ({vm.Status})").ConfigureAwait(true);
+            await WaitAsync(() => vm.Rows.Any(r => r.IsReady && r.Detail.StartsWith("https://", StringComparison.Ordinal)), () => $"the port has a public URL ({vm.Status})").ConfigureAwait(true);
             await SettleAsync().ConfigureAwait(true);
             await WebsiteScreenshotAsync("smoke-test-tunnels.png", TunnelsViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
 
@@ -69,6 +71,7 @@ internal sealed partial class SmokeTest
             }
 
             shell.Tunnels.Environment.Clear();
+            shell.Tunnels.Resolves = resolves;
             await settings.SetAsync(Cloudflared.ToolSetting, (JsonElement?)null, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
             shell.Layout.CloseToolWindow(TunnelsViewModel.ToolWindowId);
         }

@@ -188,9 +188,10 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Opens a page in the default browser; a failure (no opener) goes to the Debug output instead of ending the IDE.</summary>
-    internal void TryOpenExternalUrl(Uri uri)
+    internal void TryOpenExternalUrl(Uri uri) => OpenRunPage(uri, TryOpenBrowser);
+
+    private void TryOpenBrowser(Uri uri)
     {
-        uri = RunPage(uri);
         try
         {
             OpenExternalUrl(uri);

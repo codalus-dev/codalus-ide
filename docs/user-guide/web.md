@@ -219,7 +219,9 @@ A tunnel (from 1.6) gives the app on your machine a public URL while it runs, to
    - **Anyone with the URL**: your app is open to the internet, with its test data and error pages.
 4. Start the app (`F5` or `Ctrl+F5`). Its launch profile's page opens at the public URL, which the run's output names too. The program has the URL in the environment variable `CODALUS_TUNNEL_URL`, and in `VS_TUNNEL_URL` for projects written for the classic IDE.
 
-If the tool isn't installed, a notification offers to install it. The settings **Tunnels → cloudflared** (`tunnels.cloudflared`) and **Tunnels → ngrok** (`tunnels.ngrok`) name another one. Codalus IDE never asks for your ngrok authtoken or reads it: ngrok keeps it.
+If the tool isn't installed, a notification offers to install it. The settings **Tunnels → cloudflared** (`tunnels.cloudflared`) and **Tunnels → ngrok** (`tunnels.ngrok`) name another one. Codalus IDE never asks for your ngrok authtoken or reads it: ngrok keeps it. When your ngrok is too old for your account, the message says which copy ran and which version you need, and **Update ngrok** runs `ngrok update`.
+
+**While Cloudflare publishes the URL.** A Cloudflare tunnel gets a new name each time, and Cloudflare can take from seconds to several minutes to publish it. Until then a browser says that the server's address can't be found. Codalus IDE checks for the name, and the Tunnels window says *not published yet*. A launch profile's page waits a few seconds for it; when it takes longer, the page opens at its local address, and a notification says when the public URL works. Keep the tunnel open meanwhile: a new one gets another name, and the wait starts again. An ngrok URL works at once.
 
 **The Tunnels window** lists the solution's tunnels, and under each the addresses open through it, with their public URLs. Its toolbar creates and deletes tunnels, picks the one your runs use, copies a URL, opens it and closes it. **Expose a Port…** gives a public URL to anything else on this machine: a container's published port, or an app that Codalus IDE didn't start.
 
@@ -233,7 +235,8 @@ Compose Down closes its services' tunnels. When an AppHost or a container stops,
 
 ### Limits of tunnels
 
-- Through Cloudflare, Server-Sent Events don't work, a tunnel serves at most 200 requests at once, and there's no uptime guarantee. The URL changes with each new tunnel, so for a webhook with a fixed address use ngrok.
+- Through Cloudflare, Server-Sent Events don't work, a tunnel serves at most 200 requests at once, and there's no uptime guarantee. The URL changes with each new tunnel, so for a webhook with a fixed address use ngrok. A program that registers `CODALUS_TUNNEL_URL` with a service as it starts can do so before Cloudflare has published the name.
+- To know when Cloudflare has published a name, Codalus IDE asks Cloudflare's public DNS (`cloudflare-dns.com`) for it. Where that is blocked, it can't tell, and takes the URL as working once the tunnel is connected.
 - Through ngrok's free plan, a second service at the same time fails with "is already online", as the account has one domain. What the plan allows a month is on [ngrok's site](https://ngrok.com/docs/pricing-limits/free-plan-limits/).
 - When Codalus IDE debugs the page's scripts, its browser opens the local address; the public URL is in the Tunnels window.
 - Tunnels need a trusted folder, and aren't available in a remote window. Compose services and Aspire resources aren't told their URLs in a variable, as their ports are known only once they run. An Aspire AppHost's dashboard never gets one, as it shows its apps' settings and logs.

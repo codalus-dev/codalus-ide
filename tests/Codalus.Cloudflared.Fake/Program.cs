@@ -12,6 +12,20 @@ using (var log = new StreamWriter(new FileStream(Path.Combine(folder, "commands.
     log.WriteLine(string.Join(' ', args.Concat(inherited)));
 }
 
+if (args[0] == "update")
+{
+    // ngrok's own update: from then on it is new enough ("stuck": the program can't be replaced).
+    var state = Path.Combine(folder, "mode");
+    if (File.ReadAllText(state).Trim() == "stuck")
+    {
+        Console.Error.WriteLine("ERROR:  open ngrok: access is denied");
+        return 1;
+    }
+
+    File.WriteAllText(state, string.Empty);
+    return 0;
+}
+
 if (args[0] == "http")
 {
     return Ngrok();
@@ -70,7 +84,8 @@ Log("error", "Serve tunnel error", "connection with edge closed");
 return 1;
 
 // ngrok's agent, whose URL stays the same: its JSON log on stdout, with its logger's level names, and the reason it ends
-// on stderr. Modes: empty, "refuse" (the domain is in use), "old" (no --traffic-policy-file), "signedout".
+// on stderr. Modes: empty, "refuse" (the domain is in use), "old" (no --traffic-policy-file), "signedout",
+// "outdated" and "stuck" (a version the account can't use any more, as ngrok 3.19.0 words it).
 int Ngrok()
 {
     var file = Path.Combine(folder, "mode");
@@ -98,12 +113,26 @@ int Ngrok()
         Console.Out.WriteLine(line.ToJsonString());
     }
 
-    if (what is "refuse" or "signedout")
+    if (what is "refuse" or "signedout" or "outdated" or "stuck")
     {
-        var error = what == "refuse"
+        var error = what is "outdated" or "stuck"
+            ? "authentication failed: Your ngrok-agent version \"3.19.0\" is too old. The minimum supported agent version for your account is \"3.31.0\". Update to a newer version with 'ngrok update', by downloading from https://ngrok.com/download, or by updating your SDK version. Paid accounts are currently excluded from minimum agent version requirements.\r\n\r\nERR_NGROK_121\r\n"
+            : what == "refuse"
             ? "failed to start tunnel: The endpoint 'https://quiet-river-sample.ngrok-free.app' is already online.\r\n\r\nERR_NGROK_334\r\n"
             : "authentication failed: Usage of ngrok requires a verified account and authtoken.\r\n\r\nERR_NGROK_4018\r\n";
         Line("eror", "session closing", ("err", error), ("obj", "tunnels.session"));
+        if (what is "outdated" or "stuck")
+        {
+            // Its help text, on the other stream: it reaches the reader before, among or after the reason.
+            Console.Error.WriteLine("ERROR:  " + error.Replace("\r\n", "\r\nERROR:  ", StringComparison.Ordinal));
+            foreach (var help in (string[])["Paid Features:", "  ngrok http 80 --url mydomain.com   # run ngrok with your own custom domain", "Upgrade your account at https://dashboard.ngrok.com/billing/subscription to access paid features", "Flags:", "  -h, --help      help for ngrok", "Use \"ngrok [command] --help\" for more information about a command."])
+            {
+                Console.Out.WriteLine(help);
+            }
+
+            return 1;
+        }
+
         Console.Error.WriteLine("ERROR:  " + error);
         return 1;
     }
