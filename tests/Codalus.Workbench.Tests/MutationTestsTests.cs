@@ -78,6 +78,15 @@ public sealed class MutationTestsTests
         var failure = await Assert.ThrowsAsync<MutationRunException>(() => failing.RunAsync(new("stryker", []), new("/src/T/T.csproj"), null, TestContext.Current.CancellationToken));
         Assert.Equal("No project found, check settings and ensure project file is not corrupted.", failure.Message);
 
+        // Code that doesn't build: the tool's own message is its command line and the start of the build's output.
+        var broken = new MutationTests((_, onLine, _) =>
+        {
+            onLine!("[05:24:45 ERR] Initial build failed. Command was [dotnet build T.csproj] (in folder '/src/T/T.csproj'). Result:   Determining projects to restore...");
+            return Task.FromResult(1);
+        });
+        failure = await Assert.ThrowsAsync<MutationRunException>(() => broken.RunAsync(new("stryker", []), new("/src/T/T.csproj"), null, TestContext.Current.CancellationToken));
+        Assert.StartsWith("The project doesn't build", failure.Message, StringComparison.Ordinal);
+
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var stopped = new MutationTests((_, _, _) =>
         {

@@ -143,6 +143,7 @@ public sealed partial class ShellHost
             _ => Localizer.Get("msg.mutation.uncommitted", "changes since the last commit"),
         };
         MutationChannel.Clear();
+        MutationResults.Scope(scope);
         Mutations.Begin(DateTimeOffset.Now);
         var tests = new MutationTests(MutationToolRunner);
         List<string> failures = [];
@@ -172,8 +173,7 @@ public sealed partial class ShellHost
             }
         }
 
-        MutationResults.End(
-            failures.Count > 0 ? string.Join(Environment.NewLine, failures) : null, scope: scope, failed: failures.Count > 0);
+        MutationResults.End(failures.Count > 0 ? string.Join(Environment.NewLine, failures) : null, failed: failures.Count > 0);
     }
 
     /// <summary>

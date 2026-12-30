@@ -39,7 +39,7 @@
         <controls:TableColumn Header="{l:T mutationResults.name}" />
         <controls:TableColumn Header="{l:T mutationResults.noticed}" Width="100" />
         <controls:TableColumn Header="{l:T mutationResults.score}" Width="70" AlignRight="True" />
-        <controls:TableColumn Header="{l:T mutationResults.notNoticed}" Width="90" AlignRight="True" />
+        <controls:TableColumn Header="{l:T mutationResults.notNoticed}" Width="105" AlignRight="True" />
       </controls:TableHeader>
       <views:TreeRowsList x:Name="List"
                           ItemsSource="{Binding Rows}"

@@ -284,17 +284,15 @@ public sealed class MutationResultsViewModel : ObservableObject
 
     internal void Progress(string text) => ProgressText = text;
 
+    /// <summary>What the results that come next are of, said with them: a stopped or failed run's too.</summary>
+    internal void Scope(string scope) => _scope = scope;
+
     /// <summary>The run ended, with why it has no results or not all of them.</summary>
-    internal void End(string? message, string? scope = null, bool failed = false, bool offerAll = false)
+    internal void End(string? message, bool failed = false, bool offerAll = false)
     {
         IsFailure = failed;
         OffersAll = offerAll;
         Message = message;
-        if (scope is not null)
-        {
-            _scope = scope;
-        }
-
         ProgressText = null;
         Refresh();
     }
@@ -406,8 +404,9 @@ public sealed class MutationResultsViewModel : ObservableObject
     {
         MutantStatus.Survived => Localizer.Get("msg.mutation.explainSurvived", "Every test still passes with this change. Add an assertion that fails with it, unless the change makes no difference."),
         MutantStatus.NoCoverage => Localizer.Get("msg.mutation.explainNoCoverage", "No test runs this code."),
-        MutantStatus.Killed => Localizer.Format("msg.mutation.explainKilled", "Noticed by {0}.", string.Join(", ", mutant.KilledBy)),
+        MutantStatus.Killed when mutant.KilledBy.Count > 0 => Localizer.Format("msg.mutation.explainKilled", "Noticed by {0}.", string.Join(", ", mutant.KilledBy)),
         MutantStatus.Timeout => Localizer.Get("msg.mutation.explainTimeout", "The tests ran into their time limit with this change, which counts as noticed."),
+        MutantStatus.Killed => StatusText(mutant.Status),
         _ => mutant.Reason ?? Localizer.Get("msg.mutation.explainUntested", "This change couldn't be tested."),
     };
 

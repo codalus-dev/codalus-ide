@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Mobile;
 
 namespace Codalus.Workbench.Testing;
@@ -73,7 +74,10 @@ public sealed partial class MutationTests(ToolProcessRunner run)
             var report = Path.Combine(output, "reports", "mutation-report.json");
             if (!File.Exists(report))
             {
-                throw new MutationRunException(problems.Count > 0 ? string.Join(Environment.NewLine, problems) : $"Stryker.NET ended with exit code {exit} and wrote no report.");
+                throw new MutationRunException(
+                    problems.Any(p => p.StartsWith("Initial build failed", StringComparison.Ordinal)) ? Localizer.Get("msg.mutation.buildFailed", "The project doesn't build, so its code can't be checked. The output has the errors.")
+                    : problems.Count > 0 ? string.Join(Environment.NewLine, problems)
+                    : Localizer.Format("msg.mutation.noReport", "Stryker.NET ended with exit code {0} and wrote no report.", exit));
             }
 
             try
@@ -82,7 +86,7 @@ public sealed partial class MutationTests(ToolProcessRunner run)
             }
             catch (JsonException ex)
             {
-                throw new MutationRunException("Stryker.NET's report can't be read: " + ex.Message);
+                throw new MutationRunException(Localizer.Format("msg.mutation.reportUnreadable", "Stryker.NET's report can't be read: {0}", ex.Message));
             }
         }
         finally
