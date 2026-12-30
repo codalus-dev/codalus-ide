@@ -31,6 +31,13 @@ public sealed record PreviewTarget(
     /// <summary>A MAUI preview's app <c>App.xaml</c>, whose colors and styles the previews use (ADR 0134), or null.</summary>
     public string? AppXaml { get; init; }
 
+    /// <summary>
+    /// The assemblies of the libraries a MAUI app's page can use (those it references, directly or not, that a desktop
+    /// process loads): the app itself isn't built, so the designer finds their types by these paths. Whether they're
+    /// built or not; empty for a library's page, whose output has its references.
+    /// </summary>
+    public IReadOnlyList<string> Libraries { get; init; } = [];
+
     /// <summary>The projects whose sources go into the preview: the file's project and the host.</summary>
     public IEnumerable<string> Projects => Project == HostProject ? [Project] : [Project, HostProject];
 }
@@ -69,6 +76,7 @@ public sealed class PreviewService : IAsyncDisposable
     /// <summary>The environment variables that tell the MAUI previewer the app's <c>App.xaml</c> and the file's project folder.</summary>
     public const string MauiAppXamlVariable = "CODALUS_MAUI_APP_XAML";
     public const string MauiProjectFolderVariable = "CODALUS_MAUI_PROJECT_FOLDER";
+    public const string MauiLibrariesVariable = "CODALUS_MAUI_LIBRARIES";
 
     /// <summary>The oldest .NET whose WPF the WPF previewer and live agent load into (they're built for it).</summary>
     public const int WpfMinimumDotNet = 8;
@@ -87,6 +95,7 @@ public sealed class PreviewService : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private PreviewerSession? _session;
     private string? _sessionHost;
+    private string? _sessionLibraries;
     private PreviewDialect _sessionDialect;
     private double _scale = 1;
     private string _theme = "Default";
@@ -268,6 +277,7 @@ public sealed class PreviewService : IAsyncDisposable
             {
                 [MauiAppXamlVariable] = target.AppXaml ?? string.Empty,
                 [MauiProjectFolderVariable] = Path.GetDirectoryName(target.Project) ?? string.Empty,
+                [MauiLibrariesVariable] = string.Join(Path.PathSeparator, target.Libraries),
             },
         },
         _ => new PreviewerLaunch(target.DesignerHost, target.HostAssembly, agent),
@@ -382,13 +392,16 @@ public sealed class PreviewService : IAsyncDisposable
 
         var designer = MauiPreviewer()
             ?? throw new PreviewerException(Components.Workloads.MissingMessage(Components.Workloads.Maui, $"The .NET MAUI previewer (mauipreviewer/{MauiPreviewerFileName}) isn't installed with this build of Codalus IDE."));
-        var assembly = string.Empty;
-        if (owner.TargetFrameworks.Any(f => !f.Contains('-', StringComparison.Ordinal) && DotNetMajor(f) is not null))
+        var assembly = await DesktopAssemblyAsync(owner, cancellationToken).ConfigureAwait(false) ?? string.Empty;
+        var libraries = new List<string>();
+        if (assembly.Length == 0)
         {
-            var properties = await _properties(owner.Path, s_wpfProperties, cancellationToken).ConfigureAwait(false);
-            if (properties.GetValueOrDefault("TargetPath") is { Length: > 0 } target)
+            foreach (var library in ReferencedProjects(owner, projects))
             {
-                assembly = Path.GetFullPath(target);
+                if (await DesktopAssemblyAsync(library, cancellationToken).ConfigureAwait(false) is { } path)
+                {
+                    libraries.Add(path);
+                }
             }
         }
 
@@ -402,8 +415,68 @@ public sealed class PreviewService : IAsyncDisposable
         {
             Dialect = PreviewDialect.Maui,
             AppXaml = appXaml is not null && File.Exists(appXaml) ? appXaml : null,
+            Libraries = libraries,
         };
     }
+
+    /// <summary>
+    /// The assembly of <paramref name="project"/> that a desktop process loads: its newest target framework's without a
+    /// platform (<c>net10.0</c>), or null when it has none. With several target frameworks the project's own
+    /// <c>TargetPath</c> belongs to none of them: each one's output is in a folder of its name (or, with the artifacts
+    /// layout, <c>debug_net10.0</c>).
+    /// </summary>
+    private async Task<string?> DesktopAssemblyAsync(ProjectInfo project, CancellationToken cancellationToken)
+    {
+        if (project.TargetFrameworks.Where(f => !f.Contains('-', StringComparison.Ordinal) && DotNetMajor(f) is not null).MaxBy(DotNetMajor) is not { } framework)
+        {
+            return null;
+        }
+
+        var properties = await _properties(project.Path, s_wpfProperties, cancellationToken).ConfigureAwait(false);
+        if (properties.GetValueOrDefault("TargetPath") is not { Length: > 0 } target)
+        {
+            return null;
+        }
+
+        var path = Path.GetFullPath(target);
+        return project.TargetFrameworks.Length > 1 ? FrameworkOutput(path, framework) : path;
+    }
+
+    /// <summary>Where the build of one target framework puts the file that a project of several names <paramref name="path"/>.</summary>
+    internal static string FrameworkOutput(string path, string framework)
+    {
+        var folder = Path.GetDirectoryName(path)!;
+        var pivot = Path.Combine(folder + "_" + framework, Path.GetFileName(path));
+        return File.Exists(pivot) ? pivot : Path.Combine(folder, framework, Path.GetFileName(path));
+    }
+
+    /// <summary>The projects of the solution that <paramref name="project"/> references, directly or through others.</summary>
+    private static List<ProjectInfo> ReferencedProjects(ProjectInfo project, IReadOnlyList<ProjectInfo> projects)
+    {
+        var found = new List<ProjectInfo>();
+        var seen = new HashSet<string>(SolutionService.PathComparer) { project.Path };
+        var next = new Queue<ProjectInfo>([project]);
+        while (next.TryDequeue(out var current))
+        {
+            foreach (var reference in current.References.Where(r => r.Kind == ReferenceKinds.Project && r.Path is not null))
+            {
+                if (seen.Add(reference.Path!) && projects.FirstOrDefault(p => SolutionService.PathComparer.Equals(p.Path, reference.Path)) is { } library)
+                {
+                    found.Add(library);
+                    next.Enqueue(library);
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Whether a build wrote a library that <paramref name="target"/>'s running preview uses.</summary>
+    public bool LibrariesChanged(PreviewTarget target) => _session is not null && _sessionLibraries is { } used && used != LibraryStamp(target);
+
+    /// <summary>The libraries' files as they are now: a session that loaded others (before a build) starts again.</summary>
+    private static string LibraryStamp(PreviewTarget target) =>
+        string.Join('\n', target.Libraries.Select(l => l + "|" + File.GetLastWriteTimeUtc(l).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
     private static bool IsExecutable(ProjectInfo project) =>
         project.OutputType is { } type && (type.Equals("Exe", StringComparison.OrdinalIgnoreCase) || type.Equals("WinExe", StringComparison.OrdinalIgnoreCase));
@@ -509,7 +582,8 @@ public sealed class PreviewService : IAsyncDisposable
                 }
             }
 
-            if (_session is null || _session.HasExited || !SolutionService.PathComparer.Equals(_sessionHost, target.HostAssembly) || _sessionDialect != target.Dialect)
+            var libraries = LibraryStamp(target);
+            if (_session is null || _session.HasExited || _sessionLibraries != libraries || !SolutionService.PathComparer.Equals(_sessionHost, target.HostAssembly) || _sessionDialect != target.Dialect)
             {
                 await StopSessionAsync().ConfigureAwait(false);
                 SetStage(PreviewStage.Starting);
@@ -528,6 +602,7 @@ public sealed class PreviewService : IAsyncDisposable
                 };
                 _session = session;
                 _sessionHost = target.HostAssembly;
+                _sessionLibraries = libraries;
                 _sessionDialect = target.Dialect;
                 if (_theme != "Default" && target.Dialect != PreviewDialect.Wpf)
                 {

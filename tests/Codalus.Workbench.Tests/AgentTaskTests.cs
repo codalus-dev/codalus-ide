@@ -9,7 +9,8 @@ namespace Codalus.Workbench.Tests;
 /// </summary>
 public sealed class AgentTaskTests : IAsyncLifetime
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "codalus-tasks-" + Guid.NewGuid().ToString("N"));
+    // git names worktrees by their real path, and macOS's temp folder is behind a link (/var).
+    private readonly string _root = Path.Combine(Codalus.Platform.RealPath.Resolve(Path.GetTempPath()), "codalus-tasks-" + Guid.NewGuid().ToString("N"));
     private readonly GitService _git = new(watch: false);
 
     private string Repository => Path.Combine(_root, "Contoso App");
