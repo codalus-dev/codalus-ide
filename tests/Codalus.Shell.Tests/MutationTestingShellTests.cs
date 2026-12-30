@@ -125,7 +125,13 @@ public sealed class MutationTestingShellTests
         ShellFixture.Pump();
         Assert.True(results.HasDetails);
         Assert.Equal("T.Members_pay_less", results.CoveringTests);
-        Assert.True(f.Window.GetVisualDescendants().OfType<MutationResultsView>().Any());
+        var view = f.Window.GetVisualDescendants().OfType<MutationResultsView>().Single();
+        var (list, details) = (view.GetVisualDescendants().OfType<TreeRowsList>().Single(), view.GetVisualDescendants().OfType<Avalonia.Controls.ScrollViewer>().Single(s => s.Name == "Details"));
+        Assert.True(details.IsVisible && details.Bounds.X >= list.Bounds.Right, "right of the list, which keeps its height");
+        f.Window.Width = 700; // too narrow and too low for both: the list alone
+        await ShellFixture.PumpUntil(() => !details.IsVisible);
+        f.Window.Width = 1400;
+        await ShellFixture.PumpUntil(() => details.IsVisible);
         await results.OpenSelectedAsync();
         await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == code);
         Assert.Equal(6, f.Shell.ActiveEditor!.Controller!.Editor.TextArea.Caret.Line);

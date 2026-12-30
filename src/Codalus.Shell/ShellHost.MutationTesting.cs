@@ -246,9 +246,9 @@ public sealed partial class ShellHost
 
         await OpenTextDiffAsync(
             mutant.Path,
-            Path.GetFileName(mutant.Path),
+            Localizer.Get("msg.mutation.yourCode", "Your code"),
             text,
-            Localizer.Format("msg.mutation.withChange", "{0} (changed by the mutation test)", Path.GetFileName(mutant.Path)),
+            Localizer.Get("msg.mutation.withChange", "With the change"),
             changed).ConfigureAwait(true);
     }
 

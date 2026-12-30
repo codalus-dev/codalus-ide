@@ -14,9 +14,35 @@ namespace Codalus.Shell.Views;
 /// </summary>
 public sealed partial class MutationResultsView : UserControl, IPaneView
 {
+    /// <summary>The width from which the selected change is right of the list: at the bottom of the window, where this window opens, there's no height for it under the list.</summary>
+    private const double WideFrom = 640;
+
+    /// <summary>The height from which a narrower window (docked at a side) has it under the list. Neither: the list alone.</summary>
+    private const double TallFrom = 360;
+
+    public static readonly StyledProperty<bool> HasRoomForDetailsProperty = AvaloniaProperty.Register<MutationResultsView, bool>(nameof(HasRoomForDetails), true);
+
+    private Place _details;
+
+    private enum Place
+    {
+        None,
+        Right,
+        Under,
+    }
+
     public MutationResultsView()
     {
         InitializeComponent();
+        Arrange(Place.Right);
+        SizeChanged += (_, e) =>
+        {
+            var place = e.NewSize.Width >= WideFrom ? Place.Right : e.NewSize.Height >= TallFrom ? Place.Under : Place.None;
+            if (place != _details)
+            {
+                Arrange(place);
+            }
+        };
         List.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         List.ExpandRow = (row, expanded) => ViewModel?.SetExpanded((MutationRowViewModel)row, expanded); // a screen reader's, as Left and Right
         List.DoubleTapped += (_, e) =>
@@ -33,6 +59,27 @@ public sealed partial class MutationResultsView : UserControl, IPaneView
                 ViewModel?.SetExpanded(row, !row.IsExpanded);
             }
         };
+    }
+
+    /// <summary>Whether the window is large enough for the selected change next to the list.</summary>
+    public bool HasRoomForDetails
+    {
+        get => GetValue(HasRoomForDetailsProperty);
+        set => SetValue(HasRoomForDetailsProperty, value);
+    }
+
+    private void Arrange(Place details)
+    {
+        _details = details;
+        Body.ColumnDefinitions = details == Place.Right ? new ColumnDefinitions("3*,4,2*") : [];
+        Body.RowDefinitions = details == Place.Under ? new RowDefinitions("3*,4,2*") : [];
+        Splitter.ResizeDirection = details == Place.Under ? GridResizeDirection.Rows : GridResizeDirection.Columns;
+        HasRoomForDetails = details != Place.None;
+        foreach (var (control, at) in new (Control, int)[] { (Splitter, 1), (Details, 2) })
+        {
+            Grid.SetColumn(control, details == Place.Right ? at : 0);
+            Grid.SetRow(control, details == Place.Under ? at : 0);
+        }
     }
 
     private MutationResultsViewModel? ViewModel => DataContext as MutationResultsViewModel;

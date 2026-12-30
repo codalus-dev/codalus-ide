@@ -23,7 +23,7 @@
       <ProgressBar IsIndeterminate="{Binding IsRunning}" Height="3" MinHeight="3" />
     </StackPanel>
     <TextBlock DockPanel.Dock="Top" Classes="muted small" Margin="8,0,8,4" TextWrapping="Wrap" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-    <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasMessage}" Margin="8,0,8,6" Spacing="4">
+    <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasMessage}" Margin="8,4,8,6" Spacing="4">
       <DockPanel>
         <controls:Icon DockPanel.Dock="Left" Kind="warning" Margin="0,1,6,0" VerticalAlignment="Top" IsVisible="{Binding IsFailure}" />
         <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -31,14 +31,16 @@
       <Button Classes="link" HorizontalAlignment="Left" Content="{l:T mutationResults.runAll}" IsVisible="{Binding OffersAll}" Command="{Binding RunAllCommand}" />
       <Button Classes="link" HorizontalAlignment="Left" Content="{l:T mutationResults.output}" IsVisible="{Binding IsFailure}" Command="{Binding OutputCommand}" />
     </StackPanel>
-    <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="mutationResults" Target="{Binding #List}" IsVisible="{Binding HasRows}">
-      <controls:TableColumn Header="{l:T mutationResults.name}" />
-      <controls:TableColumn Header="{l:T mutationResults.noticed}" Width="100" />
-      <controls:TableColumn Header="{l:T mutationResults.score}" Width="70" AlignRight="True" />
-      <controls:TableColumn Header="{l:T mutationResults.notNoticed}" Width="90" AlignRight="True" />
-    </controls:TableHeader>
-    <Grid RowDefinitions="*,Auto,Auto">
-      <TextBlock Classes="emptyState" Text="{Binding EmptyText}" IsVisible="{Binding ShowsEmpty}" />
+    <!-- The list, and the selected change right of it, or under it where the window is narrow (the view's code). -->
+    <Grid x:Name="Body">
+      <TextBlock Classes="emptyState" Grid.ColumnSpan="3" Grid.RowSpan="3" Text="{Binding EmptyText}" IsVisible="{Binding ShowsEmpty}" />
+      <DockPanel x:Name="ListArea">
+      <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="mutationResults" Target="{Binding #List}" IsVisible="{Binding HasRows}">
+        <controls:TableColumn Header="{l:T mutationResults.name}" />
+        <controls:TableColumn Header="{l:T mutationResults.noticed}" Width="100" />
+        <controls:TableColumn Header="{l:T mutationResults.score}" Width="70" AlignRight="True" />
+        <controls:TableColumn Header="{l:T mutationResults.notNoticed}" Width="90" AlignRight="True" />
+      </controls:TableHeader>
       <views:TreeRowsList x:Name="List"
                           ItemsSource="{Binding Rows}"
                           SelectedItem="{Binding Selected}"
@@ -74,12 +76,28 @@
           </DataTemplate>
         </views:TreeRowsList.ItemTemplate>
       </views:TreeRowsList>
+      </DockPanel>
 
-      <GridSplitter Grid.Row="1" Height="4" ResizeDirection="Rows" Background="{DynamicResource Shell.Border}" IsVisible="{Binding HasDetails}" />
+      <GridSplitter x:Name="Splitter" Background="{DynamicResource Shell.Border}">
+        <GridSplitter.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="HasRows" />
+            <Binding Path="$parent[views:MutationResultsView].HasRoomForDetails" />
+          </MultiBinding>
+        </GridSplitter.IsVisible>
+      </GridSplitter>
 
       <!-- The selected change: the code before and after, and the tests that ran it. -->
-      <ScrollViewer Grid.Row="2" MaxHeight="260" IsVisible="{Binding HasDetails}" AutomationProperties.Name="{l:T mutationResults.details}">
-        <StackPanel Margin="10,6" Spacing="6">
+      <ScrollViewer x:Name="Details" AutomationProperties.Name="{l:T mutationResults.details}">
+        <ScrollViewer.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="HasRows" />
+            <Binding Path="$parent[views:MutationResultsView].HasRoomForDetails" />
+          </MultiBinding>
+        </ScrollViewer.IsVisible>
+        <Panel>
+        <TextBlock Classes="muted" Margin="10,6" TextWrapping="Wrap" Text="{l:T mutationResults.selectOne}" IsVisible="{Binding !HasDetails}" />
+        <StackPanel Margin="10,6" Spacing="6" IsVisible="{Binding HasDetails}">
           <SelectableTextBlock Text="{Binding DetailsTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock Classes="muted" Text="{Binding DetailsStatus}" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
@@ -97,6 +115,7 @@
             <SelectableTextBlock Text="{Binding CoveringTests}" TextWrapping="Wrap" />
           </StackPanel>
         </StackPanel>
+        </Panel>
       </ScrollViewer>
     </Grid>
   </DockPanel>
