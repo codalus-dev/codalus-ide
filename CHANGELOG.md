@@ -26,6 +26,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed**: A Task List open while a solution loads said "No tasks" until **Refresh**. It scans again when the projects have been read.
 - **Fixed**: What a program wrote as its terminal opened could be cut at the right edge.
 - **Fixed**: In Solution Explorer, the Error List and the Test Explorer, `Shift+F10` opened the menu at the pointer instead of under the selected row.
+- **Fixed: undoing a change of a file from a TFVC server workspace checked it out again**, with no change in it, while the file was open: the editor reading the file again was taken for typing.
 - **Fixed**: A diff showed the line numbers twice on the side you can edit.
 - **Fixed**: Tables in plugins' windows had a gray box behind them in some themes.
 - **Fixed: "Why is this package here?" named projects the project doesn't reference** ([user guide](docs/user-guide/packages.md#where-a-package-comes-from)): a way to a package could start at a project that only another project references. Each now starts at one of the project's own references. The package lists also follow a package changed in a referenced project.
