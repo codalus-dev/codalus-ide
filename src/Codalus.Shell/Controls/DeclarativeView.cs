@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -733,14 +734,15 @@ public sealed class DeclarativeView : UserControl
                 Raise(id, "activate", null, list.SelectedIndex);
             }
         };
-        list.KeyDown += (_, e) =>
+        // On its way down: the focused row takes Enter for its own selection before it bubbles to the list.
+        list.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.Enter && list.SelectedIndex >= 0)
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && list.SelectedIndex >= 0)
             {
                 Raise(id, "activate", null, list.SelectedIndex);
                 e.Handled = true;
             }
-        };
+        }, RoutingStrategies.Tunnel);
         list.ContextRequested += (_, e) => OnRowContextRequested(list, id, e);
         var panel = new DockPanel { LastChildFill = true };
         Control top;

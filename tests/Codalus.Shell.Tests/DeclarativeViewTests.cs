@@ -330,8 +330,14 @@ public sealed class DeclarativeViewTests
         // The plugin answers each select with a new view: the table or tree that had the focus is replaced, and the focus
         // went with it, so the next Down went nowhere (nor Shift+F10 to the row's menu).
         var view = new Controls.DeclarativeView { Root = Board(kind, 0) };
+        var opened = new List<int?>();
         view.Raised += (_, eventKind, _, row) =>
         {
+            if (eventKind == "activate")
+            {
+                opened.Add(row);
+            }
+
             if (eventKind == "select" && row is { } selected)
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => view.Root = Board(kind, selected));
@@ -356,6 +362,10 @@ public sealed class DeclarativeViewTests
                 Assert.Contains($"Selected {expected}", string.Join(" | ", view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)), StringComparison.Ordinal);
                 Assert.True(Row(expected).IsFocused, $"Row {expected} of the view drawn again hasn't the focus: {window.FocusManager?.GetFocusedElement()} attached={(window.FocusManager?.GetFocusedElement() as Visual)?.IsAttachedToVisualTree()}");
             }
+
+            // Enter opens the row, as a double-click does (the list took the key for its own selection).
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal([2], opened);
         }
         finally
         {
