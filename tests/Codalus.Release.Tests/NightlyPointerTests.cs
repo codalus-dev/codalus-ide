@@ -57,7 +57,7 @@ public sealed class NightlyPointerTests : IDisposable
         }
 
         var gh = Path.Combine(_dir, "gh");
-        await File.WriteAllTextAsync(gh, """
+        Codalus.Tests.StandInScript.Write(gh, """
             #!/usr/bin/env bash
             echo "$*" >> "$STAND_IN/calls"
             case "$1 $2" in
@@ -65,8 +65,7 @@ public sealed class NightlyPointerTests : IDisposable
               "release create" | "release upload") cp "$4" "$STAND_IN/published" ;;
               api*) echo 0123456789012345678901234567890123456789 ;;
             esac
-            """, Ct);
-        File.SetUnixFileMode(gh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            """);
         var start = new ProcessStartInfo("bash", [Path.Combine(Repo, "eng", "nightly-pointer.sh"), tag])
         {
             RedirectStandardOutput = true,

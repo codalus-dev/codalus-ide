@@ -493,11 +493,7 @@ public sealed class AcpShellTests
         var bin = Path.Combine(f.UserData, "bin");
         Directory.CreateDirectory(bin);
         var file = Path.Combine(bin, OperatingSystem.IsWindows() ? name + ".cmd" : name);
-        File.WriteAllText(file, OperatingSystem.IsWindows() ? "@exit /b 1\r\n" : "#!/bin/sh\nexit 1\n");
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        Codalus.Tests.StandInScript.Write(file, OperatingSystem.IsWindows() ? "@exit /b 1\r\n" : "#!/bin/sh\nexit 1\n");
 
         return bin;
     }

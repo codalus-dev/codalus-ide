@@ -137,8 +137,7 @@ public sealed class LoginShellPathTests
         try
         {
             // Called as `shell -ilc <command>`: runs the command, then leaves a job behind with the output.
-            File.WriteAllText(shell, $"#!/bin/sh\n/bin/sh -c \"$2\"\nsleep 60 &\necho $! > '{job}'\nexit 0\n");
-            File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Codalus.Tests.StandInScript.Write(shell, $"#!/bin/sh\n/bin/sh -c \"$2\"\nsleep 60 &\necho $! > '{job}'\nexit 0\n");
 
             var read = Task.Run(() => LoginShellPath.ReadEnvironment(shell, TimeSpan.FromSeconds(20)), TestContext.Current.CancellationToken);
 

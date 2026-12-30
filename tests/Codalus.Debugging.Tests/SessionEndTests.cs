@@ -153,7 +153,7 @@ public sealed class SessionEndTests
         {
             var script = Path.Combine(folder, "adapter.sh");
             const string response = """{"seq":1,"type":"response","request_seq":1,"success":true,"command":"initialize","body":{}}""";
-            await File.WriteAllTextAsync(script, $$"""
+            Codalus.Tests.StandInScript.Write(script, $$"""
                 #!/bin/sh
                 IFS= read -r header
                 IFS= read -r blank
@@ -166,8 +166,7 @@ public sealed class SessionEndTests
                 echo 'Fatal error. Internal CLR error.' >&2
                 sleep 0.5
                 kill -SEGV $$
-                """, cancellationToken);
-            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                """);
 
             await using var adapter = await DebugAdapter.StartAsync(script, cancellationToken);
             await adapter.Closed.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
