@@ -1,6 +1,6 @@
 # 0164. Mutation testing with Stryker.NET
 
-- **Status:** proposed (D74: what a run checks is settled by the maintainer, 2026-12-30; where the results show besides their window is open)
+- **Status:** accepted (D74, settled by the maintainer 2026-12-30: your changes by default, the whole project on request; a window of its own and marks in the editor)
 - **Date:** 2026-12-30
 - **Deciders:** maintainer
 - **Builds on:** ADR 0010 (the Test Explorer), ADR 0004 (trusted folders)
@@ -19,7 +19,7 @@ Coverage says which lines the tests run, not whether they would notice a change 
 
 **A window for the results.** *Mutation Results* lists projects, files and the changes no test noticed (or all of them), each with its code before and after, the change as a diff, and the tests that run the code, which can be run from there.
 
-**Marks in the editor** (open, D74). A margin marks the lines with a change that no test noticed, with the same actions. A mark is placed only where the file still has the code the run changed, moves with the edits around it, and goes once that code is edited: no mark says something about code it wasn't tested with. They aren't in the Error List, since a survivor isn't always a problem to fix.
+**Marks in the editor.** A margin marks the lines with a change that no test noticed, with the same actions. A mark is placed only where the file still has the code the run changed, moves with the edits around it, and goes once that code is edited: no mark says something about code it wasn't tested with. They aren't in the Error List, since a survivor isn't always a problem to fix.
 
 **No files left behind.** The report goes to a temporary folder of the run's, not the project's `StrykerOutput`, and the tool changes no source file.
 
