@@ -103,10 +103,12 @@ public sealed class CodeDocument : ObservableObject, IDisposable
             if (SetField(ref _isModified, value))
             {
                 OnPropertyChanged(nameof(ShowsReadOnlyBar));
-                if (value && !IsReadOnly)
+                if (value && !IsReadOnly && !IsApplyingReload)
                 {
                     // The first edit since the last save: a file read-only on disk (a server workspace's, a checked-in file)
                     // is the source control's to make writable, or the user's (plugin API 1.6.0). Typing goes on meanwhile.
+                    // The file read again after it changed on disk is no edit: a file the source control has just undone
+                    // or shelved, read-only from then on, was checked out again.
                     RefreshFileReadOnly();
                     if (IsFileReadOnly)
                     {

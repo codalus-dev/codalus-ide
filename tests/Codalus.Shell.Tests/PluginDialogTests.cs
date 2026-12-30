@@ -226,6 +226,38 @@ public sealed class PluginDialogTests
         Assert.False(new FileInfo(locked).IsReadOnly);
     }
 
+    /// <summary>TFVC's Undo and Suspend put the checked-in file back, read-only: the IDE reading it again isn't the user's edit.</summary>
+    [AvaloniaFact]
+    public async Task A_file_its_source_control_puts_back_read_only_is_not_checked_out_again()
+    {
+        await using var f = ShellFixture.Create(builtInPlugins: HelloWorld);
+        var folder = Path.Combine(f.UserData, "workspace");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "a.txt");
+        File.WriteAllText(file, "edited\n");
+        await f.ExecuteAsync("hello.startScm", Json(System.Text.Json.JsonSerializer.Serialize(folder)));
+        await ShellFixture.PumpUntil(() => f.Shell.Plugins.SourceControlFor(file) is not null, seconds: 60);
+        var editor = await OpenAsync(f, file);
+        var model = f.Shell.ActiveEditor!.Model;
+        var asked = 0;
+        model.EditedWhileFileReadOnly += (_, _) => asked++;
+
+        File.WriteAllText(file, "checked in\n");
+        new FileInfo(file).IsReadOnly = true;
+        await model.ReloadAsync(CancellationToken.None);
+
+        Assert.Equal("checked in\n", editor.Editor.Document.Text);
+        Assert.Equal(0, asked);
+        Assert.False(model.IsModified);
+        Assert.False(model.IsPreparingEdit);
+
+        // The user's next edit is one.
+        editor.Editor.Document.Insert(0, "x");
+        Assert.Equal(1, asked);
+        await ShellFixture.PumpUntil(() => !model.IsPreparingEdit, seconds: 30);
+        Assert.False(new FileInfo(file).IsReadOnly);
+    }
+
     private static async Task<CodeEditorController> OpenAsync(ShellFixture f, string path)
     {
         await f.Shell.OpenFileAsync(path, preview: false, null);
