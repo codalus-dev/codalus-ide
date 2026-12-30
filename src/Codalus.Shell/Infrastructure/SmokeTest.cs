@@ -941,6 +941,27 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => shell.Layout.IsVisible(CoverageResultsViewModel.ToolWindowId) && shell.CoverageResults.Rows.Any(r => r.Label == "Arithmetic"), "Coverage Results lists the class").ConfigureAwait(true);
         }, "testing.run").ConfigureAwait(true);
 
+        // M81 (ADR 0164): the real Stryker.NET, the solution's own tool, restored from nuget.org.
+        await StepAsync("testing.mutation", "M81", "Run Mutation Tests on All Code runs Stryker.NET from the solution's tool manifest: Mutation Results lists the change in Calculator.Unused that no test runs, and shows it as a diff", async () =>
+        {
+            Directory.CreateDirectory(Path.Combine(_testing, ".config"));
+            await File.WriteAllTextAsync(Path.Combine(_testing, ".config", "dotnet-tools.json"), """{ "version": 1, "isRoot": true, "tools": { "dotnet-stryker": { "version": "5.2.0", "commands": ["dotnet-stryker"] } } }""").ConfigureAwait(true);
+            var results = shell.MutationResults;
+            await shell.RunMutationTestsAsync(everything: true, Path.Combine(_testing, "tests", "XunitV2Tests", "XunitV2Tests.csproj")).ConfigureAwait(true);
+            Check(results.Message is null, $"the run succeeded ({results.Message})");
+            var unused = results.Rows.FirstOrDefault(r => r.Mutant is { Status: Workbench.Testing.MutantStatus.NoCoverage, Original: "a * 3" })
+                ?? throw new SmokeFailure($"no change of Unused is listed: {string.Join(" | ", results.Rows.Select(r => r.AccessibleName))}; {results.Summary}");
+            results.Selected = unused;
+            await WebsiteScreenshotAsync("smoke-test-mutation-results.png", MutationResultsViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+            await shell.ShowMutantChangeAsync(unused.Mutant!).ConfigureAwait(true);
+            var diff = shell.Layout.ActiveDocument as DiffDocument ?? throw new SmokeFailure("the change opened no diff");
+            await WaitAsync(() => diff.ViewModel.NewText.Contains("a / 3", StringComparison.Ordinal), "the diff has the change").ConfigureAwait(true);
+            shell.Layout.CloseDocument(diff);
+            shell.Mutations.Clear();
+            Directory.Delete(Path.Combine(_testing, ".config"), recursive: true); // the later steps have the fixture as it was
+            shell.Layout.CloseToolWindow(MutationResultsViewModel.ToolWindowId);
+        }, "testing.discover").ConfigureAwait(true);
+
         // M74a (ADR 0138): continuous testing in the shipped app, with the language host's impact analysis and the real build.
         await StepAsync("testing.continuous", "M74a", "With continuous testing on, saving an edit in one test's body runs that test alone; turned off, the status bar item goes", ContinuousTestingStepAsync, "testing.run").ConfigureAwait(true);
 
