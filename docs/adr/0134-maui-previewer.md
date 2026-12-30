@@ -34,3 +34,13 @@ M72 gives MAUI what Avalonia (M19) and WPF (M40b) have. D64 left three routes op
 - An app project's own controls don't preview with their code: moving them to a class library (as MAUI's templates suggest) does.
 - MAUI's internal loader members are reached by reflection; a MAUI update that renames them is caught by `MauiPreviewerTests`; in the field the host says which member is missing, in its output or as the update's error.
 - XAML Hot Reload for MAUI files is skipped until M72b's in-app agent.
+
+## Amended 2026-12-30: an app's page finds the app's libraries
+
+Decision 3 said an app's own XAML previews "with MAUI's types", and `PreviewService` that it does with the types of the libraries it references. It didn't: the designer had no folder to look in, so `AppShell.xaml` with `{DataTemplate views:TodoPage}` failed with "Could not locate type". The test passed when a frame came before the error (nightly run 52787117293, where the error came first). Now:
+
+- **The IDE names the libraries** (`CODALUS_MAUI_LIBRARIES`): the assemblies of the projects the app references, directly or not, that have a target framework without a platform. They aren't built for the preview; one that isn't built is a type that isn't there.
+- **The designer reads them into memory**, so the app's builds can replace them on Windows. The IDE starts the designer again, and the preview with it, when a build has changed a library's file.
+- **A type named in a markup extension** that isn't there is skipped and logged like one in a tag (decision 5), with the "Cannot assign property" the loader reports because of it.
+- **A shell's page that isn't there or can't be made** (the app's own, or one whose constructor takes services) gets a page that says so: a `Shell` without a page draws nothing but an error.
+- **A project of several target frameworks** (`net10.0;net10.0-android`) has its plain one's output taken from that framework's folder; the project's own `TargetPath` names a file no build writes.
