@@ -76,6 +76,9 @@ public sealed class TunnelEndedEventArgs(OpenTunnel tunnel, string message) : Ev
 public sealed class TunnelException(string message, Exception? inner = null) : Exception(message, inner)
 {
     public bool ToolMissing { get; init; }
+
+    /// <summary>The service refuses the installed version of the tool, which can update itself.</summary>
+    public bool ToolOutdated { get; init; }
 }
 
 /// <summary>What a run and its programs' variables need of the local addresses.</summary>

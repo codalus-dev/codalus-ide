@@ -24,6 +24,9 @@ public sealed class TunnelShellTests
         var f = ShellFixture.Create();
         var fake = new FakeCloudflared();
         f.Shell.Tunnels.Environment[fake.Variable.Key] = fake.Variable.Value;
+        f.Shell.Tunnels.Resolves = (_, _) => Task.FromResult<bool?>(true); // no test asks real DNS
+        f.Shell.Tunnels.FirstLook = TimeSpan.Zero;
+        f.Shell.Tunnels.LookAgain = TimeSpan.FromMilliseconds(20);
         await f.Shell.Workbench.Settings.SetAsync(Cloudflared.ToolSetting, FakeCloudflared.Setting, SettingScope.User, CancellationToken.None);
         var folder = f.CopySample("BuildAndRun");
         if (appHost)
@@ -145,7 +148,7 @@ public sealed class TunnelShellTests
 
         // The window lists the tunnel and what's open through it.
         f.Shell.ShowTunnels();
-        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<TunnelsView>().Any() && f.Shell.TunnelsWindow.Rows.Count == 2);
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<TunnelsView>().Any() && f.Shell.TunnelsWindow.Rows is [_, { IsReady: true }]);
         var row = f.Shell.TunnelsWindow.Rows[1];
         Assert.Equal("Hello, open at https://quiet-river-sample-1.trycloudflare.com/, leads to https://localhost:7032", row.AccessibleName);
         Assert.True(f.Shell.TunnelsWindow.Selected?.IsDefinition); // the one just created, for the toolbar
@@ -184,6 +187,75 @@ public sealed class TunnelShellTests
         await f.Shell.OpenSolutionAsync(solution);
         await ShellFixture.PumpUntil(() => f.Shell.TunnelDefinitions.Count == 1, seconds: 60);
         Assert.Equal(Ngrok.ProviderId, f.Shell.TunnelDefinitions[0].Provider);
+    }
+
+    [AvaloniaFact]
+    public async Task A_page_waits_for_its_public_name_and_opens_at_its_local_address_when_that_is_late()
+    {
+        var (f, fake, hello) = await OpenAsync();
+        await using var _1 = f;
+        using var _2 = fake;
+        var opened = new List<Uri>();
+        f.Shell.OpenExternalUrl = opened.Add;
+        var published = false;
+        f.Shell.Tunnels.Resolves = (_, _) => Task.FromResult<bool?>(Volatile.Read(ref published));
+        f.Shell.Tunnels.Grace = TimeSpan.FromSeconds(1);
+        await CreateAsync(f, null);
+        await PlanAsync(f, hello);
+
+        // Opened now, the browser would remember that the name doesn't exist.
+        var page = new Uri("https://localhost:7032/swagger");
+        f.Shell.TryOpenExternalUrl(page);
+        Assert.Empty(opened);
+        await ShellFixture.PumpUntil(() => opened.Count == 1);
+        Assert.Equal(page, opened[0]);
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Notifications.Items.Any(n => n.Message.StartsWith("Cloudflare hasn't published the public URL of Hello yet", StringComparison.Ordinal)));
+        await ShellFixture.PumpUntil(() => f.Shell.TunnelsWindow.Rows is [_, { IsWaiting: true }]);
+        var row = f.Shell.TunnelsWindow.Rows[1];
+        Assert.Equal("Hello, https://quiet-river-sample-1.trycloudflare.com/, not published yet", row.AccessibleName);
+        f.Shell.TunnelsWindow.Selected = row;
+        f.Shell.TunnelsWindow.Browse();
+        Assert.Single(opened);
+
+        Volatile.Write(ref published, true);
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Notifications.Items.Any(n => n.Actions.Contains("Open in Browser")));
+        var news = f.Shell.Workbench.Notifications.Items.Single(n => n.Actions.Contains("Open in Browser"));
+        Assert.Equal("The public URL of Hello works now: https://quiet-river-sample-1.trycloudflare.com/", news.Message);
+        await ShellFixture.PumpUntil(() => f.Shell.TunnelsWindow.Rows is [_, { IsReady: true }]);
+        f.Shell.TryOpenExternalUrl(page);
+        Assert.Equal(new Uri("https://quiet-river-sample-1.trycloudflare.com/swagger"), opened[^1]);
+    }
+
+    [AvaloniaFact]
+    public async Task An_ngrok_too_old_for_the_account_is_updated_from_the_message()
+    {
+        var (f, fake, hello) = await OpenAsync();
+        await using var _1 = f;
+        using var _2 = fake;
+        await f.Shell.Workbench.Settings.SetAsync(Ngrok.ToolSetting, FakeCloudflared.Setting, SettingScope.User, CancellationToken.None);
+        await CreateAsync(f, null, "ngrok");
+        fake.Mode = "outdated";
+        Assert.DoesNotContain("CODALUS_TUNNEL_URL", (await PlanAsync(f, hello)).Environment.Keys);
+        var error = Assert.Single(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Update ngrok"));
+        Assert.StartsWith("The tunnel to Hello couldn't be opened, so it runs on its local address only: ngrok 3.19.0 is too old: your account needs 3.31.0 or later. Codalus IDE runs ", error.Message, StringComparison.Ordinal);
+
+        // The stand-in finds its folder in the IDE's environment here: the update isn't a tunnel's process.
+        Environment.SetEnvironmentVariable(fake.Variable.Key, fake.Variable.Value);
+        try
+        {
+            fake.Mode = "stuck";
+            await f.Shell.UpdateTunnelToolAsync(TunnelProvider.Find(Ngrok.ProviderId)!);
+            Assert.Contains(f.Shell.Workbench.Notifications.Items, n => n.Actions.Contains("Open Download Page"));
+            fake.Mode = "outdated";
+            await f.Shell.UpdateTunnelToolAsync(TunnelProvider.Find(Ngrok.ProviderId)!);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(fake.Variable.Key, null);
+        }
+
+        Assert.Contains(f.Shell.Workbench.Notifications.Items, n => n.Message.StartsWith("ngrok is updated.", StringComparison.Ordinal));
+        Assert.Contains("CODALUS_TUNNEL_URL", (await PlanAsync(f, hello)).Environment.Keys);
     }
 
     [AvaloniaFact]

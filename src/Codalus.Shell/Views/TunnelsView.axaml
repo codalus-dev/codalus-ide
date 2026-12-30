@@ -61,7 +61,8 @@
         <DataTemplate x:DataType="vm:TunnelRow">
           <Grid ColumnDefinitions="36,2*,3*,2*">
             <controls:Icon Kind="check" IsVisible="{Binding IsActiveDefinition}" HorizontalAlignment="Left" VerticalAlignment="Center" />
-            <controls:Icon Kind="globe" IsVisible="{Binding IsOpen}" Margin="16,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <controls:Icon Kind="globe" IsVisible="{Binding IsReady}" Margin="16,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <controls:Icon Kind="clock" IsVisible="{Binding IsWaiting}" Margin="16,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" Margin="-16,0,0,0" IsVisible="{Binding IsDefinition}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding Name}" IsVisible="{Binding IsOpen}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
             <DockPanel Grid.Column="2" Margin="8,0,0,0">

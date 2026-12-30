@@ -14,9 +14,94 @@ public sealed class TunnelTests
 
     private static TunnelService Service(FakeCloudflared fake)
     {
-        var service = new TunnelService { Tool = _ => FakeCloudflared.Setting };
+        var service = new TunnelService { Tool = _ => FakeCloudflared.Setting, Resolves = (_, _) => Task.FromResult<bool?>(true), FirstLook = TimeSpan.Zero, LookAgain = TimeSpan.FromMilliseconds(20) };
         service.Environment[fake.Variable.Key] = fake.Variable.Value;
         return service;
+    }
+
+    [Fact]
+    public async Task A_tunnel_whose_name_isnt_in_DNS_yet_is_open_but_not_published()
+    {
+        // cloudflare/cloudflared#1835: connected, while the name reaches DNS minutes later.
+        using var fake = new FakeCloudflared();
+        using var service = Service(fake);
+        service.Grace = TimeSpan.FromMilliseconds(100);
+        bool? answer = false;
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        service.Resolves = (host, _) =>
+        {
+            asked.Enqueue(host);
+            return Task.FromResult(answer);
+        };
+        var delayed = new TaskCompletionSource<OpenTunnel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var published = new TaskCompletionSource<OpenTunnel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Delayed += (_, t) => delayed.SetResult(t);
+        service.Published += (_, t) => published.SetResult(t);
+
+        var tunnel = await service.OpenAsync(s_anyone, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken);
+        Assert.False(await service.WhenPublishedAsync(tunnel.Id)); // a page that waits is told it's late
+        Assert.Equal(tunnel, await delayed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.False(service.IsPublished(tunnel.Id));
+        Assert.Equal(tunnel.Public.Host, asked.First());
+
+        answer = null; // offline for a moment: still not published
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.False(service.IsPublished(tunnel.Id));
+        answer = true;
+        Assert.Equal(tunnel, await published.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Assert.True(await service.WhenPublishedAsync(tunnel.Id));
+
+        service.Close(tunnel.Id);
+        Assert.False(service.IsPublished(tunnel.Id));
+    }
+
+    [Fact]
+    public async Task A_name_published_in_time_or_that_cant_be_checked_is_no_news()
+    {
+        using var fake = new FakeCloudflared();
+        using var service = Service(fake);
+        service.Delayed += (_, _) => Assert.Fail("late");
+        service.Published += (_, _) => Assert.Fail("news");
+        var tunnel = await service.OpenAsync(s_anyone, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken);
+        Assert.True(await service.WhenPublishedAsync(tunnel.Id));
+        service.Close(tunnel.Id);
+
+        service.Resolves = (_, _) => Task.FromResult<bool?>(null); // the resolver is blocked: as before, the address is given out
+        tunnel = await service.OpenAsync(s_anyone, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken);
+        Assert.True(await service.WhenPublishedAsync(tunnel.Id));
+
+        // Closed while its name is awaited: whoever waits goes on.
+        service.CloseAll();
+        service.Resolves = (_, _) => Task.FromResult<bool?>(false);
+        tunnel = await service.OpenAsync(s_anyone, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken);
+        var waiting = service.WhenPublishedAsync(tunnel.Id);
+        service.Close(tunnel.Id);
+        Assert.False(await waiting.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("""{"Status":3,"Authority":[{"name":"trycloudflare.com","type":6,"TTL":60}]}""", false)]
+    [InlineData("""{"Status":0,"Answer":[{"name":"quiet-river-sample.trycloudflare.com","type":1,"TTL":300,"data":"192.0.2.1"}]}""", true)]
+    [InlineData("""{"Status":0}""", false)]
+    [InlineData("""{"Status":2}""", null)]
+    [InlineData("<html>blocked</html>", null)]
+    public void The_resolvers_answer_says_whether_a_name_is_there(string json, bool? expected) => Assert.Equal(expected, PublicDns.Read(json));
+
+    [Fact]
+    public async Task An_ngrok_too_old_for_the_account_says_so_in_short()
+    {
+        using var fake = new FakeCloudflared { Mode = "outdated" };
+        using var service = Service(fake);
+        var ex = await Assert.ThrowsAsync<TunnelException>(() => service.OpenAsync(new TunnelDefinition("Tunnel", []) { Provider = Ngrok.ProviderId }, "Contoso.Web", s_local, null, TestContext.Current.CancellationToken));
+        Assert.True(ex.ToolOutdated);
+        Assert.Equal("ngrok 3.19.0 is too old: your account needs 3.31.0 or later.", ex.Message);
+        Assert.False(Ngrok.IsOutdated("ERR_NGROK_1210"));
+
+        // Any other reason is told without the help text around it.
+        Assert.Equal((2, 1, 0), (
+            Ngrok.Read("""{"lvl":"eror","msg":"session closing","err":"remote gone away"}""").Weight,
+            Ngrok.Read("ERROR:  the tunnel is taken").Weight,
+            Ngrok.Read("Flags:").Weight));
     }
 
     [Fact]

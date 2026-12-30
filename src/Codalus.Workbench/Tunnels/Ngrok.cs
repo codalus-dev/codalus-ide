@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Tunnels;
@@ -8,7 +9,7 @@ namespace Codalus.Workbench.Tunnels;
 /// ngrok's tunnels (ADR 0148) through the user's own <c>ngrok</c> and account: the agent keeps its authtoken in its own
 /// configuration, which the IDE never reads or asks for. The account's domain gives the same URL each time.
 /// </summary>
-public static class Ngrok
+public static partial class Ngrok
 {
     public const string ProviderId = "ngrok";
 
@@ -75,7 +76,7 @@ public static class Ngrok
                 if (Text("lvl") is "eror" or "error" or "crit")
                 {
                     var error = Text("err") is { Length: > 0 } text && text is not ("nil" or "<nil>") ? OneLine(text) : null;
-                    return new TunnelToolLine(error is null ? message : message.Length > 0 ? message + ": " + error : error, true, null, false);
+                    return new TunnelToolLine(error is null ? message : message.Length > 0 ? message + ": " + error : error, true, null, false) { Weight = error is null ? 0 : 2 };
                 }
 
                 var address = message.StartsWith("started ", StringComparison.Ordinal) && Uri.TryCreate(Text("url"), UriKind.Absolute, out var url) && url.Scheme == "https" ? url : null;
@@ -86,14 +87,38 @@ public static class Ngrok
             }
         }
 
-        return new TunnelToolLine(OneLine(line.StartsWith("ERROR:", StringComparison.Ordinal) ? line["ERROR:".Length..] : line), true, null, false);
+        const string Reason = "ERROR:";
+        return line.StartsWith(Reason, StringComparison.Ordinal)
+            ? new TunnelToolLine(OneLine(line[Reason.Length..]), true, null, false) { Weight = 1 }
+            : new TunnelToolLine(OneLine(line), true, null, false);
     }
 
-    /// <summary>An agent without the account's authtoken, or with one that isn't valid, says how to give it one; the rest is in ngrok's words.</summary>
-    public static string Explain(string words) =>
-        words.Contains("ERR_NGROK_4018", StringComparison.Ordinal) || words.Contains("ERR_NGROK_105", StringComparison.Ordinal) || words.Contains("ERR_NGROK_107", StringComparison.Ordinal)
-            ? Localizer.Get("msg.tunnels.ngrokSignIn", "ngrok isn't connected to your account. Copy your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken and run 'ngrok config add-authtoken <token>' in a terminal.")
-            : words;
+    /// <summary>What an agent's last words mean: no valid authtoken, or a version the account can't use any more; the rest is in ngrok's words.</summary>
+    public static string Explain(string words, string all)
+    {
+        if (all.Contains("ERR_NGROK_4018", StringComparison.Ordinal) || all.Contains("ERR_NGROK_105", StringComparison.Ordinal) || all.Contains("ERR_NGROK_107", StringComparison.Ordinal))
+        {
+            return Localizer.Get("msg.tunnels.ngrokSignIn", "ngrok isn't connected to your account. Copy your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken and run 'ngrok config add-authtoken <token>' in a terminal.");
+        }
+
+        if (IsOutdated(all))
+        {
+            return Versions().Match(all) is { Success: true } match
+                ? Localizer.Format("msg.tunnels.ngrokOutdated", "ngrok {0} is too old: your account needs {1} or later.", match.Groups[1].Value, match.Groups[2].Value)
+                : Localizer.Get("msg.tunnels.ngrokOutdatedUnknown", "ngrok is too old for your account.");
+        }
+
+        return words;
+    }
+
+    /// <summary>ngrok retires old agents: 121 is one too old for a free account, 120 for none.</summary>
+    public static bool IsOutdated(string words) => ErrorCode().Match(words) is { Success: true } code && code.Groups[1].Value is "120" or "121";
+
+    [GeneratedRegex(@"ERR_NGROK_(\d+)", RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorCode();
+
+    [GeneratedRegex(@"version ""([\d.]+)"" is too old\..*?""([\d.]+)""", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    private static partial Regex Versions();
 
     private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }

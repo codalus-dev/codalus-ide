@@ -6,7 +6,7 @@ using Codalus.Workbench.Tunnels;
 namespace Codalus.Shell.ViewModels;
 
 /// <summary>A row of the Tunnels window: a tunnel the user created, or under it an address that's open through it.</summary>
-public sealed class TunnelRow(TunnelDefinition definition, OpenTunnel? open, bool isActive)
+public sealed class TunnelRow(TunnelDefinition definition, OpenTunnel? open, bool isActive, bool isPublished = true)
 {
     public TunnelDefinition Definition { get; } = definition;
 
@@ -15,6 +15,12 @@ public sealed class TunnelRow(TunnelDefinition definition, OpenTunnel? open, boo
     public bool IsDefinition => Open is null;
 
     public bool IsOpen => Open is not null;
+
+    /// <summary>Connected, but its name isn't in DNS yet: nobody can open it.</summary>
+    public bool IsWaiting { get; } = open is not null && !isPublished;
+
+    /// <summary>Open, and it can be opened.</summary>
+    public bool IsReady => IsOpen && !IsWaiting;
 
     /// <summary>The tunnel runs use.</summary>
     public bool IsActive { get; } = isActive;
@@ -28,13 +34,13 @@ public sealed class TunnelRow(TunnelDefinition definition, OpenTunnel? open, boo
 
     /// <summary>The local address of an open one; whether runs use it, of a tunnel.</summary>
     public string State => Open is { } open
-        ? open.Local.GetLeftPart(UriPartial.Authority)
+        ? IsWaiting ? Localizer.Get("msg.tunnels.waiting", "not published yet") : open.Local.GetLeftPart(UriPartial.Authority)
         : IsActive ? Localizer.Get("msg.tunnels.usedByRuns", "used when you start the app") : string.Empty;
 
     /// <summary>A tunnel anyone can open is marked with a warning.</summary>
     public bool WarnsOfAnyone => IsDefinition && Definition.IsOpenToAnyone;
 
-    public string AccessibleName => IsOpen
+    public string AccessibleName => IsReady
         ? Localizer.Format("msg.tunnels.openRowAccessibleName", "{0}, open at {1}, leads to {2}", Name, Detail, State)
         : string.Join(", ", new[] { Name, Detail, State }.Where(s => s.Length > 0));
 
@@ -114,7 +120,7 @@ public sealed class TunnelsViewModel(ShellHost shell) : ObservableObject
             Rows.Add(new TunnelRow(definition, null, active));
             foreach (var open in shell.Tunnels.Open.Where(t => t.Definition.Name == definition.Name))
             {
-                Rows.Add(new TunnelRow(definition, open, active));
+                Rows.Add(new TunnelRow(definition, open, active, shell.Tunnels.IsPublished(open.Id)));
             }
         }
 
@@ -152,7 +158,7 @@ public sealed class TunnelsViewModel(ShellHost shell) : ObservableObject
     {
         if (Selected?.Open is { } open)
         {
-            shell.TryOpenExternalUrl(open.Public);
+            shell.BrowseTunnel(open);
         }
     }
 

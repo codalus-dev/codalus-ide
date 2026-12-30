@@ -85,6 +85,13 @@ public sealed partial class ShellHost
         Tunnels.Log += (_, line) => TunnelLog.AppendLine(line);
         Tunnels.Changed += (_, _) => Ui.Post(TunnelsWindow.Refresh);
         Tunnels.Ended += (_, e) => Workbench.Notifications.Warning(Localizer.Format("msg.tunnels.ended", "The tunnel to {0} ended: {1}", e.Tunnel.Name, e.Message));
+        Tunnels.Delayed += (_, tunnel) =>
+        {
+            var message = Localizer.Format("msg.tunnels.late", "{0} hasn't published the public URL of {1} yet, so nobody can open it. This can take several minutes. Keep the tunnel open, as a new one starts the wait again. Codalus IDE tells you when the URL works.", TunnelProvider.Find(tunnel.Definition.Provider)?.Name, tunnel.Name);
+            TunnelLog.AppendLine(message);
+            Workbench.Notifications.Warning(message);
+        };
+        Tunnels.Published += (_, tunnel) => OnTunnelPublished(tunnel);
         Runs.OpenTunnel = OpenRunTunnelAsync;
         Solutions.SolutionChanged += (_, _) => Ui.Post(RefreshTunnels);
         RefreshTunnels();
@@ -726,15 +733,76 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is TunnelException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Workbench.Notifications.Error(project is null
+            var message = project is null
                 ? Localizer.Format("msg.tunnels.couldNotOpen", "The tunnel to {0} couldn't be opened: {1}", name, ex.Message)
-                : Localizer.Format("msg.tunnels.runsWithout", "The tunnel to {0} couldn't be opened, so it runs on its local address only: {1}", name, ex.Message));
+                : Localizer.Format("msg.tunnels.runsWithout", "The tunnel to {0} couldn't be opened, so it runs on its local address only: {1}", name, ex.Message);
+            if (ex is TunnelException { ToolOutdated: true } && TunnelProvider.Find(definition.Provider) is { } provider)
+            {
+                var update = Localizer.Format("msg.tunnels.update", "Update {0}", provider.Tool);
+                // The IDE's PATH can lead to another copy than the terminal's, which the user updates.
+                if (ToolPath(TunnelCommand(provider)[0]) is { } path)
+                {
+                    message += " " + Localizer.Format("msg.tunnels.toolPath", "Codalus IDE runs {0}.", path);
+                }
+
+                _ = Workbench.Notifications.Error(message, update).Result.ContinueWith(
+                    t =>
+                    {
+                        if (t.Result == update)
+                        {
+                            Ui.Post(() => _ = UpdateTunnelToolAsync(provider));
+                        }
+                    },
+                    TaskScheduler.Default);
+            }
+            else
+            {
+                Workbench.Notifications.Error(message);
+            }
+
             return null;
         }
         finally
         {
             SetOpening(null);
         }
+    }
+
+    /// <summary>The tool's command line: the setting's, or its name on the search path.</summary>
+    private IReadOnlyList<string> TunnelCommand(TunnelProvider provider) =>
+        Codalus.Workbench.Debugging.CommandLine.Split(Tunnels.Tool(provider) ?? string.Empty) is { Count: > 0 } set ? set : [provider.Tool];
+
+    private string? ToolPath(string program) => Path.IsPathFullyQualified(program) ? program : EnvironmentCheck.FindOnPath(program);
+
+    /// <summary>Runs the tool's own <c>update</c> command, which replaces the program wherever it was installed from.</summary>
+    internal async Task UpdateTunnelToolAsync(TunnelProvider provider)
+    {
+        var command = TunnelCommand(provider);
+        SetupLog.AppendLine($"[{DateTime.Now:T}] Running: {string.Join(' ', command)} update");
+        var message = Localizer.Format("msg.tunnels.updating", "Updating {0}…", provider.Tool);
+        StatusBar.ShowMessage(message);
+        var (code, _) = await StreamInstallAsync(command[0], [.. command.Skip(1), "update"], null, _lifetime.Token).ConfigureAwait(true);
+        if (StatusBar.Message == message)
+        {
+            StatusBar.ClearMessage();
+        }
+
+        if (code == 0)
+        {
+            Workbench.Notifications.Info(Localizer.Format("msg.tunnels.updated", "{0} is updated. Start the app again to open its tunnel.", provider.Tool));
+            return;
+        }
+
+        var page = Localizer.Get("msg.tunnels.downloadPage", "Open Download Page");
+        _ = Workbench.Notifications.Error(Localizer.Format("msg.tunnels.updateFailed", "{0} couldn't update itself (exit code {1}). The Environment Setup output says why. Its download page has the current version.", provider.Tool, code), page).Result.ContinueWith(
+            t =>
+            {
+                if (t.Result == page)
+                {
+                    Ui.Post(() => TryOpenExternalUrl(new Uri(InstallPlans.NgrokPage)));
+                }
+            },
+            TaskScheduler.Default);
     }
 
     private void SetOpening(string? name) => Ui.Post(() =>
@@ -752,8 +820,65 @@ public sealed partial class ShellHost
         }
     });
 
-    /// <summary>The page a run opens: at the public address when a tunnel leads to it.</summary>
-    private Uri RunPage(Uri page) => Tunnels.PublicUrl(page) ?? page;
+    /// <summary>
+    /// Opens a run's page: at the public address when a tunnel leads to it and its name is in DNS. A browser that looks for
+    /// it earlier remembers that it doesn't exist, so the page waits; when the name is late, it opens at its local address.
+    /// </summary>
+    private void OpenRunPage(Uri page, Action<Uri> open)
+    {
+        if (Tunnels.Open.FirstOrDefault(t => t.Map(page) is not null) is not { } tunnel)
+        {
+            open(page);
+            return;
+        }
+
+        var address = tunnel.Map(page)!;
+        if (Tunnels.IsPublished(tunnel.Id))
+        {
+            open(address);
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var published = await Tunnels.WhenPublishedAsync(tunnel.Id).ConfigureAwait(false);
+            Ui.Post(() => open(published ? address : page));
+        });
+    }
+
+    /// <summary>Opens a tunnel's public URL, or says that it can't be opened yet.</summary>
+    internal void BrowseTunnel(OpenTunnel tunnel)
+    {
+        if (Tunnels.IsPublished(tunnel.Id))
+        {
+            TryOpenExternalUrl(tunnel.Public);
+        }
+        else
+        {
+            ShowMessage(Localizer.Format("msg.tunnels.notPublished", "{0} hasn't published this URL yet. Try again when the Tunnels window no longer says so.", TunnelProvider.Find(tunnel.Definition.Provider)?.Name));
+        }
+    }
+
+    private void OnTunnelPublished(OpenTunnel tunnel)
+    {
+        var message = Localizer.Format("msg.tunnels.published", "The public URL of {0} works now: {1}", tunnel.Name, tunnel.Public);
+        TunnelLog.AppendLine(message);
+        var open = Localizer.Get("tunnels.openInBrowser", "Open in Browser");
+        var copy = Localizer.Get("tunnels.copyUrl", "Copy URL");
+        _ = Workbench.Notifications.Info(message, open, copy).Result.ContinueWith(
+            t => Ui.Post(() =>
+            {
+                if (t.Result == open)
+                {
+                    TryOpenExternalUrl(tunnel.Public);
+                }
+                else if (t.Result == copy)
+                {
+                    _ = CopyTextAsync(tunnel.Public.ToString());
+                }
+            }),
+            TaskScheduler.Default);
+    }
 
     // ------------------------------------------------------------------ a port
 
