@@ -53,11 +53,14 @@ public sealed partial class AiConsoleTests
                 "exit /b 1",
                 ":ready",
                 "echo fake-cli ready",
+                // The line is expanded late: %line% is put in the command before cmd reads it, so a quoted "!*\obj\*;…"
+                // of a search was a syntax error that ended the CLI (the nightly, run 52687966437).
+                "setlocal EnableDelayedExpansion",
                 ":loop",
                 "set \"line=\"",
                 "set /p line=",
-                "if \"%line%\"==\"exit\" exit /b 0",
-                "echo got: %line%",
+                "if \"!line!\"==\"exit\" exit /b 0",
+                "echo got: !line!",
                 "goto loop",
                 ""));
             return;
