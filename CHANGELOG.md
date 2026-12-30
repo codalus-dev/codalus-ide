@@ -25,6 +25,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed: Follow Agent didn't light or scroll to an agent's changes in a file that wasn't open** ([user guide](docs/user-guide/ai.md#see-what-an-agent-is-doing)): it opened the file with nothing lit, and at its first line when the agent hadn't said where it changed it. The changed lines now light up in a file it opens or brings in front of another tab, and the editor goes to them.
 - **Fixed: the XAML Previewer showed an error for a .NET MAUI app's `AppShell.xaml`**, or for any page of the app that names a type of a library ([user guide](docs/user-guide/maui.md#the-maui-xaml-previewer)): it finds the app's libraries now and shows the shell with its library's page. A page that needs the built app has a note in its place.
 - **Fixed**: The exception helper didn't show when the exception opened a file that wasn't open yet.
+- **Fixed: on Windows on Arm, a step could never end** ([user guide](docs/user-guide/debugging.md#known-limitations)): .NET sometimes loses a step while a library loads, and the program ran on. The debugger now stops on the next line itself.
 - **Fixed**: A Task List open while a solution loads said "No tasks" until **Refresh**. It scans again when the projects have been read.
 - **Fixed**: What a program wrote as its terminal opened could be cut at the right edge.
 - **Fixed**: In Solution Explorer, the Error List and the Test Explorer, `Shift+F10` opened the menu at the pointer instead of under the selected row.
