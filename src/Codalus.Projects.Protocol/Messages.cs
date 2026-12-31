@@ -286,7 +286,11 @@ public static class TestPlatforms
 /// <c>Content</c>, <c>EmbeddedResource</c>, <c>Folder</c>…). <see cref="Link"/> is the display path relative to
 /// the project for files outside its folder; <see cref="DependentUpon"/> nests the file under another one.
 /// </summary>
-public sealed record ProjectItemInfo(string Kind, string Path, string? Link, string? DependentUpon);
+public sealed record ProjectItemInfo(string Kind, string Path, string? Link, string? DependentUpon)
+{
+    /// <summary>A <c>Protobuf</c> item's <c>ProtoRoot</c>, when it sets one: the folder its imports are relative to (M83).</summary>
+    public string? ProtoRoot { get; init; }
+}
 
 public static class ReferenceKinds
 {

@@ -235,6 +235,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         WireWinFormsDesigner();
         WireClassDiagrams();
         InitializeRequests();
+        FillEndpointsWhenShown();
         InitializeOpenTelemetry();
 
         BuiltIns.RegisterCommands(this);

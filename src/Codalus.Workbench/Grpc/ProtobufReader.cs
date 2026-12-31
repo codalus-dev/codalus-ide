@@ -1,11 +1,12 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace Codalus.Diagnostics.Host.Telemetry;
+namespace Codalus.Protobuf;
 
 /// <summary>
-/// Reads protobuf's wire format, field by field: all OTLP's messages need, with no generated code. A field nobody asks
-/// for is skipped, so newer versions' fields are too. Malformed input throws <see cref="FormatException"/>.
+/// Reads protobuf's wire format, field by field, with no generated code: OTLP's messages in the diagnostics host (linked
+/// there), and gRPC's by their descriptors. A field nobody asks for is skipped, so newer versions' fields are too.
+/// Malformed input throws <see cref="FormatException"/>.
 /// </summary>
 internal ref struct ProtobufReader(ReadOnlySpan<byte> data)
 {
@@ -14,6 +15,12 @@ internal ref struct ProtobufReader(ReadOnlySpan<byte> data)
 
     /// <summary>The number of the field that <see cref="Next"/> moved to.</summary>
     public int Field { get; private set; }
+
+    /// <summary>How the field is written: 0 varint, 1 eight bytes, 2 length and bytes, 5 four bytes.</summary>
+    public readonly int Wire => _wire;
+
+    /// <summary>Whether everything was read (a packed field's values, read with <see cref="Packed"/>).</summary>
+    public readonly bool AtEnd => _rest.IsEmpty;
 
     /// <summary>Moves to the next field; its value must be read or skipped before the next call.</summary>
     public bool Next()
@@ -62,6 +69,20 @@ internal ref struct ProtobufReader(ReadOnlySpan<byte> data)
         Expect(1);
         return BinaryPrimitives.ReadUInt64LittleEndian(Take(8));
     }
+
+    public uint Fixed32()
+    {
+        Expect(5);
+        return BinaryPrimitives.ReadUInt32LittleEndian(Take(4));
+    }
+
+    /// <summary>One value of a packed field, written as <paramref name="wire"/>.</summary>
+    public ulong Packed(int wire) => wire switch
+    {
+        0 => Varint(),
+        1 => BinaryPrimitives.ReadUInt64LittleEndian(Take(8)),
+        _ => BinaryPrimitives.ReadUInt32LittleEndian(Take(4)),
+    };
 
     public double Double() => BitConverter.UInt64BitsToDouble(Fixed64());
 
@@ -131,5 +152,5 @@ internal ref struct ProtobufReader(ReadOnlySpan<byte> data)
         throw Malformed();
     }
 
-    private static FormatException Malformed() => new("The message isn't valid OTLP protobuf.");
+    private static FormatException Malformed() => new("The message isn't valid protobuf.");
 }

@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package contoso.shared;
+
+option csharp_namespace = "Contoso.Shared";
+
+message Money {
+  string currency = 1;
+  int64 units = 2;
+}

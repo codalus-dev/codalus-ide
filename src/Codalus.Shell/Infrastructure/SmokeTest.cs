@@ -1250,6 +1250,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("packages.auditFix", "M82", "Audit Dependencies on a mock feed with advisories: a vulnerable package that another one brings in is listed, and fixed by updating that one", AuditFixStepAsync, "projects.open").ConfigureAwait(true);
 
+        await StepAsync("web.grpc", "M83", "gRPC requests of a .http file to the running service: one answer and a stream, with the messages described by its .proto file", GrpcStepAsync).ConfigureAwait(true);
+
         await StepAsync("web.http", "M15", "The Endpoints Explorer, and a .http request to the running web app", async () =>
         {
             var (solution, http) = PrepareWebFixture();

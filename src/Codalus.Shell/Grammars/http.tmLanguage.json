@@ -44,7 +44,7 @@
       }
     },
     "requestLine": {
-      "match": "(?i)^\\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT)\\s+(\\S+)(?:\\s+(HTTP/[\\d.]+))?\\s*$",
+      "match": "(?i)^\\s*(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT|GRPC)\\s+(\\S+)(?:\\s+(HTTP/[\\d.]+))?\\s*$",
       "captures": {
         "1": { "name": "keyword.control.method.http" },
         "2": { "patterns": [ { "include": "#variable" }, { "match": "[^{}]+", "name": "markup.underline.link.http" } ] },

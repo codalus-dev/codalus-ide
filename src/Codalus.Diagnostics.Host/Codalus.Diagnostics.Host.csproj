@@ -36,6 +36,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Codalus.Workbench\Grpc\ProtobufReader.cs" Link="Telemetry\ProtobufReader.cs" />
     <Compile Include="..\Codalus.Debugging.Host\DumpRuntimes.cs" Link="Memory\DumpRuntimes.cs" />
   </ItemGroup>
 

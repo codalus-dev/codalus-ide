@@ -3,6 +3,7 @@ using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Grpc;
 using Codalus.Workbench.Http;
 using Codalus.Workbench.Web;
 using Codalus.Workbench.Localization;
@@ -31,7 +32,7 @@ public sealed partial class ShellHost
 
     private void InitializeWeb()
     {
-        Http = new HttpService();
+        Http = new HttpService { Schemas = new GrpcSchemas(ProtoSources) };
         WebDevelopment = new WebDevelopmentService(() => Terminals.DotnetRoot);
         Endpoints = new EndpointsExplorerViewModel(
             ct => Languages.RunningClient(CSharpLanguageId) is { } client ? client.AspNetEndpointsAsync(null, ct) : Task.FromResult<AspNetEndpointsResult?>(null),
@@ -44,6 +45,7 @@ public sealed partial class ShellHost
             OpenRequest = (file, line) => OpenFileAsync(file, preview: false, new LanguageServices.Protocol.Position(Math.Max(0, line - 1), 0)),
             SaveBody = SaveHttpBodyAsync,
             OpenBody = OpenHttpBodyAsync,
+            Stop = Http.Cancel,
         };
         _endpointsRefresh = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _endpointsRefresh.Tick += (_, _) =>
@@ -82,6 +84,21 @@ public sealed partial class ShellHost
 
     // ------------------------------------------------------------------ Endpoints Explorer
 
+    /// <summary>The window finds the endpoints however it was opened: its own command, the View command, a layout that brings it back.</summary>
+    private void FillEndpointsWhenShown() => Layout.ToolWindowOpened += (_, id) =>
+    {
+        if (id == EndpointsExplorerViewModel.ToolWindowId)
+        {
+            Ui.Post(() =>
+            {
+                if (Endpoints.Endpoints.Count == 0 && Solutions.Projects.Count > 0)
+                {
+                    _ = Endpoints.RefreshAsync();
+                }
+            });
+        }
+    };
+
     public async Task ShowEndpointsAsync()
     {
         Layout.ShowToolWindow(EndpointsExplorerViewModel.ToolWindowId, focus: true);
@@ -116,7 +133,9 @@ public sealed partial class ShellHost
         }
 
         var method = endpoint.HttpMethod is "*" ? "GET" : endpoint.HttpMethod.Split(',')[0];
-        text.Append(GeneratedRequest(method, "{{" + variable + "}}", endpoint.Route));
+        text.Append(method == HttpFileParser.Grpc
+            ? await GeneratedGrpcRequestAsync(file, "{{" + variable + "}}", endpoint.Route).ConfigureAwait(true)
+            : GeneratedRequest(method, "{{" + variable + "}}", endpoint.Route));
         var requestLine = text.ToString().Split('\n').ToList().FindLastIndex(l => l.StartsWith(method + " ", StringComparison.Ordinal));
         await File.WriteAllTextAsync(file, text.ToString().Replace("\n", Environment.NewLine, StringComparison.Ordinal)).ConfigureAwait(true);
         if (Editors.FirstOrDefault(e => SolutionPaths.Comparer.Equals(e.Model.Path, file)) is { } open && !open.Model.IsModified)
@@ -140,6 +159,20 @@ public sealed partial class ShellHost
         return text.ToString();
     }
 
+    /// <summary>A gRPC request (M83), with the method's message from the project's .proto files: every field at its default.</summary>
+    private async Task<string> GeneratedGrpcRequestAsync(string file, string host, string route)
+    {
+        var (service, method) = route.Trim('/').Split('/') is [var s, var m] ? (s, m) : (route, string.Empty);
+        var body = "{}";
+        if (Http.Schemas is { } schemas && (await schemas.FindAsync(file, service, CancellationToken.None).ConfigureAwait(true)).Found is { } found
+            && found.Service.Methods.FirstOrDefault(x => x.Name == method) is { } described)
+        {
+            body = GrpcCompletion.Template(found.Schema, described.Input);
+        }
+
+        return $"{HttpFileParser.Grpc} {host}{route}\n\n{body}\n";
+    }
+
     private async Task<string> HostAddressAsync(string projectPath)
     {
         try
@@ -159,6 +192,36 @@ public sealed partial class ShellHost
         return "http://localhost:5000";
     }
 
+    /// <summary>The projects' <c>.proto</c> files (M83), each with the folder its imports are relative to, as Grpc.Tools takes it.</summary>
+    private IReadOnlyList<ProtoSource> ProtoSources() =>
+    [
+        .. Solutions.Projects.Values.Select(p => new ProtoSource(p.Path, [.. p.Items.Where(i => i.Kind == "Protobuf").Select(i => (i.Path, i.ProtoRoot ?? DefaultRoot(p.Path, i.Path)))])).Where(p => p.Files.Count > 0),
+    ];
+
+    /// <summary>The project's folder for a file in it, else the file's own.</summary>
+    private static string DefaultRoot(string project, string file)
+    {
+        var folder = Path.GetDirectoryName(project)!;
+        return file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? folder : Path.GetDirectoryName(file)!;
+    }
+
+    async Task<GrpcSuggestions?> IEditorServices.GrpcCompletionsAsync(CodeDocument document, int offset, CancellationToken cancellationToken)
+    {
+        var text = document.Text.Text;
+        if (Http.Schemas is not { } schemas || GrpcCompletion.RequestAt(text, offset) is null)
+        {
+            return null;
+        }
+
+        var (known, errors) = await schemas.AllAsync(document.Path, cancellationToken).ConfigureAwait(true);
+        foreach (var error in errors)
+        {
+            LanguageLog.AppendLine(error);
+        }
+
+        return GrpcCompletion.At(text, offset, [.. known.Select(k => k.Schema)]);
+    }
+
     // ------------------------------------------------------------------ .http files
 
     /// <summary>Sends the request of a .http file at <paramref name="line"/> (1-based) and shows its response.</summary>
@@ -172,7 +235,7 @@ public sealed partial class ShellHost
             StatusBar.ShowMessage(exchange switch
             {
                 null => Localizer.Get("msg.web.noRequestOnThisLine", "There is no request on this line."),
-                { Response: { } response } => Localizer.Format("msg.web.responseInMs", "{0} {1} in {2:0} ms", response.StatusCode, response.ReasonPhrase, exchange.Elapsed.TotalMilliseconds),
+                { Response: { } response } => Localizer.Format("msg.web.responseInMs", "{0} {1} in {2:0} ms", response.Grpc is null ? response.StatusCode : "gRPC", response.Grpc?.CodeName ?? response.ReasonPhrase, exchange.Elapsed.TotalMilliseconds),
                 _ => Localizer.Format("msg.web.theRequestFailed", "The request failed: {0}", exchange.Error),
             }, TimeSpan.FromSeconds(6));
         }

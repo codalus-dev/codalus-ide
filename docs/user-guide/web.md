@@ -147,8 +147,9 @@ Not available:
 View → Endpoints Explorer lists every endpoint of the solution's ASP.NET Core projects, by project:
 - **Minimal APIs:** `MapGet`, `MapPost`… and `MapMethods`, with the prefixes of the `MapGroup` calls they are made on.
 - **Controller actions:** from `[Route]` and `[HttpGet]`… templates, with `[controller]` and `[action]` filled in. Actions without route attributes use the default `{controller}/{action}` route.
+- **gRPC methods** (from 1.9): each method of the services given to `MapGrpcService`, as `/package.Service/Method`.
 
-Double-click an endpoint to open its handler. Right-click → **Generate Request** adds a request for it to the project's `.http` file. The file is created if needed, with a `@<Project>_HostAddress` variable from the launch profile; route parameters become `{{variables}}` to fill in. The list refreshes when you save a C# file. Endpoints built at run time, Razor Pages and endpoints added by libraries aren't listed.
+Double-click an endpoint to open its handler. Right-click → **Generate Request** adds a request for it to the project's `.http` file. The file is created if needed, with a `@<Project>_HostAddress` variable from the launch profile; route parameters become `{{variables}}` to fill in, and a gRPC method gets its whole message with each field at its default. The list refreshes when you save a C# file. Endpoints built at run time, Razor Pages and endpoints added by libraries aren't listed.
 
 ## The Requests window
 
@@ -200,6 +201,31 @@ GET {{host}}/api/todos/{{create.response.body.$.id}}
   ```
 - **Bodies** can come from a file: `< ./payload.json`.
 - **Certificates:** a server on localhost is accepted even before its development certificate is trusted. Other hosts must have a valid certificate.
+
+### gRPC requests
+
+From 1.9, `GRPC` calls a gRPC method from the same files. The URL is the server's address, the service with its package, and the method:
+
+```http
+@host = https://localhost:7262
+
+GRPC {{host}}/contoso.catalog.Catalog/GetProduct
+x-shop: athens
+grpc-timeout: 5S
+
+{ "id": 1 }
+```
+
+- **The message** is JSON, as protobuf writes it: field names in camelCase or as in the `.proto` file, an enum's value by its name, 64-bit numbers as text, a `Timestamp` as `"2026-01-31T12:00:00Z"`. A request without a body sends an empty message.
+- **Headers** are the call's metadata. `grpc-timeout` is its deadline: a number and `H`, `M`, `S` (hours, minutes, seconds), `m` (milliseconds), `u` or `n`.
+- **A stream of requests** is several JSON messages, one after the other. **A stream of answers** shows as a JSON array that fills as they come, with the latest 1,000 messages.
+- **Variables, environments and named requests** work as for HTTP: `{{create.response.body.$.id}}` reads an earlier call's answer.
+- **Completion** offers the services and methods in the URL, and the fields and enum values in the message, with their types.
+- **HTTP Response** shows the call's status (`OK`, `NOT_FOUND`…) and the server's message, the answer as JSON, and the headers and trailers. **Stop** ends a call that is still running, and what it received stays.
+
+Codalus IDE knows a service from the `.proto` files of the solution's projects (their `Protobuf` items), once their packages are restored; otherwise it asks the server, when that has [reflection](https://learn.microsoft.com/aspnet/core/grpc/test-tools) turned on. Without TLS (`http://`), the server's endpoint has to speak HTTP/2 only (`"Protocols": "Http2"` in Kestrel's settings), as for every gRPC client.
+
+Not available: typing a message into a stream that is open already, gRPC-Web, and protobuf groups.
 
 ## The environment
 

@@ -30,6 +30,9 @@ public sealed partial class HttpResponseView : UserControl, IPaneView
     private HttpResponseViewModel? _vm;
     private CodeViewer? _body;
 
+    /// <summary>The exchange whose body is shown.</summary>
+    private Guid? _shown;
+
     /// <summary>The user dragged the splitter: the history keeps that width (narrowed only to leave the response room).</summary>
     private bool _historySized;
 
@@ -159,7 +162,15 @@ public sealed partial class HttpResponseView : UserControl, IPaneView
         if (_vm is not null && _body is not null)
         {
             var (text, language) = _vm.Body;
+            var (shown, offset) = (_vm.Selected?.Exchange.Id, _body.Editor.VerticalOffset);
             _body.Show(text, language, null);
+            if (shown is not null && shown == _shown)
+            {
+                // A running gRPC call has more messages: the user reads on where they were.
+                _body.Editor.ScrollToVerticalOffset(offset);
+            }
+
+            _shown = shown;
         }
     }
 
