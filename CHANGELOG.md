@@ -5,11 +5,14 @@ Hand-written notes for each release. The release pages add the list of changes, 
 ## 1.9.0
 
 **New since 1.8.0:**
+- **Several files at once in Solution Explorer** ([user guide](docs/user-guide/solutions.md#several-files-at-once), [#1018](https://github.com/codalus-dev/codalus-ide/issues/1018)): select files and folders with `Ctrl+click`, `Shift+click`, `Shift` and the arrows or `Ctrl+A`, then cut, copy, paste, drag, delete, open, exclude or include them together. They move together or not at all: a name the folder already has stops the move before any file is touched.
 - **Discard Changes in Solution Explorer** ([user guide](docs/user-guide/git.md#in-solution-explorer), [#1016](https://github.com/codalus-dev/codalus-ide/issues/1016)): right-click a changed file, then **Git > Discard Changes…**, to take it back without going to Git Changes. It asks first, says when unsaved edits go too, and leaves what you've staged.
 
 **Fixed and changed since 1.8.0:**
-- **Fixed**: After a command from a right-click menu had asked its question (Delete in Solution Explorer, for example), the arrow keys did nothing in the list until you clicked a row again.
+- **The `.codalus` folder is hidden on Windows** ([user guide](docs/user-guide/solutions.md#what-a-solution-reopens-with), [#1015](https://github.com/codalus-dev/codalus-ide/issues/1015)), as the classic IDE's `.vs` is; only the `state` folder in it was. A solution's existing folder is hidden the next time you open it, and one you show again stays shown. Git and the Solution Explorer's folder view show its shared files as before.
 - **F# is formatted by Fantomas 8.1.8** ([user guide](docs/user-guide/fsharp.md)), which fixes cases where formatting removed a comment or left code that isn't valid F#. If the F# tools are installed already, Codalus IDE updates it by itself.
+- **Fixed: selected text was hard to read in the light themes** ([#1013](https://github.com/codalus-dev/codalus-ide/issues/1013)): text boxes, and text you can select elsewhere, filled a selection with the system's accent color and kept the text dark, as in Classic's Blue and Light. Selected text is now the theme's accent with the text color that goes on it, white in the light themes. The Output window, the Debug Console and C# Interactive select in the code editor's color.
+- **Fixed**: After a command from a right-click menu had asked its question (Delete in Solution Explorer, for example), the arrow keys did nothing in the list until you clicked a row again.
 
 ## 1.8.0
 

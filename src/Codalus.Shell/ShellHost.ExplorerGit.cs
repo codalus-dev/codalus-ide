@@ -17,9 +17,10 @@ public sealed partial class ShellHost
     /// <summary>
     /// Solution Explorer's selected file when it has changes that aren't staged, else null. Not a new file, which Delete is
     /// for (discarding it would leave it in a project that lists its files), nor a conflict, which the merge editor resolves.
+    /// None with several rows selected (#1018): Git Changes discards several files.
     /// </summary>
     private string? DiscardableExplorerFile() =>
-        Explorer.Selected?.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.AgentRule, Path: { } path }
+        Explorer.SingleSelected?.Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.SolutionItem or ExplorerNodeKind.AgentRule, Path: { } path }
         && Git?.ServiceFor(path).Status is { } status
         && StatusOf(status, path) is { IsConflict: false, IsUntracked: false, WorkTree: 'M' or 'D' or 'T' }
             ? path

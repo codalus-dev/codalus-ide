@@ -29,6 +29,56 @@ public sealed class SolutionStateLayoutTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// On Windows <c>.codalus</c> is hidden when its state is first made, whether the folder is new or came with the
+    /// repository (issue 1015), and stays shown for somebody who shows it again.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_codalus_folder_is_hidden_once_on_Windows(bool shared)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has a hidden attribute: a name with a dot is hidden elsewhere.");
+        var folder = Path.Combine(_root, SolutionStateLayout.FolderName);
+        var settings = Path.Combine(folder, "settings.json");
+        if (shared)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(settings, "{}");
+        }
+
+        var state = Path.GetDirectoryName(SolutionStateLayout.EnsureDirectory(Path.Combine(_root, "App.slnx"), isFolder: false))!;
+        Assert.True(IsHidden(folder));
+        Assert.False(IsHidden(state));
+        File.WriteAllText(settings, "{ }"); // the files in it are written as before
+        Assert.False(IsHidden(settings));
+
+        File.SetAttributes(folder, FileAttributes.Directory);
+        SolutionStateLayout.EnsureDirectory(Path.Combine(_root, "App.slnx"), isFolder: false);
+        SolutionStateLayout.EnsureDirectory(Path.Combine(_root, "Other.slnx"), isFolder: false);
+        Assert.False(IsHidden(folder));
+    }
+
+    /// <summary>Before 1.9 only <c>state</c> was hidden: a solution opened with an earlier version gets the same, once.</summary>
+    [Fact]
+    public void A_codalus_folder_of_an_earlier_version_is_hidden_once_on_Windows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has a hidden attribute: a name with a dot is hidden elsewhere.");
+        var folder = Path.Combine(_root, SolutionStateLayout.FolderName);
+        var state = Directory.CreateDirectory(SolutionStateLayout.Root(_root)).FullName;
+        File.SetAttributes(state, FileAttributes.Directory | FileAttributes.Hidden);
+
+        SolutionStateLayout.EnsureDirectory(_root, isFolder: true);
+        Assert.True(IsHidden(folder));
+        Assert.False(IsHidden(state));
+
+        File.SetAttributes(folder, FileAttributes.Directory);
+        SolutionStateLayout.EnsureDirectory(_root, isFolder: true);
+        Assert.False(IsHidden(folder));
+    }
+
+    private static bool IsHidden(string path) => (File.GetAttributes(path) & FileAttributes.Hidden) != 0;
+
     private static Task AtOnceAsync(Action<int> write)
     {
         const int Writers = 4;

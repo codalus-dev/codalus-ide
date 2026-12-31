@@ -372,19 +372,22 @@ public sealed partial class GitService
     // ------------------------------------------------------------------ repository files
 
     /// <summary>Adds a file or folder to the repository's root <c>.gitignore</c> (Add to .gitignore).</summary>
-    public async Task IgnoreAsync(string path, CancellationToken cancellationToken = default)
+    public Task IgnoreAsync(string path, CancellationToken cancellationToken = default) => IgnoreAsync([path], cancellationToken);
+
+    /// <summary>Adds files and folders to the root <c>.gitignore</c>, those it doesn't list yet.</summary>
+    public async Task IgnoreAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
     {
-        var relative = Relative(path);
-        var pattern = "/" + relative + (Directory.Exists(path) ? "/" : string.Empty);
         var file = Path.Combine(Root!, ".gitignore");
         var existing = File.Exists(file) ? await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false) : string.Empty;
-        if (existing.Split('\n').Any(l => l.TrimEnd('\r') == pattern))
+        var listed = existing.Split('\n').Select(l => l.TrimEnd('\r')).ToHashSet(StringComparer.Ordinal);
+        var added = paths.Select(path => "/" + Relative(path) + (Directory.Exists(path) ? "/" : string.Empty)).Where(listed.Add).ToList();
+        if (added.Count == 0)
         {
             return;
         }
 
         var separator = existing.Length > 0 && !existing.EndsWith('\n') ? "\n" : string.Empty;
-        await File.AppendAllTextAsync(file, separator + pattern + "\n", new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+        await File.AppendAllTextAsync(file, separator + string.Concat(added.Select(pattern => pattern + "\n")), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
     }
 

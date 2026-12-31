@@ -22,7 +22,7 @@ public sealed class SolutionExplorerDragDropTests
     {
         var path = Path.Combine(Path.GetTempPath(), "codalus-drag", "Program.cs");
 
-        IDataTransfer transfer = SolutionExplorerView.CreateDragData(path);
+        IDataTransfer transfer = SolutionExplorerView.CreateDragData([path]);
 
         var item = Assert.Single(transfer.Items);
         Assert.Equal([path], Assert.IsType<string[]>(item.TryGetValue(SolutionExplorerView.s_paths)));
@@ -42,7 +42,7 @@ public sealed class SolutionExplorerDragDropTests
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
-        Drop(window, SolutionExplorerView.CreateDragData(path));
+        Drop(window, SolutionExplorerView.CreateDragData([path]));
         Assert.Equal(Code, editor.Text);
 
         // The check above means something only if the editor takes a text drop here, as AvaloniaEdit does by default.

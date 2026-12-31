@@ -343,6 +343,10 @@ public sealed class GitDepthTests : IAsyncLifetime
         Assert.Equal("/logs/\n", await File.ReadAllTextAsync(Path.Combine(Repo, ".gitignore"), Ct));
         Assert.DoesNotContain(_git.Status!.Files, f => f.Path.Contains("x.log", StringComparison.Ordinal));
 
+        // Several at once (#1018): those it doesn't list yet.
+        await _git.IgnoreAsync([logs, Path.Combine(Repo, "a.log"), Path.Combine(Repo, "b.log")], Ct);
+        Assert.Equal("/logs/\n/a.log\n/b.log\n", await File.ReadAllTextAsync(Path.Combine(Repo, ".gitignore"), Ct));
+
         // The commit template.
         Assert.Null(await _git.CommitTemplateAsync(Ct));
         await File.WriteAllTextAsync(Path.Combine(Repo, ".gitmessage"), "Summary\n\nWhy:\n", Ct);
