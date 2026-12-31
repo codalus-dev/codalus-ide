@@ -216,5 +216,6 @@ internal static class Program
             .With(OperatingSystem.IsWindows()
                 ? Infrastructure.Rendering.Windows(Environment.GetEnvironmentVariable(Infrastructure.Rendering.Variable), Infrastructure.Rendering.FirstAdapterIsSoftware)
                 : new Win32PlatformOptions())
+            .With(Infrastructure.Rendering.Mac(Environment.GetEnvironmentVariable(Infrastructure.Rendering.Variable)))
             .LogToTrace();
 }
