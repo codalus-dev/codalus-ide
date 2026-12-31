@@ -226,6 +226,11 @@ A side whose text is a file of your working tree is a full editor, as in the cla
 
 Each file, project and the solution show their state in a column just left of their icon, as in the classic IDE: a blue lock when committed and unchanged, a red check mark when changed, a green plus when new, a red exclamation mark on a conflict. A project's is its project file's. See [Solution Explorer](solutions.md#solution-explorer).
 
+A file's **Git** menu there has:
+
+- **Discard Changes…**: the file goes back to its staged version, or to the last commit when nothing of it is staged, as with Git Changes' own command. It always asks first, with **Cancel** the default, and says when unsaved edits in the editor go too. It shows only on a file that git tracks and that has changes you haven't staged: use **Delete** for a new file, and the [merge editor](#resolving-conflicts) for a conflict. A key you bind to it (`git.discard`) works in both windows.
+- **View History**, **Add to .gitignore** and, with [Git LFS](#git-lfs), **Git LFS: Lock File** and **Unlock File**.
+
 ## In the editor
 
 - **Change markers** in the gutter, as you type, against the staged version: green for added lines, blue for modified lines, a red wedge for deleted lines.

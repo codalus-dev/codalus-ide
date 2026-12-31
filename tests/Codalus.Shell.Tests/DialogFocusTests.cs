@@ -211,6 +211,43 @@ public sealed class DialogFocusTests
     }
 
     [AvaloniaFact]
+    public async Task A_dialog_asked_from_a_list_s_menu_gives_the_focus_back_to_the_selected_row()
+    {
+        // Solution Explorer's Discard Changes… (#1016) or Delete from a right-click: that menu opens on the list, which
+        // takes no focus itself, so once the question closed the arrows did nothing until the row was clicked again.
+        await using var f = ShellFixture.Create();
+        var folder = Path.Combine(f.UserData, "App");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.txt"), "a");
+        File.WriteAllText(Path.Combine(folder, "b.txt"), "b");
+        f.Shell.Trust.Trust(folder);
+        await f.Shell.OpenFolderAsync(folder);
+        f.Shell.Layout.ShowToolWindow(ViewModels.SolutionExplorerViewModel.ToolWindowId, focus: true);
+        await ShellFixture.PumpUntil(() => f.Shell.Explorer.Rows.Any(r => r.Node.Name == "b.txt") && f.Window.GetVisualDescendants().OfType<SolutionExplorerView>().Any());
+        var list = f.Window.GetVisualDescendants().OfType<SolutionExplorerView>().Single().GetVisualDescendants().OfType<TreeRowsList>().Single();
+        Avalonia.Controls.Control? Row() => f.Shell.Explorer.Rows.FirstOrDefault(r => r.Node.Name == "a.txt") is { } row ? list.ContainerFromItem(row) : null;
+        await ShellFixture.PumpUntil(() => Row() is not null, 10, () => $"{f.Shell.Explorer.Rows.Count} rows, the list {list.Bounds}, visible {list.IsEffectivelyVisible}");
+        f.Shell.Explorer.Selected = f.Shell.Explorer.Rows.Single(r => r.Node.Name == "a.txt");
+        ShellFixture.Pump();
+
+        Task<bool>? asking = null;
+        var item = new Avalonia.Controls.MenuItem { Header = "Discard Changes…" };
+        item.Click += (_, _) => asking = f.Shell.Dialogs.ConfirmAsync("Discard changes to a.txt?", "The changes to a.txt will be lost.", "Discard");
+        var menu = new Avalonia.Controls.ContextMenu { ItemsSource = new[] { item } };
+        menu.Open(list);
+        ShellFixture.Pump();
+        f.Press(Key.Down);
+        ShellFixture.Pump();
+        Assert.True(item.IsFocused, $"the focus is on {Focused(f)}, not on the menu's item");
+        f.Press(Key.Enter);
+        await ShellFixture.PumpUntil(() => asking is not null);
+        await DialogFocusedAsync(f);
+        f.Press(Key.Escape);
+        Assert.False(await asking!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await ShellFixture.PumpUntil(() => Row() is { IsKeyboardFocusWithin: true }, 10, () => $"the focus is on {Focused(f)}");
+    }
+
+    [AvaloniaFact]
     public void Shift_F10_opens_the_focused_control_s_menu_as_the_Menu_key_does()
     {
         // The classic IDE's key, which the user guide names for Git Changes and the data tips; Avalonia gives Linux the
