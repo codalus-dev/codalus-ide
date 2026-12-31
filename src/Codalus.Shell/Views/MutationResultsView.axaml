@@ -102,9 +102,9 @@
           <TextBlock Classes="muted" Text="{Binding DetailsStatus}" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
             <TextBlock Classes="muted" Text="{l:T mutationResults.before}" />
-            <SelectableTextBlock Grid.Column="1" Text="{Binding Original}" FontFamily="{DynamicResource Shell.MonospaceFont}" TextWrapping="Wrap" />
+            <SelectableTextBlock Grid.Column="1" Text="{Binding Original}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" TextWrapping="Wrap" />
             <TextBlock Grid.Row="1" Classes="muted" Text="{l:T mutationResults.after}" IsVisible="{Binding HasReplacement}" />
-            <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Replacement}" IsVisible="{Binding HasReplacement}" FontFamily="{DynamicResource Shell.MonospaceFont}" TextWrapping="Wrap" />
+            <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Replacement}" IsVisible="{Binding HasReplacement}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" TextWrapping="Wrap" />
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <Button Classes="link" Content="{l:T mutationResults.showChange}" Command="{Binding ShowChangeCommand}" IsVisible="{Binding HasReplacement}" />
