@@ -1,6 +1,6 @@
 # 0167. gRPC requests in .http files
 
-- **Status:** accepted (D76: built as recommended, open to the maintainer's word on the format)
+- **Status:** accepted (D76: the maintainer chose `.http` files with a `GRPC` line)
 - **Date:** 2026-12-31
 - **Deciders:** maintainer
 - **Builds on:** `.http` files and the Endpoints Explorer (M15), the protobuf reader of ADR 0166
