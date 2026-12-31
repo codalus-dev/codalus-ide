@@ -21,7 +21,7 @@ public sealed class FSharpTools(string cacheFolder, string dotnet, ProcessRunner
 {
     public const string FsAutoCompleteVersion = "0.88.3";
 
-    public const string FantomasVersion = "8.1.4";
+    public const string FantomasVersion = "8.1.8";
 
     // dotnet tool install downloads the package: minutes on a slow connection, not the 30 seconds of a version check.
     private readonly ProcessRunner _run = run ?? ((program, arguments, directory, ct) => EnvironmentCheck.RunProcessAsync(program, arguments, directory, TimeSpan.FromMinutes(10), ct));
@@ -31,7 +31,7 @@ public sealed class FSharpTools(string cacheFolder, string dotnet, ProcessRunner
     public const int RequiredSdkMajor = 10;
 
     /// <summary>The pairs earlier versions of Codalus IDE installed, newest first.</summary>
-    private static readonly Pair[] s_previous = [new("0.85.3", "7.0.3")];
+    private static readonly Pair[] s_previous = [new("0.88.3", "8.1.4"), new("0.85.3", "7.0.3")];
 
     private static readonly Pair s_current = new(FsAutoCompleteVersion, FantomasVersion);
 
@@ -192,7 +192,8 @@ public sealed class FSharpTools(string cacheFolder, string dotnet, ProcessRunner
 
     /// <summary>
     /// Deletes the tools of earlier versions once this version's are installed. Called when the IDE starts, before
-    /// anything of its own runs them; what another window still uses is left for the next time.
+    /// anything of its own runs them; what another window still uses is left for the next time. A tool whose version
+    /// didn't change is in both pairs, and stays.
     /// </summary>
     public void RemovePrevious()
     {
@@ -201,7 +202,8 @@ public sealed class FSharpTools(string cacheFolder, string dotnet, ProcessRunner
             return;
         }
 
-        foreach (var folder in s_previous.SelectMany(p => new[] { FsAutoCompleteFolderOf(p), FantomasFolderOf(p) }).Where(Directory.Exists))
+        foreach (var folder in s_previous.SelectMany(p => new[] { FsAutoCompleteFolderOf(p), FantomasFolderOf(p) })
+            .Except([FsAutoCompleteFolderOf(s_current), FantomasFolderOf(s_current)]).Where(Directory.Exists))
         {
             try
             {

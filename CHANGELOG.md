@@ -10,6 +10,9 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **The OpenTelemetry window** ([user guide](docs/user-guide/profiling.md#the-opentelemetry-window), [ADR 0166](docs/adr/0166-opentelemetry-window.md)): see the traces, logs and metrics of the app you run or debug, with no collector or container to start. **Debug > Windows > OpenTelemetry** shows a trace's spans over time, also across the services it called, the logs by level with their values, and each metric with a chart. **Go to Source** opens the line that threw, the endpoint or the class that wrote the log. An app that exports OpenTelemetry already needs no change, and **Set Up OpenTelemetry** adds it to one that doesn't, with a preview. Agents can read it too (`app_telemetry`).
 - **Fixed: a window left open from the last session could stay idle**: a tool window that works only while it's open didn't start when a window layout brought it back.
 
+**Fixed and changed since 1.8.0:**
+- **F# is formatted by Fantomas 8.1.8** ([user guide](docs/user-guide/fsharp.md)), which fixes cases where formatting removed a comment or left code that isn't valid F#. If the F# tools are installed already, Codalus IDE updates it by itself.
+
 ## 1.8.0
 
 **New since 1.7.1:**
