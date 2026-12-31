@@ -262,7 +262,9 @@ public sealed partial class ShellHost
             var items = menu.Items;
             if (mutants.Count > 1)
             {
-                var entry = new MenuItem { Header = new TextBlock { Text = MutationResultsViewModel.Describe(mutant) } }; // not a header with access keys: code has underscores
+                var change = MutationResultsViewModel.Describe(mutant);
+                var entry = Controls.MenuEntry.Create(change, null);
+                entry.Header = Controls.MenuEntry.Header(change, null); // not a header with access keys: code has underscores
                 menu.Items.Add(entry);
                 items = entry.Items;
             }
