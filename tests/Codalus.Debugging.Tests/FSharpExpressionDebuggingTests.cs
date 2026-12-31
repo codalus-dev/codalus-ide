@@ -7,8 +7,9 @@ namespace Codalus.Debugging.Tests;
 /// <summary>An F# program built once for <see cref="FSharpExpressionDebuggingTests"/>: a function, a closure, a generic function, a member, a task and top-level code to stop in.</summary>
 public sealed class FSharpProgramFixture : IAsyncLifetime
 {
-    private readonly string _root = Path.Combine(Codalus.Platform.RealPath.Resolve(Path.GetTempPath()), "codalus-fsexpr-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(Codalus.Platform.RealPath.Resolve(Path.GetTempPath()), "codalus fsexpr " + Guid.NewGuid().ToString("N"));
 
+    /// <summary>In a path with spaces, as the .NET runtime's own is on Windows ("C:\Program Files\dotnet").</summary>
     public string Folder => Path.Combine(_root, "Shop");
 
     public string Orders => Path.Combine(Folder, "Orders.fs");
