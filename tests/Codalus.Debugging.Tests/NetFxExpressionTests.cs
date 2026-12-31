@@ -230,7 +230,7 @@ public sealed class NetFxExpressionTests
     public void Command_lines_are_quoted_for_windows(string[] arguments, string expected) =>
         Assert.Equal(expected, DesktopClr.CommandLine("app.exe", arguments));
 
-    private static string Show(Expr expression) => expression switch
+    internal static string Show(Expr expression) => expression switch
     {
         LiteralExpr { Value: null } => "null",
         LiteralExpr literal => Convert.ToString(literal.Value, System.Globalization.CultureInfo.InvariantCulture)!,

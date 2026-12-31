@@ -49,6 +49,16 @@ internal static partial class Rendering
         return options;
     }
 
+    /// <summary>
+    /// The macOS options: software when asked for, else Avalonia's defaults (Metal). A virtual machine's Mac has a
+    /// paravirtual GPU, whose driver can stop answering: each of the window's frames then waits in it, and macOS ignores
+    /// the ones that end (Intel Mac CI, runs 49070203629 and 52992816491). Nothing here can bring it back.
+    /// </summary>
+    public static AvaloniaNativePlatformOptions Mac(string? setting) =>
+        Choice(setting) is true
+            ? new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.Software] }
+            : new AvaloniaNativePlatformOptions();
+
     /// <summary>The Windows options: software when asked for, or when the adapter ANGLE would use is WARP.</summary>
     public static Win32PlatformOptions Windows(string? setting, Func<bool?> firstAdapterIsSoftware) =>
         UsesSoftware(setting, firstAdapterIsSoftware)

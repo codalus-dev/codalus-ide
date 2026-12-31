@@ -224,7 +224,7 @@ internal sealed class ClrTypeSystem(Func<IReadOnlyList<(IClrModule Module, ClrMo
             switch (value.Kind)
             {
                 case ClrValueKind.Null:
-                    return "null";
+                    return FSharp.Null(value) ?? "null";
                 case ClrValueKind.Primitive:
                     return FormatPrimitive(value.Primitive, maxString);
                 case ClrValueKind.String:
@@ -253,6 +253,11 @@ internal sealed class ClrTypeSystem(Func<IReadOnlyList<(IClrModule Module, ClrMo
     public IClrValue? Unboxed(IClrValue value) =>
         value.Kind == ClrValueKind.Object && s_primitiveStructs.Contains(FullName(value.Type)) && Field(value, "m_value") is { Kind: ClrValueKind.Primitive } inner ? inner : null;
 
+    /// <summary>F#'s lists, options, records, unions and tuples (M97).</summary>
+    private FSharpValues FSharp => _fsharp ??= new FSharpValues(this);
+
+    private FSharpValues? _fsharp;
+
     private string FormatObject(IClrValue value)
     {
         if (Unboxed(value) is { } primitive)
@@ -278,7 +283,7 @@ internal sealed class ClrTypeSystem(Func<IReadOnlyList<(IClrModule Module, ClrMo
             return FormatEnum(value, info, definition.Token);
         }
 
-        return "{" + Name(value.Type) + "}";
+        return FSharp.Format(value) ?? "{" + Name(value.Type) + "}";
     }
 
     private string FormatEnum(IClrValue value, ClrModuleInfo info, int token)

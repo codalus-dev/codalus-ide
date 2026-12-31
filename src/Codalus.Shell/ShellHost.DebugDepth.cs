@@ -356,7 +356,7 @@ public sealed partial class ShellHost
 
         var condition = await Dialogs.ShowAsync(new DialogRequest(
             Localizer.Get("msg.debugDepth.condition", "Condition"),
-            Localizer.Get("msg.debugDepth.breakOnlyWhenThisExpressionIsTrue", "Break only when this C# expression is true (leave empty for always):"),
+            Localizer.Get("msg.debugDepth.breakOnlyWhenThisExpressionIsTrue", "Break only when this expression is true (leave empty for always):"),
             [ok, cancel]) { Input = string.Empty }).ConfigureAwait(true);
         if (condition.Button != ok)
         {

@@ -955,7 +955,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Directory.CreateDirectory(Path.Combine(_testing, ".config"));
             await File.WriteAllTextAsync(Path.Combine(_testing, ".config", "dotnet-tools.json"), """{ "version": 1, "isRoot": true, "tools": { "dotnet-stryker": { "version": "5.2.0", "commands": ["dotnet-stryker"] } } }""").ConfigureAwait(true);
             var results = shell.MutationResults;
-            await shell.RunMutationTestsAsync(everything: true, Path.Combine(_testing, "tests", "XunitV2Tests", "XunitV2Tests.csproj")).ConfigureAwait(true);
+            // On Windows on Arm, Stryker.NET runs VSTest projects as x64, and the runner has Arm64's .NET only
+            // (MutationTests says what to install): there the step takes the Microsoft.Testing.Platform project.
+            var tests = OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "XunitV3Tests" : "XunitV2Tests";
+            await shell.RunMutationTestsAsync(everything: true, Path.Combine(_testing, "tests", tests, tests + ".csproj")).ConfigureAwait(true);
             Check(results.Message is null, $"the run succeeded ({results.Message})");
             var unused = results.Rows.FirstOrDefault(r => r.Mutant is { Status: Workbench.Testing.MutantStatus.NoCoverage, Original: "a * 3" })
                 ?? throw new SmokeFailure($"no change of Unused is listed: {string.Join(" | ", results.Rows.Select(r => r.AccessibleName))}; {results.Summary}");
@@ -1370,6 +1373,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("web.eslint", "M16", "The project's ESLint lints a script and its Prettier formats it", EslintStepAsync, "web.languages").ConfigureAwait(true);
 
         await StepAsync("fsharp.tests", "M96", "samples/FSharp opened and not built: its Expecto tests are in the Test Explorer and have run icons in the editor", FSharpTestsStepAsync).ConfigureAwait(true);
+        await StepAsync("fsharp.debug", "M97", "F# expressions in the debugger: a breakpoint condition written with =, and a pipeline the F# compiler of the .NET SDK compiles", FSharpDebugStepAsync, "fsharp.tests").ConfigureAwait(true);
 
         await StepAsync("dotnet.net11", "M30", "A .NET 11 solution opens with the .NET 11 SDK, builds, and runs on .NET 11", async () =>
         {

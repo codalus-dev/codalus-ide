@@ -4,6 +4,7 @@ using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Workbench.Ai;
 using Codalus.Workbench.Ai.Activity;
+using Codalus.Workbench.Debugging;
 using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell.Infrastructure;
@@ -227,5 +228,39 @@ internal sealed partial class SmokeTest
         await CompilesAsync().ConfigureAwait(true);
         await SettleAsync().ConfigureAwait(true);
         await WebsiteScreenshotAsync("smoke-test-fsharp-tests.png", ErrorListViewModel.ToolWindowId).ConfigureAwait(true);
+    }
+
+    /// <summary>M97: samples/FSharp's console stops in Geometry.fs on an F# condition, a pipeline is compiled and run there, and Locals shows the list as F# writes it.</summary>
+    private async Task FSharpDebugStepAsync()
+    {
+        if (!shell.Debugger.UsesCodalusAdapter)
+        {
+            Console.Out.WriteLine("  skipped: netcoredbg reads expressions as C#");
+            return;
+        }
+
+        var folder = Path.Combine(Work, "FSharp");
+        var geometry = Path.Combine(folder, "FsLibrary", "Geometry.fs");
+        var line = Array.FindIndex(File.ReadAllLines(geometry), l => l.Contains("let totalArea", StringComparison.Ordinal)) + 1;
+        shell.SetStartupProject(Path.Combine(folder, "FsConsole", "FsConsole.fsproj"));
+        shell.Debugger.Breakpoints.Clear();
+        shell.Debugger.Breakpoints.Set(new BreakpointSpec(geometry, line, Condition: "shapes.Length = 2 && not shapes.IsEmpty"));
+        try
+        {
+            shell.Run("debug.start");
+            await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.ActiveEditor?.Controller?.CurrentDebugLine() == line,
+                () => "the F# condition stops the program; Debug Console:\n" + Tail(shell.DebugLog.GetText(), 1500), 300).ConfigureAwait(true);
+            shell.Layout.ShowToolWindow(VariablesViewModel.LocalsWindowId, focus: false);
+            await WaitAsync(() => shell.Locals.Roots.Any(r => r is { Name: "shapes", Value: "[Circle 1; Rectangle (2, 3)]" }), "Locals shows the F# list as F# writes it").ConfigureAwait(true);
+            shell.DebugConsole.Input = "shapes |> List.filter (fun s -> area s > 4.0)";
+            await shell.DebugConsole.SubmitAsync().ConfigureAwait(true);
+            Check(shell.DebugLog.GetText().Contains("\n[Rectangle (2, 3)]", StringComparison.Ordinal), "a pipeline is compiled and run in the program:\n" + Tail(shell.DebugLog.GetText(), 1500));
+        }
+        finally
+        {
+            shell.Debugger.Breakpoints.Clear();
+            await shell.Debugger.StopAsync().ConfigureAwait(true);
+            await WaitAsync(() => !shell.Debugger.IsActive, "the F# program has stopped", 60).ConfigureAwait(true);
+        }
     }
 }
