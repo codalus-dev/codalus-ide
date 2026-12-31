@@ -65,12 +65,12 @@ public sealed partial class ShellHost
     internal Task OpenDuplicateAsync(DuplicateCodePlace place) => OpenLocationWithHistoryAsync(place.Location);
 
     /// <summary>Two places of a group side by side.</summary>
-    internal Task CompareDuplicatesAsync(DuplicateCodePlace left, DuplicateCodePlace right) => OpenTextDiffAsync(
-        DocumentUris.ToPath(left.Location.Uri) ?? left.Location.Uri,
-        DuplicateCodeViewModel.Name(left),
-        DuplicateCodeViewModel.Unindented(left),
-        DuplicateCodeViewModel.Name(right),
-        DuplicateCodeViewModel.Unindented(right));
+    internal Task CompareDuplicatesAsync(DuplicateCodePlace left, DuplicateCodePlace right)
+    {
+        static string PathOf(DuplicateCodePlace place) => DuplicateCodeViewModel.PathOf(place) ?? place.Location.Uri;
+        static string Title(DuplicateCodePlace place) => string.Create(CultureInfo.InvariantCulture, $"{DuplicateCodeViewModel.MemberOf(place)}:{place.Location.Range.Start.Line + 1}");
+        return OpenTextDiffAsync(PathOf(right), Title(left), DuplicateCodeViewModel.Unindented(left), Title(right), DuplicateCodeViewModel.Unindented(right), PathOf(left));
+    }
 
     /// <summary>
     /// Extract Method for a place, which the group's others call too where they do the same: asks for the name, shows what
@@ -99,6 +99,7 @@ public sealed partial class ShellHost
             }
         }
 
+        await OpenDuplicateAsync(place).ConfigureAwait(true); // the code that changes is in view, and Undo takes it back
         var options = FormattingOptionsFor(path);
         ExtractDuplicateParams Ask(string? name) => new([.. places.Select(p => p.Location)], name, options);
         var result = await client.ExtractDuplicateAsync(Ask(null), _lifetime.Token).ConfigureAwait(true);

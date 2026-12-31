@@ -98,7 +98,14 @@ public sealed partial class DuplicateCodeView : UserControl, IPaneView
             }
         }
 
-        List.Focus();
+        if (ViewModel is { HasRows: true })
+        {
+            List.Focus();
+        }
+        else
+        {
+            SolutionButton.Focus(); // nothing found yet: Enter searches
+        }
     }
 
     /// <summary>Compare: at once with two places, else a menu of the others.</summary>
@@ -125,7 +132,8 @@ public sealed partial class DuplicateCodeView : UserControl, IPaneView
         foreach (var other in vm.Others.Take(30))
         {
             var entry = MenuEntry.Create(string.Empty, "compare", click: () => _ = vm.CompareAsync(other));
-            entry.Header = new TextBlock { Text = DuplicateCodeViewModel.Name(other) }; // not a header with access keys: names have underscores
+            ToolTip.SetTip(entry, DuplicateCodeViewModel.Name(other));
+            entry.Header = new TextBlock { Text = DuplicateCodeViewModel.Name(other), MaxWidth = 360, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis }; // not a header with access keys: names have underscores
             items.Add(entry);
         }
     }

@@ -96,8 +96,13 @@ public sealed class DuplicateCodeShellTests
 
         await window.CompareAsync(window.Others.Single(p => p.Member == "Orders.Net"));
         var diff = Assert.IsType<DiffDocument>(f.Shell.Layout.ActiveDocument);
+        Assert.Equal("Orders.Gross:22 ↔ Orders.Net:7", diff.Title);
         Assert.Contains("decimal total = 0;", diff.ViewModel.OldText, StringComparison.Ordinal);
         Assert.Contains("decimal sum = 0;", diff.ViewModel.NewText, StringComparison.Ordinal);
+
+        await window.CompareAsync(window.Others.Single(p => p.Member == "Cart_1.Net"));
+        diff = Assert.IsType<DiffDocument>(f.Shell.Layout.ActiveDocument);
+        Assert.Equal(("Orders.cs", "Cart_1.cs"), (diff.ViewModel.OldSide.Name, diff.ViewModel.NewSide.Name));
     }
 
     [AvaloniaFact]
@@ -106,7 +111,6 @@ public sealed class DuplicateCodeShellTests
         var (f, folder) = await OpenAsync();
         await using var fixture = f;
         var path = Path.Combine(folder, "src", "Lib", "Orders.cs");
-        var document = await f.Shell.OpenFileAsync(path);
         await f.Shell.FindDuplicateCodeAsync(DuplicateCodeScope.Solution);
         var window = f.Shell.DuplicateCode;
         window.Selected = window.Rows.Single(r => r.Label == "Orders.Gross");
@@ -124,7 +128,11 @@ public sealed class DuplicateCodeShellTests
         Press("Apply");
         await extracting;
 
-        var text = document!.Model.Text.Text;
+        // The file was opened for it, so Undo takes the change back.
+        var document = f.Shell.ActiveEditor!;
+        Assert.Equal(path, document.Model.Path);
+        Assert.True(document.Model.Text.UndoStack.CanUndo);
+        var text = document.Model.Text.Text;
         Assert.Contains("return Sum(prices);", text, StringComparison.Ordinal);
         Assert.Contains("decimal total = Sum(prices);", text, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "decimal Sum\\("));

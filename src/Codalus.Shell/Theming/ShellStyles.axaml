@@ -1695,6 +1695,11 @@
     <Setter Property="TextDecorations" Value="Underline" />
   </Style>
 
+  <!-- Not its tooltip, whose text is under the link's button in the tree. -->
+  <Style Selector="Button.link ToolTip TextBlock">
+    <Setter Property="TextDecorations" Value="{x:Null}" />
+  </Style>
+
   <!-- A link that opens a menu (a plugin view's MenuButton styled as a link, plugin API 1.5.0: View Options ▾). -->
   <Style Selector="DropDownButton.link">
     <Setter Property="Background" Value="Transparent" />

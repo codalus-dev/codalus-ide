@@ -8,7 +8,7 @@
              x:DataType="vm:DuplicateCodeViewModel">
   <DockPanel>
     <controls:ToolbarPanel DockPanel.Dock="Top">
-      <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="solution" Content="{l:T duplicateCode.solution}" Command="{Binding SolutionCommand}" ToolTip.Tip="{l:T duplicateCode.solutionTip}" />
+      <Button x:Name="SolutionButton" Classes="toolbar iconText" controls:ButtonIcon.Kind="solution" Content="{l:T duplicateCode.solution}" Command="{Binding SolutionCommand}" ToolTip.Tip="{l:T duplicateCode.solutionTip}" />
       <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="project" Content="{l:T duplicateCode.project}" Command="{Binding ProjectCommand}" ToolTip.Tip="{l:T duplicateCode.projectTip}" />
       <Button Classes="toolbar icon" controls:ButtonIcon.Kind="stop" Command="{Binding StopCommand}" ToolTip.Tip="{l:T duplicateCode.stop}" AutomationProperties.Name="{l:T duplicateCode.stop}" />
       <Border Classes="toolbarSeparator" />

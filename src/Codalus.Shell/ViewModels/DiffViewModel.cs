@@ -108,21 +108,27 @@ public sealed class DiffViewModel : ObservableObject
     /// <summary>
     /// Two versions of a file read by <paramref name="oldText"/> and <paramref name="newText"/> (revisions, M13: a commit
     /// against its parent, a branch against the working tree…). <paramref name="key"/> identifies the document.
+    /// <paramref name="oldPath"/>: the old side is code of another file (duplicate code, M86), or of another place in it.
     /// </summary>
-    public DiffViewModel(string path, string key, string oldTitle, Func<Task<string>> oldText, string newTitle, Func<Task<string>> newText)
+    public DiffViewModel(string path, string key, string oldTitle, Func<Task<string>> oldText, string newTitle, Func<Task<string>> newText, string? oldPath = null)
     {
+        _oldFile = oldPath;
         Path = path;
         Key = key;
         _oldTitle = oldTitle;
         _newTitle = newTitle;
         _oldProvider = oldText;
         _newProvider = newText;
-        OldPath = path;
-        (OldSide, NewSide) = (Blank(path), Blank(path));
+        OldPath = oldPath ?? path;
+        (OldSide, NewSide) = (Blank(OldPath), Blank(path));
     }
+
+    /// <summary>Two pieces of code side by side, not two versions of one file.</summary>
+    public bool IsCodeComparison => _oldFile is not null;
 
     private static DiffSide Blank(string path) => new(path, string.Empty, null, "SPC", "LF", "UTF-8");
 
+    private readonly string? _oldFile;
     private readonly string? _oldTitle;
     private readonly string? _newTitle;
     private readonly Func<Task<string>>? _oldProvider;
@@ -448,7 +454,7 @@ public sealed class DiffViewModel : ObservableObject
 
     private async Task LoadCoreAsync()
     {
-        OldPath = LeftPath ?? Path;
+        OldPath = LeftPath ?? _oldFile ?? Path;
         if (_oldProvider is not null && _newProvider is not null)
         {
             var oldText = await _oldProvider().ConfigureAwait(true);
@@ -1473,7 +1479,7 @@ public sealed class DiffDocument : ShellDocument, Views.ISavableDocument
         Font = font;
         viewModel.Services ??= services;
         Id = viewModel.Key is { } key ? "diff:revisions:" + key : viewModel.LeftPath is { } left ? IdFor(left, viewModel.Path) : IdFor(viewModel.Path, viewModel.Staged);
-        Title = _title = viewModel.IsRevisionComparison
+        Title = _title = viewModel.IsCodeComparison ? $"{viewModel.OldTitle} ↔ {viewModel.NewTitle}" : viewModel.IsRevisionComparison
             ? $"{System.IO.Path.GetFileName(viewModel.Path)} ({viewModel.OldTitle} → {viewModel.NewTitle})"
             : viewModel.LeftPath is { } leftPath
                 ? $"{System.IO.Path.GetFileName(leftPath)} ↔ {System.IO.Path.GetFileName(viewModel.Path)}"

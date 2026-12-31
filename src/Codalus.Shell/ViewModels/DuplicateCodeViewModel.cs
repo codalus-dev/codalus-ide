@@ -328,7 +328,7 @@ public sealed class DuplicateCodeViewModel : ObservableObject, IDisposable
         }
 
         var where = search.Scope == DuplicateCodeScope.Solution ? Localizer.Get("msg.duplicateCode.theSolution", "Solution") : search.Of;
-        return Localizer.Format("msg.duplicateCode.summary", "{0}: {1} groups of duplicate code in {2} places · {3} files read", where, result.Groups.Length, result.Groups.Sum(g => g.Places.Length), result.Files);
+        return Localizer.Format("msg.duplicateCode.summary", "{0} · groups of duplicate code: {1} · places: {2} · files read: {3}", where, result.Groups.Length, result.Groups.Sum(g => g.Places.Length), result.Files);
     }
 
     private void Show(DuplicateCodeSearch? search, DuplicateCodeGroup[] groups)
