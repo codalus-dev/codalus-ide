@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.9.0
+
+**New since 1.8.0:**
+- **Several files at once in Solution Explorer** ([user guide](docs/user-guide/solutions.md#several-files-at-once), [#1018](https://github.com/codalus-dev/codalus-ide/issues/1018)): select files and folders with `Ctrl+click`, `Shift+click`, `Shift` and the arrows or `Ctrl+A`, then cut, copy, paste, drag, delete, open, exclude or include them together. They move together or not at all: a name the folder already has stops the move before any file is touched.
+
 ## 1.8.0
 
 **New since 1.7.1:**

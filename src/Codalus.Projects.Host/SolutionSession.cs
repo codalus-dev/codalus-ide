@@ -1504,17 +1504,13 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             RefuseOpenSolution(sources);
         }
 
+        RefuseMove(sources, target, parameters.Copy);
         foreach (var source in sources)
         {
             // A copy into its own folder gets a name of its own (#682), as in the classic IDE and the file manager.
             var destination = parameters.Copy && s_pathComparer.Equals(System.IO.Path.GetDirectoryName(source), System.IO.Path.TrimEndingDirectorySeparator(target))
                 ? CopyNames.Destination(source)
                 : System.IO.Path.Combine(target, System.IO.Path.GetFileName(source));
-            if (ProjectFileEditor.IsSameOrUnder(target, source))
-            {
-                throw new IOException($"Can't move '{System.IO.Path.GetFileName(source)}' into itself.");
-            }
-
             MovePath(source, destination, parameters.Copy);
             created.Add(destination);
 
@@ -1545,6 +1541,47 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
         await ReportUnwatchedAsync(parameters.Copy ? created : [.. sources, .. created]).ConfigureAwait(false);
         return new FileOperationResult([.. updated.Distinct(s_pathComparer)], [.. created]);
+    }
+
+    /// <summary>
+    /// What would stop a move or copy half way, checked before anything is moved: a file that is gone, a folder into
+    /// itself, a name the target folder has already, or two of the sources with one name.
+    /// </summary>
+    private static void RefuseMove(List<string> sources, string target, bool copy)
+    {
+        var none = sources.Count < 2 ? string.Empty : copy ? " Nothing was copied." : " Nothing was moved.";
+        var names = new HashSet<string>(s_pathComparer);
+        foreach (var source in sources)
+        {
+            var name = System.IO.Path.GetFileName(source);
+            if (!File.Exists(source) && !Directory.Exists(source))
+            {
+                throw new FileNotFoundException($"'{name}' no longer exists.{none}", source);
+            }
+
+            if (ProjectFileEditor.IsSameOrUnder(target, source))
+            {
+                throw new IOException($"Can't move '{name}' into itself.{none}");
+            }
+
+            var beside = s_pathComparer.Equals(System.IO.Path.GetDirectoryName(source), System.IO.Path.TrimEndingDirectorySeparator(target));
+            if (copy && beside)
+            {
+                continue; // it gets a name of its own
+            }
+
+            var destination = System.IO.Path.Combine(target, name);
+            var caseOnly = string.Equals(source, destination, StringComparison.OrdinalIgnoreCase) && source != destination;
+            if (!caseOnly && (File.Exists(destination) || Directory.Exists(destination)))
+            {
+                throw new IOException($"'{name}' already exists.{none}");
+            }
+
+            if (!names.Add(name))
+            {
+                throw new IOException($"More than one of the items is named '{name}'.{none}");
+            }
+        }
     }
 
     public async Task<FileOperationResult> DeleteAsync(DeleteParams parameters, CancellationToken cancellationToken)

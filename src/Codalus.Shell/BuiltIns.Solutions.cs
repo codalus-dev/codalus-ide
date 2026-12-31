@@ -71,13 +71,16 @@ internal static partial class BuiltIns
         Add("project.removeFromSolution", "Remove from Solution", "Project", Ui(() => explorer.Selected?.Node.Path is { } p ? explorer.RemoveProjectAsync(p) : Task.CompletedTask), "explorerItemKind == project");
 
         const string Selection = "focusedView == solutionExplorer && explorerItemKind";
+
+        // Of several selected items (#1018), files and folders are cut, copied and deleted together, and pasted beside.
+        const string FilesToEdit = Selection + " && (explorerItemKind != multiple || explorerItemsAreFiles)";
         Add("explorer.newFile", "New File…", "Explorer", Ui(explorer.NewFileAsync), Open);
         Add("explorer.newFolder", "New Folder…", "Explorer", Ui(explorer.NewFolderAsync), Open);
-        Add("explorer.rename", "Rename…", "Explorer", Ui(explorer.RenameAsync), Selection, palette: false);
-        Add("explorer.delete", "Delete", "Explorer", Ui(explorer.DeleteAsync), Selection, palette: false);
-        Add("explorer.cut", "Cut", "Explorer", Ui(explorer.Cut), Selection, palette: false);
-        Add("explorer.copy", "Copy", "Explorer", Ui(explorer.Copy), Selection, palette: false);
-        Add("explorer.paste", "Paste", "Explorer", Ui(explorer.PasteAsync), Selection, palette: false);
+        Add("explorer.rename", "Rename…", "Explorer", Ui(explorer.RenameAsync), Selection + " && explorerItemKind != multiple", palette: false);
+        Add("explorer.delete", "Delete", "Explorer", Ui(explorer.DeleteAsync), FilesToEdit, palette: false);
+        Add("explorer.cut", "Cut", "Explorer", Ui(explorer.Cut), FilesToEdit, palette: false);
+        Add("explorer.copy", "Copy", "Explorer", Ui(explorer.Copy), FilesToEdit, palette: false);
+        Add("explorer.paste", "Paste", "Explorer", Ui(explorer.PasteAsync), Selection + " && (explorerItemKind != multiple || explorerItemsShareFolder)", palette: false);
         // A path as the first argument (the Git Changes window's menu, D38), else the Solution Explorer's selection.
         Add("explorer.copyPath", "Copy Path", "Explorer", async (args, _) =>
         {
@@ -149,17 +152,17 @@ internal static partial class BuiltIns
             Item(SolutionExplorerView.AddMenuLocation, "solution.addExistingProject", "3-solution", 1, SolutionLevel, "Existing Project…"),
             Item(SolutionExplorerView.AddMenuLocation, "solution.addFolder", "3-solution", 2, SolutionLevel),
             Item(SolutionExplorerView.AddMenuLocation, "project.addReference", "2-references", 1, "(explorerItemKind == project && !explorerProjectShared) || explorerItemKind == dependencies", "Project Reference…"),
-            Item(Context, "explorer.cut", "3-edit", 1, Files),
-            Item(Context, "explorer.copy", "3-edit", 2, Files),
-            Item(Context, "explorer.paste", "3-edit", 3, Containers),
+            Item(Context, "explorer.cut", "3-edit", 1, Files + " || explorerItemsAreFiles"),
+            Item(Context, "explorer.copy", "3-edit", 2, Files + " || explorerItemsAreFiles"),
+            Item(Context, "explorer.paste", "3-edit", 3, Containers + " || explorerItemsShareFolder"),
             Item(Context, "explorer.rename", "3-edit", 4, Files + " || explorerItemKind == project || explorerItemKind == solutionFolder || explorerItemKind == scratch"),
-            Item(Context, "explorer.delete", "3-edit", 5, Files + " || explorerItemKind == solutionFolder || explorerItemKind == scratch"),
+            Item(Context, "explorer.delete", "3-edit", 5, Files + " || explorerItemsAreFiles || explorerItemKind == solutionFolder || explorerItemKind == scratch"),
             Item(Context, "explorer.delete", "3-edit", 6, "explorerItemIsProjectReference", "Remove Reference"),
             Item(Context, "project.removeFromSolution", "3-edit", 7, "explorerItemKind == project"),
             Item(Context, "solution.selectConfiguration", "4-solution", 1, "explorerItemKind == solution"),
             Item(Context, "solution.restore", "4-solution", 2, "explorerItemKind == solution || (explorerItemKind == project && !explorerProjectShared)"),
             Item(Context, "explorer.collapseAll", "4-solution", 3, "explorerItemKind == solution"),
-            Item(Context, "explorer.copyPath", "5-path", 1, HasPath + " || explorerItemKind == scratch || explorerItemKind == scratches || explorerItemKind == agentrule || explorerItemKind == agentrules"),
+            Item(Context, "explorer.copyPath", "5-path", 1, HasPath + " || explorerItemsHavePath || explorerItemKind == scratch || explorerItemKind == scratches || explorerItemKind == agentrule || explorerItemKind == agentrules"),
             Item(Context, "explorer.reveal", "5-path", 2, HasPath + " || explorerItemKind == scratch || explorerItemKind == scratches || explorerItemKind == agentrule || explorerItemKind == agentrules"),
             Item(Context, "workbench.openWithHexViewer", "5-path", 3, "explorerItemKind == file"),
             Item(Context, "workbench.openWithResourceEditor", "5-path", 4, "explorerItemKind == file && explorerItemName =~ /(?i)\\.resx$/"),

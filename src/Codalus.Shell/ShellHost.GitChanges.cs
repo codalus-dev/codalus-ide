@@ -509,14 +509,14 @@ public sealed partial class ShellHost
     /// <summary>Copy Relative Path: from the repository's folder (with '/'), else from the solution's folder.</summary>
     public async Task CopyRelativePathCommandAsync(IReadOnlyList<JsonElement> args)
     {
-        var path = ChangeArguments(args).Path ?? Explorer.Selected?.Node.Path;
-        if (path is null)
+        IReadOnlyList<string> paths = ChangeArguments(args).Path is { } given ? [given] : Explorer.SelectedPaths;
+        if (paths.Count == 0)
         {
             return;
         }
 
-        var root = Git.RepositoryFor(path) ?? Git.Root ?? Solutions.Solution?.Directory;
-        await CopyTextAsync(root is null ? path : Path.GetRelativePath(root, path).Replace('\\', '/')).ConfigureAwait(true);
+        await CopyTextAsync(string.Join(Environment.NewLine, paths.Select(path =>
+            (Git.RepositoryFor(path) ?? Git.Root ?? Solutions.Solution?.Directory) is { } root ? Path.GetRelativePath(root, path).Replace('\\', '/') : path))).ConfigureAwait(true);
     }
 
     /// <summary>Expand All and Collapse All on a folder or the repository node.</summary>

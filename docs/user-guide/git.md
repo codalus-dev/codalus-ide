@@ -109,7 +109,7 @@ Git → View History (`Ctrl+0 Ctrl+H`), **View all commits** in Git Changes and 
 
 - **Clone Repository** (Git menu): a URL and a destination folder. If the repository has one solution at its root, it opens.
 - **Create Git Repository**: for an open solution that isn't in one, with a .NET `.gitignore`.
-- **Add to .gitignore**: from the Solution Explorer's context menu.
+- **Add to .gitignore**: from the Solution Explorer's context menu, for one file or folder or [several](solutions.md#several-files-at-once).
 - **Publish to a Git Host** (Git menu): creates a repository on GitHub, Azure DevOps or GitLab (you choose the owner: you, an organization or group, or an Azure DevOps project; the name; private or public; a description), adds it as `origin` (or another free name), and pushes the branch. A solution that isn't in a repository yet gets one, with a first commit.
 - **Several repositories**: when the solution's projects are in more than one repository (a project in a repository of its own, a submodule), Git Changes shows all of them at once. See [Several repositories](#several-repositories).
 
