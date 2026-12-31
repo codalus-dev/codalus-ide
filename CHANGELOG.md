@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.9.0
+
+**New since 1.8.0:**
+- **Mutation testing** ([user guide](docs/user-guide/testing.md#mutation-testing), [ADR 0164](docs/adr/0164-mutation-testing.md)): find out what your tests don't check. Codalus IDE changes your code a little at a time (a `<` made `<=`, a condition turned around) and runs the tests that cover it: a change that no test notices is a gap. It takes what your branch changed, or a whole project when you ask, with Stryker.NET. The **Mutation Results** window lists the changes with each one's diff and tests, and the editor marks their lines.
+
 ## 1.8.0
 
 **New since 1.7.1:**
