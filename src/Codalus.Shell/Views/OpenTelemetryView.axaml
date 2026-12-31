@@ -70,7 +70,7 @@
         <DockPanel IsVisible="{Binding IsLogs}">
           <controls:TableHeader DockPanel.Dock="Top" Id="telemetryLogs" Target="{Binding #LogList}">
             <controls:TableColumn Header="{l:T telemetry.time}" Width="112" />
-            <controls:TableColumn Header="{l:T telemetry.level}" Width="85" />
+            <controls:TableColumn Header="{l:T telemetry.level}" Width="105" />
             <controls:TableColumn Header="{l:T telemetry.service}" Width="100" />
             <controls:TableColumn Header="{l:T telemetry.message}" />
           </controls:TableHeader>
