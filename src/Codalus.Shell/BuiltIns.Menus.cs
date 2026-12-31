@@ -603,8 +603,8 @@ internal static partial class BuiltIns
 
             // The Solution Explorer's Git ▸ (its other entries live with their features).
             MenuItemRule.ForSubmenu(SolutionExplorerView.ContextMenuLocation, SolutionExplorerView.GitMenuLocation, "Git", shell) with { Group = "6-more", Order = 1 },
-            Item(SolutionExplorerView.GitMenuLocation, "git.fileHistory", "1-history", "View History", "gitRepository && explorerItemKind != solution"),
-            Item(SolutionExplorerView.GitMenuLocation, "explorer.addToGitignore", "2-ignore", when: "gitRepository && explorerItemKind != solution"),
+            Item(SolutionExplorerView.GitMenuLocation, "git.fileHistory", "1-history", "View History", "gitRepository && explorerItemKind != solution && explorerItemKind != multiple"),
+            Item(SolutionExplorerView.GitMenuLocation, "explorer.addToGitignore", "2-ignore", when: "gitRepository && explorerItemKind != solution && (explorerItemKind != multiple || explorerItemsAreFiles)"),
             Item(SolutionExplorerView.GitMenuLocation, "git.lfsLock", "3-lfs", when: "gitLfs && explorerItemKind == file"),
             Item(SolutionExplorerView.GitMenuLocation, "git.lfsUnlock", "3-lfs", when: "gitLfs && explorerItemKind == file"),
         ]);

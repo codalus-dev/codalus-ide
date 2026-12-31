@@ -81,20 +81,35 @@ public sealed partial class ShellHost
 
     // ------------------------------------------------------------------ include and exclude
 
-    /// <summary>Exclude From Project for the selected file or folder (a linked file loses its link).</summary>
+    /// <summary>Exclude From Project for the selected files and folders (a linked file loses its link).</summary>
     public async Task ExcludeFromProjectAsync()
     {
-        if (Explorer.Selected?.Node is not { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } path, ProjectPath: { } project, IsExcluded: false })
+        if (Explorer.ItemsToExclude() is { Count: > 0 } projects)
         {
-            return;
+            await RunItemEditAsync(async () =>
+            {
+                foreach (var project in projects)
+                {
+                    await ProjectItems.ExcludeAsync(project.Key, [.. project], CancellationToken.None).ConfigureAwait(true);
+                }
+            }).ConfigureAwait(true);
         }
-
-        await RunItemEditAsync(() => ProjectItems.ExcludeAsync(project, [path], CancellationToken.None)).ConfigureAwait(true);
     }
 
-    /// <summary>Include In Project for the selected (excluded) file or folder.</summary>
-    public Task IncludeSelectedInProjectAsync() =>
-        Explorer.Selected?.Node is { Path: { } path, ProjectPath: { } project, IsExcluded: true } ? IncludeInProjectAsync(project, [path]) : Task.CompletedTask;
+    /// <summary>Include In Project for the selected (excluded) files and folders.</summary>
+    public async Task IncludeSelectedInProjectAsync()
+    {
+        if (Explorer.ItemsToInclude() is { Count: > 0 } projects)
+        {
+            await RunItemEditAsync(async () =>
+            {
+                foreach (var project in projects)
+                {
+                    await ProjectItems.IncludeAsync(project.Key, [.. project], CancellationToken.None).ConfigureAwait(true);
+                }
+            }).ConfigureAwait(true);
+        }
+    }
 
     public Task IncludeInProjectAsync(string project, IReadOnlyList<string> paths) =>
         RunItemEditAsync(() => ProjectItems.IncludeAsync(project, paths, CancellationToken.None));
