@@ -173,7 +173,7 @@ internal static class ExpressionParser
         return tokens;
     }
 
-    private static (object Value, int Length) ReadNumber(string text, int start)
+    internal static (object Value, int Length) ReadNumber(string text, int start)
     {
         var i = start;
         var hex = i + 1 < text.Length && text[i] == '0' && (text[i + 1] is 'x' or 'X');
@@ -264,7 +264,7 @@ internal static class ExpressionParser
         _ => throw new ExpressionException($"'{text}' isn't a number C# accepts."),
     };
 
-    private static (string Value, int Length) ReadQuoted(string text, int start, char quote)
+    internal static (string Value, int Length) ReadQuoted(string text, int start, char quote)
     {
         var builder = new StringBuilder();
         var i = start + 1;
@@ -305,7 +305,7 @@ internal static class ExpressionParser
         return (builder.ToString(), i - start + 1);
     }
 
-    private static (string Value, int Length) ReadVerbatim(string text, int start)
+    internal static (string Value, int Length) ReadVerbatim(string text, int start)
     {
         var builder = new StringBuilder();
         var i = start + 2;

@@ -729,6 +729,24 @@ internal sealed partial class ClrModuleInfo : IDisposable
         }
     }
 
+    /// <summary>The signature of a method's locals, by slot; null for a method without any, or an edit's.</summary>
+    public StandaloneSignature? LocalSignature(int methodToken)
+    {
+        if (Added(methodToken) is not null || Metadata.GetMethodDefinition(MethodHandle(methodToken)).RelativeVirtualAddress is not (var rva and not 0))
+        {
+            return null;
+        }
+
+        try
+        {
+            return _pe.GetMethodBody(rva).LocalSignature is { IsNil: false } signature ? Metadata.GetStandaloneSignature(signature) : null;
+        }
+        catch (Exception ex) when (ex is BadImageFormatException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     public int DeclaringType(int methodToken) =>
         Added(methodToken) is { } added ? added.TypeToken : MetadataTokens.GetToken(Metadata.GetMethodDefinition(MethodHandle(methodToken)).GetDeclaringType());
 
@@ -1045,7 +1063,7 @@ internal sealed partial class ClrModuleInfo : IDisposable
         return false;
     }
 
-    private string? AttributeTypeName(CustomAttribute attribute)
+    internal string? AttributeTypeName(CustomAttribute attribute)
     {
         EntityHandle parent;
         switch (attribute.Constructor.Kind)

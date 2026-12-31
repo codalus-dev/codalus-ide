@@ -25,9 +25,11 @@ internal sealed record ClrFrameContext(
 /// Evaluates <see cref="Expr"/>essions in a stopped frame (M43b, ADR 0076): names (locals, arguments, <c>this</c>'s
 /// members, static members of the method's types, types and namespaces), member access (fields, properties through
 /// their getters), indexers (arrays, strings, <c>this[...]</c> through <c>get_Item</c>), method calls with overloads
-/// picked by their arguments (func-eval), and C#'s operators on primitives and strings, computed here.
+/// picked by their arguments (func-eval), and C#'s operators on primitives and strings, computed here. In an F# frame
+/// (<paramref name="fsharp"/>, M97) the text is F#: <see cref="FSharpExpressionParser"/> reads it, and an operator that
+/// means something else there is left to the compiler (<see cref="FSharpOperator"/>).
 /// </summary>
-internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, ClrFrameContext context, TimeSpan timeout)
+internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, ClrFrameContext context, TimeSpan timeout, bool fsharp = false)
 {
     private static readonly string[] s_numeric = ["sbyte", "byte", "short", "ushort", "int", "uint", "long", "ulong", "char", "float", "double", "decimal"];
 
@@ -47,7 +49,9 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
 
     private IClrThread Thread => context.Frame.Thread;
 
-    public EvalValue Evaluate(string text) => Evaluate(ExpressionParser.Parse(text));
+    public EvalValue Evaluate(string text) => Evaluate(Parse(text));
+
+    private Expr Parse(string text) => fsharp ? FSharpExpressionParser.Parse(text) : ExpressionParser.Parse(text);
 
     public EvalValue Evaluate(Expr expression) => expression switch
     {
@@ -275,7 +279,7 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
     /// </summary>
     public EvalValue Assign(string targetText, string valueText)
     {
-        var target = ExpressionParser.Parse(targetText);
+        var target = Parse(targetText);
         var value = Evaluate(valueText);
         switch (target)
         {
@@ -777,6 +781,11 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
 
         var leftValue = Evaluate(binary.Left);
         var rightValue = Evaluate(binary.Right);
+        if (fsharp)
+        {
+            FSharpOperator(binary.Operator, leftValue, rightValue);
+        }
+
         if (binary.Operator is "==" or "!=" && ReferenceEquality(leftValue, rightValue) is { } same)
         {
             return new LocalValue(binary.Operator == "==" ? same : !same);
@@ -790,6 +799,47 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
         }
 
         return new LocalValue(Arithmetic(binary.Operator, a, b));
+    }
+
+    /// <summary>
+    /// Leaves to the compiler what an operator does differently in F#: <c>=</c> and <c>&lt;</c> on objects compare what is
+    /// in them, strings are ordered by their characters' codes and joined only with strings, and small integers and enums
+    /// keep their type. Numbers of different types, which F# refuses, are read as C# reads them: <c>area > 10</c> needs no
+    /// <c>10.0</c> here.
+    /// </summary>
+    private void FSharpOperator(string op, EvalValue left, EvalValue right)
+    {
+        var equality = op is "==" or "!=";
+        if (IsNull(left) || IsNull(right))
+        {
+            return;
+        }
+
+        var (a, b) = (InPlace(left), InPlace(right));
+        var read = (a, b) switch
+        {
+            (string, string) => equality || op == "+",
+            (bool, bool) => equality,
+            (char, char) => equality || op is "<" or ">" or "<=" or ">=",
+            _ when IsNumber(a) && IsNumber(b) => equality || op is "<" or ">" or "<=" or ">=" || (!IsSmall(a) && !IsSmall(b)),
+            _ => false,
+        };
+        if (!read)
+        {
+            throw new UnsupportedExpressionException($"'{op}' between {Describe(left)} and {Describe(right)} needs the F# compiler.");
+        }
+
+        static object? InPlace(EvalValue value) => value switch
+        {
+            LocalValue local => local.Value,
+            RemoteValue { Value: { Kind: ClrValueKind.Primitive } primitive } => primitive.Primitive,
+            RemoteValue { Value: { Kind: ClrValueKind.String } text } => text.Text,
+            _ => null,
+        };
+
+        static bool IsNumber(object? value) => IsIntegral(value) && value is not char || value is float or double or decimal;
+
+        static bool IsSmall(object? value) => value is sbyte or byte or short or ushort;
     }
 
     /// <summary>== between objects, or an object and null, by reference; null when it's a comparison of values (strings, numbers).</summary>

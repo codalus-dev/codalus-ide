@@ -53,6 +53,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     public void Dispose()
     {
         _attributes.Dispose();
+        _fsharp?.Dispose();
         _symbolsCancel.Cancel();
         _symbols?.Dispose();
         _localSymbols?.Dispose();
@@ -98,6 +99,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     /// <summary>The client compiles the expressions the evaluator doesn't read (M58, <c>codalus/compileExpression</c>).</summary>
     private bool _compilesExpressions;
     private readonly Dictionary<string, CompiledExpression> _compiledExpressions = new(StringComparer.Ordinal);
+    private FSharpExpressionCompiler? _fsharp;
     private readonly HashSet<IClrModule> _expressionModules = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>A compiled expression in the program: its method, what to pass it, or why it didn't compile.</summary>
@@ -4002,11 +4004,11 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
 
     // ------------------------------------------------------------------ evaluation
 
-    private ClrEvaluator Evaluator(IClrFrame frame) => new(Types, Process, Context(frame), EvalTimeout);
+    private ClrEvaluator Evaluator(IClrFrame frame) => new(Types, Process, Context(frame), EvalTimeout, IsFSharp(frame));
 
     /// <summary>
     /// An expression's value in a frame: by the evaluator here, and what it doesn't read (a lambda, a query, a generic or
-    /// an extension method, Visual Basic) compiled by the client and run in the program (M58, ADR 0094).
+    /// an extension method, Visual Basic, most of F#) compiled by the client and run in the program (M58, ADR 0094).
     /// </summary>
     private EvalValue EvaluateIn(IClrFrame frame, string expression)
     {
@@ -4022,19 +4024,24 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         {
             return Evaluator(frame).Evaluate(expression);
         }
-        catch (UnsupportedExpressionException ex) when (_compilesExpressions)
+        catch (UnsupportedExpressionException ex) when (_compilesExpressions || IsFSharp(frame))
         {
             return Compiled(frame, expression, ex);
         }
-        catch (ExpressionException ex) when (visualBasic)
+        catch (ExpressionException ex) when (visualBasic || IsFSharp(frame))
         {
             return Compiled(frame, expression, new UnsupportedExpressionException(ex.Message));
         }
     }
 
-    private bool IsVisualBasic(IClrFrame frame) =>
-        frame.Module is { } module && Types.Info(module)?.LineAt(frame.MethodToken, frame.IlOffset, frame.CodeVersion) is { Document: { } document }
-        && document.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
+    private bool IsVisualBasic(IClrFrame frame) => DocumentOf(frame)?.EndsWith(".vb", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>A frame whose source is F#: its expressions are F# (M97).</summary>
+    private bool IsFSharp(IClrFrame frame) => DocumentOf(frame) is { } document
+        && (document.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || document.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase));
+
+    private string? DocumentOf(IClrFrame frame) =>
+        frame.Module is { } module ? Types.Info(module)?.LineAt(frame.MethodToken, frame.IlOffset, frame.CodeVersion)?.Document : null;
 
     /// <summary>A name and its members (<c>order.Customer.Name</c>): the same in C# and Visual Basic.</summary>
     internal static bool IsMemberChain(string expression)
@@ -4090,7 +4097,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             throw new ExpressionException(compiled.Error ?? reason.Message);
         }
 
-        var evaluator = Evaluator(frame);
+        var evaluator = new ClrEvaluator(Types, Process, Context(frame), EvalTimeout); // the parameters are written for it, whatever the frame's language
         var arguments = new List<IClrValue>(compiled.Parameters.Length);
         foreach (var parameter in compiled.Parameters)
         {
@@ -4119,7 +4126,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     }
 
     /// <summary>
-    /// Asks the client to compile an expression where the frame is, and loads the assembly it sends into the program:
+    /// Asks the client to compile an expression where the frame is (F# is compiled here, with the F# compiler of the
+    /// machine's .NET SDK: M97, <see cref="FSharpExpressionCompiler"/>), and loads the assembly it sends into the program:
     /// its bytes as a base64 string (func-eval's <c>NewString</c>), <c>Convert.FromBase64String</c>, then
     /// <c>Assembly.Load</c>. A failure is the compiler's words.
     /// </summary>
@@ -4127,15 +4135,23 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     {
         static CompiledExpression Failed(string error) => new(null, 0, [], 0, error);
         CompileExpressionResponse? response;
-        try
+        if (IsFSharp(frame))
         {
-            response = dap.RequestAsync(CompileExpressionCommand, new CompileExpressionArguments(expression, point.Document, point.StartLine, point.StartColumn, module.Path), DapJsonContext.Default.CompileExpressionArguments, CancellationToken.None)
-                .GetAwaiter().GetResult()?.Deserialize(DapJsonContext.Default.CompileExpressionResponse);
+            var fsharp = (_fsharp ??= new FSharpExpressionCompiler(log)).Compile(new FSharpFrame(Types, module, frame.MethodToken, frame.IlOffset, frame.CodeVersion, point.Document, point.StartLine), expression);
+            response = new CompileExpressionResponse(fsharp.Assembly, FSharpExpression.ModuleName, FSharpExpression.MethodName, fsharp.Parameters, fsharp.TypeParameters, fsharp.Error is { } said ? [said] : null);
         }
-        catch (Exception ex) when (ex is DapRequestException or IOException)
+        else
         {
-            log.WriteLine("The expression couldn't be compiled: " + ex.Message);
-            return Failed(reason.Message);
+            try
+            {
+                response = dap.RequestAsync(CompileExpressionCommand, new CompileExpressionArguments(expression, point.Document, point.StartLine, point.StartColumn, module.Path), DapJsonContext.Default.CompileExpressionArguments, CancellationToken.None)
+                    .GetAwaiter().GetResult()?.Deserialize(DapJsonContext.Default.CompileExpressionResponse);
+            }
+            catch (Exception ex) when (ex is DapRequestException or IOException)
+            {
+                log.WriteLine("The expression couldn't be compiled: " + ex.Message);
+                return Failed(reason.Message);
+            }
         }
 
         if (response?.Errors is { Length: > 0 } errors)
