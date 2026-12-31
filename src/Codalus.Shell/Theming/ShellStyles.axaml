@@ -319,6 +319,14 @@
     <Setter Property="LinkTextForegroundBrush" Value="{DynamicResource Shell.Link}" />
   </Style>
 
+  <!--
+    Selected text in the text views, C# Interactive's input and the read-only code views: the code editor's selection,
+    which keeps the text's colors. AvaloniaEdit fills it with the system's accent color (#1013).
+  -->
+  <Style Selector="editing|TextArea">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Shell.Editor.Selection}" />
+  </Style>
+
   <!-- Tool window tabs: a hover that keeps its text readable, and the selected tab's title in the link color. -->
   <Style Selector="ToolTabStripItem:pointerover:not(:selected)">
     <Setter Property="Background" Value="{DynamicResource Shell.Tab.Hover}" />
@@ -474,6 +482,19 @@
     with the focus; an error (a validation error, or the invalid class) draws it in Shell.Error; read-only is the panel's
     color; disabled is Shell.Disabled. Placeholders are the muted text at full opacity. 28 px high (24 in toolbars).
   -->
+  <!--
+    Selected text, in text boxes and in text that can be selected: an accent fill with the text that goes on it. Fluent
+    fills it with the system's accent color, whatever that is, and leaves the text's color: dark on dark blue in the light
+    themes (#1013).
+  -->
+  <Style Selector="TextBox">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Shell.Accent}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Shell.AccentForeground}" />
+  </Style>
+  <Style Selector="SelectableTextBlock">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Shell.Accent}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Shell.AccentForeground}" />
+  </Style>
   <Style Selector="TextBox">
     <Setter Property="Background" Value="{DynamicResource Shell.Input}" />
     <Setter Property="Foreground" Value="{DynamicResource Shell.Foreground}" />
@@ -1376,6 +1397,14 @@
   </Style>
   <Style Selector="TreeView:not(:focus-within) TreeViewItem:selected > :is(Panel) TextBlock.error, TreeView:not(:focus-within) TreeViewItem:selected > :is(Panel) TextBlock.warning, TreeView:not(:focus-within) TreeViewItem:selected > TextBlock.error, TreeView:not(:focus-within) TreeViewItem:selected > TextBlock.warning">
     <Setter Property="Foreground" Value="{DynamicResource Shell.Selection.Inactive.Foreground}" />
+  </Style>
+  <!--
+    Text selected inside a selected row: the row's two colors the other way round. A row's fill is the accent itself in the
+    families' High contrast variants, so an accent selection couldn't be seen on it.
+  -->
+  <Style Selector="ListBoxItem:selected SelectableTextBlock, TreeViewItem:selected > :is(Panel) SelectableTextBlock, TreeViewItem:selected > SelectableTextBlock">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Shell.Selection.Foreground}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Shell.Selection}" />
   </Style>
 
   <!-- The status bar's color says the state: purple without a solution, the accent with one, orange while debugging. -->

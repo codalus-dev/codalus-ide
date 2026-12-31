@@ -53,6 +53,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#1A85FF" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#000000" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#ADD6FF" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#727272" />
       <!-- The current line's number, brighter than the others, and CodeLens: the classic IDE's (#83, D47). -->
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#3F3F3F" />
@@ -303,6 +304,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#3794FF" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#1E1E1E" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#DCDCDC" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#264F78" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#8A8A8A" />
       <!-- The current line's number, brighter than the others, and CodeLens: the classic IDE's (#83, D47). -->
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#CCCCCC" />
@@ -749,6 +751,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#FFD700" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#000000" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#0F4A85" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#FFFFFF" />
       <!-- Fluent colors (palettes cannot target custom variants). The accent fills selected tabs and checkboxes
@@ -1047,6 +1050,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#2B59C3" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#1B1F2A" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#ADD6FF" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#6A7490" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#6A7490" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#F2F6FE" />
@@ -1321,6 +1325,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#6E98FF" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#141A28" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#D9DFEE" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#264F78" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#7F8AA8" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#7F8AA8" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#1A2236" />
@@ -1595,6 +1600,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#6CD2FF" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#000000" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#0F4A85" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#000000" />
@@ -1889,6 +1895,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#0F7C72" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#1F2226" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#ADD6FF" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#6B7079" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#6B7079" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#F4F5F7" />
@@ -2168,6 +2175,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#2BB3A3" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#1A1B1F" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#D5D8DE" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#264F78" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#8A8F9A" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#8A8F9A" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#202227" />
@@ -2447,6 +2455,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#3FF2D2" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#000000" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#0F4A85" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#000000" />
@@ -2746,6 +2755,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#6B3FC4" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#1F1F24" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#ADD6FF" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#6B6B76" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#6B6B76" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#F7F5FC" />
@@ -3020,6 +3030,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#A98BFF" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#222029" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#E4E2EC" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#264F78" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#8E8AA0" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#8E8AA0" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#29263A" />
@@ -3294,6 +3305,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#D2B3FF" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#000000" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#0F4A85" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#000000" />
@@ -3588,6 +3600,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#B85A12" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#2A211B" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#ADD6FF" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#7A6C60" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#7A6C60" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#FBF5EE" />
@@ -3862,6 +3875,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#E08A3C" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#171513" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#E6DFD8" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#264F78" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#8F867D" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#8F867D" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#211E1B" />
@@ -4136,6 +4150,7 @@
       <SolidColorBrush x:Key="Shell.Modified" Color="#FFB547" />
       <SolidColorBrush x:Key="Shell.Editor.Background" Color="#000000" />
       <SolidColorBrush x:Key="Shell.Editor.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Shell.Editor.Selection" Color="#0F4A85" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.LineNumbers.Current" Color="#D6D6D6" />
       <SolidColorBrush x:Key="Shell.Editor.CurrentLine" Color="#000000" />
