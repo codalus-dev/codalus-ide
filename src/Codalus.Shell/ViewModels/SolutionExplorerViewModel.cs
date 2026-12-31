@@ -1806,6 +1806,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         _shell.Workbench.Context.Set("explorerItemIsProjectFile", value?.Node is { Kind: ExplorerNodeKind.File, Path: { } projectFile } && SolutionTree.IsProjectFile(projectFile));
         _shell.Workbench.Context.Set("explorerProjectLoaded", value?.Node is { Kind: ExplorerNodeKind.File, Path: { } loadedFile } && _shell.Solutions.Solution?.Projects.Any(p => SolutionService.PathComparer.Equals(p.Path, loadedFile)) == true);
         SetStartableContext(value);
+        _shell.UpdateExplorerItemGitKey();
     }
 
     /// <summary>

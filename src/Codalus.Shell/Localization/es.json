@@ -5671,7 +5671,6 @@
   "msg.git.syncing": "Sincronizando…",
   "msg.git.theOpenSolutionIsNotIn": "La solución abierta no está en un repositorio git.",
   "msg.git.unsavedEditsLostToo": "{0} también tiene ediciones sin guardar, que también se perderán.",
-  "msg.git.unstagedChangesWillBeLost": "Se perderán los cambios de {0} que no están almacenados provisionalmente.",
   "msg.git.updateWhichBranch": "¿Qué rama se va a actualizar desde su rama ascendente?",
   "msg.git.updatedBranchFromCommits": "Se actualizó {0} desde {1}: {2}.",
   "msg.git.updatingBranchFrom": "Actualizando {0} desde {1}",

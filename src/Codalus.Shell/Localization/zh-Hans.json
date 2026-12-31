@@ -5671,7 +5671,6 @@
   "msg.git.syncing": "正在同步…",
   "msg.git.theOpenSolutionIsNotIn": "打开的解决方案不在 Git 存储库中。",
   "msg.git.unsavedEditsLostToo": "{0} 也有未保存的编辑，它们也将丢失。",
-  "msg.git.unstagedChangesWillBeLost": "{0} 中未暂存的更改将丢失。",
   "msg.git.updateWhichBranch": "要从其上游更新哪个分支？",
   "msg.git.updatedBranchFromCommits": "已从 {1} 更新 {0}：{2}。",
   "msg.git.updatingBranchFrom": "正在从 {1} 更新 {0}",

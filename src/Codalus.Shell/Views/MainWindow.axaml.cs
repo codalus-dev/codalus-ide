@@ -364,10 +364,13 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     /// <summary>
     /// The element here the focus goes back to: the focused one, or, for an item of a context menu (whose popup is gone
-    /// once the dialog it asked for closes), what the menu was opened on.
+    /// once the dialog it asked for closes), what the menu was opened on: a list's selected row for a right-click, since
+    /// the list itself takes no focus and its keys would do nothing.
     /// </summary>
     private InputElement? FocusOwner(Visual focused) =>
         focused.FindLogicalAncestorOfType<Popup>() is not { } popup ? focused as InputElement
+        : popup.GetLogicalAncestors().OfType<Control>().FirstOrDefault(e => e is not MenuItem and not MenuBase and not Popup) is ListBox { SelectedItem: { } row } list
+            && list.ContainerFromItem(row) is { Focusable: true } container ? container
         : popup.GetLogicalAncestors().OfType<InputElement>().FirstOrDefault(e => e is { Focusable: true } and not MenuItem and not Menu && e != this && e.FindLogicalAncestorOfType<Popup>() is null);
 
     private void ShowOverlaysHere(bool here)

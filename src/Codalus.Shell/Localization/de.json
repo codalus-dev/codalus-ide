@@ -5671,7 +5671,6 @@
   "msg.git.syncing": "Synchronisierung läuft…",
   "msg.git.theOpenSolutionIsNotIn": "Die geöffnete Projektmappe befindet sich nicht in einem Git-Repository.",
   "msg.git.unsavedEditsLostToo": "{0} hat außerdem nicht gespeicherte Änderungen, die ebenfalls verloren gehen.",
-  "msg.git.unstagedChangesWillBeLost": "Die nicht gestagten Änderungen an {0} gehen verloren.",
   "msg.git.updateWhichBranch": "Welchen Branch von seinem Upstream aktualisieren?",
   "msg.git.updatedBranchFromCommits": "{0} wurde von {1} aktualisiert: {2}.",
   "msg.git.updatingBranchFrom": "{0} wird von {1} aktualisiert",

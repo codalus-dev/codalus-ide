@@ -2,6 +2,14 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.9.0
+
+**New since 1.8.0:**
+- **Discard Changes in Solution Explorer** ([user guide](docs/user-guide/git.md#in-solution-explorer), [#1016](https://github.com/codalus-dev/codalus-ide/issues/1016)): right-click a changed file, then **Git > Discard Changes…**, to take it back without going to Git Changes. It asks first, says when unsaved edits go too, and leaves what you've staged.
+
+**Fixed and changed since 1.8.0:**
+- **Fixed**: After a command from a right-click menu had asked its question (Delete in Solution Explorer, for example), the arrow keys did nothing in the list until you clicked a row again.
+
 ## 1.8.0
 
 **New since 1.7.1:**
