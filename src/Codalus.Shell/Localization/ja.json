@@ -3026,6 +3026,7 @@
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.project": "プロジェクト内",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.selection": "選択したコード",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.solution": "ソリューション内",
+  "menuItem.menuBar/analyze/duplicateCode/workbench.view.duplicateCode": "重複コード",
   "menuItem.menuBar/architecture/workbench.view.classDetails": "クラスの詳細",
   "menuItem.menuBar/build/project.pack": "プロジェクトをパック",
   "menuItem.menuBar/build/solution.selectConfiguration": "構成…",
