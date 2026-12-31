@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "Critical",
   "msg.telemetry.debug": "Debug",
   "msg.telemetry.dropped": "older items left out: {0}",
-  "msg.telemetry.ended": "The diagnostics host stopped, and what it received is gone: {0} Run the app again to receive more.",
+  "msg.telemetry.ended": "The diagnostics host stopped, and what it received is gone. Run the app again to receive more.",
   "msg.telemetry.error": "Error",
   "msg.telemetry.failed": "failed",
   "msg.telemetry.failedAlone": "Failed",

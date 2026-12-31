@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "重大",
   "msg.telemetry.debug": "デバッグ",
   "msg.telemetry.dropped": "省略された古い項目: {0}",
-  "msg.telemetry.ended": "診断ホストが停止し、受信した内容は失われました: {0} さらに受信するには、アプリをもう一度実行してください。",
+  "msg.telemetry.ended": "診断ホストが停止し、受信した内容は失われました。さらに受信するには、アプリをもう一度実行してください。",
   "msg.telemetry.error": "エラー",
   "msg.telemetry.failed": "失敗",
   "msg.telemetry.failedAlone": "失敗",

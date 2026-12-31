@@ -586,13 +586,13 @@ public sealed class OpenTelemetryViewModel : ObservableObject, IDisposable
 
     private void OnChanged(object? sender, TelemetryChanged changed) => Ui.Post(Refresh);
 
-    private void OnStopped(object? sender, string? error) => Ui.Post(() =>
+    private void OnStopped(object? sender, string? _) => Ui.Post(() =>
     {
         if (sender is TelemetryReceiver receiver && receiver == _receiver)
         {
             Detach(receiver);
             Reset();
-            SetMessage(Localizer.Format("msg.telemetry.ended", "The diagnostics host stopped, and what it received is gone: {0} Run the app again to receive more.", error ?? string.Empty), null);
+            SetMessage(Localizer.Get("msg.telemetry.ended", "The diagnostics host stopped, and what it received is gone. Run the app again to receive more."), null);
         }
     });
 

@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "Critique",
   "msg.telemetry.debug": "Débogage",
   "msg.telemetry.dropped": "éléments plus anciens omis : {0}",
-  "msg.telemetry.ended": "L'hôte de diagnostic s'est arrêté et ce qu'il avait reçu est perdu : {0} Réexécutez l'application pour en recevoir davantage.",
+  "msg.telemetry.ended": "L'hôte de diagnostic s'est arrêté et ce qu'il avait reçu est perdu. Réexécutez l'application pour en recevoir davantage.",
   "msg.telemetry.error": "Erreur",
   "msg.telemetry.failed": "échec",
   "msg.telemetry.failedAlone": "Échec",

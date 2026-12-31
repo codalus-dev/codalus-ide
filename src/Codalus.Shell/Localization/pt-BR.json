@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "Crítico",
   "msg.telemetry.debug": "Depuração",
   "msg.telemetry.dropped": "itens mais antigos omitidos: {0}",
-  "msg.telemetry.ended": "O host de diagnósticos foi interrompido e o que ele recebeu foi perdido: {0} Execute o aplicativo novamente para receber mais.",
+  "msg.telemetry.ended": "O host de diagnósticos foi interrompido e o que ele recebeu foi perdido. Execute o aplicativo novamente para receber mais.",
   "msg.telemetry.error": "Erro",
   "msg.telemetry.failed": "falhou",
   "msg.telemetry.failedAlone": "Falhou",

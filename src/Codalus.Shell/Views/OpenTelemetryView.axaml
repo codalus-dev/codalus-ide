@@ -39,12 +39,12 @@
       <Panel x:Name="ListArea" IsVisible="{Binding HasRows}">
         <DockPanel IsVisible="{Binding IsTraces}">
           <controls:TableHeader DockPanel.Dock="Top" Id="telemetryTraces" Target="{Binding #TraceList}">
-            <controls:TableColumn Header="{l:T telemetry.time}" Width="112" />
+            <controls:TableColumn Header="{l:T telemetry.time}" Width="98" />
             <controls:TableColumn Header="{l:T telemetry.name}" />
-            <controls:TableColumn Header="{l:T telemetry.services}" Width="100" />
-            <controls:TableColumn Header="{l:T telemetry.duration}" Width="80" AlignRight="True" />
-            <controls:TableColumn Header="{l:T telemetry.spans}" Width="55" AlignRight="True" />
-            <controls:TableColumn Header="{l:T telemetry.errors}" Width="55" AlignRight="True" />
+            <controls:TableColumn Header="{l:T telemetry.services}" Width="80" />
+            <controls:TableColumn Header="{l:T telemetry.duration}" Width="77" AlignRight="True" />
+            <controls:TableColumn Header="{l:T telemetry.spans}" Width="58" AlignRight="True" />
+            <controls:TableColumn Header="{l:T telemetry.errors}" Width="58" AlignRight="True" />
           </controls:TableHeader>
           <ListBox x:Name="TraceList" Background="Transparent" ItemsSource="{Binding Traces}" SelectedItem="{Binding SelectedTrace}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T telemetry.traces}">
             <ListBox.Styles>

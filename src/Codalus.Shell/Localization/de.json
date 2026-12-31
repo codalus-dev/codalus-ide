@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "Kritisch",
   "msg.telemetry.debug": "Debug",
   "msg.telemetry.dropped": "ältere Einträge ausgelassen: {0}",
-  "msg.telemetry.ended": "Der Diagnosehost wurde beendet, und was er empfangen hat, ist verloren: {0} Führen Sie die App erneut aus, um mehr zu empfangen.",
+  "msg.telemetry.ended": "Der Diagnosehost wurde beendet, und was er empfangen hat, ist verloren. Führen Sie die App erneut aus, um mehr zu empfangen.",
   "msg.telemetry.error": "Fehler",
   "msg.telemetry.failed": "fehlgeschlagen",
   "msg.telemetry.failedAlone": "Fehlgeschlagen",

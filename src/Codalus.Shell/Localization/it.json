@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "Critico",
   "msg.telemetry.debug": "Debug",
   "msg.telemetry.dropped": "elementi meno recenti omessi: {0}",
-  "msg.telemetry.ended": "L'host di diagnostica è stato arrestato e quanto ricevuto è andato perso: {0} Eseguire di nuovo l'app per riceverne altri.",
+  "msg.telemetry.ended": "L'host di diagnostica è stato arrestato e quanto ricevuto è andato perso. Eseguire di nuovo l'app per riceverne altri.",
   "msg.telemetry.error": "Errore",
   "msg.telemetry.failed": "non riuscito",
   "msg.telemetry.failedAlone": "Non riuscito",

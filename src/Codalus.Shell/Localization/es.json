@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "Crítico",
   "msg.telemetry.debug": "Depuración",
   "msg.telemetry.dropped": "elementos más antiguos omitidos: {0}",
-  "msg.telemetry.ended": "El host de diagnóstico se detuvo y lo que recibió se ha perdido: {0} Vuelva a ejecutar la aplicación para recibir más.",
+  "msg.telemetry.ended": "El host de diagnóstico se detuvo y lo que recibió se ha perdido. Vuelva a ejecutar la aplicación para recibir más.",
   "msg.telemetry.error": "Error",
   "msg.telemetry.failed": "error",
   "msg.telemetry.failedAlone": "Con error",

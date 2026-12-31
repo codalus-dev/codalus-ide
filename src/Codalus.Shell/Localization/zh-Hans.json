@@ -8687,7 +8687,7 @@
   "msg.telemetry.critical": "严重",
   "msg.telemetry.debug": "调试",
   "msg.telemetry.dropped": "已省略的较旧项: {0}",
-  "msg.telemetry.ended": "诊断主机已停止，其接收的内容已丢失: {0} 请重新运行应用以接收更多内容。",
+  "msg.telemetry.ended": "诊断主机已停止，其接收的内容已丢失。请重新运行应用以接收更多内容。",
   "msg.telemetry.error": "错误",
   "msg.telemetry.failed": "失败",
   "msg.telemetry.failedAlone": "失败",
