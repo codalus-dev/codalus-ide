@@ -87,9 +87,12 @@ internal sealed class FSharpTypeNames(ClrTypeSystem types, ClrModuleInfo info, I
         }
     }
 
-    /// <summary>Whether a type is an F# module (<c>CompilationMapping(SourceConstructFlags.Module)</c>).</summary>
-    public static bool IsModule(ClrModuleInfo info, int typeToken) =>
-        Flags(info, info.Metadata.GetTypeDefinition((TypeDefinitionHandle)MetadataTokens.EntityHandle(typeToken)), "Microsoft.FSharp.Core.CompilationMappingAttribute") is { } flags && (flags & 31) == 7;
+    /// <summary>Whether a type is an F# module.</summary>
+    public static bool IsModule(ClrModuleInfo info, int typeToken) => Mapping(info, typeToken) == 7;
+
+    /// <summary>What an F# type is (<c>CompilationMapping</c>'s <c>SourceConstructFlags</c>: 1 a union, 2 a record, 7 a module); null for a type that isn't F#'s.</summary>
+    public static int? Mapping(ClrModuleInfo info, int typeToken) =>
+        Flags(info, info.Metadata.GetTypeDefinition((TypeDefinitionHandle)MetadataTokens.EntityHandle(typeToken)), "Microsoft.FSharp.Core.CompilationMappingAttribute") & 31;
 
     private static bool HasModuleSuffix(ClrModuleInfo info, TypeDefinition type) => Flags(info, type, "Microsoft.FSharp.Core.CompilationRepresentationAttribute") is { } flags && (flags & 4) != 0;
 

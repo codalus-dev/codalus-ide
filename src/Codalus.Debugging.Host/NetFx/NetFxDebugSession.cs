@@ -3158,6 +3158,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     private List<Variable> Locals(ClrFrameContext context)
     {
         var result = new List<Variable>();
+        var fsharp = IsFSharp(context.Frame);
         if (_returnValue is { } returned && returned.ThreadId == context.Frame.Thread.Id && _innermost.Contains(context.Frame))
         {
             // As the classic IDE lists it, first, under the method's name.
@@ -3171,7 +3172,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
 
         foreach (var (name, read) in context.Variables.Where(v => !v.Name.StartsWith('$')))
         {
-            result.Add(VariableOf(name, SafeValue(read), name));
+            result.Add(VariableOf(name, SafeValue(read), fsharp ? FSharpTypeNames.Quote(name) : name));
         }
 
         return result;
@@ -4004,14 +4005,29 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
 
     // ------------------------------------------------------------------ evaluation
 
-    private ClrEvaluator Evaluator(IClrFrame frame) => new(Types, Process, Context(frame), EvalTimeout, IsFSharp(frame));
+    private ClrEvaluator Evaluator(IClrFrame frame) => new(Types, Process, Context(frame), EvalTimeout, FSharpNames(frame));
 
     /// <summary>
     /// An expression's value in a frame: by the evaluator here, and what it doesn't read (a lambda, a query, a generic or
     /// an extension method, Visual Basic, most of F#) compiled by the client and run in the program (M58, ADR 0094).
     /// </summary>
-    private EvalValue EvaluateIn(IClrFrame frame, string expression)
+    private EvalValue EvaluateIn(IClrFrame frame, string expression, string? context = null)
     {
+        // An F# frame's expressions are F#; a data tip's, asked for by the pointer passing over a name, never wait for the
+        // compiler, and a type's display is C# written by whoever wrote the type.
+        var fsharp = IsFSharp(frame);
+        if (fsharp && context is "hover" or DisplayContext)
+        {
+            try
+            {
+                return Evaluator(frame).Evaluate(expression);
+            }
+            catch (ExpressionException) when (context == DisplayContext)
+            {
+                return new ClrEvaluator(Types, Process, Context(frame), EvalTimeout).Evaluate(expression);
+            }
+        }
+
         // The evaluator reads C#. In a Visual Basic frame it reads what means the same in both (a name, its members),
         // and everything else is the compiler's: Me, =, <>, And, Not, items(0), a / b.
         var visualBasic = _compilesExpressions && IsVisualBasic(frame);
@@ -4024,11 +4040,11 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         {
             return Evaluator(frame).Evaluate(expression);
         }
-        catch (UnsupportedExpressionException ex) when (_compilesExpressions || IsFSharp(frame))
+        catch (UnsupportedExpressionException ex) when (_compilesExpressions || fsharp)
         {
             return Compiled(frame, expression, ex);
         }
-        catch (ExpressionException ex) when (visualBasic || IsFSharp(frame))
+        catch (ExpressionException ex) when (visualBasic || fsharp)
         {
             return Compiled(frame, expression, new UnsupportedExpressionException(ex.Message));
         }
@@ -4039,6 +4055,19 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     /// <summary>A frame whose source is F#: its expressions are F# (M97).</summary>
     private bool IsFSharp(IClrFrame frame) => DocumentOf(frame) is { } document
         && (document.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || document.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What an F# frame's source gives names to beside the frame, read when an expression asks; null for another language's.</summary>
+    private FSharpNames? FSharpNames(IClrFrame frame)
+    {
+        if (!IsFSharp(frame) || frame.Module is not { } module || Types.Info(module) is not { } info || info.LineAt(frame.MethodToken, frame.IlOffset, frame.CodeVersion) is not { } point)
+        {
+            return null;
+        }
+
+        return new FSharpNames(
+            () => [.. FSharpExpressionCompiler.Modules(new FSharpFrame(Types, module, frame.MethodToken, frame.IlOffset, frame.CodeVersion, point.Document, point.StartLine), info).Select(m => (module, m))],
+            () => FSharpExpressionCompiler.SelfName(point.Document, point.StartLine));
+    }
 
     private string? DocumentOf(IClrFrame frame) =>
         frame.Module is { } module ? Types.Info(module)?.LineAt(frame.MethodToken, frame.IlOffset, frame.CodeVersion)?.Document : null;
@@ -4068,6 +4097,10 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     public const string CompileExpressionCommand = "codalus/compileExpression";
 
     private const string Base64 = "System.Convert";
+
+    /// <summary>The <c>evaluate</c> context of a part of a type's <c>[DebuggerDisplay]</c>, on one of the program's objects.</summary>
+    internal const string DisplayContext = "display";
+    private const string OfThis = "this.";
 
     private RemoteValue Compiled(IClrFrame frame, string expression, UnsupportedExpressionException reason)
     {
@@ -4101,7 +4134,9 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         var arguments = new List<IClrValue>(compiled.Parameters.Length);
         foreach (var parameter in compiled.Parameters)
         {
-            arguments.Add(evaluator.Evaluate(parameter) is RemoteValue { Value: var value } ? value : throw new ExpressionException($"'{parameter}' has no value to pass to the expression."));
+            // A name as it is, which in F# needn't be an identifier (``the total``); or a field of the frame's object.
+            Expr read = parameter.StartsWith(OfThis, StringComparison.Ordinal) ? new MemberExpr(new NameExpr("this"), parameter[OfThis.Length..]) : new NameExpr(parameter);
+            arguments.Add(evaluator.Evaluate(read) is RemoteValue { Value: var value } ? value : throw new ExpressionException($"'{parameter}' has no value to pass to the expression."));
         }
 
         var typeArguments = compiled.TypeParameters == 0 ? [] : frame.TypeArguments;
@@ -4236,11 +4271,17 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             }
 
             var maxString = context == "clipboard" ? int.MaxValue : ClrTypeSystem.MaxString;
-            var result = EvaluateIn(frame, expression);
+            var result = EvaluateIn(frame, expression, context);
+            var root = expression.Trim();
+            if (!IsMemberChain(root) && IsFSharp(frame))
+            {
+                root = "(" + root + ")"; // its members are read from all of it: (items |> List.head).Name
+            }
+
             return result switch
             {
                 LocalValue local => new EvaluateResponse(ClrTypeSystem.FormatPrimitive(local.Value, maxString), local.Value is null ? null : LocalTypeName(local.Value)),
-                RemoteValue remote => new EvaluateResponse(Types.Format(remote.Value, maxString), TypeName(remote.Value), ChildrenOf(remote.Value, expression.Trim()), IndexedVariables: Indexed(remote.Value)) { MemoryReference = MemoryReference(remote.Value) },
+                RemoteValue remote => new EvaluateResponse(Types.Format(remote.Value, maxString), TypeName(remote.Value), ChildrenOf(remote.Value, root), IndexedVariables: Indexed(remote.Value)) { MemoryReference = MemoryReference(remote.Value) },
                 TypeValue type => throw new DapRequestException($"'{expression.Trim()}' is a type ({Types.Name(ClrTypeSystem.TypeOf(type.Module, type.Token))}), not a value."),
                 _ => throw new DapRequestException($"'{expression.Trim()}' is a namespace, not a value."),
             };

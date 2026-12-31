@@ -358,6 +358,22 @@ internal sealed partial class FSharpExpressionCompiler(TextWriter log) : IDispos
         return [.. result.Distinct(StringComparer.Ordinal)];
     }
 
+    /// <summary>
+    /// The modules around a frame's function, innermost first. The program's top-level code runs in a class of the
+    /// compiler's: the file's module is found by its name.
+    /// </summary>
+    internal static List<int> Modules(FSharpFrame frame, ClrModuleInfo info)
+    {
+        if (Modules(info, frame.MethodToken) is { Count: > 0 } around)
+        {
+            return around;
+        }
+
+        var opened = Scope(frame, info);
+        return [.. info.Metadata.TypeDefinitions.Select(h => MetadataTokens.GetToken(h)).Where(t => FSharpTypeNames.IsModule(info, t)
+            && FSharpTypeNames.SourceName(info, t) is { } name && opened.Any(open => name == open || name == "global." + open))];
+    }
+
     /// <summary>The modules around a method, innermost first (its closures and types left out).</summary>
     private static List<int> Modules(ClrModuleInfo info, int methodToken)
     {
@@ -387,14 +403,7 @@ internal sealed partial class FSharpExpressionCompiler(TextWriter log) : IDispos
     /// </summary>
     private static List<string> Hidden(FSharpFrame frame, ClrModuleInfo info, IEnumerable<string> names, List<Variable> variables, List<string> known)
     {
-        var modules = Modules(info, frame.MethodToken);
-        if (modules.Count == 0)
-        {
-            // The program's top-level code runs in a class of the compiler's: the file's module is found by its name.
-            modules.AddRange(info.Metadata.TypeDefinitions.Select(h => MetadataTokens.GetToken(h)).Where(t => FSharpTypeNames.IsModule(info, t)
-                && FSharpTypeNames.SourceName(info, t) is { } name && Scope(frame, info).Any(open => name.EndsWith("." + open, StringComparison.Ordinal) || name == open)));
-        }
-
+        var modules = Modules(frame, info);
         var provider = new FSharpTypeNames(frame.Types, info, [], []);
         var result = new List<string>();
         foreach (var name in names.Where(n => variables.All(v => v.Name != n)).Distinct(StringComparer.Ordinal))

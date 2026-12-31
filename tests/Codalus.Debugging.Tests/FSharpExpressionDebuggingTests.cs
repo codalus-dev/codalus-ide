@@ -244,6 +244,36 @@ public sealed class FSharpExpressionDebuggingTests(FSharpProgramFixture program)
         Assert.DoesNotContain(_debug.Modules, m => m.Name.Contains("CodalusExpression", StringComparison.Ordinal));
     }
 
+    /// <summary>F#'s own values are shown as F# writes them, and a local whose name isn't an identifier can be watched.</summary>
+    [Fact]
+    public async Task Lists_options_records_cases_and_tuples_show_as_fsharp()
+    {
+        await StopAtAsync(program.Orders, "total");
+        var locals = await _debug.VariablesAsync((await _debug.ScopesAsync(_debug.SelectedFrame!))[0].VariablesReference);
+        string Local(string name) => locals.First(v => v.Name == name).Value;
+        Assert.Equal("[{ Name = \"Tea\"; Price = 4; Size = Small }; { Name = \"Rack\"; Price = 20; Size = Boxed (2, 3) }]", Local("items"));
+        Assert.Equal("Some \"gift\"", Local("note"));
+        Assert.Equal("{ Entries = 2 }", Local("audit"));
+        Assert.Equal("(\"tea\", 3)", Local("pair"));
+        Assert.Equal("Some \"gift\"", await EvalAsync(locals.First(v => v.Name == "the note").EvaluateName!));
+        await HoldAsync(
+            ("Some (Boxed(1, -2))", "Some (Boxed (1, -2))"),
+            ("[ 1 .. 12 ]", "[1; 2; 3; 4; 5; 6; 7; 8; 9; 10; …]"),
+            ("([]: int list)", "[]"),
+            ("(Ok 3: Result<int, string>)", "Ok 3"),
+            ("ValueSome 2", "ValueSome 2"),
+            ("[ Some -1; None ]", "[Some (-1); None]"));
+
+        // The members of a compiled value have expressions of their own.
+        var second = await _debug.EvaluateAsync("items |> List.rev |> List.head", "watch", Ct);
+        var name = (await _debug.VariablesAsync(second.VariablesReference)).First(v => v.Name == "Name");
+        Assert.Equal("\"Rack\"", await EvalAsync(name.EvaluateName!));
+
+        // A data tip reads names, and never waits for the compiler.
+        Assert.Equal("0.5", (await _debug.EvaluateAsync("standard", "hover", Ct)).Result);
+        await Assert.ThrowsAsync<Codalus.Debugging.DapException>(() => _debug.EvaluateAsync("List.length items", "hover", Ct));
+    }
+
     [Fact]
     public async Task A_closure_a_generic_function_and_a_member_have_their_variables()
     {

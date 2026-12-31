@@ -21,6 +21,9 @@ internal sealed record ClrFrameContext(
     (IClrModule Module, int Token)? DeclaringType,
     string? Namespace);
 
+/// <summary>What an F# frame's source gives names to beside the frame (M97): the modules around it, and what its member calls the object (<c>member order.Total</c>).</summary>
+internal sealed record FSharpNames(Func<IReadOnlyList<(IClrModule Module, int Token)>> Modules, Func<string?> Self);
+
 /// <summary>
 /// Evaluates <see cref="Expr"/>essions in a stopped frame (M43b, ADR 0076): names (locals, arguments, <c>this</c>'s
 /// members, static members of the method's types, types and namespaces), member access (fields, properties through
@@ -29,7 +32,7 @@ internal sealed record ClrFrameContext(
 /// (<paramref name="fsharp"/>, M97) the text is F#: <see cref="FSharpExpressionParser"/> reads it, and an operator that
 /// means something else there is left to the compiler (<see cref="FSharpOperator"/>).
 /// </summary>
-internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, ClrFrameContext context, TimeSpan timeout, bool fsharp = false)
+internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, ClrFrameContext context, TimeSpan timeout, FSharpNames? fsharp = null)
 {
     private static readonly string[] s_numeric = ["sbyte", "byte", "short", "ushort", "int", "uint", "long", "ulong", "char", "float", "double", "decimal"];
 
@@ -51,7 +54,7 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
 
     public EvalValue Evaluate(string text) => Evaluate(Parse(text));
 
-    private Expr Parse(string text) => fsharp ? FSharpExpressionParser.Parse(text) : ExpressionParser.Parse(text);
+    private Expr Parse(string text) => fsharp is not null ? FSharpExpressionParser.Parse(text) : ExpressionParser.Parse(text);
 
     public EvalValue Evaluate(Expr expression) => expression switch
     {
@@ -105,6 +108,22 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
                 if (TryStaticMember(t.Module, t.Token, name) is { } staticMember)
                 {
                     return staticMember;
+                }
+            }
+        }
+
+        if (fsharp is not null)
+        {
+            if (context.This is not null && fsharp.Self() == name)
+            {
+                return Name("this");
+            }
+
+            foreach (var (module, token) in fsharp.Modules())
+            {
+                if (TryStaticMember(module, token, name) is { } ofModule)
+                {
+                    return ofModule;
                 }
             }
         }
@@ -781,7 +800,7 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
 
         var leftValue = Evaluate(binary.Left);
         var rightValue = Evaluate(binary.Right);
-        if (fsharp)
+        if (fsharp is not null)
         {
             FSharpOperator(binary.Operator, leftValue, rightValue);
         }
