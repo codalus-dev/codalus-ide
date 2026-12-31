@@ -1370,6 +1370,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("web.eslint", "M16", "The project's ESLint lints a script and its Prettier formats it", EslintStepAsync, "web.languages").ConfigureAwait(true);
 
         await StepAsync("fsharp.tests", "M96", "samples/FSharp opened and not built: its Expecto tests are in the Test Explorer and have run icons in the editor", FSharpTestsStepAsync).ConfigureAwait(true);
+        await StepAsync("fsharp.debug", "M97", "F# expressions in the debugger: a breakpoint condition written with =, and a pipeline the F# compiler of the .NET SDK compiles", FSharpDebugStepAsync, "fsharp.tests").ConfigureAwait(true);
 
         await StepAsync("dotnet.net11", "M30", "A .NET 11 solution opens with the .NET 11 SDK, builds, and runs on .NET 11", async () =>
         {

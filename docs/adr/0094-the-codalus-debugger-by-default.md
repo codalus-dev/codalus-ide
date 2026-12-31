@@ -26,7 +26,7 @@ The maintainer's request of 2026-11-11: make the Codalus debugger the default an
 | **Remote targets** | A self-contained, trimmed adapter bundle per platform (`codalus-debughost` with the CoreCLR adapter only), copied with consent as netcoredbg is, and carried by `codalus-server`. Runs on targets that have only the program's runtime |
 | **x64 programs on Apple silicon** | The same bundle for `osx-x64`, an on-demand component (the Components window), downloaded with consent the first time such a program is debugged |
 | **Expressions** | Our interpreter first, extended with `new`, generic methods, object IDs, type proxies and Results View. What it can't read (lambdas, LINQ, the rest of C#) the C# language host compiles against the stopped frame into a small assembly, which the adapter loads into the program (`Assembly.Load` through func-eval) and calls |
-| **Visual Basic** | VB expressions through the compiled path (VB is in the C# host's workspace). F# expressions stay a gap |
+| **Visual Basic** | VB expressions through the compiled path (VB is in the C# host's workspace). F# expressions stay a gap (closed by ADR 0168) |
 | **Several startup projects** | A stop in one program pauses the others, as the classic IDE does; a setting turns it off |
 | **.NET Framework** | 32-bit processes through an x86 adapter process (the `win-x86` adapter bundle, an on-demand component as the `osx-x64` one, so M58b), and Windows PDBs through a managed, MIT-licensed reader (Mono.Cecil's, M58a) |
 | **Remote sessions' metadata** | The adapter on the target reads the modules itself: `[DebuggerDisplay]`, icons and grouping there too |

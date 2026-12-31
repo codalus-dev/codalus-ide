@@ -568,7 +568,7 @@ public sealed partial class ShellHost
         var cancel = Localizer.Get("msg.debug.cancel", "Cancel");
         var condition = await Dialogs.ShowAsync(new DialogRequest(
             Localizer.Format("msg.debug.breakpointAtLineCondition", "Breakpoint at line {0}: condition", line.ToString(CultureInfo.InvariantCulture)),
-            Localizer.Get("msg.debug.breakOnlyWhenThisExpressionIsTrue", "Break only when this C# expression is true (leave empty for always):"),
+            Localizer.Get("msg.debug.breakOnlyWhenThisExpressionIsTrue", "Break only when this expression is true (leave empty for always):"),
             [next, cancel]) { Input = breakpoint.Condition ?? string.Empty }).ConfigureAwait(true);
         if (condition.Button != next)
         {
@@ -629,7 +629,7 @@ public sealed partial class ShellHost
         {
             var expressions = await Dialogs.ShowAsync(new DialogRequest(
                 Localizer.Get("msg.debug.snapshotExpressions", "Snapshot expressions"),
-                Localizer.Get("msg.debug.alsoCaptureTheseExpressions", "Also capture these C# expressions in the top frame, separated by ; (a getter or a method they call runs in the program). Leave empty for none:"),
+                Localizer.Get("msg.debug.alsoCaptureTheseExpressions", "Also capture these expressions in the top frame, separated by ; (a getter or a method they call runs in the program). Leave empty for none:"),
                 [ok, cancel]) { Input = breakpoint.Snapshot?.Expressions ?? string.Empty }).ConfigureAwait(true);
             if (expressions.Button != ok)
             {

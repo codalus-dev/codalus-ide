@@ -100,9 +100,18 @@ The Test Explorer runs F# tests of xUnit, NUnit, MSTest and [Expecto](https://gi
 
 ## Debugging
 
-F# programs debug like C# ones: breakpoints in `.fs` files, stepping, the call stack, locals (an F# list shows its `head` and `tail`) and data tips.
+F# programs debug like C# ones: breakpoints in `.fs` files, stepping, the call stack, locals and data tips.
 
-The debugger reads expressions as C#, in Watch and Immediate and in breakpoint conditions:
-- Member paths work: `shapes.Head`, `order.Customer.Name`.
-- For F#'s comparison operators, use C#'s: `==` for `=` and `!=` for `<>`. An option's `None` is `null`.
-- Members F# adds to a type by augmentation, such as a list's `Length`, aren't found. Use the type's own members, or expand the value in Locals.
+**Values look like F#.** A list shows as `[1; 2; 3]`, an option as `Some "gift"` or `None`, a record as `{ Name = "Tea"; Price = 4 }`, a union as its case with its fields (`Boxed (2, 3)`), and a tuple as `("tea", 3)`. Long ones are cut: expand the value for the rest.
+
+**Expressions are F#** (from 1.9), in Watch, QuickWatch, the Debug Console, breakpoint conditions and logpoints:
+- Names, members, indexers, comparisons, arithmetic and `not` are read at once: `shapes.Head`, `items.[1].Price`, `count = 3 && name <> "tea"`.
+- Everything else is compiled with the F# compiler and run in your program: `items |> List.filter (fun i -> i.Price > 10.0)`, `match note with Some n -> n.Length | None -> 0`, your own functions, and the private values and functions of the file's modules. The first time takes about a second, and the same expression at the same place is compiled once.
+- In the Debug Console, `count <- 5` changes a variable.
+- C#'s `==`, `!=` and `!` still work, so conditions you saved in an earlier version do.
+
+What to know:
+- Compiling uses the .NET SDK on the machine where the program runs. Without one there (some containers and remote machines), the names, members and operators still work.
+- Data tips don't compile: hover over a name or a member. Neither do a snapshot point's expressions.
+- Inside a lambda or a local function, only the variables it uses are there, as in the program itself.
+- Remote Macs with Apple silicon are debugged by netcoredbg, which reads expressions as C#: `==` for `=`, `!=` for `<>`, and no functions or pipelines.
