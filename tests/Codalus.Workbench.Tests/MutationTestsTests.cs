@@ -87,6 +87,15 @@ public sealed class MutationTestsTests
         failure = await Assert.ThrowsAsync<MutationRunException>(() => broken.RunAsync(new("stryker", []), new("/src/T/T.csproj"), null, TestContext.Current.CancellationToken));
         Assert.StartsWith("The project doesn't build", failure.Message, StringComparison.Ordinal);
 
+        // Windows on Arm without an x64 .NET, as the tool writes it there (CI, run 52983100402).
+        var emulated = new MutationTests((_, onLine, _) =>
+        {
+            onLine!("[05:24:45 ERR] TestDiscoverer: Test discovery failed for C:\\src\\T.dll: Test Discovery Error Message: Microsoft.VisualStudio.TestPlatform.ObjectModel.TestPlatformException: Could not find 'dotnet.exe' host for the 'X64' architecture.");
+            return Task.FromResult(1);
+        });
+        failure = await Assert.ThrowsAsync<MutationRunException>(() => emulated.RunAsync(new("stryker", []), new("/src/T/T.csproj"), null, TestContext.Current.CancellationToken));
+        Assert.Contains("Install the x64 runtime", failure.Message, StringComparison.Ordinal);
+
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var stopped = new MutationTests((_, _, _) =>
         {
