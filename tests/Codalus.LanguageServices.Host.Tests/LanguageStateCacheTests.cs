@@ -96,7 +96,7 @@ public sealed partial class LanguageStateCacheTests : IAsyncLifetime
             await second.ReadyAsync();
             await LanguageFixture.WaitUntilAsync(() => second.KeptAll, TimeSpan.FromSeconds(60), () => Describe(second));
             // Their documents are read after the pass, for the versions the next pass compares (VersionsAfterThePassTests).
-            await LanguageFixture.WaitUntilAsync(() => second.Logged("2 project(s) unchanged since the last session read in"), TimeSpan.FromSeconds(60), () => Describe(second));
+            await LanguageFixture.WaitUntilAsync(() => second.ReadAll, TimeSpan.FromSeconds(60), () => Describe(second));
             // The open document's diagnostics build the analysis solution, in their own time (after the pass on macOS).
             await LanguageFixture.WaitUntilAsync(() => second.Logged("1 kept from the last session"), TimeSpan.FromSeconds(60));
             Assert.Contains(second.For(Path.Combine(_root, "App", "Closed.cs")), d => d.Code == "CS0219");
@@ -301,6 +301,9 @@ public sealed partial class LanguageStateCacheTests : IAsyncLifetime
     [GeneratedRegex(@"\((\d+) unchanged since the last pass, (\d+) since the last session, 0 compiled")]
     private static partial Regex KeptLine();
 
+    [GeneratedRegex(@"(\d+) project\(s\) unchanged since the last session read in")]
+    private static partial Regex ReadLine();
+
     private sealed class Session : IAsyncDisposable
     {
         private readonly ConcurrentDictionary<string, Diagnostic[]> _diagnostics = new(StringComparer.OrdinalIgnoreCase);
@@ -334,6 +337,13 @@ public sealed partial class LanguageStateCacheTests : IAsyncLifetime
         /// </summary>
         public bool KeptAll => Log.Any(l => KeptLine().Match(l) is { Success: true } m
             && int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) + int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) == _projects);
+
+        /// <summary>
+        /// Every project kept from the last session was read after the pass that took it: after one pass, or after two
+        /// that took some each, when the second was asked for in the middle of the first ("1 project(s) unchanged …" from
+        /// each: macOS CI, run 53018109667). The host writes each message twice, to its error output and to the client.
+        /// </summary>
+        public bool ReadAll => Log.Sum(l => ReadLine().Match(l) is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0) >= 2 * _projects;
 
         public Task ReadyAsync() => LanguageFixture.WaitUntilAsync(() => _status.Any(s => s.State == WorkspaceStates.Ready && s.Projects == _projects), TimeSpan.FromSeconds(90));
 

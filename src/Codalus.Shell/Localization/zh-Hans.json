@@ -6818,6 +6818,7 @@
   "msg.mutation.installing": "正在安装 Stryker.NET…",
   "msg.mutation.line": "第 {0} 行 · {1}",
   "msg.mutation.needsStryker": "变异测试需要 Stryker.NET。请再次运行以安装它。",
+  "msg.mutation.needsX64": "在 Windows on Arm 上，Stryker.NET 以 x64 运行这些测试，而此计算机没有 x64 .NET。请安装测试所用 .NET 版本的 x64 运行时，或将测试改为使用 Microsoft.Testing.Platform。",
   "msg.mutation.noMatch": "没有与搜索匹配的内容。",
   "msg.mutation.noReport": "Stryker.NET 以退出代码 {0} 结束，未写入报告。",
   "msg.mutation.noRepository": "无法确定更改了什么：解决方案不在 Git 存储库中，或所在的存储库没有提交。请改为对所有代码运行。",

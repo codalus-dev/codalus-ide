@@ -264,4 +264,4 @@ DiffTools.AddTool(
 - [Pictures of failed UI tests](#pictures-of-failed-ui-tests) are taken for Avalonia's headless tests under xUnit v3 only; WPF, Windows Forms, .NET MAUI and browser tests have none.
 - [Godot games' tests](#godot-games-tests) have no code coverage and no continuous testing, and list a parameterized GdUnit4 test's cases as one test.
 - [Continuous testing](#continuous-testing) runs on save, not as you type; it finds tests through C# code only (an F# or Visual Basic edit runs its dependents' tests), doesn't run tests in other environments, and doesn't mark the tests an edit made stale before they run again.
-- [Mutation testing](#mutation-testing) changes C# code only, needs a test project that references the project it tests, and tells what you changed only in a Git repository.
+- [Mutation testing](#mutation-testing) changes C# code only, needs a test project that references the project it tests, and tells what you changed only in a Git repository. On Windows on Arm, tests that don't use Microsoft.Testing.Platform also need the x64 .NET runtime of their version, as Stryker.NET runs them as x64 there.

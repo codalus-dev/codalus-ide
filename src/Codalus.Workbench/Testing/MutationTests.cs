@@ -76,6 +76,7 @@ public sealed partial class MutationTests(ToolProcessRunner run)
             {
                 throw new MutationRunException(
                     problems.Any(p => p.StartsWith("Initial build failed", StringComparison.Ordinal)) ? Localizer.Get("msg.mutation.buildFailed", "The project doesn't build, so its code can't be checked. The output has the errors.")
+                    : problems.Any(NeedsX64Runtime) ? Localizer.Get("msg.mutation.needsX64", "Stryker.NET runs these tests as x64 on Windows on Arm, and this computer has no x64 .NET. Install the x64 runtime of the .NET version the tests use, or move the tests to Microsoft.Testing.Platform.")
                     : problems.Count > 0 ? string.Join(Environment.NewLine, problems)
                     : Localizer.Format("msg.mutation.noReport", "Stryker.NET ended with exit code {0} and wrote no report.", exit));
             }
@@ -101,6 +102,14 @@ public sealed partial class MutationTests(ToolProcessRunner run)
             }
         }
     }
+
+    /// <summary>
+    /// On Windows on Arm, Stryker.NET runs VSTest projects through <c>vstest.console.exe</c>, a .NET Framework program that
+    /// runs as x64 there, and VSTest then wants a test host of its own architecture. Neither has an option that reaches
+    /// the tests' discovery, so the x64 runtime is needed (Windows on Arm CI, run 52983100402).
+    /// </summary>
+    private static bool NeedsX64Runtime(string problem) =>
+        problem.Contains("host for the 'X64' architecture", StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex(@"\x1b(\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(\x07|\x1b\\))")]
     private static partial Regex Colors();
