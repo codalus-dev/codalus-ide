@@ -6,9 +6,9 @@ using Codalus.Workbench.Debugging;
 namespace Codalus.Debugging.Tests;
 
 /// <summary>
-/// M36b (ADR 0068): an F# program on the real netcoredbg, through its portable PDB. A breakpoint in an F# library's
+/// M36b (ADR 0068): an F# program under the debugger, through its portable PDB. A breakpoint in an F# library's
 /// <c>.fs</c> file binds, the function's parameter shows with its F# list, the call stack names the F# console, and
-/// expressions are evaluated as C# (the documented gap).
+/// a member path is evaluated. It runs under the Codalus debugger, and in CI under netcoredbg too.
 /// </summary>
 public sealed class FSharpDebuggingTests : IAsyncLifetime
 {
@@ -104,9 +104,9 @@ public sealed class FSharpDebuggingTests : IAsyncLifetime
         var locals = await _debug.VariablesAsync((await _debug.ScopesAsync(_debug.SelectedFrame!))[0].VariablesReference);
         Assert.Contains(locals, v => v.Name == "shapes");
 
-        // Expressions are C#: a member path into the F# list and its union case. (Members F# adds by augmentation,
-        // such as a list's Length, aren't found.)
-        Assert.Equal("{FsLibrary.Shapes.Shape.Circle}", (await _debug.EvaluateAsync("shapes.Head", "watch", ct)).Result);
+        // A member path into the F# list is read by both debuggers; the union's case shows as F# writes it under the
+        // Codalus debugger (M97; FSharpExpressionDebuggingTests has the rest of F#), as its class under netcoredbg.
+        Assert.Equal(_debug.UsesCodalusAdapter ? "Circle 1" : "{FsLibrary.Shapes.Shape.Circle}", (await _debug.EvaluateAsync("shapes.Head", "watch", ct)).Result);
         Assert.Equal("3", (await _debug.EvaluateAsync("1 + 2", "watch", ct)).Result);
 
         // The caller is the console's top-level code, in Program.fs.

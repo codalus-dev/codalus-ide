@@ -4271,8 +4271,24 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             }
 
             var maxString = context == "clipboard" ? int.MaxValue : ClrTypeSystem.MaxString;
-            var result = EvaluateIn(frame, expression, context);
             var root = expression.Trim();
+            EvalValue result;
+            if (IsFSharp(frame) && FSharpExpressionParser.Assignment(root) is var (target, assigned))
+            {
+                // F#'s x <- 5, typed: a watch, a condition or a data tip is read again and again, so it changes nothing.
+                if (context != "repl")
+                {
+                    throw new ExpressionException("An assignment runs in the Debug Console only.");
+                }
+
+                result = Evaluator(frame).Assign(target, () => EvaluateIn(frame, assigned, context));
+                root = target;
+            }
+            else
+            {
+                result = EvaluateIn(frame, expression, context);
+            }
+
             if (!IsMemberChain(root) && IsFSharp(frame))
             {
                 root = "(" + root + ")"; // its members are read from all of it: (items |> List.head).Name
@@ -4300,7 +4316,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 throw new DapRequestException("Expressions can't be assigned in this frame (it isn't managed code).");
             }
 
-            return Evaluator(frame).Assign(expression, value) switch
+            var evaluator = Evaluator(frame);
+            return evaluator.Assign(expression, () => IsFSharp(frame) ? EvaluateIn(frame, value) : evaluator.Evaluate(value)) switch
             {
                 LocalValue local => new SetExpressionResponse(ClrTypeSystem.FormatPrimitive(local.Value), local.Value is null ? null : LocalTypeName(local.Value)),
                 RemoteValue remote => new SetExpressionResponse(Types.Format(remote.Value), TypeName(remote.Value), ChildrenOf(remote.Value, expression.Trim())),

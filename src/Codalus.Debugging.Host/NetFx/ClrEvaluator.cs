@@ -296,10 +296,13 @@ internal sealed class ClrEvaluator(ClrTypeSystem types, IClrProcess process, Clr
     /// returns the target read again: a property through its setter (func-eval, any type), an indexer through
     /// <c>set_Item</c>, and a field, variable or array element of a primitive type in place.
     /// </summary>
-    public EvalValue Assign(string targetText, string valueText)
+    public EvalValue Assign(string targetText, string valueText) => Assign(targetText, () => Evaluate(valueText));
+
+    /// <summary>As <see cref="Assign(string, string)"/>, with the value <paramref name="read"/> gives (an F# one can be compiled).</summary>
+    public EvalValue Assign(string targetText, Func<EvalValue> read)
     {
         var target = Parse(targetText);
-        var value = Evaluate(valueText);
+        var value = read();
         switch (target)
         {
             case NameExpr { Name: var name } when context.Variables.Any(v => v.Name == name):

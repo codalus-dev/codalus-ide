@@ -274,6 +274,21 @@ public sealed class FSharpExpressionDebuggingTests(FSharpProgramFixture program)
         await Assert.ThrowsAsync<Codalus.Debugging.DapException>(() => _debug.EvaluateAsync("List.length items", "hover", Ct));
     }
 
+    /// <summary><c>&lt;-</c> assigns in the Debug Console, a compiled value too; a watch, read again and again, changes nothing.</summary>
+    [Fact]
+    public async Task An_assignment_changes_the_program_from_the_debug_console_only()
+    {
+        await StopAtAsync(program.Orders, "total");
+        async Task<string> ReplAsync(string text) => (await _debug.EvaluateAsync(text, "repl", Ct)).Result;
+        Assert.Equal("5", await ReplAsync("count <- 5"));
+        Assert.Equal("5", await EvalAsync("count"));
+        Assert.Equal("9", await ReplAsync("count <- (items |> List.length) + 7"));
+        Assert.Equal("9", await EvalAsync("count"));
+        var watched = await Assert.ThrowsAsync<Codalus.Debugging.DapException>(() => _debug.EvaluateAsync("count <- 1", "watch", Ct));
+        Assert.Contains("Debug Console only", watched.Message, StringComparison.Ordinal);
+        Assert.Equal("9", await EvalAsync("count"));
+    }
+
     [Fact]
     public async Task A_closure_a_generic_function_and_a_member_have_their_variables()
     {

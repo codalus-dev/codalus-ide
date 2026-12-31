@@ -43,6 +43,27 @@ internal static class FSharpExpressionParser
         ["*", "/", "%"],
     ];
 
+    /// <summary>The target and the value of <c>target &lt;- value</c>, or null for anything else (an <c>&lt;-</c> further in is the compiler's).</summary>
+    public static (string Target, string Value)? Assignment(string text)
+    {
+        if (text.IndexOf("<-", StringComparison.Ordinal) is var at and > 0 && text[(at + 2)..].Trim() is { Length: > 0 } value)
+        {
+            try
+            {
+                if (Parse(text[..at]) is NameExpr or MemberExpr or IndexExpr)
+                {
+                    return (text[..at].Trim(), value);
+                }
+            }
+            catch (ExpressionException)
+            {
+                // Not a target: a string's own <-, an if's branch.
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>F#'s operators as <see cref="ClrEvaluator"/> has them.</summary>
     private static readonly Dictionary<string, string> s_meaning = new(StringComparer.Ordinal)
     {

@@ -587,12 +587,13 @@ internal sealed partial class FSharpExpressionCompiler(TextWriter log) : IDispos
             // Left for the session's end.
         }
 
-        if (assembly is null)
+        var errors = assembly is null ? Errors(text) : [];
+        if (assembly is null && errors.Count == 0)
         {
-            log.WriteLine($"The F# compiler ended with {exit}:\n{text}");
+            log.WriteLine($"The F# compiler ended with {exit}:\n{text}"); // its errors are the answer; anything else is said here
         }
 
-        return (assembly, assembly is null ? Errors(text) : []);
+        return (assembly, errors);
     }
 
     /// <summary>The compiler's errors, each as <c>FS0039: The value … is not defined</c>, a message of several lines as one.</summary>
