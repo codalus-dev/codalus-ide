@@ -191,8 +191,7 @@ public sealed class CompanionTests(DebuggeeFixture debuggee) : IClassFixture<Deb
             // /bin/sleep exited at once on ubuntu-26.04: its coreutils (Rust's, a multi-call binary) choose the
             // utility by the name they run as, so "createdump 120" is no utility (develop's run 42917624764, PR #321's
             // run 42964724644; docs/ci-flakes.md).
-            File.WriteAllText(standIn, "#!/bin/sh\nsleep \"$1\"\n");
-            File.SetUnixFileMode(standIn, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Codalus.Tests.StandInScript.Write(standIn, "#!/bin/sh\nsleep \"$1\"\n");
         }
         else
         {

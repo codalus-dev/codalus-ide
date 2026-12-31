@@ -85,11 +85,9 @@ public sealed partial class AcpAgentCatalogTests : IDisposable
         var bin = Path.Combine(_root, "bin");
         Directory.CreateDirectory(bin);
         var gemini = Path.Combine(bin, OperatingSystem.IsWindows() ? "gemini.cmd" : "gemini");
-        File.WriteAllText(gemini, OperatingSystem.IsWindows() ? "@echo off\r\n" : "#!/bin/sh\nexit 1\n");
+        Codalus.Tests.StandInScript.Write(gemini, OperatingSystem.IsWindows() ? "@echo off\r\n" : "#!/bin/sh\nexit 1\n");
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(gemini, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-
             // A file that isn't executable isn't a program.
             File.WriteAllText(Path.Combine(bin, "claude"), "not a program\n");
         }

@@ -60,7 +60,7 @@ public static partial class Cloudflared
     public static Uri? PublicUrl(string message) =>
         QuickTunnelUrl().Match(message) is { Success: true } match ? new Uri(match.Value + "/") : null;
 
-    /// <summary>Whether a message says the tunnel is connected: the address answers from then on.</summary>
+    /// <summary>Whether a message says the tunnel is connected. Its name can reach DNS minutes later (<see cref="PublicDns"/>).</summary>
     public static bool IsConnected(string message) => message.StartsWith("Registered tunnel connection", StringComparison.Ordinal);
 
     [GeneratedRegex(@"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com(?![\w.-])", RegexOptions.CultureInvariant)]

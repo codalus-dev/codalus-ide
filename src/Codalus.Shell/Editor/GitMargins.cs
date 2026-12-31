@@ -6,6 +6,8 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
+using Codalus.Shell.Controls;
+using Codalus.Workbench.Ai.History;
 using Codalus.Workbench.Git;
 using Codalus.Workbench.Localization;
 
@@ -249,7 +251,24 @@ public sealed class GitChangeMargin : AbstractMargin
 public sealed class BlameMargin : AbstractMargin
 {
     private const double MarginWidth = 260;
+    private static readonly Cursor s_hand = new(StandardCursorType.Hand);
     private IReadOnlyList<BlameRange> _ranges = [];
+    private IReadOnlyDictionary<int, AgentSessionTurn> _agents = new Dictionary<int, AgentSessionTurn>();
+    private (BlameRange? Range, AgentSessionTurn? Agent) _hovered;
+
+    /// <summary>A line an agent wrote was clicked.</summary>
+    public event EventHandler<AgentSessionTurn>? AgentClicked;
+
+    /// <summary>The agent turn that wrote a line (M92): a run with such lines is marked with an icon, a click on one opens its session.</summary>
+    public IReadOnlyDictionary<int, AgentSessionTurn> Agents
+    {
+        get => _agents;
+        set
+        {
+            _agents = value;
+            InvalidateVisual();
+        }
+    }
 
     public IReadOnlyList<BlameRange> Ranges
     {
@@ -266,6 +285,55 @@ public sealed class BlameMargin : AbstractMargin
         range.IsUncommitted
             ? Localizer.Get("msg.gitMargins.notCommittedYet", "Not committed yet")
             : $"{range.Commit[..7]}  {range.Author}  {range.Date.LocalDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}  {range.Summary}";
+
+    /// <summary>The run's tooltip: the whole annotation, and the prompt that led to it.</summary>
+    public static string Tip(BlameRange range, AgentSessionTurn? agent)
+    {
+        var text = Describe(range);
+        return agent is null ? text : text + "\n\n" + agent.Session.Title + ": " + (agent.Turn.Prompt is { Length: > 400 } prompt ? prompt[..400] + "…" : agent.Turn.Prompt)
+            + "\n" + Localizer.Get("msg.gitMargins.clickToOpenTheAgentSession", "Click to open the agent session.");
+    }
+
+    private int? LineAt(Point point) =>
+        TextView is { VisualLinesValid: true } view ? view.GetVisualLineFromVisualTop(point.Y + view.VerticalOffset)?.FirstDocumentLine.LineNumber : null;
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var line = LineAt(e.GetPosition(this));
+        var range = _ranges.FirstOrDefault(r => line >= r.StartLine && line < r.StartLine + r.LineCount);
+        var agent = range is null ? null : _agents.GetValueOrDefault(line!.Value);
+        if ((range, agent) == _hovered)
+        {
+            return;
+        }
+
+        _hovered = (range, agent);
+        Cursor = agent is null ? null : s_hand;
+        ToolTip.SetIsOpen(this, false); // the next run's has its own delay
+        ToolTip.SetTip(this, range is null ? null : Tip(range, agent));
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && LineAt(e.GetPosition(this)) is { } line && Click(line))
+        {
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Clicks a line's annotation (the tests and the smoke test, which send no pointer events).</summary>
+    internal bool Click(int line)
+    {
+        if (!_agents.TryGetValue(line, out var agent))
+        {
+            return false;
+        }
+
+        AgentClicked?.Invoke(this, agent);
+        return true;
+    }
 
     protected override void OnTextViewChanged(TextView? oldTextView, TextView? newTextView)
     {
@@ -320,13 +388,30 @@ public sealed class BlameMargin : AbstractMargin
 
             if (number == range.StartLine || line == view.VisualLines[0])
             {
+                var left = 4.0;
+                if (Enumerable.Range(range.StartLine, range.LineCount).Any(_agents.ContainsKey) && IconSet.GetFilled("bot") is { } icon)
+                {
+                    const double IconSize = 12;
+                    var brush = !Theming.ThemeService.IsHighContrast(ActualThemeVariant) && this.TryFindResource("Shell.Icon.Purple", ActualThemeVariant, out var token) && token is IBrush colored ? colored : foreground;
+                    var scale = IconSize / icon.DesignSize;
+                    using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(left, top + ((line.Height - IconSize) / 2))))
+                    {
+                        foreach (var layer in icon.Layers)
+                        {
+                            context.DrawGeometry(brush, null, layer.Geometry);
+                        }
+                    }
+
+                    left += IconSize + 4;
+                }
+
                 var text = new FormattedText(Describe(range), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, size, foreground)
                 {
-                    MaxTextWidth = MarginWidth - 12,
+                    MaxTextWidth = MarginWidth - 8 - left,
                     MaxLineCount = 1,
                     Trimming = TextTrimming.CharacterEllipsis,
                 };
-                context.DrawText(text, new Point(4, top + ((line.Height - text.Height) / 2)));
+                context.DrawText(text, new Point(left, top + ((line.Height - text.Height) / 2)));
             }
         }
     }

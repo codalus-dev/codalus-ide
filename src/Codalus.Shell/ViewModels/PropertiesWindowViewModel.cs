@@ -563,6 +563,14 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
                     new(Localizer.Get("msg.propertiesWindowViewModel.resolved", "Resolved"), node.IsWarning ? Localizer.Get("msg.propertiesWindowViewModel.no", "No") : Localizer.Get("msg.propertiesWindowViewModel.yes", "Yes"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.whetherItWasFound", "Whether it was found.")),
                 ])], links);
 
+            case { Kind: ExplorerNodeKind.TransitivePackage }:
+                return (Localizer.Format("msg.propertiesWindowViewModel.nodeProperties", "{0} Properties", node.Name), [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"),
+                [
+                    new(Localizer.Get("msg.propertiesWindowViewModel.name", "Name"), node.Name, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.theDependencysName", "The dependency's name.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.version", "Version"), node.Detail?.Trim('(', ')') ?? string.Empty, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.resolvedVersionDescription", "The resolved version (the requested one when not restored).")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.comesFrom", "Comes From"), string.Join(", ", node.Children.Select(c => c.Name)), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.comesFromDescription", "The packages and projects the project references that bring it in.")),
+                ])], links);
+
             case { Kind: ExplorerNodeKind.SolutionItem, Path: { } path }:
                 return (Localizer.Format("msg.propertiesWindowViewModel.nodeProperties", "{0} Properties", node.Name), [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"),
                 [

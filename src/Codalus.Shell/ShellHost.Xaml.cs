@@ -95,6 +95,14 @@ public sealed partial class ShellHost
         };
 
         Builds.Finished += (_, _) => Ui.Post(ShowXamlBuildDiagnostics);
+        Builds.Finished += (_, _) => Ui.Post(() =>
+        {
+            // A MAUI app's page is drawn with the libraries' last build (ADR 0134): a new one shows at once.
+            if (_previewed is not null && _previewTarget is { } target && Previewer.LibrariesChanged(target))
+            {
+                _ = RefreshPreviewAsync(rebuild: false);
+            }
+        });
 
         // A preview shown before the restore on open had ended said the app doesn't reference Avalonia (the package's
         // properties come with the restore) and stayed so, the runner idle until the test's 300 s ran out (Windows CI,

@@ -193,7 +193,7 @@ public sealed class LanguageModelPluginHostTests : IAsyncLifetime
         Assert.Equal(("Greet everyone", "- Adds the greeter."), (title, description));
 
         var fix = await AiActions.FixAsync(_ai, file, "csharp", "int x = 1\nint y = x;\n", 1, "CS1002", "; expected", Timeout());
-        Assert.Equal(new AiFix(1, 3, "int x = 1;\nint y = x;"), fix);
+        Assert.Equal(new AiFix(1, 3, "int x = 1;\nint y = x;\n"), fix); // with the last line break, which the reply doesn't have
         Assert.Contains("fix: openai/gpt-test", _workbench.Output.GetOrCreate(AiService.OutputChannelId).GetText(), StringComparison.Ordinal);
     }
 

@@ -10,6 +10,9 @@ public sealed record TaskRow(string Token, string Text, string Path, int Line)
 {
     public string File => System.IO.Path.GetFileName(Path);
 
+    /// <summary>False for a bare token, whose <see cref="Text"/> says that there is no description.</summary>
+    public bool HasText { get; init; } = true;
+
     public string AccessibleName => Localizer.Format("msg.taskList.rowName", "{0}: {1}, {2} line {3}", Token, Text, File, Line);
 }
 
@@ -36,6 +39,9 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
     private bool _scanned;
 
     public ResettableCollection<TaskRow> Rows { get; } = [];
+
+    /// <summary>The rows selected in the list, in its order (Hand to Agent takes them).</summary>
+    public IReadOnlyList<TaskRow> SelectedRows { get; set; } = [];
 
     public string Filter
     {
@@ -78,7 +84,7 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
         var token = cts.Token;
         try
         {
-            var words = tokens().Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => Regex.Escape(t.Trim())).ToList();
+            var words = Words();
             if (words.Count == 0)
             {
                 _all.Clear();
@@ -86,8 +92,7 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
                 return;
             }
 
-            // A comment marker, then a token as a whole word: // TODO: x, /* HACK x, # UNDONE x, <!-- TODO x, ' TODO x.
-            var regex = new Regex(@"(?://+|/\*+|#|<!--|'|\*)\s*(" + string.Join('|', words) + @")\b[:\s-]*(.*)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+            var regex = CommentPattern(words);
 
             // Any of the tokens as a word: most files and lines have none, and are skipped without a string per line.
             var anyToken = new Regex("(" + string.Join('|', words) + @")\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -122,6 +127,22 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
         }
     }
 
+    private List<string> Words() => [.. tokens().Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => Regex.Escape(t.Trim()))];
+
+    /// <summary>A comment marker, then a token as a whole word: // TODO: x, /* HACK x, # UNDONE x, &lt;!-- TODO x, ' TODO x.</summary>
+    private static Regex CommentPattern(List<string> words) =>
+        new(@"(?://+|/\*+|#|<!--|'|\*)\s*(" + string.Join('|', words) + @")\b[:\s-]*(.*)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>The task the comment on a line is, or null.</summary>
+    public TaskRow? RowAt(string text, string path, int line) =>
+        Words() is { Count: > 0 } words && CommentPattern(words).Match(text) is { Success: true } match ? Row(match, path, line) : null;
+
+    private static TaskRow Row(Match match, string path, int line)
+    {
+        var description = match.Groups[2].Value.Replace("*/", string.Empty, StringComparison.Ordinal).Replace("-->", string.Empty, StringComparison.Ordinal).Trim();
+        return new TaskRow(match.Groups[1].Value.ToUpperInvariant(), description.Length == 0 ? Localizer.Get("msg.taskList.noDescription", "(no description)") : description, path, line) { HasText = description.Length > 0 };
+    }
+
     internal static List<TaskRow> Scan(List<string> paths, IReadOnlyDictionary<string, string> texts, Regex regex, Regex anyToken, CancellationToken cancellationToken)
     {
         var rows = new List<TaskRow>();
@@ -153,9 +174,7 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
                 start = end + 1;
                 if (anyToken.IsMatch(span) && regex.Match(span.ToString()) is { Success: true } match)
                 {
-                    var token = match.Groups[1].Value.ToUpperInvariant();
-                    var description = match.Groups[2].Value.Replace("*/", string.Empty, StringComparison.Ordinal).Replace("-->", string.Empty, StringComparison.Ordinal).Trim();
-                    rows.Add(new TaskRow(token, description.Length == 0 ? Localizer.Get("msg.taskList.noDescription", "(no description)") : description, path, line));
+                    rows.Add(Row(match, path, line));
                     if (rows.Count >= MaxTasks)
                     {
                         return rows;

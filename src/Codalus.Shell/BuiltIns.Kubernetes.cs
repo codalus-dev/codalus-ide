@@ -84,7 +84,7 @@ internal static partial class BuiltIns
         menus.Add(
         [
             // On the View menu itself, where the classic IDE keeps its server and cloud explorers: Other Windows is full.
-            new MenuItemRule(MenuLocations.MenuBar("view"), "kubernetes.show", shell) { Group = "view", Order = 87 },
+            new MenuItemRule(MenuLocations.MenuBar("view"), "kubernetes.show", shell) { Group = "view", Order = 88 },
             new MenuItemRule(MenuLocations.EditorContext, "kubernetes.apply", shell) { Group = "6-kubernetes", Order = 0, When = WhenClause.Parse("editorLanguageId == yaml") },
             new MenuItemRule(Views.SolutionExplorerView.ContextMenuLocation, "kubernetes.render", shell) { Group = "3-containers", Order = 6, When = WhenClause.Parse("explorerItemKubernetesRender") },
         ]);

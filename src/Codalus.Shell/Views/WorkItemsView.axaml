@@ -14,6 +14,9 @@
         <Button Classes="toolbar" Command="{Binding OpenCommand}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T workItems.openInBrowser}" AutomationProperties.Name="{l:T workItems.openInBrowser}">
           <controls:Icon Kind="link-external" />
         </Button>
+        <Button x:Name="HandButton" Classes="toolbar" IsVisible="False" IsEnabled="{Binding HasSelection}" ToolTip.Tip="{l:T handToAgent.handToAgent}" AutomationProperties.Name="{l:T handToAgent.handToAgent}">
+          <controls:Icon Kind="agents" />
+        </Button>
         <Button Classes="toolbar" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T workItems.refresh}" AutomationProperties.Name="{l:T workItems.refreshWorkItems}">
           <controls:Icon Kind="refresh" />
         </Button>
@@ -25,7 +28,7 @@
       <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes="muted" />
       <Button Classes="accent" Content="{Binding SignInLabel}" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}" HorizontalAlignment="Left" />
     </StackPanel>
-    <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="{l:T workItems.workItems}">
+    <ListBox x:Name="List" SelectionMode="Multiple" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="{l:T workItems.workItems}">
       <ListBox.Styles>
         <Style Selector="ListBoxItem" x:DataType="vm:WorkItemRow">
           <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />

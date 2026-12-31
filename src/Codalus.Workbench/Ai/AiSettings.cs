@@ -189,6 +189,14 @@ public static class AiSettings
             Scope = SettingScope.User,
             Order = 26,
         },
+        SettingDescriptor.Create(Tasks.AgentTasks.MaxRunningSetting, "3", SettingType.Integer, source) with
+        {
+            Title = "Agents: Tasks at Once",
+            Category = "AI",
+            Description = "How many tasks of the Agents window work at the same time. The others wait in the queue and start by themselves as tasks finish.",
+            Scope = SettingScope.User,
+            Order = 32,
+        },
         SettingDescriptor.Create(CheckRulesSetting, "true", SettingType.Boolean, source) with
         {
             Title = "Check Agent Rules",
@@ -218,6 +226,28 @@ public static class AiSettings
             Description = "The most disk space a workspace's agent checkpoints take, in megabytes: past it, the oldest turns go first.",
             Scope = SettingScope.User,
             Order = 30,
+        },
+        SettingDescriptor.Create(History.AgentHistory.EnabledSetting, "true", SettingType.Boolean, source) with
+        {
+            Title = "Agent History",
+            Category = "AI",
+            Description = "Keep each agent session (AI Console, AI Chat's agents and agent mode, the Agents window) once its turns end: its prompts, the files it read and changed and the commands it ran, never the agent's own words. View → Other Windows → Agent History lists them, and a line's blame and a commit's details open the one that wrote them. Secrets are replaced, and everything stays in your own state folder on this computer.",
+            Order = 33,
+        },
+        SettingDescriptor.Create(History.AgentHistory.KeepDaysSetting, "90", SettingType.Integer, source) with
+        {
+            Title = "Agent History: Days Kept",
+            Category = "AI",
+            Description = "How many days an agent session is kept when no commit has its changes. One whose changes were committed stays as long as the commit does.",
+            Scope = SettingScope.User,
+            Order = 34,
+        },
+        SettingDescriptor.Create(History.AgentHistory.CommitLineSetting, "false", SettingType.Boolean, source) with
+        {
+            Title = "Agent History: Name the Session in Commit Messages",
+            Category = "AI",
+            Description = "Add a line to the message of each commit you make in the IDE that has an agent's changes, such as \"Agent-Session: 7f3a19c2b4d0 (Claude)\". Everyone who reads the history sees it. Without it, commits are linked to their sessions on this computer only.",
+            Order = 35,
         },
     ];
 }

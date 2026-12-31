@@ -1,9 +1,13 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using Codalus.Shell.Editor;
 using Codalus.Workbench.Git;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
@@ -37,6 +41,15 @@ public sealed class AiReviewSurfacesTests
         /// <summary>What a review answers.</summary>
         public string Reply { get; set; } = OneComment;
 
+        /// <summary>What a fix's question (the request's body) answers.</summary>
+        public Func<string, string> Fix { get; set; } = _ => "```\n        return a + b;\n```";
+
+        /// <summary>Holds the answers with fixes while it isn't set.</summary>
+        public ManualResetEventSlim Fixes { get; } = new(initialState: true);
+
+        /// <summary>Holds the reviews' answers while it isn't set.</summary>
+        public ManualResetEventSlim Replies { get; } = new(initialState: true);
+
         public int Reviews => Server.Requests.Count(r => r.Body.Contains("You review a change", StringComparison.Ordinal));
 
         public AiReviewViewModel Review => F.Shell.Layout.Documents.OfType<AiReviewDocument>().Single().ViewModel;
@@ -45,6 +58,8 @@ public sealed class AiReviewSurfacesTests
 
         public async ValueTask DisposeAsync()
         {
+            Fixes.Set();
+            Replies.Set();
             await F.DisposeAsync();
             await Server.DisposeAsync();
         }
@@ -70,7 +85,17 @@ public sealed class AiReviewSurfacesTests
     private static async Task<Reviewed> SetUpAsync()
     {
         Reviewed? made = null;
-        var server = MockModelServers.OpenAI(request => request.Body.Contains("You review a change", StringComparison.Ordinal) ? made!.Reply : "```\n        return a + b;\n```");
+        var server = MockModelServers.OpenAI(request =>
+        {
+            if (request.Body.Contains("You review a change", StringComparison.Ordinal))
+            {
+                made!.Replies.Wait(TimeSpan.FromSeconds(60));
+                return made.Reply;
+            }
+
+            made!.Fixes.Wait(TimeSpan.FromSeconds(60));
+            return made.Fix(request.Body);
+        });
         var f = ShellFixture.Create(builtInPlugins: ShellFixture.PluginBin("Codalus.Plugins.OpenAI"));
         var settings = f.Shell.Workbench.Settings;
         await settings.SetAsync("ai.openai.endpoint", server.BaseUrl + "/v1", SettingScope.User, CancellationToken.None);
@@ -133,6 +158,243 @@ public sealed class AiReviewSurfacesTests
         // Its diff shows it no more once it's looked at again.
         r.F.Shell.Layout.OpenDocument(diff, focus: true);
         await ShellFixture.PumpUntil(() => diff.View.CommentRowsAbove(DiffPaneSide.New, row).Count == 0);
+    }
+
+    /// <summary>
+    /// While AI writes a fix, the editor it opened, the comment and the status bar say so, and Cancel stops it: there was
+    /// a message in the status bar for five seconds, and then the fix's dialog out of nowhere.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task While_AI_writes_a_fix_the_editor_the_comment_and_the_status_bar_say_so_and_Cancel_stops_it()
+    {
+        await using var r = await SetUpAsync();
+        await r.F.Shell.ReviewChangesWithAiAsync();
+        var comment = Assert.Single(r.Review.Comments);
+        r.Fixes.Reset();
+        r.Review.FixCommand.Execute(comment);
+        await ShellFixture.PumpUntil(() => r.F.Shell.ActiveEditor?.View is { WorkBar.IsEffectivelyVisible: true }, 30);
+        var editor = r.F.Shell.ActiveEditor!;
+        var bar = editor.View!.WorkBar;
+        Assert.Contains("Asking AI for a fix…", bar.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Assert.True(bar.GetVisualDescendants().OfType<ProgressBar>().Single() is { IsIndeterminate: true, Bounds.Width: > 100 });
+        Assert.True(comment.IsFixing);
+        Assert.False(r.Review.FixCommand.CanExecute(comment)); // one at a time
+        await ShellFixture.PumpUntil(() => r.F.Shell.StatusBar is { HasProgress: true, CanCancelProgress: true, DisplayMessage: "Asking AI for a fix…" });
+
+        var cancel = bar.GetVisualDescendants().OfType<Button>().Single();
+        cancel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await ShellFixture.PumpUntil(() => !comment.IsFixing && !bar.IsVisible && !r.F.Shell.StatusBar.HasProgress);
+        Assert.Equal("The fix was cancelled.", r.F.Shell.StatusBar.DisplayMessage);
+        Assert.False(r.F.Shell.Dialogs.IsOpen);
+        Assert.Equal(After, editor.Model.Text.Text);
+        Assert.Same(comment, Assert.Single(r.Review.Comments)); // still there, to ask again
+        Assert.True(r.Review.FixCommand.CanExecute(comment));
+
+        // Closing the file stops it too.
+        r.Review.FixCommand.Execute(comment);
+        await ShellFixture.PumpUntil(() => bar.IsVisible);
+        r.F.Shell.Layout.CloseDocument(editor);
+        await ShellFixture.PumpUntil(() => !comment.IsFixing && !r.F.Shell.StatusBar.HasProgress);
+        Assert.False(r.F.Shell.Dialogs.IsOpen);
+    }
+
+    /// <summary>
+    /// The file can be edited while AI writes: the fix goes where its lines are now, and isn't shown when they changed (it
+    /// showed over other lines, and Apply said that the file changed).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_fix_follows_edits_made_while_it_was_written()
+    {
+        await using var r = await SetUpAsync();
+        var padding = string.Concat(Enumerable.Range(1, 30).Select(i => $"// line {i}\n"));
+        File.WriteAllText(r.Calc, padding + After);
+        await r.F.Shell.Git.RefreshAsync(TestContext.Current.CancellationToken);
+        r.Reply = OneComment.Replace("5", "35", StringComparison.Ordinal);
+        await r.F.Shell.ReviewChangesWithAiAsync();
+        var comment = Assert.Single(r.Review.Comments);
+
+        async Task<CodeDocument> FixWhileAsync(Action<CodeDocument> edit)
+        {
+            r.Fixes.Reset();
+            r.Review.FixCommand.Execute(comment);
+            await ShellFixture.PumpUntil(() => r.F.Shell.ActiveEditor?.Model.Work is not null, 30);
+            var model = r.F.Shell.ActiveEditor!.Model;
+            edit(model);
+            r.Fixes.Set();
+            return model;
+        }
+
+        var model = await FixWhileAsync(m => m.Text.Insert(m.Text.GetLineByNumber(35).Offset, "// new\n"));
+        await ShellFixture.PumpUntil(() => !comment.IsFixing);
+        Assert.False(r.F.Shell.Dialogs.IsOpen);
+        Assert.Contains(r.F.Shell.Workbench.Notifications.Items, n => n.Message.StartsWith("The code to fix was edited", StringComparison.Ordinal));
+        model.Text.UndoStack.Undo();
+
+        await FixWhileAsync(m => m.Text.Insert(0, "// first\n"));
+        await ShellFixture.PumpUntil(() => r.F.Shell.Dialogs.IsOpen && r.F.Shell.Dialogs.HasDetails, 30);
+        r.F.Shell.Dialogs.Accept();
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count == 0);
+        Assert.StartsWith("// first\n// line 1\n", model.Text.Text, StringComparison.Ordinal);
+        Assert.Contains("// line 22\n        return a + b;", model.Text.Text, StringComparison.Ordinal);
+    }
+
+    private const string ThreeComments =
+        """
+        [{"path": "Calc.txt", "line": 5, "severity": "high", "comment": "Add subtracts: use + here."},
+         {"path": "Calc.txt", "line": 1, "severity": "medium", "comment": "Leave it."},
+         {"path": "Other.txt", "line": 5, "severity": "low", "comment": "Add subtracts here too."}]
+        """;
+
+    /// <summary>Calc.txt open and Other.txt not, both changed and reviewed with <see cref="ThreeComments"/>; a fix adds on the line it's asked about.</summary>
+    private static async Task<(Reviewed R, string Other, AiReviewView View)> ReviewTwoFilesAsync()
+    {
+        var r = await SetUpAsync();
+        var other = Path.Combine(r.Folder, "Other.txt");
+        File.WriteAllText(other, After.Replace("\n", "\r\n", StringComparison.Ordinal));
+        await r.F.Shell.Git.RefreshAsync(TestContext.Current.CancellationToken);
+        await ShellFixture.PumpUntil(() => r.F.Shell.GitChanges.Changes.Count == 2);
+        await r.F.Shell.OpenFileAsync(r.Calc);
+        r.Reply = ThreeComments;
+        r.Fix = body =>
+        {
+            using var json = JsonDocument.Parse(body);
+            var sent = json.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+            var asked = Regex.Match(sent, @"at line (\d+):").Groups[1].Value;
+            return "```\n" + string.Join('\n', Regex.Matches(sent, @"^(\d+) \| ?(.*)$", RegexOptions.Multiline)
+                .Select(m => m.Groups[1].Value == asked ? m.Groups[2].Value.Replace("a - b", "a + b", StringComparison.Ordinal) : m.Groups[2].Value)) + "\n```";
+        };
+        await r.F.Shell.ReviewChangesWithAiAsync();
+        await ShellFixture.PumpUntil(() => r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Any(v => v.IsEffectivelyVisible));
+        return (r, other, r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Single());
+    }
+
+    [AvaloniaFact]
+    public async Task Fix_All_shows_every_fix_in_one_window_and_applies_them_together()
+    {
+        var (r, other, view) = await ReviewTwoFilesAsync();
+        await using var _ = r;
+        Assert.Equal(3, r.Review.Comments.Count);
+        var button = view.FindControl<Button>("FixManyButton")!;
+        Assert.True(button is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Content: "Fix All" });
+
+        r.Fixes.Reset();
+        button.Command!.Execute(null);
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count(c => c.IsFixing) == 2); // one of each file
+        Assert.Equal("Asking AI for fixes: 0 of 3 comments done…", r.Review.Summary);
+        Assert.True(view.FindControl<Button>("StopButton")!.IsEffectivelyVisible);
+        Assert.False(button.IsEffectivelyVisible);
+        Assert.False(r.Review.FixCommand.CanExecute(r.Review.Comments[0]));
+        await ShellFixture.PumpUntil(() => r.F.Shell.StatusBar is { HasProgress: true, CanCancelProgress: true, DisplayMessage: "Asking AI for fixes…" });
+
+        // The open file is edited meanwhile: the fix goes in beside the edit.
+        var model = r.F.Shell.Editors.Single().Model;
+        model.Text.Insert(model.Text.TextLength, "// after\n");
+        r.Fixes.Set();
+        await ShellFixture.PumpUntil(() => r.F.Shell.Dialogs.IsOpen && r.F.Shell.Dialogs.HasDetails, 30);
+        Assert.Equal("Fix 2 comments with AI?", r.F.Shell.Dialogs.Title);
+        var details = r.F.Shell.Dialogs.Details.Select(d => d.Text).ToList();
+        Assert.Contains("1 comment has no fix here: it stays in the review.", details);
+        Assert.Contains("1 of these files isn't open: it is changed on disk, where Undo can't take it back.", details);
+        Assert.Contains(r.Calc, details);
+        Assert.Contains(other, details);
+        Assert.Equal(After.Replace("\n", "\r\n", StringComparison.Ordinal), File.ReadAllText(other)); // nothing yet
+
+        r.F.Shell.Dialogs.Accept();
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count == 1 && !r.Review.IsBusy);
+        Assert.Equal("Leave it.", r.Review.Comments[0].Text);
+        Assert.Equal(Before + "// after\n", model.Text.Text);
+        Assert.True(model.IsModified);
+        Assert.Equal(After, File.ReadAllText(r.Calc)); // the open one is the user's to save
+        Assert.Equal(Before.Replace("\n", "\r\n", StringComparison.Ordinal), File.ReadAllText(other));
+        Assert.Single(r.F.Shell.Editors); // the other file wasn't opened for it
+    }
+
+    [AvaloniaFact]
+    public async Task Several_comments_are_selected_to_fix_or_dismiss_and_Stop_changes_nothing()
+    {
+        var (r, other, view) = await ReviewTwoFilesAsync();
+        await using var _ = r;
+        var list = view.FindControl<ListBox>("List")!;
+        list.SelectedItems!.Clear();
+        list.SelectedItems.Add(r.Review.Comments[2]);
+        list.SelectedItems.Add(r.Review.Comments[0]);
+        Assert.Equal([r.Review.Comments[0], r.Review.Comments[2]], r.Review.Selection);
+        Assert.Equal("Fix Selected (2)", view.FindControl<Button>("FixManyButton")!.Content);
+        Assert.Equal(["Fix Selected (2)", "Dismiss", "Copy"], view.Menu(r.Review).ItemsSource!.OfType<MenuItem>().Select(i => i.Header is string text ? text : ((Control)i.Header!).GetLogicalDescendants().OfType<TextBlock>().Last().Text));
+
+        r.Fixes.Reset();
+        view.FindControl<Button>("FixManyButton")!.Focus();
+        r.Review.FixManyCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => r.Review.Comments.Count(c => c.IsFixing) == 2);
+        await ShellFixture.PumpUntil(() => list.IsKeyboardFocusWithin); // the button is gone
+        Assert.Equal("Asking AI for fixes: 0 of 2 comments done…", r.Review.Summary);
+        r.Review.StopCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => !r.Review.IsBusy);
+        Assert.Equal("The fixes were stopped: nothing was changed.", r.F.Shell.StatusBar.DisplayMessage);
+        Assert.False(r.F.Shell.Dialogs.IsOpen);
+        Assert.DoesNotContain(r.Review.Comments, c => c.IsFixing);
+        Assert.Equal(After.Replace("\n", "\r\n", StringComparison.Ordinal), File.ReadAllText(other));
+        Assert.Equal(2, r.Review.Selection.Count); // to ask again
+
+        // Review Again came where Stop was: a double-click's second press there doesn't ask for new comments.
+        var again = view.FindControl<Button>("ReviewButton")!;
+        Press(again, clicks: 2);
+        Assert.False(again.IsPressed);
+        Press(again, clicks: 1);
+        Assert.True(again.IsPressed);
+
+        // Delete dismisses every selected comment; the button on a row, that one alone.
+        list.ContainerFromIndex(0)!.Focus();
+        r.F.Window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+        Assert.Equal("Leave it.", Assert.Single(r.Review.Comments).Text);
+        Assert.Equal("Fix All", r.Review.FixManyText);
+    }
+
+    private static void Press(Button button, int clicks) => button.RaiseEvent(new PointerPressedEventArgs(
+        button, new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true), button, default, 0,
+        new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, clicks));
+
+    /// <summary>The edits of a fixed file go on its text as it is now, in its line endings; none when both changed the same line.</summary>
+    [Theory]
+    [InlineData("a\r\nb\r\nc", "a\nb\nX\nY", "a\r\nb\r\nc", "a\r\nb\r\nX\r\nY")]
+    [InlineData("a\nb\nc", "a\nb", "a\nb\nc", "a\nb")]
+    [InlineData("a\nb\nc\n", "a\nB\nc\n", "new\na\nb\nc\n", "new\na\nB\nc\n")]
+    [InlineData("a", "b", "a", "b")]
+    [InlineData("a\nb\nc\n", "a\nB\nc\n", "a\nother\nc\n", null)]
+    public void A_fixed_files_edits_apply_to_its_text_now(string asked, string @fixed, string now, string? expected)
+    {
+        var edits = ShellHost.ReviewFixEdits(new AiFixedFile(new AiFileToFix("a.cs", "csharp", asked, []), @fixed, []), now);
+        Assert.Equal(expected, edits is null ? null : ShellHost.ApplyToText(now, edits));
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_review_leads_to_its_request_and_a_stopped_one_is_no_failure()
+    {
+        await using var r = await SetUpAsync();
+        await r.F.Shell.Secrets.StoreAsync("codalus.openai", "apiKey:openai", "a wrong key", CancellationToken.None);
+        await r.F.Shell.ReviewChangesWithAiAsync();
+        Assert.True(r.Review.HasError);
+        Assert.False(r.Review.WasStopped);
+        Assert.True(r.Review.HasFailedRequest);
+        r.F.Shell.AiRequests.Part = 0;
+        r.Review.ShowRequestCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => r.F.Window.GetVisualDescendants().OfType<AiRequestsView>().Any(v => v.IsEffectivelyVisible));
+        Assert.Equal("Review with AI: Calc.txt", r.F.Shell.AiRequests.Selected!.Title);
+        Assert.StartsWith("Failed\n", r.F.Shell.AiRequests.Text.Text, StringComparison.Ordinal);
+
+        // Stopped: it says so, without the color of an error and with nothing to look into.
+        r.Replies.Reset();
+        await r.F.Shell.Secrets.StoreAsync("codalus.openai", "apiKey:openai", MockModelServers.Key, CancellationToken.None);
+        var review = r.Review.ReviewAsync();
+        await ShellFixture.PumpUntil(() => r.Reviews == 1);
+        r.Review.StopCommand.Execute(null);
+        Assert.False(await review);
+        Assert.Equal("The review was stopped.", r.Review.Error);
+        Assert.True(r.Review.WasStopped);
+        Assert.False(r.Review.HasFailedRequest);
+        var text = r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Single().GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == r.Review.Error);
+        Assert.DoesNotContain("error", text.Classes);
+        Assert.Contains("muted", text.Classes);
     }
 
     [AvaloniaFact]

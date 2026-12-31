@@ -82,6 +82,9 @@ public enum AiReviewSkip
 /// </summary>
 public static class AiReview
 {
+    /// <summary>What a fix's question calls a comment, where a diagnostic has its code.</summary>
+    public const string FixCode = "the review comment";
+
     /// <summary>The most requests one review makes: what's left is listed as not reviewed.</summary>
     public const int MaxRequests = 8;
 

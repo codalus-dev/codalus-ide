@@ -7,9 +7,10 @@ Codalus IDE opens `.sln` and `.slnx` solutions and C#, F# and Visual Basic proje
 The tree shows the solution, its solution folders, projects, project folders and files (nested files, like `Form.Designer.cs`, sit under their parents). Folders come before files, each sorted by name with `_` before letters; a project's `Properties` (`My Project` in Visual Basic) and `wwwroot` folders come first. Each project also has its **Dependencies**:
 - frameworks
 - packages, each with the packages it brings in under it, and theirs under them (once the project is restored)
+- transitive packages: every package the project gets without referencing it, through its packages or the projects it references, with its source at the right; expand one to see the way to it ([Where a package comes from](packages.md#where-a-package-comes-from))
 - projects
 - assemblies
-- analyzers, each with the files its source generators made in the project (expand it; click one to read it). One that wrote none has no arrow once you expand it. A source generator that is a project of the solution has its files after its first build, and new ones after each build that changes it
+- analyzers, each with the files its source generators made in the project (expand it; click one to read it). One that wrote none has no arrow once you expand it. A source generator that is a project of the solution has its files after its first build, and new ones after each build that changes it. A project with several target frameworks has them under each framework: those of the frameworks the editor isn't showing are read when you expand them, and a generated file's tab names its framework (`Hello.g.cs [generated, net11.0]`)
 
 | To | Do |
 |---|---|
@@ -114,6 +115,7 @@ The switch at the start of the Solution Explorer's toolbar chooses what the tree
 
 - The status bar shows the solution configuration (`Debug | Any CPU`). Click it to switch. Projects are evaluated again with the configuration they map to.
 - For a project that targets several frameworks, the editor's project-context picker (top of the editor) chooses which framework the language service uses. It needn't be the one you run or publish: a build for one framework keeps the packages restored for the others.
+- Until you pick one, a library is open for the framework of the projects that use it: with a test project open for `net10.0`, its library is too, even when it lists `net11.0` first, and switching the test project to `net11.0` switches both. When its users are open for different frameworks, the library is open for one that most of them can use, so a project open for a newer framework can show an error on something the library has only for that one, which the build doesn't have; pick that framework in the library's own files then. A project no other uses is open for its first framework. The one you pick yourself stays, also when you open the solution again.
 
 ## Restore
 

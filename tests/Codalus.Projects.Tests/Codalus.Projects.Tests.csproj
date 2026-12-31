@@ -17,6 +17,8 @@
     <Compile Include="..\..\src\Codalus.Projects.Host\SdkSelection.cs" Link="Host\SdkSelection.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\DesignTimeCache.cs" Link="Host\DesignTimeCache.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\DesignTimeQueue.cs" Link="Host\DesignTimeQueue.cs" />
+    <Compile Include="..\..\src\Codalus.Projects.Host\EditorFrameworks.cs" Link="Host\EditorFrameworks.cs" />
+    <Compile Include="..\..\src\Codalus.Projects.Host\TargetFrameworkMatch.cs" Link="Host\TargetFrameworkMatch.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\EvaluationCache.cs" Link="Host\EvaluationCache.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\ExplorerFiles.cs" Link="Host\ExplorerFiles.cs" />
     <Compile Include="..\..\src\Codalus.Projects.Host\CopyNames.cs" Link="Host\CopyNames.cs" />

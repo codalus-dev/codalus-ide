@@ -27,7 +27,7 @@ internal sealed record MockReviewThread(string Path, int Line, IReadOnlyList<(st
 }
 
 /// <summary>An issue on <see cref="MockGitHub"/>.</summary>
-internal sealed record MockIssue(int Number, string Title, string? Assignee);
+internal sealed record MockIssue(int Number, string Title, string? Assignee, string? Body = null);
 
 /// <summary>A check run on <see cref="MockGitHub"/>: status <c>queued</c>, <c>in_progress</c> or <c>completed</c>, with a conclusion.</summary>
 internal sealed record MockCheckRun(string Name, string Status, string? Conclusion);
@@ -235,7 +235,7 @@ internal sealed class MockGitHub : IAsyncDisposable
         """;
 
     private string IssueJson(MockIssue i) => $$"""
-        { "number": {{N(i.Number)}}, "title": {{S(i.Title)}}, "state": "open", "html_url": {{S($"{Web}/issues/{i.Number}")}}, "assignees": [ {{(i.Assignee is null ? string.Empty : $$"""{ "login": {{S(i.Assignee)}} }""")}} ] }
+        { "number": {{N(i.Number)}}, "title": {{S(i.Title)}}, "body": {{S(i.Body)}}, "state": "open", "html_url": {{S($"{Web}/issues/{i.Number}")}}, "assignees": [ {{(i.Assignee is null ? string.Empty : $$"""{ "login": {{S(i.Assignee)}} }""")}} ] }
         """;
 
     /// <summary>A short report of the requests, for assertion messages.</summary>

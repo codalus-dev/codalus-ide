@@ -242,6 +242,7 @@ internal sealed class GitLabProvider : HostingProviderBase
             State = i.Str("state"),
             Type = i.Str("issue_type") is { } type ? char.ToUpperInvariant(type[0]) + type[1..] : "Issue",
             AssignedTo = string.Join(", ", i.Items("assignees").Select(a => a.Str("username")).OfType<string>()) is { Length: > 0 } assignees ? assignees : null,
+            Description = i.Str("description"),
         })];
     }
 

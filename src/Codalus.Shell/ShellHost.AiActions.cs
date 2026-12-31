@@ -1,6 +1,7 @@
 using Codalus.Shell.Editor;
 using System.Globalization;
 using System.Text;
+using AvaloniaEdit.Document;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
@@ -234,22 +235,50 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// Asks AI to fix what <paramref name="message"/> says about a one-based line of an open document, and shows the fix to
-    /// apply; true when it was applied. <paramref name="asking"/> shows while it asks, <paramref name="title"/> over the fix.
+    /// apply; true when it was applied. While it asks, <paramref name="asking"/> shows over the editor and in the status bar,
+    /// both with Cancel; <paramref name="title"/> is over the fix.
     /// </summary>
     private async Task<bool> FixWithAiAsync(CodeDocument model, int line, string code, string message, string asking, string title)
     {
-        var text = model.Text.Text;
-        var version = model.Version;
-        ShowMessage(asking);
-        AiFix? fix;
-        try
+        if (model.Work is not null)
         {
-            fix = await AiActions.FixAsync(Ai, model.Path, model.LanguageId, text, line, code, message, CancellationToken.None).ConfigureAwait(true);
+            return false; // the bar over the editor says what it waits for
         }
-        catch (AiUnavailableException ex)
+
+        // Where the lines that are sent are, however the rest of the file is edited meanwhile.
+        var text = model.Text.Text;
+        var (first, last) = AiActions.FixRegion(text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'), line);
+        var start = model.Text.CreateAnchor(model.Text.GetLineByNumber(first).Offset);
+        start.MovementType = AnchorMovementType.AfterInsertion;
+        var end = model.Text.CreateAnchor(model.Text.GetLineByNumber(last).EndOffset);
+        end.MovementType = AnchorMovementType.BeforeInsertion;
+        var sent = text[start.Offset..end.Offset];
+
+        AiFix? fix;
+        using (var cancel = new CancellationTokenSource())
         {
-            ReportAiFailure(ex);
-            return false;
+            var task = Workbench.Progress.Begin(asking.TrimEnd('…'), "AI", cancel.Cancel);
+            model.Work = new EditorWork(asking, task.Cancel);
+            try
+            {
+                fix = await AiActions.FixAsync(Ai, model.Path, model.LanguageId, text, line, code, message, cancel.Token).ConfigureAwait(true);
+                cancel.Token.ThrowIfCancellationRequested(); // the answer came as Cancel was clicked
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                ShowMessage(Localizer.Get("msg.ai.fixCancelled", "The fix was cancelled."));
+                return false;
+            }
+            catch (AiUnavailableException ex)
+            {
+                ReportAiFailure(ex);
+                return false;
+            }
+            finally
+            {
+                model.Work = null;
+                task.End();
+            }
         }
 
         if (fix is null)
@@ -258,15 +287,16 @@ public sealed partial class ShellHost
             return false;
         }
 
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var end = fix.EndLine == lines.Length ? new Position(fix.EndLine - 1, lines[^1].Length) : new Position(fix.EndLine, 0);
-        var newText = fix.NewText + (fix.EndLine == lines.Length ? "" : "\n");
-        if (text.Contains("\r\n", StringComparison.Ordinal))
+        if (start.IsDeleted || end.IsDeleted || start.Column != 1 || end.Offset != model.Text.GetLineByOffset(end.Offset).EndOffset
+            || start.Offset > end.Offset || model.Text.GetText(start.Offset, end.Offset - start.Offset) != sent)
         {
-            newText = newText.Replace("\n", "\r\n", StringComparison.Ordinal);
+            Workbench.Notifications.Info(Localizer.Get("msg.ai.fixOutOfDate", "The code to fix was edited while AI wrote the fix, so the fix doesn't match it anymore. Ask for it again."));
+            return false;
         }
 
-        var edit = new WorkspaceEdit([new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(model.Path), version), [new TextEdit(new Codalus.LanguageServices.Protocol.Range(new Position(fix.StartLine - 1, 0), end), newText)])]);
+        var newText = text.Contains("\r\n", StringComparison.Ordinal) ? fix.NewText.Replace("\n", "\r\n", StringComparison.Ordinal) : fix.NewText;
+        var edit = new WorkspaceEdit([new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(model.Path), model.Version),
+            [new TextEdit(new Codalus.LanguageServices.Protocol.Range(model.PositionAt(start.Offset), model.PositionAt(end.Offset)), newText)])]);
         return await PreviewAndApplyAsync(title, edit).ConfigureAwait(true);
     }
 

@@ -107,13 +107,13 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
 | M87 | The project dependency graph | built 2026-12-25 ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)); [D80](#decision-register) settled |
 | M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b built 2026-12-22 ([m88b](checkpoints/m88b.md)): the changes still to review marked purple in the editor, the change peek with Keep Lines and Undo Lines, and a bar with Keep All, Undo All, Review and the next and previous change |
-| M89 | Parallel agents in worktrees | planned 2026-12-21, the maintainer's agentic improvements; [D82](#decision-register) open, settled at its plan |
-| M90 | Send to agent from every window | planned 2026-12-21, the maintainer's agentic improvements; [D83](#decision-register) open, settled at its plan |
+| M89 | Parallel agents in worktrees | built 2026-12-26 ([m89](checkpoints/m89.md), [ADR 0158](adr/0158-parallel-agents.md)); [D82](#decision-register) settled |
+| M90 | Send to agent from every window | built 2026-12-26 ([m90](checkpoints/m90.md), [ADR 0159](adr/0159-send-to-agent.md)); [D83](#decision-register) settled |
 | M91 | See what the agent is doing | built 2026-12-23 ([m91](checkpoints/m91.md)), [D84](#decision-register) settled |
-| M92 | Agent sessions as history | planned 2026-12-21, the maintainer's agentic improvements; [D85](#decision-register) open, settled at its plan |
+| M92 | Agent sessions as history | built 2026-12-27 ([m92](checkpoints/m92.md), [ADR 0160](adr/0160-agent-history.md)); [D85](#decision-register) settled |
 | M93 | Agent rules and project memory | built 2026-12-23 ([m93](checkpoints/m93.md)), [D86](#decision-register) settled |
 | M94 | AI review before commit | built 2026-12-25 ([m94](checkpoints/m94.md), [ADR 0157](adr/0157-ai-review-before-commit.md)); [D87](#decision-register) settled |
-| M95 | The task inbox | planned 2026-12-21, the maintainer's agentic improvements; [D88](#decision-register) open, settled at its plan |
+| M95 | The task inbox | built 2026-12-27 ([m95](checkpoints/m95.md), [ADR 0161](adr/0161-hand-to-agent.md)); [D88](#decision-register) settled |
 | M96 | F#, round 2 | built 2026-12-24 ([m96](checkpoints/m96.md)), [D89](#decision-register) settled |
 | M97 | F# expressions in the debugger | planned 2026-12-21, the maintainer's request; [D90](#decision-register) open, settled at its plan |
 | M98 | Unity: projects and the Editor | planned 2026-12-21, the maintainer's request, waiting for Unity 7.0's release ([the gate](#unity-on-coreclr)); [D91](#decision-register) open, settled at its plan |
@@ -2827,7 +2827,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M88 (turn review), ADR 0095 (AI Console), M13 (Git, worktrees in the Git Repository window).
 
-**Decisions.** [D82](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D82](#decision-register), settled 2026-12-26 ([ADR 0158](adr/0158-parallel-agents.md)).
 
 **Scope.**
 1. **An Agents window:** New Task (a prompt, an agent, a base branch) creates a git worktree of its own beside the repository and starts the agent's console in it.
@@ -2848,7 +2848,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** ADR 0095 (AI Console's references), M48 (AI Chat's agents), M60 (the IDE's tools), M73 (Requests).
 
-**Decisions.** [D83](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D83](#decision-register), settled 2026-12-26 ([ADR 0159](adr/0159-send-to-agent.md)).
 
 **Scope.**
 1. **Send to Agent** on rows of the Error List, the Test Explorer (a failed test), the exception helper and the Call Stack, the profiler's hot paths, the Requests window, Git's conflicts, Find Results and the Output's error lines: to the active console or chat, or a new one.
@@ -2887,7 +2887,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M88 (turns), M13 (Git history, blame), M48 and ADR 0095.
 
-**Decisions.** [D85](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D85](#decision-register), settled 2026-12-27 ([ADR 0160](adr/0160-agent-history.md)).
 
 **Scope.**
 1. **Sessions kept** in the user's state: the prompts, the IDE's tool calls, the commands where they're known, the turns and their files, the agent and its model.
@@ -2944,7 +2944,7 @@ They still fall back on the CLI or plain text edits for the rest of the IDE: ref
 
 **Depends on.** M89 (parallel agents in worktrees), M90 (context from every window), M13b (GitHub, Azure DevOps and GitLab issues).
 
-**Decisions.** [D88](#decision-register), open: settled at plan time (skill `grill-me`).
+**Decisions.** [D88](#decision-register), settled 2026-12-27 ([ADR 0161](adr/0161-hand-to-agent.md)).
 
 **Scope.**
 1. **Hand to Agent** from the Task List's TODOs, failed tests, the hosting plugins' issues, and a prompt typed into the inbox: each a task in M89's Agents window, run in the background in a worktree.
@@ -4886,13 +4886,13 @@ These are the maintainer decisions this plan depends on. Update the status colum
 | D79 | [M86](#m86--duplicate-code)'s questions: (1) which clones: exact, renamed or near; (2) the minimum size; (3) on demand or in the background | M86's plan | (1) exact and renamed, near ones at a set similarity; (2) 6 statements; (3) on demand | open |
 | D80 | [M87](#m87--the-project-dependency-graph)'s questions: (1) transitive packages shown by default; (2) its own document or a `.dgml` code map; (3) the layout for large solutions | M87's plan | (1) no, a toggle; (2) a `.dgml` code map, M78's control; (3) projects and direct packages first | settled by the maintainer, 2026-12-25: a `.dgml` code map that opens with projects and direct packages, transitive ones behind a toggle |
 | D81 | [M88](#m88--review-and-rewind-agent-turns)'s questions: (1) which agents; (2) what a turn is; (3) how a checkpoint is kept; (4) where a turn is reviewed; (5) an undo after your own edits; (6) retention | M88's plan | (1) AI Console's CLIs and AI Chat's agents, agent mode included; (2) from the prompt to the answer: the CLI's hooks (Claude, Codex) or ACP's prompt and response, else Enter in the console; (3) a Git folder of Codalus's own in the user's state; (4) both: an Agent Changes window with a diff, and Keep and Undo inline in editors; (5) a three-way merge that keeps your edits, the merge editor on a conflict; (6) 30 days, 1 GB per workspace, both settings; two pull requests (M88a, M88b) | settled by the maintainer 2026-12-21 ([ADR 0144](adr/0144-agent-turns.md)) |
-| D82 | [M89](#m89--parallel-agents-in-worktrees)'s questions: (1) where worktrees go; (2) how many at once; (3) a window per worktree or one window; (4) how a task ends | M89's plan | (1) beside the repository, outside its folder; (2) a setting, 3 by default; (3) the Agents window, a window per worktree on request; (4) merge, pull request or discard | open |
-| D83 | [M90](#m90--send-to-agent-from-every-window)'s questions: (1) a reference the agent resolves or the content pasted; (2) which windows first; (3) the prompts | M90's plan | (1) a reference, through `get_context`; (2) the Error List, Test Explorer, the exception helper, Requests; (3) one per kind, editable | open |
+| D82 | [M89](#m89--parallel-agents-in-worktrees)'s questions: (1) where worktrees go; (2) how many at once; (3) a window per worktree or one window; (4) how a task ends | M89's plan | (1) beside the repository, outside its folder; (2) a setting, 3 by default; (3) the Agents window, a window per worktree on request; (4) merge, pull request or discard | settled ([ADR 0158](adr/0158-parallel-agents.md)): (1) and (2) as recommended; (3) and (4) decided 2026-12-26 by the maintainer: (3) as recommended; (4) a merge is one commit on the current branch, its message suggested and editable, beside a pull request and discard |
+| D83 | [M90](#m90--send-to-agent-from-every-window)'s questions: (1) a reference the agent resolves or the content pasted; (2) which windows first; (3) the prompts | M90's plan | (1) a reference, through `get_context`; (2) the Error List, Test Explorer, the exception helper, Requests; (3) one per kind, editable | settled ([ADR 0159](adr/0159-send-to-agent.md)): (1) and (2) decided 2026-12-26 by the maintainer: (1) a reference, and the text itself for a CLI without the IDE's tools; (2) every window in the first version; (3) as recommended |
 | D84 | [M91](#m91--see-what-the-agent-is-doing)'s questions: (1) what's marked; (2) Follow Agent on by default; (3) where the plan shows | M91's plan | (1) files read and changed; (2) off; (3) beside the console or chat | **decided 2026-12-23** by the maintainer, as recommended (ADR 0150) |
-| D85 | [M92](#m92--agent-sessions-as-history)'s questions: (1) what's kept; (2) for how long; (3) how a commit links to its session | M92's plan | (1) prompts, tool calls, turns, redacted; (2) 90 days, a setting; (3) the IDE's own note, a trailer only when turned on | open |
+| D85 | [M92](#m92--agent-sessions-as-history)'s questions: (1) what's kept; (2) for how long; (3) how a commit links to its session | M92's plan | (1) prompts, tool calls, turns, redacted; (2) 90 days, a setting; (3) the IDE's own note, a trailer only when turned on | settled ([ADR 0160](adr/0160-agent-history.md)), decided 2026-12-27 by the maintainer: (1) prompts, steps and changes, not the agent's own words; (2) as long as a commit has its changes, the others 90 days; (3) privately, on this computer, found again after an amend or a rebase, and a line in the commit's message only when turned on |
 | D86 | [M93](#m93--agent-rules-and-project-memory)'s questions: (1) which files; (2) generated by a model or from the project system; (3) one source or each agent's own | M93's plan | (1) `AGENTS.md` and each agent's own; (2) from the project system, a model's pass optional; (3) `AGENTS.md`, the others pointing at it | **decided 2026-12-23** by the maintainer: (1) every agent's rules files, nested ones too, not skills or commands; (2) from the solution, an agent's pass optional; (3) `AGENTS.md`, with an import only where an agent wouldn't read it (ADR 0151) |
 | D87 | [M94](#m94--ai-review-before-commit)'s questions: (1) on demand or before every commit; (2) the model: AI Chat's or an agent; (3) what evidence goes in | M94's plan | (1) on demand, a setting for every commit; (2) the agent picked in AI Chat; (3) analyzers, tests, API compatibility | settled by the maintainer, 2026-12-25: on demand, a setting for every commit, with the IDE's findings and the repository's rules; who answers follows from ADR 0097 |
-| D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | open |
+| D88 | [M95](#m95--the-task-inbox)'s questions: (1) where tasks come from; (2) how many run at once; (3) what a finished task leaves | M95's plan | (1) TODOs, failed tests, issues, a prompt; (2) M89's limit; (3) a worktree with its diff, until reviewed | settled ([ADR 0161](adr/0161-hand-to-agent.md)), decided by the maintainer 2026-12-27: TODOs, failed tests and issues, and New Task shows the filled-in prompt first; (2) and (3) are M89's |
 | D89 | [M96](#m96--f-round-2)'s questions: (1) who gets the new tools: everyone at once, or an update offered; (2) a C# project F# needs that isn't built: built by itself or offered; (3) where F# tests are read from source: FsAutoComplete's `fsharp/testDetected` or a scanner of our own | M96's plan | (1) offered, as the first install was, with the installed version kept working until then; (2) built by itself in a trusted folder, with a setting; (3) FsAutoComplete's, once it's shown to cover files that aren't open | **decided 2026-12-24** by the maintainer: (1) the tools update by themselves, with no question; (2) built by itself, once per open, in a trusted folder, with a setting; (3) Codalus reads the files itself, for all four frameworks and without the F# tools (ADR 0153) |
 | D90 | [M97](#m97--f-expressions-in-the-debugger)'s questions: (1) how F# is evaluated: translated to what the debugger's interpreter reads, compiled by FSharp.Compiler.Service, or both; (2) where the compiler runs; (3) whether netcoredbg gets it | M97's plan | (1) both: the interpreter first, the compiler for the rest, as for C# (ADR 0094); (2) a process of its own, a component downloaded on first use; (3) no | open |
 | D91 | [M98](#m98--unity-projects-and-the-editor)'s questions: (1) how the Editor and the IDE talk: Unity's own IDE package and its protocol, or a small package of ours; (2) who adds a package to the project; (3) which Unity versions open; (4) core or a workload | M98's plan | (1) a package of ours (MIT), as Unity's knows only the IDEs it was written for; (2) the IDE offers, the user agrees, and the change to `Packages/manifest.json` is shown first; (3) Unity 7.0 and later in full, older ones as plain C# projects with a line that says so; (4) a Unity workload, as Godot's | open |
@@ -5249,3 +5249,7 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-25: M87 built ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)): View Dependency Graph, a code map of the solution's projects and packages, D80 settled by the maintainer the same day.
 - 2026-12-25: M94 built ([m94](checkpoints/m94.md), [ADR 0157](adr/0157-ai-review-before-commit.md)): Review Changes with AI, in a list and in the diffs, on demand or at every commit, D87 settled by the maintainer the same day. 1.7's milestones are all built.
 - 2026-12-26: Grok Build added to the agents Connect offers and to AI Console, a user's request (#942; [ADR 0083](adr/0083-connecting-external-agents-from-templates.md), [ADR 0095](adr/0095-ai-console-an-agents-own-cli-in-the-terminal.md), their amendments).
+- 2026-12-27: M92 built ([m92](checkpoints/m92.md), [ADR 0160](adr/0160-agent-history.md)): Agent History, from blame and a commit to the prompt that wrote them, D85 settled by the maintainer the same day. M95 is what's left of 1.8.
+- 2026-12-27: M95 built ([m95](checkpoints/m95.md), [ADR 0161](adr/0161-hand-to-agent.md)): Hand to Agent, TODOs, failed tests and issues as tasks of the Agents window, D88 settled by the maintainer the same day. 1.8's milestones are all built.
+- 2026-12-28: the AI Requests window ([ADR 0162](adr/0162-ai-requests-window.md)), the maintainer's request, in 1.8: the whole prompt and reply of each AI action.
+- 2026-12-29: where a project's packages come from ([ADR 0163](adr/0163-where-packages-come-from.md)), the maintainer's request, in 1.8: Transitive Packages in Solution Explorer, and the source of each in the NuGet Package Manager.

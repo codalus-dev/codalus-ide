@@ -324,7 +324,7 @@ public sealed partial class ShellHost
                 {
                     if (launch.BrowserUrl is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri))
                     {
-                        OpenExternalUrl(RunPage(uri));
+                        TryOpenExternalUrl(uri);
                     }
 
                     await Debugger.AttachAsync(process.Id, CancellationToken.None, new RemoteAttach(RemoteShell.Adapter(target, debugger), map, target.Display), process.Name).ConfigureAwait(true);

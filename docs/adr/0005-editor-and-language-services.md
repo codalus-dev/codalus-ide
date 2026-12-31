@@ -61,3 +61,21 @@ The decision's incremental `didChange` and its open documents went out from the 
 - **Cancellation.** A request cancelled while queued is never written and sends no `$/cancelRequest`; one written sends it, as before. A queued notification is never dropped: its token stops only the caller's wait.
 - **Razor's HTML** (ADR 0027) is projected off the UI thread from a snapshot at the Razor file's version, sent with that version, and dropped when a newer projection went first or the file closed meanwhile.
 - `TODO(issue)`: Code Search still makes every open snapshot a string on the UI thread for its text results; streaming the snapshot's chunks to the stream without one big string.
+
+## Amendment (2026-12-29): the other target frameworks' generated files (#943)
+
+A project is in the Roslyn solution once, for its active framework, so a multi-targeted project showed analyzers and generated files for that framework only. Solution Explorer now shows them under every framework, and the decision stands: the solution still has one framework per project.
+- **Asked for on expansion.** `project/frameworkInputs` runs the design-time build of one framework, or answers from its cache entry. A solution that opens doesn't pay for frameworks nobody looks at.
+- **On the side.** The language host takes the current solution and adds the project anew for the other framework, under the same id, in a solution of its own that the workspace never sees: no diagnostic, reference or symbol comes twice. The last three keep their compilation. While only texts change, they are carried over, so the generators run again for what changed only.
+- **Addresses.** A generated file's path is under its framework's output folder, so its URI tells the frameworks apart and stays the same when the framework becomes the active one. Roslyn's generator driver keeps the folder it started with, so a project whose framework changes is added anew too, rather than updated. When both frameworks have one output folder, the side one's files are under a folder named after the framework.
+- **Not in it:** loading every framework into the workspace, as the classic IDE does. It would multiply memory, analysis and duplicate results for a list that is seldom open.
+
+## Amendment (2026-12-29): a library is open for the projects that use it (#943)
+
+Each project was open for its first target framework until another was picked for it. A test project listing `net10.0;net11.0` and its library listing `net11.0;net10.0` were then open for different ones, and the test project had errors no build has: CS1705 (the library uses a higher version of `System.Runtime`), and CS1503 where the two frameworks' types met.
+- **The framework follows the users.** Without a picked framework, a project is open for one that the projects referencing it can use, each for the framework it is open for itself: the one most of them can use, then the one most of them get, then the first in its list. A project without users keeps its first. The build host finds it (`EditorFrameworks`), from the evaluated references, before each batch of design-time builds, so it needs no restore, and one switch in the editor takes the libraries below along.
+- **Names only.** `TargetFrameworkMatch` has NuGet's rules for the frameworks projects use, in place of a dependency on NuGet's own in the build host. A name it doesn't know fits only itself, so such a project falls back to its first framework, as before.
+- **A picked framework stays**, whatever the users are open for: the choice is the user's, and is kept with the solution.
+- **Only the editor.** What a project runs, publishes, hot-reloads and scaffolds for is still the picked framework, or the first.
+- **The limit:** with users open for different frameworks the library has one of them, so a project for the newer one doesn't see what the library has only for it.
+- **Not in it:** the library's built assembly in place of its project where the frameworks differ. It has every framework right, but Go to Definition, Find All References and unsaved edits stop at the project's border, and nothing is there before the first build. Loading every framework is left out for the reason above.

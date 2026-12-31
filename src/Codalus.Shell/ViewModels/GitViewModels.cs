@@ -1906,6 +1906,9 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// </summary>
     public Func<Task<bool>>? BeforeCommit { get; set; }
 
+    /// <summary>The message as it's committed in a repository (M92: the line that names its agent sessions, where it's turned on).</summary>
+    public Func<GitService, string, bool, Task<string>>? PrepareMessage { get; set; }
+
     /// <summary>The commit waits for <see cref="BeforeCommit"/>: Commit waits too, so it's asked once.</summary>
     public bool IsCheckingCommit
     {
@@ -1964,7 +1967,8 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
                 await StageAllAsync().ConfigureAwait(true);
             }
 
-            await _git.CommitAsync(Message, Amend, all).ConfigureAwait(true);
+            var text = PrepareMessage is { } prepare ? await prepare(_git, Message, all).ConfigureAwait(true) : Message;
+            await _git.CommitAsync(text, Amend, all).ConfigureAwait(true);
         }
 
         _messageBeforeAmend = null;
@@ -1995,7 +1999,8 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
                 await git.StageAsync([.. status.Unstaged]).ConfigureAwait(false);
             }
 
-            await git.CommitAsync(message, amend: false, all).ConfigureAwait(false);
+            var text = PrepareMessage is { } prepare ? await prepare(git, message, all).ConfigureAwait(false) : message;
+            await git.CommitAsync(text, amend: false, all).ConfigureAwait(false);
         }).ConfigureAwait(true);
         if (failures.Count > 0)
         {
@@ -2028,9 +2033,12 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     /// <summary>A node's menu from gitChanges/context: its path, section, kind (file, folder, repository) and the files shown; set by the shell.</summary>
     public Func<string, string, string, IReadOnlyList<string>, Avalonia.Controls.ContextMenu?>? MenuFor { get; set; }
 
+    /// <summary>A tree node's kind, as the menu's when-clauses read it.</summary>
+    public static string KindOf(GitChangeNode node) => node.IsRepository ? "repository" : node.IsFile ? "file" : "folder";
+
     /// <summary>The menu of a tree node (null when no entry applies).</summary>
     public Avalonia.Controls.ContextMenu? MenuOf(GitChangeNode node) =>
-        MenuFor?.Invoke(node.FullPath, node.Section, node.IsRepository ? "repository" : node.IsFile ? "file" : "folder", [.. node.Rows.Select(r => r.Status.Path)]);
+        MenuFor?.Invoke(node.FullPath, node.Section, KindOf(node), [.. node.Rows.Select(r => r.Status.Path)]);
 
     /// <summary>The menu of a list row (a file).</summary>
     public Avalonia.Controls.ContextMenu? MenuOf(GitFileRow row) =>

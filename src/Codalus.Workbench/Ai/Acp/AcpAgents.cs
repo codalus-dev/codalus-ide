@@ -69,9 +69,10 @@ public interface IAcpHost
 
     /// <summary>
     /// The same, with the pipe also answering an AI Console CLI's turn hooks (M88): <paramref name="turns"/> gets the
-    /// event (<c>begin</c>, <c>end</c>) and the prompt, and the hook waits until it is done.
+    /// event (<c>begin</c>, <c>end</c>) and the prompt, and the hook waits until it is done. Without
+    /// <paramref name="ideTools"/> the pipe answers nothing else (a task's agent, M89).
     /// </summary>
-    (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent, Func<string, string?, Task>? turns) => StartMcpServer(agent);
+    (AcpMcpServerStdio Server, IDisposable Lifetime)? StartMcpServer(string agent, Func<string, string?, Task>? turns, bool ideTools) => StartMcpServer(agent);
 }
 
 /// <summary>
@@ -128,7 +129,7 @@ public sealed class AcpAgents : IAsyncDisposable, IAiExternalAnswerer
     /// A feature's prompt through <paramref name="agent"/>'s text session (ADR 0097) under the gate of ADR 0079: AI Chat's
     /// session is started when needed (signing in only for an action the user asked for, never while typing).
     /// </summary>
-    async Task<string> IAiExternalAnswerer.AnswerAsync(string agent, AiRoute route, string prompt, CancellationToken cancellationToken)
+    async Task<string> IAiExternalAnswerer.AnswerAsync(string agent, AiRoute route, string prompt, AiRequest? request, CancellationToken cancellationToken)
     {
         if (WhyNot() is { } reason)
         {
@@ -149,7 +150,7 @@ public sealed class AcpAgents : IAsyncDisposable, IAiExternalAnswerer
                 throw new AiUnavailableException(now);
             }
 
-            return await text.AskAsync(prompt, cancellationToken).ConfigureAwait(false);
+            return await text.AskAsync(prompt, cancellationToken, request).ConfigureAwait(false);
         }
         catch (AcpException ex)
         {

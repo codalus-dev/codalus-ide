@@ -78,20 +78,34 @@ Where AI can help with something the IDE already shows, there's an action for it
 - **The exception helper: Ask AI.** When the debugger stops on an exception, Ask AI asks AI Chat why it was thrown, with the exception, its stack, the call stack and the code around the current statement.
 - **Test Explorer: Ask AI Why It Fails** (on a failed test's context menu, or **Tools > AI**) asks AI Chat with the test's message, expected and actual values, stack, output and test file.
 - **The debugger's values: Ask AI About the Value** (the menu of a value in Locals, Autos, Watch, QuickWatch and data tips) asks AI Chat whether the value is what the code expects there, with the value, its type and expression, the code around the current statement and the call stack.
-- **The editor: AI > Fix with AI** fixes the error or warning at the caret: the lines around it go to the model, and the fix shows in a preview before it is applied.
+- **The editor: AI > Fix with AI** fixes the error or warning at the caret: the lines around it go to the model, and the fix shows in a preview before it is applied. While AI writes it, a bar over the code and the status bar say so, both with **Cancel**; you can go on editing the rest of the file meanwhile.
 - **Quick actions (`Ctrl+.`)**: after the language's fixes and refactorings come **Fix with AI** and **Explain with AI** for the first error or warning on the line, and **Generate Tests with AI**, marked *AI*.
 - **The Error List**: a row's menu has **Fix with AI** (it opens the file at the error and fixes it as above) and **Explain with AI** (AI Chat explains it, with the lines around it), beside **Go To** and **Copy**.
 - **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); the assistant creates the test file through the preview.
+- **Send to Agent**, in the menus of the same windows, takes the problem to your agent's own CLI instead: see [Send to Agent](#send-to-agent).
 - **A CPU profiling report: Summarize with AI** asks AI Chat where the time goes, with the report's summary and its top 40 functions.
+
+## See the prompt and the reply
+
+*From 1.8.* **Tools > AI > AI Requests** (also in the palette) opens a window that lists what the AI actions asked and what came back: commit messages, pull request texts, Fix with AI and reviews. Each row says what it was for, when it started, the provider and model (or the external agent) that answers, and how it stands: working, how long it took, cancelled or failed. The newest is on top, and selected as it starts unless you're reading an older one.
+
+- **Prompt** is everything that was sent, word for word: the instructions, the question, and the code or diff that went along, each under its heading. It's the text after the checks in [What is never sent](#what-is-never-sent), so a secret shows as `[redacted]` here too.
+- **Reply** is everything that came back, as it comes: the text, before the IDE reads the fix or the comments out of it, and from an external agent also its thinking and each tool it asked for and was refused. A request that failed says why.
+- Beside them are the characters sent and received, and the tokens when the provider reports them.
+- **Copy** (`Ctrl+C` in the list) copies the prompt and the reply of the selected request. **Clear** forgets the ones that have ended. **Show AI Request Log** opens the log, which lists names only.
+- With the keyboard: `Up` and `Down` in the list, `Enter` to go to the text.
+
+The actions that open in AI Chat show their question and answer there, and suggestions while you type aren't listed. The window keeps the last 100 requests in memory (fewer when they're very large): nothing is written to disk, and closing the IDE forgets them. They contain your code, so read what you copy before you share it.
 
 ## Review changes before a commit
 
 *From 1.7.* **Git > Review Changes with AI** (the review button beside ✦ in Git Changes, **Tools > AI**, or the palette) reviews what **Commit** will commit: the staged changes, or, when nothing is staged, all of them, new files included. The comments open in a tab, **AI Review**, the most serious first, each with a severity (High, Medium, Low), its file and its line.
 
 - **`Enter` or a double-click** opens the file's diff at the line. The comments also show in the diffs themselves, above their lines: click one to read all of it.
-- **Fix with AI** (✦ on the comment, in its menu and in the diff) opens the file and shows a fix to apply, as for an error. Save the file (and stage it, if you reviewed staged changes) to commit the fix.
-- **Dismiss** (`Delete`) takes the comment off the list.
-- **Review Again** reviews the changes as they are now; **Stop** ends a review that's running.
+- **Fix with AI** (✦ on the comment, in its menu and in the diff) opens the file and, once AI has written it, shows a fix to apply, as for an error, with the same bar and **Cancel** while it waits. Save the file (and stage it, if you reviewed staged changes) to commit the fix.
+- **Fix All** (from 1.8) asks for a fix of every comment. Select several first (`Ctrl+click`, `Shift+click`, `Ctrl+A`; `⌘+click` and `⌘A` on macOS) and it's **Fix Selected**, for those only. The review shows how many are done, and **Stop** ends it with nothing changed. Then one window shows every change, by file, with a single **Apply**: a file that's open changes in its editor, where you save it, and one that isn't changes on disk, as the window says. A comment that got no fix stays in the list. If AI stops answering half-way, the window has the fixes that came and says why.
+- **Dismiss** (`Delete`) takes the comment, or every selected one, off the list.
+- **Review Again** reviews the changes as they are now; **Stop** ends a review that's running. A review that fails says why, and **Show in AI Requests** opens [what it asked and what came back](#see-the-prompt-and-the-reply).
 
 **A branch or two commits:** the review button of a [comparison](git.md#the-branch-drop-down) reviews what the other side changes. There's no Fix there, as that text is committed already.
 
@@ -99,7 +113,7 @@ Where AI can help with something the IDE already shows, there's an action for it
 
 **What it sends:** the diff, with a few lines around each change; the errors and warnings the IDE shows in the changed files; the tests that failed in the last run; the breaking changes [Compare API with Released Version](packages.md) listed; and the repository's `AGENTS.md` files that hold for the changed files (or, without any, the rules file of one other agent). Nothing is built or run for it. It goes to your provider, or to the external agent picked in AI Chat. Files that are never sent (below) are named on the tab as not reviewed.
 
-**Limits:** AI can be wrong, and can miss things: check each comment. A review sends at most about 380,000 characters of diff, in up to 8 requests, and names the files that didn't fit. A folder in restricted mode isn't reviewed. The commits agents make with the IDE's tools aren't reviewed by the setting.
+**Limits:** AI can be wrong, and can miss things: check each comment. A review sends at most about 380,000 characters of diff, in up to 8 requests, and names the files that didn't fit; each request is a row of [AI Requests](#see-the-prompt-and-the-reply). A folder in restricted mode isn't reviewed. The commits agents make with the IDE's tools aren't reviewed by the setting.
 
 ## Agent mode
 
@@ -142,6 +156,7 @@ Tell the agent to skip any of this when you don't want it.
 | What | Tools |
 |---|---|
 | The solution and the editor | `get_solution`, `get_open_files`, `get_diagnostics`, `get_build_output`, `get_project_rules` (the [agent rules](#agent-rules) that hold for a file) |
+| What you sent | `get_context` (the details of a problem you handed over with [Send to Agent](#send-to-agent), by the ID in the prompt) |
 | Finding code | `find_symbols` (types, members and files by name, fuzzy: `OrdSvc` finds `OrderService`), `search_code` (Find in Files), `get_document_outline` |
 | Following code | `get_symbol_info` (signature and docs), `go_to_definition` (also into referenced assemblies), `find_references` (with read, write and declaration), `find_implementations`, `call_hierarchy` (callers or callees), `type_hierarchy` (base types or subtypes) |
 | Building and testing | `build` (the solution or a project), `run_tests` (all, a project's, by name, or the ones that failed) and `get_test_results` (failures with their messages and stacks) |
@@ -335,7 +350,7 @@ What Codalus can't check:
 When AI Chat has an external agent picked, that agent also answers the IDE's other AI features: [inline suggestions](#inline-suggestions), [next edit suggestions](#next-edit-suggestions) and every [AI action](#ai-actions). No provider is needed. Pick **Built-in** in AI Chat to go back to your provider for all of them.
 
 - **Actions that open in AI Chat** (Explain, Ask AI, Ask AI Why It Fails, Generate Tests, Summarize with AI) are questions in the agent's chat, with everything above: its steps, the preview, the approvals.
-- **Everything else** (suggestions while typing, the commit message, the pull request's text, Fix with AI) goes to a session of its own on the same agent process, never shown in the chat. It gets the same context a provider would (the same exclusions, redaction and size limits), and nothing else from the IDE: it has no `codalus mcp` tools, and Codalus refuses every file, command and permission request it makes, without asking you (the *AI* Output channel lists each one). As with any external agent, it can still read files by itself and sends what it has to its provider.
+- **Everything else** (suggestions while typing, the commit message, the pull request's text, Fix with AI) goes to a session of its own on the same agent process, never shown in the chat. It gets the same context a provider would (the same exclusions, redaction and size limits), and nothing else from the IDE: it has no `codalus mcp` tools, and Codalus refuses every file, command and permission request it makes, without asking you (the *AI* Output channel lists each one, and [AI Requests](#see-the-prompt-and-the-reply) shows them in the action's reply). As with any external agent, it can still read files by itself and sends what it has to its provider.
 - **Suggestions while typing** keep their own switches, off by default. Each pause in typing is a turn of the agent, which takes longer than a provider's completion and counts against your agent's plan or key, so it waits for a longer pause (1 second unless you set **Inline Suggestions Delay**) and uses a small model: the one you pick with **Suggestions:** in AI Chat's toolbar (shown while suggestions are on and the agent offers models; kept as `ai.agents.<agent>.suggestions.model`), or, on **Automatic**, one Codalus guesses by its name (*haiku*, *mini*, *flash*, *nano*, *lite*), else the chat's model. The *AI* Output channel says which it used. Actions use the chat's model.
 - The agent starts when a feature needs it, if AI Chat hasn't started it. While you type it never signs in; an action you choose asks, as a question in AI Chat does. In a folder where the agent may not run (not trusted, AI off, a remote window), suggestions don't show and an action says why.
 
@@ -359,23 +374,93 @@ AI Console runs a connected agent's own command-line interface (Claude's, Codex'
 
 **Pointing it at code.** **Add Selection to AI Console** and **Add File to AI Console** (the editor's **AI** menu, Solution Explorer's context menu, or a file dragged onto the console) type a reference into the prompt, such as `@src/App/Program.cs#L10-24` (as each CLI writes one), without sending it. The agent reads the file itself, from the disk: save first if you have unsaved changes. Files that are [never sent](#what-is-never-sent) aren't named.
 
+**Handing it a problem.** An error, a failed test, an exception, a slow request and more go to the console with [Send to Agent](#send-to-agent).
+
 **Where it runs.** Only where an external agent may: AI assistance on, the agent in your user settings, a trusted folder, and not a remote window. When that changes, the consoles end and the window says why; they come back when it may run them again.
 
 **Your own CLI.** An entry of `ai.agents` you wrote by hand names its CLI with `console`: `"console": "mycli"`, or `"console": { "command": "mycli", "args": ["chat"] }`. It runs as written, without the IDE's tools.
 
-**What it changed.** Each prompt's changes are listed in [Agent Changes](#agent-changes), to keep or undo change by change, or rewind.
+**What it changed.** Each prompt's changes are listed in [Agent Changes](#agent-changes), to keep or undo change by change, or rewind. The conversation's prompts, steps and commits stay in [Agent History](#agent-history).
 
 Not supported yet: find in a console, the IDE's tools and resuming for pi and OpenCode, and AI Console in remote windows.
 
 **While it works**, the IDE shows which files it's on, its plan and when it waits for you: [See what an agent is doing](#see-what-an-agent-is-doing).
+
+## Send to Agent
+
+**Send to Agent** (from 1.8) takes a problem the IDE shows to your agent, with what the IDE knows about it. It types a prompt into [AI Console](#ai-console), in the console you have selected or a new one, and doesn't send it: add what you want, then press Enter.
+
+| Where | What the agent gets |
+|---|---|
+| The Error List: a row's menu | The error or warning, with the code around it |
+| Test Explorer: a failed test's menu, or that of a class or project with failed tests | The message, expected and actual values, stack and output of each |
+| The exception helper | The exception, the call stack, the variables and the code around the statement |
+| The Call Stack: a frame's menu | Where the program stopped, with the stack and the variables |
+| Requests: a request's menu, or the button in its details | Its route, status and time, and its database and HTTP commands with their marks |
+| A CPU profiling report: the button above the views | The hot path and the top functions, of the time range and thread you selected |
+| Git Changes: a conflicted file's menu | The base, yours and theirs of each conflict |
+| Find Results: the menu | The matches shown |
+| The Output window: the menu | The selected text, or the channel's last lines |
+
+**From the keyboard:** `Shift+F10` opens a row's menu. **Tools > AI > Send to Agent**, also in the command palette, sends what the window you were in has selected; in the editor, it's the exception or statement the debugger stopped at, or else the problem on the caret's line. You can give the command (`ai.sendToAgent`) a key of its own.
+
+**What is typed** depends on the agent's CLI. One with [the IDE's tools](#the-ides-tools) (Claude, Codex, GitHub Copilot, goose) gets the problem's title and an ID, such as `ctx-3`, and reads the details with the tool `get_context`: as they were when you sent them, even if the program has gone on since. For the others (Gemini CLI, Grok Build, pi, OpenCode) the details themselves are typed, up to 6,000 characters. Without a connected CLI, they go into AI Chat's box.
+
+The IDE keeps the last 50 problems you sent, in memory, until you open another folder or close it. [What is never sent](#what-is-never-sent) holds here too: secrets are replaced, and an error or conflict in a file excluded from AI stays here, which the status bar says.
+
+## Agents: several tasks at once
+
+The **Agents** window (from 1.8; **View > Agents** or **Tools > AI > Agents**) runs agents on several tasks at the same time while you go on with your own work. Each task has a folder and a branch of its own (a Git [worktree](git.md#worktrees)), so agents don't edit over each other or over you. It needs a connected agent with a CLI ([Connecting one](#connecting-one)) and a folder in a Git repository.
+
+**Giving a task.** **New Task…** (or **New Agent Task…** in **Tools > AI** and the Command Palette) asks for the prompt, the agent and the branch to start from, your current one unless you pick another. `Ctrl+Enter` starts it. Codalus makes the branch `agent/<name>` and its folder in `<repository>-worktrees`, beside your repository, and starts the agent's own CLI there with your prompt. The task starts from the branch's last commit: New Task says so when you have uncommitted changes, which aren't in it. Files Git ignores, such as local settings, aren't in the new folder either.
+
+**Handing work over.** **Hand to Agent…** fills New Task from work the IDE already lists:
+
+| Where | The task |
+|---|---|
+| The [Task List](editing.md#bookmarks-and-the-task-list): a row's menu | Do what the `TODO` asks, and remove it |
+| Test Explorer: the menu of a failed test, or of a class or project with failed tests | Find out why it fails and fix it, with the messages, stacks and output |
+| [Work Items](git.md#github-azure-devops-and-gitlab): a row's menu, or the toolbar | Make the change the issue asks for, with its description |
+| The editor: **Tools > AI > Hand to Agent…** or the Command Palette | The `TODO` on the caret's line |
+
+Nothing starts yet: read the prompt, change what you want, then **Start**. Select several rows to hand them over together. Each is a task of its own, listed beside the prompt, where `Delete` leaves the selected one out; **Start 3 Tasks** starts them all, with the same agent and branch. You can hand over more while the form is open, up to 20 at once. The merge's suggested message is then the `TODO`, the test or the issue's title and number, not the whole prompt.
+
+An issue's description is somebody else's text, and the prompt tells the agent so. Read it before you start the task, above all in a public repository. Secrets are replaced, a long text is shortened, and a `TODO` in a file excluded from AI isn't handed over. The descriptions come from GitHub, GitLab and Azure DevOps (for a bug, its reproduction steps).
+
+[Send to Agent](#send-to-agent) is the other way round: it brings a problem to the agent you're talking to, in your own folder.
+
+**Following it.** The list says where each task is, and the status bar how many agents work and wait for you:
+
+| State | Meaning |
+|---|---|
+| Queued | Waits for its turn: at most 3 tasks work at once (`ai.tasks.maxRunning`) |
+| Working | Its agent is at work |
+| Waiting for you | It asks for a permission or an answer: answer in its console |
+| Ready | The agent is done, and its changes are for you to review |
+| Failed | The CLI ended with an error, which its console shows |
+| Stopped | You stopped it, or the IDE was closed. **Resume** goes on with its conversation, where the CLI can |
+
+The selected task shows its console, where you can also write to the agent, and the files it changed: double-click a file for its diff against the commit the task started from. When a task needs you, fails or is ready while you're elsewhere, a notification says so, and **Show** goes to it. Claude reports its state by itself; for the other CLIs a task stays **Working** until the CLI ends or you choose **Mark as Ready**.
+
+**Open in New Window** opens the task's folder in a window of its own, to build, run, test or debug what the agent did.
+
+**Finishing it:**
+
+- **Merge…** brings the work to your current branch as one commit, whose message is suggested and yours to edit. The task's folder and branch are then deleted, unless you clear the check box. If the same lines changed on your branch, the window lists the files that conflict before anything is touched: **Ask Claude to Resolve Them** (or your task's agent) has the agent merge your branch into the task, and **Merge and Resolve Here** leaves the conflicts to you, in Git Changes and the merge editor. Commit or unstage your staged changes first: a merge would take them in.
+- **Create Pull Request…** opens the [pull request](git.md) form for the task's branch, and pushes the branch when you create it.
+- **Discard…** deletes the folder, the branch and everything the agent did there, after asking.
+
+> **Each task is an external agent's own CLI: it uses its own provider and data policy, and changes files and runs commands itself, asking you in its console.** It runs only where AI Console may: AI assistance on, the agent in your user settings, a trusted folder.
+
+**Limits.** A task's agent doesn't get [the IDE's tools](#the-ides-tools), which act on the folder open in the window. Its turns aren't in [Agent Changes](#agent-changes): the task's changes are in its own list, and its prompts are in [Agent History](#agent-history). Tasks don't run in remote windows (WSL, SSH, containers). Each folder needs its own restore and build, which takes disk space and time.
 
 ## See what an agent is doing
 
 While an agent works, in [AI Console](#ai-console) or in AI Chat, the IDE shows what it does:
 
 - **Its files.** In Solution Explorer and on the document tabs, an eye marks a file the agent has read in this turn and a pencil one it has changed. A collapsed folder or project has the mark of what's inside it. The marks go when the turn ends; what it changed is then in [Agent Changes](#agent-changes).
-- **The lines it changes** light up for a moment in the editors you have open.
-- **Follow Agent** (the eye button in AI Console and AI Chat, **Tools > AI > Follow Agent**, or `ai.followAgent`; off by default) opens the file the agent reads or changes in the preview tab, at the line it's on. Your keyboard stays in the console. While you type or click in an editor it leaves the editors alone, until five seconds after.
+- **The lines it changes** light up for a moment in the editors you have open, and in a file Follow Agent opens.
+- **Follow Agent** (the eye button in AI Console and AI Chat, **Tools > AI > Follow Agent**, or `ai.followAgent`; off by default) opens the file the agent reads or changes in the preview tab, at the line it's on, with the lines it changed lit: those changed since you last saw the file, or since the turn began. (With Agent Changes off, a file you haven't seen in this turn opens at the line the agent says, with nothing lit.) Your keyboard stays in the console. While you type or click in an editor it leaves the editors alone, until five seconds after.
 - **Its plan**: the agent's plan or to-do list, with what's done and what it's on, beside the terminal in AI Console (when the window is wide enough) and above the prompt in AI Chat. It shows when the agent keeps one; Claude's newer models often work without a to-do list.
 - **The status bar** names each running agent and what it does (*Claude: reading Program.cs*), and says *Claude is waiting for you* when it asks for a permission or an answer. Click it, or use **AI: Show the Running Agent** in the Command Palette, to go to its console or chat.
 
@@ -417,7 +502,7 @@ Not supported yet: Agent Rules in remote windows. Other tools' rules files (Curs
 
 ## Agent Changes
 
-Agent Changes records what each agent turn changed, so you can review it change by change, keep or undo each one, and go back to before any turn. A turn is one prompt and the work the agent does to answer it: in [AI Console](#ai-console), and in AI Chat with an external agent or in [agent mode](#agent-mode). **View > Other Windows > Agent Changes** (also **Tools > AI**) lists the turns, newest first, each with its agent, prompt, time and the files it changed; a turn still running says *working…*.
+Agent Changes records what each agent turn changed, so you can review it change by change, keep or undo each one, and go back to before any turn. A turn is one prompt and the work the agent does to answer it: in [AI Console](#ai-console), and in AI Chat with an external agent or in [agent mode](#agent-mode). **Tools > AI > Agent Changes** lists the turns, newest first, each with its agent, prompt, time and the files it changed; a turn still running says *working…*.
 
 **Reviewing a turn.** Double-click a file (or select it and press `Enter`) to open its changes: a diff of the file before the turn and as the agent left it. Each change has **Keep** and **Undo** in its margin, on its context menu and for the selected lines, and **Keep File** and **Undo File** are on the diff's toolbar. A kept change stays in the file and leaves the review; an undone change leaves the file. **Keep** and **Undo** on the window's toolbar act on the selected file, or on every file of the selected turn. A reviewed file is greyed.
 
@@ -435,6 +520,28 @@ Agent Changes records what each agent turn changed, so you can review it change 
 
 Not supported yet: Agent Changes in remote windows, and rewinding the conversation (only the files go back).
 
+## Agent History
+
+**Agent History** (from 1.8; **View > Other Windows > Agent History**, also **Tools > AI** and the Command Palette) keeps what you asked agents and what they did, after the console is closed, so you can find out weeks later why a line is the way it is. It has the sessions of [AI Console](#ai-console), of AI Chat's external agents and [agent mode](#agent-mode), and of the [Agents window](#agents-several-tasks-at-once)'s tasks, for the folder or solution you have open.
+
+**A session** is one conversation. Select one to see each prompt with the files it changed and its steps (the files the agent read and changed, the commands it ran), and below them the commits that have its changes. A check mark in the list says that a commit does. **Search** finds sessions by the words of a prompt, a file or a command.
+
+- **Enter** or a double-click on a file opens what that prompt changed in it, before and after; on a commit, the [commit's details](git.md#history); on the steps, the steps. `Shift+F10` or a right-click also has **Open File** and **Copy**.
+- **Resume** goes on with the conversation in AI Console, for the CLIs that can (Claude and Grok Build).
+- **Delete Session** (`Delete`) and **Delete All Sessions…** ask first. Your files and commits stay as they are.
+
+**From a line or a commit to its prompt:**
+
+- [Blame](git.md#in-the-editor) shows an agent icon on the lines an agent wrote. The tooltip has the prompt, and a click opens it.
+- **Show Agent Session for Line** (right-click in the editor > Git, or the Command Palette) does it for the caret's line, committed or not.
+- A commit's details list its **Agent Sessions** beside its message.
+
+**How a commit is linked.** Codalus compares the lines a commit adds with the lines agents wrote, whoever commits: you in the IDE or in a terminal, or the agent. The link is kept on this computer only and nothing is added to the commit. It's found again after an amend or a rebase. To have the session named in the commit itself, turn on **Agent History: Name the Session in Commit Messages** (`ai.history.commitLine`): commits you make in the IDE that have an agent's changes get a line such as `Agent-Session: 7f3a19c2b4d0 (Claude)`, which everybody who reads the history sees.
+
+**What is kept.** The prompts, the steps and the text of the changed files before and after each prompt; never the agent's own words. Secrets are replaced with `[redacted]` in prompts and commands, and files that are [never sent](#what-is-never-sent) aren't kept. Everything is in your own state folder on this computer, not in your repository. A session stays as long as a commit has its changes; the others are deleted after 90 days (`ai.history.keepDays`). Turn it off with **Agent History** (`ai.history.enabled`) in **Tools > Options > AI**.
+
+**Limits.** The changed files come from [Agent Changes](#agent-changes), so with that turned off a session has its prompts and steps, but no files and no commits (a task of the Agents window has them either way). At most 200 files are kept for a prompt, and no text over 1 MB. A CLI that doesn't report its steps, any but Claude's, shows fewer of them. A prompt still running when you close the IDE isn't kept. Codalus can't resume a task's session from here: use the Agents window. Remote windows (WSL, SSH, containers) keep no sessions.
+
 ## What is never sent
 
 AI assistance has one gate that every request goes through:
@@ -447,7 +554,7 @@ AI assistance has one gate that every request goes through:
 
 **Size.** Up to 120,000 characters of context go with a question (`ai.chat.maxContextCharacters`). A longer file is cut, and the chat says so.
 
-**The request log.** **Tools > AI > Show AI Request Log** (or **Request Log** in AI Chat) opens the *AI* Output channel: each request's time, provider, model and size, which context went with it and which didn't, the redactions, and the tokens the provider reported. It lists names, never the content, and it stays on your machine.
+**The request log.** **Tools > AI > Show AI Request Log** (or **Request Log** in AI Chat) opens the *AI* Output channel: each request's time, provider, model and size, which context went with it and which didn't, the redactions, and the tokens the provider reported. It lists names, never the content, and it stays on your machine. To read what an AI action sent, word for word, open [AI Requests](#see-the-prompt-and-the-reply).
 
 ## Turning it off
 
@@ -478,9 +585,13 @@ AI assistance has one gate that every request goes through:
 | `ai.console.agent` | `""` | The agent whose CLI a new AI Console starts (AI Console writes it) |
 | `ai.followAgent` | `false` | [Follow Agent](#see-what-an-agent-is-doing): open the file a running agent reads or changes (user settings only) |
 | `ai.rules.check` | `true` | [Agent rules](#agent-rules): show what they name and isn't there in the editor and the Error List |
+| `ai.tasks.maxRunning` | `3` | How many tasks of the [Agents window](#agents-several-tasks-at-once) work at the same time; the others wait in the queue |
 | `ai.turns.enabled` | `true` | [Agent Changes](#agent-changes): a checkpoint before and after each agent turn |
 | `ai.turns.keepDays` | `30` | How many days a turn and its checkpoints are kept (user settings only) |
 | `ai.turns.maxSizeMB` | `1024` | The most disk space a workspace's checkpoints take; past it the oldest turns go first (user settings only) |
+| `ai.history.enabled` | `true` | [Agent History](#agent-history): keep each agent session, its prompts, steps and changes, on this computer |
+| `ai.history.keepDays` | `90` | How many days a session is kept when no commit has its changes |
+| `ai.history.commitLine` | `false` | Name the agent sessions in the message of the commits you make in the IDE |
 | `ai.openai.endpoint` | `https://api.openai.com/v1` | The OpenAI-compatible server |
 | `ai.ollama.endpoint` | `http://localhost:11434/v1` | Ollama's address |
 | `ai.anthropic.endpoint` | `https://api.anthropic.com` | Anthropic's API, or a gateway |

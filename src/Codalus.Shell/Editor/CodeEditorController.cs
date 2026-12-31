@@ -471,7 +471,7 @@ public sealed partial class CodeEditorController : IDisposable
         editorOptions.EnableEmailHyperlinks = false;
         editorOptions.AllowScrollBelowDocument = true;
         Editor.WordWrap = options.WordWrap;
-        Editor.ShowLineNumbers = options.LineNumbers;
+        Editor.ShowLineNumbers = options.LineNumbers && !_inDiff; // a diff has numbers of its own
         OrderMargins();
         OptionsApplied?.Invoke(this, EventArgs.Empty);
     }
@@ -606,7 +606,13 @@ public sealed partial class CodeEditorController : IDisposable
 
     private bool _grammarCheckScheduled;
 
-    private void OnViewAttached(object? sender, VisualTreeAttachmentEventArgs e) => ScheduleGrammarCheck();
+    private void OnViewAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        ScheduleGrammarCheck();
+
+        // A file the exception opened: its editor asked before it was in the window. After the layout, which places the helper.
+        Dispatcher.UIThread.Post(ShowExceptionHelperIfStopped, DispatcherPriority.Loaded);
+    }
 
     private void OnViewDetached(object? sender, VisualTreeAttachmentEventArgs e) => ScheduleGrammarCheck();
 
@@ -2776,11 +2782,42 @@ public sealed partial class CodeEditorController : IDisposable
         // Several changes at once end with the document's update: the lines are read after it.
         Ui.Post(() =>
         {
-            if (!_disposed && e.Offset + e.InsertionLength <= Model.Text.TextLength && _agentFlash.Show(e) is { } line && agents.IsFollowed(Model.Path))
+            if (_disposed || e.Offset + e.InsertionLength > Model.Text.TextLength || _agentFlash.Show(e) is not { } line)
+            {
+                return;
+            }
+
+            if (Editor.IsEffectivelyVisible)
+            {
+                agents.NoteSeen(Model.Path, Model.Text.Text);
+            }
+
+            if (agents.IsFollowed(Model.Path))
             {
                 Editor.ScrollToLine(line);
             }
         });
+    }
+
+    /// <summary>
+    /// Follow Agent opened the file after an agent changed it, so no edit of the open text lit its lines: they light now.
+    /// With <paramref name="scroll"/> the editor goes to the change at <paramref name="near"/> (the line the agent said it
+    /// changed), else to the first one.
+    /// </summary>
+    internal void ShowAgentChanges(IReadOnlyList<Codalus.Workbench.Git.LineChange> changes, int? near, bool scroll)
+    {
+        if (_disposed || changes.Count == 0)
+        {
+            return;
+        }
+
+        var count = Model.Text.LineCount;
+        _agentFlash.Show(changes.Where(c => c.Count > 0 && c.Line <= count).Select(c => (c.Line, Math.Min(c.Line + c.Count - 1, count))));
+        if (scroll)
+        {
+            var change = (near is { } line ? changes.FirstOrDefault(c => c.Line + Math.Max(c.Count, 1) > line) : null) ?? changes[0];
+            Navigate(new Position(Math.Min(change.Line, count) - 1, 0), focus: false);
+        }
     }
 
     /// <summary>A turn ended, or a change was kept or undone: the turn's sides are read again, with the markers.</summary>
@@ -2861,8 +2898,7 @@ public sealed partial class CodeEditorController : IDisposable
     {
         if (_blameMargin is not null)
         {
-            Editor.TextArea.LeftMargins.Remove(_blameMargin);
-            _blameMargin = null;
+            RemoveBlame();
             return;
         }
 
@@ -2876,12 +2912,50 @@ public sealed partial class CodeEditorController : IDisposable
         {
             var ranges = await _services.Git.BlameInRepositoryAsync(Model.Path, Model.Text.Text).ConfigureAwait(true);
             _blameMargin = new BlameMargin { Ranges = ranges };
+            _blameMargin.AgentClicked += (_, turn) => _services.AgentHistory?.Show(turn);
             Editor.TextArea.LeftMargins.Insert(0, _blameMargin);
+            ShowBlameAgents();
+            if (_services.AgentHistory is { } history)
+            {
+                history.Changed += OnAgentHistoryChanged;
+            }
         }
         catch (GitException ex)
         {
             _services.ShowMessage(Localizer.Format("msg.codeEditor.blameFailed", "Blame failed: {0}", ex.Message));
         }
+    }
+
+    private void RemoveBlame()
+    {
+        if (_blameMargin is null)
+        {
+            return;
+        }
+
+        Editor.TextArea.LeftMargins.Remove(_blameMargin);
+        _blameMargin = null;
+        if (_services.AgentHistory is { } history)
+        {
+            history.Changed -= OnAgentHistoryChanged;
+        }
+    }
+
+    private void OnAgentHistoryChanged(object? sender, EventArgs e) => ShowBlameAgents();
+
+    /// <summary>The blamed runs of lines that an agent wrote (M92).</summary>
+    private void ShowBlameAgents()
+    {
+        if (_blameMargin is not { } margin || _services.AgentHistory is not { } history)
+        {
+            return;
+        }
+
+        var lines = Model.Text.Text.Split('\n');
+        margin.Agents = margin.Ranges
+            .SelectMany(r => history.Wrote(r.IsUncommitted ? null : r.Commit, Model.Path, [.. lines.Skip(r.StartLine - 1).Take(r.LineCount)]).Select((t, i) => (Line: r.StartLine + i, Turn: t)))
+            .Where(l => l.Turn is not null)
+            .ToDictionary(l => l.Line, l => l.Turn!);
     }
 
     // ------------------------------------------------------------------ debugging
@@ -3200,13 +3274,17 @@ public sealed partial class CodeEditorController : IDisposable
         }
     }
 
-    /// <summary>The exception helper, when the program stopped on an exception at a line of this document.</summary>
-    public bool IsExceptionHelperOpen => _exceptionPopup?.IsOpen == true;
+    /// <summary>
+    /// The exception helper, when the program stopped on an exception at a line of this document. Open is on the screen: a
+    /// popup opened over a view that isn't in a window yet says it's open and shows nothing.
+    /// </summary>
+    public bool IsExceptionHelperOpen => _exceptionPopup is { IsOpen: true, Child: { } helper } && TopLevel.GetTopLevel(helper) is not null;
 
     private void ShowExceptionHelperIfStopped()
     {
         var debugger = _services.Debugger;
         if (_disposed || _exceptionPopup is not { } popup || debugger.CurrentStop is not { Reason: "exception" } stop || ReferenceEquals(stop, _exceptionShownFor)
+            || TopLevel.GetTopLevel(Editor.TextArea.TextView) is null // not in a window yet: OnViewAttached asks again
             || (CurrentDebugLine() ?? ThrowSiteLine()) is not { } line || line > Model.Text.LineCount)
         {
             return;
@@ -3610,11 +3688,7 @@ public sealed partial class CodeEditorController : IDisposable
         _services.Git.IndexChanged -= OnGitIndexChanged;
         Model.Text.TextChanged -= OnGitTextChanged;
         Editor.TextArea.LeftMargins.Remove(_gitMargin);
-        if (_blameMargin is not null)
-        {
-            Editor.TextArea.LeftMargins.Remove(_blameMargin);
-        }
-
+        RemoveBlame();
         if (_attached)
         {
             _dockable.Detach(this);

@@ -36,6 +36,9 @@ public sealed partial class ShellHost
     private UiDebouncer _agentDiskChanges = null!;
     private AgentFileEvent? _follow;
     private string? _followed;
+
+    /// <summary>The files Follow Agent showed while agents run, as the user last saw them: what changed since lights up.</summary>
+    private readonly Dictionary<string, string> _followSeen = new(AgentActivity.PathComparer);
     private long _usedEditor = long.MinValue / 2;
     private int _agentEditing;
     private bool _readingDiskChanges;
@@ -53,12 +56,24 @@ public sealed partial class ShellHost
         _agentActivityChanged = Debouncer(ShowAgentActivity, TimeSpan.FromMilliseconds(80), TimeSpan.FromMilliseconds(250));
         _agentFollow = Debouncer(() => _ = FollowAgentAsync(), TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(700));
         _agentDiskChanges = Debouncer(() => _ = ReadAgentDiskChangesAsync(), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4));
-        AgentActivity.Changed += (_, _) => _agentActivityChanged.Request();
+        AgentActivity.Changed += (_, _) =>
+        {
+            _agentActivityChanged.Request();
+            if (AgentActivity.Running.Count == 0)
+            {
+                Ui.Post(_followSeen.Clear); // the user edits between turns: the next one starts from its checkpoint
+            }
+        };
         AgentActivity.FileTouched += (_, e) => Ui.Post(() =>
         {
             if (FollowsAgent)
             {
-                _follow = e;
+                // A change read again before it was shown is still to show.
+                if (_follow is not { Mark: AgentFileMark.Changed } next || e.Mark == AgentFileMark.Changed || !AgentActivity.PathComparer.Equals(next.Path, e.Path))
+                {
+                    _follow = e;
+                }
+
                 _agentFollow.Request();
             }
         });
@@ -82,6 +97,7 @@ public sealed partial class ShellHost
         if (!follows)
         {
             (_follow, _followed) = (null, null);
+            _followSeen.Clear();
         }
     }
 
@@ -108,6 +124,7 @@ public sealed partial class ShellHost
         if (ClaudeToolHook.Read(hook) is { } report)
         {
             AgentActivity.Report(source, report);
+            AddAgentHistoryStep(source, report);
         }
     }
 
@@ -152,6 +169,11 @@ public sealed partial class ShellHost
             var path = WorkspacePath(relative, Solutions.Solution?.Directory);
             if (File.Exists(path))
             {
+                if (source != ChatTurnSource)
+                {
+                    AddAgentHistoryStep(source, new AgentReport(AgentDoing.Reading, path)); // AI Chat's own steps have it
+                }
+
                 AgentActivity.Report(source, new AgentReport(null) { Files = [(path, AgentFileMark.Read, args.TryGetProperty("line", out var line) && line.ValueKind == JsonValueKind.Number && line.TryGetInt32(out var at) && at > 0 ? at : null)] });
             }
         }
@@ -315,6 +337,14 @@ public sealed partial class ShellHost
 
     bool Editor.IEditorAgentChanges.IsFollowed(string path) => FollowsAgent && _followed is { } followed && Editor.SolutionPaths.Comparer.Equals(followed, path);
 
+    void Editor.IEditorAgentChanges.NoteSeen(string path, string text)
+    {
+        if (FollowsAgent)
+        {
+            _followSeen[path] = text;
+        }
+    }
+
     /// <summary>
     /// Opens the file the agent touched last, in the preview tab. The focus stays where it is, except in the editor whose
     /// tab the file takes: there it goes along, or keys would go nowhere. While the user types or clicks in an editor it
@@ -341,12 +371,78 @@ public sealed partial class ShellHost
             return;
         }
 
+        // An open editor lights an agent's edit as it's made. A file opened after it, or one behind another tab, hasn't shown it.
+        var shown = ActiveEditor is { Controller: not null } active && Editor.SolutionPaths.Comparer.Equals(active.Model.Path, file.Path);
+        var used = _usedEditor;
+        var before = file.Mark == AgentFileMark.Changed && !shown ? TextBeforeChangeAsync(file) : Task.FromResult<string?>(null);
         _followed = file.Path;
         var focused = ActiveEditor?.Controller?.Editor.TextArea.IsKeyboardFocusWithin == true;
         var opened = await OpenFileAsync(file.Path, preview: true, at: file.Line is { } line ? new LanguageServices.Protocol.Position(line - 1, 0) : null, textEditor: true, focus: focused).ConfigureAwait(true);
         if (focused && opened is not null && ActiveEditor == opened)
         {
             Layout.OpenDocument(opened, preview: true, focus: true); // a preview tab doesn't take the focus by itself
+        }
+
+        if (opened is null)
+        {
+            return;
+        }
+
+        if (shown)
+        {
+            // Lit before Follow Agent was on it: it scrolls there now.
+            if (file.Mark == AgentFileMark.Changed && opened.Controller is { AgentFlash.Lit: [var lit, ..] } controller)
+            {
+                controller.Editor.ScrollToLine(lit.First);
+            }
+
+            return;
+        }
+
+        await ShowFollowedChangesAsync(opened, file, before, () => _usedEditor == used).ConfigureAwait(true);
+    }
+
+    /// <summary>Lights what the agent changed in a file Follow Agent just opened, and scrolls to it unless the user is in an editor by now.</summary>
+    private async Task ShowFollowedChangesAsync(Editor.CodeEditorDocument opened, AgentFileEvent file, Task<string?> before, Func<bool> scrolls)
+    {
+        IReadOnlyList<LineChange> changes = [];
+        if (await before.ConfigureAwait(true) is { } old && await opened.ControllerAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true) is not null)
+        {
+            var text = opened.Model.Text.Text;
+            changes = await Task.Run(() => LineDiff.Changes(LineDiff.Lines(old.TrimStart('\uFEFF')), LineDiff.Lines(text.TrimStart('\uFEFF')))).ConfigureAwait(true);
+        }
+
+        // The agent, or the user, may be on another file by now; and an edit made meanwhile lights itself.
+        if (_followed is { } followed && Editor.SolutionPaths.Comparer.Equals(followed, file.Path) && ActiveEditor == opened)
+        {
+            _followSeen[file.Path] = opened.Model.Text.Text;
+            opened.Controller?.ShowAgentChanges(changes, file.Line, scrolls());
+        }
+    }
+
+    /// <summary>
+    /// The file's text before the agent's change: as the user last saw it while following, else as it was before the turn.
+    /// Null when neither is known (Agent Changes off, a file the checkpoints leave out).
+    /// </summary>
+    private async Task<string?> TextBeforeChangeAsync(AgentFileEvent file)
+    {
+        if (_followSeen.TryGetValue(file.Path, out var seen))
+        {
+            return seen;
+        }
+
+        if (CurrentAgentTurns is not { } turns || turns.Turns.LastOrDefault(t => t.Source == file.Source && t.IsRunning) is not { } turn)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await turns.TextBeforeAsync(turn, file.Path, _lifetime.Token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is GitException or IOException or UnauthorizedAccessException or OperationCanceledException or InvalidOperationException)
+        {
+            return null; // the file still opens, at the line the agent said
         }
     }
 }

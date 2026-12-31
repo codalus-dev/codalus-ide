@@ -281,7 +281,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         _connection.OnRequest(Methods.MetadataText, json.MetadataTextParams, json.MetadataText, (p, _) => Task.FromResult(MetadataFeature.Text(p.TextDocument.Uri)!));
         OnDocument(Methods.SourceGeneratedText, json.SourceGeneratedTextParams, json.SourceGeneratedText, p => p.TextDocument,
             (document, _, ct) => GeneratedTextAsync(document, ct), null);
-        _connection.OnRequest(Methods.GeneratedDocuments, json.GeneratedDocumentsParams, json.GeneratedDocumentsResult, (p, ct) => GeneratedDocumentsAsync(p.Project, ct));
+        _connection.OnRequest(Methods.GeneratedDocuments, json.GeneratedDocumentsParams, json.GeneratedDocumentsResult, GeneratedDocumentsAsync);
         _connection.OnRequest(Methods.Browse, json.BrowseParams, json.BrowseResult, async (p, ct) =>
             ProjectOf(p.Project) is { } project ? await ObjectBrowserFeature.BrowseAsync(project, p, ct).ConfigureAwait(false) : new BrowseResult([]));
         _connection.OnRequest(Methods.BrowseDescribe, json.BrowseDescribeParams, json.BrowseDescription, async (p, ct) =>
@@ -342,7 +342,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         // references" for the first seconds after a solution opened. Without a command, a lens is asked for again: the
         // status that follows each update of the projects says when.
         _connection.OnRequest(Methods.CodeLensResolve, json.CodeLens, json.CodeLens, (lens, ct) =>
-            _workspace.Loading ? Task.FromResult(lens) : CodeLensFeature.ResolveAsync(_workspace.CurrentSolution, lens, ct));
+            _workspace.Loading ? Task.FromResult(lens) : CodeLensFeature.ResolveAsync(_workspace.CurrentSolution, lens, ct, _workspace.FindAsync));
         OnDocument(Methods.SelectionRange, json.SelectionRangeParams, json.SelectionRangeArray, p => p.TextDocument,
             async (document, p, ct) => await EditingFeatures.SelectionRangesAsync(document, p.Positions, ct).ConfigureAwait(false), []);
         OnDocument(Methods.CodeCleanup, json.CodeCleanupParams, json.WorkspaceEdit, p => p.TextDocument,
@@ -364,7 +364,7 @@ internal sealed class LanguageServer : IAsyncDisposable
             ProjectId? project = null;
             if (p.TextDocument is { } identifier)
             {
-                if (await WorkspaceManager.FindDocumentAsync(solution, identifier.Uri, ct).ConfigureAwait(false) is not { } document)
+                if (await _workspace.FindAsync(solution, identifier.Uri, ct).ConfigureAwait(false) is not { } document)
                 {
                     return new CodeMetricsResult([]);
                 }
@@ -570,7 +570,7 @@ internal sealed class LanguageServer : IAsyncDisposable
                     : empty!;
             }
 
-            if (await WorkspaceManager.FindDocumentAsync(solution, identifier.Uri, ct).ConfigureAwait(false) is not { } document)
+            if (await _workspace.FindAsync(solution, identifier.Uri, ct).ConfigureAwait(false) is not { } document)
             {
                 return empty!;
             }
@@ -666,7 +666,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         // The answer from the syntax alone, with the version of the text it is for; null where there is none.
         async Task<(TResult? Partial, VersionStamp Text)> SyntacticAsync(TParams p, CancellationToken ct)
         {
-            if (await WorkspaceManager.FindDocumentAsync(_workspace.CurrentSolution, where(p).Uri, ct).ConfigureAwait(false) is not { } document)
+            if (await _workspace.FindAsync(_workspace.CurrentSolution, where(p).Uri, ct).ConfigureAwait(false) is not { } document)
             {
                 return (default, default);
             }
@@ -680,7 +680,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         {
             if (computing!.TryRemove(path, out var earlier) && !earlier.Full.IsFaulted && !earlier.Full.IsCanceled
                 && EqualityComparer<TParams>.Default.Equals(earlier.Params, p)
-                && await WorkspaceManager.FindDocumentAsync(_workspace.CurrentSolution, where(p).Uri, ct).ConfigureAwait(false) is { } current
+                && await _workspace.FindAsync(_workspace.CurrentSolution, where(p).Uri, ct).ConfigureAwait(false) is { } current
                 && await current.GetTextVersionAsync(ct).ConfigureAwait(false) == earlier.Text)
             {
                 Interlocked.Increment(ref _reusedColdAnswers);
@@ -708,7 +708,7 @@ internal sealed class LanguageServer : IAsyncDisposable
                     : empty!;
             }
 
-            if (await WorkspaceManager.FindDocumentAsync(solution, where(p).Uri, ct).ConfigureAwait(false) is { } document)
+            if (await _workspace.FindAsync(solution, where(p).Uri, ct).ConfigureAwait(false) is { } document)
             {
                 return await handler(document, p, ct).ConfigureAwait(false) ?? empty!;
             }
@@ -787,17 +787,17 @@ internal sealed class LanguageServer : IAsyncDisposable
         return new DocumentOptions(insertSpaces, tabSize, indentSize, newLine);
     }
 
-    /// <summary>The workspace's project of a project file (its first target framework's).</summary>
+    /// <summary>The workspace's project of a project file (the active target framework's).</summary>
     private Project? ProjectOf(string projectPath)
     {
         var full = Path.GetFullPath(projectPath);
         return _workspace.CurrentSolution.Projects.FirstOrDefault(p => p.FilePath is { } file && Paths.Comparer.Equals(Path.GetFullPath(file), full));
     }
 
-    /// <summary>A project's source-generated files (of its first target framework's project), by generator.</summary>
-    private async Task<GeneratedDocumentsResult> GeneratedDocumentsAsync(string projectPath, CancellationToken cancellationToken)
+    /// <summary>A project's source-generated files, of the target framework it's loaded for or the one its inputs are for, by generator.</summary>
+    private async Task<GeneratedDocumentsResult> GeneratedDocumentsAsync(GeneratedDocumentsParams parameters, CancellationToken cancellationToken)
     {
-        if (ProjectOf(projectPath) is not { } project)
+        if ((parameters.Inputs is { } inputs ? await _workspace.FrameworkProjectAsync(inputs, cancellationToken).ConfigureAwait(false) : ProjectOf(parameters.Project)) is not { } project)
         {
             return new GeneratedDocumentsResult([]);
         }
@@ -814,7 +814,7 @@ internal sealed class LanguageServer : IAsyncDisposable
             .OrderBy(d => d.Assembly, StringComparer.OrdinalIgnoreCase).ThenBy(d => d.HintName, StringComparer.OrdinalIgnoreCase)]);
     }
 
-    private static async Task<SourceGeneratedText?> GeneratedTextAsync(Document document, CancellationToken cancellationToken)
+    private async Task<SourceGeneratedText?> GeneratedTextAsync(Document document, CancellationToken cancellationToken)
     {
         if (document is not SourceGeneratedDocument generated)
         {
@@ -824,7 +824,7 @@ internal sealed class LanguageServer : IAsyncDisposable
         // The virtual path is <base>/<generator assembly>/<generator type>/<hint name>.
         var text = await generated.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var generator = Path.GetFileName(Path.GetDirectoryName(generated.FilePath)) ?? string.Empty;
-        return new SourceGeneratedText(text.ToString(), generated.HintName, generator);
+        return new SourceGeneratedText(text.ToString(), generated.HintName, generator, document.Project.FilePath, _workspace.FrameworkOf(document.Project));
     }
 
     /// <summary>

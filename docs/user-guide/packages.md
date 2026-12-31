@@ -9,7 +9,7 @@ Open it for a project with **Manage NuGet Packages…** (the project's or its De
 | Tab | Shows |
 |---|---|
 | **Browse** | Packages from your sources. Type to search; press `Enter` to search at once. Choose a source or *All sources*, and tick **Include prerelease** for previews. |
-| **Installed** | The project's top-level packages and, below them, its **transitive packages** (restored as dependencies of others). Select a transitive package to see **why it is there**: every chain of dependencies that brings it in. |
+| **Installed** | The project's top-level packages and, below them, its **transitive packages**: those it gets without referencing them, each with what it comes from ([Where a package comes from](#where-a-package-comes-from)). |
 | **Updates** | Packages with a newer version. Tick the ones to update and click **Update**. |
 | **Consolidate** | (Solution only) Packages used at different versions in different projects. |
 
@@ -38,6 +38,16 @@ Packages that require **licence acceptance** ask before they are installed. Afte
 The project file is edited exactly as `dotnet add package` and `dotnet remove package` would edit it, with its formatting kept.
 
 To see a package's place in the whole solution, with every path to it, use the [dependency graph](architecture.md#the-dependency-graph).
+
+### Where a package comes from
+
+A project gets more packages than it references: its packages bring theirs, and so do the projects it references. Codalus IDE names the source of each one: the package or project **your project references itself** that brings it in. A package can have more than one.
+
+- **In Solution Explorer**, a project's **Dependencies → Transitive Packages** lists them all by name, each with its version and, at the right, its source. The tooltip names every source. Expand a package to see the way to it, from your project's reference down to the package. A project with several target frameworks has a list under each. Search Solution Explorer for a package to find every project that gets it. The context menu has **Show in NuGet Package Manager** and **Show in Dependency Graph**.
+- **In the package manager's Installed tab**, a project's transitive packages say *from …* under their names. **Group by: Source** puts them under each package and project that brings them in; one with several sources is under each. The filter box finds a source's name too: type a referenced project's name to see everything it brings.
+- **Why is this package here?** in the details shows every way to the selected package as a tree. **Show in Dependency Graph** draws them for the whole solution, and **Show in Solution Explorer** goes to the package in the project's list.
+
+The list comes from the last restore, so a project that isn't restored doesn't have one. Neither does a .NET Framework project with `packages.config`: that file names every package, whoever needs it.
 
 ### Central Package Management
 

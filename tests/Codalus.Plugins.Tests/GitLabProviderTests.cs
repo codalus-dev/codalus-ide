@@ -109,7 +109,7 @@ public sealed class GitLabProviderTests : IAsyncLifetime
                 return MockHttpResponse.Json("""[ { "name": "build", "stage": "build", "status": "success", "web_url": "j1" }, { "name": "test", "stage": "test", "status": "failed", "web_url": "j2" }, { "name": "deploy", "stage": "deploy", "status": "manual" } ]""");
             case ("GET", ProjectPath + "/issues"):
                 return request.QueryValue("assignee_username") == "ada"
-                    ? MockHttpResponse.Json("""[ { "iid": 31, "title": "Prices round wrong", "state": "opened", "web_url": "i31", "issue_type": "issue", "assignees": [ { "username": "ada" } ] } ]""")
+                    ? MockHttpResponse.Json("""[ { "iid": 31, "title": "Prices round wrong", "description": "Half a cent is lost.", "state": "opened", "web_url": "i31", "issue_type": "issue", "assignees": [ { "username": "ada" } ] } ]""")
                     : MockHttpResponse.Json(request.QueryValue("search") == "cart"
                         ? """[ { "iid": 32, "title": "Cart empties itself", "state": "opened", "web_url": "i32", "issue_type": "incident" } ]"""
                         : "[]");
@@ -201,7 +201,7 @@ public sealed class GitLabProviderTests : IAsyncLifetime
     public async Task Issues_and_publishing()
     {
         await _provider.SignInWithTokenAsync("glpat-mock", Ct);
-        Assert.Equal(["#31"], (await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { AssignedToMe = true }, Ct)).Select(i => i.Reference));
+        Assert.Equal([("#31", "Half a cent is lost.")], (await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { AssignedToMe = true }, Ct)).Select(i => (i.Reference, i.Description)));
         Assert.Equal(["31"], (await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { Text = "31" }, Ct)).Select(i => i.Number));
         var incident = Assert.Single(await _provider.GetWorkItemsAsync(Repository, new WorkItemQuery { Text = "cart" }, Ct));
         Assert.Equal("Incident", incident.Type);

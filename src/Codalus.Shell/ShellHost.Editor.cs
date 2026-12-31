@@ -829,7 +829,7 @@ public sealed partial class ShellHost : IEditorServices
         }
         else if (await client.SourceGeneratedTextAsync(uri, CancellationToken.None).ConfigureAwait(true) is { } generated)
         {
-            model = CodeDocument.ReadOnly(DocumentUris.GeneratedPath(uri)!, uri, generated.Text, "generated");
+            model = CodeDocument.ReadOnly(DocumentUris.GeneratedPath(uri)!, uri, generated.Text, GeneratedLabel(generated));
         }
         else
         {
@@ -848,6 +848,12 @@ public sealed partial class ShellHost : IEditorServices
 
         return view;
     }
+
+    /// <summary>What the tab says: of a multi-targeted project the framework too, as each one has a file of that name (#943).</summary>
+    private string GeneratedLabel(SourceGeneratedText generated) =>
+        generated is { Project: { } project, TargetFramework: { } framework } && Solutions.Projects.TryGetValue(project, out var info) && info.TargetFrameworks.Length > 1
+            ? $"generated, {framework}"
+            : "generated";
 
     private UiDebouncer? _generatedDocuments;
     private CancellationTokenSource? _generatedDocumentsCts;
@@ -1116,6 +1122,7 @@ public sealed partial class ShellHost : IEditorServices
     /// <summary>Forgets a model no editor shows: the language service closes its file, and its watcher stops.</summary>
     private void Forget(CodeDocument model)
     {
+        model.Work?.Cancel(); // a fix for it would have nowhere to go
         _models.Remove(model.IsReadOnly ? model.Uri : model.Path);
         lock (_snapshots)
         {
@@ -1320,7 +1327,7 @@ public sealed partial class ShellHost : IEditorServices
 
     public ProjectContext? ProjectContextOf(CodeDocument document) =>
         (_contextIndex ??= ContextIndex()).TryGetValue(document.Path, out var project)
-            ? new ProjectContext(project.Path, project.Name, project.TargetFrameworks, Solutions.ActiveFramework(project.Path) ?? project.TargetFrameworks[0])
+            ? new ProjectContext(project.Path, project.Name, project.TargetFrameworks, Solutions.EditorFramework(project.Path) ?? project.TargetFrameworks[0])
             : null;
 
     /// <summary>

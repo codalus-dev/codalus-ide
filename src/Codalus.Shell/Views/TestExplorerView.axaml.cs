@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Codalus.Shell.Controls;
+using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Testing;
@@ -208,8 +209,18 @@ public sealed partial class TestExplorerView : UserControl, IPaneView
             }
         }
 
-        menu.Open(List.ContainerFromItem(row) ?? List);
-        e.Handled = true;
+        // One failed test, or every failed one of a class, a project or the solution.
+        if (SendToAgentActions.IsAvailable && shell.HasFailedTests(keys))
+        {
+            menu.Items.Add(SendToAgentActions.Item(TestExplorerViewModel.ToolWindowId));
+        }
+
+        if (HandToAgentActions.IsAvailable && shell.HasFailedTests(keys))
+        {
+            menu.Items.Add(HandToAgentActions.Item(TestExplorerViewModel.ToolWindowId));
+        }
+
+        Controls.MenuEntry.OpenRowMenu(menu, List, e);
     }
 
     private void Copy(string text)

@@ -409,14 +409,16 @@ internal sealed partial class AzureDevOpsProvider : HostingProviderBase
         JsonElement items;
         try
         {
-            items = await GetAsync(() => $"{ServerUrl}/{Esc(organization)}/_apis/wit/workitems?ids={string.Join(',', ids)}&fields=System.Id,System.Title,System.State,System.WorkItemType,System.AssignedTo&errorPolicy=omit&{ApiVersion}", cancellationToken).ConfigureAwait(false);
+            items = await GetAsync(() => $"{ServerUrl}/{Esc(organization)}/_apis/wit/workitems?ids={string.Join(',', ids)}&fields=System.Id,System.Title,System.State,System.WorkItemType,System.AssignedTo,System.Description&errorPolicy=omit&{ApiVersion}", cancellationToken).ConfigureAwait(false);
         }
         catch (HostingHttpException ex) when (ex.Status == 404)
         {
             return [];
         }
 
-        return [.. items.Items("value").Where(i => i.ValueKind == JsonValueKind.Object).Select(i =>
+        var listed = items.Items("value").Where(i => i.ValueKind == JsonValueKind.Object).ToList();
+        var steps = await ReproductionStepsAsync(organization, [.. listed.Where(i => string.IsNullOrEmpty(i.Str("fields", "System.Description"))).Select(i => i.Str("id")).OfType<string>()], cancellationToken).ConfigureAwait(false);
+        return [.. listed.Select(i =>
         {
             var id = i.Str("id") ?? string.Empty;
             return new WorkItem(id, i.Str("fields", "System.Title") ?? string.Empty, "#" + id, $"{ServerUrl}/{Esc(organization)}/{Esc(project)}/_workitems/edit/{id}")
@@ -424,8 +426,33 @@ internal sealed partial class AzureDevOpsProvider : HostingProviderBase
                 State = i.Str("fields", "System.State"),
                 Type = i.Str("fields", "System.WorkItemType"),
                 AssignedTo = i.Str("fields", "System.AssignedTo", "displayName"),
+                Description = HtmlText.ToPlainText(i.Str("fields", "System.Description") is { Length: > 0 } description ? description : steps.GetValueOrDefault(id)),
             };
         })];
+    }
+
+    /// <summary>
+    /// What bugs say instead of a description. The field is asked for by itself: a process without it refuses the whole
+    /// request, and the list is worth more than these.
+    /// </summary>
+    private async Task<Dictionary<string, string>> ReproductionStepsAsync(string organization, IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    {
+        const string Field = "Microsoft.VSTS.TCM.ReproSteps";
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            var items = await GetAsync(() => $"{ServerUrl}/{Esc(organization)}/_apis/wit/workitems?ids={string.Join(',', ids)}&fields=System.Id,{Field}&errorPolicy=omit&{ApiVersion}", cancellationToken).ConfigureAwait(false);
+            return items.Items("value").Where(i => i.ValueKind == JsonValueKind.Object && i.Str("fields", Field) is { Length: > 0 })
+                .ToDictionary(i => i.Str("id") ?? string.Empty, i => i.Str("fields", Field)!, StringComparer.Ordinal);
+        }
+        catch (HostingHttpException)
+        {
+            return [];
+        }
     }
 
     // ------------------------------------------------------------------ publishing

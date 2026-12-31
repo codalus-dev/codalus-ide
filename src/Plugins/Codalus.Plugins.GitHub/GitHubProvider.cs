@@ -292,6 +292,7 @@ internal sealed class GitHubProvider : HostingProviderBase
                 State = i.Str("state"),
                 Type = i.Get("pull_request") is null ? "Issue" : "Pull request",
                 AssignedTo = string.Join(", ", i.Items("assignees").Select(a => a.Str("login")).OfType<string>()) is { Length: > 0 } assignees ? assignees : null,
+                Description = i.Str("body"),
             })
             .Where(i => !query.AssignedToMe || i.Type == "Issue")
             .Take(query.Limit)];

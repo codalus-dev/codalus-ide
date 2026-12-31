@@ -121,10 +121,11 @@ internal sealed partial class SmokeTest
     /// busy machine's delays too, as users feel them, except where the machine starves threads (<paramref name="starvesThreads"/>).
     /// There the limit is for the app's own part, up to <see cref="SweepStarvedMilliseconds"/> in all: the wait without
     /// the pause when no gen2 collection ran, and at most what the UI thread ran (<paramref name="uiRan"/>, when known)
-    /// when the cores were at least 90% busy (<paramref name="coresBusy"/>, in percent). What that lets through there, a
-    /// blocked UI thread on a busy machine or a longer pause, the same sweep still fails on the other machines.
+    /// when the cores were at least 90% busy (<paramref name="coresBusy"/>, in percent) or macOS left the UI thread asleep in
+    /// its event wait (<paramref name="leftAsleep"/>). What that lets through there, a blocked UI thread on a busy machine
+    /// or a longer pause, the same sweep still fails on the other machines.
     /// </summary>
-    internal static bool SweepStalledTooLong(double stallMilliseconds, double gcPauseOfStall, int gen2Collections, double? uiRan, double? coresBusy, TimeSpan limit, bool starvesThreads)
+    internal static bool SweepStalledTooLong(double stallMilliseconds, double gcPauseOfStall, int gen2Collections, double? uiRan, double? coresBusy, bool leftAsleep, TimeSpan limit, bool starvesThreads)
     {
         if (stallMilliseconds <= limit.TotalMilliseconds)
         {
@@ -137,7 +138,7 @@ internal sealed partial class SmokeTest
         }
 
         var own = gen2Collections == 0 ? stallMilliseconds - gcPauseOfStall : stallMilliseconds;
-        if (coresBusy >= 90 && uiRan is { } ran)
+        if ((coresBusy >= 90 || leftAsleep) && uiRan is { } ran)
         {
             own = Math.Min(own, ran);
         }
@@ -1269,7 +1270,7 @@ internal sealed partial class SmokeTest
 
         var firstRun = _sweepRan.Add(command.Id);
         var (stallLimit, limitFor) = SweepStallLimit(command.Id, firstRun);
-        if (problem is null && SweepStalledTooLong(stall, _sweepStall.GcPauseOfMaxMilliseconds, GC.CollectionCount(2) - gcMark.Gen2, _sweepStall.UiRanInMaxMilliseconds, _sweepStall.CoresBusyInMaxPercent, stallLimit, s_sweepStarvesThreads))
+        if (problem is null && SweepStalledTooLong(stall, _sweepStall.GcPauseOfMaxMilliseconds, GC.CollectionCount(2) - gcMark.Gen2, _sweepStall.UiRanInMaxMilliseconds, _sweepStall.CoresBusyInMaxPercent, _sweepStall.LeftAsleepInMax, stallLimit, s_sweepStarvesThreads))
         {
             problem = $"the UI thread stalled for {stall:0} ms (over {stallLimit.TotalMilliseconds:0} ms for {limitFor}; the GC paused {gcPause:0} ms of the run{(gc is null ? string.Empty : ": " + gc)}; it ran {_sweepStall.JobOfMax ?? "unsampled"}{(_sweepStall.CpuOfMax is { } cpu ? "; " + cpu : string.Empty)}{SweepStallStacks(command.Id, entry)}{(shell.Terminals.TakeSlowCalls() is { Count: > 0 } slow ? "; the terminals' slow calls: " + string.Join(", ", slow) : string.Empty)})";
 
@@ -2128,6 +2129,7 @@ internal sealed partial class SmokeTest
         private string? _maxCpu;
         private double? _maxUiRan;
         private double? _maxCoresBusy;
+        private bool _maxLeftAsleep;
         private string? _maxStack;
         private string? _maxThreads;
         private int _probes;
@@ -2455,6 +2457,13 @@ internal sealed partial class SmokeTest
             return true;
         }
 
+        /// <summary>
+        /// Whether the main queue's block of <paramref name="probe"/>'s wait ran well before the probe's job did (100 ms, a
+        /// sample's length): the main thread was awake then, and the rest of the wait was Avalonia's or the app's.
+        /// </summary>
+        private static bool MainQueueRanBefore(long probe, long answeredAt) =>
+            Volatile.Read(ref s_mainQueueRanFor) == probe && Stopwatch.GetElapsedTime(Volatile.Read(ref s_mainQueueRanAt), answeredAt).TotalMilliseconds > 100;
+
         /// <summary>What the main dispatch queue's block of a wait did: when it ran, against the probe's answer.</summary>
         private static string MainQueueReport(long probe, long sentAt, long answeredAt)
         {
@@ -2480,6 +2489,10 @@ internal sealed partial class SmokeTest
 
         [LibraryImport(CoreFoundation)]
         private static partial nint CFRunLoopCopyCurrentMode(nint runLoop);
+
+        [LibraryImport(CoreFoundation)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static partial bool CFRunLoopIsWaiting(nint runLoop);
 
         [LibraryImport(CoreFoundation)]
         [return: MarshalAs(UnmanagedType.U1)]
@@ -2615,6 +2628,23 @@ internal sealed partial class SmokeTest
             }
         }
 
+        /// <summary>
+        /// Whether macOS left the UI thread asleep through the longest wait, though it had been woken: at every sample the
+        /// main run loop was in its event wait (<c>CFRunLoopIsWaiting</c>, false while any code of the app's runs or blocks),
+        /// and a block sent straight to the main dispatch queue didn't run before the probe's job either. The Intel Mac's
+        /// machine did that for a second with its cores 3, 12 and 51% busy (runs 49542024115, 52705725405, 49648927085).
+        /// </summary>
+        public bool LeftAsleepInMax
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _maxLeftAsleep;
+                }
+            }
+        }
+
         public double MaxMilliseconds
         {
             get
@@ -2731,6 +2761,7 @@ internal sealed partial class SmokeTest
                 _maxCpu = null;
                 _maxUiRan = null;
                 _maxCoresBusy = null;
+                _maxLeftAsleep = false;
                 _maxStack = null;
                 _maxThreads = null;
             }
@@ -2765,6 +2796,7 @@ internal sealed partial class SmokeTest
                 Dictionary<string, int>? kernel = null;
                 string? stack = null, threads = null;
                 var samples = 0;
+                var asleep = 0;
                 var macSampled = false;
                 long probeNumber = Volatile.Read(ref _probesSent);
                 long mainQueueSentAt = 0;
@@ -2798,6 +2830,12 @@ internal sealed partial class SmokeTest
                         if (KernelState() is { } state)
                         {
                             state += MainRunLoopMode() is { } mode ? " in " + mode : string.Empty;
+                            if (OperatingSystem.IsMacOS() && CFRunLoopIsWaiting(CFRunLoopGetMain()))
+                            {
+                                state += ", asleep in its event wait";
+                                asleep++;
+                            }
+
                             kernel ??= new(StringComparer.Ordinal);
                             kernel[state] = kernel.GetValueOrDefault(state) + 1;
                             if (samples == 2 && state[0] is 'S' or 'D' && _uiThreadId is > 0 and var id)
@@ -2821,6 +2859,7 @@ internal sealed partial class SmokeTest
                 var gcPause = GC.GetTotalPauseDuration() - gcBefore;
                 var (cpuAfter, machineAfter, faultsAfter) = samples > 0 ? (UiThreadCpuMilliseconds(), MachineTimes(), PageFaults()) : (null, null, null);
                 double? coresBusy = machineBefore is { } mb && machineAfter is { } ma && ma.Total > mb.Total ? 100.0 * (ma.Busy - mb.Busy) / (ma.Total - mb.Total) : null;
+                var leftAsleep = mainQueueSentAt != 0 && asleep == samples && !MainQueueRanBefore(probeNumber, Interlocked.Read(ref answered));
                 var busiest = ticks > Stopwatch.Frequency && coresBusy >= 90 ? BusiestProcesses() : null;
                 lock (_gate)
                 {
@@ -2845,6 +2884,7 @@ internal sealed partial class SmokeTest
                         _maxThreads = threads;
                         _maxUiRan = cpuBefore is { } ranBefore && cpuAfter is { } ranAfter ? ranAfter.Total - ranBefore.Total : null;
                         _maxCoresBusy = coresBusy;
+                        _maxLeftAsleep = leftAsleep;
                         _maxCpu = cpuBefore is { } a && cpuAfter is { } b
                             ? $"the UI thread ran {b.Total - a.Total:0} ms of it ({b.Kernel - a.Kernel:0} ms in the kernel)"
                               + (coresBusy is { } cores ? $", the machine's cores were {cores:0}% busy" : string.Empty)

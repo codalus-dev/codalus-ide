@@ -286,6 +286,44 @@ public sealed class SolutionTreeTests
     }
 
     [Fact]
+    public void Every_target_framework_has_its_analyzers()
+    {
+        // Only the framework the language service sees had them, and the others said nothing (#943).
+        var project = P("Lib", "Lib.csproj");
+        ReferenceInfo Framework(string tfm) => new(ReferenceKinds.Framework, "Microsoft.NETCore.App", null, null, tfm, true);
+        var info = new ProjectInfo(project, "Lib", ProjectStates.Loaded, null, ["net10.0", "net11.0", "net472"], "Library", [], [Framework("net10.0"), Framework("net11.0"), Framework("net472")], [], Restored: true);
+        CompilerInputsInfo Inputs(string tfm, string state, params string[] analyzers) =>
+            new(project, tfm, "C#", state, state == CompilerInputStates.Ok ? null : "NETSDK1005: no target\nmore", [.. analyzers.Select(a => "/analyzer:" + P("packs", a + ".dll"))], [], null, null);
+        var solution = new SolutionInfo(P("Lib.slnx"), "slnx", [], [new SolutionProjectInfo(project, "Lib", null, null)], [], new("Debug", "Any CPU"), true);
+        var cache = new SolutionTreeCache();
+        ExplorerNode[] Analyzers(CompilerInputsInfo? active, params CompilerInputsInfo[] others)
+        {
+            var options = new ExplorerOptions { FrameworkInputs = new Dictionary<string, IReadOnlyList<CompilerInputsInfo>> { [project] = others } };
+            var inputs = active is null ? null : new Dictionary<string, CompilerInputsInfo> { [project] = active };
+            var root = SolutionTree.Build(solution, new Dictionary<string, ProjectInfo> { [project] = info }, inputs, options, cache);
+            return [.. root.Children.Single().Children.Single(n => n.Kind == ExplorerNodeKind.Dependencies).Children.Select(f => f.Children.SingleOrDefault(n => n.Name == "Analyzers")).OfType<ExplorerNode>()];
+        }
+
+        Assert.Empty(Analyzers(null)); // the project's own design-time build hasn't come
+
+        // The others' are to be asked for: their groups are there, with nothing in them.
+        var active = Inputs("net10.0", CompilerInputStates.Ok, "Ten");
+        var groups = Analyzers(active);
+        Assert.Equal([null, "net11.0", "net472"], groups.Select(g => g.OtherFramework));
+        Assert.Equal(["Ten"], groups[0].Children.Select(c => c.Name));
+        Assert.All(groups[1..], g => Assert.Empty(g.Children));
+
+        // Asked for: each has its own, and says so when it has none or can't be read.
+        groups = Analyzers(active, Inputs("net11.0", CompilerInputStates.Ok, "Eleven"), Inputs("net472", CompilerInputStates.Ok));
+        Assert.Equal(["Eleven"], groups[1].Children.Select(c => c.Name));
+        Assert.Equal("net11.0", groups[1].Children[0].OtherFramework);
+        Assert.Equal((ExplorerNodeKind.Message, "No analyzers", false), (groups[2].Children.Single().Kind, groups[2].Children[0].Name, groups[2].IsWarning));
+        groups = Analyzers(active, Inputs("net472", CompilerInputStates.Failed));
+        Assert.True(groups[2].IsWarning);
+        Assert.Equal("The analyzers couldn't be read: NETSDK1005: no target", groups[2].Children.Single().Name);
+    }
+
+    [Fact]
     public void Show_All_Files_dims_node_modules_vs_and_idea_with_what_is_in_them_even_when_they_hold_items()
     {
         // A plain SDK project's default globs take all of node_modules as items: in Show All Files it showed at full

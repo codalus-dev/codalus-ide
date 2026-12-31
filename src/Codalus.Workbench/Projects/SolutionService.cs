@@ -433,13 +433,28 @@ public sealed class SolutionService : IAsyncDisposable
     public Task RestoreAsync(string? path, CancellationToken cancellationToken) =>
         InvokeAsync(ProjectMethods.Restore, new RestoreParams(path), ProjectJsonContext.Default.RestoreParams, cancellationToken);
 
-    /// <summary>The target framework the language service sees for a multi-targeted project.</summary>
+    /// <summary>
+    /// The target framework a multi-targeted project runs, publishes and hot-reloads for: the picked one, else its first.
+    /// The editor may have it open for another (<see cref="EditorFramework"/>).
+    /// </summary>
     public string? ActiveFramework(string projectPath)
     {
         var frameworks = _projects.TryGetValue(projectPath, out var project) ? project.TargetFrameworks : [];
         return _activeFrameworks.TryGetValue(projectPath, out var framework) && (frameworks.Length == 0 || frameworks.Contains(framework, StringComparer.OrdinalIgnoreCase))
             ? framework // a kept choice the project no longer targets falls back to its first framework
             : frameworks.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The target framework the language service has a multi-targeted project open for: the picked one, else the one the
+    /// build host found from the projects that use it (#943), which its compiler inputs say; its first until they come.
+    /// </summary>
+    public string? EditorFramework(string projectPath)
+    {
+        var frameworks = _projects.TryGetValue(projectPath, out var project) ? project.TargetFrameworks : [];
+        return Find(_activeFrameworks.GetValueOrDefault(projectPath)) ?? Find(_compilerInputs.GetValueOrDefault(projectPath)?.TargetFramework) ?? frameworks.FirstOrDefault();
+
+        string? Find(string? framework) => frameworks.FirstOrDefault(f => f.Equals(framework, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The target frameworks chosen for multi-targeted projects (kept with the solution).</summary>
@@ -450,6 +465,13 @@ public sealed class SolutionService : IAsyncDisposable
         await InvokeAsync(ProjectMethods.SetActiveFramework, new SetActiveFrameworkParams(projectPath, targetFramework), ProjectJsonContext.Default.SetActiveFrameworkParams, cancellationToken).ConfigureAwait(false);
         _activeFrameworks[projectPath] = targetFramework;
     }
+
+    /// <summary>
+    /// The compiler inputs of one target framework of a project, whichever one the language service sees (#943): a
+    /// design-time build of it, unless the build host has its last one.
+    /// </summary>
+    public Task<CompilerInputsInfo> FrameworkInputsAsync(string projectPath, string targetFramework, CancellationToken cancellationToken) =>
+        Connection.InvokeAsync(ProjectMethods.FrameworkInputs, new FrameworkInputsParams(projectPath, targetFramework), ProjectJsonContext.Default.FrameworkInputsParams, ProjectJsonContext.Default.CompilerInputsInfo, cancellationToken);
 
     /// <summary>Runs design-time builds again (one project, or every project when null).</summary>
     public Task DesignTimeBuildAsync(string? projectPath, CancellationToken cancellationToken) =>

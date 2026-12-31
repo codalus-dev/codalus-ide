@@ -111,9 +111,6 @@ public sealed class PackageService
     public async Task<IReadOnlyList<ProjectPackages>> InstalledAsync(string? project, CancellationToken cancellationToken) =>
         (await _solutions.RequestAsync(PackageMethods.Installed, new InstalledPackagesParams(project), Json.InstalledPackagesParams, Json.InstalledPackagesResult, cancellationToken).ConfigureAwait(false)).Projects;
 
-    public async Task<IReadOnlyList<PackageWhyPath>> WhyAsync(string project, string id, CancellationToken cancellationToken) =>
-        (await _solutions.RequestAsync(PackageMethods.Why, new PackageWhyParams(project, id), Json.PackageWhyParams, Json.PackageWhyResult, cancellationToken).ConfigureAwait(false)).Paths;
-
     /// <summary>Adds or updates a package reference in each project.</summary>
     public Task<IReadOnlyList<string>> InstallAsync(IReadOnlyList<PackageEditTarget> projects, string id, string version, bool versionOverride, CancellationToken cancellationToken) =>
         InstallAsync(projects, id, version, versionOverride, developmentDependency: false, cancellationToken);
@@ -195,7 +192,7 @@ internal sealed class PackageChanges(Action announce)
     /// <summary>A project was evaluated: whether its packages changed, which announces them once the burst settles.</summary>
     public bool Observe(ProjectInfo project)
     {
-        var key = project.Restored + "|" + string.Join(';', project.References.Where(r => r.Kind == ReferenceKinds.Package).Select(r => $"{r.Name}/{r.Version}/{r.TargetFramework}").Order(StringComparer.Ordinal));
+        var key = project.Restored + "|" + string.Join(';', project.References.Where(r => r.Kind == ReferenceKinds.Package).Select(r => $"{r.Name}/{r.Version}/{r.TargetFramework}").Order(StringComparer.Ordinal)) + "|" + Graph(project);
         if (_keys.TryGetValue(project.Path, out var known) && known == key)
         {
             return false;
@@ -215,6 +212,40 @@ internal sealed class PackageChanges(Action announce)
 
         _ = AnnounceWhenQuietAsync();
         return true;
+    }
+
+    /// <summary>
+    /// The restored graph as one number: a referenced project's packages change what this one gets, and from where, with
+    /// its own references as they were.
+    /// </summary>
+    private static int Graph(ProjectInfo project)
+    {
+        var hash = new HashCode();
+        foreach (var package in project.Packages)
+        {
+            hash.Add(package.TargetFramework, StringComparer.Ordinal);
+            hash.Add(package.Name, StringComparer.Ordinal);
+            hash.Add(package.Version, StringComparer.Ordinal);
+            AddAll(package.Dependencies);
+        }
+
+        foreach (var referenced in project.ReferencedProjects)
+        {
+            hash.Add(referenced.TargetFramework, StringComparer.Ordinal);
+            hash.Add(referenced.Path, StringComparer.Ordinal);
+            AddAll(referenced.Dependencies);
+        }
+
+        return hash.ToHashCode();
+
+        void AddAll(string[] names)
+        {
+            hash.Add(names.Length);
+            foreach (var name in names)
+            {
+                hash.Add(name, StringComparer.Ordinal);
+            }
+        }
     }
 
     /// <summary>Forgets the projects (another solution): their first evaluations announce again.</summary>

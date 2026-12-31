@@ -85,14 +85,29 @@ public sealed class MauiPreviewerShellTests
         await ShellFixture.PumpUntil(() => shell?.Controller is not null);
         try
         {
-            await ShellFixture.PumpUntil(() => f.Shell.PreviewedPath == shell!.Model.Path && preview.Error is null && f.Shell.PreviewedTarget?.Assembly == string.Empty && preview.FrameCount > frames, seconds: 120);
+            // The status names the file once its load succeeded; a frame alone can come before the load's error (nightly, run 52787117293).
+            await ShellFixture.PumpUntil(() => f.Shell.PreviewedPath == shell!.Model.Path && preview.FrameCount > frames && preview.Status.StartsWith("AppShell.xaml:", StringComparison.Ordinal), seconds: 120);
         }
         catch (Xunit.Sdk.XunitException)
         {
             Assert.Fail($"No frame of AppShell.xaml: {preview.Status} {preview.Error}\n{f.Shell.PreviewerLog.GetText()}");
         }
 
+        // It shows the library's page: the previewer was told where the library's build is.
+        Assert.Equal(string.Empty, f.Shell.PreviewedTarget?.Assembly);
+        var library = Assert.Single(f.Shell.PreviewedTarget!.Libraries);
+        Assert.Equal("MauiViews.dll", Path.GetFileName(library));
+        Assert.True(File.Exists(library), library);
+        Assert.DoesNotContain("Could not locate type", f.Shell.PreviewerLog.GetText(), StringComparison.Ordinal);
+
         Assert.Same(builds, f.Shell.Builds.LastBuild);
+
+        // The library is built again: the preview uses the new one by itself.
+        session = f.Shell.Previewer.Session!;
+        File.AppendAllText(Path.Combine(folder, "MauiViews", "Views", "TodoPage.xaml.cs"), "\n// changed\n");
+        Assert.True((await f.Shell.Builds.BuildAsync("Rebuild", Path.Combine(folder, "MauiViews", "MauiViews.csproj"), CancellationToken.None)).Succeeded, f.Shell.Builds.Channel.GetText());
+        await ShellFixture.PumpUntil(() => f.Shell.Previewer.Session is { } next && next != session && preview.Status.StartsWith("AppShell.xaml:", StringComparison.Ordinal), seconds: 60);
+        Assert.Null(preview.Error);
         f.Shell.Layout.CloseToolWindow(XamlPreviewViewModel.ToolWindowId);
     }
 }

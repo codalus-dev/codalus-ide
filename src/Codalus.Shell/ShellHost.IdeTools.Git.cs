@@ -589,7 +589,7 @@ public sealed partial class ShellHost
             throw new IdeToolException("Nothing is staged: stage files with git_stage, or pass all: true.");
         }
 
-        await Git.CommitAsync(message, amend: false, all: false, cancellationToken).ConfigureAwait(true);
+        await Git.CommitAsync(await WithAgentSessionLineAsync(Git, message, all: false).ConfigureAwait(true), amend: false, all: false, cancellationToken).ConfigureAwait(true);
         var head = await Git.ResolveAsync("HEAD", cancellationToken).ConfigureAwait(true) ?? "";
         var subject = message.Split('\n')[0].Trim();
         var sb = new StringBuilder(string.Create(CultureInfo.InvariantCulture,

@@ -32,6 +32,8 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
                 OnPropertyChanged(nameof(Name));
                 OnPropertyChanged(nameof(Detail));
                 OnPropertyChanged(nameof(HasDetail));
+                OnPropertyChanged(nameof(Source));
+                OnPropertyChanged(nameof(HasSource));
                 OnPropertyChanged(nameof(ToolTip));
                 OnPropertyChanged(nameof(Icon));
                 OnPropertyChanged(nameof(IsWarning));
@@ -57,13 +59,18 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
 
     public bool HasDetail => _node.Detail is not null;
 
+    /// <summary>What brings a transitive package in, at the row's right edge.</summary>
+    public string? Source => _node.Source;
+
+    public bool HasSource => _node.Source is not null;
+
     /// <summary>
-    /// The row's tooltip: the path, or for a message (a project's reason it can't build, M43a) its whole text, which
+    /// The row's tooltip: the node's own text, the path, or for a message (a project's reason it can't build, M43a) its whole text, which
     /// trims in a narrow pane (M34g). A file with a source control glyph says what it means on a second line (#357).
     /// </summary>
-    public string? ToolTip => _node.Path is { } path
+    public string? ToolTip => _node.Tip ?? (_node.Path is { } path
         ? string.Join('\n', new[] { path, GitDescription(_gitState), AgentMarkTip }.OfType<string>())
-        : _node.Kind == ExplorerNodeKind.Message ? _node.Name : null;
+        : _node.Kind == ExplorerNodeKind.Message ? _node.Name : null);
 
     /// <summary>
     /// The source control state of the row's file (#357): a file's or solution item's, a project's project file and the
@@ -192,7 +199,7 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
     {
         get
         {
-            var detail = _node.Detail is { } d ? " " + d : string.Empty;
+            var detail = (_node.Detail is { } d ? " " + d : string.Empty) + (_node.Source is { } source ? ", " + Localizer.Format("packageOrigins.from", "from {0}", source) : string.Empty);
             var warning = _node.IsWarning ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameWarning", "warning") : string.Empty;
             var excluded = _node.IsExcluded ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameNotInProject", "not in the project") : string.Empty;
             var git = GitDescription(_gitState) is { } state ? ", " + state : string.Empty;
@@ -208,7 +215,7 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
 /// folder as it is on disk, each folder listed once it's expanded (M57). TODO(issue): multi-selection. (Open documents whose files were deleted are flagged in their tabs.)
 /// </summary>
 #pragma warning disable CA1001 // The disk listings' token sources are only cancelled (a newer listing, Show All Files off, the solution closed), never waited on: no handle to free.
-public sealed class SolutionExplorerViewModel : ObservableObject
+public sealed partial class SolutionExplorerViewModel : ObservableObject
 #pragma warning restore CA1001
 {
     public const string ToolWindowId = "solutionExplorer";
@@ -397,7 +404,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 });
             }
         };
-        solutions.CompilerInputsChanged += (_, _) => QueueRefresh();
+        solutions.CompilerInputsChanged += (_, inputs) =>
+        {
+            QueueRefresh();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnFrameworkInputsOutdated(inputs));
+        };
         solutions.SolutionChanged += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(OnSolutionChangedForDisk);
         solutions.HostRestarted += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(OnHostRestarted);
         solutions.ProjectChanged += (_, project) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -507,12 +518,14 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             ForgetFolderListings();
             _folderViewOf = null;
             _analyzersFound.Clear();
+            ForgetFrameworks(null);
             return;
         }
 
         // The projects the solution lost lose their listings (and what a batch on its way brings for them); the ones it
         // gained are listed once they've loaded.
         var projects = solution.Projects.Select(p => p.Path).ToHashSet(SolutionService.PathComparer);
+        ForgetFrameworks(projects);
         foreach (var gone in _diskFolders.Keys.Where(p => !projects.Contains(p)).ToList())
         {
             _disk.Remove(gone);
@@ -582,6 +595,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     {
         RefreshDisk(project);
         FindMissingAnalyzers();
+        RefreshFrameworksAfterBuild();
     }
 
     /// <summary>
@@ -1775,6 +1789,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     {
         _shell.Workbench.Context.Set("explorerItemKind", value is null ? null : KindKey(value.Node.Kind));
         _shell.Workbench.Context.Set("explorerItemIsProjectReference", value?.Node is { Kind: ExplorerNodeKind.Dependency } n && n.Id.Contains("|project|", StringComparison.Ordinal));
+        _shell.Workbench.Context.Set("explorerItemIsPackage", value is not null && IsPackage(value.Node));
         _shell.Workbench.Context.Set("explorerProjectUnloaded", value?.Node.IsUnloaded == true);
         _shell.Workbench.Context.Set("explorerProjectNonSdkStyle", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } nonSdk } && _shell.Solutions.Projects.TryGetValue(nonSdk, out var nonSdkInfo) && nonSdkInfo.IsNonSdkStyle);
         // A C# or Visual Basic project: its code can be linked to a layer diagram (M78b).
@@ -1847,6 +1862,15 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                             && SolutionService.PathComparer.Equals(row.Node.Path, _startupProject);
         }
     }
+
+    /// <summary>Whether a node is a package: one a project references, one another package needs, or a transitive one with the steps to it.</summary>
+    internal static bool IsPackage(ExplorerNode node) => node switch
+    {
+        { Kind: ExplorerNodeKind.TransitivePackage } => true,
+        { Kind: ExplorerNodeKind.PackagePathStep, Path: null } => true,
+        { Kind: ExplorerNodeKind.Dependency, ProjectPath: not null } => node.Id.Contains("|" + ReferenceKinds.Package + "|", StringComparison.Ordinal),
+        _ => false,
+    };
 
     public static string KindKey(ExplorerNodeKind kind) => kind switch
     {
@@ -1935,6 +1959,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             : SolutionTree.Build(solution, solutions.Projects, WithAnalyzersFound(solutions.CompilerInputs), new ExplorerOptions
             {
                 DiskEntries = _showAllFiles ? _disk : null,
+                FrameworkInputs = _frameworkInputs,
             }, _treeCache));
         OnPropertyChanged(nameof(HasSolution));
         OnPropertyChanged(nameof(ShowsTree));
@@ -2095,6 +2120,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         {
             _searchRowsFor = filter;
             _searchCollapsed.Clear(); // another search: its rows start expanded (the same one found again keeps them)
+            _searchExpanded.Clear();
         }
 
         _searchRows = rows;
@@ -2113,7 +2139,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
 
         var selectedId = _selected?.Id;
-        Rows.Reset(ShownSearchRows().Select(r => new ExplorerRowViewModel(r.Node, r.Depth, !_searchCollapsed.Contains(r.Node.Id), ProjectInfoOf, GitStateOf)));
+        Rows.Reset(ShownSearchRows().Select(r => new ExplorerRowViewModel(r.Node, r.Depth, ShowsExpanded(r.Node), ProjectInfoOf, GitStateOf)));
         MarkStartupProject();
         Selected = selectedId is null ? null : Rows.FirstOrDefault(r => r.Id == selectedId);
         AfterRefresh(reveal);
@@ -2148,9 +2174,12 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
         var at = rows.Count;
         var any = false;
-        foreach (var child in node.Children)
+        if (!IsPackagePath(node)) // the way to a package isn't searched: a referenced project's name is on the way to each of its packages
         {
-            any |= FlattenMatching(child, depth + 1, filter, rows, stale);
+            foreach (var child in node.Children)
+            {
+                any |= FlattenMatching(child, depth + 1, filter, rows, stale);
+            }
         }
 
         // A listing's cut row shows with the matches: what it cut wasn't searched (M57).
@@ -2185,9 +2214,53 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
             hiddenBelow = _searchCollapsed.Contains(row.Node.Id) ? row.Depth : int.MaxValue;
             shown.Add(row);
+            if (IsPackagePath(row.Node))
+            {
+                AddPath(row.Node, row.Depth);
+            }
         }
 
         return shown;
+
+        void AddPath(ExplorerNode node, int depth)
+        {
+            if (_searchExpanded.Contains(node.Id))
+            {
+                foreach (var step in node.Children)
+                {
+                    shown.Add((step, depth + 1));
+                    AddPath(step, depth + 1);
+                }
+            }
+        }
+    }
+
+    /// <summary>A transitive package or a step to it: what is under it is the way from the project to the package.</summary>
+    private static bool IsPackagePath(ExplorerNode node) => node.Kind is ExplorerNodeKind.TransitivePackage or ExplorerNodeKind.PackagePathStep;
+
+    // In a search, the transitive packages found start collapsed, and so do the steps to them: the search didn't look there.
+    private readonly HashSet<string> _searchExpanded = new(StringComparer.Ordinal);
+
+    /// <summary>The most steps that open with a transitive package: a small graph's paths show whole, a large one's as they're opened.</summary>
+    internal const int OpenedSteps = 100;
+
+    /// <summary>A transitive package opens down to itself: a path is mostly one chain, with nothing to choose at each step.</summary>
+    private static void OpenPath(ExplorerNode package, HashSet<string> expanded)
+    {
+        var pending = new Queue<ExplorerNode>(package.Children);
+        for (var opened = 0; opened < OpenedSteps && pending.TryDequeue(out var step); opened++)
+        {
+            if (step.Children.Count == 0)
+            {
+                continue;
+            }
+
+            expanded.Add(step.Id);
+            foreach (var next in step.Children)
+            {
+                pending.Enqueue(next);
+            }
+        }
     }
 
     /// <summary>The search's folders collapsed above the node with <paramref name="id"/> expand; whether one did.</summary>
@@ -2196,14 +2269,17 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         var expanded = false;
         foreach (var ancestor in PathTo(id)?.SkipLast(1) ?? [])
         {
-            expanded |= _searchCollapsed.Remove(ancestor.Id);
+            expanded |= IsPackagePath(ancestor) ? _searchExpanded.Add(ancestor.Id) : _searchCollapsed.Remove(ancestor.Id);
         }
 
         return expanded;
     }
 
     /// <summary>A row shows expanded: in the search's rows unless collapsed there, else when it's in the expanded ones.</summary>
-    private bool ShowsExpanded(string id) => _searchRows is not null ? !_searchCollapsed.Contains(id) : _expanded.Contains(id);
+    private bool ShowsExpanded(ExplorerNode node) =>
+        _searchRows is null ? _expanded.Contains(node.Id)
+        : IsPackagePath(node) ? _searchExpanded.Contains(node.Id)
+        : !_searchCollapsed.Contains(node.Id);
 
     /// <summary>
     /// Updates <see cref="Rows"/> in place: only the changed middle part is replaced, with one removal and one insertion,
@@ -2217,7 +2293,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         while (prefix < rows.Count && prefix < Rows.Count && Rows[prefix].Id == rows[prefix].Node.Id && Rows[prefix].Depth == rows[prefix].Depth)
         {
             Rows[prefix].Node = rows[prefix].Node;
-            Rows[prefix].IsExpanded = ShowsExpanded(rows[prefix].Node.Id);
+            Rows[prefix].IsExpanded = ShowsExpanded(rows[prefix].Node);
             prefix++;
         }
 
@@ -2228,12 +2304,12 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         {
             var row = Rows[Rows.Count - 1 - suffix];
             row.Node = rows[rows.Count - 1 - suffix].Node;
-            row.IsExpanded = ShowsExpanded(row.Id);
+            row.IsExpanded = ShowsExpanded(row.Node);
             suffix++;
         }
 
         Rows.RemoveRange(prefix, Rows.Count - suffix - prefix);
-        Rows.InsertRange(prefix, rows.Skip(prefix).Take(rows.Count - suffix - prefix).Select(r => new ExplorerRowViewModel(r.Node, r.Depth, ShowsExpanded(r.Node.Id), ProjectInfoOf, GitStateOf)).ToList());
+        Rows.InsertRange(prefix, rows.Skip(prefix).Take(rows.Count - suffix - prefix).Select(r => new ExplorerRowViewModel(r.Node, r.Depth, ShowsExpanded(r.Node), ProjectInfoOf, GitStateOf)).ToList());
 
         MarkStartupProject();
         var before = _selected;
@@ -2255,6 +2331,21 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         if (_searchRows is not null)
         {
             // The search's rows: only what is shown changes; the tree's own expansion, and its listings, stay as they were.
+            if (IsPackagePath(row.Node))
+            {
+                if (row.HasChildren && (expanded ? _searchExpanded.Add(row.Id) : _searchExpanded.Remove(row.Id)))
+                {
+                    if (expanded && row.Node.Kind == ExplorerNodeKind.TransitivePackage)
+                    {
+                        OpenPath(row.Node, _searchExpanded);
+                    }
+
+                    Apply(ShownSearchRows());
+                }
+
+                return;
+            }
+
             if (row.HasChildren && (expanded ? _searchCollapsed.Remove(row.Id) : _searchCollapsed.Add(row.Id)))
             {
                 Apply(ShownSearchRows());
@@ -2267,9 +2358,13 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         {
             _ = LoadMembersAsync(file);
         }
-        else if (expanded && IsAnalyzer(row.Node) && !_generated.ContainsKey(row.Node.ProjectPath!))
+        else if (expanded && IsAnalyzer(row.Node) && !_generated.ContainsKey(GeneratedKey(row.Node)))
         {
-            _ = LoadGeneratedAsync(row.Node.ProjectPath!);
+            _ = LoadGeneratedAsync(row.Node.ProjectPath!, row.Node.OtherFramework);
+        }
+        else if (expanded && IsOtherFrameworksAnalyzers(row.Node) && NeedsFramework(row.Node))
+        {
+            _ = LoadFrameworkAsync(row.Node.ProjectPath!, row.Node.OtherFramework!);
         }
         else if (expanded && IsUnlisted(row.Node))
         {
@@ -2288,6 +2383,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             // The folder view (M57): the folder is listed now, and so are the listed folders shown again below it, whose
             // rows show at once from their last listings while the new ones come.
             QueueFolderListings([folder, .. _folders.Keys.Where(f => f.Length > folder.Length && IsInFolder(f, folder) && IsShownFolder(f))]);
+        }
+
+        if (expanded && row.Node.Kind == ExplorerNodeKind.TransitivePackage)
+        {
+            OpenPath(row.Node, _expanded);
         }
 
         // Only the row's own rows change: the tree isn't built again (unless a search's matches are still being found).
@@ -2340,7 +2440,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
     }
 
-    public void Toggle(ExplorerRowViewModel row) => SetExpanded(row, !ShowsExpanded(row.Id));
+    public void Toggle(ExplorerRowViewModel row) => SetExpanded(row, !ShowsExpanded(row.Node));
 
     /// <summary>
     /// Collapses every folder, project and solution folder. During a search, those in the search's rows, down to the top
@@ -2351,6 +2451,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         _syncWhenListed = null;
         if (_searchRows is { } search)
         {
+            _searchExpanded.Clear();
             _searchCollapsed.UnionWith(search.Where(r => r.Depth > 0 && r.Node.Children.Count > 0).Select(r => r.Node.Id));
             Apply(ShownSearchRows());
             return;
@@ -2395,6 +2496,27 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
         _pendingReveal = id;
         Reveal(id);
+    }
+
+    /// <summary>
+    /// Selects a package that a project gets without referencing it, in its Transitive Packages; false when the project
+    /// doesn't have it. The Solution view shows, without the search box's text, which could hide it.
+    /// </summary>
+    public bool RevealTransitivePackage(string project, string package)
+    {
+        if (ProjectInfoOf(project) is not { } info || SolutionTree.TransitivePackageId(info, package) is not { } id)
+        {
+            return false;
+        }
+
+        ClearFilter();
+        if (IsFolderView)
+        {
+            SetFolderView(false);
+        }
+
+        RevealWhenAvailable(id);
+        return true;
     }
 
     /// <summary>
@@ -2469,6 +2591,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return [node];
         }
 
+        if (IsPackagePath(node) && !id.StartsWith(node.Id + "|", StringComparison.Ordinal))
+        {
+            return null; // the steps to another package, made when they're asked for
+        }
+
         foreach (var child in node.Children)
         {
             if (Path(child, id) is { } path)
@@ -2503,6 +2630,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         if (IsAnalyzer(node))
         {
             return WithGeneratedFiles(node);
+        }
+
+        if (IsOtherFrameworksAnalyzers(node))
+        {
+            return WithFrameworkAnalyzers(node);
         }
 
         if (node.IsUnlisted)
@@ -2670,6 +2802,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
 
     // ------------------------------------------------------------------ generated sources under analyzers (deferred from M12a)
 
+    // By project, and for the analyzers of a framework the language service doesn't see, by project and framework.
     private readonly Dictionary<string, IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo>> _generated = new(SolutionService.PathComparer);
     private readonly HashSet<string> _loadingGenerated = new(SolutionService.PathComparer);
     private int _generatedVersion; // moves with each change, so an answer from before one isn't kept
@@ -2681,11 +2814,11 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     private ExplorerNode WithGeneratedFiles(ExplorerNode node)
     {
         var project = node.ProjectPath!;
-        if (!_generated.TryGetValue(project, out var documents))
+        if (!_generated.TryGetValue(GeneratedKey(node), out var documents))
         {
             if (_expanded.Contains(node.Id))
             {
-                _ = LoadGeneratedAsync(project);
+                _ = LoadGeneratedAsync(project, node.OtherFramework);
             }
 
             return node with { Children = [new ExplorerNode(node.Id + "|generated-loading", ExplorerNodeKind.Message, Localizer.Get("msg.solutionExplorer.loadingMembers", "Loading…")) { Icon = "dot", ProjectPath = project }] };
@@ -2704,9 +2837,14 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         };
     }
 
-    private async Task LoadGeneratedAsync(string project)
+    private static string GeneratedKey(string project, string? framework) => framework is null ? project : project + "|" + framework;
+
+    private static string GeneratedKey(ExplorerNode analyzer) => GeneratedKey(analyzer.ProjectPath!, analyzer.OtherFramework);
+
+    private async Task LoadGeneratedAsync(string project, string? framework)
     {
-        if (!_loadingGenerated.Add(project))
+        var key = GeneratedKey(project, framework);
+        if (!_loadingGenerated.Add(key))
         {
             return;
         }
@@ -2715,9 +2853,10 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         IReadOnlyList<LanguageServices.Protocol.GeneratedDocumentInfo> documents = [];
         try
         {
-            if (_shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client)
+            var inputs = framework is null ? null : FrameworkInputs(project, framework);
+            if (_shell.Languages.RunningClient(ShellHost.CSharpLanguageId) is { } client && (framework is null || inputs is not null))
             {
-                documents = (await client.GeneratedDocumentsAsync(project, CancellationToken.None).ConfigureAwait(true)).Documents;
+                documents = (await client.GeneratedDocumentsAsync(project, CancellationToken.None, inputs is null ? null : Codalus.Workbench.Languages.LanguageService.ProjectDataOf(inputs)).ConfigureAwait(true)).Documents;
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or System.Text.Json.JsonException or OperationCanceledException)
@@ -2726,12 +2865,12 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
         finally
         {
-            _loadingGenerated.Remove(project);
+            _loadingGenerated.Remove(key);
         }
 
         if (version == _generatedVersion)
         {
-            _generated[project] = documents;
+            _generated[key] = documents;
         }
 
         QueueRefresh(); // and with an answer from before a change, the shown analyzers ask again

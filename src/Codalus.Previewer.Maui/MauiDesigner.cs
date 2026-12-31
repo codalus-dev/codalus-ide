@@ -44,6 +44,9 @@ internal sealed class MauiDesigner(string? assemblyPath)
     /// <summary>The previewed file's project folder: where its merged dictionaries' <c>Source</c> paths are read.</summary>
     public const string ProjectFolderVariable = "CODALUS_MAUI_PROJECT_FOLDER";
 
+    /// <summary>The assemblies of the libraries an app's own page can use, separated as in <c>PATH</c> (optional; the app isn't built).</summary>
+    public const string LibrariesVariable = "CODALUS_MAUI_LIBRARIES";
+
     /// <summary>A phone's size, as most MAUI pages are designed for one, when the XAML has no <c>d:DesignWidth</c>/<c>d:DesignHeight</c>.</summary>
     public const double DefaultWidth = 390;
     public const double DefaultHeight = 844;
@@ -53,6 +56,7 @@ internal sealed class MauiDesigner(string? assemblyPath)
 
     private readonly Dictionary<string, Assembly> _loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _probe = [];
+    private readonly List<string> _libraries = [];
     private readonly List<Exception> _problems = [];
     private readonly object _sendGate = new();
     private Stream? _stream;
@@ -86,6 +90,8 @@ internal sealed class MauiDesigner(string? assemblyPath)
             }
         }
 
+        _libraries.AddRange((Environment.GetEnvironmentVariable(LibrariesVariable) ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         _projectFolder = Environment.GetEnvironmentVariable(ProjectFolderVariable);
         AppBuilder.Configure<HostApplication>()
             .UseSkia()
@@ -236,6 +242,18 @@ internal sealed class MauiDesigner(string? assemblyPath)
     }
 
     /// <summary>
+    /// The first of the loader's problems that is the XAML's error. A <c>{DataTemplate local:MainPage}</c> whose type
+    /// isn't here gives its property no value, which the loader reports next as one that can't be assigned: both are
+    /// what only the app's build supplies.
+    /// </summary>
+    internal static Exception? FirstError(IReadOnlyList<Exception> problems) => problems
+        .Where((p, i) => IsError(p) && !(i > 0 && IsUnknownTypeName(problems[i - 1]) && p.Message.Contains("Cannot assign property", StringComparison.Ordinal)))
+        .FirstOrDefault();
+
+    /// <summary>A markup extension that names a type the loaded assemblies don't have.</summary>
+    private static bool IsUnknownTypeName(Exception problem) => problem.Message.Contains("Could not locate type for ", StringComparison.Ordinal);
+
+    /// <summary>
     /// Whether a problem MAUI's loader reported in design mode fails the preview. What only the app's build supplies
     /// is skipped (a type of the project's when its assembly isn't loaded, an event handler the class doesn't have), as
     /// MAUI's previewers skip it; the rest (a property the type doesn't have, a value it can't take, a resource that
@@ -246,6 +264,7 @@ internal sealed class MauiDesigner(string? assemblyPath)
         var message = problem.Message;
         return !IsDesignSize(problem)
             && !(message.Contains("Type ", StringComparison.Ordinal) && message.Contains(" not found in xmlns", StringComparison.Ordinal))
+            && !IsUnknownTypeName(problem)
             && !(message.Contains("No method ", StringComparison.Ordinal) && message.Contains("signature found", StringComparison.Ordinal));
     }
 
@@ -263,6 +282,24 @@ internal sealed class MauiDesigner(string? assemblyPath)
             if (File.Exists(candidate))
             {
                 return AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate);
+            }
+        }
+
+        // An app's libraries, read and not held: on Windows a loaded file is locked, and the app's builds replace them
+        // while its page is previewed (the IDE starts this host again when they have).
+        foreach (var directory in _libraries.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var candidate = Path.Combine(directory, name.Name + ".dll");
+            if (File.Exists(candidate))
+            {
+                try
+                {
+                    return AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(File.ReadAllBytes(candidate)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
+                {
+                    Log($"{Path.GetFileName(candidate)} didn't load ({ex.Message}).");
+                }
             }
         }
 
@@ -395,9 +432,14 @@ internal sealed class MauiDesigner(string? assemblyPath)
             {
                 var root = Create(design);
                 LoadXaml(root, update.Xaml);
-                if (_problems.FirstOrDefault(IsError) is { } error)
+                if (FirstError(_problems) is { } error)
                 {
                     ExceptionDispatchInfoThrow(error);
+                }
+
+                if (root is Shell shell)
+                {
+                    StandInForPages(shell);
                 }
 
                 Show(Present(root), root, design);
@@ -494,6 +536,49 @@ internal sealed class MauiDesigner(string? assemblyPath)
     }
 
     private static bool IsMauiType(Type type) => type.Assembly.GetName().Name?.StartsWith("Microsoft.Maui", StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// A shell draws the page it shows first, and one without a page fails it. A page that isn't here (the app's own:
+    /// the app isn't built) or that can't be made without the app (its constructor asks for the app's services) gets a
+    /// stand-in that says so, and the shell's own tabs, flyout, titles and colors preview.
+    /// </summary>
+    private static void StandInForPages(Shell shell)
+    {
+        foreach (var content in shell.Items.SelectMany(i => i.Items).SelectMany(s => s.Items))
+        {
+            if (content.Content is not null)
+            {
+                continue;
+            }
+
+            var name = content.Title is { Length: > 0 } title ? title : content.Route;
+            var template = content.ContentTemplate;
+            content.ContentTemplate = new Microsoft.Maui.Controls.DataTemplate(() =>
+            {
+                if (template is null)
+                {
+                    return StandIn(content.Title, $"{name}: this page isn't shown here, as the app isn't built for the preview. Open its own XAML to preview it. A library's page shows once the library is built.");
+                }
+
+                try
+                {
+                    return template.CreateContent();
+                }
+                catch (Exception ex)
+                {
+                    var error = ex is TargetInvocationException { InnerException: { } inner } ? inner : ex;
+                    Log($"The page of {name} couldn't be made: {Describe(error)}");
+                    return StandIn(content.Title, $"{name}: this page needs the running app ({error.GetType().Name}). Open its own XAML to preview it.");
+                }
+            });
+        }
+    }
+
+    private static Microsoft.Maui.Controls.ContentPage StandIn(string? title, string text) => new()
+    {
+        Title = title,
+        Content = new Microsoft.Maui.Controls.Label { Text = text, Margin = new Microsoft.Maui.Thickness(24) },
+    };
 
     /// <summary>The Avalonia control MAUI's handlers make for <paramref name="root"/>.</summary>
     private Control Present(Element root)

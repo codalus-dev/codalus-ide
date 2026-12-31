@@ -784,6 +784,9 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
     /// <summary>The trace (tests).</summary>
     internal CpuTrace? Trace => _trace;
 
+    /// <summary>What the report shows of the trace: the range and thread chosen in it.</summary>
+    internal CpuFilter Filter => _filter;
+
     /// <summary>The samples the current filter counts.</summary>
     public int Total
     {

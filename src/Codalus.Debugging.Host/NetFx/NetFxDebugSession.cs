@@ -1003,6 +1003,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
     private void Stop(string reason, IClrThread thread, int[]? hitBreakpoints = null, string? text = null, string? description = null)
     {
         EndAsyncResume();
+        EndStepGuard();
         _userStopped = true;
         ClearHandles();
         _ = dap.SendEventAsync(DapEvents.Stopped, new StoppedEvent(reason, description, thread.Id, AllThreadsStopped: true, text, hitBreakpoints is { Length: > 0 } ? hitBreakpoints : null), DapJsonContext.Default.StoppedEvent);
@@ -1609,7 +1610,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             return true;
         }
 
-        return (_byBreakpoint.TryGetValue(hit.Breakpoint, out var state) && UserBreakpointHit(hit, state)) || AsyncResumed(hit.Thread);
+        return (_byBreakpoint.TryGetValue(hit.Breakpoint, out var state) && UserBreakpointHit(hit, state)) || AsyncResumed(hit.Thread) || GuardHit(hit.Thread);
     }
 
     private bool UserBreakpointHit(ClrBreakpointHit hit, BreakpointState state)
@@ -2295,6 +2296,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             {
                 step.Returns = frame.Il() is { } il && IlCalls.Returns(il, range.Start, range.End);
             }
+
+            GuardStep(thread);
         }
 
         Process.Step(thread, new ClrStep(kind, ranges, _justMyCode));
@@ -2743,6 +2746,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             Process.CancelStep();
             _step = null;
             EndAsyncResume();
+            EndStepGuard();
             ClearHandles();
             var threads = Process.Threads();
             foreach (var module in threads.SelectMany(t => t.Frames()).Select(f => f.Module).OfType<IClrModule>().Distinct())

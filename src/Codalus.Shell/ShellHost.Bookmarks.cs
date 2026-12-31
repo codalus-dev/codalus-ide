@@ -19,13 +19,51 @@ public sealed partial class ShellHost
 
     public TaskListViewModel TaskList { get; private set; } = null!;
 
+    /// <summary>What the Task List last scanned: which solution, and whether its projects had been read.</summary>
+    private (string? Solution, bool Loaded)? _taskListScanned;
+
+    private (string? Solution, bool Loaded) TaskListScope => (Solutions.Solution?.Path, Solutions.Progress is { Completed: true });
+
+    /// <summary>
+    /// The Task List was shown before the solution's projects were read, or over another solution: its files weren't known
+    /// yet, and it said "No tasks" until Refresh. Not after every evaluation: a scan reads each of the solution's files.
+    /// </summary>
+    private void ScanTaskListAgain()
+    {
+        if (_taskListScanned is { } scanned && scanned != TaskListScope)
+        {
+            _ = TaskList.RefreshAsync();
+        }
+    }
+
     private void InitializeBookmarks()
     {
-        TaskList = new TaskListViewModel(cancellationToken => GatherAsync(SearchableFiles(), null, mustExist: true, cancellationToken), () =>
+        TaskList = new TaskListViewModel(
+            cancellationToken =>
+            {
+                _taskListScanned = TaskListScope;
+                return GatherAsync(SearchableFiles(), null, mustExist: true, cancellationToken);
+            },
+            () =>
+            {
+                var tokens = Workbench.Settings.GetStrings(TaskListTokensSetting);
+                return tokens.Count > 0 ? tokens : ["TODO", "HACK", "UNDONE"];
+            },
+            (path, position) => OpenFileAsync(path, preview: false, position));
+        Solutions.ProgressChanged += (_, progress) =>
         {
-            var tokens = Workbench.Settings.GetStrings(TaskListTokensSetting);
-            return tokens.Count > 0 ? tokens : ["TODO", "HACK", "UNDONE"];
-        }, (path, position) => OpenFileAsync(path, preview: false, position));
+            if (progress.Completed)
+            {
+                Ui.Post(ScanTaskListAgain);
+            }
+        };
+        Solutions.SolutionChanged += (_, _) => Ui.Post(() =>
+        {
+            if (Solutions.Solution is null)
+            {
+                ScanTaskListAgain();
+            }
+        });
         Bookmarks = new BookmarkService(Path.Combine(Workbench.Paths.State, "bookmarks.json"));
         BookmarkList = new BookmarksViewModel(Bookmarks, b => _ = GoToBookmarkAsync(b), RenameBookmarkAsync);
     }

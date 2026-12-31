@@ -55,6 +55,7 @@ public sealed partial class ShellHost
         GitChanges = new GitChangesViewModel(Git, (path, staged) => OpenDiffAsync(path, staged), command => RunGitCommandAsync(command));
         GitChanges.OpenFile = OpenChangedFileAsync;
         GitChanges.BeforeCommit = ReviewBeforeCommitAsync;
+        GitChanges.PrepareMessage = WithAgentSessionLineAsync;
         GitChanges.RunWithArguments = RunOnGitChangeAsync;
         GitChanges.SwitchRepository = SwitchRepositoryAsync;
         GitChanges.ShowAllRepositories = ShowAllRepositoriesAsync;

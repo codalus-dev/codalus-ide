@@ -239,6 +239,14 @@ public interface IEditorServices
     {
     }
 
+    /// <summary>There is an agent or AI Chat to send to: the exception helper offers Send to Agent (M90).</summary>
+    bool CanSendToAgent => false;
+
+    /// <summary>Send to Agent for the exception the debugger stopped on.</summary>
+    void SendExceptionToAgent()
+    {
+    }
+
     /// <summary>The key a command is bound to now, as menus show it (<c>Alt+Enter</c>), or null.</summary>
     string? KeyLabel(string commandId) => null;
 
@@ -380,6 +388,9 @@ public interface IEditorServices
     /// <summary>Agent turns' changes still to review, marked in the editor (M88b); null where turns aren't recorded.</summary>
     IEditorAgentChanges? AgentChanges => null;
 
+    /// <summary>The kept agent sessions (M92): which turn wrote a line; null where there are none.</summary>
+    IEditorAgentHistory? AgentHistory => null;
+
     /// <summary>Tests and their outcomes, for the test margin (ADR 0010).</summary>
     Codalus.Workbench.Testing.TestService Tests { get; }
 
@@ -460,6 +471,11 @@ public interface IEditorAgentChanges
     /// <summary>Follow Agent shows this file now: its editor scrolls to what the agent changes.</summary>
     bool IsFollowed(string path) => false;
 
+    /// <summary>The user sees the file with this text, an agent's change just lit in it: Follow Agent lights only later ones.</summary>
+    void NoteSeen(string path, string text)
+    {
+    }
+
     /// <summary>A key or a mouse button was pressed in an editor: Follow Agent waits.</summary>
     void NoteUse()
     {
@@ -467,4 +483,17 @@ public interface IEditorAgentChanges
 
     /// <summary>An editor's agent changes were worked out again (on the UI thread): the palette's commands follow.</summary>
     void EditsUpdated();
+}
+
+/// <summary>The kept agent sessions, as blame reads them (M92, ADR 0160).</summary>
+public interface IEditorAgentHistory
+{
+    /// <summary>A session was kept, linked to a commit or deleted.</summary>
+    event EventHandler? Changed;
+
+    /// <summary>The turn that wrote each of these lines of a file, a run of one commit (null: not committed yet); null where none did.</summary>
+    IReadOnlyList<Workbench.Ai.History.AgentSessionTurn?> Wrote(string? commit, string path, IReadOnlyList<string> lines);
+
+    /// <summary>Opens Agent History at a turn.</summary>
+    void Show(Workbench.Ai.History.AgentSessionTurn turn);
 }

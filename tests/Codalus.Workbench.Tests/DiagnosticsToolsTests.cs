@@ -56,9 +56,9 @@ public sealed class DiagnosticsSamplesFixture : IAsyncLifetime
     }
 
     /// <summary>Starts a fixture program for <paramref name="seconds"/> (0: until killed); held before Main when <paramref name="suspended"/>.</summary>
-    public async Task<Process> StartAsync(string project, double seconds, bool suspended = false)
+    public async Task<Process> StartAsync(string project, double seconds, bool suspended = false, params string[] arguments)
     {
-        var start = new ProcessStartInfo("dotnet", [Dll(project), seconds.ToString(CultureInfo.InvariantCulture)])
+        var start = new ProcessStartInfo("dotnet", [Dll(project), seconds.ToString(CultureInfo.InvariantCulture), .. arguments])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -558,7 +558,9 @@ public sealed class DiagnosticsToolsTests(DiagnosticsSamplesFixture fixture) : I
     [Fact]
     public async Task A_dumps_heap_opens_with_field_names_on_its_paths()
     {
-        var process = await fixture.StartAsync("Leaky", 0);
+        // One batch of orders, then it only holds them: while it subscribes the next one, the runtime's new array of handlers is
+        // held by the stack alone, and that path has no _invocationList (Linux CI, run 52557332748).
+        var process = await fixture.StartAsync("Leaky", 0, arguments: "1");
         var dump = Path.Combine(_work, "leaky.dmp");
         try
         {

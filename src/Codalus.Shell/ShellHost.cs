@@ -789,6 +789,9 @@ public sealed partial class ShellHost : IAsyncDisposable
             AiChatViewModel.ToolWindowId => AiChat,
             AiConsoleViewModel.ToolWindowId => AiConsole,
             AgentChangesViewModel.ToolWindowId => AgentChanges,
+            AgentHistoryViewModel.ToolWindowId => AgentHistory,
+            AgentTasksViewModel.ToolWindowId => AgentTasksWindow,
+            AiRequestsViewModel.ToolWindowId => AiRequests,
             AspireViewModel.ToolWindowId => AspireWindow,
             DiagnosticToolsViewModel.ToolWindowId => DiagnosticTools,
             CountersViewModel.ToolWindowId => CountersWindow,
@@ -877,7 +880,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         }
         catch (CommandNotEnabledException)
         {
-            Ui.Post(() => StatusBar.ShowMessage(Localizer.Format("msg.shellHost.isNotAvailableRightNow", "“{0}” is not available right now.", Title(commandId)), TimeSpan.FromSeconds(4)));
+            Ui.Post(() => ReportNotAvailable(commandId));
         }
         catch (Exception ex)
         {
@@ -885,6 +888,9 @@ public sealed partial class ShellHost : IAsyncDisposable
             ReportError(Localizer.Format("msg.shellHost.commandFailed", "“{0}” failed: {1}", Title(commandId), ex.Message));
         }
     }
+
+    private void ReportNotAvailable(string commandId) =>
+        StatusBar.ShowMessage(Localizer.Format("msg.shellHost.isNotAvailableRightNow", "“{0}” is not available right now.", Title(commandId)), TimeSpan.FromSeconds(4));
 
     /// <summary>
     /// An error notification whose "Show Logs" action opens <paramref name="log"/>, the channel that has the failure's
@@ -1372,6 +1378,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Infrastructure.SafeClipboard.Busy -= OnClipboardBusy;
         var designers = StopWinFormsDesignersAsync();
         ApplyUpdateOnExit();
+        CloseAgentTasks(); // stopped while their terminals are there, and kept so
         _lifetime.Cancel(); // not awaited: the dispose stays on the UI thread until its first await below
         await FlushSolutionStateAsync().ConfigureAwait(false);
         if (SelfUpdate is not null)
@@ -1473,6 +1480,10 @@ public sealed partial class ShellHost : IAsyncDisposable
         Views.VariableActions.CopyText = Unless(Views.VariableActions.CopyText);
         Views.VariableActions.AskAi = Unless(Views.VariableActions.AskAi);
         Views.VariableActions.CanAskAi = Unless(Views.VariableActions.CanAskAi);
+        SendToAgentActions.CanSend = Unless(SendToAgentActions.CanSend);
+        SendToAgentActions.Send = Unless(SendToAgentActions.Send);
+        HandToAgentActions.CanHand = Unless(HandToAgentActions.CanHand);
+        HandToAgentActions.Hand = Unless(HandToAgentActions.Hand);
         Views.VariableActions.MakeObjectId = Unless(Views.VariableActions.MakeObjectId);
         Views.VariableActions.CanMakeObjectId = Unless(Views.VariableActions.CanMakeObjectId);
         Views.VariableActions.DeleteObjectId = Unless(Views.VariableActions.DeleteObjectId);

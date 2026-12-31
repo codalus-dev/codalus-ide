@@ -84,6 +84,9 @@ internal static class HeapRootPaths
     /// The room a core of this process needs and has: on Linux the snapshot is a core file in the temp folder as large as
     /// the process, and with the disk short createdump fails ("No space left on device", only in the console), which the
     /// failure said only as "Unable to create a snapshot" (a local run of the whole module, late, with a 4 GB test host).
+    /// On Windows it is a clone of the process in memory, for which Windows sets aside as much commit charge as the
+    /// process has private memory: refused with error 1450 for a 4.9 GB test host on a busy PC (docs/ci-flakes.md), so
+    /// the failure says what the machine had left.
     /// </summary>
     private static string SnapshotRoom()
     {
@@ -98,7 +101,36 @@ internal static class HeapRootPaths
         }
 
         using var self = Process.GetCurrentProcess();
-        return $"{free}, the process {self.WorkingSet64 / (1024.0 * 1024 * 1024):0.0} GB";
+        var room = $"{free}, the process {self.WorkingSet64 / (1024.0 * 1024 * 1024):0.0} GB";
+        if (!OperatingSystem.IsWindows())
+        {
+            return room;
+        }
+
+        var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        var machine = GlobalMemoryStatusEx(ref memory)
+            ? $"{memory.AvailablePhysical / (1024.0 * 1024 * 1024):0.0} GB of memory and {memory.AvailableCommit / (1024.0 * 1024 * 1024):0.0} of {memory.TotalCommit / (1024.0 * 1024 * 1024):0.0} GB of commit free"
+            : "the machine's memory unknown";
+        return $"{room} ({self.PrivateMemorySize64 / (1024.0 * 1024 * 1024):0.0} GB private, {self.HandleCount} handles, {self.Threads.Count} threads), {machine}";
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+    /// <summary>Windows' <c>MEMORYSTATUSEX</c>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length;
+        public uint Load;
+        public ulong TotalPhysical;
+        public ulong AvailablePhysical;
+        public ulong TotalCommit;
+        public ulong AvailableCommit;
+        public ulong TotalVirtual;
+        public ulong AvailableVirtual;
+        public ulong AvailableExtendedVirtual;
     }
 
     /// <summary>

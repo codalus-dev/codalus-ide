@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Avalonia.VisualTree;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
@@ -6,6 +7,7 @@ using Codalus.Workbench.Context;
 using Codalus.Workbench.Git;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
+using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell;
 
@@ -13,7 +15,7 @@ namespace Codalus.Shell;
 /// The Git Changes window's menus for a file, a folder or the repository node (#23, D38): built from the registered
 /// location <c>gitChanges/context</c> with keys scoped to that menu, in place of the XAML menus it had. Its commands get the
 /// node's path, its section and the files the window shows under it (question 2): with a filter, a folder action acts on
-/// the files shown, and with no third argument on the whole folder.
+/// the files shown, and with no third argument on the whole folder. A key bound to one of them gets the selected row's.
 /// </summary>
 public sealed partial class ShellHost
 {
@@ -44,7 +46,8 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// The menu of a Git Changes node: <paramref name="kind"/> is <c>file</c>, <c>folder</c> or <c>repository</c>,
-    /// <paramref name="shown"/> the files the window shows under it. Its entries show only their rule's keys (question 13).
+    /// <paramref name="shown"/> the files the window shows under it. An entry shows the user's key only when the key does
+    /// what the entry does (<see cref="RunsOnSelectedChange"/>), else its rule's (question 13).
     /// Null when no entry applies.
     /// </summary>
     internal Avalonia.Controls.ContextMenu? GitChangesMenu(string path, string section, string kind, IReadOnlyList<string> shown)
@@ -55,8 +58,76 @@ public sealed partial class ShellHost
         return MenuBuilder.Context(this, MenuLocations.GitChangesContext, new MenuBuilder.MenuShape(c => new RelayCommand(() => _ = InRepositoryAsync(git, () => RunAsync(c, args, scope))))
         {
             Scope = scope,
-            KeyFor = item => item.RuleKeyLabel,
+            KeyFor = item => item.RuleKeyLabel ?? (RunsOnSelectedChange(item.Command) ? item.KeyLabel : null),
         });
+    }
+
+    /// <summary>
+    /// Whether a key bound to <paramref name="command"/> runs it on Git Changes' selected row, as the menu does: the menu's
+    /// own commands, except those whose key means the whole repository (View History, Ctrl+0 Ctrl+H by default, and Stash
+    /// Changes…, the Git menu's Stash All).
+    /// </summary>
+    private bool RunsOnSelectedChange(string command) =>
+        command is not ("git.history" or "git.stash") && Workbench.Menus.AppliesTo(MenuLocations.GitChangesContext, command, Workbench.Context) is not null;
+
+    /// <summary>
+    /// Runs a key binding's command. A binding has no arguments unless the user writes them, so a command of the Git Changes
+    /// menu takes its from the row selected there while its list has the keyboard, and Open File opens the file selected in
+    /// Solution Explorer or shown in the diff that has the keyboard. With nothing to act on, the status bar says so.
+    /// </summary>
+    public void RunFromKey(string command, IReadOnlyList<JsonElement> args)
+    {
+        if (args.Count > 0)
+        {
+            Run(command, args);
+            return;
+        }
+
+        var focused = Workbench.Context.GetValue("focusedView") as string;
+        if (focused == GitChangesViewModel.ToolWindowId && RunsOnSelectedChange(command)
+            && LastFocus?.FindAncestorOfType<GitChangesView>(includeSelf: true)?.FocusedRow is { } row)
+        {
+            var (path, section, kind) = row switch
+            {
+                GitChangeRow { Node: var node } => (node.FullPath, node.Section, GitChangesViewModel.KindOf(node)),
+                GitFileRow file => (file.Status.Path, GitChanges.SectionOf(file), "file"),
+                _ => throw new InvalidOperationException($"Unknown row {row.GetType().Name}."),
+            };
+            if (Workbench.Menus.AppliesTo(MenuLocations.GitChangesContext, command, GitChangeScope(path, section, kind)) == false)
+            {
+                // Not on that row (Unstage on a file that isn't staged, Open on a deleted one): never on something else.
+                ReportNotAvailable(command);
+                return;
+            }
+
+            _ = row is GitChangeRow { Node: var target } ? GitChanges.RunOnAsync(command, target) : GitChanges.RunOnAsync(command, (GitFileRow)row);
+            return;
+        }
+
+        if (command == "workbench.openFile")
+        {
+            OpenFocusedFile(focused);
+            return;
+        }
+
+        Run(command, args);
+    }
+
+    /// <summary>Open File from a key, outside Git Changes' lists: the focused diff's file, at the caret's line, or Solution Explorer's.</summary>
+    private void OpenFocusedFile(string? focused)
+    {
+        if (focused == "diff" && Layout.ActiveDocument is DiffDocument { View: { } diff })
+        {
+            diff.OpenFile();
+        }
+        else if (focused == SolutionExplorerViewModel.ToolWindowId && Explorer.Selected?.Node is { Kind: ExplorerNodeKind.File, Path: { } path } && File.Exists(path))
+        {
+            Run("workbench.openFile", [JsonSerializer.SerializeToElement(path, Docking.ShellJsonContext.Default.String)]);
+        }
+        else
+        {
+            StatusBar.ShowMessage(Localizer.Get("msg.gitChanges.openFileNeedsAFile", "No file to open: select one in Git Changes or Solution Explorer first."), TimeSpan.FromSeconds(6));
+        }
     }
 
     /// <summary>The visible entries of a node's menu, as built (tests and the smoke test).</summary>

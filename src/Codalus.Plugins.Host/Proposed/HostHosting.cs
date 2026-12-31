@@ -11,6 +11,9 @@ namespace Codalus.Plugins.Host.Proposed;
 /// </summary>
 internal sealed class HostHostingRegistry(PluginHostServer server)
 {
+    /// <summary>The most of a work item's description sent to the shell, which shortens it further: some paste whole logs.</summary>
+    private const int MaxDescription = 20_000;
+
     private readonly ConcurrentDictionary<string, HostingProvider> _providers = new(StringComparer.Ordinal);
 
     public IDisposable Register(string pluginId, HostingProvider provider)
@@ -92,7 +95,7 @@ internal sealed class HostHostingRegistry(PluginHostServer server)
         connection.OnRequest(HostingMethods.WorkItems, json.HostingWorkItemsParams, json.WorkItemsResult, (p, ct) => Call(p.ProviderId, async provider =>
         {
             var items = await provider.GetWorkItemsAsync(FromDto(p.Repository), new WorkItemQuery { AssignedToMe = p.AssignedToMe, Text = p.Text, Limit = p.Limit }, ct).ConfigureAwait(false);
-            return new WorkItemsResult([.. items.Select(i => new WorkItemDto(i.Number, i.Title, i.Reference, i.WebUrl, i.State, i.Type, i.AssignedTo))]);
+            return new WorkItemsResult([.. items.Select(i => new WorkItemDto(i.Number, i.Title, i.Reference, i.WebUrl, i.State, i.Type, i.AssignedTo, i.Description is { Length: > MaxDescription } text ? text[..MaxDescription] : i.Description))]);
         }));
         connection.OnRequest(HostingMethods.Owners, json.HostingIdParams, json.HostingOwnersResult, (p, ct) => Call(p.ProviderId, async provider =>
             new HostingOwnersResult([.. (await provider.GetOwnersAsync(ct).ConfigureAwait(false)).Select(o => new HostingOwnerDto(o.Id, o.Name, o.Kind))])));

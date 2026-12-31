@@ -2,7 +2,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Codalus.Shell.Controls;
+using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -23,6 +25,18 @@ public sealed partial class RequestsView : UserControl, IPaneView
             }
         };
         List.DoubleTapped += (_, _) => _ = Model?.GoToEndpointAsync();
+        List.ContextRequested += (_, e) =>
+        {
+            if (e.Source is Avalonia.StyledElement { DataContext: RequestRow under })
+            {
+                List.SelectedItem = under;
+            }
+
+            if (List.SelectedItem is RequestRow)
+            {
+                MenuEntry.OpenRowMenu(new ContextMenu { ItemsSource = MenuItems() }, List, e);
+            }
+        };
         Commands.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter && Model is { } model)
@@ -35,6 +49,27 @@ public sealed partial class RequestsView : UserControl, IPaneView
     }
 
     private RequestsViewModel? Model => DataContext as RequestsViewModel;
+
+    /// <summary>The items of the selected request's menu (tests): its details' buttons.</summary>
+    internal List<Control> MenuItems()
+    {
+        var items = new List<Control>
+        {
+            MenuEntry.Create(Localizer.Get("requests.goToEndpoint", "Go to Endpoint"), "go-to", click: () => _ = Model?.GoToEndpointAsync()),
+            MenuEntry.Create(Localizer.Get("requests.copyAsHttp", "Copy as .http"), "copy", click: () => _ = Model?.CopyAsHttpAsync()),
+            MenuEntry.Create(Localizer.Get("requests.copy", "Copy"), "copy", click: () => _ = Model?.CopyAsync()),
+        };
+        items[0].IsEnabled = Model?.HasEndpoint == true;
+        if (SendToAgentActions.IsAvailable)
+        {
+            items.Add(new Separator());
+            items.Add(SendToAgentActions.Item(RequestsViewModel.ToolWindowId));
+        }
+
+        return items;
+    }
+
+    private void OnSendToAgent(object? sender, RoutedEventArgs e) => _ = SendToAgentActions.Send?.Invoke(RequestsViewModel.ToolWindowId);
 
     public void FocusPrimary() => List.Focus();
 

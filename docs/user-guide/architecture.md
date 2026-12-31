@@ -37,7 +37,7 @@ The layout is MSAGL's (Microsoft Automatic Graph Layout), computed by the langua
 **Project → View Dependency Graph** (also on the solution's and a project's context menu) draws the solution's projects and packages instead of its code: which project references which, and the packages each one references, with their versions. It needs no build and no language service, and it follows the projects as you change them until you save it. From a project's menu, that project is selected.
 
 - **Transitive Packages** adds the packages that others bring in, drawn dashed.
-- **Why Is This Here** (a node's context menu) shows only the paths from the projects to a package or project. A path is one project's own restore, so a project where the same package brings in another version isn't on it. **Show All** goes back.
+- **Why Is This Here** (a node's context menu) shows only the paths from the projects to a package or project. **Show in Dependency Graph**, on a package in Solution Explorer or in the package manager's details, opens the graph with them ([Where a package comes from](packages.md#where-a-package-comes-from)). A path is one project's own restore, so a project where the same package brings in another version isn't on it. **Show All** goes back.
 - **The filter** shows the projects and packages with that in their name, and what leads to them.
 - **Several versions**: a package the solution has in more than one version is a node for each, outlined in the warning color; the tooltip names the others. [Consolidate](packages.md#the-nuget-package-manager) puts projects on one version.
 - **Cycles**: projects that reference each other in a circle can't build. They and their links are red.

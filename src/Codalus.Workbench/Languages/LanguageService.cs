@@ -885,6 +885,10 @@ public sealed class LanguageService : IAsyncDisposable
         arguments.Where(a => a.StartsWith("/reference:", StringComparison.OrdinalIgnoreCase))
             .Sum(a => a["/reference:".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries).Length);
 
+    /// <summary>What a language host is sent of a design-time build.</summary>
+    public static ProjectData ProjectDataOf(CompilerInputsInfo inputs) =>
+        new(inputs.Path, Path.GetFileNameWithoutExtension(inputs.Path), inputs.Language, inputs.TargetFramework, inputs.Arguments, inputs.OutputPath, inputs.OutputRefPath, inputs.ProjectReferences);
+
     private void OnCompilerInputs(object? sender, CompilerInputsInfo inputs)
     {
         if (_registry.ForProjectLanguage(inputs.Language) is null)
@@ -1038,7 +1042,7 @@ public sealed class LanguageService : IAsyncDisposable
                     continue;
                 }
 
-                var data = new ProjectData(inputs.Path, Path.GetFileNameWithoutExtension(inputs.Path), inputs.Language, inputs.TargetFramework, inputs.Arguments, inputs.OutputPath, inputs.OutputRefPath, inputs.ProjectReferences);
+                var data = ProjectDataOf(inputs);
                 _projects[inputs.Path] = data;
                 updated.Add(data);
             }

@@ -1,3 +1,4 @@
+using Codalus.Shell.Infrastructure;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -214,6 +215,17 @@ internal static class ExceptionHelper
                 services.AskAiAboutException(Describe(type, message, details));
             };
             buttons.Children.Insert(2, ask);
+        }
+
+        if (services.CanSendToAgent)
+        {
+            var send = new Button { Content = SendToAgentActions.Label };
+            send.Click += (_, _) =>
+            {
+                close();
+                services.SendExceptionToAgent();
+            };
+            buttons.Children.Insert(buttons.Children.Count - 1, send);
         }
 
         panel.Children.Add(buttons);

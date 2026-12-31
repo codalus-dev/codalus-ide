@@ -36,11 +36,12 @@ public sealed class MauiFixture : IAsyncLifetime
     }
 
     /// <summary>How the IDE starts the MAUI previewer for a file of <paramref name="project"/> (<see cref="PreviewService.LaunchFor"/>).</summary>
-    public PreviewerLaunch Launch(string project, string assembly, string? appXaml) => PreviewService.LaunchFor(
+    public PreviewerLaunch Launch(string project, string assembly, string? appXaml, params string[] libraries) => PreviewService.LaunchFor(
         new PreviewTarget(Path.Combine(Path.GetDirectoryName(project)!, "Page.xaml"), project, project, assembly, assembly.Length > 0 ? assembly : Previewer, Previewer, "/Page.xaml")
         {
             Dialect = PreviewDialect.Maui,
             AppXaml = appXaml,
+            Libraries = libraries,
         },
         null);
 
@@ -286,6 +287,56 @@ public sealed class MauiPreviewerTests(MauiFixture maui, ITestOutputHelper outpu
         Assert.True(app.Succeeded, app.Error);
     }
 
+    private const string AppShell = """
+        <Shell x:Class="TodoApp.AppShell"
+               xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+               xmlns:local="clr-namespace:TodoApp"
+               xmlns:views="clr-namespace:MauiViews.Views;assembly=MauiViews"
+               xmlns:s="clr-namespace:System;assembly=System.Private.Uri"
+               Title="Todo">
+          <ShellContent Title="Todo" ContentTemplate="{DataTemplate PAGE}" Route="Page" />
+        </Shell>
+        """;
+
+    private async Task<(PreviewUpdateResult Shown, PreviewerSession Session)> ShowAppShellAsync(string page, params string[] libraries)
+    {
+        var session = await PreviewerSession.StartAsync(maui.Launch(Path.Combine(maui.App, "TodoApp.csproj"), string.Empty, AppXaml, libraries), 1, s_timeout, Ct);
+        session.Log += (_, line) => output.WriteLine("[designer] " + line);
+        return (await ShowAsync(session, AppShell.Replace("PAGE", page, StringComparison.Ordinal), "/AppShell.xaml", assembly: string.Empty), session);
+    }
+
+    [Fact]
+    public async Task An_apps_shell_shows_the_page_of_a_library_and_doesnt_hold_the_library()
+    {
+        // The app isn't built, so the library's folder is all that says where MauiViews is (nightly, run 52787117293).
+        var (shown, session) = await ShowAppShellAsync("views:TodoPage", maui.ViewsDll);
+        await using var _ = session;
+        Assert.True(shown.Succeeded, shown.Error + "\n" + session.RecentOutput);
+        Assert.True(Has(shown.Frame!, (r, g, b) => r > 240 && g is > 150 and < 180 && b < 20), "TodoPage's orange badge is drawn: " + Colors(shown.Frame!) + "\n" + session.RecentOutput);
+
+        // The app's next build replaces the library while its shell is previewed: Windows locks a file that's loaded by its path.
+        using var file = new FileStream(maui.ViewsDll, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+    }
+
+    [Theory]
+    [InlineData("local:MainPage", "Could not locate type for local:MainPage")] // the app's own page
+    [InlineData("views:TodoPage", "Could not locate type for views:TodoPage")] // a library that isn't built yet
+    [InlineData("s:Uri", "The page of Todo couldn't be made")] // no parameterless constructor, as a page that asks for services
+    public async Task An_apps_shell_previews_when_its_page_cant_be_made(string page, string logged)
+    {
+        var (shown, session) = await ShowAppShellAsync(page);
+        await using var _ = session;
+        Assert.True(shown.Succeeded, shown.Error + "\n" + session.RecentOutput);
+        Assert.NotNull(shown.Frame);
+        await OutputBeforeAsync(session, logged);
+
+        // An error of the shell's own is still one.
+        var wrong = await ShowAsync(session, AppShell.Replace("PAGE", page, StringComparison.Ordinal).Replace("Route=", "Colour=\"Red\" Route=", StringComparison.Ordinal), "/AppShell.xaml", assembly: string.Empty);
+        Assert.False(wrong.Succeeded);
+        Assert.Contains("Colour", wrong.Error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_render_scale_multiplies_the_frame()
     {
@@ -346,16 +397,40 @@ public sealed class MauiPreviewerRoutingTests
         Assert.Equal("/a/bin/A.dll", launch.AppAssembly);
         Assert.Equal("/app/App.xaml", launch.Environment![PreviewService.MauiAppXamlVariable]);
         Assert.Equal("/a", launch.Environment[PreviewService.MauiProjectFolderVariable].Replace('\\', '/'));
+        Assert.Equal(string.Empty, launch.Environment[PreviewService.MauiLibrariesVariable]);
 
         // An app's page: no assembly of its own, no App.xaml found.
         var app = PreviewService.LaunchFor(target with { Assembly = string.Empty, AppXaml = null }, null);
         Assert.Equal(string.Empty, app.AppAssembly);
         Assert.Equal(string.Empty, app.Environment![PreviewService.MauiAppXamlVariable]);
+        app = PreviewService.LaunchFor(target with { Assembly = string.Empty, Libraries = ["/v/bin/V.dll", "/m/bin/M.dll"] }, null);
+        Assert.Equal("/v/bin/V.dll" + Path.PathSeparator + "/m/bin/M.dll", app.Environment![PreviewService.MauiLibrariesVariable]);
 
         var environment = new Dictionary<string, string?> { [PreviewerSession.StartupHooksVariable] = "/other/hook.dll" };
         PreviewerSession.ApplyAgentEnvironment(environment, launch, 4242, "token");
         Assert.Equal("4242", environment[PreviewerSession.AgentPortVariable]);
         Assert.Equal("/other/hook.dll", environment[PreviewerSession.StartupHooksVariable]); // the host serves the agent: no hook
+    }
+
+    [Fact]
+    public void A_library_of_several_target_frameworks_is_found_in_the_frameworks_folder()
+    {
+        var root = Directory.CreateTempSubdirectory("codalus-frameworks-").FullName;
+        try
+        {
+            // What the project says (no framework's), and where net10.0's build puts it.
+            var said = Path.Combine(root, "bin", "Debug", "Views.dll");
+            Assert.Equal(Path.Combine(root, "bin", "Debug", "net10.0", "Views.dll"), PreviewService.FrameworkOutput(said, "net10.0"));
+
+            // The artifacts layout.
+            var artifacts = Directory.CreateDirectory(Path.Combine(root, "artifacts", "bin", "Views", "debug_net10.0")).FullName;
+            File.WriteAllText(Path.Combine(artifacts, "Views.dll"), string.Empty);
+            Assert.Equal(Path.Combine(artifacts, "Views.dll"), PreviewService.FrameworkOutput(Path.Combine(root, "artifacts", "bin", "Views", "debug", "Views.dll"), "net10.0"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

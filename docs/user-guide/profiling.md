@@ -66,6 +66,8 @@ A large heap needs memory to analyze: about 80 bytes for each object, on top of 
 
 When the session has a full dump, **Retained Sizes of the Full Dump** opens its heap as another snapshot, with field names on its paths; **Inspect Objects in the Full Dump** opens the dump to look at objects and their fields, and its Heap tab's **Retained Sizes and Paths to Roots** brings you back here. The **memory_snapshot** tool of AI Chat answers with the same analysis: the types and the single objects that keep the most alive, each object with its path to a root. It also keeps its snapshot and records the moves after it, so **memory_compare**, called after the program has done the work that leaks, answers with the objects created and freed since, by type, and what holds the new ones, each with its path to a root ([AI](ai.md)).
 
+**Send to Agent**, above the views, asks your coding agent to make the hot path faster, with the top functions of the time range and thread you selected ([Send to Agent](ai.md#send-to-agent)).
+
 **Hot lines**: while a report is open, the editor shows, in the gutter of each file with samples, the share of the samples with that line on the stack, over a bar that is redder the more of them ran on the line itself. Hover it for the numbers. **Debug → Show Hot Lines in the Editor** (or the report's check box) hides or shows them; closing the report removes them. Lines come from the program's symbols (`.pdb`) next to it, so they match the build you profiled.
 
 ## The Diagnostic Tools window
@@ -99,7 +101,7 @@ The thresholds are settings: **Debugging → Requests: Repeated Commands Marked 
 
 Select a request to see its commands in order: when each started in the request, how long it took, its rows (the rows changed, or those read where the provider counts them), its marks and its text; the first marked one is selected. The selected command shows its full text and its parameters. Their values show when the app logs them, as EF Core does with `EnableSensitiveDataLogging()` (usually in Development only); otherwise each shows as `?`. Double-click a command, or **Open in Query Editor**, to run it against one of your connections. **Go to Endpoint** (or double-click the request) opens the endpoint's handler, **Copy as .http** copies the request for a [`.http` file](web.md#http-files), on the address the app listens on, and **Copy** copies the request and its commands as text. The window keeps the latest 1,000 requests of the app it follows: picking another app starts an empty list, and the same app restarting (after an edit under Hot Reload, say) keeps it.
 
-Agents read the same list with the `app_requests` tool ([ai.md](ai.md#the-ides-tools)).
+Agents read the same list with the `app_requests` tool ([ai.md](ai.md#the-ides-tools)). To hand one request to your agent, choose **Send to Agent** in its menu or its details ([Send to Agent](ai.md#send-to-agent)); the menu also goes to the endpoint and copies the request.
 
 Not available yet: apps on a remote machine, apps the IDE didn't start, compose services on macOS and Windows or on an engine in WSL (Docker Desktop's file sharing doesn't carry the diagnostic port's socket), and apps `dotnet watch` runs with the .NET 10 SDK (its Hot Reload agent doesn't say the app's process id) or in a console window or the integrated terminal (`run.console`, where the agent's word doesn't reach the IDE).
 

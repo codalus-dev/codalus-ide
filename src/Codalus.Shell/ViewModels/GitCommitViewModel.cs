@@ -1,6 +1,7 @@
 using System.Globalization;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Ai.History;
 using Codalus.Workbench.Git;
 using Codalus.Workbench.Localization;
 
@@ -17,6 +18,12 @@ public sealed class GitCommitActions
 
     /// <summary>Asks AI Chat to explain the commit; null while AI is off.</summary>
     public Func<GitCommitDetails, Task>? Explain { get; init; }
+
+    /// <summary>The agent turns whose changes the commit has (M92).</summary>
+    public Func<IReadOnlyList<AgentSessionTurn>>? AgentTurns { get; init; }
+
+    /// <summary>Opens Agent History at a turn.</summary>
+    public Action<AgentSessionTurn>? ShowAgentTurn { get; init; }
 }
 
 /// <summary>
@@ -91,6 +98,18 @@ public sealed class GitCommitViewModel : ObservableObject
 
     /// <summary>The rows of <see cref="Changes"/>.</summary>
     public ResettableCollection<GitChangeRow> Rows => Changes.Rows;
+
+    /// <summary>The agent turns whose changes the commit has, as links.</summary>
+    public IReadOnlyList<GitCommitAgentLink> AgentLinks { get; private set; } = [];
+
+    public bool HasAgentLinks => AgentLinks.Count > 0;
+
+    private void ShowAgentLinks()
+    {
+        AgentLinks = [.. (_actions.AgentTurns?.Invoke() ?? []).Select(t => new GitCommitAgentLink(t, () => _actions.ShowAgentTurn?.Invoke(t)))];
+        OnPropertyChanged(nameof(AgentLinks));
+        OnPropertyChanged(nameof(HasAgentLinks));
+    }
 
     public bool CanExplain => _actions.Explain is not null;
 
@@ -169,6 +188,7 @@ public sealed class GitCommitViewModel : ObservableObject
             _files = files;
             Changes.Show(roots, rows);
             Details = details;
+            ShowAgentLinks();
             if (Rows.FirstOrDefault(r => r.IsFile) is { } first)
             {
                 SelectedRow = first;
@@ -239,6 +259,16 @@ public sealed class GitCommitViewModel : ObservableObject
     }
 
     public Task ExplainAsync() => _actions.Explain is { } explain && _details is { } details ? explain(details) : Task.CompletedTask;
+}
+
+/// <summary>An agent turn whose changes a commit has.</summary>
+public sealed class GitCommitAgentLink(AgentSessionTurn turn, Action show)
+{
+    public string Text { get; } = AgentHistorySessionViewModel.FirstLine(turn.Turn.Prompt) ?? turn.Session.Title;
+
+    public string Tooltip { get; } = $"{turn.Session.Title}, {AgentHistorySessionViewModel.When(turn.Turn.Started)}\n{turn.Turn.Prompt}".TrimEnd();
+
+    public RelayCommand ShowCommand { get; } = new(show);
 }
 
 /// <summary>A commit's tab, "Commit 98aa44a1".</summary>

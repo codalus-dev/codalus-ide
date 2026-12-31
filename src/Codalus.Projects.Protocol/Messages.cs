@@ -35,6 +35,7 @@ public static class ProjectMethods
     public const string RemoveProjectReference = "project/removeReference";
     public const string SetActiveFramework = "project/setActiveFramework";
     public const string DesignTimeBuild = "project/designTimeBuild";
+    public const string FrameworkInputs = "project/frameworkInputs";
     public const string Build = "build/run";
     public const string CancelBuild = "build/cancel";
     public const string RunInfo = "project/runInfo";
@@ -234,6 +235,12 @@ public sealed record ProjectInfo(
     public PackageDependencyInfo[] Packages { get; init; } = [];
 
     /// <summary>
+    /// The projects in each target framework's restore, those this one references and those they bring in, with the
+    /// packages and projects each depends on: with <see cref="Packages"/>, where every package comes from.
+    /// </summary>
+    public ProjectDependencyInfo[] ReferencedProjects { get; init; } = [];
+
+    /// <summary>
     /// A non-SDK-style ("old-style") project (M43a): it imports <c>Microsoft.CSharp.targets</c> itself, lists its files,
     /// and has its packages in <c>packages.config</c>. Its target framework is .NET Framework's (<c>net472</c>).
     /// </summary>
@@ -259,6 +266,12 @@ public sealed record ProjectInfo(
 
 /// <summary>A restored package for a target framework, and the packages it depends on (their ids).</summary>
 public sealed record PackageDependencyInfo(string TargetFramework, string Name, string Version, string[] Dependencies);
+
+/// <summary>
+/// A project in the restore of a target framework. <see cref="Name"/> is its name there (its package id), which the
+/// <see cref="Dependencies"/> of others have; <see cref="Path"/> is its file.
+/// </summary>
+public sealed record ProjectDependencyInfo(string TargetFramework, string Name, string Path, string[] Dependencies);
 
 public static class TestPlatforms
 {
@@ -363,6 +376,12 @@ public sealed record SetActiveFrameworkParams(string Path, string TargetFramewor
 
 /// <summary>Runs design-time builds again: for one project, or (null) for every project.</summary>
 public sealed record DesignTimeBuildParams(string? Path);
+
+/// <summary>
+/// Asks for the compiler inputs of one target framework of a multi-targeted project, whichever framework the language
+/// service sees (<see cref="SetActiveFrameworkParams"/>): the Solution Explorer lists each framework's analyzers (#943).
+/// </summary>
+public sealed record FrameworkInputsParams(string Path, string TargetFramework);
 
 public static class CompilerInputStates
 {
@@ -539,6 +558,7 @@ public sealed record LogParams(string Level, string Message);
 [JsonSerializable(typeof(LogParams))]
 [JsonSerializable(typeof(SetActiveFrameworkParams))]
 [JsonSerializable(typeof(DesignTimeBuildParams))]
+[JsonSerializable(typeof(FrameworkInputsParams))]
 [JsonSerializable(typeof(CompilerInputsInfo))]
 [JsonSerializable(typeof(DesignTimeProgressParams))]
 [JsonSerializable(typeof(BuildParams))]

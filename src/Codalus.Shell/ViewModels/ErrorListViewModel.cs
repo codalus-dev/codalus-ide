@@ -159,6 +159,9 @@ public sealed class ErrorListViewModel : ObservableObject
     /// <summary>Explain with AI for a row (M51): asks AI Chat about it with the code around it.</summary>
     public Func<ErrorListRow, Task>? ExplainWithAi { get; set; }
 
+    /// <summary>The row selected in the window, which Send to Agent sends; set by the view. Null on a group's header.</summary>
+    public ErrorListRow? SelectedRow { get; set; }
+
     /// <summary>Whether AI assistance is on, so the AI items show in a row's menu.</summary>
     public Func<bool> CanUseAi { get; set; } = () => false;
 

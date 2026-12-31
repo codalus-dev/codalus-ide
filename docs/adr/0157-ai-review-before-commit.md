@@ -21,6 +21,8 @@ A change, the user's or an agent's, is reviewed after it's pushed, in the pull r
 
 **In a document, and in the diffs.** The list is a document tab, worst first. The same comments are rows above their lines in the diffs of the change. Fix with AI works as it does for an error: the file opens and the fix is shown to apply. It never edits the index or a commit.
 
+**Many at once** (2026-12-28, the maintainer's choice of one preview for all). *Fix All*, or *Fix Selected* with several comments selected, asks for each comment's fix as Fix with AI does: a request each, on the file with the fixes before it, so that fixes near each other build on one another; up to three files at a time. The files aren't opened, and nothing changes until one window with every change is applied. Stopping drops what came; when AI fails half-way, what came until then is shown. One request for a whole file would be cheaper, but one bad answer would lose every fix in it.
+
 **Bounded.** At most 8 requests of 48,000 characters; what's left out is named.
 
 ## Consequences

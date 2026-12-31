@@ -11,7 +11,7 @@
       <Button Grid.Column="1" x:Name="RefreshButton" Classes="toolbar icon" controls:ButtonIcon.Kind="refresh" Margin="4,0,0,0" AutomationProperties.Name="{l:T taskList.refreshTheTaskList}" ToolTip.Tip="{l:T taskList.refresh}" />
     </Grid>
     <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="10,2" Text="{Binding Summary}" AutomationProperties.LiveSetting="Polite" />
-    <ListBox x:Name="List" ItemsSource="{Binding Rows}" Background="Transparent" AutomationProperties.Name="{l:T taskList.tasks}">
+    <ListBox x:Name="List" SelectionMode="Multiple" ItemsSource="{Binding Rows}" Background="Transparent" AutomationProperties.Name="{l:T taskList.tasks}">
       <ListBox.Styles>
         <Style Selector="ListBoxItem" x:DataType="vm:TaskRow">
           <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />

@@ -97,6 +97,7 @@ internal sealed class BuildHostServer : IAsyncDisposable, IHostEvents
         OnRequest(ProjectMethods.RemoveProjectReference, json.ProjectReferenceParams, json.EmptyResult, (p, _) => Sync(() => Session.RemoveProjectReference(p)));
         OnRequest(ProjectMethods.SetActiveFramework, json.SetActiveFrameworkParams, json.EmptyResult, (p, _) => Sync(() => Session.SetActiveFramework(p)));
         OnRequest(ProjectMethods.DesignTimeBuild, json.DesignTimeBuildParams, json.EmptyResult, (p, _) => Sync(() => Session.RequestDesignTimeBuild(p.Path)));
+        OnRequest(ProjectMethods.FrameworkInputs, json.FrameworkInputsParams, json.CompilerInputsInfo, (p, ct) => Guard(() => Session.FrameworkInputsAsync(p, ct)));
         OnRequest(ProjectMethods.Build, json.BuildParams, json.BuildResultInfo, async (p, ct) =>
         {
             return await Guard(() => Session.BuildAsync(p, this, ct)).ConfigureAwait(false);
@@ -227,7 +228,6 @@ internal sealed class BuildHostServer : IAsyncDisposable, IHostEvents
         OnRequest(PackageMethods.PlanFixes, json.PackageFixParams, json.PackageFixPlan, (p, ct) => GuardNuGet(() => Session.PlanPackageFixesAsync(p, ct)));
         OnRequest(PackageMethods.CompareApi, json.ApiComparisonParams, json.ApiComparisonResult, (p, ct) => GuardNuGet(() => Session.CompareApiAsync(p, ct)));
         OnRequest(PackageMethods.Installed, json.InstalledPackagesParams, json.InstalledPackagesResult, (p, ct) => Guard(() => Session.InstalledPackagesAsync(p, ct)));
-        OnRequest(PackageMethods.Why, json.PackageWhyParams, json.PackageWhyResult, (p, _) => Guard(() => Task.Run(() => Session.WhyPackage(p))));
         OnRequest(PackageMethods.Install, json.PackageInstallParams, json.PackageEditResult, (p, ct) => Guard(() => Session.InstallPackageAsync(p, ct)));
         OnRequest(PackageMethods.Uninstall, json.PackageUninstallParams, json.PackageEditResult, (p, ct) => Guard(() => Session.UninstallPackageAsync(p, ct)));
         OnRequest(PackageMethods.Sources, json.EmptyParams, json.PackageSourcesResult, (_, _) => GuardNuGet(() => Task.FromResult(Session.NuGet.GetSources())));
