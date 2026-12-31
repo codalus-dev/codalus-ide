@@ -195,6 +195,29 @@ public class OpenTelemetryTests
         Assert.Equal("Order for 3 items", Assert.Single(store.Logs(new TelemetryLogsParams("s", null, Convert.ToHexStringLower(Id(1, 16)), 0, null, 0, 10)).Logs).Message);
     }
 
+    // An exporter's batch holds its logs by category, so the list went back and forth in time.
+    [Fact]
+    public void Logs_are_listed_by_time_whatever_their_category_and_batch()
+    {
+        static byte[] Batch(params (string Category, string Message, ulong At)[] logs) => new ProtobufWriter().Message(1, r =>
+        {
+            foreach (var (category, message, at) in logs)
+            {
+                r.Message(2, scope => scope.Message(1, s => s.Text(1, category)).Message(2, l => l.Fixed(1, Start + at).Message(5, b => b.Text(1, message))));
+            }
+        }).ToArray();
+
+        var store = new TelemetryStore(4, 100_000_000);
+        store.Add(OtlpMessages.ReadLogs(Batch(("Cart", "second", 2), ("Cart", "fourth", 4), ("Stock", "third", 3))));
+        store.Add(OtlpMessages.ReadLogs(Batch(("Cart", "first", 1))));
+        List<string> Listed() => [.. store.Logs(new TelemetryLogsParams("s", null, null, 0, null, 0, 10)).Logs.Select(l => l.Message)];
+        Assert.Equal(["fourth", "third", "second", "first"], Listed());
+
+        // Past the limit the oldest goes, not the one that came first.
+        store.Add(OtlpMessages.ReadLogs(Batch(("Stock", "fifth", 5))));
+        Assert.Equal(["fifth", "fourth", "third", "second"], Listed());
+    }
+
     private static byte[] Metric(int type, Action<ProtobufWriter> data) => new ProtobufWriter().Message(1, r => r.Message(2, scope =>
     {
         scope.Message(1, s => s.Text(1, "Contoso.Shop"));

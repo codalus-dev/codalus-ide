@@ -1279,6 +1279,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M73a (ADR 0137): the Requests window on the running web app, through the diagnostics host's EventPipe session.
         await StepAsync("web.requests", "M73a", "Debug → Windows → Requests follows the running web app and lists a request sent to it with its status; closing the window ends the session", RequestsStepAsync, "web.http").ConfigureAwait(true);
 
+        // M80 (ADR 0166): the OpenTelemetry window, its receiver in the diagnostics host. samples/Web doesn't use
+        // OpenTelemetry, so the step sends a trace itself to the address that the run was given.
+        await StepAsync("web.openTelemetry", "M80", "Debug → Windows → OpenTelemetry gives the web app it runs its address, offers to set OpenTelemetry up in it and lists a trace sent there; closing the window ends the receiver", OpenTelemetryStepAsync, "web.http").ConfigureAwait(true);
+
         await StepAsync("web.hotReload", "M15", "Hot Reload applies a saved edit to the running web app (dotnet watch)", async () =>
         {
             await WaitAsync(() => shell.Runs.Running.Count == 0, "the previous run has stopped", 60).ConfigureAwait(true);
@@ -5045,6 +5049,54 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         shell.Layout.CloseToolWindow(RequestsViewModel.ToolWindowId);
         await WaitAsync(() => shell.Requests.Monitor is null && shell.Requests.Target is null, "closing the window ends the session").ConfigureAwait(true);
+    }
+
+    private async Task OpenTelemetryStepAsync()
+    {
+        await WaitAsync(() => shell.Runs.Running.Count == 0, "the previous run has stopped", 60).ConfigureAwait(true);
+        shell.Run("diagnostics.showOpenTelemetry");
+        await WaitAsync(() => shell.OpenTelemetry.Receiver is not null, () => $"the OpenTelemetry window receives ({shell.OpenTelemetry.Message})", 60).ConfigureAwait(true);
+        var endpoint = shell.OpenTelemetry.Receiver!.Endpoint;
+
+        await shell.StartWithoutDebuggingAsync().ConfigureAwait(true);
+        try
+        {
+            await WaitAsync(() => shell.OpenTelemetry.HasOffer, () => $"the window offers to set OpenTelemetry up (it says: {shell.OpenTelemetry.Message ?? "nothing"})", 240).ConfigureAwait(true);
+
+            // One span over HTTP, as an exporter sends it: OTLP's ExportTraceServiceRequest in protobuf.
+            using (var http = new HttpClient())
+            using (var content = new ByteArrayContent(OneSpan()))
+            {
+                content.Headers.ContentType = new("application/x-protobuf");
+                using var answer = await http.PostAsync(new Uri(endpoint + "/v1/traces"), content).ConfigureAwait(true);
+                Check(answer.IsSuccessStatusCode, $"the receiver takes a trace over HTTP ({(int)answer.StatusCode})");
+            }
+
+            await WaitAsync(() => shell.OpenTelemetry.Traces.Any(t => t.Trace.Name == "smoke test"), () => $"the window lists the trace ({shell.OpenTelemetry.Status})", 30).ConfigureAwait(true);
+            shell.ShowOpenTelemetry(); // the run brought Output to the front of the bottom group
+            await WaitAsync(() => window.GetVisualDescendants().OfType<OpenTelemetryView>().Any(v => v.IsEffectivelyVisible), "the OpenTelemetry window renders").ConfigureAwait(true);
+            Screenshot("smoke-test-opentelemetry.png");
+        }
+        finally
+        {
+            shell.StopRunning();
+        }
+
+        shell.Layout.CloseToolWindow(OpenTelemetryViewModel.ToolWindowId);
+        await WaitAsync(() => shell.OpenTelemetry.Receiver is null, "closing the window ends the receiver").ConfigureAwait(true);
+
+        static byte[] OneSpan()
+        {
+            var end = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000;
+            byte[] span =
+            [
+                .. Field(1, Guid.NewGuid().ToByteArray()), .. Field(2, [1, 2, 3, 4, 5, 6, 7, 8]), .. Field(5, "smoke test"u8.ToArray()),
+                (7 << 3) | 1, .. BitConverter.GetBytes(end - 5_000_000), (8 << 3) | 1, .. BitConverter.GetBytes(end),
+            ];
+            return Field(1, Field(2, Field(2, span)));
+        }
+
+        static byte[] Field(int number, byte[] value) => [(byte)((number << 3) | 2), (byte)value.Length, .. value]; // under 128 bytes each
     }
 
     /// <summary>samples/Web with a free port in its launch profile and .http file.</summary>

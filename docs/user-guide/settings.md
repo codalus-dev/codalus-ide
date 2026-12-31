@@ -223,7 +223,7 @@ From 1.5, the parts of Codalus IDE that only some developers use are **workloads
 | **Data** | The [Database Explorer](data.md), query editors, table data and schema compare, for SQL Server, PostgreSQL, MySQL and MariaDB, SQLite, DuckDB and ClickHouse |
 | **Cloud and NoSQL databases** | MongoDB, Redis, Cassandra, Cosmos DB, DynamoDB, Snowflake and Redshift in the Database Explorer, signing in with Azure (Entra ID) or AWS, and the explorer's Azure and AWS nodes. It works with **Data** |
 | **.NET MAUI** | The [MAUI XAML Previewer](maui.md), and the Live Visual Tree in MAUI apps |
-| **Profiling and diagnostics** | The [Performance Profiler](profiling.md), Diagnostic Tools, counters, memory snapshots, dumps and the Requests window |
+| **Profiling and diagnostics** | The [Performance Profiler](profiling.md), Diagnostic Tools, counters, memory snapshots, dumps, and the Requests and OpenTelemetry windows |
 | **Visual Basic** | [Visual Basic](visual-basic.md) projects: completion, errors, refactorings, the Windows Forms designer and debugging expressions in `.vb` files. Without it, C# works as before and a Visual Basic project isn't loaded; opening one asks for it, and its projects load once it's downloaded, without reopening the solution |
 | **Godot** | [GDScript](gdscript.md) editing and [shaders](godot.md#shaders) checked as you type, [debugging GDScript](godot.md#debugging-gdscript) and its tests, and the running game's [scene tree and Hot Reload](godot.md#the-running-games-scene-tree) |
 

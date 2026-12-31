@@ -105,6 +105,29 @@ Agents read the same list with the `app_requests` tool ([ai.md](ai.md#the-ides-t
 
 Not available yet: apps on a remote machine, apps the IDE didn't start, compose services on macOS and Windows or on an engine in WSL (Docker Desktop's file sharing doesn't carry the diagnostic port's socket), and apps `dotnet watch` runs with the .NET 10 SDK (its Hot Reload agent doesn't say the app's process id) or in a console window or the integrated terminal (`run.console`, where the agent's word doesn't reach the IDE).
 
+## The OpenTelemetry window
+
+**Debug → Windows → OpenTelemetry** (from 1.9) shows the traces, logs and metrics that your app exports with [OpenTelemetry](https://opentelemetry.io/docs/languages/dotnet/), as Aspire's dashboard does for an Aspire app. No collector or container is needed, and nothing leaves your machine.
+
+Open the window, then run (`Ctrl+F5`), debug (`F5`) or **Start with Hot Reload**. Codalus IDE gives the app the window's address, so an app that uses the OTLP exporter needs no change. When nothing can arrive, the window says why:
+
+- **The app started before the window opened**: **Restart** starts it again.
+- **It doesn't use OpenTelemetry**: **Set Up OpenTelemetry…** adds the packages and a few lines after your `Program.cs` creates its builder (`WebApplication.CreateBuilder` or `Host.CreateApplicationBuilder`). You see all of it before it's applied. The app then exports only when it's given an address, so it sends nothing when it runs elsewhere.
+- **It has an address of its own** (`OTEL_EXPORTER_OTLP_ENDPOINT`, in its launch profile or your environment): it keeps it. Remove it to see the telemetry here.
+- **It's an Aspire app**: its telemetry goes to Aspire's dashboard.
+
+The window has three lists. Search looks in names, messages and attributes, and the box beside the list's name picks one service.
+
+- **Traces**: the newest first, each with its services, duration, spans and errors. Select one to see its spans as bars over time, also across the services it called, and a span's attributes and events. The error button leaves only the traces with errors.
+- **Logs**: from a level up, each with its category, its values and the exception's stack trace.
+- **Metrics**: each instrument's latest value, a counter's rate a second, a histogram's average and 95th percentile, and a chart of the selected one.
+
+**Go to Source** opens the line that threw the exception, the endpoint that served the request, or the class that wrote the log. **Show Logs** lists a trace's logs, and **Show Trace** goes from a log to its trace. **Copy as .http** copies a request for a [`.http` file](web.md#http-files).
+
+The window keeps the latest 10,000 spans and 10,000 logs, up to 200 MB together, and says when older ones were left out. Closing it ends the receiver and forgets them. Agents read the same lists with the `app_telemetry` tool ([ai.md](ai.md#the-ides-tools)).
+
+Not available yet: apps in containers or on a remote machine, and apps the IDE didn't start.
+
 ## Good to know
 
 - Profiling the startup project builds it, so it needs a trusted solution; attaching to a running process doesn't.

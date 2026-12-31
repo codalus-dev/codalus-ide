@@ -44,6 +44,19 @@
 | `diag/requests/stop` | `{session}` | `{}` | |
 | `diag/requests/update` | notification (host → shell) | `{session, requests: [{id, startedAt, method, path, query?, status?, durationMilliseconds, commands: [{offsetMilliseconds, durationMilliseconds?, text, database?, source, reads?, rowsAffected?, error?, parameters?: [{name, value?, details?}]}], spans: [{offsetMilliseconds, durationMilliseconds, name, source?, kind?, status?, tags?}], exceptions: [text]}]}` | Requests that ended, the oldest first, every 200 ms at most, 100 ms after their end (late commands and spans join them). A command belongs to the request whose trace it ran in. `reads`: the reader's `Read()` calls, the last (false) one included. A span with `db.query.text` or `db.statement` is a command (`source`: its `ActivitySource`), unless an EF Core or SqlClient command of the same text started with it. A parameter's `value` is null when the app didn't log it. The session ends with `diag/sessionEnded`. |
 
+### OpenTelemetry (M80, ADR 0166)
+
+| Method | Params | Result | Notes |
+|---|---|---|---|
+| `diag/telemetry/start` | `{session, maxItems, maxBytes}` | `{endpoint}` | Takes OTLP over gRPC and HTTP/protobuf on a free port of the loopback address. Keeps the latest `maxItems` spans and as many logs (10,000), within `maxBytes` together (200 MB). |
+| `diag/telemetry/stop`, `diag/telemetry/clear` | `{session}` | `{}` | Stopping forgets what was received. |
+| `diag/telemetry/changed` | notification (host → shell) | `{session, revision, traces, spans, logs, errors, metrics, dropped, services}` | Something arrived: the counts of what is kept, a few times a second at most. The shell asks for what it shows. |
+| `diag/telemetry/traces` | `{session, service?, search?, errorsOnly, offset, count}` | `{total, traces}` | A page, the newest first. |
+| `diag/telemetry/trace` | `{session, trace}` | `{trace?, spans}` | The spans as a tree, each after its parent, with attributes and events. |
+| `diag/telemetry/logs` | `{session, service?, trace?, minimumSeverity, search?, offset, count}` | `{total, logs}` | A page, the newest first; severities are OpenTelemetry's 1 to 24. |
+| `diag/telemetry/metrics` | `{session, service?, search?}` | `{metrics}` | Each series' latest value, rate or percentiles. |
+| `diag/telemetry/metric` | `{session, metric}` | `{points}` | A series' points, for its chart. |
+
 ## CPU traces
 
 | Method | Params | Result | Notes |

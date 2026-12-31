@@ -69,7 +69,7 @@ internal sealed class TelemetryStore(int maxItems, long maxBytes)
             {
                 _services.Add(log.Service);
                 var size = SizeOf(log);
-                _logs.AddLast(new StoredLog(++_nextLog, log, size));
+                AddInOrder(new StoredLog(++_nextLog, log, size));
                 _logBytes += size;
             }
 
@@ -231,6 +231,25 @@ internal sealed class TelemetryStore(int maxItems, long maxBytes)
             spans.Count(s => s.Error is not null),
             _logs.Count(l => l.Log.Trace == trace.Id),
             root is not null);
+    }
+
+    /// <summary>By time: a batch holds its logs by category, and several apps send in turns.</summary>
+    private void AddInOrder(StoredLog log)
+    {
+        var before = _logs.Last;
+        while (before is not null && before.Value.Log.Time > log.Log.Time)
+        {
+            before = before.Previous;
+        }
+
+        if (before is null)
+        {
+            _logs.AddFirst(log);
+        }
+        else
+        {
+            _logs.AddAfter(before, log);
+        }
     }
 
     private static List<TelemetrySpan> Tree(Trace trace)

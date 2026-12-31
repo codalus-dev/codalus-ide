@@ -41,10 +41,10 @@
           <controls:TableHeader DockPanel.Dock="Top" Id="telemetryTraces" Target="{Binding #TraceList}">
             <controls:TableColumn Header="{l:T telemetry.time}" Width="112" />
             <controls:TableColumn Header="{l:T telemetry.name}" />
-            <controls:TableColumn Header="{l:T telemetry.services}" Width="130" />
+            <controls:TableColumn Header="{l:T telemetry.services}" Width="100" />
             <controls:TableColumn Header="{l:T telemetry.duration}" Width="80" AlignRight="True" />
-            <controls:TableColumn Header="{l:T telemetry.spans}" Width="65" AlignRight="True" />
-            <controls:TableColumn Header="{l:T telemetry.errors}" Width="65" AlignRight="True" />
+            <controls:TableColumn Header="{l:T telemetry.spans}" Width="55" AlignRight="True" />
+            <controls:TableColumn Header="{l:T telemetry.errors}" Width="55" AlignRight="True" />
           </controls:TableHeader>
           <ListBox x:Name="TraceList" Background="Transparent" ItemsSource="{Binding Traces}" SelectedItem="{Binding SelectedTrace}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T telemetry.traces}">
             <ListBox.Styles>
@@ -56,7 +56,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:TelemetryTraceRow">
                 <controls:ColumnsPanel Background="Transparent">
-                  <TextBlock Classes="tableCell muted" Text="{Binding Time}" />
+                  <TextBlock Classes="tableCell muted" Text="{Binding Time}" ToolTip.Tip="{Binding Time}" />
                   <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Name}" ToolTip.Tip="{Binding Name}" />
                   <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell muted" Text="{Binding Services}" ToolTip.Tip="{Binding Services}" />
                   <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Duration}" TextAlignment="Right" />
@@ -84,7 +84,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:TelemetryLogRow">
                 <controls:ColumnsPanel Background="Transparent">
-                  <TextBlock Classes="tableCell muted" Text="{Binding Time}" />
+                  <TextBlock Classes="tableCell muted" Text="{Binding Time}" ToolTip.Tip="{Binding Time}" />
                   <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Classes.error="{Binding IsError}" Classes.warning="{Binding IsWarning}" Text="{Binding Level}" />
                   <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell muted" Text="{Binding Service}" ToolTip.Tip="{Binding Service}" />
                   <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Message}" ToolTip.Tip="{Binding Category}" />
