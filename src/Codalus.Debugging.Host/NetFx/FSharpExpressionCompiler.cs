@@ -575,7 +575,8 @@ internal sealed partial class FSharpExpressionCompiler(TextWriter log) : IDispos
             "--debug-", "--optimize-", "--crossoptimize-", "--nowin32manifest", "--nointerfacedata", "--nooptimizationdata", "--warn:0", "--preferreduilang:en-US", "--utf8output",
             "-o:" + output, .. references.Select(r => "-r:" + r), "Access.fs", "Expression.fs",
         ];
-        File.WriteAllLines(Path.Combine(folder, "expression.rsp"), options.Select(o => o.Contains(' ', StringComparison.Ordinal) ? "\"" + o + "\"" : o), utf8);
+        // An argument a line, as it is: quotes around a path with spaces ("C:\Program Files") would be read as part of it.
+        File.WriteAllLines(Path.Combine(folder, "expression.rsp"), options, utf8);
         var (exit, text) = RunCompiler(dotnet, compiler, folder);
         var assembly = exit == 0 && File.Exists(output) ? File.ReadAllBytes(output) : null;
         try
