@@ -72,7 +72,7 @@
         <!-- The status chip, then its version, time and size, and the toolbar at the right. A narrow response puts the
              details on a line of their own (FitHeader), and the toolbar's buttons go into its overflow menu: nothing
              draws under anything else. -->
-        <Grid x:Name="Header" ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto">
+        <Grid x:Name="Header" ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto">
           <Border Classes="chip large" Classes.success="{Binding IsStatusSuccess}" Classes.warning="{Binding IsStatusRedirect}"
                   Classes.error="{Binding IsStatusError}" Classes.info="{Binding IsStatusInfo}" Margin="0,0,10,0" VerticalAlignment="Center">
             <TextBlock x:Name="StatusChip" Text="{Binding StatusText}" AutomationProperties.LiveSetting="Polite" />
@@ -89,16 +89,19 @@
               <controls:Icon Classes="meta" Kind="download" />
               <TextBlock VerticalAlignment="Center" Classes="meta" Text="{Binding Size}" />
             </StackPanel>
+            <Ellipse Classes="dot" IsVisible="{Binding HasMessages}" />
+            <TextBlock Classes="meta" Text="{Binding Messages}" IsVisible="{Binding HasMessages}" />
           </StackPanel>
           <controls:ToolbarPanel x:Name="ResponseTools" Grid.Column="2" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center">
             <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="play" Content="{l:T httpResponse.sendAgain}" Command="{Binding SendAgainCommand}" ToolTip.Tip="{l:T httpResponse.sendTheRequestAgainFromIts}" />
+            <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="stop" Content="{l:T httpResponse.stop}" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" ToolTip.Tip="{l:T httpResponse.stopTheCall}" />
             <Border Classes="toolbarSeparator" />
             <Button x:Name="CopyBody" Classes="toolbar icon" controls:ButtonIcon.Kind="copy" IsEnabled="{Binding HasBody}" ToolTip.Tip="{l:T httpResponse.copyResponseBody}" AutomationProperties.Name="{l:T httpResponse.copyResponseBody}" />
             <Button Classes="toolbar icon" controls:ButtonIcon.Kind="save" Command="{Binding SaveBodyCommand}" ToolTip.Tip="{l:T httpResponse.saveResponseBody}" AutomationProperties.Name="{l:T httpResponse.saveResponseBody}" />
             <Button Classes="toolbar icon" controls:ButtonIcon.Kind="link-external" Command="{Binding OpenBodyCommand}" ToolTip.Tip="{l:T httpResponse.openInEditor}" AutomationProperties.Name="{l:T httpResponse.openInEditor}" />
           </controls:ToolbarPanel>
           <!-- A failed request's error, under the chip: the whole message, wrapped. -->
-          <SelectableTextBlock Grid.Row="1" Grid.ColumnSpan="3" Classes="error" Text="{Binding Error}" IsVisible="{Binding !HasResponse}" TextWrapping="Wrap" Margin="0,6,0,0" />
+          <SelectableTextBlock Grid.Row="2" Grid.ColumnSpan="3" Classes="error" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" Margin="0,6,0,0" />
         </Grid>
         <DockPanel>
           <Border DockPanel.Dock="Left" Classes="chip square mono" Classes.info="{Binding IsMethodOther}" Classes.success="{Binding IsMethodCreate}" Classes.error="{Binding IsMethodDelete}" Margin="0,0,8,0">
@@ -141,16 +144,29 @@
       <Panel>
         <Border x:Name="BodyHost" IsVisible="{Binding IsBodyTab}" />
         <ScrollViewer IsVisible="{Binding IsHeadersTab}">
-          <ItemsControl ItemsSource="{Binding HeaderRows}" Margin="12,6" AutomationProperties.Name="{l:T httpResponse.responseHeaders}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:HttpHeaderRow">
-                <Grid ColumnDefinitions="200,*" MinHeight="22">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Margin="0,0,12,0" />
-                  <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <StackPanel>
+            <ItemsControl ItemsSource="{Binding HeaderRows}" Margin="12,6" AutomationProperties.Name="{l:T httpResponse.responseHeaders}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:HttpHeaderRow">
+                  <Grid ColumnDefinitions="200,*" MinHeight="22">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Margin="0,0,12,0" />
+                    <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{l:T httpResponse.trailers}" Classes="muted small" Margin="12,6,12,0" IsVisible="{Binding HasTrailers}" />
+            <ItemsControl ItemsSource="{Binding TrailerRows}" Margin="12,6" AutomationProperties.Name="{l:T httpResponse.trailers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:HttpHeaderRow">
+                  <Grid ColumnDefinitions="200,*" MinHeight="22">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Margin="0,0,12,0" />
+                    <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         </ScrollViewer>
         <ScrollViewer IsVisible="{Binding IsRequestTab}">
           <SelectableTextBlock Text="{Binding RequestText}" FontFamily="{Binding Font.Family}" Margin="12,8" />

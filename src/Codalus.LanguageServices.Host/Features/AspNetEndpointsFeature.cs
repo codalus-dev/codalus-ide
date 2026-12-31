@@ -77,6 +77,11 @@ internal static class AspNetEndpointsFeature
                 foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    foreach (var (route, handler) in GrpcMethods(invocation, model, cancellationToken))
+                    {
+                        endpoints.Add(new AspNetEndpoint("GRPC", route, $"{handler.ContainingType.Name}.{handler.Name}", "grpc", name, project.FilePath!, LocationOf(handler, invocation)));
+                    }
+
                     if (MinimalApi(invocation, model, compilation, cancellationToken) is { } endpoint)
                     {
                         var handler = endpoint.Handler;
@@ -109,6 +114,41 @@ internal static class AspNetEndpointsFeature
             .OrderBy(e => e.Project, StringComparer.OrdinalIgnoreCase)
             .ThenBy(e => e.Route, StringComparer.OrdinalIgnoreCase)
             .ThenBy(e => e.HttpMethod, StringComparer.Ordinal)]);
+    }
+
+    /// <summary>
+    /// The methods of the gRPC service in a <c>MapGrpcService&lt;T&gt;</c> call (M83), as <c>/package.Service/Method</c>:
+    /// the class Grpc.Tools generated for the <c>.proto</c> service, which T derives from, says the service's name.
+    /// </summary>
+    private static IEnumerable<(string Route, IMethodSymbol Handler)> GrpcMethods(InvocationExpressionSyntax invocation, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (invocation.Expression is not MemberAccessExpressionSyntax { Name: GenericNameSyntax { Identifier.Text: "MapGrpcService", TypeArgumentList.Arguments: [var argument] } }
+            || model.GetTypeInfo(argument, cancellationToken).Type is not INamedTypeSymbol service)
+        {
+            yield break;
+        }
+
+        for (var type = service.BaseType; type is not null; type = type.BaseType)
+        {
+            if (type.ContainingType?.GetMembers("__ServiceName").OfType<IFieldSymbol>().FirstOrDefault()?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken)
+                is not VariableDeclaratorSyntax { Initializer.Value: LiteralExpressionSyntax { Token.ValueText: { Length: > 0 } name } })
+            {
+                continue;
+            }
+
+            foreach (var method in type.GetMembers().OfType<IMethodSymbol>().Where(m => m is { IsVirtual: true, MethodKind: MethodKind.Ordinary }))
+            {
+                IMethodSymbol? handler = null;
+                for (var derived = service; handler is null && derived is not null && !SymbolEqualityComparer.Default.Equals(derived, type); derived = derived.BaseType)
+                {
+                    handler = derived.GetMembers(method.Name).OfType<IMethodSymbol>().FirstOrDefault(m => m.IsOverride);
+                }
+
+                yield return ($"/{name}/{method.Name}", handler ?? method); // one that isn't overridden answers UNIMPLEMENTED
+            }
+
+            yield break;
+        }
     }
 
     private sealed record Handler(string Name, ISymbol? Symbol, SyntaxNode Node);

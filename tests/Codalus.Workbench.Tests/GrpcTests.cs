@@ -330,6 +330,75 @@ public class GrpcRequestTests(GrpcServerFixture server) : IClassFixture<GrpcServ
     }
 
     [Fact]
+    public void Completion_offers_services_methods_fields_and_values()
+    {
+        // The caret is the |; what is offered, and the text after taking an item (its first tab stop is the ^).
+        (string[] Labels, Func<string, string> Take) At(string request)
+        {
+            var text = "@host = https://localhost:5001\n\n### first\nGET https://example.com\n\n### second\n" + request + "\n\n### third\nGET https://example.com\n";
+            var caret = text.IndexOf('|', StringComparison.Ordinal);
+            text = text.Remove(caret, 1);
+            var found = GrpcCompletion.At(text, caret, [server.Schema]);
+            return ([.. (found?.Items ?? []).Select(i => i.Label)], label =>
+            {
+                var item = found!.Items.Single(i => i.Label == label);
+                return text.Remove(found.Start, caret + found.Tail - found.Start).Insert(found.Start, item.Snippet.Replace("$0", "^", StringComparison.Ordinal)).Split('\n')[(text.AsSpan(0, caret).Count('\n'))];
+            });
+        }
+
+        const string Catalog = "GRPC {{host}}/contoso.catalog.Catalog/";
+        Assert.Equal(["contoso.catalog.Catalog", "contoso.catalog.Samples"], At("GRPC {{host}}/con|").Labels);
+        Assert.Equal("GRPC https://localhost:5001/contoso.catalog.Samples", At("GRPC https://localhost:5001/|").Take("contoso.catalog.Samples"));
+        Assert.Equal(["GetProduct", "ListProducts", "AddProducts", "PriceProducts", "Wait"], At(Catalog + "|").Labels);
+        Assert.Equal(Catalog + "ListProducts", At(Catalog + "Li|").Take("ListProducts"));
+        Assert.Empty(At("GRPC {{ho|").Labels);
+
+        var product = Catalog + "AddProducts\nx-shop: athens\n\n";
+        Assert.Equal(["id", "name", "category", "price", "tags", "addedAt"], At(product + "{ | }").Labels);
+        Assert.Equal("{ \"name\": \"^\" }", At(product + "{ \"na|\" }").Take("name"));
+        Assert.Equal("{ \"name\": \"^\" }", At(product + "{ na| }").Take("name"));
+        Assert.Equal("{ \"name\": 1 }", At(product + "{ \"|\": 1 }").Take("name"));
+        Assert.Equal(["name", "category", "price", "tags", "addedAt"], At(product + "{ \"id\": 1, | }").Labels);
+        Assert.Equal("{ \"category\": \"CATEGORY_GAME\" }", At(product + "{ \"category\": \"|\" }").Take("CATEGORY_GAME"));
+        Assert.Equal("{ \"category\": \"CATEGORY_GAME\" }", At(product + "{ \"category\": CAT| }").Take("CATEGORY_GAME"));
+        Assert.Equal(["currency", "units"], At(product + "{ \"id\": 1, \"price\": { | } }").Labels.Take(2));
+        Assert.Equal(["category", "price", "tags", "addedAt"], At(product + "{ \"name\": \"One\" }\n{ \"id\": 2, \"name\": \"{ [ \\\" \", |}").Labels);
+        Assert.Empty(At(product + "{ \"name\": \"|\" }").Labels);
+        Assert.Empty(At(product + "{ \"id\": 1 | }").Labels);
+        Assert.Empty(At(product + "{ // |\n }").Labels);
+        Assert.Empty(At(Catalog + "AddProducts\nx-|\n\n{}").Labels);
+
+        const string Everything = "GRPC {{host}}/contoso.catalog.Samples/ToJson\n\n";
+        Assert.Equal(["true", "false"], At(Everything + "{ \"aBool\": | }").Labels);
+        Assert.Contains("CATEGORY_BOOK", At(Everything + "{ \"categories\": [\"CATEGORY_GAME\", \"|\"] }").Labels);
+        Assert.Equal(["name", "parent"], At(Everything + "{ \"byId\": { \"1\": { | } } }").Labels);
+        Assert.Equal(["name", "parent"], At(Everything + "{ \"inners\": [{ \"name\": \"x\" }, { | }] }").Labels);
+        Assert.Empty(At(Everything + "{ \"when\": { | } }").Labels);
+        Assert.Empty(At(Everything + "{ \"nothing\": { | } }").Labels);
+    }
+
+    [Fact]
+    public async Task A_generated_message_is_one_the_method_takes()
+    {
+        Assert.Equal("""
+            {
+              "id": 0,
+              "name": "",
+              "category": "CATEGORY_UNSPECIFIED",
+              "price": {
+                "currency": "",
+                "units": 0
+              },
+              "tags": [],
+              "addedAt": "2026-01-31T12:00:00Z"
+            }
+            """, GrpcCompletion.Template(server.Schema, "contoso.catalog.Product"), ignoreLineEndingDifferences: true);
+        using var http = Service();
+        var sent = await SendAsync(http, $"GRPC {server.Address}contoso.catalog.Samples/ToJson\n\n" + GrpcCompletion.Template(server.Schema, "contoso.catalog.Everything"));
+        Assert.True(sent.Response is { IsSuccess: true }, sent.Error);
+    }
+
+    [Fact]
     public async Task A_changed_proto_file_is_read_again()
     {
         var folder = Directory.CreateTempSubdirectory("codalus-proto").FullName;

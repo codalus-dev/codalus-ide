@@ -1,0 +1,26 @@
+@Catalog_HostAddress = http://localhost:5262
+
+# @name chess
+GRPC {{Catalog_HostAddress}}/contoso.catalog.Catalog/GetProduct
+x-shop: athens
+
+{
+  "id": 1
+}
+
+###
+
+GRPC {{Catalog_HostAddress}}/contoso.catalog.Catalog/ListProducts
+
+{ "category": "{{chess.response.body.$.category}}" }
+
+### Several messages, one after the other
+
+GRPC {{Catalog_HostAddress}}/contoso.catalog.Catalog/AddProducts
+
+{ "name": "Cluedo", "category": "CATEGORY_GAME" }
+{ "name": "Emma", "category": "CATEGORY_BOOK" }
+
+### Never answers
+
+GRPC {{Catalog_HostAddress}}/contoso.catalog.Catalog/Wait

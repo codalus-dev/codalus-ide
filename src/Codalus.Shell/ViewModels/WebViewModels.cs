@@ -148,7 +148,7 @@ public enum HttpStatusKind
 /// <summary>A history row of the HTTP Response window: the method and status as chips, the path, when and how long.</summary>
 public sealed record HttpHistoryRow(HttpExchange Exchange)
 {
-    public string Status => Exchange.Response is { } response ? response.StatusCode.ToString(CultureInfo.InvariantCulture) : Localizer.Get("msg.httpResponse.error", "Error");
+    public string Status => Exchange.Response is { } response ? response.Grpc is { } grpc ? grpc.CodeName : response.StatusCode.ToString(CultureInfo.InvariantCulture) : Localizer.Get("msg.httpResponse.error", "Error");
 
     public bool IsSuccess => Exchange.Response?.IsSuccess == true;
 
@@ -188,7 +188,7 @@ public sealed record HttpHistoryRow(HttpExchange Exchange)
 
     /// <summary>The request's name (<c># @name create</c>), else why it failed, else its host.</summary>
     public string Note => Exchange.Name is { Length: > 0 } name ? name
-        : Exchange.Response is null && Exchange.Error is { Length: > 0 } error ? error
+        : HttpResponseViewModel.ErrorOf(Exchange) is { Length: > 0 } error ? error
         : Uri.TryCreate(Exchange.Request.Url, UriKind.Absolute, out var uri) ? uri.Authority : string.Empty;
 }
 
@@ -219,6 +219,7 @@ public sealed class HttpResponseViewModel : ObservableObject
         SaveBodyCommand = new RelayCommand(() => _ = SaveBodyAsync(), () => HasBody && SaveBody is not null);
         OpenBodyCommand = new RelayCommand(() => _ = OpenBodyAsync(), () => HasBody && OpenBody is not null);
         ClearHistoryCommand = new RelayCommand(ClearHistory);
+        StopCommand = new RelayCommand(() => Stop?.Invoke(_selected!.Exchange.Id), () => IsRunning && Stop is not null);
         http.Completed += (_, exchange) => Ui.Post(() => Refresh(exchange));
         Refresh(null);
     }
@@ -271,6 +272,14 @@ public sealed class HttpResponseViewModel : ObservableObject
         }
     }
 
+    /// <summary>Ends a running gRPC call (the shell's, M83).</summary>
+    public Action<Guid>? Stop { get; set; }
+
+    public RelayCommand StopCommand { get; }
+
+    /// <summary>A gRPC call that hasn't ended: what it received so far is shown.</summary>
+    public bool IsRunning => _selected?.Exchange.IsRunning == true;
+
     public RelayCommand SendAgainCommand { get; }
 
     public RelayCommand OpenRequestCommand { get; }
@@ -297,6 +306,7 @@ public sealed class HttpResponseViewModel : ObservableObject
                 OpenRequestCommand.RaiseCanExecuteChanged();
                 SaveBodyCommand.RaiseCanExecuteChanged();
                 OpenBodyCommand.RaiseCanExecuteChanged();
+                StopCommand.RaiseCanExecuteChanged();
                 BodyChanged?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -312,7 +322,7 @@ public sealed class HttpResponseViewModel : ObservableObject
     public string Summary => _selected?.Exchange is not { } exchange
         ? Localizer.Get("msg.httpResponse.sendARequestHint", "Send a request from a .http file (the ▶ next to a request, or Ctrl+Alt+R).")
         : exchange.Response is { } response
-            ? $"{response.Version} {response.StatusCode.ToString(CultureInfo.InvariantCulture)} {response.ReasonPhrase} · {exchange.Elapsed.TotalMilliseconds:0} ms · {FormatSize(response.Size)}"
+            ? $"{response.Version} {StatusTextOf(exchange)} · {exchange.Elapsed.TotalMilliseconds:0} ms · {FormatSize(response.Size)}"
             : Localizer.Format("msg.httpResponse.errorSummary", "Error · {0}", exchange.Error);
 
     public bool IsError => _selected is { Exchange.Response: null } or { Exchange.Response.IsSuccess: false };
@@ -341,8 +351,18 @@ public sealed class HttpResponseViewModel : ObservableObject
     /// <summary>The body's size as received: <c>178 B</c>.</summary>
     public string Size => _selected?.Exchange.Response is { } response ? FormatSize(response.Size) : string.Empty;
 
-    /// <summary>Why the request failed (no response), or null.</summary>
-    public string? Error => _selected?.Exchange is { Response: null } exchange ? exchange.Error : null;
+    /// <summary>How many messages a gRPC stream sent (<c>Messages: 12</c>), or null.</summary>
+    public string? Messages => _selected?.Exchange.Response is { Grpc: not null } response && (response.Messages != 1 || IsRunning)
+        ? Localizer.Format("msg.httpResponse.messages", "Messages: {0}", response.Messages.ToString("N0", CultureInfo.CurrentCulture)) : null;
+
+    public bool HasMessages => Messages is not null;
+
+    /// <summary>Why the request failed (no response, or a gRPC status that isn't OK), or null.</summary>
+    public string? Error => _selected is { } row ? ErrorOf(row.Exchange) : null;
+
+    public bool HasError => Error is { Length: > 0 };
+
+    internal static string? ErrorOf(HttpExchange exchange) => exchange.Response is not { } response ? exchange.Error : response.Grpc is { IsSuccess: false } grpc ? grpc.Message : null;
 
     public string Method => _selected?.Exchange.Request.Method ?? string.Empty;
 
@@ -409,8 +429,13 @@ public sealed class HttpResponseViewModel : ObservableObject
     /// <summary>The response's headers, for the Headers tab's grid.</summary>
     public IReadOnlyList<HttpHeaderRow> HeaderRows => [.. (_selected?.Exchange.Response?.Headers ?? []).Select(h => new HttpHeaderRow(h.Key, h.Value))];
 
-    /// <summary>How many headers the response has (the Headers tab's badge).</summary>
-    public int HeaderCount => _selected?.Exchange.Response?.Headers.Count ?? 0;
+    /// <summary>What a gRPC server sent after its messages.</summary>
+    public IReadOnlyList<HttpHeaderRow> TrailerRows => [.. (_selected?.Exchange.Response?.Grpc?.Trailers ?? []).Select(h => new HttpHeaderRow(h.Key, h.Value))];
+
+    public bool HasTrailers => _selected?.Exchange.Response?.Grpc?.Trailers.Count > 0;
+
+    /// <summary>How many headers the response has, the trailers with them (the Headers tab's badge).</summary>
+    public int HeaderCount => _selected?.Exchange.Response is { } response ? response.Headers.Count + (response.Grpc?.Trailers.Count ?? 0) : 0;
 
     public bool HasHeaders => HeaderCount > 0;
 
@@ -469,6 +494,20 @@ public sealed class HttpResponseViewModel : ObservableObject
 
     private void Refresh(HttpExchange? latest)
     {
+        // A running gRPC call has more to show: its row changes in place, and the row the user looks at stays.
+        if (latest is not null && _http.History.FirstOrDefault(e => e.Id == latest.Id) is { } now && History.FirstOrDefault(r => r.Exchange.Id == latest.Id) is { } row)
+        {
+            var selected = _selected == row;
+            var replaced = new HttpHistoryRow(now);
+            History[History.IndexOf(row)] = replaced;
+            if (selected)
+            {
+                Selected = replaced;
+            }
+
+            return;
+        }
+
         History.Clear();
         foreach (var exchange in _http.History)
         {
@@ -476,7 +515,7 @@ public sealed class HttpResponseViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasHistory));
-        Selected = latest is null ? History.FirstOrDefault() : History.FirstOrDefault(r => ReferenceEquals(r.Exchange, latest)) ?? History.FirstOrDefault();
+        Selected = latest is null ? History.FirstOrDefault() : History.FirstOrDefault(r => r.Exchange.Id == latest.Id) ?? History.FirstOrDefault();
     }
 
     public void ClearHistory() => _http.ClearHistory();
@@ -498,11 +537,14 @@ public sealed class HttpResponseViewModel : ObservableObject
         _ => "txt",
     });
 
-    internal static string StatusTextOf(HttpExchange exchange) => exchange.Response is { } response
-        ? $"{response.StatusCode.ToString(CultureInfo.InvariantCulture)} {response.ReasonPhrase}".TrimEnd()
+    internal static string StatusTextOf(HttpExchange exchange) => exchange.IsRunning
+        ? Localizer.Get("msg.httpResponse.running", "Running…")
+        : exchange.Response is { } response
+        ? response.Grpc is { } grpc ? grpc.CodeName : $"{response.StatusCode.ToString(CultureInfo.InvariantCulture)} {response.ReasonPhrase}".TrimEnd()
         : Localizer.Get("msg.httpResponse.error", "Error");
 
-    internal static HttpStatusKind StatusKindOf(HttpExchange exchange) => exchange.Response?.StatusCode switch
+    internal static HttpStatusKind StatusKindOf(HttpExchange exchange) => exchange.IsRunning ? HttpStatusKind.Info
+        : exchange.Response?.Grpc is { } grpc ? (grpc.IsSuccess ? HttpStatusKind.Success : HttpStatusKind.Error) : exchange.Response?.StatusCode switch
     {
         null => HttpStatusKind.Error,
         < 200 => HttpStatusKind.Info,

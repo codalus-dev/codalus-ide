@@ -322,6 +322,9 @@ public interface IEditorServices
     /// <summary>Completion items the shell adds at <paramref name="offset"/> (scoped CSS's class names and <c>::deep</c>, ADR 0027).</summary>
     IReadOnlyList<CompletionItem> ExtraCompletions(CodeDocument document, int offset);
 
+    /// <summary>What a gRPC request of a .http file can have at an offset (M83): services, methods, the message's fields and values. Null elsewhere.</summary>
+    Task<Workbench.Grpc.GrpcSuggestions?> GrpcCompletionsAsync(CodeDocument document, int offset, CancellationToken cancellationToken);
+
     /// <summary>The theme changed (token and highlight colors).</summary>
     event EventHandler? ThemeChanged;
 
