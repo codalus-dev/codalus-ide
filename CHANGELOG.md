@@ -9,6 +9,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **Fixed and changed since 1.8.0:**
 - **Fixed**: After a command from a right-click menu had asked its question (Delete in Solution Explorer, for example), the arrow keys did nothing in the list until you clicked a row again.
+- **F# is formatted by Fantomas 8.1.8** ([user guide](docs/user-guide/fsharp.md)), which fixes cases where formatting removed a comment or left code that isn't valid F#. If the F# tools are installed already, Codalus IDE updates it by itself.
 
 ## 1.8.0
 
