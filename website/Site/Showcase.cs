@@ -82,7 +82,7 @@ internal static class Showcases
                  "For **what your branch changed**, or for all of a project's code",
                  "The changes are marked beside the code too"],
                 "docs/testing/#mutation-testing", "mutation-testing.mp4",
-                "Test → Run Mutation Tests, or Run Mutation Tests on All Code.",
+                "Test → Mutation Tests → Run Mutation Tests, or Run Mutation Tests on All Code.",
                 "The changes are made by Stryker.NET, which the IDE offers to install. The wait for the run is cut."),
             new("opentelemetry", "The OpenTelemetry window", "Debug menu, Windows", "opentelemetry.jpg",
                 "The OpenTelemetry window under Checkout.cs: three requests, and the spans of one of them over time, in the shop and in the stock service it calls",
