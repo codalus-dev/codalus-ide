@@ -137,7 +137,7 @@ Programs started after you turn it on are covered. Turning it off removes the va
 - **Add or remove**: click in the margin left of the line numbers (with the pointer over it, a faint circle shows the line a click adds one to), or press `F9` on the line. `Ctrl+F9` enables or disables it.
 - **How they look**: red circles. Disabled breakpoints, and those that haven't bound to code yet, are hollow. A dot marks a condition or hit count; a diamond marks a logpoint.
 - **Conditions and actions**: Debug → Breakpoint Conditions and Actions sets them on the caret's line, or right-click the breakpoint in the margin:
-  - **Condition**: a C# expression; the debugger breaks only when it is true.
+  - **Condition**: an expression in the file's language; the debugger breaks only when it is true.
   - **Hit count**: `5` (the 5th hit), `>= 5` (from the 5th hit on) or `% 5` (every 5th hit).
   - **Filter**: break only on some threads or processes: `ThreadName = "Worker"`, `ThreadId = 12`, `ProcessId = 4321` or `ProcessName = "MyApp"`, combined with `&`, `||`, `!` and parentheses (`!=` negates one test).
   - **Log message**: makes the breakpoint a *logpoint*, which writes the message and continues. `{expression}` inserts a value; `$FUNCTION` and `$TID` insert the function and thread.
@@ -156,7 +156,7 @@ Programs started after you turn it on are covered. Turning it off removes the va
 A snapshot point is a breakpoint that doesn't break: at each hit it captures the thread's call stack and its values, and the program goes on. Use one where stopping would change what you're looking at (a timeout, a UI, a request under load), or to see a value on many passes without stepping through them.
 
 - **Add one**: Debug → Breakpoints → Insert Snapshot Point (`Shift+Alt+F9`, `S`), or Breakpoint → Insert Snapshot Point in the editor's context menu, on the caret's line. A camera marks it in the margin. An existing breakpoint on the line becomes a snapshot point and keeps its condition.
-- **What it captures**: the stack, then each of your code's frames' arguments and locals, with their fields one level deep, then the properties whose getters run in the program, while time is left. By default a point captures at most **10** times, and each capture reads for at most **20 ms** (a getter still running then holds the program until it returns); Breakpoint Conditions and Actions has a **Snapshot** step that sets the depth (0 to 4), the number of captures (1 to 1000) and the milliseconds (1 to 10000), and the C# expressions to capture as well, in the top frame, separated by `;`. Conditions, hit counts and filters apply as to a breakpoint: only the hits they let through are captured.
+- **What it captures**: the stack, then each of your code's frames' arguments and locals, with their fields one level deep, then the properties whose getters run in the program, while time is left. By default a point captures at most **10** times, and each capture reads for at most **20 ms** (a getter still running then holds the program until it returns); Breakpoint Conditions and Actions has a **Snapshot** step that sets the depth (0 to 4), the number of captures (1 to 1000) and the milliseconds (1 to 10000), and the expressions to capture as well, in the top frame, separated by `;`. Conditions, hit counts and filters apply as to a breakpoint: only the hits they let through are captured.
 - **The time budget**: a capture always has the stack and the top frame's own arguments and locals; the expressions you list are read before any property's getter runs. What's read after the locals stops when the time is up, and the capture is marked **partial**. Library frames (the framework's, packages') are listed without their values. A session's first capture takes longer than the next ones, as the runtime reads the types and symbols for the first time.
 - **The Snapshots window** (Debug → Windows → Snapshots) lists the captures: where, which of the point's captures, the method, the thread, how long it held the program, and when. Select one to see its Call Stack, the selected frame's values and the expressions, as a stop shows them; double-click a frame, or a capture, to open its line.
 - **Kept until the next session**: starting debugging again clears them. **Export** (Debug → Breakpoints → Export Snapshots…, or the window's toolbar) saves them to a JSON file, and **Import** reads such a file back, for another time or another person. Captures hold the program's values: check what a file holds before you share it. **Clear All** on its toolbar (Debug → Breakpoints → Clear Snapshots) empties the window.
@@ -314,7 +314,7 @@ The debugger reads most expressions itself, at once: names, members, indexers, m
 - In **Visual Basic** code, expressions are Visual Basic (`names.Where(Function(n) n.Length > 3).Count()`, `If(x Is Nothing, 0, x.Length)`).
 - Compiling needs the program's project loaded in the solution. Attached to a program whose project isn't open, the debugger's own reader still works. Right after you open a solution, while its projects are still loading, such an expression says so: ask again in a moment, and it's compiled then.
 - A compiled expression is a small assembly loaded into your program; it stays until the program ends, and the Modules window leaves it out.
-- F# expressions aren't compiled: F# code reads C#'s subset.
+- In **F#** code, expressions are F# (`items |> List.filter (fun i -> i.Price > 10.0)`), compiled by the .NET SDK on the machine where the program runs, so the project needn't be open ([F#](fsharp.md#debugging)).
 
 ### The machine's side
 
@@ -438,7 +438,7 @@ The Codalus debugger's own limits:
 - no data breakpoints and no mixed-mode (native) debugging; the Disassembly, Registers and Memory windows show managed code
 - remote Macs with Apple silicon are debugged by netcoredbg (remote Intel Macs by the Codalus debugger's x64 build); Hot Reload and the symbol settings are for local programs (and this machine's MAUI devices); a paired machine's devices get edits with Start with Hot Reload
 - [library code](#library-code) without its source is shown for programs on this machine, not on remote machines, in containers or on devices; a module loaded from memory isn't decompiled, Windows PDBs' embedded sources aren't read, and a decompiled document opened by Go to Definition doesn't take breakpoints
-- F# expressions are read as C#'s subset
+- F# expressions beyond names, members and operators need the .NET SDK on the machine where the program runs
 - Edit and Continue doesn't cover modules built with Windows PDBs
 - a web app that joins a running session ([Starting another project while you debug](#starting-another-project-while-you-debug)) has no Hot Reload while debugging, and a session whose web app runs under `dotnet watch` takes no other programs
 - an exception thrown in an `async` method and caught by no code of yours stops where it ends unhandled, not where it's thrown: the editor shows the line that threw it, but without that method's variables ([Exceptions](#exceptions))

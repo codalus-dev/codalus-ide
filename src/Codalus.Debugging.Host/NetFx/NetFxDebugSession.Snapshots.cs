@@ -333,7 +333,7 @@ internal sealed partial class NetFxDebugSession
 
         try
         {
-            return new ClrEvaluator(Types, Process, Context(frame), capture.Remaining).Evaluate(expression) switch
+            return new ClrEvaluator(Types, Process, Context(frame), capture.Remaining, FSharpNames(frame)).Evaluate(expression) switch
             {
                 LocalValue local => new SnapshotValue(expression, ClrTypeSystem.FormatPrimitive(local.Value)),
                 RemoteValue remote => ReadValue(expression, remote.Value, 0, capture).Build(),

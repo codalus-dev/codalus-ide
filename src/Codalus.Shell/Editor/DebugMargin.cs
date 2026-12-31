@@ -88,6 +88,15 @@ public sealed class BreakpointMargin : AbstractMargin
         Cursor = new Cursor(StandardCursorType.Hand);
         store.Changed += OnStoreChanged;
         store.StatesChanged += OnStoreChanged;
+
+        // The press opened the breakpoint's menu: the right button's release asks for the editor's too, over it.
+        AddHandler(ContextRequestedEvent, (_, e) =>
+        {
+            if (ShowMenu is not null && TextView is { } view && e.TryGetPosition(view, out var point) && LineAt(point.Y + view.VerticalOffset) is { } number && _store.At(_path(), number) is not null)
+            {
+                e.Handled = true;
+            }
+        });
     }
 
     /// <summary>Whether the current statement is a recorded call's (Step Back, M67a): its arrow is drawn in the recording's color.</summary>

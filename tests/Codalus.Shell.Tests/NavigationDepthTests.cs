@@ -551,6 +551,17 @@ public class NavigationDepthTests
         f.Window.MouseUp(row, Avalonia.Input.MouseButton.Left);
         await ShellFixture.PumpUntil(() => f.Shell.Debugger.Breakpoints.At(shapes.Model.Path, area) is not null);
         Assert.Null(f.Shell.Debugger.Breakpoints.At(shapes.Model.Path, area - 1));
+
+        // A right-click on the breakpoint opens its menu only, not the editor's over it (found by hand in M97).
+        var menus = 0;
+        using (Avalonia.Controls.MenuBase.OpenedEvent.AddClassHandler<Avalonia.Controls.ContextMenu>((_, _) => menus++))
+        {
+            f.Window.MouseDown(row, Avalonia.Input.MouseButton.Right);
+            f.Window.MouseUp(row, Avalonia.Input.MouseButton.Right);
+            ShellFixture.Pump();
+            Assert.Equal(1, menus);
+        }
+
         f.Shell.Debugger.Breakpoints.Clear();
     }
 

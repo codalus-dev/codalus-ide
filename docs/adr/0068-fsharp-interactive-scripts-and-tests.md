@@ -54,4 +54,4 @@ The research for M36b found the following:
 - The F# Interactive window is a terminal tab: it can be split, searched and cleared like any terminal.
 - F# tests appear after a build. Feeding FsAutoComplete's `fsharp/testDetected` notifications to the Test Explorer is a candidate. `TODO(issue)`
 - Expecto names with dots split at the last dot (the test plugin's rule for names without a type). `TODO(issue)`
-- F# expressions in Watch, Immediate and conditions are C#. Augmented members aren't found. `TODO(issue)`
+- F# expressions in Watch, Immediate and conditions are C#. Augmented members aren't found. (Closed by ADR 0168.)

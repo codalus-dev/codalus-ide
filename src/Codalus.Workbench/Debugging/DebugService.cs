@@ -2760,7 +2760,7 @@ public sealed partial class DebugService : IAsyncDisposable
                 variables,
                 ModulePaths(),
                 async reference => await adapter.VariablesAsync(reference, token).ConfigureAwait(false),
-                (expression, cancellationToken) => adapter.EvaluateAsync(expression, SelectedFrame?.Id, "watch", cancellationToken),
+                (expression, cancellationToken) => adapter.EvaluateAsync(expression, SelectedFrame?.Id, "display", cancellationToken),
                 token).ConfigureAwait(false)
             : variables;
     }
@@ -2847,7 +2847,7 @@ public sealed partial class DebugService : IAsyncDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _session.Token);
         var response = await adapter.EvaluateAsync(expression, SelectedFrame?.Id, context, linked.Token).ConfigureAwait(false);
         return Displays is { } displays
-            ? await displays.ApplyAsync(expression, response, ModulePaths(), (member, token) => adapter.EvaluateAsync(member, SelectedFrame?.Id, "watch", token), linked.Token).ConfigureAwait(false)
+            ? await displays.ApplyAsync(expression, response, ModulePaths(), (member, token) => adapter.EvaluateAsync(member, SelectedFrame?.Id, "display", token), linked.Token).ConfigureAwait(false)
             : response;
     }
 
@@ -3206,7 +3206,7 @@ public sealed partial class DebugService : IAsyncDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _session.Token);
         var response = await adapter.EvaluateAsync(expression, frameId, "watch", linked.Token).ConfigureAwait(false);
         return Displays is { } displays
-            ? await displays.ApplyAsync(expression, response, ModulePaths(), (member, token) => adapter.EvaluateAsync(member, frameId, "watch", token), linked.Token).ConfigureAwait(false)
+            ? await displays.ApplyAsync(expression, response, ModulePaths(), (member, token) => adapter.EvaluateAsync(member, frameId, "display", token), linked.Token).ConfigureAwait(false)
             : response;
     }
 
