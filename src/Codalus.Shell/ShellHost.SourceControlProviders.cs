@@ -72,9 +72,9 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Two texts of a file, from a plugin, compared (<c>workbench.openDiff</c>).</summary>
-    public async Task OpenTextDiffAsync(string path, string leftTitle, string left, string rightTitle, string right)
+    public async Task OpenTextDiffAsync(string path, string leftTitle, string left, string rightTitle, string right, string? leftPath = null)
     {
-        var viewModel = new DiffViewModel(path, $"text:{path}|{leftTitle}|{rightTitle}", leftTitle, () => Task.FromResult(left), rightTitle, () => Task.FromResult(right));
+        var viewModel = new DiffViewModel(path, $"text:{path}|{leftPath}|{leftTitle}|{rightTitle}", leftTitle, () => Task.FromResult(left), rightTitle, () => Task.FromResult(right), leftPath);
         var document = NewDiffDocument(viewModel);
         await document.ViewModel.LoadAsync().ConfigureAwait(true);
         Layout.OpenDocument(document, focus: true);

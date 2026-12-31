@@ -294,6 +294,7 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(ViewModels.TaskListViewModel.ToolWindowId, "Task List", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "check" };
         yield return new ToolWindowDescriptor(ViewModels.SyntaxVisualizerViewModel.ToolWindowId, "Syntax Visualizer", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, shell) { Icon = "namespace" };
         yield return new ToolWindowDescriptor(ViewModels.CodeMetricsViewModel.ToolWindowId, "Code Metrics Results", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "beaker" };
+        yield return new ToolWindowDescriptor(ViewModels.DuplicateCodeViewModel.ToolWindowId, "Duplicate Code", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "duplicate" };
     }
 
     public static void RegisterCommands(ShellHost shell)
@@ -398,7 +399,7 @@ internal static partial class BuiltIns
         ["solutionExplorer", "git.changes", "testExplorer", "bookmarks", "codeDefinition", "errorList", "output", "taskList", "terminal", "notifications", "properties", "toolbox"];
 
     /// <summary>Tool windows whose menu entry is contributed explicitly (with a command that does more than show them).</summary>
-    private static readonly HashSet<string> s_explicitViewEntries = new(StringComparer.Ordinal) { "interactive", "web.endpoints", "web.taskRunner", "containers", KubernetesViewModel.ToolWindowId, TunnelsViewModel.ToolWindowId, "aspire", AiChatViewModel.ToolWindowId, AiConsoleViewModel.ToolWindowId, AiRequestsViewModel.ToolWindowId, AgentChangesViewModel.ToolWindowId, AgentTasksViewModel.ToolWindowId, MutationResultsViewModel.ToolWindowId, DiagnosticToolsViewModel.ToolWindowId, CountersViewModel.ToolWindowId, RequestsViewModel.ToolWindowId, XamlPreviewViewModel.ToolWindowId, ShellHost.CodeSearchToolWindowId, RemotePortsViewModel.ToolWindowId, AndroidDeviceManagerViewModel.ToolWindowId, AndroidSdkManagerViewModel.ToolWindowId, DeviceLogViewModel.ToolWindowId, ShellHost.DotnetSdksWindow };
+    private static readonly HashSet<string> s_explicitViewEntries = new(StringComparer.Ordinal) { "interactive", "web.endpoints", "web.taskRunner", "containers", KubernetesViewModel.ToolWindowId, TunnelsViewModel.ToolWindowId, "aspire", AiChatViewModel.ToolWindowId, AiConsoleViewModel.ToolWindowId, AiRequestsViewModel.ToolWindowId, AgentChangesViewModel.ToolWindowId, AgentTasksViewModel.ToolWindowId, MutationResultsViewModel.ToolWindowId, DuplicateCodeViewModel.ToolWindowId, DiagnosticToolsViewModel.ToolWindowId, CountersViewModel.ToolWindowId, RequestsViewModel.ToolWindowId, XamlPreviewViewModel.ToolWindowId, ShellHost.CodeSearchToolWindowId, RemotePortsViewModel.ToolWindowId, AndroidDeviceManagerViewModel.ToolWindowId, AndroidSdkManagerViewModel.ToolWindowId, DeviceLogViewModel.ToolWindowId, ShellHost.DotnetSdksWindow };
 
     /// <summary>
     /// Where a tool window's <c>workbench.view.*</c> entry goes, or null when it has an explicit one (Code Search's window

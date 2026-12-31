@@ -155,6 +155,7 @@ public sealed class ViewLocator : IDataTemplate
         BookmarksViewModel vm => new BookmarksView { DataContext = vm },
         TaskListViewModel vm => new TaskListView { DataContext = vm },
         SyntaxVisualizerViewModel vm => new SyntaxVisualizerView { DataContext = vm },
+        DuplicateCodeViewModel vm => new DuplicateCodeView { DataContext = vm },
         CodeMetricsViewModel vm => new CodeMetricsView { DataContext = vm },
         CodeDefinitionViewModel vm => new CodeDefinitionView(vm, vm.Services, vm.Font),
         VariablesViewModel vm => new VariablesView { DataContext = vm },

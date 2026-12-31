@@ -107,6 +107,12 @@ public static class Methods
     public const string SyntaxTree = "codalus/syntaxTree";
     public const string CodeMetrics = "codalus/codeMetrics";
 
+    /// <summary>Copied code: the solution's, a project's, or the copies of a selection (M86).</summary>
+    public const string DuplicateCode = "codalus/duplicateCode";
+
+    /// <summary>One place of copied code made a method that the places that do the same call: its <c>WorkspaceEdit</c> (M86).</summary>
+    public const string ExtractDuplicate = "codalus/extractDuplicate";
+
     /// <summary>A code map's nodes and links: the solution's assemblies, a node's children, symbols, related symbols (M78a).</summary>
     public const string CodeMap = "codalus/codeMap";
 

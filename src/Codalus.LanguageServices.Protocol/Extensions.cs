@@ -523,6 +523,63 @@ public sealed record CodeMetricsItem(string Name, string Kind, int Maintainabili
 public sealed record CodeMetricsResult(CodeMetricsItem[] Projects);
 
 /// <summary>
+/// <c>codalus/duplicateCode</c> (M86): the copied code of the solution, of the project of <see cref="TextDocument"/>, or,
+/// with a <see cref="Range"/> in it, the copies of what is selected there, anywhere in the solution.
+/// </summary>
+/// <param name="TextDocument">A document of the project; null for the solution.</param>
+/// <param name="Range">What is selected in the document.</param>
+/// <param name="MinimumStatements">The smallest copy reported.</param>
+/// <param name="MinimumSimilarity">The part of the statements that must be the same (0.5 to 1); 1 leaves out copies whose statements differ.</param>
+public sealed record DuplicateCodeParams(TextDocumentIdentifier? TextDocument, Range? Range, int MinimumStatements, double MinimumSimilarity);
+
+/// <summary>How a group's places differ (<see cref="DuplicateCodeGroup.Kind"/>).</summary>
+public static class DuplicateCodeKinds
+{
+    /// <summary>The same code.</summary>
+    public const string Exact = "exact";
+
+    /// <summary>Other variable names or literals.</summary>
+    public const string Renamed = "renamed";
+
+    /// <summary>Statements added, removed or changed.</summary>
+    public const string Similar = "similar";
+}
+
+/// <summary>One place of copied code: whole statements in <see cref="Member"/> (<c>Order.Total</c>, empty for top-level statements), with their <see cref="Text"/> when it was found.</summary>
+public sealed record DuplicateCodePlace(Location Location, string Project, string Member, int Lines, string Text);
+
+/// <summary>Code that occurs in several places. <see cref="Similarity"/>: the part of the statements that are the same, 0 to 1.</summary>
+public sealed record DuplicateCodeGroup(string Kind, double Similarity, int Statements, DuplicateCodePlace[] Places);
+
+/// <summary>The groups, the most copied code first, and how many files were read.</summary>
+public sealed record DuplicateCodeResult(DuplicateCodeGroup[] Groups, int Files);
+
+/// <summary>
+/// <c>codalus/extractDuplicate</c> (M86): the code of the first of <see cref="Places"/> moved into a method called
+/// <see cref="Name"/> (null: a name the host picks), and called there and at the others that do the same.
+/// </summary>
+public sealed record ExtractDuplicateParams(Location[] Places, string? Name, FormattingOptions? Options);
+
+/// <summary>What comes of each place (<see cref="ExtractDuplicateResult.Places"/>).</summary>
+public static class ExtractDuplicateStates
+{
+    /// <summary>It calls the method.</summary>
+    public const string Replaced = "replaced";
+
+    /// <summary>In another type or file, which the method isn't written for.</summary>
+    public const string OtherType = "otherType";
+
+    /// <summary>It does something else: another literal, member, type or statement.</summary>
+    public const string Different = "different";
+
+    /// <summary>Its code can't be a method by itself.</summary>
+    public const string Unsupported = "unsupported";
+}
+
+/// <summary>The edit (null: the first place can't be extracted), the method's name and type, the state of each place, and whether the type has a member of that name already.</summary>
+public sealed record ExtractDuplicateResult(WorkspaceEdit? Edit, string Name, string Type, string[] Places, bool NameTaken);
+
+/// <summary>
 /// <c>codalus/graphLayout</c> (M78a): a layered layout of a graph with nested groups, for code maps, layer diagrams and
 /// class diagrams (MSAGL, in this host: the shell is Native AOT and MSAGL isn't trim-safe). <see cref="Direction"/> is
 /// <see cref="TopToBottom"/>, <see cref="BottomToTop"/>, <see cref="LeftToRight"/> or <see cref="RightToLeft"/>: the

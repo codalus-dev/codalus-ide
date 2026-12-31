@@ -548,7 +548,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // M34a: the menus as trees with icons, Ctrl+Space through the keyboard, output that follows.
         await UxPassStepsAsync().ConfigureAwait(true);
 
-        await StepAsync("editor.editing", "M12", "Snippets (and turning one off), Duplicate Line, Expand Selection, the Syntax Visualizer and Code Metrics", async () =>
+        await StepAsync("editor.editing", "M12", "Snippets (and turning one off), Duplicate Line, Expand Selection, the Syntax Visualizer, Code Metrics and Find Duplicate Code", async () =>
         {
             var greeter = await OpenAsync(Greeter).ConfigureAwait(true);
             var original = greeter.Model.Text.Text;
@@ -603,6 +603,14 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 await shell.CalculateCodeMetricsAsync(projectOnly: false).ConfigureAwait(true);
                 Check(shell.CodeMetrics.Roots.Count >= 2 && shell.CodeMetrics.Roots.All(r => r.Item.SourceLines > 0), "Code Metrics measure every project:\n" + shell.CodeMetrics.ToTable());
                 shell.Layout.CloseToolWindow(ViewModels.CodeMetricsViewModel.ToolWindowId);
+
+                // M86: a method copied with other names, in the unsaved text.
+                static string Copied(string name, string sum) => $"public static class {name}\n{{\n    public static int Add(int[] numbers)\n    {{\n        var {sum} = 0;\n        var count = 0;\n        foreach (var number in numbers)\n        {{\n            {sum} += number;\n            count++;\n        }}\n\n        System.Console.WriteLine(count);\n        return {sum};\n    }}\n}}\n";
+                greeter.Model.Text.Text = original + "\n" + Copied("CopyA", "sum") + "\n" + Copied("CopyB", "total");
+                await shell.FindDuplicateCodeAsync(DuplicateCodeScope.Solution).ConfigureAwait(true);
+                Check(shell.DuplicateCode.Rows.Any(r => r.Label == "CopyA.Add") && shell.DuplicateCode.Rows.Any(r => r.Label == "CopyB.Add"), $"Find Duplicate Code finds a renamed copy: {string.Join(", ", shell.DuplicateCode.Rows.Select(r => r.Label))} {shell.DuplicateCode.Message}");
+                await WebsiteScreenshotAsync("smoke-test-duplicate-code.png", ViewModels.DuplicateCodeViewModel.ToolWindowId, wide: true).ConfigureAwait(true);
+                shell.Layout.CloseToolWindow(ViewModels.DuplicateCodeViewModel.ToolWindowId);
             }
             finally
             {

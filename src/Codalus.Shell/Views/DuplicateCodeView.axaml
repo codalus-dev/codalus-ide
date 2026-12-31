@@ -1,0 +1,124 @@
+<UserControl xmlns:l="using:Codalus.Shell.Infrastructure"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:controls="using:Codalus.Shell.Controls"
+             xmlns:views="using:Codalus.Shell.Views"
+             x:Class="Codalus.Shell.Views.DuplicateCodeView"
+             x:DataType="vm:DuplicateCodeViewModel">
+  <DockPanel>
+    <controls:ToolbarPanel DockPanel.Dock="Top">
+      <Button x:Name="SolutionButton" Classes="toolbar iconText" controls:ButtonIcon.Kind="solution" Content="{l:T duplicateCode.solution}" Command="{Binding SolutionCommand}" ToolTip.Tip="{l:T duplicateCode.solutionTip}" />
+      <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="project" Content="{l:T duplicateCode.project}" Command="{Binding ProjectCommand}" ToolTip.Tip="{l:T duplicateCode.projectTip}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="stop" Command="{Binding StopCommand}" ToolTip.Tip="{l:T duplicateCode.stop}" AutomationProperties.Name="{l:T duplicateCode.stop}" />
+      <Border Classes="toolbarSeparator" />
+      <TextBlock Text="{l:T duplicateCode.atLeast}" VerticalAlignment="Center" Margin="4,0" />
+      <ComboBox x:Name="Size" MinWidth="64" ItemsSource="{Binding Sizes}" SelectedItem="{Binding MinimumStatements}" ToolTip.Tip="{l:T duplicateCode.atLeastTip}" AutomationProperties.Name="{l:T duplicateCode.atLeastTip}" />
+      <ToggleButton Classes="toolbar icon" controls:ButtonIcon.Kind="edit" IsChecked="{Binding SmallEdits}" ToolTip.Tip="{l:T duplicateCode.smallEdits}" AutomationProperties.Name="{l:T duplicateCode.smallEdits}" />
+      <Border Classes="toolbarSeparator" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="clear-all" Command="{Binding ClearCommand}" ToolTip.Tip="{l:T duplicateCode.clear}" AutomationProperties.Name="{l:T duplicateCode.clear}" />
+      <Button Classes="toolbar icon" controls:ButtonIcon.Kind="collapse-all" Command="{Binding CollapseAllCommand}" ToolTip.Tip="{l:T duplicateCode.collapseAll}" AutomationProperties.Name="{l:T duplicateCode.collapseAll}" />
+      <TextBox x:Name="Filter" Text="{Binding FilterText}" MinWidth="180" Margin="4,0" PlaceholderText="{l:T duplicateCode.search}" AutomationProperties.Name="{l:T duplicateCode.search}" />
+    </controls:ToolbarPanel>
+    <StackPanel DockPanel.Dock="Top" IsVisible="{Binding IsRunning}" Margin="8,0,8,4" Spacing="2">
+      <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <ProgressBar IsIndeterminate="{Binding IsRunning}" Height="3" MinHeight="3" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="muted small" Margin="8,0,8,4" TextWrapping="Wrap" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <SelectableTextBlock DockPanel.Dock="Top" Margin="8,4,8,6" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" AutomationProperties.LiveSetting="Polite" />
+    <!-- The list, and the selected place's code right of it, or under it where the window is narrow (the view's code). -->
+    <Grid x:Name="Body">
+      <TextBlock Classes="emptyState" Grid.ColumnSpan="3" Grid.RowSpan="3" Text="{Binding EmptyText}" IsVisible="{Binding ShowsEmpty}" />
+      <DockPanel x:Name="ListArea">
+      <controls:TableHeader x:Name="Header" DockPanel.Dock="Top" Id="duplicateCode" Target="{Binding #List}" IsVisible="{Binding HasRows}">
+        <controls:TableColumn Header="{l:T duplicateCode.name}" />
+        <controls:TableColumn Header="{l:T duplicateCode.alike}" Width="90" />
+        <controls:TableColumn Header="{l:T duplicateCode.lines}" Width="70" AlignRight="True" />
+        <controls:TableColumn Header="{l:T duplicateCode.places}" Width="75" AlignRight="True" />
+      </controls:TableHeader>
+      <views:TreeRowsList x:Name="List"
+                          ItemsSource="{Binding Rows}"
+                          SelectedItem="{Binding Selected}"
+                          IsVisible="{Binding HasRows}"
+                          Background="Transparent"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          AutomationProperties.Name="{l:T duplicateCode.title}">
+        <views:TreeRowsList.Styles>
+          <Style Selector="ListBoxItem" x:DataType="vm:DuplicateRowViewModel">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="{DynamicResource Shell.Size.TreeRow}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+          </Style>
+        </views:TreeRowsList.Styles>
+        <views:TreeRowsList.ItemTemplate>
+          <DataTemplate x:DataType="vm:DuplicateRowViewModel">
+            <controls:ColumnsPanel Margin="4,0" Background="Transparent">
+              <DockPanel Margin="{Binding Indent}" ToolTip.Tip="{Binding AccessibleName}">
+                <Border DockPanel.Dock="Left" Classes="chevron" Width="16" Height="18" Background="Transparent">
+                  <controls:Icon Kind="{Binding Chevron}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <controls:Icon DockPanel.Dock="Left" Margin="4,0" Kind="{Binding Icon}" VerticalAlignment="Center" />
+                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                  <Run Text="{Binding Label}" />
+                  <Run Text="{Binding Detail}" FontSize="{DynamicResource Shell.FontSize.Small}" Classes="muted" />
+                </TextBlock>
+              </DockPanel>
+              <TextBlock controls:ColumnsPanel.Column="1" Classes="tableCell" Text="{Binding Alike}" />
+              <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Lines}" TextAlignment="Right" />
+              <TextBlock controls:ColumnsPanel.Column="3" Classes="tableCell" Text="{Binding Places}" TextAlignment="Right" />
+            </controls:ColumnsPanel>
+          </DataTemplate>
+        </views:TreeRowsList.ItemTemplate>
+      </views:TreeRowsList>
+      </DockPanel>
+
+      <GridSplitter x:Name="Splitter" Background="{DynamicResource Shell.Border}">
+        <GridSplitter.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="HasRows" />
+            <Binding Path="$parent[views:DuplicateCodeView].HasRoomForDetails" />
+          </MultiBinding>
+        </GridSplitter.IsVisible>
+      </GridSplitter>
+
+      <!-- The selected place: what to do with it, and its code. -->
+      <Panel x:Name="Details">
+        <Panel.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="HasRows" />
+            <Binding Path="$parent[views:DuplicateCodeView].HasRoomForDetails" />
+          </MultiBinding>
+        </Panel.IsVisible>
+        <TextBlock Classes="muted" Margin="10,6" TextWrapping="Wrap" Text="{l:T duplicateCode.selectOne}" IsVisible="{Binding !HasDetails}" />
+        <DockPanel Margin="10,6,4,0" IsVisible="{Binding HasDetails}">
+          <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding DetailsTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding DetailsStatus}" TextWrapping="Wrap" Margin="0,2" />
+          <WrapPanel DockPanel.Dock="Top" ItemSpacing="12" LineSpacing="2" Margin="0,2,0,4">
+            <Button Classes="link" Content="{l:T duplicateCode.open}" Command="{Binding OpenCommand}" />
+            <Button x:Name="CompareButton" Classes="link" Content="{l:T duplicateCode.compare}" />
+            <Button Classes="link" Content="{l:T duplicateCode.extract}" Command="{Binding ExtractCommand}" ToolTip.Tip="{l:T duplicateCode.extractTip}" />
+          </WrapPanel>
+          <ListBox x:Name="CodeList" ItemsSource="{Binding Code}" Background="Transparent" BorderThickness="0" Focusable="False" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="{l:T duplicateCode.code}">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DuplicateCodeLine">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Classes="muted" Text="{Binding Number}" Width="44" TextAlignment="Right" Margin="0,0,10,0" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" />
+                  <controls:CodeLine Source="{Binding Text}" Path="{Binding Path}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</UserControl>

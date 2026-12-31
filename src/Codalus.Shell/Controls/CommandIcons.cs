@@ -662,6 +662,9 @@ public static class CommandIcons
 
         // Analyze, Tools, Help.
         ["analysis.codeMetrics.solution"] = new("metrics"),
+        ["analysis.duplicateCode.solution"] = new("duplicate"),
+        ["analysis.duplicateCode.selection"] = new("duplicate"),
+        ["workbench.view.duplicateCode"] = new("duplicate"),
         ["analysis.syntaxVisualizer"] = new("type-hierarchy"),
         ["data.explorer"] = new("database"),
         ["data.addConnection"] = new("link-add"),

@@ -11,7 +11,7 @@ From 1.5, Visual Basic is a [workload](settings.md#workloads): pick it at setup,
 - errors and warnings as you type (`BC…` from the compiler, `IDE…` from the code style rules);
 - semantic coloring, including XML literals;
 - Go to Definition, Find All References and rename, across C# and VB projects;
-- quick fixes and refactorings (`Ctrl+.`);
+- quick fixes and refactorings (`Ctrl+.`), and [Find Duplicate Code](editing.md#duplicate-code);
 - Format Document, the outline (document symbols) and folding: besides types, members, `#Region` and `Imports`, every block folds (`If`, with its `ElseIf` and `Else` parts folding one by one, `For` and `For Each`, `While`, `Do`, `Try`, each `Catch` and `Finally`, `Select Case` and each `Case`, `Using`, `SyncLock`, `With`), and so do multi-line lambdas, initializers (`New … With { … }`, `From { … }`) and XML literals;
 - snippets: type `If`, `ForEach`, `Select`, `Try`, `Sub`, `Property`, `Class`… and press `Tab`, or use Insert Snippet and Surround With.
 

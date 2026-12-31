@@ -340,6 +340,8 @@ public sealed partial class ShellHost
             case "call_hierarchy":
             case "type_hierarchy":
                 return new(await NavigationTextAsync(tool, args, root, cancellationToken).ConfigureAwait(true));
+            case "find_duplicate_code":
+                return new(await DuplicateCodeTextAsync(args, root, cancellationToken).ConfigureAwait(true));
             case "build":
                 return await BuildToolAsync(args).ConfigureAwait(true);
             case "run_tests":
