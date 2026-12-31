@@ -6,6 +6,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **New since 1.8.0:**
 - **Mutation testing** ([user guide](docs/user-guide/testing.md#mutation-testing), [ADR 0164](docs/adr/0164-mutation-testing.md)): find out what your tests don't check. Codalus IDE changes your code a little at a time (a `<` made `<=`, a condition turned around) and runs the tests that cover it: a change that no test notices is a gap. It takes what your branch changed, or a whole project when you ask, with Stryker.NET. The **Mutation Results** window lists the changes with each one's diff and tests, and the editor marks their lines.
+- **Find Duplicate Code** ([user guide](docs/user-guide/editing.md#duplicate-code), [ADR 0165](docs/adr/0165-duplicate-code.md)): find code that was copied, in C# and Visual Basic, also when names changed or the copies drifted apart. **Analyze > Find Duplicate Code** searches the solution, a project or for copies of the code you selected. The **Duplicate Code** window shows two places side by side, or makes the code one method that they call, with a preview. Agents can ask for the list too (`find_duplicate_code`).
 
 ## 1.8.0
 
