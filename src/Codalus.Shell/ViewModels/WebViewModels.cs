@@ -154,7 +154,7 @@ public sealed record HttpHistoryRow(HttpExchange Exchange)
 
     public string Request => $"{Exchange.Request.Method} {Exchange.Request.Url}";
 
-    public string Time => $"{Exchange.Elapsed.TotalMilliseconds:0} ms";
+    public string Time => Exchange is { IsRunning: true, Elapsed.Ticks: 0 } ? "…" : $"{Exchange.Elapsed.TotalMilliseconds:0} ms";
 
     public string AccessibleName => $"{Request}: {StatusText}, {Time}";
 

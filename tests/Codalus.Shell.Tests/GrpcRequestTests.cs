@@ -52,6 +52,19 @@ public sealed class GrpcRequestTests
             editor.Controller.CompletionWindow!.CompletionList.RequestInsertion(EventArgs.Empty);
             await ShellFixture.PumpUntil(() => text.Text.EndsWith("{ \"id\": }", StringComparison.Ordinal));
 
+            // An enum's field: its values are offered at once.
+            text.Remove(text.Text.LastIndexOf("{ \"id\": }", StringComparison.Ordinal), "{ \"id\": }".Length);
+            text.Replace(text.Text.LastIndexOf("/GetProduct", StringComparison.Ordinal), "/GetProduct".Length, "/AddProducts");
+            text.Insert(text.TextLength, "{ }");
+            editor.Controller.Editor.CaretOffset = text.TextLength - 1;
+            editor.Controller.Editor.TextArea.PerformTextInput("c");
+            await ShellFixture.PumpUntil(() => editor.Controller.CompletionWindow?.CompletionList.SelectedItem?.Text == "category", seconds: 60);
+            editor.Controller.CompletionWindow!.CompletionList.RequestInsertion(EventArgs.Empty);
+            await ShellFixture.PumpUntil(() => editor.Controller.CompletionWindow?.CompletionList.CompletionData.Any(d => d.Text == "CATEGORY_GAME") == true, seconds: 60);
+            editor.Controller.CompletionWindow!.CompletionList.SelectedItem = editor.Controller.CompletionWindow.CompletionList.CompletionData.Single(d => d.Text == "CATEGORY_GAME");
+            editor.Controller.CompletionWindow.CompletionList.RequestInsertion(EventArgs.Empty);
+            await ShellFixture.PumpUntil(() => text.Text.EndsWith("{ \"category\": \"CATEGORY_GAME\"}", StringComparison.Ordinal));
+
             var response = f.Shell.HttpResponse;
             await f.Shell.SendHttpRequestAsync(http, text.Text, 4);
             await ShellFixture.PumpUntil(() => response is { History.Count: 1, IsRunning: false });

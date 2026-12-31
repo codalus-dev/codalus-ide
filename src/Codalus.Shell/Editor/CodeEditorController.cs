@@ -1751,11 +1751,12 @@ public sealed partial class CodeEditorController : IDisposable
     public void ShowCompletion(string? triggerCharacter = null) => _ = CompletionAsync(triggerCharacter, Restart(ref _completionCts).Token);
 
     /// <summary>Completion in a gRPC request of a .http file (M83), which has no language server.</summary>
-    private async Task GrpcCompletionAsync(CancellationToken cancellationToken)
+    private async Task GrpcCompletionAsync(bool valuesOnly, CancellationToken cancellationToken)
     {
         var version = Model.Version;
         var caret = Editor.CaretOffset;
-        if (await _services.GrpcCompletionsAsync(Model, caret, cancellationToken).ConfigureAwait(true) is not { Items.Count: > 0 } found
+        if (await _services.GrpcCompletionsAsync(Model, caret, cancellationToken).ConfigureAwait(true) is not { Items: [var first, ..] } found
+            || (valuesOnly && first.Kind != Workbench.Grpc.GrpcSuggestionKind.Value)
             || _disposed || cancellationToken.IsCancellationRequested || _completion is not null || Model.Version != version || Editor.CaretOffset != caret)
         {
             return;
@@ -1773,15 +1774,22 @@ public sealed partial class CodeEditorController : IDisposable
                     _ => CompletionItemKind.EnumMember,
                 },
                 Detail = i.Detail,
-                InsertText = i.Snippet,
+                TextEdit = new LanguageServices.Protocol.TextEdit(new LanguageServices.Protocol.Range(start, end), i.Snippet), // over the closing quote, which the list doesn't filter by
                 InsertTextFormat = InsertTextFormat.Snippet,
-            }, Task.FromResult, Commit)
+            }, Task.FromResult, i.Kind == Workbench.Grpc.GrpcSuggestionKind.Field ? CommitField : Commit)
         {
             CommitCharacters = new HashSet<char>(),
-        }), new LanguageServices.Protocol.Range(start, end), Model.PositionAt(caret));
+        }), new LanguageServices.Protocol.Range(start, Model.PositionAt(caret)), Model.PositionAt(caret));
         if (_completion is { } window && window.CompletionList.CurrentList.Count == 0)
         {
             window.Close(); // nothing matches what is typed
+        }
+
+        // A field with a fixed set of values (an enum) shows them at once, the caret being where the value goes.
+        void CommitField(CompletionData data, ISegment segment)
+        {
+            Commit(data, segment);
+            Ui.Post(() => _ = GrpcCompletionAsync(valuesOnly: true, Restart(ref _completionCts).Token));
         }
     }
 
@@ -1791,7 +1799,7 @@ public sealed partial class CodeEditorController : IDisposable
         {
             if (Model is { LanguageId: ShellHost.HttpLanguageId, IsReadOnly: false })
             {
-                await GrpcCompletionAsync(cancellationToken).ConfigureAwait(true);
+                await GrpcCompletionAsync(valuesOnly: false, cancellationToken).ConfigureAwait(true);
                 return;
             }
 

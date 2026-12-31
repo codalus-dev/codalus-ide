@@ -93,7 +93,7 @@
             <TextBlock Classes="meta" Text="{Binding Messages}" IsVisible="{Binding HasMessages}" />
           </StackPanel>
           <controls:ToolbarPanel x:Name="ResponseTools" Grid.Column="2" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="play" Content="{l:T httpResponse.sendAgain}" Command="{Binding SendAgainCommand}" ToolTip.Tip="{l:T httpResponse.sendTheRequestAgainFromIts}" />
+            <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="play" Content="{l:T httpResponse.sendAgain}" Command="{Binding SendAgainCommand}" IsVisible="{Binding !IsRunning}" ToolTip.Tip="{l:T httpResponse.sendTheRequestAgainFromIts}" />
             <Button Classes="toolbar iconText" controls:ButtonIcon.Kind="stop" Content="{l:T httpResponse.stop}" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" ToolTip.Tip="{l:T httpResponse.stopTheCall}" />
             <Border Classes="toolbarSeparator" />
             <Button x:Name="CopyBody" Classes="toolbar icon" controls:ButtonIcon.Kind="copy" IsEnabled="{Binding HasBody}" ToolTip.Tip="{l:T httpResponse.copyResponseBody}" AutomationProperties.Name="{l:T httpResponse.copyResponseBody}" />
