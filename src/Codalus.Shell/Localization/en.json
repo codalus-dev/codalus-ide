@@ -5748,7 +5748,6 @@
   "msg.git.syncing": "Syncing…",
   "msg.git.theOpenSolutionIsNotIn": "The open solution is not in a git repository.",
   "msg.git.unsavedEditsLostToo": "{0} also has unsaved edits, and they will be lost too.",
-  "msg.git.unstagedChangesWillBeLost": "The changes to {0} that are not staged will be lost.",
   "msg.git.updateWhichBranch": "Update which branch from its upstream?",
   "msg.git.updatedBranchFromCommits": "Updated {0} from {1}: {2}.",
   "msg.git.updatingBranchFrom": "Updating {0} from {1}",

@@ -203,9 +203,9 @@ public sealed partial class ShellHost
     /// <summary>
     /// Discard Changes… on a node of Changes (P1, P2): it always asks, Cancel the default at the trailing edge and Discard a
     /// plain button (question 1); the dialog lists exactly the files it acts on (the first ten, then how many more), says
-    /// how many untracked files it deletes and how many a filter hides.
+    /// how many untracked files it deletes and how many a filter hides. With no arguments, Solution Explorer's selected file.
     /// </summary>
-    public Task DiscardChangesAsync(IReadOnlyList<JsonElement> args) => GitActionAsync(async () =>
+    public Task DiscardChangesAsync(IReadOnlyList<JsonElement> args) => args.Count == 0 ? DiscardExplorerFileAsync() : GitActionAsync(async () =>
     {
         if (ChangeArguments(args) is not (string path, string section, var shown))
         {
