@@ -262,8 +262,12 @@ public sealed class SolutionExplorerMultiSelectTests
         Assert.True(File.Exists(Path.Combine(o.Core, "Aaa", "Inner.cs")));
         Assert.False(File.Exists(o.File("One.cs")) || Directory.Exists(o.File("Aaa")));
 
+        // Both projects' rows first: Core's can come after App's have gone, and they push App's down. Between finding Two.cs
+        // and the press on it, that put the click on Program.cs, which was copied instead (Linux CI, run 52957828457).
+        await ShellFixture.PumpUntil(() => o.Find(o.File("One.cs")) is null && o.Find(o.File("Aaa")) is null
+            && o.Find(Path.Combine(o.Core, "One.cs")) is not null && o.Find(Path.Combine(o.Core, "Aaa")) is not null, seconds: 60);
+
         // Copied and pasted with them still selected: each beside itself, with no question for a name.
-        await ShellFixture.PumpUntil(() => o.Find(o.File("One.cs")) is null, seconds: 60);
         o.Click(o.File("Two.cs"));
         o.Click(o.File("Bbb"), RawInputModifiers.Control);
         await o.F.ExecuteAsync("explorer.copy");
