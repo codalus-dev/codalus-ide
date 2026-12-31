@@ -144,6 +144,7 @@ public sealed class ViewLocator : IDataTemplate
         SolutionExplorerViewModel vm => new SolutionExplorerView { DataContext = vm },
         PropertiesWindowViewModel vm => new PropertiesWindowView { DataContext = vm },
         TestExplorerViewModel vm => new TestExplorerView { DataContext = vm },
+        MutationResultsViewModel vm => new MutationResultsView { DataContext = vm },
         CoverageResultsViewModel vm => new CoverageResultsView { DataContext = vm },
         ErrorListViewModel vm => new ErrorListView { DataContext = vm },
         FindResultsViewModel vm => new FindResultsView { DataContext = vm },

@@ -1,0 +1,233 @@
+{
+  "files": {
+    "/src/Contoso/Lib/Discount.cs": {
+      "language": "cs",
+      "source": "namespace Lib;\npublic static class Discount\n{\n    public static decimal For(decimal total, bool member)\n    {\n        if (total > 100 && member)\n        {\n            return total * 0.9m;\n        }\n        return total;\n    }\n    public static bool IsFree(decimal total) => total <= 0;\n}\n",
+      "mutants": [
+        {
+          "id": "0",
+          "mutatorName": "Block removal mutation",
+          "replacement": "{}",
+          "location": {
+            "start": {
+              "line": 5,
+              "column": 5
+            },
+            "end": {
+              "line": 11,
+              "column": 6
+            }
+          },
+          "status": "Ignored",
+          "statusReason": "Removed by block already covered filter",
+          "static": false,
+          "coveredBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ],
+          "killedBy": []
+        },
+        {
+          "id": "1",
+          "mutatorName": "Logical mutation",
+          "replacement": "total > 100 || member",
+          "location": {
+            "start": {
+              "line": 6,
+              "column": 13
+            },
+            "end": {
+              "line": 6,
+              "column": 34
+            }
+          },
+          "status": "Survived",
+          "static": false,
+          "coveredBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ],
+          "killedBy": []
+        },
+        {
+          "id": "2",
+          "mutatorName": "Negate expression",
+          "replacement": "!(total > 100 && member)",
+          "location": {
+            "start": {
+              "line": 6,
+              "column": 13
+            },
+            "end": {
+              "line": 6,
+              "column": 34
+            }
+          },
+          "status": "Killed",
+          "static": false,
+          "coveredBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ],
+          "killedBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ]
+        },
+        {
+          "id": "3",
+          "mutatorName": "Equality mutation",
+          "replacement": "total < 100",
+          "location": {
+            "start": {
+              "line": 6,
+              "column": 13
+            },
+            "end": {
+              "line": 6,
+              "column": 24
+            }
+          },
+          "status": "Killed",
+          "static": false,
+          "coveredBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ],
+          "killedBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ]
+        },
+        {
+          "id": "4",
+          "mutatorName": "Equality mutation",
+          "replacement": "total >= 100",
+          "location": {
+            "start": {
+              "line": 6,
+              "column": 13
+            },
+            "end": {
+              "line": 6,
+              "column": 24
+            }
+          },
+          "status": "Survived",
+          "static": false,
+          "coveredBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ],
+          "killedBy": []
+        },
+        {
+          "id": "5",
+          "mutatorName": "Block removal mutation",
+          "replacement": "{}",
+          "location": {
+            "start": {
+              "line": 7,
+              "column": 9
+            },
+            "end": {
+              "line": 9,
+              "column": 10
+            }
+          },
+          "status": "Ignored",
+          "statusReason": "Removed by block already covered filter",
+          "static": false,
+          "coveredBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ],
+          "killedBy": []
+        },
+        {
+          "id": "6",
+          "mutatorName": "Arithmetic mutation",
+          "replacement": "total / 0.9m",
+          "location": {
+            "start": {
+              "line": 8,
+              "column": 20
+            },
+            "end": {
+              "line": 8,
+              "column": 32
+            }
+          },
+          "status": "Killed",
+          "static": false,
+          "coveredBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ],
+          "killedBy": [
+            "5f153a6d-82e5-9b3e-d52f-17c934c20d2d"
+          ]
+        },
+        {
+          "id": "7",
+          "mutatorName": "Equality mutation",
+          "replacement": "total > 0",
+          "location": {
+            "start": {
+              "line": 12,
+              "column": 49
+            },
+            "end": {
+              "line": 12,
+              "column": 59
+            }
+          },
+          "status": "NoCoverage",
+          "statusReason": "Not covered by any test.",
+          "static": false,
+          "coveredBy": [],
+          "killedBy": []
+        },
+        {
+          "id": "8",
+          "mutatorName": "Equality mutation",
+          "replacement": "total < 0",
+          "location": {
+            "start": {
+              "line": 12,
+              "column": 49
+            },
+            "end": {
+              "line": 12,
+              "column": 59
+            }
+          },
+          "status": "NoCoverage",
+          "statusReason": "Not covered by any test.",
+          "static": false,
+          "coveredBy": [],
+          "killedBy": []
+        }
+      ]
+    }
+  },
+  "projectRoot": "/src/Contoso/Lib",
+  "schemaVersion": "2",
+  "testFiles": {
+    "/src/Contoso/Lib.Tests/T.cs": {
+      "language": "cs",
+      "source": "using Xunit;\npublic class T { [Fact] public void Members_pay_less() => Assert.True(Lib.Discount.For(200, true) < 200); }\n",
+      "tests": [
+        {
+          "id": "5f153a6d-82e5-9b3e-d52f-17c934c20d2d",
+          "name": "T.Members_pay_less",
+          "location": {
+            "start": {
+              "line": 2,
+              "column": 18
+            },
+            "end": {
+              "line": 2,
+              "column": 106
+            }
+          }
+        }
+      ]
+    }
+  },
+  "thresholds": {
+    "high": 80,
+    "low": 60
+  }
+}

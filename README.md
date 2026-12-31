@@ -54,7 +54,7 @@
   - Review Changes with AI: comments on the lines you're about to commit, on demand or before every commit.
   - Inline and next edit suggestions, commit messages, and help with errors, exceptions and failing tests.
   - Agent rules: the repository's `AGENTS.md`, `CLAUDE.md` and similar files listed, checked for links and paths that don't exist, and a first one written from the solution.
-- **Testing**: a Test Explorer for xUnit, NUnit, MSTest and TUnit on VSTest and Microsoft.Testing.Platform, with the tests listed before the first build, test margins in the editor, playlists, code coverage with Coverlet, continuous testing that runs the tests a save reaches, and pictures of the windows of failed Avalonia UI tests.
+- **Testing**: a Test Explorer for xUnit, NUnit, MSTest and TUnit on VSTest and Microsoft.Testing.Platform, with the tests listed before the first build, test margins in the editor, playlists, code coverage with Coverlet, mutation testing with Stryker.NET, continuous testing that runs the tests a save reaches, and pictures of the windows of failed Avalonia UI tests.
 - **Build and run**: Build, Rebuild and Clean of the solution or a project (MSBuild, cancellable, errors in the Error List). Run the startup project with its launch profile (Ctrl+F5).
 - **Debugging** with the Codalus debugger, Codalus IDE's own (netcoredbg as a fallback):
   - launch (F5) and attach

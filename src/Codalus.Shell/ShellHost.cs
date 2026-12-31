@@ -142,7 +142,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             return log.Length > 8000 ? log[^8000..] : log;
         });
 
-        foreach (var window in BuiltIns.ToolWindows().Append(BuiltIns.CodeSearchToolWindow()).Concat(BuiltIns.DebugToolWindows()).Append(BuiltIns.GitToolWindow()).Append(BuiltIns.TestToolWindow()).Append(BuiltIns.CoverageToolWindow()).Append(BuiltIns.TerminalToolWindow()).Append(BuiltIns.InteractiveToolWindow()).Concat(BuiltIns.WebToolWindows()).Concat(BuiltIns.DataToolWindows()).Concat(BuiltIns.ContainerToolWindows()).Append(BuiltIns.KubernetesToolWindow()).Append(BuiltIns.TunnelsToolWindow()).Concat(BuiltIns.ProfilingToolWindows()).Concat(BuiltIns.XamlToolWindows()).Concat(BuiltIns.WinFormsToolWindows()).Append(BuiltIns.ClassDetailsToolWindow()).Concat(BuiltIns.RemoteToolWindows()).Concat(BuiltIns.AiToolWindows()).Concat(BuiltIns.MobileToolWindows()))
+        foreach (var window in BuiltIns.ToolWindows().Append(BuiltIns.CodeSearchToolWindow()).Concat(BuiltIns.DebugToolWindows()).Append(BuiltIns.GitToolWindow()).Append(BuiltIns.TestToolWindow()).Append(BuiltIns.CoverageToolWindow()).Append(BuiltIns.MutationToolWindow()).Append(BuiltIns.TerminalToolWindow()).Append(BuiltIns.InteractiveToolWindow()).Concat(BuiltIns.WebToolWindows()).Concat(BuiltIns.DataToolWindows()).Concat(BuiltIns.ContainerToolWindows()).Append(BuiltIns.KubernetesToolWindow()).Append(BuiltIns.TunnelsToolWindow()).Concat(BuiltIns.ProfilingToolWindows()).Concat(BuiltIns.XamlToolWindows()).Concat(BuiltIns.WinFormsToolWindows()).Append(BuiltIns.ClassDetailsToolWindow()).Concat(BuiltIns.RemoteToolWindows()).Concat(BuiltIns.AiToolWindows()).Concat(BuiltIns.MobileToolWindows()))
         {
             Workbench.ToolWindows.Register(window);
         }
@@ -185,6 +185,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializeEditingSafety();
         InitializeBookmarks();
         InitializeTesting();
+        InitializeMutationTesting();
         InitializeWeb();
         InitializeWebLanguages();
         InitializeFSharp();
@@ -739,6 +740,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             PropertiesWindowViewModel.ToolWindowId => PropertiesWindow,
             TestExplorerViewModel.ToolWindowId => OpenTestExplorer(),
             CoverageResultsViewModel.ToolWindowId => CoverageResults,
+            MutationResultsViewModel.ToolWindowId => MutationResults,
             ErrorListViewModel.ToolWindowId => ErrorList,
             FindResultsViewModel.ToolWindowId => FindResults,
             ReferencesViewModel.ToolWindowId => References,
