@@ -147,7 +147,13 @@ public sealed partial class HttpService
             var stopped = Localizer.Get("msg.grpc.stopped", "You stopped the call.");
             return end?.Invoke(new GrpcResult(1, stopped, [], [])) ?? Failed(stopped);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or FormatException or JsonException or UriFormatException)
+        catch (JsonException ex)
+        {
+            // The parser's words without the position it adds, which counts from 0.
+            var words = ex.Message.IndexOf(" LineNumber:", StringComparison.Ordinal) is > 0 and var position ? ex.Message[..position] : ex.Message;
+            return Failed(Localizer.Format("msg.grpc.badJson", "The message isn't valid JSON (its line {0}): {1}", (ex.LineNumber ?? 0) + 1, words));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or FormatException or UriFormatException)
         {
             return Failed(ex is HttpRequestException { HttpRequestError: HttpRequestError.VersionNegotiationError or HttpRequestError.HttpProtocolError or HttpRequestError.ExtendedConnectNotSupported } or HttpRequestException { InnerException: IOException } && uri.Scheme == "http"
                 ? Localizer.Format("msg.grpc.noHttp2", "{0} The address is http: without TLS, a gRPC server has to speak HTTP/2 only on its port. Use the https address, or set the endpoint's protocols to Http2.", ex.Message)
@@ -191,7 +197,7 @@ public sealed partial class HttpService
     private static List<byte[]> Messages(ProtoJson json, ProtoMethod method, string? body)
     {
         // Some editors' files put === between the messages of a stream.
-        var text = string.Join('\n', (body ?? string.Empty).Split('\n').Where(l => !l.TrimStart().StartsWith("===", StringComparison.Ordinal)));
+        var text = string.Join('\n', (body ?? string.Empty).Split('\n').Select(l => l.TrimStart().StartsWith("===", StringComparison.Ordinal) ? string.Empty : l));
         var messages = new List<byte[]>();
         var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(text), s_messages);
         if (text.Trim().Length > 0)

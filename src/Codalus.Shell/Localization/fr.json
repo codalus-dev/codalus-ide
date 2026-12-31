@@ -6168,6 +6168,7 @@
   "msg.godotLive.sceneNothing": "Rechargement à chaud : {0} a été rechargé ; rien de ce qui s'exécute maintenant n'a changé.",
   "msg.godotLive.scriptErrors": "Rechargement à chaud : {0} n'a pas été appliqué au jeu : il contient des erreurs (ligne {1}). Le jeu garde son ancien code.",
   "msg.grpc.badFrame": "Le serveur a envoyé un message endommagé ou de plus de 64 Mo.",
+  "msg.grpc.badJson": "Le message n'est pas un JSON valide (à sa ligne {0}) : {1}",
   "msg.grpc.badTimeout": "grpc-timeout est un nombre suivi d'une unité, comme 5S ou 500m ; ce n'est pas le cas de '{0}'.",
   "msg.grpc.badUrl": "'{0}' n'est pas l'URL d'une méthode gRPC. Écrivez-la sous la forme https://host:port/package.Service/Method.",
   "msg.grpc.deadline": "L'appel a dépassé son délai de {0} s.",

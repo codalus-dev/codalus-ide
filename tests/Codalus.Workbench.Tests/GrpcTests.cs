@@ -305,6 +305,9 @@ public class GrpcRequestTests(GrpcServerFixture server) : IClassFixture<GrpcServ
         Assert.Contains("GetProduct, ListProducts", (await SendAsync(http, "GRPC {url}/Get\n\n{}")).Error, StringComparison.Ordinal);
         Assert.Contains("2", (await SendAsync(http, "GRPC {url}/GetProduct\n\n{}\n{}")).Error, StringComparison.Ordinal);
         Assert.Contains("nmae", (await SendAsync(http, "GRPC {url}/AddProducts\n\n{ \"nmae\": \"One\" }")).Error, StringComparison.Ordinal);
+        var unclosed = (await SendAsync(http, "GRPC {url}/AddProducts\n\n{ \"id\": 1 }\n===\n{ \"id\": 2")).Error!;
+        Assert.Contains("line 3", unclosed, StringComparison.Ordinal);
+        Assert.DoesNotContain("BytePositionInLine", unclosed, StringComparison.Ordinal);
         Assert.Contains("https://host:port/package.Service/Method", (await SendAsync(http, "GRPC localhost:5001/Greeter")).Error, StringComparison.Ordinal);
         Assert.Contains("contoso.Missing", (await SendAsync(http, $"GRPC {server.Address}contoso.Missing/Call")).Error, StringComparison.Ordinal);
         Assert.Contains("5S", (await SendAsync(http, "GRPC {url}/Wait\ngrpc-timeout: soon")).Error, StringComparison.Ordinal);

@@ -235,7 +235,7 @@ public sealed partial class ShellHost
             StatusBar.ShowMessage(exchange switch
             {
                 null => Localizer.Get("msg.web.noRequestOnThisLine", "There is no request on this line."),
-                { Response: { } response } => Localizer.Format("msg.web.responseInMs", "{0} {1} in {2:0} ms", response.StatusCode, response.ReasonPhrase, exchange.Elapsed.TotalMilliseconds),
+                { Response: { } response } => Localizer.Format("msg.web.responseInMs", "{0} {1} in {2:0} ms", response.Grpc is null ? response.StatusCode : "gRPC", response.Grpc?.CodeName ?? response.ReasonPhrase, exchange.Elapsed.TotalMilliseconds),
                 _ => Localizer.Format("msg.web.theRequestFailed", "The request failed: {0}", exchange.Error),
             }, TimeSpan.FromSeconds(6));
         }

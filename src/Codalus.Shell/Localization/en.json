@@ -6168,6 +6168,7 @@
   "msg.godotLive.sceneNothing": "Hot Reload: {0} reloaded; nothing of it that runs now changed.",
   "msg.godotLive.scriptErrors": "Hot Reload: {0} wasn't applied to the game: it has errors (line {1}). The game keeps its old code.",
   "msg.grpc.badFrame": "The server sent a message that is broken or larger than 64 MB.",
+  "msg.grpc.badJson": "The message isn't valid JSON (its line {0}): {1}",
   "msg.grpc.badTimeout": "grpc-timeout is a number and a unit, such as 5S or 500m; '{0}' isn't.",
   "msg.grpc.badUrl": "'{0}' isn't a gRPC method's URL. Write it as https://host:port/package.Service/Method.",
   "msg.grpc.deadline": "The call took longer than its deadline of {0} s.",

@@ -6168,6 +6168,7 @@
   "msg.godotLive.sceneNothing": "热重载：{0} 已重新加载；当前运行的部分没有更改。",
   "msg.godotLive.scriptErrors": "热重载：{0} 未应用到游戏：其中有错误（第 {1} 行）。游戏保留其原有代码。",
   "msg.grpc.badFrame": "服务器发送的消息已损坏或大于 64 MB。",
+  "msg.grpc.badJson": "消息不是有效的 JSON (消息的第 {0} 行): {1}",
   "msg.grpc.badTimeout": "grpc-timeout 是一个数字加单位，例如 5S 或 500m；“{0}”不是。",
   "msg.grpc.badUrl": "“{0}”不是 gRPC 方法的 URL。请写成 https://host:port/package.Service/Method。",
   "msg.grpc.deadline": "调用超过了 {0} 秒的截止时间。",

@@ -6168,6 +6168,7 @@
   "msg.godotLive.sceneNothing": "Hot Reload: {0} wurde neu geladen; nichts davon, was gerade läuft, hat sich geändert.",
   "msg.godotLive.scriptErrors": "Hot Reload: {0} wurde nicht auf das Spiel angewendet: Die Datei enthält Fehler (Zeile {1}). Das Spiel behält seinen alten Code.",
   "msg.grpc.badFrame": "Der Server hat eine Nachricht gesendet, die beschädigt oder größer als 64 MB ist.",
+  "msg.grpc.badJson": "Die Nachricht ist kein gültiges JSON (ihre Zeile {0}): {1}",
   "msg.grpc.badTimeout": "grpc-timeout ist eine Zahl mit Einheit, z. B. 5S oder 500m; „{0}“ ist es nicht.",
   "msg.grpc.badUrl": "„{0}“ ist nicht die URL einer gRPC-Methode. Schreiben Sie sie als https://host:port/package.Service/Method.",
   "msg.grpc.deadline": "Der Aufruf hat länger gedauert als seine Frist von {0} s.",

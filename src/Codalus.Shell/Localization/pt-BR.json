@@ -6168,6 +6168,7 @@
   "msg.godotLive.sceneNothing": "Recarga Dinâmica: {0} foi recarregado; nada do que está em execução agora mudou.",
   "msg.godotLive.scriptErrors": "Recarga Dinâmica: {0} não foi aplicado ao jogo: ele tem erros (linha {1}). O jogo mantém o código antigo.",
   "msg.grpc.badFrame": "O servidor enviou uma mensagem corrompida ou maior que 64 MB.",
+  "msg.grpc.badJson": "A mensagem não é um JSON válido (na linha {0} dela): {1}",
   "msg.grpc.badTimeout": "grpc-timeout é um número e uma unidade, como 5S ou 500m; '{0}' não é.",
   "msg.grpc.badUrl": "'{0}' não é a URL de um método gRPC. Escreva-a como https://host:port/package.Service/Method.",
   "msg.grpc.deadline": "A chamada demorou mais que o prazo de {0} s.",

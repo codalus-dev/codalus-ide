@@ -6168,6 +6168,7 @@
   "msg.godotLive.sceneNothing": "Recarga activa: {0} se volvió a cargar; no cambió nada de lo que se ejecuta ahora.",
   "msg.godotLive.scriptErrors": "Recarga activa: {0} no se aplicó al juego: tiene errores (línea {1}). El juego conserva su código anterior.",
   "msg.grpc.badFrame": "El servidor envió un mensaje dañado o de más de 64 MB.",
+  "msg.grpc.badJson": "El mensaje no es un JSON válido (en su línea {0}): {1}",
   "msg.grpc.badTimeout": "grpc-timeout es un número y una unidad, como 5S o 500m; '{0}' no lo es.",
   "msg.grpc.badUrl": "'{0}' no es la URL de un método gRPC. Escríbala como https://host:port/package.Service/Method.",
   "msg.grpc.deadline": "La llamada tardó más que su plazo de {0} s.",

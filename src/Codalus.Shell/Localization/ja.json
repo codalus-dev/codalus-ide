@@ -6168,6 +6168,7 @@
   "msg.godotLive.sceneNothing": "ホット リロード: {0} を再読み込みしました。現在実行中の部分には変更がありません。",
   "msg.godotLive.scriptErrors": "ホット リロード: {0} はゲームに適用されませんでした。エラーがあります (行 {1})。ゲームは以前のコードのまま動作します。",
   "msg.grpc.badFrame": "サーバーが、壊れているか 64 MB を超えるメッセージを送信しました。",
+  "msg.grpc.badJson": "メッセージが有効な JSON ではありません (メッセージの {0} 行目): {1}",
   "msg.grpc.badTimeout": "grpc-timeout は 5S や 500m のような数値と単位です。'{0}' は正しくありません。",
   "msg.grpc.badUrl": "'{0}' は gRPC メソッドの URL ではありません。https://host:port/package.Service/Method の形式で入力してください。",
   "msg.grpc.deadline": "呼び出しが期限の {0} 秒を超えました。",
