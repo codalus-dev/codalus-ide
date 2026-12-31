@@ -33,7 +33,8 @@ public sealed class GrpcRequestTests
         try
         {
             var app = f.Shell.Runs.Running[0];
-            await ShellFixture.PumpUntil(() => app.Channel?.GetText().Contains("Catalog ", StringComparison.Ordinal) == true, seconds: 120);
+            // The line it writes once it listens; "Catalog " alone is also in the command line above it (run 53040718737).
+            await ShellFixture.PumpUntil(() => app.Channel?.GetText().Contains(" started http", StringComparison.Ordinal) == true, seconds: 120);
             var editor = await f.Shell.OpenFileAsync(http, preview: false, null);
             await ShellFixture.PumpUntil(() => editor?.Controller is not null);
             var text = editor!.Model.Text;
