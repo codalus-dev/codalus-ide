@@ -456,6 +456,7 @@ internal static partial class BuiltIns
             Item(AnalyzeDuplicatesMenu, "analysis.duplicateCode.solution", "1-find", "In Solution"),
             Item(AnalyzeDuplicatesMenu, "analysis.duplicateCode.project", "1-find", "In Project"),
             Item(AnalyzeDuplicatesMenu, "analysis.duplicateCode.selection", "1-find", "Of the Selected Code"),
+            Item(AnalyzeDuplicatesMenu, ViewCommandPrefix + ViewModels.DuplicateCodeViewModel.ToolWindowId, "2-results", "Duplicate Code Window"),
             Item(Analyze, "editor.action.codeCleanup", "2-cleanup"),
             Item(Analyze, "analysis.syntaxVisualizer", "3-roslyn"),
 
