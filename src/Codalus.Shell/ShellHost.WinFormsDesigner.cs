@@ -120,9 +120,9 @@ public sealed partial class ShellHost
         };
         Explorer.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(SolutionExplorerViewModel.Selected))
+            if (e.PropertyName is nameof(SolutionExplorerViewModel.Selected) or nameof(SolutionExplorerViewModel.SelectedRows))
             {
-                Workbench.Context.Set("explorerItemHasWinFormsDesigner", Explorer.Selected?.Node is { Kind: Codalus.Workbench.Projects.ExplorerNodeKind.File, Path: { } file }
+                Workbench.Context.Set("explorerItemHasWinFormsDesigner", Explorer.SingleSelected?.Node is { Kind: Codalus.Workbench.Projects.ExplorerNodeKind.File, Path: { } file }
                     && WinFormsDesignerService.CodeFileOf(file) is { } code && WinFormsDesigner.HasDesigner(code));
             }
         };

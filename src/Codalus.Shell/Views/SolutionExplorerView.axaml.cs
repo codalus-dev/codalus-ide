@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Selection;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -15,7 +16,8 @@ namespace Codalus.Shell.Views;
 /// <summary>
 /// The Solution Explorer: Enter or double-click opens, Left/Right collapse and expand (or move to the parent), as a
 /// screen reader's Expand and Collapse on a row do (a tree item's, M57), the context menu comes from the <c>solutionExplorer/context</c> menu location, and files and folders can be
-/// dragged onto folders and projects (Ctrl copies).
+/// dragged onto folders and projects (Ctrl copies). Ctrl and Shift select several rows (#1018), as Ctrl+A does those
+/// beside the selected one; the list and the view model keep each other's selection.
 /// </summary>
 public sealed partial class SolutionExplorerView : UserControl, IPaneView
 {
@@ -35,7 +37,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
     internal static readonly DataFormat<string[]> s_paths = DataFormat.CreateInProcessFormat<string[]>("codalus.explorer.paths");
 
     /// <summary>
-    /// Drag payload: the dragged path in a format of Codalus's own that the platform holds (on macOS, a pasteboard type
+    /// Drag payload: the dragged paths, a line each, in a format of Codalus's own that the platform holds (on macOS, a pasteboard type
     /// of its own), which no editor or other app reads as text.
     /// </summary>
     internal static readonly DataFormat<string> s_platformPath = DataFormat.CreateStringApplicationFormat("codalus.explorer.path");
@@ -45,6 +47,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
     private ListBoxItem? _dropTarget;
     private ExplorerRowViewModel? _revealWhenShown;
     private bool _shown;
+    private bool _selecting; // the view model's selection is being given to the list
     private SolutionExplorerViewModel? _reported; // the view model told whether the explorer is shown
 
     public SolutionExplorerView()
@@ -58,6 +61,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
             {
                 old.SearchRequested -= OnSearchRequested;
                 old.RevealRequested -= OnRevealRequested;
+                old.PropertyChanged -= OnViewModelChanged;
                 if (_shown)
                 {
                     old.SetViewShown(this, false);
@@ -71,9 +75,11 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
             {
                 vm.SearchRequested += OnSearchRequested;
                 vm.RevealRequested += OnRevealRequested;
+                vm.PropertyChanged += OnViewModelChanged;
                 _reported = vm;
                 _shown = false;
                 UpdateShown();
+                ShowSelection();
             }
         };
         // Shown or hidden: a closed or auto-hidden tool window keeps its view attached, invisible, and its next layout
@@ -83,9 +89,19 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         List.LayoutUpdated += (_, _) => UpdateShown();
         List.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         List.ExpandRow = (row, expanded) => ViewModel?.SetExpanded((ExplorerRowViewModel)row, expanded);
+        // The list takes its items after the view model (its binding): the selection comes with them.
+        List.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ItemsControl.ItemsSourceProperty)
+            {
+                ShowSelection();
+            }
+        };
+        List.SelectionChanged += (_, _) => TakeSelection();
+        List.AddHandler(GotFocusEvent, (_, _) => TakeSelection());
         List.DoubleTapped += (_, e) =>
         {
-            if (RowAt(e.Source) is { } row && !IsChevron(e.Source))
+            if (e.KeyModifiers == KeyModifiers.None && RowAt(e.Source) is { } row && !IsChevron(e.Source))
             {
                 _ = ViewModel?.ActivateAsync(row);
             }
@@ -101,9 +117,9 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
             {
                 ViewModel?.Toggle(row);
             }
-            else
+            else if (e.KeyModifiers == KeyModifiers.None)
             {
-                _ = ViewModel?.PreviewAsync(row);
+                _ = ViewModel?.PreviewAsync(row); // Ctrl and Shift only select
             }
         };
         List.ContextRequested += OnContextRequested;
@@ -116,6 +132,66 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
     }
 
     private SolutionExplorerViewModel? ViewModel => DataContext as SolutionExplorerViewModel;
+
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SolutionExplorerViewModel.SelectedRows))
+        {
+            ShowSelection();
+        }
+    }
+
+    /// <summary>The list's selection, and the row with the focus, which is the one last clicked or moved to, for the view model.</summary>
+    private void TakeSelection()
+    {
+        if (!_selecting && ViewModel is { } vm && ReferenceEquals(List.ItemsSource, vm.Rows))
+        {
+            vm.OnListSelection(SelectedInList(vm), RowAt(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement()));
+        }
+    }
+
+    /// <summary>The rows selected in the list, in the tree's order (its SelectedItems are in the order they were selected in).</summary>
+    private List<ExplorerRowViewModel> SelectedInList(SolutionExplorerViewModel vm) =>
+        [.. List.Selection.SelectedIndexes.Where(i => i < vm.Rows.Count).Order().Select(i => vm.Rows[i])];
+
+    /// <summary>Selects the view model's selected rows in the list, unless they are already.</summary>
+    private void ShowSelection()
+    {
+        if (ViewModel is not { } vm || !ReferenceEquals(List.ItemsSource, vm.Rows) || SelectedInList(vm).SequenceEqual(vm.SelectedRows))
+        {
+            return;
+        }
+
+        _selecting = true;
+        try
+        {
+            using (List.Selection.BatchUpdate())
+            {
+                List.Selection.Clear();
+                if (vm.SelectedRows.Count > 1)
+                {
+                    var selected = vm.SelectedRows.ToHashSet(ReferenceEqualityComparer.Instance);
+                    for (var i = 0; i < vm.Rows.Count; i++)
+                    {
+                        if (selected.Contains(vm.Rows[i]))
+                        {
+                            List.Selection.Select(i);
+                        }
+                    }
+                }
+
+                // Last: a Shift+click or Shift+arrow goes on from it.
+                if (vm.Selected is { } primary && vm.Rows.IndexOf(primary) is >= 0 and var index)
+                {
+                    List.Selection.Select(index);
+                }
+            }
+        }
+        finally
+        {
+            _selecting = false;
+        }
+    }
 
     /// <summary>
     /// A revealed row comes into view at once (M50), with one scroll: the list doesn't follow its selection on its own
@@ -182,7 +258,19 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (ViewModel is not { Selected: { } row } vm || e.KeyModifiers != KeyModifiers.None)
+        if (ViewModel is not { Selected: { } row } vm)
+        {
+            return;
+        }
+
+        if (Application.Current?.PlatformSettings?.HotkeyConfiguration.SelectAll.Any(g => g.Matches(e)) == true)
+        {
+            vm.SelectSiblings();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers != KeyModifiers.None)
         {
             return;
         }
@@ -190,7 +278,7 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         switch (e.Key)
         {
             case Key.Enter:
-                _ = vm.ActivateAsync(row);
+                _ = vm.ActivateSelectedAsync();
                 break;
             case Key.Right when row.HasChildren && !row.IsExpanded:
                 vm.SetExpanded(row, true);
@@ -229,7 +317,15 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
 
         if (RowAt(e.Source) is { } row)
         {
-            vm.Selected = row;
+            // One of several selected: the menu is for them all. Any other row is selected instead, as by the click.
+            if (vm.SelectedRows.Contains(row))
+            {
+                vm.Select(vm.SelectedRows, row);
+            }
+            else
+            {
+                vm.Selected = row;
+            }
 
             // A right-click takes the focus too, as the classic IDE's does: the menu's commands act on the focused view's
             // item, and with the focus left in an editor they took its project instead (Start New Instance started the
@@ -271,37 +367,39 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         }
 
         _dragStart = null;
-        if (RowAt(start.Source)?.Node is not { Path: { } path } node)
+        if (ViewModel is not { } vm || RowAt(start.Source)?.Node is not { } node || vm.DraggedWith(node) is not { Count: > 0 } nodes)
         {
             return;
         }
 
-        ViewModel?.BeginDrag(node);
+        List.KeepSelection(); // the click became a drag
+        vm.BeginDrag(nodes);
 
-        var transfer = CreateDragData(path);
+        var transfer = CreateDragData([.. nodes.Select(n => n.Path!)]);
         try
         {
             await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Move | DragDropEffects.Copy).ConfigureAwait(true);
         }
         finally
         {
+            vm.EndDrag();
             SetDropTarget(null);
         }
     }
 
     /// <summary>
-    /// Builds the drag payload for a file or folder: <see cref="s_paths"/> for this process's drop targets, and on the
+    /// Builds the drag payload for files and folders: <see cref="s_paths"/> for this process's drop targets, and on the
     /// same item <see cref="s_platformPath"/>, a format the platform holds. macOS needs one: with only an in-process
     /// format AppKit finds no pasteboard item for the dragged item and throws (<c>NSGenericException</c>, #837). It isn't
     /// <see cref="DataFormat.Text"/>, which the code editor (AvaloniaEdit's text drag and drop) and other apps would take,
     /// inserting the path where the file was dropped.
     /// </summary>
-    internal static DataTransfer CreateDragData(string path)
+    internal static DataTransfer CreateDragData(string[] paths)
     {
         var transfer = new DataTransfer();
         var item = new DataTransferItem();
-        item.Set(s_paths, new[] { path });
-        item.Set(s_platformPath, path);
+        item.Set(s_paths, paths);
+        item.Set(s_platformPath, string.Join('\n', paths));
         transfer.Add(item);
         return transfer;
     }
@@ -311,7 +409,8 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         var target = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
         var external = !e.DataTransfer.Contains(s_paths) && e.DataTransfer.Contains(DataFormat.File);
         var valid = (e.DataTransfer.Contains(s_paths) || external)
-                    && target?.DataContext is ExplorerRowViewModel { Node.Kind: ExplorerNodeKind.Folder or ExplorerNodeKind.Project or ExplorerNodeKind.File or ExplorerNodeKind.Solution };
+                    && target?.DataContext is ExplorerRowViewModel { Node.Kind: ExplorerNodeKind.Folder or ExplorerNodeKind.Project or ExplorerNodeKind.File or ExplorerNodeKind.Solution } row
+                    && (external || ViewModel?.IsDragged(row.Node) != true); // not onto themselves
         e.DragEffects = !valid ? DragDropEffects.None : external || e.KeyModifiers.HasFlag(KeyModifiers.Control) ? DragDropEffects.Copy : DragDropEffects.Move;
         SetDropTarget(valid ? target : null);
         e.Handled = true;

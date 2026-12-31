@@ -48,8 +48,8 @@ internal static partial class BuiltIns
 
         Add("explorer.showAllFiles", "Show All Files", "Explorer", Ui(() => explorer.ShowAllFiles = !explorer.ShowAllFiles), Open);
         Add("explorer.switchViews", "Switch Views", "Explorer", Ui(() => explorer.SetFolderView(!explorer.IsFolderView)), Open);
-        Add("explorer.excludeFromProject", "Exclude From Project", "Project", Ui(shell.ExcludeFromProjectAsync), Trusted + " && explorerItemInProject");
-        Add("explorer.includeInProject", "Include In Project", "Project", Ui(shell.IncludeSelectedInProjectAsync), Trusted + " && explorerItemExcluded");
+        Add("explorer.excludeFromProject", "Exclude From Project", "Project", Ui(shell.ExcludeFromProjectAsync), Trusted + " && (explorerItemInProject || explorerItemsInProject)");
+        Add("explorer.includeInProject", "Include In Project", "Project", Ui(shell.IncludeSelectedInProjectAsync), Trusted + " && (explorerItemExcluded || explorerItemsExcluded)");
 
         Add("project.addNewItem", "Add New Item…", "Project", async (args, _) =>
         {
@@ -102,15 +102,15 @@ internal static partial class BuiltIns
             Item(SolutionExplorerView.AddMenuLocation, "project.addNewItem", "1-new", -3, Containers, "New Item…"),
             Item(SolutionExplorerView.AddMenuLocation, "project.addExistingItem", "1-new", -2, Containers, "Existing Item…"),
             Item(SolutionExplorerView.AddMenuLocation, "project.addExistingItemAsLink", "1-new", -1, Containers, "Existing Item As Link…"),
-            Item(Context, "explorer.excludeFromProject", "3-edit", 8, "explorerItemInProject"),
-            Item(Context, "explorer.includeInProject", "3-edit", 8, "explorerItemExcluded"),
+            Item(Context, "explorer.excludeFromProject", "3-edit", 8, "explorerItemInProject || explorerItemsInProject"),
+            Item(Context, "explorer.includeInProject", "3-edit", 8, "explorerItemExcluded || explorerItemsExcluded"),
             Item(Context, "folder.loadAllProjects", "4-solution", 0, "explorerItemKind == solution && folderMode"),
             Item(Context, "explorer.switchViews", "4-solution", 1, "explorerItemKind == solution"),
             Item(Context, "folder.loadProject", "6-load", 3, "folderMode && explorerItemIsProjectFile && !explorerProjectLoaded"),
             Item(Context, "folder.unloadProject", "6-load", 4, "folderMode && explorerItemIsProjectFile && explorerProjectLoaded"),
             Item(Context, "folder.openProject", "6-load", 5, "explorerItemIsProjectFile"),
             Item(Context, "project.exportTemplate", "8-templates", 1, "(explorerItemKind == project && !explorerProjectShared) || explorerItemKind == file"),
-            Item(Context, "workbench.view.properties", "9-properties", 2, "explorerItemKind && explorerItemKind != project", "Properties"),
+            Item(Context, "workbench.view.properties", "9-properties", 2, "explorerItemKind && explorerItemKind != project && explorerItemKind != multiple", "Properties"),
         ]);
     }
 }

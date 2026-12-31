@@ -319,6 +319,40 @@ public sealed class ItemsIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Several_files_move_together_or_not_at_all()
+    {
+        // #1018: a name that is taken stopped the move half way, with the files before it moved already.
+        await OpenAsync();
+        var (one, two) = (Path.Combine(AppDir, "one.txt"), Path.Combine(AppDir, "two.txt"));
+        var (into, other) = (Path.Combine(AppDir, "Into"), Path.Combine(AppDir, "Other"));
+        Directory.CreateDirectory(into);
+        Directory.CreateDirectory(other);
+        File.WriteAllText(one, "one");
+        File.WriteAllText(two, "two");
+        File.WriteAllText(Path.Combine(into, "two.txt"), "there");
+        File.WriteAllText(Path.Combine(other, "one.txt"), "another one");
+
+        async Task RefusedAsync(string message, string[] sources, string folder)
+        {
+            var refused = await Assert.ThrowsAsync<JsonRpcRemoteException>(() => _service.MoveAsync(sources, folder, copy: false, Timeout()));
+            Assert.Contains(message, refused.Message, StringComparison.Ordinal);
+            Assert.EndsWith("Nothing was moved.", refused.Message, StringComparison.Ordinal);
+            Assert.All(sources.Where(s => !s.Contains("gone", StringComparison.Ordinal)), s => Assert.True(File.Exists(s) || Directory.Exists(s)));
+        }
+
+        await RefusedAsync("'two.txt' already exists", [one, two], into);
+        await RefusedAsync("named 'one.txt'", [one, Path.Combine(other, "one.txt")], into);
+        await RefusedAsync("'gone.txt' no longer exists", [one, Path.Combine(AppDir, "gone.txt")], into);
+        await RefusedAsync("Can't move 'Into' into itself", [one, into], into);
+        Assert.Equal("one", File.ReadAllText(one));
+
+        File.Delete(Path.Combine(into, "two.txt"));
+        await _service.MoveAsync([one, two], into, copy: false, Timeout());
+        Assert.False(File.Exists(one) || File.Exists(two));
+        Assert.Equal("two", File.ReadAllText(Path.Combine(into, "two.txt")));
+    }
+
+    [Fact]
     public async Task Moves_and_copies_into_a_new_folder_take_its_folder_item_away()
     {
         // #614, as the classic IDE does: what is moved or copied into an empty folder of the project shows that folder,

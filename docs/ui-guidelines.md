@@ -76,7 +76,7 @@ All tokens are in `src/Codalus.Shell/Theming/Tokens.axaml`. Colors and the famil
 | `Shell.Border` | Borders and separators |
 | `Shell.Hover`, `Shell.Selection`, `Shell.Selection.Foreground` | Pointer over, selected rows, and the text on them |
 | `Shell.Input` | Text boxes and combo boxes (in the families; Classic keeps Fluent's) |
-| `Shell.Accent`, `Shell.AccentForeground` | Accent graphics; text on an accent fill |
+| `Shell.Accent`, `Shell.AccentForeground` | Accent graphics; text on an accent fill, selected text in text boxes and selectable text among it |
 | `Shell.Focus` | Focus rings and outlines |
 | `Shell.Overlay`, `Shell.Overlay.Border` | Popups, the command palette, toasts |
 | `Shell.Link`, `Shell.Match` | Links; matched characters in pickers |
@@ -92,7 +92,7 @@ All tokens are in `src/Codalus.Shell/Theming/Tokens.axaml`. Colors and the famil
 | `Shell.Tab.Active`, `.Selected`, `.Inactive`, `.Hover`, `.Preview` (each with `.Foreground`) | Document tabs: the active tab, the selected tab of a pane without the focus, other tabs, pointer over, the preview tab |
 | `Shell.TabColor.1`–`8` | Tabs colored by project or file extension (`workbench.editor.colorTabsBy`) |
 | `Shell.Caption.Active`, `Shell.Caption.Inactive` (with `.Foreground`) | Tool window captions with and without the focus |
-| `Shell.Editor.*` | The editor: text, line numbers and the caret line's number (`.LineNumbers`, `.LineNumbers.Current`), inlay hints, CodeLens (`.CodeLens.Foreground`), guides, brackets, folding; the current line, the breakpoint glyph and line, the current statement's line and a recorded call's line under Step Back (`.CurrentLine`, `.Breakpoint`, `.Breakpoint.Line`, `.CurrentStatement`, `.RecordedStatement`) |
+| `Shell.Editor.*` | The editor: text, selected text's fill in the text views (`.Selection`, the editor theme's own), line numbers and the caret line's number (`.LineNumbers`, `.LineNumbers.Current`), inlay hints, CodeLens (`.CodeLens.Foreground`), guides, brackets, folding; the current line, the breakpoint glyph and line, the current statement's line and a recorded call's line under Step Back (`.CurrentLine`, `.Breakpoint`, `.Breakpoint.Line`, `.CurrentStatement`, `.RecordedStatement`) |
 | `Shell.Icon.Run`, `.Stop`, `.Save`, `.Open`, `.Build`, `.Git`, `.Test`, `.Navigate` | Command icon families (white in High Contrast) |
 | `Shell.Icon.Outline` | The gray of the classic file icons' pages and outlines |
 
