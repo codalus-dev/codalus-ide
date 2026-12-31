@@ -104,7 +104,7 @@ This is the plan for everything after the MVP, M0–M7. The MVP's milestones cam
 | M83 | gRPC requests | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D76](#decision-register) open, settled at its plan |
 | M84 | Public API compatibility | built 2026-12-25 ([m84](checkpoints/m84.md), [ADR 0155](adr/0155-public-api-compatibility.md)); [D77](#decision-register) settled |
 | M85 | Scratch files | done 2026-12-22 ([m85](checkpoints/m85.md), ADR 0146); the start window's recent list left for a 1.x update |
-| M86 | Duplicate code | planned 2026-12-21, the maintainer's pick of new features that weren't on the roadmap; [D79](#decision-register) open, settled at its plan |
+| M86 | Duplicate code | built 2026-12-31 ([m86](checkpoints/m86.md), [ADR 0165](adr/0165-duplicate-code.md)); [D79](#decision-register) (1) open, asked |
 | M87 | The project dependency graph | built 2026-12-25 ([m87](checkpoints/m87.md), [ADR 0156](adr/0156-dependency-graph.md)); [D80](#decision-register) settled |
 | M88 | Review and rewind agent turns | planned 2026-12-21, the maintainer's agentic improvements ([D81](#decision-register), settled by the maintainer 2026-12-21; [ADR 0144](adr/0144-agent-turns.md)); M88a built 2026-12-21 ([m88a](checkpoints/m88a.md)): checkpoints of each agent turn in a Git folder of Codalus's own, turns from Claude's hooks, Codex's notify and the prompts typed, the Agent Changes window, the diff with Keep and Undo per change, and Rewind; M88b built 2026-12-22 ([m88b](checkpoints/m88b.md)): the changes still to review marked purple in the editor, the change peek with Keep Lines and Undo Lines, and a bar with Keep All, Undo All, Review and the next and previous change |
 | M89 | Parallel agents in worktrees | built 2026-12-26 ([m89](checkpoints/m89.md), [ADR 0158](adr/0158-parallel-agents.md)); [D82](#decision-register) settled |
@@ -1477,7 +1477,7 @@ Whether each of these still works on runtime-async code hasn't been tested. Neit
 1. **Analyze → Find Duplicate Code** for the solution, a project or the selection: groups of similar code (same syntax with renamed identifiers and literals, D79's minimum size), each with its places and similarity.
 2. **The results window:** groups by size, each place's preview, compare two places side by side (the diff view), Go to each.
 3. **Fixes:** Extract Method from one place offered for the others (the language host's refactoring), with a preview.
-4. **A tool for agents:** `code_duplicates` (Read).
+4. **A tool for agents:** `find_duplicate_code` (Read), named as the other tools are.
 5. **Docs:** the code analysis page, the Features page.
 
 **Architecture.** Normalized syntax trees hashed in windows (our own, on Roslyn) in the C# language host, C# and Visual Basic, run in the background and cancellable.
@@ -5253,4 +5253,5 @@ These are the maintainer decisions this plan depends on. Update the status colum
 - 2026-12-27: M95 built ([m95](checkpoints/m95.md), [ADR 0161](adr/0161-hand-to-agent.md)): Hand to Agent, TODOs, failed tests and issues as tasks of the Agents window, D88 settled by the maintainer the same day. 1.8's milestones are all built.
 - 2026-12-28: the AI Requests window ([ADR 0162](adr/0162-ai-requests-window.md)), the maintainer's request, in 1.8: the whole prompt and reply of each AI action.
 - 2026-12-29: where a project's packages come from ([ADR 0163](adr/0163-where-packages-come-from.md)), the maintainer's request, in 1.8: Transitive Packages in Solution Explorer, and the source of each in the NuGet Package Manager.
+- 2026-12-31: M86 built ([m86](checkpoints/m86.md), [ADR 0165](adr/0165-duplicate-code.md)): Find Duplicate Code, the Duplicate Code window, Extract Method across the places and the agents' tool; D79 (1), whether copies with small edits are reported, is asked.
 - 2026-12-30: M81 built ([m81](checkpoints/m81.md), [ADR 0164](adr/0164-mutation-testing.md)): Run Mutation Tests with Stryker.NET, the Mutation Results window and marks in the editor, the first of 1.9, D74 settled by the maintainer the same day.

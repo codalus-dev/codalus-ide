@@ -230,7 +230,38 @@ A code fix can fix every occurrence of its problem at once, as in the classic ID
 ## Analysis
 
 - **Code Metrics** (Analyze → Calculate Code Metrics for Solution or for Project): the maintainability index, cyclomatic complexity, depth of inheritance, class coupling and lines of code of each project, namespace, type and member. A maintainability index under 10 is shown in red. Double-click a row to go to it; **Copy** copies the results as tab-separated text.
+- **Find Duplicate Code** (Analyze menu, or the code's right-click menu for what is selected): code that was copied. See [Duplicate code](#duplicate-code).
 - **Syntax Visualizer** (View or Analyze menu), for writing analyzers and source generators: the C# syntax tree of the active document, with its tokens (green) and trivia, following the caret. Selecting a node selects its text. Below the tree: the node's kind and span, the symbol, type, converted type, conversion and constant value at the caret, and its `IOperation` tree.
+
+## Duplicate code
+
+Copied code drifts apart: a bug gets fixed in one place and stays in the other. **Analyze → Find Duplicate Code** finds
+the copies in C# and Visual Basic code, in three scopes:
+
+- **In Solution** reads every project.
+- **In Project** reads the active file's project.
+- **Of the Selected Code** finds the copies of the code you selected in the editor, anywhere in the solution. It's also in
+  the editor's right-click menu, as **Find Copies of the Selected Code**.
+
+The **Duplicate Code** window lists the groups of places that have the same code, the most copied code first. **Alike**
+says how the places differ: **The same**, **Renamed** (other variable names or values), or how many of the statements are
+the same when some were added, removed or changed. Select a place to see its code, then:
+
+- **Go to Code** (or `Enter`, or a double-click) opens it.
+- **Compare** shows two places side by side, which is how you find the fix that one of them is missing. With more than
+  two places, pick the other one from the menu.
+- **Extract Method…** makes the code a method and calls it in every place of the same type and file that does the same,
+  with each place's own arguments. You name it and see the changes first. Places in other types, and places that do
+  something else, stay as they are, and the dialog lists them. Undo takes it all back.
+
+A copy has at least 6 statements. Choose another number in the window's toolbar, where you can also leave out the copies
+with small edits. Both are settings too (**Duplicate Code** in Options).
+
+Generated files aren't searched, nor are files under `obj`. Properties and methods with an expression body (`=> …`)
+aren't either: there is no statement in them. A copy has the same kinds of statements: code that does the same in another
+way isn't found, nor are copies between C# and Visual Basic.
+
+With a coding agent connected, it can ask for the same list ([the tools](ai.md)).
 
 ## Scratch files
 
