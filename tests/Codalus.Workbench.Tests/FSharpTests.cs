@@ -146,9 +146,9 @@ public sealed class FSharpTests : IDisposable
         Assert.Equal(2, calls.Count);
     }
 
-    private void InstallEarlierTools(string cache)
+    private void InstallEarlierTools(string cache, string fsAutoComplete = "0.85.3", string fantomas = "7.0.3")
     {
-        foreach (var (tool, version) in new[] { ("fsautocomplete", "0.85.3"), ("fantomas", "7.0.3") })
+        foreach (var (tool, version) in new[] { ("fsautocomplete", fsAutoComplete), ("fantomas", fantomas) })
         {
             var folder = Path.Combine(cache, "fsharp", tool, version);
             var dll = Path.Combine(folder, ".store", tool, version, tool, version, "tools", "net8.0", "any", tool + ".dll");
@@ -189,6 +189,33 @@ public sealed class FSharpTests : IDisposable
 
         tools.RemovePrevious();
         Assert.Equal([FSharpTools.FsAutoCompleteVersion], Directory.GetDirectories(Path.Combine(tools.Folder, "fsautocomplete")).Select(Path.GetFileName));
+        Assert.Equal([FSharpTools.FantomasVersion], Directory.GetDirectories(Path.Combine(tools.Folder, "fantomas")).Select(Path.GetFileName));
+    }
+
+    /// <summary>
+    /// 1.9 took a newer Fantomas with the same FsAutoComplete: the update installs Fantomas alone, and removing the
+    /// earlier pair leaves the FsAutoComplete that both have.
+    /// </summary>
+    [Fact]
+    public async Task An_update_of_one_tool_keeps_the_other_ones_folder()
+    {
+        var cache = Path.Combine(_root, "cache");
+        Directory.CreateDirectory(Path.Combine(_root, "sdk", "sdk", "10.0.401"));
+        InstallEarlierTools(cache, "0.88.3", "8.1.4");
+        var installed = new List<string>();
+        using var tools = new FSharpTools(cache, Path.Combine(_root, "sdk", "dotnet"), (_, arguments, _, _) =>
+        {
+            installed.Add(arguments[2]);
+            return InstallAsync(arguments, "net10.0");
+        });
+        Assert.True(tools is { IsInstalled: true, IsCurrent: false, UpdateAvailable: true });
+        Assert.Equal(("0.88.3", "8.1.4"), tools.Versions);
+
+        await tools.EnsureAsync(null, TestContext.Current.CancellationToken);
+        Assert.Equal(["fantomas"], installed);
+        tools.RemovePrevious();
+        Assert.True(tools.IsCurrent);
+        Assert.NotNull(tools.Launch());
         Assert.Equal([FSharpTools.FantomasVersion], Directory.GetDirectories(Path.Combine(tools.Folder, "fantomas")).Select(Path.GetFileName));
     }
 

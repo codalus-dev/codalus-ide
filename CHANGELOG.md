@@ -6,6 +6,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **Fixed and changed since 1.8.0:**
 - **The `.codalus` folder is hidden on Windows** ([user guide](docs/user-guide/solutions.md#what-a-solution-reopens-with), [#1015](https://github.com/codalus-dev/codalus-ide/issues/1015)), as the classic IDE's `.vs` is; only the `state` folder in it was. A solution's existing folder is hidden the next time you open it, and one you show again stays shown. Git and the Solution Explorer's folder view show its shared files as before.
+- **F# is formatted by Fantomas 8.1.8** ([user guide](docs/user-guide/fsharp.md)), which fixes cases where formatting removed a comment or left code that isn't valid F#. If the F# tools are installed already, Codalus IDE updates it by itself.
 
 ## 1.8.0
 
