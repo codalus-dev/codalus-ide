@@ -41,6 +41,19 @@ public static class DiagnosticsMethods
     /// <summary>Notification (host → shell): the requests of a session that ended since the last update.</summary>
     public const string RequestsUpdate = "diag/requests/update";
 
+    /// <summary>Receiving OpenTelemetry (M80): traces, logs and metrics that apps send to the host's local port.</summary>
+    public const string TelemetryStart = "diag/telemetry/start";
+    public const string TelemetryStop = "diag/telemetry/stop";
+    public const string TelemetryClear = "diag/telemetry/clear";
+    public const string TelemetryTraces = "diag/telemetry/traces";
+    public const string TelemetryTrace = "diag/telemetry/trace";
+    public const string TelemetryLogs = "diag/telemetry/logs";
+    public const string TelemetryMetrics = "diag/telemetry/metrics";
+    public const string TelemetryMetric = "diag/telemetry/metric";
+
+    /// <summary>Notification (host → shell): something arrived; the shell asks for what it shows.</summary>
+    public const string TelemetryChanged = "diag/telemetry/changed";
+
     public const string TraceStart = "diag/trace/start";
     public const string TraceStop = "diag/trace/stop";
     public const string TraceOpen = "diag/trace/open";
@@ -676,6 +689,19 @@ public sealed record HeapHoldersResult(IReadOnlyList<HeapHolder> Holders, int Mo
 [JsonSerializable(typeof(SessionEndedParams))]
 [JsonSerializable(typeof(RequestsStartParams))]
 [JsonSerializable(typeof(RequestsUpdate))]
+[JsonSerializable(typeof(TelemetryStartParams))]
+[JsonSerializable(typeof(TelemetryStartResult))]
+[JsonSerializable(typeof(TelemetryChanged))]
+[JsonSerializable(typeof(TelemetryTracesParams))]
+[JsonSerializable(typeof(TelemetryTracesResult))]
+[JsonSerializable(typeof(TelemetryTraceParams))]
+[JsonSerializable(typeof(TelemetryTraceResult))]
+[JsonSerializable(typeof(TelemetryLogsParams))]
+[JsonSerializable(typeof(TelemetryLogsResult))]
+[JsonSerializable(typeof(TelemetryMetricsParams))]
+[JsonSerializable(typeof(TelemetryMetricsResult))]
+[JsonSerializable(typeof(TelemetryMetricParams))]
+[JsonSerializable(typeof(TelemetryMetricResult))]
 [JsonSerializable(typeof(TraceStartParams))]
 [JsonSerializable(typeof(TraceStopResult))]
 [JsonSerializable(typeof(TraceOpenParams))]

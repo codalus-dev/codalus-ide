@@ -19,7 +19,7 @@ Codalus IDE is a free, open-source (MIT) IDE for .NET on Windows, macOS and Linu
 13. [Troubleshooting, logs and crash reports, and reporting a problem or suggesting a feature](troubleshooting.md)
 14. [Older .NET versions: .NET Core 2.0 to .NET 10, and older SDKs in global.json](dotnet-versions.md)
 15. [Containers, Aspire and publishing](containers.md)
-16. [Profiling and diagnostics: the Performance Profiler, Diagnostic Tools, .NET Counters and the Requests window](profiling.md)
+16. [Profiling and diagnostics: the Performance Profiler, Diagnostic Tools, .NET Counters, and the Requests and OpenTelemetry windows](profiling.md)
 17. [Keyboard shortcuts on each operating system: completion keys, and the shortcuts Windows, Linux and macOS keep](keyboard.md)
 18. [Avalonia: XAML editing, the XAML Previewer, the Live Visual Tree and Live Property Explorer, new Avalonia projects](avalonia.md)
 19. [Remote development: SSH, WSL, containers and Dev Containers](remote.md)

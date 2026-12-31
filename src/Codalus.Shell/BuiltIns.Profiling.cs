@@ -70,6 +70,7 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(DiagnosticToolsViewModel.ToolWindowId, "Diagnostic Tools", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "flame" };
         yield return new ToolWindowDescriptor(CountersViewModel.ToolWindowId, ".NET Counters", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "flame" };
         yield return new ToolWindowDescriptor(RequestsViewModel.ToolWindowId, "Requests", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "globe" };
+        yield return new ToolWindowDescriptor(OpenTelemetryViewModel.ToolWindowId, "OpenTelemetry", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "radar" };
         yield return new ToolWindowDescriptor(BenchmarksViewModel.ToolWindowId, "Benchmarks", ToolWindowLocation.Document, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "flame" };
     }
 
@@ -113,6 +114,11 @@ internal static partial class BuiltIns
             shell.ShowRequests();
             return Task.CompletedTask;
         });
+        Add("diagnostics.showOpenTelemetry", "OpenTelemetry", _ =>
+        {
+            shell.ShowOpenTelemetry();
+            return Task.CompletedTask;
+        });
         Add("profiler.takeSnapshot", "Take Heap Snapshot", async _ =>
         {
             if (shell.ActiveProfiling is { TakeSnapshot: { } take })
@@ -138,6 +144,7 @@ internal static partial class BuiltIns
             Item(DebugWindowsMenu, "diagnostics.showDiagnosticTools", "windows", AlphabeticalOrder("Diagnostic Tools")),
             Item(OtherWindowsMenu, "diagnostics.showCounters", "windows", AlphabeticalOrder(".NET Counters")),
             Item(DebugWindowsMenu, "diagnostics.showRequests", "windows", AlphabeticalOrder("Requests")),
+            Item(DebugWindowsMenu, "diagnostics.showOpenTelemetry", "windows", AlphabeticalOrder("OpenTelemetry")),
         ]);
     }
 }

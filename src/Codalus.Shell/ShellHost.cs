@@ -235,6 +235,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         WireWinFormsDesigner();
         WireClassDiagrams();
         InitializeRequests();
+        InitializeOpenTelemetry();
 
         BuiltIns.RegisterCommands(this);
         BuiltIns.RegisterSolutionCommands(this);
@@ -799,6 +800,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             DiagnosticToolsViewModel.ToolWindowId => DiagnosticTools,
             CountersViewModel.ToolWindowId => CountersWindow,
             RequestsViewModel.ToolWindowId => Requests,
+            OpenTelemetryViewModel.ToolWindowId => OpenTelemetry,
             BenchmarksViewModel.ToolWindowId => BenchmarksWindow,
             XamlPreviewViewModel.ToolWindowId => XamlPreview,
             ToolboxViewModel.ToolWindowId => Toolbox,

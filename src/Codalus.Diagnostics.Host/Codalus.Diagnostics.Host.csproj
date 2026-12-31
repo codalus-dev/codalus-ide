@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Kestrel, for the OpenTelemetry receiver's gRPC (M80, ADR 0166). It comes with every .NET SDK. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" />
     <!-- Dumps' heaps (M69): read with ClrMD, opened as the debug companion host opens them (DumpRuntimes.cs, linked). -->
     <PackageReference Include="Microsoft.Diagnostics.Runtime" />

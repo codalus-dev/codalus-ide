@@ -164,11 +164,12 @@ public sealed class LayoutManager : ObservableObject
 
     /// <summary>
     /// A registered tool window was added to the layout (its id), however it was opened: its own command, the generic
-    /// <c>workbench.view.*</c> one, or a drag to another group. A window that works only while open starts.
+    /// <c>workbench.view.*</c> one, a drag to another group, or a layout that has it (the last session's, a saved one). A
+    /// window that works only while open starts.
     /// </summary>
     public event EventHandler<string>? ToolWindowOpened;
 
-    /// <summary>A registered tool window was closed (its id): a window that works only while open stops (M73).</summary>
+    /// <summary>A registered tool window was closed, or left out of a layout that was applied (its id): a window that works only while open stops (M73).</summary>
     public event EventHandler<string>? ToolWindowClosed;
 
     /// <summary>
@@ -679,8 +680,27 @@ public sealed class LayoutManager : ObservableObject
 
     // ------------------------------------------------------------------ reset, save and restore
 
+    /// <summary>
+    /// Says which tool windows another layout opened and closed. Dock raises nothing for a root that is replaced, so a
+    /// window open in the last session came back without starting: the OpenTelemetry window received nothing.
+    /// </summary>
+    private void RaiseToolWindowChanges(IReadOnlyCollection<string> before)
+    {
+        var after = OpenToolWindows.Select(t => t.Id).Where(id => _registry.Find(id) is not null).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in before.Where(id => !after.Contains(id) && _registry.Find(id) is not null))
+        {
+            ToolWindowClosed?.Invoke(this, id);
+        }
+
+        foreach (var id in after.Where(id => !before.Contains(id)))
+        {
+            ToolWindowOpened?.Invoke(this, id);
+        }
+    }
+
     public void ResetLayout()
     {
+        var open = OpenToolWindows.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
         var documents = Documents.ToList();
         Root = Build(DefaultTree())!;
         foreach (var document in documents)
@@ -689,6 +709,7 @@ public sealed class LayoutManager : ObservableObject
         }
 
         UpdateActiveDocument();
+        RaiseToolWindowChanges(open);
     }
 
     public LayoutSnapshot Capture(WindowPlacement? window) => new(LayoutSnapshot.CurrentVersion, CaptureNode((IDockable)_root.VisibleDockables![0])!)
@@ -710,6 +731,7 @@ public sealed class LayoutManager : ObservableObject
             return false;
         }
 
+        var open = OpenToolWindows.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
         var documents = Documents.ToList();
         Root = root;
         foreach (var document in documents)
@@ -732,6 +754,7 @@ public sealed class LayoutManager : ObservableObject
         }
 
         UpdateActiveDocument();
+        RaiseToolWindowChanges(open);
         return true;
     }
 

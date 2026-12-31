@@ -3,6 +3,7 @@ using System.Text.Json;
 using Codalus.Diagnostics.Host.Cpu;
 using Codalus.Diagnostics.Host.Memory;
 using Codalus.Diagnostics.Host.Sessions;
+using Codalus.Diagnostics.Host.Telemetry;
 using Codalus.Diagnostics.Host.Trace;
 using Codalus.Diagnostics.Protocol;
 using Codalus.Rpc;
@@ -20,6 +21,7 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
     private readonly TaskCompletionSource _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ConcurrentDictionary<string, CounterSession> _counters = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RequestSession> _requests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, OtlpReceiver> _telemetry = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TraceRecording> _recordings = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, OpenedTrace> _traces = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HeapGraph> _snapshots = new(StringComparer.Ordinal);
@@ -55,6 +57,18 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
         _connection.OnRequest(DiagnosticsMethods.CountersStop, json.SessionParams, json.DiagnosticsEmpty, (p, ct) => Guard(() => StopCountersAsync(p.Session, ct)));
         _connection.OnRequest(DiagnosticsMethods.RequestsStart, json.RequestsStartParams, json.SessionStartResult, (p, ct) => Guard(() => StartRequestsAsync(p, ct)));
         _connection.OnRequest(DiagnosticsMethods.RequestsStop, json.SessionParams, json.DiagnosticsEmpty, (p, ct) => Guard(() => StopRequestsAsync(p.Session, ct)));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryStart, json.TelemetryStartParams, json.TelemetryStartResult, (p, ct) => Guard(() => StartTelemetryAsync(p, ct)));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryStop, json.SessionParams, json.DiagnosticsEmpty, (p, _) => Guard(() => StopTelemetryAsync(p.Session)));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryClear, json.SessionParams, json.DiagnosticsEmpty, (p, _) => Telemetry(p.Session, s =>
+        {
+            s.Clear();
+            return new DiagnosticsEmpty();
+        }));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryTraces, json.TelemetryTracesParams, json.TelemetryTracesResult, (p, _) => Telemetry(p.Session, s => s.Traces(p)));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryTrace, json.TelemetryTraceParams, json.TelemetryTraceResult, (p, _) => Telemetry(p.Session, s => s.TraceOf(p.Trace)));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryLogs, json.TelemetryLogsParams, json.TelemetryLogsResult, (p, _) => Telemetry(p.Session, s => s.Logs(p)));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryMetrics, json.TelemetryMetricsParams, json.TelemetryMetricsResult, (p, _) => Telemetry(p.Session, s => s.Metrics(p)));
+        _connection.OnRequest(DiagnosticsMethods.TelemetryMetric, json.TelemetryMetricParams, json.TelemetryMetricResult, (p, _) => Telemetry(p.Session, s => s.Metric(p.Metric)));
         _connection.OnRequest(DiagnosticsMethods.TraceStart, json.TraceStartParams, json.SessionStartResult, (p, ct) => Guard(() => StartTraceAsync(p, ct)));
         _connection.OnRequest(DiagnosticsMethods.TraceStop, json.SessionParams, json.TraceStopResult, (p, ct) => Guard(() => StopTraceAsync(p.Session, ct)));
         _connection.OnRequest(DiagnosticsMethods.TraceOpen, json.TraceOpenParams, json.TraceSummary, (p, ct) => Guard(() => OpenTraceAsync(p.Path, ct)));
@@ -317,6 +331,40 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
         return new DiagnosticsEmpty();
     }
 
+    // ------------------------------------------------------------------ OpenTelemetry (M80)
+
+    private async Task<TelemetryStartResult> StartTelemetryAsync(TelemetryStartParams parameters, CancellationToken cancellationToken)
+    {
+        await StopTelemetryAsync(parameters.Session).ConfigureAwait(false);
+        var json = Json;
+        var receiver = new OtlpReceiver(parameters, changed => _connection.NotifyAsync(DiagnosticsMethods.TelemetryChanged, changed, json.TelemetryChanged, CancellationToken.None));
+        try
+        {
+            await receiver.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await receiver.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        _telemetry[parameters.Session] = receiver;
+        return new TelemetryStartResult(receiver.Endpoint);
+    }
+
+    private async Task<DiagnosticsEmpty> StopTelemetryAsync(string id)
+    {
+        if (_telemetry.TryRemove(id, out var receiver))
+        {
+            await receiver.DisposeAsync().ConfigureAwait(false);
+        }
+
+        return new DiagnosticsEmpty();
+    }
+
+    private Task<T> Telemetry<T>(string session, Func<TelemetryStore, T> view) => Guard(() => Task.FromResult(
+        _telemetry.TryGetValue(session, out var receiver) ? view(receiver.Store) : throw new InvalidOperationException("OpenTelemetry isn't being received any more.")));
+
     private async Task NotifyEndedAsync(string session, string? error)
     {
         try
@@ -421,6 +469,11 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
             await session.DisposeAsync().ConfigureAwait(false);
         }
 
+        foreach (var receiver in _telemetry.Values)
+        {
+            await receiver.DisposeAsync().ConfigureAwait(false);
+        }
+
         foreach (var recording in _recordings.Values)
         {
             await recording.DisposeAsync().ConfigureAwait(false);
@@ -433,6 +486,7 @@ internal sealed class DiagnosticsServer : IAsyncDisposable
 
         _counters.Clear();
         _requests.Clear();
+        _telemetry.Clear();
         _recordings.Clear();
         _traces.Clear();
         _snapshots.Clear();

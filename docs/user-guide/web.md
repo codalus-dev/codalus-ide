@@ -154,6 +154,10 @@ Double-click an endpoint to open its handler. Right-click → **Generate Request
 
 While your app runs, **Debug → Windows → Requests** lists each request it serves with the database commands it ran (EF Core, SqlClient, Npgsql), N+1 queries and slow ones marked, and goes to the endpoint that handled it or copies it as a `.http` request ([profiling.md](profiling.md#the-requests-window)).
 
+## The OpenTelemetry window
+
+**Debug → Windows → OpenTelemetry** (from 1.9) shows the traces, logs and metrics of the app you run or debug, a request's calls to your other services included, and offers to set OpenTelemetry up in an app that doesn't use it ([profiling.md](profiling.md#the-opentelemetry-window)).
+
 ## .http files
 
 `.http` (and `.rest`) files describe HTTP requests, in the format of the classic IDE and VS Code's REST Client:
