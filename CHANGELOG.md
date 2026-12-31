@@ -5,6 +5,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 ## 1.9.0
 
 **New since 1.8.0:**
+- **Mutation testing** ([user guide](docs/user-guide/testing.md#mutation-testing), [ADR 0164](docs/adr/0164-mutation-testing.md)): find out what your tests don't check. Codalus IDE changes your code a little at a time (a `<` made `<=`, a condition turned around) and runs the tests that cover it: a change that no test notices is a gap. It takes what your branch changed, or a whole project when you ask, with Stryker.NET. The **Mutation Results** window lists the changes with each one's diff and tests, and the editor marks their lines.
 - **Several files at once in Solution Explorer** ([user guide](docs/user-guide/solutions.md#several-files-at-once), [#1018](https://github.com/codalus-dev/codalus-ide/issues/1018)): select files and folders with `Ctrl+click`, `Shift+click`, `Shift` and the arrows or `Ctrl+A`, then cut, copy, paste, drag, delete, open, exclude or include them together. They move together or not at all: a name the folder already has stops the move before any file is touched.
 - **Discard Changes in Solution Explorer** ([user guide](docs/user-guide/git.md#in-solution-explorer), [#1016](https://github.com/codalus-dev/codalus-ide/issues/1016)): right-click a changed file, then **Git > Discard Changes…**, to take it back without going to Git Changes. It asks first, says when unsaved edits go too, and leaves what you've staged.
 

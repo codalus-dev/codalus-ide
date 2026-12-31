@@ -93,6 +93,31 @@ is used instead.) Test projects themselves and the test frameworks are not measu
 - Each coverage run replaces the previous results. Settings → Testing → `coverage.include` and `coverage.exclude` take
   Coverlet filters such as `[MyApp.*]*` or `[*]MyApp.Generated.*`.
 
+## Mutation testing
+
+Coverage says which lines your tests run, not whether they would notice a mistake in them. **Mutation testing** makes
+small changes to your code, one at a time (`>` becomes `>=`, `&&` becomes `||`, a statement is removed), and runs the tests
+that reach each one. A change that no test fails on shows what they miss.
+
+- **Test → Mutation Tests → Run Mutation Tests** checks the C# files you changed: since your branch left the
+  repository's main branch, with uncommitted and new files too. **Run Mutation Tests on All Code** checks everything, which
+  can take from minutes to hours in a large project. With a project selected in Solution Explorer, a run checks only that
+  project, or what that test project tests. **Stop Mutation Tests** ends a run and keeps what it found so far.
+- **[Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/)** (Apache-2.0) does the work. Codalus IDE
+  uses the solution's own tool or the one you installed for yourself. With neither, it offers to install it as a local tool
+  of the solution. A `stryker-config.json` beside the test project applies. Your source files aren't changed.
+- **Mutation Results** opens with the run. It lists each project and file with its **score**, the share of the changes
+  that a test noticed, and the changes that none did: a change that *survived* ran under tests that still passed, and *no
+  test runs it* is code without a test. A button in the toolbar shows the noticed ones too, and the search box filters by
+  name or code.
+- **Select a change** to see the code before and after it and the tests that run it. `Enter` goes to the code, **Show the
+  Change** opens it as a diff, and **Run These Tests** runs those tests.
+- **In the editor**, a mark left of the line numbers shows each line with a change that no test noticed: a warning sign
+  where a change survived, a crossed-out eye where no test runs the code. Hover it for the changes, and click it for the
+  same actions. A mark goes when you edit its code, and all of them with **Clear Mutation Results**.
+
+Not every change that survives is a missing test: some make no difference to what the program does.
+
 ## Continuous testing
 
 Turn on **Test → Toggle Continuous Testing**, or the toggle on the Test Explorer's toolbar, and saving a file runs the tests its edits reach, in the background:
@@ -239,3 +264,4 @@ DiffTools.AddTool(
 - [Pictures of failed UI tests](#pictures-of-failed-ui-tests) are taken for Avalonia's headless tests under xUnit v3 only; WPF, Windows Forms, .NET MAUI and browser tests have none.
 - [Godot games' tests](#godot-games-tests) have no code coverage and no continuous testing, and list a parameterized GdUnit4 test's cases as one test.
 - [Continuous testing](#continuous-testing) runs on save, not as you type; it finds tests through C# code only (an F# or Visual Basic edit runs its dependents' tests), doesn't run tests in other environments, and doesn't mark the tests an edit made stale before they run again.
+- [Mutation testing](#mutation-testing) changes C# code only, needs a test project that references the project it tests, and tells what you changed only in a Git repository.

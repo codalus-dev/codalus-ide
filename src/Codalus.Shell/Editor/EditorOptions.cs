@@ -397,6 +397,12 @@ public interface IEditorServices
     /// <summary>The test margin's menu for a test (Run, Debug, Run with Coverage, Show in Test Explorer).</summary>
     void ShowTestMenu(IReadOnlyList<Codalus.Workbench.Testing.TestNode> tests, Avalonia.Controls.Control anchor);
 
+    /// <summary>The last mutation run's results (M81), for their margin.</summary>
+    Codalus.Workbench.Testing.MutationStore Mutations { get; }
+
+    /// <summary>The mutation margin's menu for a line's changes that no test noticed.</summary>
+    void ShowMutantMenu(IReadOnlyList<Codalus.Workbench.Testing.Mutant> mutants, Avalonia.Controls.Control anchor);
+
     /// <summary>The editor's context menu (the <c>editor/context</c> menu location) at the caret.</summary>
     void ShowEditorContextMenu(CodeEditorController editor, Avalonia.Controls.Control anchor);
 

@@ -46,6 +46,7 @@ internal static partial class BuiltIns
     public const string TestPlaylistsMenu = "menuBar/test/playlists";
     public const string TestResultsMenu = "menuBar/test/results";
     public const string TestCoverageMenu = "menuBar/test/coverage";
+    public const string TestMutationMenu = "menuBar/test/mutation";
     public const string AnalyzeMetricsMenu = "menuBar/analyze/codeMetrics";
     public const string ToolsDataMenu = "menuBar/tools/data";
     public const string EditorGitMenu = "editor/context/git";
@@ -423,6 +424,12 @@ internal static partial class BuiltIns
             Item(TestCoverageMenu, "testing.toggleCoverageColoring", "1-results"),
             Item(TestCoverageMenu, "testing.exportCoverage", "2-files"),
             Item(TestCoverageMenu, "testing.clearCoverage", "2-files"),
+            Sub(Test, TestMutationMenu, "Mutation Tests", "3-more"),
+            Item(TestMutationMenu, "testing.mutation.run", "1-run"),
+            Item(TestMutationMenu, "testing.mutation.runAll", "1-run"),
+            Item(TestMutationMenu, "testing.mutation.cancel", "1-run"),
+            Item(TestMutationMenu, ViewCommandPrefix + ViewModels.MutationResultsViewModel.ToolWindowId, "2-results", "Mutation Results"),
+            Item(TestMutationMenu, "testing.mutation.clear", "2-results"),
 
             // Architecture (M78a): code maps.
             Item(Architecture, "architecture.newCodeMap", "1-codeMap"),
