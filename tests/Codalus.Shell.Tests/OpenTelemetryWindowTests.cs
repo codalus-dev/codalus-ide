@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
@@ -137,7 +139,17 @@ public sealed class OpenTelemetryWindowTests
             await ShellFixture.PumpUntil(() => !details.IsEffectivelyVisible, seconds: 10);
             window.Height = 700;
             await ShellFixture.PumpUntil(() => details.IsEffectivelyVisible && Grid.GetRow(details) == 2, seconds: 10);
+
+            // Enter on a trace goes on to its spans.
+            vm.View = 0;
+            vm.ErrorsOnly = false;
+            await ShellFixture.PumpUntil(() => vm.Traces.Count == 2, seconds: 30);
+            view.FocusPrimary();
+            await ShellFixture.PumpUntil(() => vm.Spans.Count > 0, seconds: 30);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.True(view.FindControl<ListBox>("SpanList")!.IsKeyboardFocusWithin);
             window.Close();
+            vm.View = 2;
             Assert.Equal(["Copy"], OpenTelemetryView.MenuItems(vm).OfType<MenuItem>().Select(i => i.Header?.ToString()));
 
             // The agents' tool reads the same.

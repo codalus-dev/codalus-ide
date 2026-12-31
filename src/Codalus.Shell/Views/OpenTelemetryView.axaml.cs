@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Localization;
@@ -33,26 +34,27 @@ public sealed partial class OpenTelemetryView : UserControl, IPaneView
         };
         foreach (var list in new[] { SpanList, LogList })
         {
-            list.KeyDown += (_, e) =>
+            // Before the list, which takes Enter to select its row.
+            list.AddHandler(KeyDownEvent, (_, e) =>
             {
                 if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
                 {
                     _ = Model?.GoToSourceAsync();
                     e.Handled = true;
                 }
-            };
+            }, RoutingStrategies.Tunnel);
             list.DoubleTapped += (_, _) => _ = Model?.GoToSourceAsync();
         }
 
         // Enter on a trace goes on to its spans.
-        TraceList.KeyDown += (_, e) =>
+        TraceList.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && HasRoomForDetails)
             {
                 Focus(SpanList);
                 e.Handled = true;
             }
-        };
+        }, RoutingStrategies.Tunnel);
         foreach (var list in new[] { TraceList, SpanList, LogList, MetricList })
         {
             list.ContextRequested += (_, e) =>

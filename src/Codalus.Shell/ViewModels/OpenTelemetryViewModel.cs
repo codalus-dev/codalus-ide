@@ -183,6 +183,7 @@ public sealed class OpenTelemetryViewModel : ObservableObject, IDisposable
     private bool _isRefreshing;
     private bool _isDirty;
     private bool _isOpen;
+    private bool _isOffering;
     private int _view;
     private string? _service;
     private string _search = string.Empty;
@@ -211,7 +212,7 @@ public sealed class OpenTelemetryViewModel : ObservableObject, IDisposable
         CopyCommand = new RelayCommand(() => _ = _actions.CopyText?.Invoke(Details), () => Details.Length > 0);
         CopyHttpCommand = new RelayCommand(() => _ = _actions.CopyText?.Invoke(HttpRequest(_selectedSpan!.Span)!), () => _selectedSpan is { } row && HttpRequest(row.Span) is not null);
         AllLogsCommand = new RelayCommand(() => OnlyTrace = null);
-        OfferCommand = new RelayCommand(() => _ = _actions.Offer?.Invoke());
+        OfferCommand = new RelayCommand(() => _ = OfferAsync(), () => !_isOffering);
     }
 
     private static string AllServices => Localizer.Get("msg.telemetry.allServices", "All services");
@@ -481,6 +482,22 @@ public sealed class OpenTelemetryViewModel : ObservableObject, IDisposable
     public string Details => IsTraces ? _selectedSpan is { } span ? Describe(span.Span) : string.Empty
         : IsLogs ? _selectedLog is { } log ? Describe(log.Log) : string.Empty
         : _selectedMetric is { } metric ? Describe(metric) : string.Empty;
+
+    /// <summary>Does what the message offers, once: a second click while the app stops and starts again does nothing.</summary>
+    private async Task OfferAsync()
+    {
+        _isOffering = true;
+        OfferCommand.RaiseCanExecuteChanged();
+        try
+        {
+            await (_actions.Offer?.Invoke() ?? Task.CompletedTask).ConfigureAwait(true);
+        }
+        finally
+        {
+            _isOffering = false;
+            OfferCommand.RaiseCanExecuteChanged();
+        }
+    }
 
     /// <summary>The window opened: starts receiving. Runs wait for it (<see cref="EndpointAsync"/>).</summary>
     public async Task OpenAsync()
