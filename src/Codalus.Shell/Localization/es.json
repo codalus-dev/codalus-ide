@@ -6791,6 +6791,7 @@
   "msg.mutation.installing": "Instalando Stryker.NET…",
   "msg.mutation.line": "línea {0} · {1}",
   "msg.mutation.needsStryker": "Las pruebas de mutación necesitan Stryker.NET. Ejecútelas de nuevo para instalarlo.",
+  "msg.mutation.needsX64": "Stryker.NET ejecuta estas pruebas como x64 en Windows on Arm, y este equipo no tiene .NET para x64. Instale el runtime x64 de la versión de .NET que usan las pruebas o pase las pruebas a Microsoft.Testing.Platform.",
   "msg.mutation.noMatch": "Nada coincide con la búsqueda.",
   "msg.mutation.noReport": "Stryker.NET terminó con el código de salida {0} y no escribió ningún informe.",
   "msg.mutation.noRepository": "No se puede saber qué cambió: la solución no está en un repositorio de Git o está en uno sin ningún commit. Ejecútelas en todo el código.",

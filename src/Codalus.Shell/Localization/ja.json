@@ -6791,6 +6791,7 @@
   "msg.mutation.installing": "Stryker.NET をインストールしています…",
   "msg.mutation.line": "{0} 行目 · {1}",
   "msg.mutation.needsStryker": "ミューテーション テストには Stryker.NET が必要です。インストールするには、もう一度実行してください。",
+  "msg.mutation.needsX64": "Stryker.NET は Windows on Arm でこれらのテストを x64 として実行しますが、このコンピューターには x64 の .NET がありません。テストが使用する .NET バージョンの x64 ランタイムをインストールするか、テストを Microsoft.Testing.Platform に移行してください。",
   "msg.mutation.noMatch": "検索に一致するものはありません。",
   "msg.mutation.noReport": "Stryker.NET は終了コード {0} で終了し、レポートを書き込みませんでした。",
   "msg.mutation.noRepository": "変更箇所を判断できません。ソリューションが Git リポジトリにないか、コミットのないリポジトリにあります。代わりにすべてのコードで実行してください。",
