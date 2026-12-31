@@ -7,6 +7,9 @@ Hand-written notes for each release. The release pages add the list of changes, 
 **New since 1.8.0:**
 - **Several files at once in Solution Explorer** ([user guide](docs/user-guide/solutions.md#several-files-at-once), [#1018](https://github.com/codalus-dev/codalus-ide/issues/1018)): select files and folders with `Ctrl+click`, `Shift+click`, `Shift` and the arrows or `Ctrl+A`, then cut, copy, paste, drag, delete, open, exclude or include them together. They move together or not at all: a name the folder already has stops the move before any file is touched.
 
+**Fixed and changed since 1.8.0:**
+- **F# is formatted by Fantomas 8.1.8** ([user guide](docs/user-guide/fsharp.md)), which fixes cases where formatting removed a comment or left code that isn't valid F#. If the F# tools are installed already, Codalus IDE updates it by itself.
+
 ## 1.8.0
 
 **New since 1.7.1:**
