@@ -4,7 +4,8 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 ## 1.9.0
 
-**New since 1.8.0:**
+**Fixed and changed since 1.8.0:**
+- **F# is formatted by Fantomas 8.1.8** ([user guide](docs/user-guide/fsharp.md)), which fixes cases where formatting removed a comment or left code that isn't valid F#. If the F# tools are installed already, Codalus IDE updates it by itself.
 - **Fixed: selected text was hard to read in the light themes** ([#1013](https://github.com/codalus-dev/codalus-ide/issues/1013)): text boxes, and text you can select elsewhere, filled a selection with the system's accent color and kept the text dark, as in Classic's Blue and Light. Selected text is now the theme's accent with the text color that goes on it, white in the light themes. The Output window, the Debug Console and C# Interactive select in the code editor's color.
 
 ## 1.8.0
