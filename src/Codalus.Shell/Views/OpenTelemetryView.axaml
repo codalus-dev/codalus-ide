@@ -39,7 +39,7 @@
       <Panel x:Name="ListArea" IsVisible="{Binding HasRows}">
         <DockPanel IsVisible="{Binding IsTraces}">
           <controls:TableHeader DockPanel.Dock="Top" Id="telemetryTraces" Target="{Binding #TraceList}">
-            <controls:TableColumn Header="{l:T telemetry.time}" Width="96" />
+            <controls:TableColumn Header="{l:T telemetry.time}" Width="112" />
             <controls:TableColumn Header="{l:T telemetry.name}" />
             <controls:TableColumn Header="{l:T telemetry.services}" Width="130" />
             <controls:TableColumn Header="{l:T telemetry.duration}" Width="80" AlignRight="True" />
@@ -69,7 +69,7 @@
         </DockPanel>
         <DockPanel IsVisible="{Binding IsLogs}">
           <controls:TableHeader DockPanel.Dock="Top" Id="telemetryLogs" Target="{Binding #LogList}">
-            <controls:TableColumn Header="{l:T telemetry.time}" Width="96" />
+            <controls:TableColumn Header="{l:T telemetry.time}" Width="112" />
             <controls:TableColumn Header="{l:T telemetry.level}" Width="85" />
             <controls:TableColumn Header="{l:T telemetry.service}" Width="100" />
             <controls:TableColumn Header="{l:T telemetry.message}" />
@@ -96,9 +96,9 @@
         <DockPanel IsVisible="{Binding IsMetrics}">
           <controls:TableHeader DockPanel.Dock="Top" Id="telemetryMetrics" Target="{Binding #MetricList}">
             <controls:TableColumn Header="{l:T telemetry.name}" />
-            <controls:TableColumn Header="{l:T telemetry.attributes}" Width="180" />
+            <controls:TableColumn Header="{l:T telemetry.attributes}" Width="160" />
             <controls:TableColumn Header="{l:T telemetry.service}" Width="100" />
-            <controls:TableColumn Header="{l:T telemetry.value}" Width="150" AlignRight="True" />
+            <controls:TableColumn Header="{l:T telemetry.value}" Width="140" AlignRight="True" />
           </controls:TableHeader>
           <ListBox x:Name="MetricList" Background="Transparent" ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T telemetry.metrics}">
             <ListBox.Styles>
@@ -141,45 +141,49 @@
         <DockPanel Margin="10,4,4,0" IsVisible="{Binding HasDetails}">
           <SelectableTextBlock DockPanel.Dock="Top" Text="{Binding DetailsTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
           <WrapPanel DockPanel.Dock="Top" ItemSpacing="12" LineSpacing="2" Margin="0,2,0,4">
-            <Button Classes="link" Content="{l:T telemetry.goToSource}" Command="{Binding GoToSourceCommand}" />
+            <Button Classes="link" Content="{l:T telemetry.goToSource}" Command="{Binding GoToSourceCommand}" IsVisible="{Binding !IsMetrics}" />
             <Button Classes="link" Content="{l:T telemetry.showLogs}" Command="{Binding ShowLogsCommand}" IsVisible="{Binding IsTraces}" />
             <Button Classes="link" Content="{l:T telemetry.showTrace}" Command="{Binding ShowTraceCommand}" IsVisible="{Binding IsLogs}" />
             <Button Classes="link" Content="{l:T telemetry.copyHttp}" Command="{Binding CopyHttpCommand}" IsVisible="{Binding IsTraces}" />
             <Button Classes="link" Content="{l:T telemetry.copy}" Command="{Binding CopyCommand}" />
           </WrapPanel>
-          <Grid ColumnDefinitions="3*,4,2*" IsVisible="{Binding IsTraces}">
-            <!-- The waterfall: each span after its parent, its bar where it ran in the trace. -->
-            <ListBox x:Name="SpanList" Background="Transparent" ItemsSource="{Binding Spans}" SelectedItem="{Binding SelectedSpan}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T telemetry.spansOfTrace}">
-              <ListBox.Styles>
-                <Style Selector="ListBoxItem" x:DataType="vm:TelemetrySpanRow">
-                  <Setter Property="Padding" Value="2" />
-                  <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                </Style>
-              </ListBox.Styles>
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:TelemetrySpanRow">
-                  <Grid ColumnDefinitions="*,*,70" Background="Transparent" ToolTip.Tip="{Binding AccessibleName}">
-                    <TextBlock Margin="{Binding Indent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes.error="{Binding HasError}">
-                      <Run Text="{Binding Name}" />
-                      <Run Text="{Binding Service}" FontSize="{DynamicResource Shell.FontSize.Small}" Classes="muted" />
-                    </TextBlock>
-                    <controls:SpanBar Grid.Column="1" Margin="6,0" Start="{Binding Start}" Length="{Binding Length}" Classes.error="{Binding HasError}" />
-                    <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Duration}" TextAlignment="Right" VerticalAlignment="Center" />
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-            <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
-            <ScrollViewer Grid.Column="2">
-              <SelectableTextBlock Margin="8,2" Text="{Binding Details}" TextWrapping="Wrap" AutomationProperties.Name="{l:T telemetry.details}" />
+          <Panel>
+            <Grid ColumnDefinitions="3*,4,2*" IsVisible="{Binding IsTraces}">
+              <!-- The waterfall: each span after its parent, its bar where it ran in the trace. -->
+              <ListBox x:Name="SpanList" Background="Transparent" ItemsSource="{Binding Spans}" SelectedItem="{Binding SelectedSpan}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{l:T telemetry.spansOfTrace}">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem" x:DataType="vm:TelemetrySpanRow">
+                    <Setter Property="Padding" Value="2" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TelemetrySpanRow">
+                    <Grid ColumnDefinitions="*,*,70" Background="Transparent" ToolTip.Tip="{Binding AccessibleName}">
+                      <TextBlock Margin="{Binding Indent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes.error="{Binding HasError}">
+                        <Run Text="{Binding Name}" />
+                        <Run Text="{Binding Service}" FontSize="{DynamicResource Shell.FontSize.Small}" Classes="muted" />
+                      </TextBlock>
+                      <controls:SpanBar Grid.Column="1" Margin="6,0" Start="{Binding Start}" Length="{Binding Length}" Classes.error="{Binding HasError}" />
+                      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Duration}" TextAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+              <ScrollViewer Grid.Column="2">
+                <SelectableTextBlock Margin="8,2" Text="{Binding Details}" TextWrapping="Wrap" AutomationProperties.Name="{l:T telemetry.details}" />
+              </ScrollViewer>
+            </Grid>
+            <ScrollViewer IsVisible="{Binding !IsTraces}">
+              <StackPanel>
+                <controls:TimeSeriesChart Height="90" Margin="0,2,4,6" Points="{Binding Points}" Unit="{Binding ChartUnit}" WindowSeconds="{Binding ChartSeconds}" IsVisible="{Binding IsMetrics}"
+                                          Stroke="{DynamicResource Shell.Accent}" Foreground="{DynamicResource Shell.MutedForeground}" GridBrush="{DynamicResource Shell.Border}"
+                                          AutomationProperties.Name="{l:T telemetry.chart}" />
+                <SelectableTextBlock Margin="0,2" Text="{Binding Details}" TextWrapping="Wrap" AutomationProperties.Name="{l:T telemetry.details}" />
+              </StackPanel>
             </ScrollViewer>
-          </Grid>
-          <DockPanel IsVisible="{Binding !IsTraces}">
-            <controls:TimeSeriesChart DockPanel.Dock="Top" Height="90" Margin="0,2,4,6" Points="{Binding Points}" Unit="{Binding ChartUnit}" WindowSeconds="{Binding ChartSeconds}" IsVisible="{Binding IsMetrics}" AutomationProperties.Name="{l:T telemetry.chart}" />
-            <ScrollViewer>
-              <SelectableTextBlock Margin="0,2" Text="{Binding Details}" TextWrapping="Wrap" AutomationProperties.Name="{l:T telemetry.details}" />
-            </ScrollViewer>
-          </DockPanel>
+          </Panel>
         </DockPanel>
       </Panel>
     </Grid>

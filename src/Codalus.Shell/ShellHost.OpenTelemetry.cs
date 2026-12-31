@@ -129,7 +129,7 @@ public sealed partial class ShellHost
             var debugged = target.Kind == RequestTarget.Debugged;
             _telemetryOffer = () => RestartForTelemetryAsync(project, debugged);
             OpenTelemetry.SetMessage(
-                Localizer.Format("msg.telemetry.startedBefore", "{0} started before this window opened, so it doesn't send its telemetry here.", target.Title),
+                Localizer.Format("msg.telemetry.startedBefore", "{0} started before this window opened, so it doesn't send its telemetry here.", service),
                 Localizer.Format("msg.telemetry.restart", "Restart {0}", service));
         }
         else if (own is not null)
@@ -223,9 +223,11 @@ public sealed partial class ShellHost
         }
 
         List<(string Id, string Version)> packages = [];
+        string? central = null;
         try
         {
             var installed = await PackagesOfAsync(project, _lifetime.Token).ConfigureAwait(true);
+            central = installed is { CentralPackageManagement: true } ? installed.CentralPackagesFile : null;
             foreach (var id in plan.Packages.Where(id => installed?.Packages.Any(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) != true))
             {
                 var details = await Packages.DetailsAsync(id, prerelease: false, null, null, _lifetime.Token, installed?.TargetFrameworks ?? []).ConfigureAwait(true);
@@ -241,7 +243,13 @@ public sealed partial class ShellHost
         var edit = new WorkspaceEdit([new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(file), null),
             [.. plan.Insertions.Select(i => new TextEdit(new LanguageServices.Protocol.Range(new Position(i.Line, 0), new Position(i.Line, 0)), i.Text))])]);
         var apply = Localizer.Get("msg.refactoring.apply", "Apply");
-        List<DetailLine> lines = [new DetailLine(project, "header"), .. packages.Select(p => new DetailLine($"+ {p.Id} {p.Version}", "added")), .. await PreviewAsync(edit).ConfigureAwait(true)];
+        List<DetailLine> lines =
+        [
+            .. packages.Count == 0 ? [] : new[] { new DetailLine(project, "header") },
+            .. packages.Select(p => new DetailLine($"+ {p.Id}{(central is null ? " " + p.Version : string.Empty)}", "added")),
+            .. central is null || packages.Count == 0 ? [] : new[] { new DetailLine(central, "header") }.Concat(packages.Select(p => new DetailLine($"+ {p.Id} {p.Version}", "added"))),
+            .. await PreviewAsync(edit).ConfigureAwait(true),
+        ];
         var choice = await Dialogs.ShowAsync(new DialogRequest(
             Localizer.Get("msg.telemetry.setUpTitle", "Set Up OpenTelemetry"),
             Localizer.Format("msg.telemetry.setUpText", "Adds these packages and lines to {0}. It then exports its traces, logs and metrics while OTEL_EXPORTER_OTLP_ENDPOINT is set, as Codalus IDE does while this window is open, and nothing otherwise.", TelemetryService(project)),
@@ -272,7 +280,9 @@ public sealed partial class ShellHost
             return;
         }
 
-        await OpenLocationWithHistoryAsync(new Location(DocumentUris.FromPath(file), new LanguageServices.Protocol.Range(new Position(plan.Insertions[^1].Line, 0), new Position(plan.Insertions[^1].Line, 0)))).ConfigureAwait(true);
+        // The comment above the lines, after the blank line and below the usings that were added.
+        var added = new Position(plan.Insertions[^1].Line + 1 + plan.Insertions.SkipLast(1).Sum(i => i.Text.Count(c => c == '\n')), 0);
+        await OpenLocationWithHistoryAsync(new Location(DocumentUris.FromPath(file), new LanguageServices.Protocol.Range(added, added))).ConfigureAwait(true);
         var debugged = Debugger.IsActive;
         _telemetryOffer = () => RestartForTelemetryAsync(project, debugged && Debugger.IsActive);
         OpenTelemetry.SetMessage(
@@ -320,8 +330,27 @@ public sealed partial class ShellHost
 
     /// <summary>Whether the attributes name a file, a function, an endpoint's route or a log's class (OpenTelemetry's names, new and old).</summary>
     private bool CanGoToTelemetrySource(IReadOnlyList<TelemetryValue> attributes) =>
-        (Attribute(attributes, "code.file.path", "code.filepath") is { } file && File.Exists(file))
+        TelemetryFile(attributes) is not null
         || (Solutions.IsOpen && (TelemetrySymbol(attributes) is not null || TelemetryEndpoint(attributes) is not null));
+
+    /// <summary>The line the attributes name: where an exception was thrown, by its stack trace's first line of a file that's here, else the code's own attributes.</summary>
+    private static (string File, int Line)? TelemetryFile(IReadOnlyList<TelemetryValue> attributes)
+    {
+        foreach (System.Text.RegularExpressions.Match frame in StackFrameFile().Matches(Attribute(attributes, "exception.stacktrace") ?? string.Empty))
+        {
+            if (File.Exists(frame.Groups["file"].Value) && int.TryParse(frame.Groups["line"].Value, CultureInfo.InvariantCulture, out var thrown))
+            {
+                return (frame.Groups["file"].Value, Math.Max(0, thrown - 1));
+            }
+        }
+
+        return Attribute(attributes, "code.file.path", "code.filepath") is { } file && File.Exists(file)
+            ? (file, int.TryParse(Attribute(attributes, "code.line.number", "code.lineno"), CultureInfo.InvariantCulture, out var number) ? Math.Max(0, number - 1) : 0)
+            : null;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@" in (?<file>[^\r\n]+):line (?<line>\d+)")]
+    private static partial System.Text.RegularExpressions.Regex StackFrameFile();
 
     /// <summary>The function or class the attributes name, with its namespace.</summary>
     private static string? TelemetrySymbol(IReadOnlyList<TelemetryValue> attributes)
@@ -347,10 +376,9 @@ public sealed partial class ShellHost
 
     private async Task GoToTelemetrySourceAsync(IReadOnlyList<TelemetryValue> attributes)
     {
-        if (Attribute(attributes, "code.file.path", "code.filepath") is { } file && File.Exists(file))
+        if (TelemetryFile(attributes) is { } place)
         {
-            var line = int.TryParse(Attribute(attributes, "code.line.number", "code.lineno"), CultureInfo.InvariantCulture, out var number) ? Math.Max(0, number - 1) : 0;
-            await OpenAtAsync(file, line, 0).ConfigureAwait(true);
+            await OpenAtAsync(place.File, place.Line, 0).ConfigureAwait(true);
         }
         else if (TelemetryEndpoint(attributes) is { } endpoint)
         {

@@ -474,7 +474,7 @@ public sealed class OpenTelemetryViewModel : ObservableObject, IDisposable
     public const string CategoryAttribute = "category";
 
     /// <summary>The attributes of the selected span or log, for Go to Source.</summary>
-    private IReadOnlyList<TelemetryValue>? Attributes => IsTraces ? _selectedSpan?.Span.Attributes
+    private IReadOnlyList<TelemetryValue>? Attributes => IsTraces ? _selectedSpan is { Span: var span } ? [.. span.Attributes, .. span.Events.SelectMany(e => e.Attributes)] : null
         : IsLogs && _selectedLog is { Log: var log } ? [.. log.Attributes, new TelemetryValue(CategoryAttribute, log.Category)] : null;
 
     /// <summary>The selected span, log or metric in words, for the details box and Copy.</summary>
@@ -849,7 +849,13 @@ public sealed class OpenTelemetryViewModel : ObservableObject, IDisposable
             text.Append(" · ").Append(source);
         }
 
-        text.Append(" · ").Append(span.Kind).Append(" · +").Append(TimelineRow.FormatDuration(Math.Max(0, span.OffsetMilliseconds))).Append(" · ").Append(TimelineRow.FormatDuration(span.DurationMilliseconds));
+        text.Append(" · ").Append(span.Kind);
+        if (span.OffsetMilliseconds > 0)
+        {
+            text.Append(" · +").Append(TimelineRow.FormatDuration(span.OffsetMilliseconds));
+        }
+
+        text.Append(" · ").Append(TimelineRow.FormatDuration(span.DurationMilliseconds));
         if (span.Error is { } error)
         {
             text.Append("\n\n").Append(error.Length > 0 ? Localizer.Format("msg.telemetry.failedWith", "Failed: {0}", error) : Localizer.Get("msg.telemetry.failedAlone", "Failed"));

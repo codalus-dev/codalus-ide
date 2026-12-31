@@ -13,10 +13,10 @@ public sealed class IdeCodeChangeAndRuntimeToolsTests
     public void Changes_and_the_runtime_tools_are_actions_and_listing_code_actions_or_requests_reads()
     {
         Assert.Equal(["rename_symbol", "get_code_actions", "apply_code_action", "format_document", "replace_in_files"], IdeCodeChangeTools.Tools.Select(t => t.Name));
-        Assert.Equal(["apply_code_changes", "profile_start", "profile_stop", "memory_snapshot", "memory_compare", "app_requests"], IdeRuntimeTools.Tools.Select(t => t.Name));
+        Assert.Equal(["apply_code_changes", "profile_start", "profile_stop", "memory_snapshot", "memory_compare", "app_requests", "app_telemetry"], IdeRuntimeTools.Tools.Select(t => t.Name));
         foreach (var tool in IdeCodeChangeTools.Tools.Concat(IdeRuntimeTools.Tools))
         {
-            Assert.Equal(tool.Name is "get_code_actions" or "app_requests" ? IdeToolKind.Read : IdeToolKind.Action, tool.Kind);
+            Assert.Equal(tool.Name is "get_code_actions" or "app_requests" or "app_telemetry" ? IdeToolKind.Read : IdeToolKind.Action, tool.Kind);
             Assert.Same(tool, IdeTools.Find(tool.Name));
         }
     }

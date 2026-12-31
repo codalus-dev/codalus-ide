@@ -129,7 +129,7 @@ public sealed partial class OpenTelemetryView : UserControl, IPaneView
     private void Arrange(Avalonia.Controls.Dock? details)
     {
         _details = details;
-        Body.ColumnDefinitions = details == Avalonia.Controls.Dock.Right ? new ColumnDefinitions("2*,4,3*") : [];
+        Body.ColumnDefinitions = details == Avalonia.Controls.Dock.Right ? new ColumnDefinitions("9*,4,11*") : [];
         Body.RowDefinitions = details == Avalonia.Controls.Dock.Bottom ? new RowDefinitions("*,4,*") : [];
         Splitter.ResizeDirection = details == Avalonia.Controls.Dock.Bottom ? GridResizeDirection.Rows : GridResizeDirection.Columns;
         HasRoomForDetails = details is not null;
