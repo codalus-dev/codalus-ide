@@ -423,7 +423,10 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 item.ItemType,
                 full,
                 NullIfEmpty(item.GetMetadataValue("Link")),
-                NullIfEmpty(item.GetMetadataValue("DependentUpon")));
+                NullIfEmpty(item.GetMetadataValue("DependentUpon")))
+            {
+                ProtoRoot = item.ItemType == "Protobuf" && NullIfEmpty(item.GetMetadataValue("ProtoRoot")) is { } root ? Path.GetFullPath(Path.Combine(directory, FixSeparators(root))) : null,
+            };
         }
     }
 

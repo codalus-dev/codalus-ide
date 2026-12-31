@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Codalus.Workbench.Grpc;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Http;
@@ -12,11 +13,24 @@ public sealed record HttpSentRequest(string Method, string Url, IReadOnlyList<Ke
 /// <summary>A response: status, headers (response and content headers), the body as text, its size and content type.</summary>
 public sealed record HttpResponseInfo(int StatusCode, string? ReasonPhrase, string Version, IReadOnlyList<KeyValuePair<string, string>> Headers, string Body, long Size, string? ContentType)
 {
-    public bool IsSuccess => StatusCode is >= 200 and < 300;
+    public bool IsSuccess => Grpc is { } grpc ? grpc.IsSuccess : StatusCode is >= 200 and < 300;
+
+    /// <summary>How a gRPC call ended (M83), or stands while it runs; null for HTTP.</summary>
+    public GrpcResult? Grpc { get; init; }
+
+    /// <summary>How many messages a gRPC call received, those no longer shown included.</summary>
+    public int Messages { get; init; }
 }
 
 /// <summary>One request and its response (or the error that prevented one), kept in the history.</summary>
-public sealed record HttpExchange(string? Name, string File, int Line, HttpSentRequest Request, HttpResponseInfo? Response, string? Error, TimeSpan Elapsed, DateTimeOffset When);
+public sealed record HttpExchange(string? Name, string File, int Line, HttpSentRequest Request, HttpResponseInfo? Response, string? Error, TimeSpan Elapsed, DateTimeOffset When)
+{
+    /// <summary>The same for every state of one exchange: a gRPC call changes while it runs.</summary>
+    public Guid Id { get; init; } = Guid.NewGuid();
+
+    /// <summary>A gRPC call that hasn't ended.</summary>
+    public bool IsRunning { get; init; }
+}
 
 /// <summary>
 /// Sends the requests of <c>.http</c> files (M15a) with <see cref="HttpClient"/> and keeps a history. Redirects are
@@ -24,7 +38,7 @@ public sealed record HttpExchange(string? Name, string File, int Line, HttpSentR
 /// (<see cref="AcceptUntrustedLocalhost"/>), as a browser would after the user's confirmation; other hosts are
 /// verified. Events may be raised on any thread.
 /// </summary>
-public sealed class HttpService : IDisposable
+public sealed partial class HttpService : IDisposable
 {
     private const int HistoryLimit = 50;
     private const int BodyLimit = 4 * 1024 * 1024;
@@ -49,12 +63,13 @@ public sealed class HttpService : IDisposable
             },
         };
         _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(100) };
+        _grpcClient = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     /// <summary>Accept untrusted certificates from localhost (the ASP.NET Core development certificate before it is trusted).</summary>
     public bool AcceptUntrustedLocalhost { get; set; } = true;
 
-    /// <summary>A request was sent or answered; the history changed.</summary>
+    /// <summary>A request was answered, or a running gRPC call has more to show; the history changed.</summary>
     public event EventHandler<HttpExchange>? Completed;
 
     /// <summary>The selected environment changed for an environment file (the path, or null).</summary>
@@ -143,6 +158,11 @@ public sealed class HttpService : IDisposable
         {
             return Record(new HttpExchange(block.Name, file, block.RequestLine, sent, null,
                 Localizer.Format("msg.httpService.unknownVariables", "Unknown variable(s): {0}. Define them with @name = value, or in http-client.env.json.", string.Join(", ", unresolved.Distinct())), TimeSpan.Zero, DateTimeOffset.Now));
+        }
+
+        if (block.Method == HttpFileParser.Grpc)
+        {
+            return await SendGrpcAsync(block, file, sent, cancellationToken).ConfigureAwait(false);
         }
 
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
@@ -254,7 +274,15 @@ public sealed class HttpService : IDisposable
     {
         lock (_gate)
         {
-            _history.Insert(0, exchange);
+            if (_history.FindIndex(h => h.Id == exchange.Id) is >= 0 and var known)
+            {
+                _history[known] = exchange;
+            }
+            else if (!exchange.IsRunning || exchange.Response is { Messages: 0 })
+            {
+                _history.Insert(0, exchange);
+            }
+
             if (_history.Count > HistoryLimit)
             {
                 _history.RemoveAt(_history.Count - 1);
@@ -265,5 +293,11 @@ public sealed class HttpService : IDisposable
         return exchange;
     }
 
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        CancelAll();
+        Schemas?.Dispose();
+        _grpcClient.Dispose();
+        _client.Dispose();
+    }
 }

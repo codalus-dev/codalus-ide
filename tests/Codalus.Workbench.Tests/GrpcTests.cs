@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Codalus.Platform;
 using Codalus.Workbench.Grpc;
+using Codalus.Workbench.Http;
 
 namespace Codalus.Workbench.Tests;
 
@@ -251,5 +252,110 @@ public class GrpcTests(GrpcServerFixture server) : IClassFixture<GrpcServerFixtu
 
         var none = await ProtoCompiler.CompileAsync([file], [server.Folder], Path.Combine(server.Folder, "no-packages"), Token);
         Assert.Contains("Grpc.Tools", none.Error, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>gRPC requests in <c>.http</c> files (M83): the GRPC line, metadata, streams, deadlines, stopping, and what a mistake says.</summary>
+public class GrpcRequestTests(GrpcServerFixture server) : IClassFixture<GrpcServerFixture>
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private string File => Path.Combine(server.Folder, "Catalog.http");
+
+    private HttpService Service(bool described = true) => new()
+    {
+        Schemas = new GrpcSchemas(() => described
+            ? [new ProtoSource(Path.Combine(server.Folder, "Catalog.csproj"), [(Path.Combine(server.Folder, "Protos", "catalog.proto"), server.Folder), (Path.Combine(server.Folder, "Protos", "shared", "money.proto"), server.Folder)])]
+            : []),
+    };
+
+    private async Task<HttpExchange> SendAsync(HttpService http, string text, int line = 1) =>
+        (await http.SendAsync(File, text.Replace("{url}", server.Address.AbsoluteUri + "contoso.catalog.Catalog", StringComparison.Ordinal), line, Token))!;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_grpc_line_calls_the_method_described_by_the_proto_files_or_the_servers_reflection(bool described)
+    {
+        using var http = Service(described);
+        var one = await SendAsync(http, "# @name chess\nGRPC {url}/GetProduct\nx-shop: athens\n\n{ \"id\": 1 }\n");
+        Assert.Null(one.Error);
+        Assert.True(one is { IsRunning: false, Request.Method: "GRPC", Response: { IsSuccess: true, Messages: 1, Grpc.CodeName: "OK" } });
+        Assert.Contains(one.Response!.Headers, h => h is { Key: "x-shop", Value: "athens" });
+        Assert.Contains(one.Response.Grpc!.Trailers, h => h.Key == "x-cost");
+
+        // A later request uses the answer, as with HTTP.
+        var again = await SendAsync(http, "GRPC {url}/ListProducts\n\n{ \"category\": \"{{chess.response.body.$.category}}\" }");
+        Assert.Equal(["Chess", "Go"], JsonElement.Parse(again.Response!.Body).EnumerateArray().Select(p => p.GetProperty("name").GetString()));
+        Assert.Equal(2, http.History.Count);
+
+        // Several messages one after the other, for a method that takes a stream.
+        var added = await SendAsync(http, "GRPC {url}/AddProducts\n\n{ \"name\": \"One\" }\n{ \"name\": \"Two\" } // a comment\n===\n{}\n");
+        Assert.Equal(3, JsonElement.Parse(added.Response!.Body).GetProperty("added").GetInt32());
+        Assert.Equal(0, JsonElement.Parse((await SendAsync(http, "GRPC {url}/AddProducts")).Response!.Body).GetProperty("added").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_failed_call_has_its_status_and_a_mistake_says_what_to_write()
+    {
+        using var http = Service();
+        var none = await SendAsync(http, "GRPC {url}/GetProduct\n\n{ \"id\": 99 }");
+        Assert.True(none.Response is { IsSuccess: false, Grpc: { CodeName: "NOT_FOUND", Message.Length: > 0 } }, none.ToString());
+
+        Assert.Contains("GetProduct, ListProducts", (await SendAsync(http, "GRPC {url}/Get\n\n{}")).Error, StringComparison.Ordinal);
+        Assert.Contains("2", (await SendAsync(http, "GRPC {url}/GetProduct\n\n{}\n{}")).Error, StringComparison.Ordinal);
+        Assert.Contains("nmae", (await SendAsync(http, "GRPC {url}/AddProducts\n\n{ \"nmae\": \"One\" }")).Error, StringComparison.Ordinal);
+        Assert.Contains("https://host:port/package.Service/Method", (await SendAsync(http, "GRPC localhost:5001/Greeter")).Error, StringComparison.Ordinal);
+        Assert.Contains("contoso.Missing", (await SendAsync(http, $"GRPC {server.Address}contoso.Missing/Call")).Error, StringComparison.Ordinal);
+        Assert.Contains("5S", (await SendAsync(http, "GRPC {url}/Wait\ngrpc-timeout: soon")).Error, StringComparison.Ordinal);
+        Assert.Equal("DEADLINE_EXCEEDED", (await SendAsync(http, "GRPC {url}/Wait\ngrpc-timeout: 300m")).Response!.Grpc!.CodeName);
+        Assert.All(http.History, h => Assert.False(h.IsRunning));
+    }
+
+    [Fact]
+    public async Task A_running_call_is_in_the_history_and_can_be_stopped()
+    {
+        using var http = Service();
+        var call = SendAsync(http, "GRPC {url}/Wait");
+        while (http.History is not [{ IsRunning: true }])
+        {
+            Assert.False(call.IsCompleted);
+            await Task.Delay(20, Token);
+        }
+
+        http.Cancel(http.History[0].Id);
+        var stopped = await call;
+        Assert.False(stopped.IsRunning);
+        Assert.Equal(stopped, Assert.Single(http.History));
+    }
+
+    [Fact]
+    public async Task A_changed_proto_file_is_read_again()
+    {
+        var folder = Directory.CreateTempSubdirectory("codalus-proto").FullName;
+        try
+        {
+            var (a, b) = (Path.Combine(folder, "a.proto"), Path.Combine(folder, "b.proto"));
+            await System.IO.File.WriteAllTextAsync(b, "syntax = \"proto3\"; message M { int32 one = 1; }", Token);
+            await System.IO.File.WriteAllTextAsync(a, "syntax = \"proto3\"; import \"b.proto\"; service S { rpc Call (M) returns (M); }", Token);
+            using var schemas = new GrpcSchemas(() => [new ProtoSource(Path.Combine(folder, "P.csproj"), [(a, folder)])]);
+            var first = (await schemas.FindAsync(null, "S", Token)).Found!.Schema;
+            Assert.Same(first, (await schemas.FindAsync(null, "S", Token)).Found!.Schema);
+
+            // The imported file, which isn't one of the project's items.
+            await System.IO.File.WriteAllTextAsync(b, "syntax = \"proto3\"; message M { int32 two = 1; }", Token);
+            System.IO.File.SetLastWriteTimeUtc(b, DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal("two", (await schemas.FindAsync(null, "S", Token)).Found!.Schema.Messages["M"].Fields[0].Name);
+
+            await System.IO.File.WriteAllTextAsync(a, "syntax = \"proto3\"; service S { rpc Call (Missing) returns (Missing); }", Token);
+            System.IO.File.SetLastWriteTimeUtc(a, DateTime.UtcNow.AddMinutes(2));
+            var (found, errors) = await schemas.FindAsync(null, "S", Token);
+            Assert.Null(found);
+            Assert.Contains("Missing", Assert.Single(errors), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }

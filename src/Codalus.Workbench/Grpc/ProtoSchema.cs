@@ -59,6 +59,9 @@ public sealed class ProtoSchema
 
     public Dictionary<string, ProtoService> Services { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The files described, by the names they are imported by.</summary>
+    public IReadOnlyCollection<string> Files => _files;
+
     /// <summary>The imported files whose descriptors aren't here yet.</summary>
     public IReadOnlyList<string> MissingFiles => [.. _dependencies.Where(d => !_files.Contains(d)).Order(StringComparer.Ordinal)];
 

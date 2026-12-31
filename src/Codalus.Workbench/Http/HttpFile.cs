@@ -30,11 +30,14 @@ public sealed record HttpFileDocument(IReadOnlyList<HttpRequestBlock> Requests, 
 /// <summary>
 /// Parses <c>.http</c> files: requests separated by <c>###</c>; <c>#</c> and <c>//</c> comments, with
 /// <c># @name x</c> naming a request; <c>@variable = value</c> lines; a request line (<c>METHOD URL [HTTP/1.1]</c>,
-/// or a URL for GET) with query lines starting with <c>?</c> or <c>&amp;</c>; headers until an empty line; then the body.
+/// or a URL for GET; <c>GRPC</c> calls a gRPC method, M83) with query lines starting with <c>?</c> or <c>&amp;</c>; headers until an empty line; then the body.
 /// </summary>
 public static partial class HttpFileParser
 {
-    public static readonly IReadOnlyList<string> Methods = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "TRACE", "CONNECT"];
+    /// <summary>The word that starts a gRPC request, <c>GRPC https://host/package.Service/Method</c> (M83).</summary>
+    public const string Grpc = "GRPC";
+
+    public static readonly IReadOnlyList<string> Methods = ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "TRACE", "CONNECT", Grpc];
 
     [GeneratedRegex(@"^@([A-Za-z_][\w.\-]*)\s*=\s*(.*)$")]
     private static partial Regex VariableLine();
@@ -42,7 +45,7 @@ public static partial class HttpFileParser
     [GeneratedRegex(@"^(?:#|//)\s*@name\s+(\S+)")]
     private static partial Regex NameLine();
 
-    [GeneratedRegex(@"^(?:(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT)\s+)?(\S.*?)(?:\s+HTTP/[\d.]+)?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT|GRPC)\s+)?(\S.*?)(?:\s+HTTP/[\d.]+)?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex RequestLineRegex();
 
     public static HttpFileDocument Parse(string text)
