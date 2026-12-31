@@ -210,9 +210,11 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
 
 /// <summary>
 /// The Solution Explorer. The tree is rebuilt from the build host's model (<see cref="SolutionTree"/>) and shown as
-/// a flattened list; expansion and selection survive rebuilds by node id. Operations act on the selected row.
+/// a flattened list; expansion and selection survive rebuilds by node id. Operations act on the selected rows: several
+/// files and folders are opened, cut, copied, deleted, excluded, included or dragged together
+/// (SolutionExplorerViewModel.Selection.cs); the rest act on one item.
 /// Show All Files adds the files on disk that aren't items (ADR 0033), and in folder mode the folder view shows the
-/// folder as it is on disk, each folder listed once it's expanded (M57). TODO(issue): multi-selection. (Open documents whose files were deleted are flagged in their tabs.)
+/// folder as it is on disk, each folder listed once it's expanded (M57). (Open documents whose files were deleted are flagged in their tabs.)
 /// </summary>
 #pragma warning disable CA1001 // The disk listings' token sources are only cancelled (a newer listing, Show All Files off, the solution closed), never waited on: no handle to free.
 public sealed partial class SolutionExplorerViewModel : ObservableObject
@@ -224,7 +226,6 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private ExplorerNode? _root;
-    private ExplorerRowViewModel? _selected;
     private int _refreshQueued; // set from the model's events, which come on any thread
     private string? _pendingReveal;
     private (IReadOnlyList<string> Paths, bool Cut)? _clipboard;
@@ -1556,6 +1557,13 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
             node = listed;
         }
 
+        // One of several selected already: they stay selected (a file clicked and shown while the next was Ctrl+clicked, or
+        // several opened together).
+        if (_selectedRows.Count > 1 && _selectedRows.Any(r => r.Id == node.Id))
+        {
+            return;
+        }
+
         Reveal(node.Id);
     }
 
@@ -1772,22 +1780,16 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         }
     }
 
-    public ExplorerRowViewModel? Selected
+    /// <summary>
+    /// The context keys that describe the selected item, which commands' enablement and the context menu read. With several
+    /// selected none describes an item, so a command that acts on one isn't offered for them (a plugin's neither):
+    /// <c>explorerItemKind</c> is <c>multiple</c>, and the <c>explorerItems…</c> keys say what they have in common.
+    /// </summary>
+    private void SetSelectionContext()
     {
-        get => _selected;
-        set
-        {
-            if (SetField(ref _selected, value))
-            {
-                SetSelectionContext(value);
-            }
-        }
-    }
-
-    /// <summary>The context keys that describe the selected item, which commands' enablement and the context menu read.</summary>
-    private void SetSelectionContext(ExplorerRowViewModel? value)
-    {
-        _shell.Workbench.Context.Set("explorerItemKind", value is null ? null : KindKey(value.Node.Kind));
+        var value = SingleSelected;
+        _shell.Workbench.Context.Set("explorerItemKind", value is not null ? KindKey(value.Node.Kind) : _selectedRows.Count > 1 ? MultipleKind : null);
+        SetItemsContext();
         _shell.Workbench.Context.Set("explorerItemIsProjectReference", value?.Node is { Kind: ExplorerNodeKind.Dependency } n && n.Id.Contains("|project|", StringComparison.Ordinal));
         _shell.Workbench.Context.Set("explorerItemIsPackage", value is not null && IsPackage(value.Node));
         _shell.Workbench.Context.Set("explorerProjectUnloaded", value?.Node.IsUnloaded == true);
@@ -1834,7 +1836,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
                 {
                     Ui.Post(() =>
                     {
-                        if (Selected?.Node.ProjectPath is { } selected && SolutionService.PathComparer.Equals(selected, project) && Selected.Node.Kind == ExplorerNodeKind.Project)
+                        if (SingleSelected?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } selected } && SolutionService.PathComparer.Equals(selected, project))
                         {
                             _shell.Workbench.Context.Set("explorerItemStartable", true);
                         }
@@ -2138,10 +2140,8 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
             return;
         }
 
-        var selectedId = _selected?.Id;
-        Rows.Reset(ShownSearchRows().Select(r => new ExplorerRowViewModel(r.Node, r.Depth, ShowsExpanded(r.Node), ProjectInfoOf, GitStateOf)));
+        ChangeRows(() => Rows.Reset(ShownSearchRows().Select(r => new ExplorerRowViewModel(r.Node, r.Depth, ShowsExpanded(r.Node), ProjectInfoOf, GitStateOf))));
         MarkStartupProject();
-        Selected = selectedId is null ? null : Rows.FirstOrDefault(r => r.Id == selectedId);
         AfterRefresh(reveal);
     }
 
@@ -2288,7 +2288,6 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
     /// </summary>
     private void Apply(List<(ExplorerNode Node, int Depth)> rows)
     {
-        var selectedId = _selected?.Id;
         var prefix = 0;
         while (prefix < rows.Count && prefix < Rows.Count && Rows[prefix].Id == rows[prefix].Node.Id && Rows[prefix].Depth == rows[prefix].Depth)
         {
@@ -2308,22 +2307,17 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
             suffix++;
         }
 
-        Rows.RemoveRange(prefix, Rows.Count - suffix - prefix);
-        Rows.InsertRange(prefix, rows.Skip(prefix).Take(rows.Count - suffix - prefix).Select(r => new ExplorerRowViewModel(r.Node, r.Depth, ShowsExpanded(r.Node), ProjectInfoOf, GitStateOf)).ToList());
+        // The same rows with new nodes (excluded or included under Show All Files, unloaded): their keys follow the nodes.
+        if (!ChangeRows(() =>
+        {
+            Rows.RemoveRange(prefix, Rows.Count - suffix - prefix);
+            Rows.InsertRange(prefix, rows.Skip(prefix).Take(rows.Count - suffix - prefix).Select(r => new ExplorerRowViewModel(r.Node, r.Depth, ShowsExpanded(r.Node), ProjectInfoOf, GitStateOf)).ToList());
+        }) && _selectedRows.Count > 0)
+        {
+            SetSelectionContext();
+        }
 
         MarkStartupProject();
-        var before = _selected;
-        Selected = Rows.FirstOrDefault(r => r.Id == selectedId) ?? (selectedId is null ? null : Selected);
-        if (Selected is not null && !Rows.Contains(Selected))
-        {
-            Selected = null;
-        }
-
-        // The same row with a new node (excluded or included under Show All Files, unloaded): its keys follow the node.
-        if (_selected is not null && ReferenceEquals(_selected, before))
-        {
-            SetSelectionContext(_selected);
-        }
     }
 
     public void SetExpanded(ExplorerRowViewModel row, bool expanded)
@@ -2420,7 +2414,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         MarkStartupProject();
     }
 
-    /// <summary>Hides a collapsed row's descendants, with one removal; the selection goes with a hidden row.</summary>
+    /// <summary>Hides a collapsed row's descendants, with one removal; a hidden row is no longer selected.</summary>
     private void CollapseRows(ExplorerRowViewModel row)
     {
         var index = Rows.IndexOf(row);
@@ -2432,12 +2426,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
 
         row.IsExpanded = false;
         row.AgentMark = AgentMarkOf(row);
-        var selectionHidden = _selected is not null && Rows.IndexOf(_selected) is var at && at > index && at < end;
-        Rows.RemoveRange(index + 1, end - index - 1);
-        if (selectionHidden)
-        {
-            Selected = null;
-        }
+        ChangeRows(() => Rows.RemoveRange(index + 1, end - index - 1));
     }
 
     public void Toggle(ExplorerRowViewModel row) => SetExpanded(row, !ShowsExpanded(row.Node));
@@ -3039,7 +3028,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
 
     // ------------------------------------------------------------------ operations
 
-    private ExplorerNode? Node => _selected?.Node;
+    private ExplorerNode? Node => Selected?.Node;
 
     /// <summary>The selected scratch file (M85), for its commands.</summary>
     public string? SelectedScratch => Node is { Kind: ExplorerNodeKind.Scratch, Path: { } path } ? path : null;
@@ -3084,7 +3073,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
 
     public async Task RenameAsync()
     {
-        switch (Node)
+        switch (SingleSelected?.Node)
         {
             case { Kind: ExplorerNodeKind.SolutionFolder, SolutionFolderId: { } id, Name: var current }:
             {
@@ -3098,7 +3087,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
             }
 
             case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder or ExplorerNodeKind.Project, Path: { } path, IsLinked: false }:
-                await RenamePathAsync(path, Node.Kind).ConfigureAwait(true);
+                await RenamePathAsync(path, SingleSelected.Node.Kind).ConfigureAwait(true);
                 break;
             case { Kind: ExplorerNodeKind.Scratch, Path: { } scratch }:
                 await _shell.RenameScratchAsync(scratch).ConfigureAwait(true);
@@ -3132,6 +3121,12 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
 
     public async Task DeleteAsync()
     {
+        if (_selectedRows.Count > 1)
+        {
+            await DeleteSelectedFilesAsync().ConfigureAwait(true);
+            return;
+        }
+
         switch (Node)
         {
             case { Kind: ExplorerNodeKind.SolutionFolder, SolutionFolderId: { } id, Name: var name }:
@@ -3170,21 +3165,22 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
 
     private static string TrashName => OperatingSystem.IsWindows() ? Localizer.Get("msg.solutionExplorerViewModel.recycleBin", "Recycle Bin") : Localizer.Get("msg.solutionExplorerViewModel.trash", "Trash");
 
-    public void Cut() => _clipboard = Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } path, IsLinked: false } ? ([path], true) : _clipboard;
+    public void Cut() => _clipboard = EditableFiles() is { Count: > 0 } paths ? (paths, true) : _clipboard;
 
-    public void Copy() => _clipboard = Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } path, IsLinked: false } ? ([path], false) : _clipboard;
+    public void Copy() => _clipboard = EditableFiles() is { Count: > 0 } paths ? (paths, false) : _clipboard;
 
     public bool CanPaste => _clipboard is not null;
 
     public async Task PasteAsync()
     {
-        if (_clipboard is not { } clip || TargetDirectory is not { } directory)
+        // Several selected files and folders: into the folder they are all in, beside them.
+        if (_clipboard is not { } clip || (_selectedRows.Count > 1 ? SharedFolder() : TargetDirectory) is not { } directory)
         {
             return;
         }
 
         // A folder copied and pasted with itself selected is copied beside itself, as a file is, not into itself.
-        if (!clip.Cut && clip.Paths is [var only] && Directory.Exists(only) && SolutionService.PathComparer.Equals(System.IO.Path.TrimEndingDirectorySeparator(only), System.IO.Path.TrimEndingDirectorySeparator(directory)))
+        if (!clip.Cut && _selectedRows.Count == 1 && clip.Paths is [var only] && Directory.Exists(only) && SolutionService.PathComparer.Equals(System.IO.Path.TrimEndingDirectorySeparator(only), System.IO.Path.TrimEndingDirectorySeparator(directory)))
         {
             directory = System.IO.Path.GetDirectoryName(System.IO.Path.TrimEndingDirectorySeparator(only))!;
         }
@@ -3213,11 +3209,17 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         }
     }
 
-    /// <summary>The node being dragged (a linked file moves its link, not a file).</summary>
-    private ExplorerNode? _dragSource;
+    /// <summary>The nodes being dragged (a linked file moves its link, not a file).</summary>
+    private IReadOnlyList<ExplorerNode> _dragSource = [];
 
-    /// <summary>The view started dragging <paramref name="node"/>.</summary>
-    public void BeginDrag(ExplorerNode node) => _dragSource = node;
+    /// <summary>The view started dragging <paramref name="nodes"/>.</summary>
+    public void BeginDrag(IReadOnlyList<ExplorerNode> nodes) => _dragSource = nodes;
+
+    /// <summary>Whether <paramref name="target"/> is one of several nodes being dragged: dropped on themselves they stay where they are.</summary>
+    public bool IsDragged(ExplorerNode target) => _dragSource.Count > 1 && _dragSource.Any(n => n.Id == target.Id);
+
+    /// <summary>The drag ended, dropped here, elsewhere or nowhere.</summary>
+    public void EndDrag() => _dragSource = [];
 
     private static string? DropDirectory(ExplorerNode target) => target switch
     {
@@ -3236,39 +3238,46 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
     public async Task DropAsync(IReadOnlyList<string> paths, ExplorerNode target, bool copy)
     {
         var directory = DropDirectory(target);
-        var source = _dragSource;
-        _dragSource = null;
-        if (directory is null)
+        var sources = _dragSource;
+        var onItself = IsDragged(target);
+        _dragSource = [];
+        if (directory is null || onItself)
         {
             return;
         }
 
-        if (source is { IsLinked: true, Path: { } linked, ProjectPath: { } from } && target.ProjectPath is { } to && paths.Count == 1 && SolutionService.PathComparer.Equals(paths[0], linked))
+        // The files first: when they can't all move, the links dragged with them stay too.
+        var links = target.ProjectPath is null ? [] : sources.Where(s => s is { IsLinked: true, Path: { } linked, ProjectPath: not null } && paths.Contains(linked, SolutionService.PathComparer)).ToList();
+        var moving = paths.Where(p => !SolutionService.PathComparer.Equals(System.IO.Path.GetDirectoryName(p), directory) && !links.Exists(l => SolutionService.PathComparer.Equals(l.Path, p))).ToList();
+        if (moving.Count > 0 && await TryAsync(() => _shell.Solutions.MoveAsync(moving, directory, copy, CancellationToken.None)).ConfigureAwait(true) is null)
         {
-            await TryAsync(async () =>
+            return;
+        }
+
+        foreach (var link in links)
+        {
+            if (!await TryAsync(() => DropLinkAsync(link.Path!, link.ProjectPath!, target.ProjectPath!, directory, copy)).ConfigureAwait(true))
             {
-                if (SolutionService.PathComparer.Equals(from, to))
-                {
-                    var relative = System.IO.Path.GetRelativePath(System.IO.Path.GetDirectoryName(to)!, directory);
-                    var link = (relative == "." ? string.Empty : relative.Replace('/', '\\') + "\\") + System.IO.Path.GetFileName(linked);
-                    await _shell.ProjectItems.SetAsync(to, linked, null, new Dictionary<string, string?> { [ItemMetadataNames.Link] = link }, CancellationToken.None).ConfigureAwait(true);
-                }
-                else
-                {
-                    await _shell.ProjectItems.AddExistingAsync(to, directory, [linked], asLink: true, CancellationToken.None).ConfigureAwait(true);
-                    if (!copy)
-                    {
-                        await _shell.ProjectItems.ExcludeAsync(from, [linked], CancellationToken.None).ConfigureAwait(true);
-                    }
-                }
-            }).ConfigureAwait(true);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Moves (or copies) a linked file's link into <paramref name="directory"/> of the project <paramref name="to"/>.</summary>
+    private async Task DropLinkAsync(string linked, string from, string to, string directory, bool copy)
+    {
+        if (SolutionService.PathComparer.Equals(from, to))
+        {
+            var relative = System.IO.Path.GetRelativePath(System.IO.Path.GetDirectoryName(to)!, directory);
+            var link = (relative == "." ? string.Empty : relative.Replace('/', '\\') + "\\") + System.IO.Path.GetFileName(linked);
+            await _shell.ProjectItems.SetAsync(to, linked, null, new Dictionary<string, string?> { [ItemMetadataNames.Link] = link }, CancellationToken.None).ConfigureAwait(true);
             return;
         }
 
-        var moving = paths.Where(p => !SolutionService.PathComparer.Equals(System.IO.Path.GetDirectoryName(p), directory)).ToList();
-        if (moving.Count > 0)
+        await _shell.ProjectItems.AddExistingAsync(to, directory, [linked], asLink: true, CancellationToken.None).ConfigureAwait(true);
+        if (!copy)
         {
-            await TryAsync(() => _shell.Solutions.MoveAsync(moving, directory, copy, CancellationToken.None)).ConfigureAwait(true);
+            await _shell.ProjectItems.ExcludeAsync(from, [linked], CancellationToken.None).ConfigureAwait(true);
         }
     }
 
@@ -3329,11 +3338,12 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         }
     }
 
+    /// <summary>Copy Path: the selected item's, or each selected item's on a line of its own.</summary>
     public async Task CopyPathAsync()
     {
-        if (Node?.Path is { } path && _shell.Window?.Clipboard is { } clipboard)
+        if (SelectedPaths is { Count: > 0 } paths && _shell.Window?.Clipboard is { } clipboard)
         {
-            await Codalus.Shell.Infrastructure.SafeClipboard.TrySetTextAsync(clipboard, path).ConfigureAwait(true);
+            await Codalus.Shell.Infrastructure.SafeClipboard.TrySetTextAsync(clipboard, string.Join(Environment.NewLine, paths)).ConfigureAwait(true);
         }
     }
 
@@ -3425,9 +3435,9 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         }
     }
 
-    private async Task TryAsync(Func<Task> operation) => await TryAsync<object>(async () =>
+    private async Task<bool> TryAsync(Func<Task> operation) => await TryAsync<object>(async () =>
     {
         await operation().ConfigureAwait(true);
         return new object();
-    }).ConfigureAwait(true);
+    }).ConfigureAwait(true) is not null;
 }

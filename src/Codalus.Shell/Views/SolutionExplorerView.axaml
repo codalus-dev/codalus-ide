@@ -48,7 +48,7 @@
     <!-- Only reveals scroll (M56): Avalonia's scroll to the selected row ran after every change to the rows. -->
     <views:TreeRowsList x:Name="List"
                         ItemsSource="{Binding Rows}"
-                        SelectedItem="{Binding Selected}"
+                        SelectionMode="Multiple"
                         AutoScrollToSelectedItem="False"
                         IsVisible="{Binding ShowsTree}"
                         Background="Transparent"

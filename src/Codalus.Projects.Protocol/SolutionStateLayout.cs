@@ -9,6 +9,12 @@ namespace Codalus.Projects.Protocol;
 /// </summary>
 public static class SolutionStateLayout
 {
+    /// <summary>The IDE's folder next to a solution: shared settings, tasks and launch files, and <c>state</c>.</summary>
+    public const string FolderName = ".codalus";
+
+    /// <summary>The per-user part of <see cref="FolderName"/>.</summary>
+    public const string StateName = "state";
+
     /// <summary>The state folder of a folder opened without a solution (folder mode, ADR 0033).</summary>
     public const string FolderModeName = "folder";
 
@@ -16,7 +22,7 @@ public static class SolutionStateLayout
     public const string UnloadedProjectsFile = "solution.json";
 
     /// <summary><c>&lt;folder&gt;/.codalus/state</c>.</summary>
-    public static string Root(string solutionFolder) => Path.Combine(solutionFolder, ".codalus", "state");
+    public static string Root(string solutionFolder) => Path.Combine(solutionFolder, FolderName, StateName);
 
     /// <summary>The folder that holds the solution's (or the folder's) state files.</summary>
     public static string Directory(string solutionPath, bool isFolder) =>
@@ -26,8 +32,8 @@ public static class SolutionStateLayout
 
     /// <summary>
     /// Creates the state folder of a solution, and, the first time, <c>.codalus/state/.gitignore</c> with <c>*</c> so
-    /// the state never shows in Git; on Windows the new <c>state</c> folder is hidden, as the classic IDE hides
-    /// <c>.vs</c> (<c>.codalus</c> itself stays visible: it also holds shared settings, tasks and launch files).
+    /// the state never shows in Git; on Windows <c>.codalus</c> is hidden then, as the classic IDE hides <c>.vs</c>
+    /// (<see cref="HideOnce"/>).
     /// Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the folder can't be written.
     /// </summary>
     public static string EnsureDirectory(string solutionPath, bool isFolder)
@@ -49,19 +55,41 @@ public static class SolutionStateLayout
             }
         }
 
-        if (created && OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows())
         {
-            try
-            {
-                File.SetAttributes(root, File.GetAttributes(root) | FileAttributes.Hidden);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Cosmetic only.
-            }
+            HideOnce(root, created);
         }
 
         return directory;
+    }
+
+    /// <summary>
+    /// Hides <c>.codalus</c> on Windows, once: when its <c>state</c> folder is made, or when that folder is one an earlier
+    /// version made, which hid <c>state</c> alone (before 1.9). Its hidden attribute says so, and is taken off once
+    /// <c>.codalus</c> is hidden, so a <c>.codalus</c> that somebody shows again stays shown.
+    /// </summary>
+    private static void HideOnce(string state, bool created)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(state);
+            var hiddenAlone = (attributes & FileAttributes.Hidden) != 0;
+            if (!created && !hiddenAlone)
+            {
+                return;
+            }
+
+            var folder = Path.GetDirectoryName(state)!;
+            File.SetAttributes(folder, File.GetAttributes(folder) | FileAttributes.Hidden);
+            if (hiddenAlone)
+            {
+                File.SetAttributes(state, attributes & ~FileAttributes.Hidden);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Cosmetic only.
+        }
     }
 
     /// <summary>
@@ -74,7 +102,7 @@ public static class SolutionStateLayout
         var folder = isFolder ? Path.TrimEndingDirectorySeparator(solutionPath) : Path.GetDirectoryName(solutionPath)!;
         try
         {
-            File.Delete(Path.Combine(folder, ".codalus", name));
+            File.Delete(Path.Combine(folder, FolderName, name));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

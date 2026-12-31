@@ -39,8 +39,6 @@ internal static class ExplorerFiles
             return new ListTreeResult([], false);
         }
 
-        // Windows' hidden and system entries are left out, except the IDE folders, which the classic IDE makes hidden (.vs).
-        var hidden = OperatingSystem.IsWindows() ? FileAttributes.Hidden | FileAttributes.System : 0;
         var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 };
         var pending = new Stack<DirectoryInfo>();
         pending.Push(root);
@@ -61,7 +59,7 @@ internal static class ExplorerFiles
             {
                 var skipped = child is DirectoryInfo && SkippedFolders.Contains(child.Name);
                 if ((child is DirectoryInfo sub && (s_hiddenFolders.Contains(sub.Name) || (sub.Attributes & FileAttributes.ReparsePoint) != 0))
-                    || ((child.Attributes & hidden) != 0 && !skipped))
+                    || (OperatingSystem.IsWindows() && !skipped && IsHiddenOnWindows(child)))
                 {
                     continue;
                 }
@@ -80,6 +78,30 @@ internal static class ExplorerFiles
         }
 
         return new ListTreeResult([.. entries], false);
+    }
+
+    /// <summary>
+    /// Windows' hidden and system entries are left out of the tree, except the IDE folders, which the classic IDE makes
+    /// hidden (<c>.vs</c>), and <c>.codalus</c>, which this IDE does: its settings, tasks and launch files are opened from
+    /// here. Its per-user <c>state</c> folder is left out.
+    /// </summary>
+    private static bool IsHiddenOnWindows(FileSystemInfo entry)
+    {
+        if (entry is DirectoryInfo directory)
+        {
+            if (directory.Name.Equals(SolutionStateLayout.FolderName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (directory.Name.Equals(SolutionStateLayout.StateName, StringComparison.OrdinalIgnoreCase)
+                && SolutionStateLayout.FolderName.Equals(directory.Parent?.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return (entry.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0;
     }
 
     /// <summary>

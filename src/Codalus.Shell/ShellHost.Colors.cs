@@ -14,6 +14,7 @@ public sealed partial class ShellHost
     private Editor.EditorTheme? _editorTheme;
     private string? _editorThemeFor;
     private readonly List<string> _uiOverrides = [];
+    private const string EditorSelectionToken = "Shell.Editor.Selection";
 
     /// <summary>The user's color overrides for the active theme.</summary>
     public ColorOverrides ColorOverrides { get; private set; } = ColorOverrides.None;
@@ -118,6 +119,13 @@ public sealed partial class ShellHost
         {
             app.Resources[key] = new SolidColorBrush(argb);
             _uiOverrides.Add(key);
+        }
+
+        // The text views' selection follows the editor's (Fonts and Colors, a plugin's theme).
+        if (ColorOverrides.Elements.TryGetValue("editor.selectionBackground", out var selection) && !ColorOverrides.Ui.ContainsKey(EditorSelectionToken))
+        {
+            app.Resources[EditorSelectionToken] = new SolidColorBrush(selection);
+            _uiOverrides.Add(EditorSelectionToken);
         }
     }
 }
