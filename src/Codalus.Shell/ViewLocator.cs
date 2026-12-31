@@ -189,6 +189,7 @@ public sealed class ViewLocator : IDataTemplate
         TimelineViewModel vm => new TimelineView { DataContext = vm },
         ClassDetailsViewModel vm => new ClassDetailsView { DataContext = vm },
         RequestsViewModel vm => new RequestsView { DataContext = vm },
+        OpenTelemetryViewModel vm => new OpenTelemetryView { DataContext = vm },
         SnapshotsViewModel vm => new SnapshotsView { DataContext = vm },
         RegistersViewModel vm => new RegistersView { DataContext = vm },
         DisassemblyViewModel vm => new DisassemblyView { DataContext = vm },

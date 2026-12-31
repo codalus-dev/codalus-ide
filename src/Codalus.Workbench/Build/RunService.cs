@@ -747,8 +747,16 @@ public sealed class RunService : IDisposable
             plan = WslLaunch.Apply(await tunnel(info, plan, cancellationToken).ConfigureAwait(false));
         }
 
+        if (plan.Wsl is null && (profile is null or { CommandName: "Project" or "Executable" }) && PrepareTelemetry is { } telemetry)
+        {
+            plan = await telemetry(info, plan, cancellationToken).ConfigureAwait(false);
+        }
+
         return plan.Wsl is not null && PrepareWsl is { } prepare ? await prepare(info, plan, cancellationToken).ConfigureAwait(false) : plan;
     }
+
+    /// <summary>Gives a run on this machine the OpenTelemetry window's address while the window is open (M80, <see cref="Diagnostics.TelemetryLaunch"/>).</summary>
+    public Func<RunInfo, LaunchPlan, CancellationToken, Task<LaunchPlan>>? PrepareTelemetry { get; set; }
 
     /// <summary>Checks the local project's runtime for Run and Debug. Throws <see cref="RunNotStartedException"/> after offering an install.</summary>
     public Func<RunInfo, LaunchPlan, CancellationToken, Task>? CheckProjectRuntime { get; set; }
