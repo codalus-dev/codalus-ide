@@ -362,7 +362,7 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
 
     private void OnExplorerChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SolutionExplorerViewModel.Selected))
+        if (e.PropertyName is nameof(SolutionExplorerViewModel.Selected) or nameof(SolutionExplorerViewModel.SelectedRows))
         {
             // A selection in the Solution Explorer takes the window back from a designer (not the explorer following the active document).
             if (_source is not null && _shell.Workbench.Context.GetValue("focusedView") is "solutionExplorer")
@@ -402,7 +402,7 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _node = _shell.Explorer.Selected?.Node;
+        _node = _shell.Explorer.SingleSelected?.Node;
         ((RelayCommand)AddMetadataCommand).RaiseCanExecuteChanged();
         ((RelayCommand)PropertyPagesCommand).RaiseCanExecuteChanged();
         if (_node is not { } node)
@@ -410,7 +410,9 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
             // The load this one cancelled leaves IsLoading to the newest (its finally sees the cancellation): with nothing
             // to load, that is this one (it stayed true with no selection, release run 47112900048).
             IsLoading = false;
-            Show(Localizer.Get("msg.propertiesWindowViewModel.properties", "Properties"), [], [], Localizer.Get("msg.propertiesWindowViewModel.selectAnItemInSolutionExplorer", "Select an item in the Solution Explorer."));
+            Show(Localizer.Get("msg.propertiesWindowViewModel.properties", "Properties"), [], [], _shell.Explorer.SelectedRows.Count is > 1 and var several
+                ? Localizer.Format("msg.propertiesWindowViewModel.severalSelected", "{0} items are selected in the Solution Explorer. Select one to see its properties.", several)
+                : Localizer.Get("msg.propertiesWindowViewModel.selectAnItemInSolutionExplorer", "Select an item in the Solution Explorer."));
             return;
         }
 

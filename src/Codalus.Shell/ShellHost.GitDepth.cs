@@ -900,9 +900,17 @@ public sealed partial class ShellHost
         }
     }
 
-    /// <summary>Adds the Solution Explorer's selected file or folder to .gitignore.</summary>
+    /// <summary>Adds the Solution Explorer's selected files and folders to .gitignore.</summary>
     public Task AddToGitignoreAsync() =>
-        Explorer.Selected?.Node.Path is { } path ? GitActionAsync(() => Git.ServiceFor(path).IgnoreAsync(path)) : Task.CompletedTask;
+        Explorer.SelectedPaths is { Count: > 0 } paths
+            ? GitActionAsync(async () =>
+            {
+                foreach (var repository in paths.GroupBy(Git.ServiceFor))
+                {
+                    await repository.Key.IgnoreAsync([.. repository]).ConfigureAwait(true);
+                }
+            })
+            : Task.CompletedTask;
 
     public Task UpdateSubmodulesAsync() => GitActionAsync(() => Repo.UpdateSubmodulesAsync(), Localizer.Get("msg.gitDepth.updatingSubmodules", "Updating submodules…"));
 }
