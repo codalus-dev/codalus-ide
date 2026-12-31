@@ -85,7 +85,7 @@ internal static class DuplicateCodeFeature
     {
         var (document, text, member) = (Source)place.Body.Source;
         var range = Positions.ToRange(text, TextSpan.FromBounds(place.Start, place.End));
-        return new DuplicateCodePlace(new Location(WorkspaceManager.UriOf(document), range), document.Project.Name, NameOf(member), range.End.Line - range.Start.Line + 1);
+        return new DuplicateCodePlace(new Location(WorkspaceManager.UriOf(document), range), document.Project.Name, NameOf(member), range.End.Line - range.Start.Line + 1, text.ToString(TextSpan.FromBounds(place.Start, place.End)));
     }
 
     /// <summary>The member as its type and name (<c>Order.Total</c>), from the syntax; empty for a file's top-level statements.</summary>

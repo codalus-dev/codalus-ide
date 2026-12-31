@@ -753,6 +753,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             TaskListViewModel.ToolWindowId => TaskList,
             SyntaxVisualizerViewModel.ToolWindowId => SyntaxVisualizer,
             CodeMetricsViewModel.ToolWindowId => CodeMetrics,
+            DuplicateCodeViewModel.ToolWindowId => DuplicateCode,
             VariablesViewModel.LocalsWindowId => Locals,
             VariablesViewModel.AutosWindowId => Autos,
             WatchViewModel.ToolWindowId => Watch,
@@ -1366,6 +1367,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Workbench.Settings.Changed -= OnKubernetesSettingsChanged;
         SyntaxVisualizer.Dispose();
         CodeMetrics.Dispose();
+        DuplicateCode.Dispose();
         StatusBar.Dispose();
         Notifications.Dispose();
         Theme.Dispose();

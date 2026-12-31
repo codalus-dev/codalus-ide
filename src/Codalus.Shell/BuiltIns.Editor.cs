@@ -226,6 +226,20 @@ internal static partial class BuiltIns
                 Category = "Solution Explorer",
                 Description = "Selects the active document in Solution Explorer as you switch documents, as Sync with Active Document does.",
             },
+            SettingDescriptor.Create(ViewModels.DuplicateCodeViewModel.MinimumStatementsSetting, "6", SettingType.Integer, shell) with
+            {
+                Title = "Smallest Copy",
+                Category = "Duplicate Code",
+                Description = "How many statements code must have to be reported by Analyze → Find Duplicate Code. The Duplicate Code window's toolbar changes it too.",
+                Minimum = 3,
+                Maximum = 1000,
+            },
+            SettingDescriptor.Create(ViewModels.DuplicateCodeViewModel.SmallEditsSetting, "true", SettingType.Boolean, shell) with
+            {
+                Title = "Copies with Small Edits",
+                Category = "Duplicate Code",
+                Description = "Also finds copies in which a few statements were added, removed or changed. Off: only the same code, whatever its variables and literals are.",
+            },
             SettingDescriptor.Create("errorList.groupBy", "\"none\"", SettingType.String, shell) with
             {
                 Title = "Group By",
@@ -429,6 +443,9 @@ internal static partial class BuiltIns
         Add("analysis.syntaxVisualizer", "Syntax Visualizer", "View", Ui(shell.ShowSyntaxVisualizer));
         Add("analysis.codeMetrics.solution", "Calculate Code Metrics for Solution", "Analyze", Ui(() => shell.CalculateCodeMetricsAsync(projectOnly: false)));
         Add("analysis.codeMetrics.project", "Calculate Code Metrics for Project", "Analyze", Ui(() => shell.CalculateCodeMetricsAsync(projectOnly: true)), Editor);
+        Add("analysis.duplicateCode.solution", "Find Duplicate Code in Solution", "Analyze", Ui(() => shell.FindDuplicateCodeAsync(DuplicateCodeScope.Solution)));
+        Add("analysis.duplicateCode.project", "Find Duplicate Code in Project", "Analyze", Ui(() => shell.FindDuplicateCodeAsync(DuplicateCodeScope.Project)), Editor);
+        Add("analysis.duplicateCode.selection", "Find Copies of the Selected Code", "Analyze", Ui(() => shell.FindDuplicateCodeAsync(DuplicateCodeScope.Selection)), "editorHasSelection && (editorLanguageId == csharp || editorLanguageId == vb)");
         Add("architecture.newCodeMap", "New Code Map", "Architecture", Ui(shell.NewEmptyCodeMap));
         Add("architecture.generateCodeMap", "Generate Code Map for Solution", "Architecture", Ui(shell.GenerateCodeMapForSolutionAsync));
         Add("architecture.showOnCodeMap", "Show on Code Map", "Architecture", Ui(shell.ShowOnCodeMapAsync));

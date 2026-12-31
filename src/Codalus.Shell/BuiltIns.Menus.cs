@@ -47,6 +47,7 @@ internal static partial class BuiltIns
     public const string TestResultsMenu = "menuBar/test/results";
     public const string TestCoverageMenu = "menuBar/test/coverage";
     public const string TestMutationMenu = "menuBar/test/mutation";
+    public const string AnalyzeDuplicatesMenu = "menuBar/analyze/duplicateCode";
     public const string AnalyzeMetricsMenu = "menuBar/analyze/codeMetrics";
     public const string ToolsDataMenu = "menuBar/tools/data";
     public const string EditorGitMenu = "editor/context/git";
@@ -451,6 +452,10 @@ internal static partial class BuiltIns
             Sub(Analyze, AnalyzeMetricsMenu, "Calculate Code Metrics", "1-metrics"),
             Item(AnalyzeMetricsMenu, "analysis.codeMetrics.solution", "1-metrics", "For Solution"),
             Item(AnalyzeMetricsMenu, "analysis.codeMetrics.project", "1-metrics", "For Project"),
+            Sub(Analyze, AnalyzeDuplicatesMenu, "Find Duplicate Code", "1-metrics"),
+            Item(AnalyzeDuplicatesMenu, "analysis.duplicateCode.solution", "1-find", "In Solution"),
+            Item(AnalyzeDuplicatesMenu, "analysis.duplicateCode.project", "1-find", "In Project"),
+            Item(AnalyzeDuplicatesMenu, "analysis.duplicateCode.selection", "1-find", "Of the Selected Code"),
             Item(Analyze, "editor.action.codeCleanup", "2-cleanup"),
             Item(Analyze, "analysis.syntaxVisualizer", "3-roslyn"),
 
@@ -563,6 +568,7 @@ internal static partial class BuiltIns
             Item(Context, "editor.action.goToImplementation", "2-navigation"),
             Item(Context, "editor.action.referenceSearch", "2-navigation"),
             Item(Context, "editor.action.showCallHierarchy", "2-navigation", when: "editorLanguageId == csharp"),
+            Item(Context, "analysis.duplicateCode.selection", "2-navigation", when: "editorHasSelection && (editorLanguageId == csharp || editorLanguageId == vb)"),
             Item(Context, "architecture.showOnCodeMap", "2-navigation", when: "editorLanguageId == csharp || editorLanguageId == vb"),
             Item(Context, "architecture.addToClassDiagram", "2-navigation", when: "editorLanguageId == csharp || editorLanguageId == vb"),
             Item(Context, "testing.runAtCursor", "3-tests", "Run Tests"),

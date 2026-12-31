@@ -545,14 +545,39 @@ public static class DuplicateCodeKinds
     public const string Similar = "similar";
 }
 
-/// <summary>One place of copied code: whole statements in <see cref="Member"/> (<c>Order.Total</c>, empty for top-level statements).</summary>
-public sealed record DuplicateCodePlace(Location Location, string Project, string Member, int Lines);
+/// <summary>One place of copied code: whole statements in <see cref="Member"/> (<c>Order.Total</c>, empty for top-level statements), with their <see cref="Text"/> when it was found.</summary>
+public sealed record DuplicateCodePlace(Location Location, string Project, string Member, int Lines, string Text);
 
 /// <summary>Code that occurs in several places. <see cref="Similarity"/>: the part of the statements that are the same, 0 to 1.</summary>
 public sealed record DuplicateCodeGroup(string Kind, double Similarity, int Statements, DuplicateCodePlace[] Places);
 
 /// <summary>The groups, the most copied code first, and how many files were read.</summary>
 public sealed record DuplicateCodeResult(DuplicateCodeGroup[] Groups, int Files);
+
+/// <summary>
+/// <c>codalus/extractDuplicate</c> (M86): the code of the first of <see cref="Places"/> moved into a method called
+/// <see cref="Name"/> (null: a name the host picks), and called there and at the others that do the same.
+/// </summary>
+public sealed record ExtractDuplicateParams(Location[] Places, string? Name, FormattingOptions? Options);
+
+/// <summary>What comes of each place (<see cref="ExtractDuplicateResult.Places"/>).</summary>
+public static class ExtractDuplicateStates
+{
+    /// <summary>It calls the method.</summary>
+    public const string Replaced = "replaced";
+
+    /// <summary>In another type or file, which the method isn't written for.</summary>
+    public const string OtherType = "otherType";
+
+    /// <summary>It does something else: another literal, member, type or statement.</summary>
+    public const string Different = "different";
+
+    /// <summary>Its code can't be a method by itself.</summary>
+    public const string Unsupported = "unsupported";
+}
+
+/// <summary>The edit (null: the first place can't be extracted), the method's name and type, the state of each place, and whether the type has a member of that name already.</summary>
+public sealed record ExtractDuplicateResult(WorkspaceEdit? Edit, string Name, string Type, string[] Places, bool NameTaken);
 
 /// <summary>
 /// <c>codalus/graphLayout</c> (M78a): a layered layout of a graph with nested groups, for code maps, layer diagrams and

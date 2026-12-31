@@ -69,7 +69,7 @@ public static class IdeTools
         "Codalus IDE is running with this workspace open. Its tools answer from the IDE's live state: the C# compiler's " +
         "semantic model (Roslyn) with unsaved edits, Code Search's index, the Error List, Test Explorer and the debugger. " +
         "Prefer them over shell commands: find_symbols and search_code instead of grep or find; go_to_definition, " +
-        "find_references, find_implementations, call_hierarchy and type_hierarchy instead of reading files to trace code; " +
+        "find_references, find_implementations, call_hierarchy and type_hierarchy instead of reading files to trace code; find_duplicate_code before you change or copy code that may be elsewhere too; " +
         "get_diagnostics after an edit; build, run_tests and get_test_results instead of dotnet build or dotnet test; " +
         "debug_* to reproduce a bug under the debugger (breakpoints, stack, variables, evaluate; in a recorded program, " +
         "debug_get_timeline and debug_step_back show the calls before the stop) instead of adding prints. " +
@@ -124,6 +124,7 @@ public static class IdeTools
         Read("find_implementations", "The implementations of an interface or abstract member, or the types deriving from a type.", "{" + Position + "}"),
         Read("call_hierarchy", "Who calls a method (incoming) or what it calls (outgoing), from the compiler.", "{" + Position + ""","direction":{"type":"string","enum":["incoming","outgoing"],"description":"incoming by default."}}"""),
         Read("type_hierarchy", "A type's base types and interfaces (supertypes), or the types deriving from it (subtypes).", "{" + Position + ""","direction":{"type":"string","enum":["supertypes","subtypes"],"description":"supertypes by default."}}"""),
+        Read("find_duplicate_code", "Copied code in the solution, from the language service: the same statements, copies with other names or values, and copies with small edits (often a fix missing in one). Look here before writing a helper, and with path, line and endLine for the copies of code you are about to change. Returns groups with path:line-endLine of each place.", """{"path":{"type":"string","description":"A file: only its project's duplicates; with line and endLine, the copies of those lines anywhere in the solution. Empty for the whole solution."},"line":{"type":"integer","description":"The first line of the code to find copies of."},"endLine":{"type":"integer","description":"Its last line."},"minimumStatements":{"type":"integer","description":"The fewest statements a copy has (default 6, at least 3)."},"smallEdits":{"type":"boolean","description":"Also copies with statements added, removed or changed (default true)."},"limit":{"type":"integer","description":"At most this many groups (default 30)."}}"""),
 
         // ---------------------------------------------------------- build and tests
         Action("build", "Build the solution or one project in Codalus IDE, and return the result with its errors and warnings.", """{"project":{"type":"string","description":"A project's name; empty for the solution."}}"""),

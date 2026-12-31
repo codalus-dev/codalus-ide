@@ -382,6 +382,10 @@ internal sealed class LanguageServer : IAsyncDisposable
                 ? new DuplicateCodeResult([], 0)
                 : await Features.DuplicateCode.DuplicateCodeFeature.FindAsync(solution, scope, p, _workspace.MiscellaneousProjectId, ct).ConfigureAwait(false);
         });
+        _connection.OnRequest(Methods.ExtractDuplicate, json.ExtractDuplicateParams, json.ExtractDuplicateResult, async (p, ct) =>
+            p.Places.Length > 0 && await _workspace.FindAsync(_workspace.CurrentSolution, p.Places[0].Uri, ct).ConfigureAwait(false) is { } document
+                ? await Features.DuplicateCode.ExtractDuplicateFeature.ExtractAsync(document, p, _workspace.Version, ct).ConfigureAwait(false)
+                : null);
         // Code maps (M78a): their graphs, and the layout of code maps, layer diagrams and class diagrams.
         _connection.OnRequest(Methods.CodeMap, json.CodeMapParams, json.CodeMapResult, (p, ct) => CodeMapFeature.MapAsync(_workspace.CurrentSolution, p, ct));
         _connection.OnRequest(Methods.GraphLayout, json.GraphLayoutParams, json.GraphLayoutResult, GraphLayoutFeature.LayoutAsync);

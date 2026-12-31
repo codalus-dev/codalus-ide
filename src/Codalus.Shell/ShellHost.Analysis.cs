@@ -22,6 +22,7 @@ public sealed partial class ShellHost
                 await Codalus.Shell.Infrastructure.SafeClipboard.TrySetTextAsync(clipboard, text).ConfigureAwait(true);
             }
         });
+        DuplicateCode = new DuplicateCodeViewModel(this);
     }
 
     private async Task<SyntaxTreeResult?> SyntaxTreeAsync(CodeEditorController editor, CancellationToken cancellationToken)

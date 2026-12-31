@@ -116,6 +116,8 @@ namespace Codalus.LanguageServices.Protocol;
 [JsonSerializable(typeof(CodeMetricsResult))]
 [JsonSerializable(typeof(DuplicateCodeParams))]
 [JsonSerializable(typeof(DuplicateCodeResult))]
+[JsonSerializable(typeof(ExtractDuplicateParams))]
+[JsonSerializable(typeof(ExtractDuplicateResult))]
 [JsonSerializable(typeof(CodeMapParams))]
 [JsonSerializable(typeof(CodeMapResult))]
 [JsonSerializable(typeof(LayerValidationParams))]

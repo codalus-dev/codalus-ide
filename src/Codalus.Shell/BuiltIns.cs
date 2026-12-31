@@ -294,6 +294,7 @@ internal static partial class BuiltIns
         yield return new ToolWindowDescriptor(ViewModels.TaskListViewModel.ToolWindowId, "Task List", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "check" };
         yield return new ToolWindowDescriptor(ViewModels.SyntaxVisualizerViewModel.ToolWindowId, "Syntax Visualizer", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, shell) { Icon = "namespace" };
         yield return new ToolWindowDescriptor(ViewModels.CodeMetricsViewModel.ToolWindowId, "Code Metrics Results", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "beaker" };
+        yield return new ToolWindowDescriptor(ViewModels.DuplicateCodeViewModel.ToolWindowId, "Duplicate Code", ToolWindowLocation.Bottom, ToolWindowKind.BuiltIn, shell) { Icon = "duplicate" };
     }
 
     public static void RegisterCommands(ShellHost shell)

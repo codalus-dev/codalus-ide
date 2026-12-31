@@ -36,7 +36,7 @@ public static class AiTurnSummary
     {
         "read_file" or "list_files" or "get_solution" or "get_open_files" or "get_diagnostics" or "get_project_rules" or "get_context" or "get_build_output" or "get_document_outline"
             or "get_symbol_info" or "go_to_definition" or "get_test_results" or "get_run_output" => "read",
-        "search_text" or "search_code" or "find_symbols" or "find_references" or "find_implementations" or "call_hierarchy" or "type_hierarchy" => "search",
+        "search_text" or "search_code" or "find_symbols" or "find_references" or "find_implementations" or "call_hierarchy" or "type_hierarchy" or "find_duplicate_code" => "search",
         "edit_file" or "create_file" => "edit",
         "run_command" or "build" or "run_tests" or "run_project" or "stop_run" => "execute",
         _ when tool.StartsWith("debug_", StringComparison.Ordinal) => "debug",

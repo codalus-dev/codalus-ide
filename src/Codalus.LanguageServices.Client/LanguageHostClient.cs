@@ -839,6 +839,10 @@ public sealed class LanguageHostClient : IAsyncDisposable
     public Task<DuplicateCodeResult?> DuplicateCodeAsync(DuplicateCodeParams p, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.DuplicateCode, p, ProtocolJsonContext.Default.DuplicateCodeParams, ProtocolJsonContext.Default.DuplicateCodeResult, cancellationToken);
 
+    /// <summary>The edit that makes one place of copied code a method the others call (M86).</summary>
+    public Task<ExtractDuplicateResult?> ExtractDuplicateAsync(ExtractDuplicateParams p, CancellationToken cancellationToken) =>
+        InvokeNullable(Methods.ExtractDuplicate, p, ProtocolJsonContext.Default.ExtractDuplicateParams, ProtocolJsonContext.Default.ExtractDuplicateResult, cancellationToken);
+
     /// <summary>A code map's nodes and links (M78a): the solution's assemblies, a node's children, symbols, or related symbols.</summary>
     public Task<CodeMapResult?> CodeMapAsync(CodeMapParams p, CancellationToken cancellationToken) =>
         InvokeNullable(Methods.CodeMap, p, ProtocolJsonContext.Default.CodeMapParams, ProtocolJsonContext.Default.CodeMapResult, cancellationToken);
