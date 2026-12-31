@@ -546,6 +546,10 @@ jobs:
         env:
           # Windows on Arm has none (netcoredbg has no build for it): the smoke test skips its netcoredbg steps there.
           CODALUS_NETCOREDBG: ${{ github.workspace }}/.work/netcoredbg
+          # The Intel Mac runner's paravirtual GPU can stop answering, and every frame then waits in its driver (runs
+          # 49070203629 and 52992816491): the window is drawn in software there. The Apple silicon Mac's smoke test and
+          # the Intel package's draw with Metal.
+          CODALUS_RENDERING: ${{ matrix.os == 'macos-15-intel' && 'software' || '' }}
           CODALUS_SMOKE_MINUTES: ${{ matrix.os == 'macos-15-intel' && 115 || startsWith(matrix.os, 'macos') && 52 || 40 }}
         run: |
           live=artifacts/smoke-live/smoke

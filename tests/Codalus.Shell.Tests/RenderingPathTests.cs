@@ -75,4 +75,15 @@ public sealed class RenderingPathTests
         Assert.Equal([X11RenderingMode.Software], Rendering.X11("software").RenderingMode);
         Assert.True(Rendering.X11("software").UseRetainedFramebuffer);
     }
+
+    [Fact]
+    public void MacOS_draws_in_software_only_when_asked()
+    {
+        Assert.Equal(new AvaloniaNativePlatformOptions().RenderingMode, Rendering.Mac(null).RenderingMode);
+        Assert.Equal(new AvaloniaNativePlatformOptions().RenderingMode, Rendering.Mac("gpu").RenderingMode);
+        Assert.Equal([AvaloniaNativeRenderingMode.Software], Rendering.Mac("software").RenderingMode);
+
+        // The comments say what the default is.
+        Assert.Equal(AvaloniaNativeRenderingMode.Metal, Rendering.Mac(null).RenderingMode[0]);
+    }
 }
