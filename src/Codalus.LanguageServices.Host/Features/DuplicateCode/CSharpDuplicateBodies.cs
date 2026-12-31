@@ -60,15 +60,14 @@ internal static class CSharpDuplicateBodies
 
             var index = lines.Count;
             lines.Add(null); // its own line comes before those in it, which say where it ends
-            var (shape, text) = (17L, 17L);
-            var names = new List<string>();
-            AddTokens(statement, statement, ref shape, ref text, names, lines, ref lists);
-            lines[index] = new DuplicateLine(shape, text, [.. names], list, lines.Count - 1, statement.SpanStart, statement.Span.End);
+            var hash = new DuplicateHash();
+            AddTokens(statement, hash, lines, ref lists);
+            lines[index] = hash.ToLine(list, lines.Count - 1, statement.SpanStart, statement.Span.End);
         }
     }
 
     /// <summary>The statement's own tokens into its hashes, and the statements in it as lines after it.</summary>
-    private static void AddTokens(SyntaxNode statement, SyntaxNode node, ref long shape, ref long text, List<string> names, List<DuplicateLine?> lines, ref int lists)
+    private static void AddTokens(SyntaxNode node, DuplicateHash hash, List<DuplicateLine?> lines, ref int lists)
     {
         foreach (var child in node.ChildNodesAndTokens())
         {
@@ -77,26 +76,24 @@ internal static class CSharpDuplicateBodies
                 switch (inner)
                 {
                     case BlockSyntax block:
-                        Add(ref shape, (int)SyntaxKind.Block);
-                        Add(ref text, (int)SyntaxKind.Block);
+                        hash.Add((int)SyntaxKind.Block);
                         AddList(block.Statements, lines, ref lists);
                         break;
                     case StatementSyntax single:
                         // if (x) return; as if (x) { return; }
-                        Add(ref shape, (int)SyntaxKind.Block);
-                        Add(ref text, (int)SyntaxKind.Block);
+                        hash.Add((int)SyntaxKind.Block);
                         AddList([single], lines, ref lists);
                         break;
                     case SwitchSectionSyntax section:
                         foreach (var label in section.Labels)
                         {
-                            AddTokens(statement, label, ref shape, ref text, names, lines, ref lists);
+                            AddTokens(label, hash, lines, ref lists);
                         }
 
                         AddList(section.Statements, lines, ref lists);
                         break;
                     default:
-                        AddTokens(statement, inner, ref shape, ref text, names, lines, ref lists);
+                        AddTokens(inner, hash, lines, ref lists);
                         break;
                 }
 
@@ -104,23 +101,17 @@ internal static class CSharpDuplicateBodies
             }
 
             var token = child.AsToken();
-            Add(ref text, token.RawKind);
-            Add(ref shape, token.RawKind);
             if (token.IsKind(SyntaxKind.IdentifierToken))
             {
-                Add(ref text, token.ValueText);
-                if (IsVariable(token))
-                {
-                    names.Add(token.ValueText);
-                }
-                else
-                {
-                    Add(ref shape, token.ValueText);
-                }
+                hash.AddName(token.RawKind, token.ValueText, IsVariable(token));
             }
             else if (IsLiteral(token))
             {
-                Add(ref text, token.Text);
+                hash.AddLiteral(token.RawKind, token.Text);
+            }
+            else
+            {
+                hash.Add(token.RawKind);
             }
         }
     }
@@ -150,15 +141,18 @@ internal static class CSharpDuplicateBodies
         _ => false,
     };
 
-    private static void Add(ref long hash, int value) => hash = unchecked((hash * 1_000_003) ^ value);
-
-    private static void Add(ref long hash, string value)
+    /// <summary>The name a type or member declares; null for any other node.</summary>
+    public static string? NameOf(SyntaxNode node) => node switch
     {
-        foreach (var c in value)
-        {
-            Add(ref hash, c);
-        }
-
-        Add(ref hash, value.Length);
-    }
+        BaseTypeDeclarationSyntax type => type.Identifier.ValueText,
+        MethodDeclarationSyntax method => method.Identifier.ValueText,
+        ConstructorDeclarationSyntax constructor => constructor.Identifier.ValueText,
+        DestructorDeclarationSyntax destructor => "~" + destructor.Identifier.ValueText,
+        OperatorDeclarationSyntax @operator => "operator " + @operator.OperatorToken.ValueText,
+        ConversionOperatorDeclarationSyntax conversion => "operator " + conversion.Type,
+        PropertyDeclarationSyntax property => property.Identifier.ValueText,
+        IndexerDeclarationSyntax => "this[]",
+        EventDeclarationSyntax @event => @event.Identifier.ValueText,
+        _ => null,
+    };
 }
