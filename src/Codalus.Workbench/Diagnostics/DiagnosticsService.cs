@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json.Serialization.Metadata;
 using Codalus.Diagnostics.Protocol;
 using Codalus.Rpc;
 using Codalus.Workbench.Localization;
@@ -41,6 +42,7 @@ public sealed class DiagnosticsService : IAsyncDisposable
     private readonly ConcurrentDictionary<string, CounterMonitor> _monitors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TraceRecordingHandle> _recordings = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RequestMonitor> _requestMonitors = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TelemetryReceiver> _telemetry = new(StringComparer.Ordinal);
     private SupervisedProcess? _process;
     private int _generation;
 
@@ -159,6 +161,58 @@ public sealed class DiagnosticsService : IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// Starts receiving OpenTelemetry (M80, ADR 0166) on a port of this machine: apps that get
+    /// <see cref="TelemetryReceiver.Endpoint"/> send their traces, logs and metrics there.
+    /// </summary>
+    public async Task<TelemetryReceiver> StartTelemetryAsync(CancellationToken cancellationToken)
+    {
+        var host = await HostAsync(cancellationToken).ConfigureAwait(false);
+        var id = "telemetry-" + Guid.NewGuid().ToString("N");
+        var receiver = new TelemetryReceiver(this, id);
+        _telemetry[id] = receiver;
+        try
+        {
+            var started = await host.InvokeAsync(DiagnosticsMethods.TelemetryStart, new TelemetryStartParams(id), Json.TelemetryStartParams, Json.TelemetryStartResult, cancellationToken).ConfigureAwait(false);
+            receiver.Endpoint = started.Endpoint;
+            return receiver;
+        }
+        catch
+        {
+            _telemetry.TryRemove(id, out _);
+            throw;
+        }
+    }
+
+    internal async Task StopTelemetryAsync(TelemetryReceiver receiver, CancellationToken cancellationToken)
+    {
+        if (!_telemetry.TryRemove(receiver.Id, out _))
+        {
+            return;
+        }
+
+        try
+        {
+            if (_process is { IsRunning: true } running)
+            {
+                await running.Connection.InvokeAsync(DiagnosticsMethods.TelemetryStop, new SessionParams(receiver.Id), Json.SessionParams, Json.DiagnosticsEmpty, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is JsonRpcRemoteException or JsonRpcConnectionLostException or ObjectDisposedException or InvalidOperationException or TimeoutException)
+        {
+        }
+        finally
+        {
+            receiver.OnEnded(null);
+        }
+    }
+
+    /// <summary>Asks the host about what <paramref name="receiver"/> received; it isn't started again for it, as nothing would be there.</summary>
+    internal Task<TResult> AskTelemetryAsync<TParams, TResult>(TelemetryReceiver receiver, string method, TParams parameters, JsonTypeInfo<TParams> paramsInfo, JsonTypeInfo<TResult> resultInfo, CancellationToken cancellationToken) =>
+        _telemetry.ContainsKey(receiver.Id) && _process is { IsRunning: true } running
+            ? running.Connection.InvokeAsync(method, parameters, paramsInfo, resultInfo, cancellationToken)
+            : throw new InvalidOperationException("OpenTelemetry isn't being received any more.");
 
     /// <summary>Stops a requests session; the requests the host still held arrive before its end (as <see cref="StopCountersAsync"/>).</summary>
     internal async Task StopRequestsAsync(RequestMonitor monitor, CancellationToken cancellationToken)
@@ -335,6 +389,13 @@ public sealed class DiagnosticsService : IAsyncDisposable
                 monitor.OnRequests(update.Requests);
             }
         });
+        connection.OnNotification(DiagnosticsMethods.TelemetryChanged, Json.TelemetryChanged, changed =>
+        {
+            if (_telemetry.TryGetValue(changed.Session, out var receiver))
+            {
+                receiver.OnChanged(changed);
+            }
+        });
         connection.OnNotification(DiagnosticsMethods.SessionEnded, Json.SessionEndedParams, ended =>
         {
             if (_monitors.TryRemove(ended.Session, out var monitor))
@@ -365,6 +426,14 @@ public sealed class DiagnosticsService : IAsyncDisposable
             if (_monitors.TryRemove(id, out var monitor))
             {
                 monitor.OnEnded(error);
+            }
+        }
+
+        foreach (var id in _telemetry.Keys.ToList())
+        {
+            if (_telemetry.TryRemove(id, out var receiver))
+            {
+                receiver.OnEnded(error);
             }
         }
 
