@@ -173,6 +173,27 @@ public sealed class OpenTelemetryWindowTests
         }
     }
 
+    // The window was open when the IDE closed: it came back with the layout, received nothing and said "run an app".
+    [AvaloniaFact]
+    public async Task The_window_receives_when_a_layout_brings_it_back_and_stops_when_one_leaves_it_out()
+    {
+        await using var f = ShellFixture.Create();
+        var without = f.Shell.Layout.Capture(null);
+        f.Shell.ShowOpenTelemetry();
+        await ShellFixture.PumpUntil(() => f.Shell.OpenTelemetry.Receiver is not null, seconds: 60);
+        var with = f.Shell.Layout.Capture(null);
+
+        Assert.True(f.Shell.Layout.Restore(without));
+        await ShellFixture.PumpUntil(() => f.Shell.OpenTelemetry.Receiver is null, seconds: 60);
+
+        Assert.True(f.Shell.Layout.Restore(with));
+        await ShellFixture.PumpUntil(() => f.Shell.OpenTelemetry.Receiver is not null, seconds: 60);
+        Assert.NotNull(await f.Shell.OpenTelemetry.EndpointAsync(CancellationToken.None));
+
+        f.Shell.Layout.ResetLayout();
+        await ShellFixture.PumpUntil(() => f.Shell.OpenTelemetry.Receiver is null, seconds: 60);
+    }
+
     [AvaloniaFact]
     public async Task An_app_without_open_telemetry_is_offered_its_set_up()
     {
