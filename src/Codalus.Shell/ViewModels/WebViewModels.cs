@@ -19,6 +19,10 @@ public sealed record EndpointRow(AspNetEndpoint? Endpoint, string? ProjectHeader
 
     public string Handler => Endpoint?.Handler ?? string.Empty;
 
+    public bool IsGrpc => Method == "GRPC";
+
+    public string Tip => $"{Method} {Route}\n{Handler}";
+
     public string AccessibleName => IsHeader ? Localizer.Format("msg.webViewModels.projectHeader", "Project {0}", ProjectHeader) : Localizer.Format("msg.webViewModels.endpointName", "{0} {1}, handled by {2}", Method, Route, Handler);
 }
 

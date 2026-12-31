@@ -84,6 +84,21 @@ public sealed partial class ShellHost
 
     // ------------------------------------------------------------------ Endpoints Explorer
 
+    /// <summary>The window finds the endpoints however it was opened: its own command, the View command, a layout that brings it back.</summary>
+    private void FillEndpointsWhenShown() => Layout.ToolWindowOpened += (_, id) =>
+    {
+        if (id == EndpointsExplorerViewModel.ToolWindowId)
+        {
+            Ui.Post(() =>
+            {
+                if (Endpoints.Endpoints.Count == 0 && Solutions.Projects.Count > 0)
+                {
+                    _ = Endpoints.RefreshAsync();
+                }
+            });
+        }
+    };
+
     public async Task ShowEndpointsAsync()
     {
         Layout.ShowToolWindow(EndpointsExplorerViewModel.ToolWindowId, focus: true);

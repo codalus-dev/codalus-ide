@@ -25,7 +25,7 @@ public sealed class GrpcRequestTests
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Grpc.slnx"));
         await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects.Count == 1 && f.Shell.Solutions.Progress is { Completed: true }, seconds: 120);
         await ShellFixture.PumpUntil(() => f.Shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready, Projects: 1 }, seconds: 180);
-        await f.Shell.ShowEndpointsAsync();
+        f.Shell.Layout.ShowToolWindow(EndpointsExplorerViewModel.ToolWindowId, focus: true); // as the View command does: it finds them by itself
         await ShellFixture.PumpUntil(() => f.Shell.Endpoints.Rows.Any(r => r is { Method: "GRPC", Route: "/contoso.catalog.Catalog/GetProduct" }), seconds: 60);
 
         await f.Shell.StartWithoutDebuggingAsync();
