@@ -5,6 +5,8 @@ using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Selection;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -36,6 +38,17 @@ public sealed class TreeRowsList : ListBox
     private int _focusedRow = -1; // the row with the focus, for when it's taken away
     private ITreeRow? _takenAway; // the focused row, taken away
     private bool _refocusQueued;
+    private Control? _pressedSelected; // a selected row pressed: its click selects when the button is let go
+
+    // A row's tooltip covers the rows below it and Avalonia keeps it open while the pointer is over it, so the next click
+    // (Ctrl+click down a list) went to the tooltip and was lost: it closes as the pointer reaches it.
+    static TreeRowsList() => PointerEnteredEvent.AddClassHandler<ToolTip>((tip, _) =>
+    {
+        if (tip.Parent is Popup { PlacementTarget: Control target } && target.FindAncestorOfType<TreeRowsList>(includeSelf: true) is not null)
+        {
+            target.ClearValue(ToolTip.IsOpenProperty);
+        }
+    });
 
     public TreeRowsList()
     {
@@ -50,6 +63,66 @@ public sealed class TreeRowsList : ListBox
     }
 
     protected override Type StyleKeyOverride => typeof(ListBox);
+
+    /// <summary>
+    /// A mouse press on a row that is selected already leaves the selection until the button is let go, in a list that
+    /// selects several: it may start a drag of them all (<see cref="KeepSelection"/>), as in the file manager. Avalonia
+    /// selects at the press, which left only the pressed row to drag, or with Ctrl deselected it.
+    /// </summary>
+    public override bool UpdateSelectionFromEvent(Control container, Avalonia.Interactivity.RoutedEventArgs eventArgs)
+    {
+        if (eventArgs is not PointerEventArgs { Handled: false, Pointer.Type: PointerType.Mouse } pointer || !SelectionMode.HasFlag(SelectionMode.Multiple))
+        {
+            return base.UpdateSelectionFromEvent(container, eventArgs);
+        }
+
+        var index = IndexFromContainer(container);
+        var toggles = ItemSelectionEventTriggers.HasToggleSelectionModifier(container, eventArgs);
+        if (pointer is PointerPressedEventArgs)
+        {
+            _pressedSelected = null;
+            if (pointer.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed || index < 0 || !Selection.IsSelected(index)
+                || (Selection.Count < 2 && !toggles) || ItemSelectionEventTriggers.HasRangeSelectionModifier(container, eventArgs))
+            {
+                return base.UpdateSelectionFromEvent(container, eventArgs);
+            }
+
+            _pressedSelected = container;
+            eventArgs.Handled = true;
+            return true;
+        }
+
+        var pressed = _pressedSelected;
+        if (pointer.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased || pressed is null)
+        {
+            return base.UpdateSelectionFromEvent(container, eventArgs);
+        }
+
+        _pressedSelected = null;
+        if (!ReferenceEquals(pressed, container) || index < 0 || !new Rect(container.Bounds.Size).Contains(pointer.GetPosition(container)))
+        {
+            return false;
+        }
+
+        if (toggles)
+        {
+            Selection.Deselect(index);
+        }
+        else
+        {
+            using (Selection.BatchUpdate())
+            {
+                Selection.Clear();
+                Selection.Select(index);
+            }
+        }
+
+        eventArgs.Handled = true;
+        return true;
+    }
+
+    /// <summary>The press on a selected row became a drag: letting the button go changes nothing.</summary>
+    public void KeepSelection() => _pressedSelected = null;
 
     /// <summary>
     /// Expands or collapses a row as the list's keys and its chevron do (the view's own command): a screen reader's Expand

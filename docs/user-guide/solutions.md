@@ -22,6 +22,7 @@ The tree shows the solution, its solution folders, projects, project folders and
 | Show tabs in more rows, on the left or right, or in colors | The gear beside the tabs, as in the classic IDE: **Place Tabs on the Left**, **Top** or **Right** (`workbench.editor.tabPlacement`), **Color Document Tabs by** None, Project or File Extension (`workbench.editor.colorTabsBy`; each extension always has the same color), **Show Tabs in Multiple Rows** (`workbench.editor.tabsInMultipleRows`: tabs that don't fit wrap onto more rows) and **Toggle Multiple Rows with Mouse Wheel** (`workbench.editor.toggleMultipleRowsWithMouseWheel`, on: scroll down over the tabs for more rows, up for one). **Options…** opens these settings. They apply to every document group, floating windows' too, and are in the command palette as well. |
 | Create a file or folder | Use the context menu. New C# files get the right namespace. As in the classic IDE, a new folder is written to the project as `<Folder Include="Models\" />`, so it shows while it's empty; the first file you create, add, paste or drag into it takes that line away again, and an empty folder you paste or drag in gets one. |
 | Rename | Press `F2`. Renaming a project folder updates the solution and project references. An open file's tab follows it, as do the tabs of files in a renamed or moved folder, with their unsaved changes and caret (their undo history starts again there). |
+| Select several files and folders (from 1.9) | `Ctrl+click` (`⌘+click` on macOS) adds one or takes it away, `Shift+click` or `Shift+Up` and `Shift+Down` select a range, and `Ctrl+A` (`⌘A`) selects every file and folder beside the selected one. See [Several files at once](#several-files-at-once). |
 | Delete | Press `Delete`. It asks first, with **Cancel** the default, so `Enter` cancels; files go to the OS trash. Every confirmation of something you can't undo works the same way. |
 | Move or copy | Cut, Copy and Paste, or drag and drop. Moving a file into another project takes its Build Action and metadata along, and so does a copy; dragging a linked file moves its link (Ctrl copies). Files dropped from the file manager are copied in. |
 | Duplicate a file or folder | Copy it (`Ctrl+C`) and paste it (`Ctrl+V`) with it, or another item of its folder, selected: as in the classic IDE, the copy goes beside it as `Order - Copy.cs` (then `Order - Copy (2).cs`), a folder's as `Models - Copy`, and Rename opens on it with its name selected, so you can type the new one (`Esc` keeps the copy's name). Renaming the file doesn't rename the class in it. Pasted into another folder that has an item of the same name, it's still refused. |
@@ -40,6 +41,18 @@ The tree shows the solution, its solution folders, projects, project folders and
 
 Codalus IDE watches the files: changes made outside the IDE (a `git pull`, another editor) are picked up, and the affected projects are evaluated again.
 
+### Several files at once
+
+With several files and folders selected, in one project or in several, these act on all of them:
+- **Cut**, **Copy** and **Paste**, and drag and drop (`Ctrl` copies): press any of the selected ones and drag. They go together or not at all: when the folder already has a file of one's name, nothing is moved and the message names it. A folder takes the files in it along, also when they are selected too.
+- **Paste** with several selected puts the files beside them, when they are all in one folder. Files copied and pasted in place become `Order - Copy.cs` and so on, without asking for a new name for each.
+- **Delete** asks once, with the names of the first ten.
+- `Enter` opens the files (it asks first for more than 20).
+- **Exclude From Project** and **Include In Project**.
+- **Copy Path**, a line each (**Copy Relative Path** too, from the command palette), and Git's **Add to .gitignore**.
+
+The context menu lists only what acts on every selected item, so **Rename**, **Add** and **View History** are there for one item only, and so are a project's commands: with a project or the solution among the selected ones, only **Copy Path** is left. The Properties window shows one item's properties at a time. Linked files can be dragged, excluded and opened with others, but not cut, copied or deleted: their files are elsewhere.
+
 ## What a solution reopens with
 
 Like the classic IDE's `.vs` folder, Codalus IDE keeps your own state for a solution in `.codalus/state/` next to it. The folder has one subfolder per solution file (`App.slnx/`, `App.sln/`, and `folder/` for a folder opened without a solution), so several solutions in one folder each keep their own state:
@@ -48,7 +61,9 @@ Like the classic IDE's `.vs` folder, Codalus IDE keeps your own state for a solu
 - `solution.json`: the unloaded projects.
 - `evaluation/`: each project as MSBuild evaluated it last, for each solution configuration you used (see [Opening a solution again](#opening-a-solution-again)).
 
-`.codalus/state/` holds its own `.gitignore` (`*`), so Git never shows it, even if your repository's `.gitignore` doesn't mention it. On Windows the `state` folder is hidden. Delete it to start the solution afresh. The shared files in `.codalus/` (`settings.json`, `tasks.json`, `launch.json`, `playlists/`) stay where they are, for you to commit.
+`.codalus/state/` holds its own `.gitignore` (`*`), so Git never shows it, even if your repository's `.gitignore` doesn't mention it. Delete it to start the solution afresh. The shared files in `.codalus/` (`settings.json`, `tasks.json`, `launch.json`, `playlists/`) stay where they are, for you to commit.
+
+On Windows, the `.codalus` folder is hidden, as `.vs` is: Codalus IDE hides it the first time it keeps state in it. Git commits its shared files as before, and the Solution Explorer's folder view lists it without `state/`. To see it in File Explorer, turn on **View > Show > Hidden items**, or clear **Hidden** in the folder's **Properties**: Codalus IDE leaves it shown then.
 
 Opening a solution you haven't trusted writes nothing there, except to move in the state an earlier version kept elsewhere. A trusted solution's `evaluation/` files are written once its projects are loaded, and when a project changes. The rest of the state is saved when you close the solution or the IDE, and bookmarks are saved when you change them. If the solution's folder can't be written (a read-only checkout or share), the state goes to the `solution-state` folder of your user data instead, and moves back next to the solution once the folder can be written. Remote windows don't keep this state yet.
 
@@ -70,6 +85,7 @@ The next time, the projects are there at once, as they were: their files and dep
 `F4` (View → Properties) shows the Solution Explorer's selection:
 - **A file:** its **Build Action** (the item type: `Compile`, `None`, `Content`, `EmbeddedResource`, `AdditionalFiles`, and the project's own types), **Copy to Output Directory**, **Custom Tool** (the generator, such as `ResXFileCodeGenerator`) and its namespace, the link of a linked file, and every other metadata the project file sets. **Add Metadata** adds one.
 - **A folder, a project, the solution or a dependency:** a summary, with links to the project's properties and the Configuration Manager.
+- **Several items:** none; select one to see its properties.
 
 As in the classic IDE, its toolbar has **Categorized** and **Alphabetical** (names with a parenthesis, such as **(Name)**, first), whose categories collapse with a click on their header, and **Property Pages**, which opens a project's properties, or the Configuration Manager for the solution (it is grayed for files and folders). The selected property's description is at the bottom: drag the line above it to resize it, or hide it with **Description** on a row's right-click menu, which also has **Reset**. A read-only value (a file's **Full Path**) can be selected and copied, and `Ctrl+C` (`⌘C` on macOS) copies the selected row's value. The keys are in [Keyboard](keyboard.md#the-properties-window); a form's components in the Windows Forms designer get the same grid, with editors ([Windows desktop apps](windows-desktop.md#properties-and-events)).
 

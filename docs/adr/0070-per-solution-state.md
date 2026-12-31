@@ -3,6 +3,7 @@
 - **Status:** accepted (2026-10-16, the maintainer's decision)
 - **Date:** 2026-10-16
 - **Deciders:** maintainer
+- **Amended:** 2026-12-31 ([below](#amendment-2026-12-31-codalus-is-hidden-on-windows): `.codalus` itself is hidden on Windows)
 - **Amended by:** [ADR 0110](0110-sets-of-startup-projects-in-the-toolbar.md) (2026-11-25: named sets of startup projects live in the solution's launch files, the classic IDE's, beside `state/`)
 
 ## Context
@@ -50,3 +51,13 @@ Option 3. Per-solution, per-user state lives in `<solution folder>/.codalus/stat
 - Expanded node ids aren't pruned, so ids of deleted items stay in `session.json`. They do no harm, because nothing expands that doesn't exist.
 - Not kept (yet): per-document folding, Solution Explorer's selection and scroll position, Show All Files, the Breakpoints window's columns, and the layout of tool windows per solution. The window layout stays per user, for all solutions. `folder.json` (folder mode's loaded projects) stays in `.codalus/`: it defines the folder's solution view, like a solution file, and moving it would change the build host's contract for no gain.
 - Revisit if a shared, committed part of the session is ever wanted: it would go in `.codalus/` next to `settings.json`, not in `state/`. The classic IDE has one since 17.11, its multi-project launch profiles: [ADR 0110](0110-sets-of-startup-projects-in-the-toolbar.md) reads and writes them in its own launch files next to the solution, and `state/` keeps only which set is active.
+
+## Amendment 2026-12-31: `.codalus` is hidden on Windows
+
+Users asked for `.codalus` to be hidden as `.vs` is ([#1015](https://github.com/codalus-dev/codalus-ide/issues/1015)), and the maintainer agreed. This replaces the **Hidden folder** decision above, which hid only `state/`. The reason for that one still holds in part, as people do edit and commit the files in `.codalus`, but the hidden attribute stops neither: Git, editors and other tools read and write the files as before.
+
+- `.codalus` is hidden when its `state/` is made, also when `.codalus` came with the repository. `state/` isn't hidden any more.
+- It is hidden once. A user who shows it again keeps it shown.
+- A solution opened with an earlier version has a hidden `state/`. That attribute tells it apart: `.codalus` is hidden the next time the solution is opened, and `state/` loses the attribute, so this happens once too.
+- The Solution Explorer's folder view leaves out what Windows hides, except `.vs`, `.idea`, `node_modules` and Godot's `.godot`. It lists `.codalus` too, so its settings, tasks and launch files can still be opened there, and leaves out `state/`, as before.
+- Nothing changes on Linux and macOS, where a name that starts with a dot is hidden already.
