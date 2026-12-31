@@ -66,6 +66,25 @@ public sealed class SolutionExplorerHostTests : IDisposable
         Assert.Empty(ExplorerFiles.ListTree(new ListTreeParams(P("ws", "gone"), Folders: [])).Entries);
     }
 
+    /// <summary>
+    /// The folder view leaves out what Windows hides, but not <c>.codalus</c>, hidden since issue 1015: its settings, tasks
+    /// and launch files are opened from there. The per-user state in it stays out, as when it was the hidden one.
+    /// </summary>
+    [Fact]
+    public void The_hidden_codalus_folder_is_listed_on_Windows_without_its_state()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has a hidden attribute.");
+        Files(["ws", ".codalus", "settings.json"], ["ws", "secret", "a.txt"], ["ws", "state", "b.txt"]);
+        SolutionStateLayout.EnsureDirectory(P("ws"), isFolder: true);
+        File.SetAttributes(P("ws", "secret"), FileAttributes.Directory | FileAttributes.Hidden);
+        Assert.True((File.GetAttributes(P("ws", ".codalus")) & FileAttributes.Hidden) != 0);
+
+        var paths = ExplorerFiles.ListTree(new ListTreeParams(P("ws"))).Entries.Select(e => e.Path);
+        Assert.Equal(
+            new[] { P("ws", ".codalus"), P("ws", ".codalus", "settings.json"), P("ws", "state"), P("ws", "state", "b.txt") }.Order(StringComparer.Ordinal),
+            paths.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void A_listing_cut_at_its_limit_says_so()
     {

@@ -48,7 +48,9 @@ Like the classic IDE's `.vs` folder, Codalus IDE keeps your own state for a solu
 - `solution.json`: the unloaded projects.
 - `evaluation/`: each project as MSBuild evaluated it last, for each solution configuration you used (see [Opening a solution again](#opening-a-solution-again)).
 
-`.codalus/state/` holds its own `.gitignore` (`*`), so Git never shows it, even if your repository's `.gitignore` doesn't mention it. On Windows the `state` folder is hidden. Delete it to start the solution afresh. The shared files in `.codalus/` (`settings.json`, `tasks.json`, `launch.json`, `playlists/`) stay where they are, for you to commit.
+`.codalus/state/` holds its own `.gitignore` (`*`), so Git never shows it, even if your repository's `.gitignore` doesn't mention it. Delete it to start the solution afresh. The shared files in `.codalus/` (`settings.json`, `tasks.json`, `launch.json`, `playlists/`) stay where they are, for you to commit.
+
+On Windows, the `.codalus` folder is hidden, as `.vs` is: Codalus IDE hides it the first time it keeps state in it. Git commits its shared files as before, and the Solution Explorer's folder view lists it without `state/`. To see it in File Explorer, turn on **View > Show > Hidden items**, or clear **Hidden** in the folder's **Properties**: Codalus IDE leaves it shown then.
 
 Opening a solution you haven't trusted writes nothing there, except to move in the state an earlier version kept elsewhere. A trusted solution's `evaluation/` files are written once its projects are loaded, and when a project changes. The rest of the state is saved when you close the solution or the IDE, and bookmarks are saved when you change them. If the solution's folder can't be written (a read-only checkout or share), the state goes to the `solution-state` folder of your user data instead, and moves back next to the solution once the folder can be written. Remote windows don't keep this state yet.
 
