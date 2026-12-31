@@ -289,6 +289,67 @@ public sealed class ClrDebuggerTests(DebuggeeFixture fixture) : IClassFixture<De
     }
 
     /// <summary>
+    /// A step the runtime loses ends at the session's guard (Windows on Arm CI, runs 49147042017, 49573250917, 50467862709
+    /// and 52824207003: the runtime held the step active and never completed it, and the program ran on). Here every step
+    /// over or into is lost: over a loop's lines, in a method, and out of its end, which stops on the caller's next line.
+    /// </summary>
+    [Fact]
+    public async Task A_step_the_runtime_loses_ends_on_the_next_line_it_reaches()
+    {
+        var logs = Directory.CreateTempSubdirectory("codalus-clr-dap-").FullName;
+        try
+        {
+            await WithAdapterLogAsync(logs, async () =>
+            {
+                var environment = new Dictionary<string, string> { ["CODALUS_CLR_DEBUGGER_LOG"] = logs, ["CODALUS_CLR_DEBUGGER_STEP_GUARD"] = "lose" };
+                await using var adapter = await DebugAdapter.StartAsync(Adapter() with { Environment = environment }, Ct);
+                var events = new EventLog(adapter);
+                await adapter.LaunchAsync(new NetFxDebugArguments(DebuggeeFixture.DotnetHost, ["exec", fixture.Dll], fixture.Folder, Type: "coreclr"), s_json.NetFxDebugArguments, Ct);
+                await adapter.Initialized.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+                await adapter.SetBreakpointsAsync(fixture.Program, [new SourceBreakpoint(Line("loop"))], Ct);
+                await adapter.ConfigurationDoneAsync(Ct);
+                var thread = (await events.StoppedAsync()).ThreadId!.Value;
+
+                async Task<int> NextLineAsync()
+                {
+                    await adapter.NextAsync(thread, Ct);
+                    var stop = await events.StoppedAsync();
+                    Assert.Equal(("step", thread), (stop.Reason, stop.ThreadId!.Value));
+                    return (await adapter.StackTraceAsync(thread, 1, Ct)).StackFrames[0].Line;
+                }
+
+                // From the loop's body: its closing brace, i++, the condition, its opening brace, and the body again.
+                await adapter.SetBreakpointsAsync(fixture.Program, [], Ct);
+                Assert.Equal(Line("loop") + 1, await NextLineAsync());
+                Assert.Equal(Line("loop") - 2, await NextLineAsync());
+                Assert.Equal(Line("loop") - 2, await NextLineAsync());
+                Assert.Equal(Line("loop") - 1, await NextLineAsync());
+                Assert.Equal(Line("loop"), await NextLineAsync());
+
+                // In Describe: its next lines, and over its end, on the caller's next line.
+                var describe = DebuggeeFixture.Line(fixture.Types, "describe");
+                await adapter.SetBreakpointsAsync(fixture.Types, [new SourceBreakpoint(describe)], Ct);
+                await adapter.ContinueAsync(thread, Ct);
+                await events.StoppedAsync();
+                Assert.Equal(describe + 1, await NextLineAsync());
+                Assert.Equal(describe + 2, await NextLineAsync());
+                Assert.Equal(Line("print"), await NextLineAsync());
+
+                // The guard's breakpoints are gone with its step: the program runs to its end.
+                await adapter.ContinueAsync(thread, Ct);
+                Assert.Equal(15, (await events.NextAsync(DapEvents.Exited)).Body.GetProperty("exitCode").GetInt32());
+            });
+
+            var log = await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(logs, "clr-dap-*.log")), Ct);
+            Assert.True(log.Contains("[session] the Over step ends at its guard, at IL offset ", StringComparison.Ordinal), "The adapter's log:\n" + log);
+        }
+        finally
+        {
+            Directory.Delete(logs, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A module that loads, a thread that starts or ends, and a log message are continued from the runtime's callback
     /// thread once the session has handled them, not by the session from its own thread: a continue from there as the
     /// program ended crashed mscordbi's transport thread on macOS (CI runs 43344309044 and 45578318597; the adapter's

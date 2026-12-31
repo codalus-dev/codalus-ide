@@ -239,6 +239,12 @@ internal sealed partial class CorDebugTarget : IClrProcess
     /// </summary>
     private static readonly bool s_dropExitProcess = Environment.GetEnvironmentVariable("CODALUS_CLR_DEBUGGER_DROP_EXIT_PROCESS") == "1";
 
+    /// <summary>
+    /// <c>CODALUS_CLR_DEBUGGER_STEP_GUARD=lose</c> (tests only): a step over or into never completes, as when the runtime
+    /// loses it on Windows on Arm, so only the session's guard can end it (<see cref="NetFxDebugSession.GuardSteps"/>).
+    /// </summary>
+    private static readonly bool s_loseSteps = Environment.GetEnvironmentVariable("CODALUS_CLR_DEBUGGER_STEP_GUARD") == "lose";
+
     public CorDebugTarget(CorDebug corDebug, string version, bool justMyCode)
     {
         _corDebug = corDebug;
@@ -1019,6 +1025,11 @@ internal sealed partial class CorDebugTarget : IClrProcess
             else
             {
                 stepper.Step(step.Kind == ClrStepKind.Into);
+            }
+
+            if (s_loseSteps && step.Kind != ClrStepKind.Out)
+            {
+                stepper.Deactivate();
             }
 
             _stepper = stepper;
