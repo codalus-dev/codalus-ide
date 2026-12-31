@@ -149,6 +149,32 @@ public sealed class SolutionExplorerMultiSelectTests
     }
 
     [AvaloniaFact]
+    public async Task The_selection_stays_after_a_dialog_asked_from_the_menu()
+    {
+        // The focus goes back to the row last clicked (#1016), which leaves the others selected. Discard Changes… is for one file.
+        await using var o = await OpenAsync();
+        o.Click(o.File("One.cs"));
+        o.Click(o.File("Two.cs"), RawInputModifiers.Control);
+        Assert.Equal(false, o.Context("explorerItemGitModified"));
+
+        Task<bool>? asking = null;
+        var item = new MenuItem { Header = "Delete" };
+        item.Click += (_, _) => asking = o.F.Shell.Dialogs.ConfirmAsync("Delete", "Delete 2 items?", "Delete");
+        var menu = new ContextMenu { ItemsSource = new[] { item } };
+        menu.Open(o.List);
+        ShellFixture.Pump();
+        o.F.Press(Key.Down);
+        ShellFixture.Pump();
+        o.F.Press(Key.Enter);
+        await ShellFixture.PumpUntil(() => asking is not null && o.F.Shell.Dialogs.IsOpen);
+        o.F.Press(Key.Escape);
+        await ShellFixture.PumpUntil(() => !o.F.Shell.Dialogs.IsOpen && o.List.ContainerFromItem(o.Row(o.File("Two.cs"))) is { IsKeyboardFocusWithin: true }, 10);
+        Assert.False(await asking!);
+        Assert.Equal(["One.cs", "Two.cs"], o.Selected);
+        Assert.Equal("Two.cs", o.Explorer.Selected?.Name);
+    }
+
+    [AvaloniaFact]
     public async Task The_selection_stays_when_the_tree_is_built_again()
     {
         await using var o = await OpenAsync();
@@ -236,8 +262,12 @@ public sealed class SolutionExplorerMultiSelectTests
         Assert.True(File.Exists(Path.Combine(o.Core, "Aaa", "Inner.cs")));
         Assert.False(File.Exists(o.File("One.cs")) || Directory.Exists(o.File("Aaa")));
 
+        // Both projects' rows first: Core's can come after App's have gone, and they push App's down. Between finding Two.cs
+        // and the press on it, that put the click on Program.cs, which was copied instead (Linux CI, run 52957828457).
+        await ShellFixture.PumpUntil(() => o.Find(o.File("One.cs")) is null && o.Find(o.File("Aaa")) is null
+            && o.Find(Path.Combine(o.Core, "One.cs")) is not null && o.Find(Path.Combine(o.Core, "Aaa")) is not null, seconds: 60);
+
         // Copied and pasted with them still selected: each beside itself, with no question for a name.
-        await ShellFixture.PumpUntil(() => o.Find(o.File("One.cs")) is null, seconds: 60);
         o.Click(o.File("Two.cs"));
         o.Click(o.File("Bbb"), RawInputModifiers.Control);
         await o.F.ExecuteAsync("explorer.copy");

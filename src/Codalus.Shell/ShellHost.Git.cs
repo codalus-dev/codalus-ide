@@ -196,6 +196,7 @@ public sealed partial class ShellHost
         Workbench.Context.Set("gitMerging", Git.Status?.IsMerging ?? false);
         UpdateGitDepthStatus();
         UpdateActiveFileGitKeys();
+        UpdateExplorerItemGitKey();
         _ = UpdateHasRemoteAsync();
         if (Git.Status is not { } status)
         {
@@ -327,9 +328,9 @@ public sealed partial class ShellHost
         ActiveEditor?.Model.Path is { } path ? GitActionAsync(() => OpenDiffAsync(path, staged: false)) : Task.CompletedTask;
 
     /// <summary>
-    /// Discards a file's working-tree changes after asking (Git Changes, the diff's Discard All…). With
-    /// <paramref name="unsavedEditsLost"/>, the question says the open document's unsaved edits go too: it is saved, then
-    /// restored from the index (D45 question 15). True when it was discarded.
+    /// Discards a file's working-tree changes after asking (Solution Explorer's Discard Changes…, the diff's Discard
+    /// All…). With <paramref name="unsavedEditsLost"/>, the question says the open document's unsaved edits go too: it is
+    /// saved, then restored from the index (D45 question 15). True when it was discarded.
     /// </summary>
     public async Task<bool> DiscardAsync(string path, bool unsavedEditsLost = false)
     {
@@ -340,11 +341,13 @@ public sealed partial class ShellHost
         var cancel = Localizer.Get("msg.git.cancel", "Cancel");
         var choice = await Dialogs.ShowAsync(new DialogRequest(
             Localizer.Format("msg.git.discardChangesTo", "Discard changes to {0}?", name),
-            untracked ? Localizer.Format("msg.git.notTrackedWillBeDeleted", "{0} is not tracked by git: it will be deleted.", name) : Localizer.Format("msg.git.unstagedChangesWillBeLost", "The changes to {0} that are not staged will be lost.", name),
+            untracked ? Localizer.Format("msg.git.notTrackedWillBeDeleted", "{0} is not tracked by git: it will be deleted.", name) : Localizer.Format("msg.gitChanges.unstagedChangesToWillBeLost", "The changes to {0} that are not staged will be lost. This can't be undone.", name),
             [discard, cancel])
         {
             DefaultButton = cancel,
+            Icon = "discard",
             IsDanger = true,
+            Context = git.Root,
             Details = unsavedEditsLost ? [new DetailLine(Localizer.Format("msg.git.unsavedEditsLostToo", "{0} also has unsaved edits, and they will be lost too.", name), "note")] : null,
         }).ConfigureAwait(true);
         if (choice.Button != discard)
@@ -355,15 +358,16 @@ public sealed partial class ShellHost
         var discarded = false;
         await GitActionAsync(async () =>
         {
-            // From the diff, the open document is saved first (its edits are in the diff, and go with the rest).
-            var model = unsavedEditsLost ? DiffServices.OpenDocument(path) : null;
-            if (model is { IsModified: true } && !await SaveAsync(model).ConfigureAwait(true))
+            // The open document is saved first: its edits go with the rest, and the file watcher doesn't take the restored
+            // file for a conflict with them.
+            var model = OpenDocumentOf(path);
+            if (unsavedEditsLost && model is { IsModified: true } && !await SaveAsync(model).ConfigureAwait(true))
             {
                 return;
             }
 
             await git.DiscardAsync([path]).ConfigureAwait(true);
-            if (model is not null && File.Exists(path))
+            if (model is { IsModified: false } && File.Exists(path))
             {
                 await model.ReloadAsync(CancellationToken.None).ConfigureAwait(true);
             }

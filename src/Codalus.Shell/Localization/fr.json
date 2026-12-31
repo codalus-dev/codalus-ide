@@ -5743,7 +5743,6 @@
   "msg.git.syncing": "Synchronisation…",
   "msg.git.theOpenSolutionIsNotIn": "La solution ouverte n'est pas dans un dépôt git.",
   "msg.git.unsavedEditsLostToo": "{0} a aussi des modifications non enregistrées, qui seront également perdues.",
-  "msg.git.unstagedChangesWillBeLost": "Les modifications de {0} qui ne sont pas indexées seront perdues.",
   "msg.git.updateWhichBranch": "Quelle branche mettre à jour depuis sa branche amont ?",
   "msg.git.updatedBranchFromCommits": "{0} mise à jour depuis {1} : {2}.",
   "msg.git.updatingBranchFrom": "Mise à jour de {0} depuis {1}",

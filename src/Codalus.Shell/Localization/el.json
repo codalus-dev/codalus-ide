@@ -5743,7 +5743,6 @@
   "msg.git.syncing": "Συγχρονισμός…",
   "msg.git.theOpenSolutionIsNotIn": "Η ανοιχτή λύση δεν βρίσκεται σε αποθετήριο git.",
   "msg.git.unsavedEditsLostToo": "Το {0} έχει επίσης μη αποθηκευμένες αλλαγές, οι οποίες θα χαθούν κι αυτές.",
-  "msg.git.unstagedChangesWillBeLost": "Οι αλλαγές στο {0} που δεν είναι προετοιμασμένες θα χαθούν.",
   "msg.git.updateWhichBranch": "Ποιος κλάδος να ενημερωθεί από τον upstream του;",
   "msg.git.updatedBranchFromCommits": "Ο {0} ενημερώθηκε από τον {1}: {2}.",
   "msg.git.updatingBranchFrom": "Ενημέρωση του {0} από τον {1}",
