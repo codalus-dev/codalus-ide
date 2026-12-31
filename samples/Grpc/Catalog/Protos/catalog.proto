@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package contoso.catalog;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+import "Protos/shared/money.proto";
+
+option csharp_namespace = "Contoso.Catalog";
+
+// The products of a shop.
+service Catalog {
+  rpc GetProduct (GetProductRequest) returns (Product);
+  // Sends each product as it is found.
+  rpc ListProducts (ListProductsRequest) returns (stream Product);
+  rpc AddProducts (stream Product) returns (AddProductsReply);
+  rpc PriceProducts (stream GetProductRequest) returns (stream contoso.shared.Money);
+  // Waits longer than any deadline.
+  rpc Wait (google.protobuf.Empty) returns (google.protobuf.Empty);
+}
+
+// What Google's own library makes of a message, to compare with.
+service Samples {
+  rpc ToJson (Everything) returns (Text);
+  rpc FromJson (Text) returns (Everything);
+}
+
+enum Category {
+  CATEGORY_UNSPECIFIED = 0;
+  CATEGORY_BOOK = 1;
+  CATEGORY_GAME = 2;
+}
+
+message GetProductRequest {
+  int32 id = 1;
+}
+
+message ListProductsRequest {
+  Category category = 1;
+}
+
+message Product {
+  int32 id = 1;
+  string name = 2;
+  Category category = 3;
+  contoso.shared.Money price = 4;
+  repeated string tags = 5;
+  google.protobuf.Timestamp added_at = 6;
+}
+
+message AddProductsReply {
+  int32 added = 1;
+}
+
+message Text {
+  string value = 1;
+}
+
+message Everything {
+  message Inner {
+    string name = 1;
+    Everything parent = 2;
+  }
+
+  double a_double = 1;
+  float a_float = 2;
+  int32 an_int32 = 3;
+  int64 an_int64 = 4;
+  uint32 a_uint32 = 5;
+  uint64 a_uint64 = 6;
+  sint32 a_sint32 = 7;
+  sint64 a_sint64 = 8;
+  fixed32 a_fixed32 = 9;
+  fixed64 a_fixed64 = 10;
+  sfixed32 an_sfixed32 = 11;
+  sfixed64 an_sfixed64 = 12;
+  bool a_bool = 13;
+  string a_string = 14;
+  bytes some_bytes = 15;
+  Category category = 16;
+  Inner inner = 17;
+  optional int32 maybe = 18;
+  oneof choice {
+    string text = 19;
+    int32 number = 20;
+  }
+  repeated sint32 numbers = 21;
+  repeated Category categories = 22;
+  repeated Inner inners = 23;
+  map<string, int32> counts = 24;
+  map<int32, Inner> by_id = 25;
+  map<bool, string> by_flag = 26;
+  google.protobuf.Timestamp when = 27;
+  google.protobuf.Duration how_long = 28;
+  google.protobuf.Struct extra = 29;
+  google.protobuf.Value value = 30;
+  google.protobuf.ListValue list = 31;
+  google.protobuf.Any any = 32;
+  google.protobuf.Int64Value wrapped = 33;
+  google.protobuf.StringValue wrapped_text = 34;
+  google.protobuf.FieldMask mask = 35;
+  google.protobuf.Any any_time = 36;
+}

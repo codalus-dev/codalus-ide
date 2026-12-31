@@ -1,5 +1,6 @@
 using System.Globalization;
 using Codalus.Diagnostics.Protocol;
+using Codalus.Protobuf;
 
 namespace Codalus.Diagnostics.Host.Telemetry;
 
