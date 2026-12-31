@@ -1,6 +1,6 @@
 # 0165. Finding duplicate code
 
-- **Status:** proposed (D79: which copies are reported is asked; the size and on demand are its defaults)
+- **Status:** accepted (D79: copies with small edits are reported too, the maintainer's choice; the size and on demand are its defaults)
 - **Date:** 2026-12-31
 - **Deciders:** maintainer
 - **Builds on:** ADR 0140 (Visual Basic's part of the language host), ADR 0092 (the IDE's tools for agents)
