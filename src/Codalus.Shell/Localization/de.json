@@ -3024,6 +3024,7 @@
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.project": "Im Projekt",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.selection": "Des ausgewählten Codes",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.solution": "In der Projektmappe",
+  "menuItem.menuBar/analyze/duplicateCode/workbench.view.duplicateCode": "Doppelter Code",
   "menuItem.menuBar/architecture/workbench.view.classDetails": "Klassendetails",
   "menuItem.menuBar/build/project.pack": "Projekt packen",
   "menuItem.menuBar/build/solution.selectConfiguration": "Konfiguration…",

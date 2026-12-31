@@ -3024,6 +3024,7 @@
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.project": "Στο έργο",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.selection": "Του επιλεγμένου κώδικα",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.solution": "Στη λύση",
+  "menuItem.menuBar/analyze/duplicateCode/workbench.view.duplicateCode": "Διπλότυπος κώδικας",
   "menuItem.menuBar/architecture/workbench.view.classDetails": "Λεπτομέρειες κλάσης",
   "menuItem.menuBar/build/project.pack": "Πακετάρισμα έργου",
   "menuItem.menuBar/build/solution.selectConfiguration": "Ρύθμιση παραμέτρων…",

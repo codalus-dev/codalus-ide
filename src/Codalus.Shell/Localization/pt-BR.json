@@ -3024,6 +3024,7 @@
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.project": "No Projeto",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.selection": "Do Código Selecionado",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.solution": "Na Solução",
+  "menuItem.menuBar/analyze/duplicateCode/workbench.view.duplicateCode": "Código Duplicado",
   "menuItem.menuBar/architecture/workbench.view.classDetails": "Detalhes da Classe",
   "menuItem.menuBar/build/project.pack": "Empacotar Projeto",
   "menuItem.menuBar/build/solution.selectConfiguration": "Configuração…",

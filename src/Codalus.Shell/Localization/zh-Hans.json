@@ -3024,6 +3024,7 @@
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.project": "在项目中",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.selection": "所选代码的",
   "menuItem.menuBar/analyze/duplicateCode/analysis.duplicateCode.solution": "在解决方案中",
+  "menuItem.menuBar/analyze/duplicateCode/workbench.view.duplicateCode": "重复代码",
   "menuItem.menuBar/architecture/workbench.view.classDetails": "类详细信息",
   "menuItem.menuBar/build/project.pack": "打包项目",
   "menuItem.menuBar/build/solution.selectConfiguration": "配置…",
