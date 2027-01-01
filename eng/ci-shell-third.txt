@@ -9,6 +9,7 @@
 # as slow as the one that timed out), 996, 758 and 691 on Linux, and 1417, 1149 and 1164 on macOS, which runs them one
 # after another in one job (60, 30 and 30 minutes' limits).
 # Rebalanced by eng/ci-shell-balance.py (2026-12-02), with eng/ci-shell-second-half.txt: see there.
+# Four shards since 2027-01-01 (eng/ci-shell-fourth.txt), balanced by that script.
 BlazorWasmTests
 BlazorWebAppHotReloadDebugTests
 ComposeShellTests
@@ -21,6 +22,7 @@ IdeToolsShellTests
 NavigationDepthTests
 NetFrameworkShellTests
 PolishTests
+WinFormsDesignerToolboxShellTests
 WinFormsPropertiesShellTests
 WinUIShellTests
 WindowsDesktopShellTests

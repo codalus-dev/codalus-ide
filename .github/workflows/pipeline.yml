@@ -187,18 +187,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          # Every OS's test jobs (shards: what a job runs, in order, each a step of its own in test). macOS: about 20 + 23
-          # + 16 + 6 minutes of tests after the build (run 41722113539); each step keeps its own limit.
+          # Every OS's test jobs (shards: what a job runs, in order, each a step of its own in test). macOS: about 80
+          # minutes of Shell tests over its four shards, then the others (run 53120044127); each step keeps its own limit.
           tests='[
             { "os": "ubuntu-latest", "shard": "shell-1", "shards": "shell-1", "timeout": 50 },
             { "os": "ubuntu-latest", "shard": "shell-2", "shards": "shell-2", "timeout": 50 },
             { "os": "ubuntu-latest", "shard": "shell-3", "shards": "shell-3", "timeout": 50 },
+            { "os": "ubuntu-latest", "shard": "shell-4", "shards": "shell-4", "timeout": 50 },
             { "os": "ubuntu-latest", "shard": "others", "shards": "others debug-netcoredbg", "timeout": 70 },
             { "os": "windows-latest", "shard": "shell-1", "shards": "shell-1", "timeout": 50 },
             { "os": "windows-latest", "shard": "shell-2", "shards": "shell-2", "timeout": 50 },
             { "os": "windows-latest", "shard": "shell-3", "shards": "shell-3", "timeout": 50 },
+            { "os": "windows-latest", "shard": "shell-4", "shards": "shell-4", "timeout": 50 },
             { "os": "windows-latest", "shard": "others", "shards": "others debug-netcoredbg", "timeout": 70 },
-            { "os": "macos-latest", "shard": "all", "shards": "shell-1 shell-2 shell-3 others debug-netcoredbg", "timeout": 150 },
+            { "os": "macos-latest", "shard": "all", "shards": "shell-1 shell-2 shell-3 shell-4 others debug-netcoredbg", "timeout": 150 },
             { "os": "ubuntu-24.04-arm", "shard": "debug-codalus", "shards": "debug-codalus", "timeout": 50 }
           ]'
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -277,8 +279,8 @@ jobs:
             echo "Develop's run passed on ${HEAD_SHA::7}, which has all of master: test and smoke run again in the release run on master, not here." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # The tests in shards (eng/ci-test.sh) on separate runners at the same time: the Shell tests in two halves (they take 15
-  # to 25 minutes on their own) and every other project with, after it, debug-netcoredbg, the debugger classes again
+  # The tests in shards (eng/ci-test.sh) on separate runners at the same time: the Shell tests in four parts (15 to
+  # 20 minutes each) and every other project with, after it, debug-netcoredbg, the debugger classes again
   # under netcoredbg, the fallback (M58, ADR 0094: the shards run them under the default, Codalus IDE's own CoreCLR
   # adapter). With the smoke test on a runner of its own, a run takes as long as its longest job, not the sum of them
   # (it took 55 minutes on Windows). Linux arm64 runs those classes alone, under the Codalus debugger (debug-codalus,
@@ -385,6 +387,12 @@ jobs:
         shell: bash
         timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 40 }}
         run: bash eng/ci-test.sh shell-3
+      # The fourth (eng/ci-shell-fourth.txt): Windows' shell-1 ran out of its 40 minutes again (run 53132314250).
+      - name: Test (shell-4)
+        if: contains(format(' {0} ', matrix.shards), ' shell-4 ')
+        shell: bash
+        timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 40 }}
+        run: bash eng/ci-test.sh shell-4
       - name: Test (others)
         if: contains(format(' {0} ', matrix.shards), ' others ')
         shell: bash

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Runs one shard of the tests (CI runs the shards on separate runners at the same time, and macOS all five in one job;
+# Runs one shard of the tests (CI runs the shards on separate runners at the same time, and macOS all six in one job;
 # pipeline.yml):
-#   shell-1  the Shell tests but the classes listed in eng/ci-shell-second-half.txt and eng/ci-shell-third.txt
+#   shell-1  the Shell tests but the classes listed for the other three
 #   shell-2  the classes of eng/ci-shell-second-half.txt
 #   shell-3  the classes of eng/ci-shell-third.txt
+#   shell-4  the classes of eng/ci-shell-fourth.txt
 #   others   every other test project (CI runs debug-netcoredbg after it, in the same job)
 #   debug-netcoredbg  the debugger classes in eng/ci-debug-parity.txt again under netcoredbg, the fallback (M58, ADR
 #                     0094: every other shard runs them under the default, Codalus IDE's own CoreCLR adapter)
@@ -15,7 +16,7 @@
 # Bash 3.2 (macOS): no mapfile, and an empty array is expanded with ${array[@]+"${array[@]}"} under set -u.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/telemetry-optout.sh" # the tools' telemetry opt-outs (M59)
-shard="${1:?shard: shell-1, shell-2, shell-3, others, debug-netcoredbg, debug-codalus or projects}"
+shard="${1:?shard: shell-1, shell-2, shell-3, shell-4, others, debug-netcoredbg, debug-codalus or projects}"
 configuration="${2:-Release}"
 cd "$(dirname "$0")/.."
 
@@ -241,6 +242,13 @@ report() {
       [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && { echo "### Failed tests ($shard, ${RUNNER_OS:-?})"; echo; echo "$failed" | sed 's/^/- /'; echo; echo "Investigate before re-running: docs/ci-flakes.md."; } >> "$GITHUB_STEP_SUMMARY"
     fi
   fi
+  # A Shell shard near its step's limit, before a slow runner reaches it (Windows' shell-1, which every new class goes
+  # into, grew from 26 to 38 minutes in two weeks and then ran out of its 40; run 53132314250).
+  local most=30
+  [[ "${RUNNER_OS:-}" == "macOS" ]] && { [[ "$shard" == shell-1 ]] && most=45 || most=24; }
+  if [[ "${GITHUB_ACTIONS:-}" == "true" && "$shard" == shell-* && $((SECONDS / 60)) -ge "$most" ]]; then
+    echo "::warning title=$shard on ${RUNNER_OS:-?}::$shard took $((SECONDS / 60)) minutes, close to its step's limit: rebalance the Shell shards with eng/ci-shell-balance.py."
+  fi
   local failures
   failures="$(find "$msbuild_debug" -name 'MSBuild_*.failure.txt' 2>/dev/null)"
   if [[ -n "$failures" ]]; then
@@ -305,21 +313,23 @@ classes_of() {
   done < "$1"
 }
 
-# A class in both lists would run twice and never in shell-1's place: the lists say which shard, once.
-twice="$(sort <(classes_of eng/ci-shell-second-half.txt) <(classes_of eng/ci-shell-third.txt) | uniq -d)"
+# A class in two lists would run twice and never in shell-1's place: the lists say which shard, once.
+lists=(eng/ci-shell-second-half.txt eng/ci-shell-third.txt eng/ci-shell-fourth.txt)
+twice="$(for list in "${lists[@]}"; do classes_of "$list"; done | sort | uniq -d)"
 if [[ -n "$twice" ]]; then
-  echo "::error::In both eng/ci-shell-second-half.txt and eng/ci-shell-third.txt: $twice" >&2
+  echo "::error::In more than one of ${lists[*]}: $twice" >&2
   exit 1
 fi
 
 case "$shard" in
-  shell-1|shell-2|shell-3)
-    # shell-2 and shell-3 run the classes of their lists; shell-1 every other class, so a new class runs somewhere.
+  shell-1|shell-2|shell-3|shell-4)
+    # shell-2, shell-3 and shell-4 run the classes of their lists; shell-1 every other class, so a new class runs somewhere.
     filters=()
     case "$shard" in
-      shell-1) while IFS= read -r class; do filters+=(--filter-not-class "Codalus.Shell.Tests.$class"); done < <(classes_of eng/ci-shell-second-half.txt; classes_of eng/ci-shell-third.txt) ;;
+      shell-1) while IFS= read -r class; do filters+=(--filter-not-class "Codalus.Shell.Tests.$class"); done < <(for list in "${lists[@]}"; do classes_of "$list"; done) ;;
       shell-2) while IFS= read -r class; do filters+=(--filter-class "Codalus.Shell.Tests.$class"); done < <(classes_of eng/ci-shell-second-half.txt) ;;
       shell-3) while IFS= read -r class; do filters+=(--filter-class "Codalus.Shell.Tests.$class"); done < <(classes_of eng/ci-shell-third.txt) ;;
+      shell-4) while IFS= read -r class; do filters+=(--filter-class "Codalus.Shell.Tests.$class"); done < <(classes_of eng/ci-shell-fourth.txt) ;;
     esac
     # Every test is listed as it ends, so a shard that stalls shows how far it got next to the memory lines above.
     dotnet test --project tests/Codalus.Shell.Tests --output detailed "${common[@]}" "${filters[@]}" >> "$console" 2>&1

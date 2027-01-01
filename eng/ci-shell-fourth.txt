@@ -1,0 +1,36 @@
+# The Shell test classes CI runs in its fourth Shell shard (eng/ci-test.sh shell-4); eng/ci-shell-second-half.txt and
+# eng/ci-shell-third.txt list shell-2's and shell-3's, and every other class, new ones too, runs in shell-1. A class is in
+# one list at most.
+# Made after Windows' shell-1 reached its step's 40 minutes with no test failed (develop's dry run 53132314250,
+# 2027-01-01, docs/ci-flakes.md): every class of a month had gone into it. Rebalancing three shards left it 30 minutes
+# of tests on a typical Windows runner, and a slow one takes 1.3 times as long, because macOS stops shell-2 and shell-3
+# at 30 minutes. Chosen by eng/ci-shell-balance.py from runs 53120044127 and 52895354337.
+AiConsoleTests
+BlazorTests
+CodeLensStyleTests
+CodeSearchTests
+ContinuousTestingShellTests
+DebugSessionsTests
+DefaultToolWindowPlacementTests
+DependencyAuditShellTests
+DiffDocumentTests
+EditorInsightsRetryTests
+FloodResponsivenessTests
+GitChangesMenuTests
+IdeToolsRuntimeShellTests
+MauiPreviewerShellTests
+MobileShellTests
+Net11Tests
+NewInstanceWebShellTests
+PackageManagerReadabilityTests
+ProfilerShellTests
+ProfilerToolsShellTests
+ProjectSystemDepthTests
+RequestsWindowTests
+ShellCollectionTests
+SolutionExplorerFolderViewTests
+SolutionExplorerGeneratorTests
+SolutionExplorerShowAllFilesTests
+SweepFindingsTests
+WinFormsDesignerShellTests
+XamlBreakpointShellTests
