@@ -257,6 +257,8 @@ submitted by hand**, and until winget's moderators merge it the `winget` job ski
 1. Take `winget-manifests-X.Y.Z.zip` from a stable release, unzip it, and check it on Windows: `winget validate
    --manifest <folder>`, and `winget install --manifest <folder>` (after `winget settings --enable LocalManifestFiles`)
    in a Windows Sandbox or a virtual machine.
+   winget's moderators refuse manifests of an old schema (`ManifestVersion`; 1.12 was the oldest accepted in January
+   2027), so move the three templates to the newest one first if they're behind.
 2. Submit it with [wingetcreate](https://github.com/microsoft/winget-create): `wingetcreate submit --prtitle "New
    package: Codalus.Codalus version X.Y.Z" <folder>`, with the token below in `WINGET_CREATE_GITHUB_TOKEN` (or
    `wingetcreate token --store`, once).
