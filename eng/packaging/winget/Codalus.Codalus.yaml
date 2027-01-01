@@ -5,4 +5,4 @@ PackageIdentifier: Codalus.Codalus
 PackageVersion: {{VERSION}}
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
