@@ -28,6 +28,9 @@ internal sealed partial class SmokeTest
             "the Endpoints Explorer lists the gRPC methods: " + (shell.Endpoints.Status ?? string.Join(", ", shell.Endpoints.Endpoints.Select(e => e.Route))), 240).ConfigureAwait(true);
         var editor = await OpenAsync(http).ConfigureAwait(true);
         Check(editor.HttpMargin.RequestLines.Count == 4, "the .http file shows four send glyphs");
+        // The calls below would also work by the server's reflection, which hid a compiler that wasn't found on macOS (nightly 53103858732).
+        var (described, errors) = await shell.Http.Schemas!.FindAsync(http, "contoso.catalog.Catalog", CancellationToken.None).ConfigureAwait(true);
+        Check(described is not null, "the .proto file describes the service: " + string.Join(' ', errors));
         await shell.StartWithoutDebuggingAsync().ConfigureAwait(true);
         try
         {

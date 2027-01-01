@@ -10,7 +10,8 @@ namespace Codalus.Workbench.Tests;
 /// <summary>samples/Grpc/Catalog copied to a temp folder and built once: a real gRPC server with Google's own protobuf.</summary>
 public sealed class GrpcServerFixture : IAsyncLifetime
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "codalus-grpc-" + Guid.NewGuid().ToString("N"));
+    // By its real path: macOS's temp folder is a link, and Grpc.Tools' build doesn't find a .proto file's import under one.
+    private readonly string _root = Path.Combine(Codalus.Platform.RealPath.Resolve(Path.GetTempPath()), "codalus-grpc-" + Guid.NewGuid().ToString("N"));
     private Process? _process;
 
     public string Folder => Path.Combine(_root, "Catalog");
@@ -252,6 +253,24 @@ public class GrpcTests(GrpcServerFixture server) : IClassFixture<GrpcServerFixtu
 
         var none = await ProtoCompiler.CompileAsync([file], [server.Folder], Path.Combine(server.Folder, "no-packages"), Token);
         Assert.Contains("Grpc.Tools", none.Error, StringComparison.Ordinal);
+    }
+
+    /// <summary>The package's compiler for macOS was for Intel, and has been one for both processors since 2.85: no Mac found that one (nightly 53103858732).</summary>
+    [Theory]
+    [InlineData("macosx_universal", "macosx_x64", "2.85.0")]
+    [InlineData("macosx_x64", "macosx_universal", "2.85.0")]
+    [InlineData("macosx_x64", "linux_x64", "2.72.0")]
+    public void The_compiler_for_macOS_is_found_under_either_name(string newest, string older, string expected)
+    {
+        var packages = Path.Combine(server.Folder, "packages-" + Guid.NewGuid().ToString("N"));
+        foreach (var (version, platform) in new[] { ("2.72.0", expected == "2.72.0" ? newest : older), ("2.85.0", expected == "2.72.0" ? older : newest) })
+        {
+            var tools = Directory.CreateDirectory(Path.Combine(packages, "grpc.tools", version, "tools", platform));
+            File.WriteAllText(Path.Combine(tools.FullName, "protoc"), string.Empty);
+        }
+
+        var found = ProtoCompiler.Find(packages, System.Runtime.InteropServices.OSPlatform.OSX);
+        Assert.Equal(Path.Combine(packages, "grpc.tools", expected, "tools", newest, "protoc"), found?.Protoc);
     }
 }
 

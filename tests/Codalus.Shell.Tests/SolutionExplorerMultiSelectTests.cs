@@ -122,7 +122,10 @@ public sealed class SolutionExplorerMultiSelectTests
         Assert.Equal(["Two.cs"], o.Selected);
         Assert.Equal("file", o.Context("explorerItemKind"));
 
-        // Shift+click selects the rows from the last one, in the tree's order, and Shift+Up takes the last away.
+        // Shift+click selects the rows from the last one, in the tree's order, and Shift+Up takes the last away. Another row
+        // is clicked first: a second click on One.cs at once is a double-click on a fast machine, which opens it, and its
+        // editor took the keys below (nightly 53103858732).
+        o.Click(o.File("Three.cs"));
         o.Click(o.File("One.cs"));
         o.Click(o.File("Two.cs"), RawInputModifiers.Shift);
         Assert.Equal(["One.cs", "Program.cs", "Three.cs", "Two.cs"], o.Selected);
@@ -141,7 +144,7 @@ public sealed class SolutionExplorerMultiSelectTests
 
         // Ctrl+A: the files and folders beside it, not the project's Dependencies nor what is in another project.
         o.F.Press(Key.A, RawInputModifiers.Control);
-        Assert.Contains("Aaa", o.Selected);
+        Assert.True(o.Selected.Contains("Aaa"), $"Selected: {string.Join(", ", o.Selected)}; the focus is on {o.F.Window.FocusManager?.GetFocusedElement()}.");
         Assert.Contains("One.cs", o.Selected);
         Assert.DoesNotContain("Greeter.cs", o.Selected);
         Assert.All(o.Explorer.SelectedRows, r => Assert.True(r.Node.Kind is ExplorerNodeKind.File or ExplorerNodeKind.Folder));

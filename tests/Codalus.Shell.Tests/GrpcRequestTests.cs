@@ -44,7 +44,8 @@ public sealed class GrpcRequestTests
             text.Insert(text.TextLength, "\n###\n\nGRPC {{Catalog_HostAddress}}/contoso.catalog.Catalog");
             editor.Controller.Editor.CaretOffset = text.TextLength;
             editor.Controller.Editor.TextArea.PerformTextInput("/");
-            await ShellFixture.PumpUntil(() => editor.Controller.CompletionWindow?.CompletionList.CompletionData.Any(d => d.Text == "PriceProducts") == true, seconds: 60);
+            await ShellFixture.PumpUntil(() => editor.Controller.CompletionWindow?.CompletionList.CompletionData.Any(d => d.Text == "PriceProducts") == true, seconds: 60,
+                () => "the Language output says: " + f.Shell.LanguageLog.GetText());
             editor.Controller.CompletionWindow!.Close();
             text.Insert(text.TextLength, "GetProduct\n\n{ }");
             editor.Controller.Editor.CaretOffset = text.TextLength - 1;

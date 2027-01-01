@@ -58,7 +58,10 @@ public static class ProtoCompiler
     }
 
     /// <summary>The newest restored <c>Grpc.Tools</c>' compiler for this machine, and the folder of protobuf's own types.</summary>
-    internal static (string Protoc, string Include)? Find(string packages)
+    internal static (string Protoc, string Include)? Find(string packages) =>
+        Find(packages, OperatingSystem.IsWindows() ? OSPlatform.Windows : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux);
+
+    internal static (string Protoc, string Include)? Find(string packages, OSPlatform system)
     {
         var folder = Path.Combine(packages, "grpc.tools");
         if (!Directory.Exists(folder))
@@ -66,14 +69,15 @@ public static class ProtoCompiler
             return null;
         }
 
-        // Its macOS and Windows compilers run on Arm through the system's emulation, as in a build.
-        var platform = OperatingSystem.IsWindows() ? (RuntimeInformation.OSArchitecture == Architecture.X86 ? "windows_x86" : "windows_x64")
-            : OperatingSystem.IsMacOS() ? "macosx_x64"
-            : RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "linux_arm64" : "linux_x64";
-        var name = OperatingSystem.IsWindows() ? "protoc.exe" : "protoc";
+        // Windows on Arm runs the x64 compiler through the system's emulation, as in a build. On macOS the package had one
+        // for Intel, which Apple silicon runs through Rosetta, and has had one for both since 2.85 (nightly 53103858732).
+        string[] platforms = system == OSPlatform.Windows ? [RuntimeInformation.OSArchitecture == Architecture.X86 ? "windows_x86" : "windows_x64"]
+            : system == OSPlatform.OSX ? ["macosx_universal", "macosx_x64"]
+            : [RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "linux_arm64" : "linux_x64"];
+        var name = system == OSPlatform.Windows ? "protoc.exe" : "protoc";
         return Directory.EnumerateDirectories(folder)
             .OrderByDescending(d => Version.TryParse(Path.GetFileName(d).Split('-')[0], out var version) ? version : new Version(0, 0))
-            .Select(d => (Protoc: Path.Combine(d, "tools", platform, name), Include: Path.Combine(d, "build", "native", "include")))
+            .SelectMany(d => platforms.Select(p => (Protoc: Path.Combine(d, "tools", p, name), Include: Path.Combine(d, "build", "native", "include"))))
             .Where(t => File.Exists(t.Protoc))
             .Select(t => ((string, string)?)t)
             .FirstOrDefault();
