@@ -354,6 +354,11 @@ jobs:
       - name: Stack traces for a hang (dotnet-stack)
         # The test watchdog prints a hanging test's stacks with it (tests/Shared/TestWatchdog.cs, eng/ci-test.sh).
         run: dotnet tool install -g dotnet-stack || true
+      - name: A dump if Godot crashes (Windows)
+        # Godot crashed once before it wrote a line (run 53055114178): the next time its stacks are in the log.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: eng/godot-crash-dumps.ps1 -Keep artifacts/test-results/godot-crashes
       # One step per shard of matrix.shards, in the order macOS runs them all. A shard runs only when the ones before it
       # passed: the first failure stops the run (the last step), so the rest wouldn't finish anyway.
       # A hang is reported and ended by 15 minutes (eng/ci-test.sh): a step's limit is the last resort, leaving the job time
@@ -426,6 +431,11 @@ jobs:
           # BSD ps (macOS) has no --sort: sort by the CPU column instead.
           ps -eo pid,ppid,etime,pcpu,rss,args | sort -k4 -nr | head -25 | cut -c1-240 || true
           df -h / /tmp | uniq
+      - name: Stacks in Godot's crash dumps
+        if: (failure() || cancelled()) && runner.os == 'Windows' && hashFiles('artifacts/test-results/godot-crashes/*.dmp') != ''
+        shell: pwsh
+        timeout-minutes: 8
+        run: eng/godot-crash-dumps.ps1 -Read artifacts/test-results/godot-crashes
       - name: Stacks in the hang dumps
         # HangDump's dumps, read here (on the OS that wrote them) in case the watchdog's dotnet-stack got nothing.
         if: (failure() || cancelled()) && hashFiles('artifacts/test-results/**/*.dmp') != ''

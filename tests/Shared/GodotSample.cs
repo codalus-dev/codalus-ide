@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Codalus.Platform;
 
 namespace Codalus.Tests;
@@ -62,13 +63,14 @@ internal static class GodotSample
     /// <summary>Runs a program to its end within 5 minutes; fails the test with its output when it doesn't succeed.</summary>
     public static async Task<string> RunAsync(string program, IReadOnlyList<string> arguments, string directory, CancellationToken cancellationToken)
     {
-        using var process = Process.Start(new ProcessStartInfo(program, arguments)
+        var elapsed = Stopwatch.StartNew();
+        using var process = Start(new ProcessStartInfo(program, arguments)
         {
             WorkingDirectory = directory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-        })!;
+        });
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = process.StandardError.ReadToEndAsync(cancellationToken);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -84,9 +86,34 @@ internal static class GodotSample
         }
 
         var text = await output + await error;
-        Assert.True(process.ExitCode == 0, $"{Path.GetFileName(program)} {string.Join(' ', arguments)} exited with {process.ExitCode}:\n{text}");
+        Assert.True(process.ExitCode == 0, $"{Path.GetFileName(program)} {string.Join(' ', arguments)} exited with {process.ExitCode} (0x{process.ExitCode:X8}) after {elapsed.ElapsedMilliseconds} ms:\n{text}");
         return text;
     }
+
+    /// <summary>
+    /// Starts the program with Windows' default error mode, which a program inherits: Git Bash, which runs the tests in CI,
+    /// turns crash reports off in its own, and then a crash leaves no dump (<c>eng/godot-crash-dumps.ps1</c>, run 53055114178).
+    /// </summary>
+    private static Process Start(ProcessStartInfo info)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return Process.Start(info)!;
+        }
+
+        var mode = SetErrorMode(0);
+        try
+        {
+            return Process.Start(info)!;
+        }
+        finally
+        {
+            _ = SetErrorMode(mode);
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
 
     private static void Copy(string source, string target)
     {
