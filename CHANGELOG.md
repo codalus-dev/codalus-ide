@@ -22,6 +22,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 - **Fixed: selected text was hard to read in the light themes** ([#1013](https://github.com/codalus-dev/codalus-ide/issues/1013)): text boxes, and text you can select elsewhere, filled a selection with the system's accent color and kept the text dark, as in Classic's Blue and Light. Selected text is now the theme's accent with the text color that goes on it, white in the light themes. The Output window, the Debug Console and C# Interactive select in the code editor's color.
 - **Fixed**: After a command from a right-click menu had asked its question (Delete in Solution Explorer, for example), the arrow keys did nothing in the list until you clicked a row again.
 - **Safer MySQL and MariaDB connections on Windows** ([user guide](docs/user-guide/data.md)): the driver moves to MySqlConnector 3.1.1, a security fix. A connection string with `SslMode=VerifyFull` and a certificate authority (`SslCa`) accepted a certificate made for another server.
+- **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the templates connect Claude 0.120.1 (it was 0.119.2) and Grok Build 1.0.124 (it was 1.0.122), the ACP registry's versions on 2027-01-01.
 
 ## 1.8.0
 
