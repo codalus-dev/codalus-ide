@@ -247,7 +247,7 @@ internal sealed partial class SmokeTest
         shell.Debugger.Breakpoints.Set(new BreakpointSpec(geometry, line, Condition: "shapes.Length = 2 && not shapes.IsEmpty"));
         try
         {
-            shell.Run("debug.start");
+            await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
             await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.ActiveEditor?.Controller?.CurrentDebugLine() == line,
                 () => "the F# condition stops the program; Debug Console:\n" + Tail(shell.DebugLog.GetText(), 1500), 300).ConfigureAwait(true);
             shell.Layout.ShowToolWindow(VariablesViewModel.LocalsWindowId, focus: false);

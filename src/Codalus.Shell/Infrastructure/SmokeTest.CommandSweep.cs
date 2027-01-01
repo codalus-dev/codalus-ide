@@ -738,7 +738,7 @@ internal sealed partial class SmokeTest
         shell.Debugger.Breakpoints.Toggle(_sweepProgram, line);
         var sawActive = false;
         var seen = new List<string>();
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         var clock = Stopwatch.StartNew();
         while (shell.Debugger.State != DebugState.Stopped && !(sawActive && !shell.Debugger.IsActive) && clock.Elapsed < TimeSpan.FromSeconds(180))
         {
