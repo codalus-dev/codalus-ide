@@ -147,7 +147,8 @@ public sealed partial class ShellHost
         MutationResults.Scope(scope);
         Mutations.Begin(DateTimeOffset.Now);
         var tests = new MutationTests(MutationToolRunner);
-        List<string> failures = [];
+        List<string> messages = [];
+        var failed = false;
         for (var i = 0; i < runs.Count; i++)
         {
             var request = runs[i];
@@ -164,17 +165,23 @@ public sealed partial class ShellHost
             MutationChannel.AppendLine($"> {request.TestProject} ({code})");
             try
             {
-                Mutations.Add(request.Project!, await tests.RunAsync(tool, request, MutationChannel.AppendLine, cancellationToken).ConfigureAwait(true));
+                var report = await tests.RunAsync(tool, request, MutationChannel.AppendLine, cancellationToken).ConfigureAwait(true);
+                Mutations.Add(request.Project!, report);
+                if (report.FailingTests > 0)
+                {
+                    messages.Add(Localizer.Format("msg.mutation.failingTests", "{0} has tests that already fail ({1}), so the score may be too low. Fix them, then run again.", by, report.FailingTests));
+                }
             }
             catch (MutationRunException ex)
             {
                 // The others may still run: a project the tool can't build doesn't cost their results.
                 MutationChannel.AppendLine(ex.Message);
-                failures.Add(Localizer.Format("msg.mutation.runFailed", "{0} with {1}: {2}", code, by, ex.Message));
+                messages.Add(Localizer.Format("msg.mutation.runFailed", "{0} with {1}: {2}", code, by, ex.Message));
+                failed = true;
             }
         }
 
-        MutationResults.End(failures.Count > 0 ? string.Join(Environment.NewLine, failures) : null, failed: failures.Count > 0);
+        MutationResults.End(messages.Count > 0 ? string.Join(Environment.NewLine, messages.Distinct()) : null, failed, warning: messages.Count > 0);
     }
 
     /// <summary>

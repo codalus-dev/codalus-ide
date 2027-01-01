@@ -252,7 +252,8 @@ the same when some were added, removed or changed. Select a place to see its cod
   two places, pick the other one from the menu.
 - **Extract Method…** makes the code a method and calls it in every place of the same type and file that does the same,
   with each place's own arguments. You name it and see the changes first. Places in other types, and places that do
-  something else, stay as they are, and the dialog lists them. Undo takes it all back.
+  something else, stay as they are, and the dialog lists them. Code that can't be a method by itself, such as code with a
+  `yield`, isn't extracted, and the window says so. Undo takes it all back.
 
 A copy has at least 6 statements. Choose another number in the window's toolbar, where you can also leave out the copies
 with small edits. Both are settings too (**Duplicate Code** in Options).

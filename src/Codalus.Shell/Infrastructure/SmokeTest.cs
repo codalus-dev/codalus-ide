@@ -950,7 +950,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         }, "testing.run").ConfigureAwait(true);
 
         // M81 (ADR 0164): the real Stryker.NET, the solution's own tool, restored from nuget.org.
-        await StepAsync("testing.mutation", "M81", "Run Mutation Tests on All Code runs Stryker.NET from the solution's tool manifest: Mutation Results lists the change in Calculator.Unused that no test runs, and shows it as a diff", async () =>
+        await StepAsync("testing.mutation", "M81", "Run Mutation Tests on All Code runs Stryker.NET from the solution's tool manifest: Mutation Results lists the change in Calculator.Unused that no test runs, says that a test already failed, and shows the change as a diff", async () =>
         {
             Directory.CreateDirectory(Path.Combine(_testing, ".config"));
             await File.WriteAllTextAsync(Path.Combine(_testing, ".config", "dotnet-tools.json"), """{ "version": 1, "isRoot": true, "tools": { "dotnet-stryker": { "version": "5.2.0", "commands": ["dotnet-stryker"] } } }""").ConfigureAwait(true);
@@ -959,7 +959,8 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             // (MutationTests says what to install): there the step takes the Microsoft.Testing.Platform project.
             var tests = OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "XunitV3Tests" : "XunitV2Tests";
             await shell.RunMutationTestsAsync(everything: true, Path.Combine(_testing, "tests", tests, tests + ".csproj")).ConfigureAwait(true);
-            Check(results.Message is null, $"the run succeeded ({results.Message})");
+            // Both projects have a test that fails on purpose: the results come with a warning that it did.
+            Check(results.Message?.StartsWith($"{tests} has tests that already fail (1)", StringComparison.Ordinal) == true, $"the run succeeded and says that a test already failed ({results.Message})");
             var unused = results.Rows.FirstOrDefault(r => r.Mutant is { Status: Workbench.Testing.MutantStatus.NoCoverage, Original: "a * 3" })
                 ?? throw new SmokeFailure($"no change of Unused is listed: {string.Join(" | ", results.Rows.Select(r => r.AccessibleName))}; {results.Summary}");
             results.Selected = unused;

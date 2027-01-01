@@ -27,6 +27,7 @@ Coverage says which lines the tests run, not whether they would notice a change 
 
 - C# only: Stryker.NET changes no F# or Visual Basic code.
 - A score under the project's own threshold isn't a failed run: the report is what counts, not the exit code.
+- Tests that fail before any change are said with the results, and so is each change that only they run: nothing can notice it. The score stays Stryker.NET's. Their number is only in its log, and so are those changes in a run on what changed, so both are read from there.
 - A project that the tool can't build is named with its error, and the others still run.
 - The results are of the code as it was: a diff of a change whose code was edited since says so instead of guessing.
 

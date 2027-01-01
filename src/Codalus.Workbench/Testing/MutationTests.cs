@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Codalus.Workbench.Localization;
@@ -55,6 +56,8 @@ public sealed partial class MutationTests(ToolProcessRunner run)
         try
         {
             var problems = new List<string>();
+            var failing = 0;
+            var onlyFailingTests = new HashSet<string>(StringComparer.Ordinal);
             var exit = await run(
                 tool with { Arguments = [.. tool.Arguments, .. Arguments(request, output)], WorkingDirectory = Path.GetDirectoryName(request.TestProject) },
                 line =>
@@ -63,6 +66,14 @@ public sealed partial class MutationTests(ToolProcessRunner run)
                     if (Problem().Match(text) is { Success: true } problem)
                     {
                         problems.Add(problem.Groups[1].Value);
+                    }
+                    else if (FailingTests().Match(text) is { Success: true } tests)
+                    {
+                        failing = int.Parse(tests.Groups[1].ValueSpan, CultureInfo.InvariantCulture);
+                    }
+                    else if (OnlyFailingTests().Match(text) is { Success: true } mutant)
+                    {
+                        onlyFailingTests.Add(mutant.Groups[1].Value);
                     }
 
                     onLine?.Invoke(text);
@@ -83,7 +94,7 @@ public sealed partial class MutationTests(ToolProcessRunner run)
 
             try
             {
-                return MutationReport.Parse(await File.ReadAllTextAsync(report, cancellationToken).ConfigureAwait(false));
+                return MutationReport.Parse(await File.ReadAllTextAsync(report, cancellationToken).ConfigureAwait(false), onlyFailingTests) with { FailingTests = failing };
             }
             catch (JsonException ex)
             {
@@ -117,4 +128,11 @@ public sealed partial class MutationTests(ToolProcessRunner run)
     /// <summary><c>[05:22:56 ERR] …</c>, as its log writes errors.</summary>
     [GeneratedRegex(@"^\[\d\d:\d\d:\d\d (?:ERR|FTL)\] (.+)$")]
     private static partial Regex Problem();
+
+    /// <summary>Tests that fail before any change. It's nowhere in the report.</summary>
+    [GeneratedRegex(@"^\[\d\d:\d\d:\d\d WRN\] (\d{1,9}) tests are failing\.")]
+    private static partial Regex FailingTests();
+
+    [GeneratedRegex(@"^\[\d\d:\d\d:\d\d INF\] Mutant (\d+) is only covered by failing tests\.")]
+    private static partial Regex OnlyFailingTests();
 }

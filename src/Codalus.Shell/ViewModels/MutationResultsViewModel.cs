@@ -35,8 +35,8 @@ public sealed class MutationRowViewModel(string key, int depth, string label, st
     public string Icon => Mutant switch
     {
         null => Path is null ? "package" : "file",
+        { OnlyFailingTests: true } or { Status: MutantStatus.NoCoverage } => "eye-off",
         { Status: MutantStatus.Survived } => "warning",
-        { Status: MutantStatus.NoCoverage } => "eye-off",
         { IsDetected: true } => "check-circle",
         _ => "info",
     };
@@ -95,6 +95,7 @@ public sealed class MutationResultsViewModel : ObservableObject
     private string? _message;
     private string? _scope;
     private bool _failed;
+    private bool _warning;
     private bool _offersAll;
     private bool _showAll;
     private bool _refreshQueued;
@@ -188,6 +189,13 @@ public sealed class MutationResultsViewModel : ObservableObject
         private set => SetField(ref _failed, value);
     }
 
+    /// <summary>Whether <see cref="Message"/> has the warning's icon: a failure, or results that say less than they seem to.</summary>
+    public bool IsWarning
+    {
+        get => _warning;
+        private set => SetField(ref _warning, value);
+    }
+
     /// <summary>Whether the message is answered by running on all code.</summary>
     public bool OffersAll
     {
@@ -278,6 +286,7 @@ public sealed class MutationResultsViewModel : ObservableObject
     {
         Message = null;
         IsFailure = false;
+        IsWarning = false;
         OffersAll = false;
         ProgressText = Localizer.Get("msg.mutation.starting", "Starting…");
     }
@@ -288,9 +297,10 @@ public sealed class MutationResultsViewModel : ObservableObject
     internal void Scope(string scope) => _scope = scope;
 
     /// <summary>The run ended, with why it has no results or not all of them.</summary>
-    internal void End(string? message, bool failed = false, bool offerAll = false)
+    internal void End(string? message, bool failed = false, bool offerAll = false, bool warning = false)
     {
         IsFailure = failed;
+        IsWarning = failed || warning;
         OffersAll = offerAll;
         Message = message;
         ProgressText = null;
@@ -346,7 +356,7 @@ public sealed class MutationResultsViewModel : ObservableObject
                 if (openFile)
                 {
                     rows.AddRange(mutants.Select(m => new MutationRowViewModel(
-                        $"{key}|{m.Start.Line}:{m.Start.Character}-{m.End.Line}:{m.End.Character}|{m.Mutator}|{m.Replacement}", 2, Describe(m), Localizer.Format("msg.mutation.line", "line {0} · {1}", m.Start.Line + 1, StatusText(m.Status)), default, m, file.Path, false, false)));
+                        $"{key}|{m.Start.Line}:{m.Start.Character}-{m.End.Line}:{m.End.Character}|{m.Mutator}|{m.Replacement}", 2, Describe(m), Localizer.Format("msg.mutation.line", "line {0} · {1}", m.Start.Line + 1, StatusText(m)), default, m, file.Path, false, false)));
                 }
             }
         }
@@ -391,8 +401,9 @@ public sealed class MutationResultsViewModel : ObservableObject
         return string.Join('\n', lines.Select((line, i) => i == 0 ? line : line[Math.Min(line.TakeWhile(c => c is ' ' or '\t').Count(), column)..]));
     }
 
-    internal static string StatusText(MutantStatus status) => status switch
+    internal static string StatusText(Mutant mutant) => mutant.Status switch
     {
+        MutantStatus.Survived when mutant.OnlyFailingTests => Localizer.Get("msg.mutation.statusOnlyFailing", "only failing tests run it"),
         MutantStatus.Survived => Localizer.Get("msg.mutation.statusSurvived", "survived"),
         MutantStatus.NoCoverage => Localizer.Get("msg.mutation.statusNoCoverage", "no test runs it"),
         MutantStatus.Killed => Localizer.Get("msg.mutation.statusKilled", "noticed"),
@@ -402,11 +413,12 @@ public sealed class MutationResultsViewModel : ObservableObject
 
     private static string Explain(Mutant mutant) => mutant.Status switch
     {
+        MutantStatus.Survived when mutant.OnlyFailingTests => Localizer.Get("msg.mutation.explainOnlyFailing", "Every test that runs this code already fails without the change, so none can notice it. Fix those tests, then run the mutation tests again."),
         MutantStatus.Survived => Localizer.Get("msg.mutation.explainSurvived", "Every test still passes with this change. Add an assertion that fails with it, unless the change makes no difference."),
         MutantStatus.NoCoverage => Localizer.Get("msg.mutation.explainNoCoverage", "No test runs this code."),
         MutantStatus.Killed when mutant.KilledBy.Count > 0 => Localizer.Format("msg.mutation.explainKilled", "Noticed by {0}.", string.Join(", ", mutant.KilledBy)),
         MutantStatus.Timeout => Localizer.Get("msg.mutation.explainTimeout", "The tests ran into their time limit with this change, which counts as noticed."),
-        MutantStatus.Killed => StatusText(mutant.Status),
+        MutantStatus.Killed => StatusText(mutant),
         _ => mutant.Reason ?? Localizer.Get("msg.mutation.explainUntested", "This change couldn't be tested."),
     };
 

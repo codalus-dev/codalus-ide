@@ -25,7 +25,7 @@
     <TextBlock DockPanel.Dock="Top" Classes="muted small" Margin="8,0,8,4" TextWrapping="Wrap" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasMessage}" Margin="8,4,8,6" Spacing="4">
       <DockPanel>
-        <controls:Icon DockPanel.Dock="Left" Kind="warning" Margin="0,1,6,0" VerticalAlignment="Top" IsVisible="{Binding IsFailure}" />
+        <controls:Icon DockPanel.Dock="Left" Kind="warning" Margin="0,1,6,0" VerticalAlignment="Top" IsVisible="{Binding IsWarning}" />
         <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
       </DockPanel>
       <Button Classes="link" HorizontalAlignment="Left" Content="{l:T mutationResults.runAll}" IsVisible="{Binding OffersAll}" Command="{Binding RunAllCommand}" />

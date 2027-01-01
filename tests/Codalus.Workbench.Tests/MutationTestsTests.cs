@@ -67,6 +67,36 @@ public sealed class MutationTestsTests
     }
 
     [Fact]
+    public async Task A_run_says_which_tests_failed_before_any_change_and_which_mutants_only_they_run()
+    {
+        // As Stryker.NET 5.2.0 writes it: on all code the report has the reason, on what changed only the log has.
+        static string Mutant(string id, string reason) =>
+            $$"""{ "id": "{{id}}", "mutatorName": "String mutation", "replacement": "\"\"", "status": "Survived", "statusReason": "{{reason}}", "location": { "start": { "line": {{id}}, "column": 1 }, "end": { "line": {{id}}, "column": 4 } } }""";
+        var tests = new MutationTests((command, onLine, _) =>
+        {
+            var reports = Path.Combine(command.Arguments[command.Arguments.ToList().IndexOf("--output") + 1], "reports");
+            Directory.CreateDirectory(reports);
+            File.WriteAllText(Path.Combine(reports, "mutation-report.json"), $$"""{ "files": { "/src/Lib/A.cs": { "source": "", "mutants": [{{Mutant("1", "Only covered by already failing tests.")}}, {{Mutant("20", "Mutant changed compared to target commit")}}, {{Mutant("21", "Mutant changed compared to target commit")}}] } } }""");
+            onLine!("[15:47:30 WRN] 2 tests are failing. Stryker will continue but outcome will be impacted.");
+            onLine("[15:47:33 INF] Mutant 20 is only covered by failing tests.");
+            return Task.FromResult(0);
+        });
+
+        var report = await tests.RunAsync(new("stryker", []), new("/src/T/T.csproj"), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, report.FailingTests);
+        Assert.Equal([("1", true), ("20", true), ("21", false)], Assert.Single(report.Files).Mutants.Select(m => (m.Id, m.OnlyFailingTests)));
+        Assert.Equal(3, report.Counts.Survived); // the score stays what Stryker.NET says
+
+        // Another test project whose tests pass says more about the same change.
+        var store = new MutationStore();
+        store.Begin(DateTimeOffset.UnixEpoch);
+        store.Add("/src/Lib/Lib.csproj", report);
+        store.Add("/src/Lib/Lib.csproj", new([new("/src/Lib/A.cs", [Assert.Single(report.Files).Mutants[0] with { OnlyFailingTests = false }])]));
+        Assert.False(store.UndetectedIn("/src/Lib/A.cs")[0].OnlyFailingTests);
+    }
+
+    [Fact]
     public async Task A_run_without_a_report_says_what_the_tool_said_and_a_cancelled_one_is_cancelled()
     {
         var failing = new MutationTests((_, onLine, _) =>
