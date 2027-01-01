@@ -262,11 +262,11 @@ AI Chat can also run a coding agent that is a program of its own (to use the age
 
 | Agent | What runs | Version | Sign-in | How the test checks it |
 |---|---|---|---|---|
-| Claude | `npx -y @agentclientprotocol/claude-agent-acp@0.119.2` | 0.119.2 | Claude subscription or Anthropic Console account (Claude Code's own login, in the Terminal), an API key (`ANTHROPIC_API_KEY`), or signed in already | Claude reports who is signed in |
+| Claude | `npx -y @agentclientprotocol/claude-agent-acp@0.120.1` | 0.120.1 | Claude subscription or Anthropic Console account (Claude Code's own login, in the Terminal), an API key (`ANTHROPIC_API_KEY`), or signed in already | Claude reports who is signed in |
 | Codex | `npx -y @agentclientprotocol/codex-acp@2.18.0` | 2.18.0 | ChatGPT (your browser), an API key (kept by Codex), or signed in already | the session is refused while signed out |
 | Gemini CLI | `npx -y @google/gemini-cli@0.74.1 --acp` | 0.74.1 | Google account (your browser), a Gemini API key (`GEMINI_API_KEY`), or signed in already | the session is refused while signed out |
 | GitHub Copilot | `npx -y @github/copilot@1.0.129 --acp` | 1.0.129 | a GitHub token (`GH_TOKEN`), or signed in already | not confirmed |
-| Grok Build | `npx -y @xai-official/grok@1.0.123 agent stdio` | 1.0.123 | Grok account (your browser), an xAI API key (`XAI_API_KEY`), or signed in already | the session is refused while signed out |
+| Grok Build | `npx -y @xai-official/grok@1.0.124 agent stdio` | 1.0.124 | Grok account (your browser), an xAI API key (`XAI_API_KEY`), or signed in already | the session is refused while signed out |
 | pi | `npx -y pi-acp@0.0.36` (and pi's own CLI, 0.81 or later) | 0.0.36 | pi's setup in the Terminal, or signed in already | not confirmed |
 | OpenCode | `opencode acp` (install OpenCode first) | tested with 1.19.6 | `opencode auth login` in the Terminal, or signed in already | not confirmed |
 | goose | `goose acp` (install goose first) | tested with 1.64.0 | `goose configure` in the Terminal, or signed in already | not confirmed |
@@ -305,7 +305,7 @@ Connecting isn't possible from a remote window (WSL, SSH, containers): the agent
 
 ```json
 "ai.agents": {
-  "claude": { "command": "npx", "args": ["-y", "@agentclientprotocol/claude-agent-acp@0.119.2"], "secretEnv": ["ANTHROPIC_API_KEY"], "template": "claude@0.119.2" },
+  "claude": { "command": "npx", "args": ["-y", "@agentclientprotocol/claude-agent-acp@0.120.1"], "secretEnv": ["ANTHROPIC_API_KEY"], "template": "claude@0.120.1" },
   "pi": { "command": "npx", "args": ["-y", "pi-acp@0.0.36"] },
   "my-agent": { "command": "/opt/my-agent/bin/my-agent", "args": ["--acp"] }
 }
