@@ -137,8 +137,22 @@ internal static class ExtractDuplicateFeature
             && text.Length - member.Span.End == newText.Length - method.Span.End
             && Same(text, member.Span.End, newText, method.Span.End, text.Length - member.Span.End)
             && await after.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is { } newModel
+            && !BreaksCode(model, member.Span, newModel, TextSpan.FromBounds(newMember.SpanStart, method.Span.End), cancellationToken)
             ? new Extracted(method, newModel, span, member.Span.End, TextSpan.FromBounds(span.Start, callEnd), TextSpan.FromBounds(newMember.Span.End, method.Span.End), newText, type)
             : null;
+    }
+
+    /// <summary>
+    /// Whether the member and its new method have errors that the member didn't: Roslyn extracts a <c>yield</c> into a method
+    /// that returns nothing, for one, without a warning of its own.
+    /// </summary>
+    private static bool BreaksCode(SemanticModel before, TextSpan member, SemanticModel after, TextSpan changed, CancellationToken cancellationToken)
+    {
+        static Dictionary<string, int> Errors(SemanticModel model, TextSpan span, CancellationToken cancellationToken) =>
+            model.GetDiagnostics(span, cancellationToken).Where(d => d.DefaultSeverity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).GroupBy(d => d.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+
+        var had = Errors(before, member, cancellationToken);
+        return Errors(after, changed, cancellationToken).Any(e => e.Value > had.GetValueOrDefault(e.Key));
     }
 
     private static bool Same(SourceText a, int startA, SourceText b, int startB, int length) =>

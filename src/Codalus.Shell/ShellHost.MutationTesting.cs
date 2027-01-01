@@ -147,7 +147,7 @@ public sealed partial class ShellHost
         MutationResults.Scope(scope);
         Mutations.Begin(DateTimeOffset.Now);
         var tests = new MutationTests(MutationToolRunner);
-        List<string> failures = [];
+        List<string> warnings = [];
         for (var i = 0; i < runs.Count; i++)
         {
             var request = runs[i];
@@ -164,17 +164,22 @@ public sealed partial class ShellHost
             MutationChannel.AppendLine($"> {request.TestProject} ({code})");
             try
             {
-                Mutations.Add(request.Project!, await tests.RunAsync(tool, request, MutationChannel.AppendLine, cancellationToken).ConfigureAwait(true));
+                var report = await tests.RunAsync(tool, request, MutationChannel.AppendLine, cancellationToken).ConfigureAwait(true);
+                Mutations.Add(request.Project!, report);
+                if (report.FailingTests > 0)
+                {
+                    warnings.Add(Localizer.Format("msg.mutation.failingTests", "{0} has tests that already fail, without any change ({1}). What only they check counts as not noticed, so the score may be too low. Fix them, then run the mutation tests again.", by, report.FailingTests));
+                }
             }
             catch (MutationRunException ex)
             {
                 // The others may still run: a project the tool can't build doesn't cost their results.
                 MutationChannel.AppendLine(ex.Message);
-                failures.Add(Localizer.Format("msg.mutation.runFailed", "{0} with {1}: {2}", code, by, ex.Message));
+                warnings.Add(Localizer.Format("msg.mutation.runFailed", "{0} with {1}: {2}", code, by, ex.Message));
             }
         }
 
-        MutationResults.End(failures.Count > 0 ? string.Join(Environment.NewLine, failures) : null, failed: failures.Count > 0);
+        MutationResults.End(warnings.Count > 0 ? string.Join(Environment.NewLine, warnings.Distinct()) : null, failed: warnings.Count > 0);
     }
 
     /// <summary>

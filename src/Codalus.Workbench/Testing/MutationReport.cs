@@ -39,6 +39,9 @@ public sealed record Mutant(string Id, string Path, string Mutator, Position Sta
 
     public IReadOnlyList<string> KilledBy { get; init; } = [];
 
+    /// <summary>Whether every test that runs the code already fails without the change: that it survived says nothing then.</summary>
+    public bool OnlyFailingTests { get; init; }
+
     /// <summary>What the user has to look at: no test noticed it.</summary>
     public bool IsUndetected => Status is MutantStatus.Survived or MutantStatus.NoCoverage;
 
@@ -109,10 +112,17 @@ public sealed record MutatedFile(string Path, IReadOnlyList<Mutant> Mutants)
 /// </summary>
 public sealed record MutationReport(IReadOnlyList<MutatedFile> Files)
 {
+    /// <summary>What Stryker.NET gives as the reason of a mutant that only failing tests run.</summary>
+    private const string OnlyFailingTestsReason = "Only covered by already failing tests.";
+
     public MutationCounts Counts { get; } = Files.Aggregate(default(MutationCounts), (sum, file) => sum + file.Counts);
 
+    /// <summary>How many tests failed before any change was made.</summary>
+    public int FailingTests { get; init; }
+
+    /// <param name="onlyFailingTests">The ids of the mutants that only failing tests run, where the tool told: a run on what changed leaves it out of its report.</param>
     /// <exception cref="JsonException">It isn't a report.</exception>
-    public static MutationReport Parse(string json)
+    public static MutationReport Parse(string json, IReadOnlySet<string>? onlyFailingTests = null)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
@@ -123,10 +133,10 @@ public sealed record MutationReport(IReadOnlyList<MutatedFile> Files)
 
         var projectRoot = Text(root, "projectRoot");
         var tests = TestNames(root);
-        return new([.. files.EnumerateObject().Select(f => File(f, projectRoot, tests)).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)]);
+        return new([.. files.EnumerateObject().Select(f => File(f, projectRoot, tests, onlyFailingTests)).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)]);
     }
 
-    private static MutatedFile File(JsonProperty file, string? projectRoot, Dictionary<string, string> tests)
+    private static MutatedFile File(JsonProperty file, string? projectRoot, Dictionary<string, string> tests, IReadOnlySet<string>? onlyFailingTests)
     {
         var path = System.IO.Path.IsPathRooted(file.Name) || projectRoot is null ? file.Name : System.IO.Path.GetFullPath(System.IO.Path.Combine(projectRoot, file.Name));
         var lines = (Text(file.Value, "source") ?? string.Empty).Split('\n');
@@ -139,8 +149,10 @@ public sealed record MutationReport(IReadOnlyList<MutatedFile> Files)
         {
             var location = m.GetProperty("location");
             var (start, end) = (At(location.GetProperty("start")), At(location.GetProperty("end")));
-            return new Mutant(Text(m, "id") ?? string.Empty, path, Text(m, "mutatorName") ?? string.Empty, start, end, Slice(lines, start, end), Text(m, "replacement"), Status(Text(m, "status")), Text(m, "statusReason"))
+            var (id, status, reason) = (Text(m, "id") ?? string.Empty, Status(Text(m, "status")), Text(m, "statusReason"));
+            return new Mutant(id, path, Text(m, "mutatorName") ?? string.Empty, start, end, Slice(lines, start, end), Text(m, "replacement"), status, reason)
             {
+                OnlyFailingTests = status == MutantStatus.Survived && (reason == OnlyFailingTestsReason || onlyFailingTests?.Contains(id) == true),
                 CoveredBy = Names(m, "coveredBy", tests),
                 KilledBy = Names(m, "killedBy", tests),
             };

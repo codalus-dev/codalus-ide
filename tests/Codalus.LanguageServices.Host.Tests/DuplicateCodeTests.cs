@@ -261,6 +261,68 @@ public sealed class DuplicateCodeTests
         Assert.Equal([ExtractDuplicateStates.Unsupported], result.Places);
     }
 
+    [Theory]
+    [InlineData("Order.cs", 5, @"^\s*var ", """
+        using System.Collections.Generic;
+        public class Order
+        {
+            public IEnumerable<int> Up(int n)
+            {
+                var a = n;
+                a += 1;
+                yield return a;
+                a += 2;
+                yield return a;
+            }
+
+            public IEnumerable<int> Again(int z)
+            {
+                var b = z;
+                b += 1;
+                yield return b;
+                b += 2;
+                yield return b;
+            }
+        }
+        """)]
+    [InlineData("Order.vb", 5, "^ *Dim ", """
+        Imports System.Collections.Generic
+        Public Class Order
+            Public Iterator Function Up(n As Integer) As IEnumerable(Of Integer)
+                Dim a = n
+                a += 1
+                Yield a
+                a += 2
+                Yield a
+            End Function
+
+            Public Iterator Function Again(z As Integer) As IEnumerable(Of Integer)
+                Dim b = z
+                b += 1
+                Yield b
+                b += 2
+                Yield b
+            End Function
+        End Class
+        """)]
+    public async Task Code_that_yields_is_unsupported_as_a_method_of_it_would_not_compile(string file, int lines, string start, string source)
+    {
+        var (result, text) = await ExtractAsync(source, file, 0, lines, start);
+
+        Assert.Null(result.Edit);
+        Assert.Equal(ExtractDuplicateStates.Unsupported, result.Places[0]);
+        Assert.Equal(source, text);
+    }
+
+    [Fact]
+    public async Task Code_with_an_error_of_its_own_can_still_be_extracted()
+    {
+        var broken = Report.Replace("return sum;", "return sum + missing;", StringComparison.Ordinal);
+        Assert.NotEqual(Report, broken);
+
+        Assert.NotNull((await ExtractAsync(broken, "Report.cs", 0, 7, @"^\s*decimal ")).Result.Edit);
+    }
+
     [Fact]
     public async Task Extracting_works_in_Visual_Basic()
     {

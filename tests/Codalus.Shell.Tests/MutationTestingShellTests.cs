@@ -50,7 +50,7 @@ public sealed class MutationTestingShellTests
         return folder;
     }
 
-    private void UseStandIn(ShellFixture f, string folder, bool installed = true, Task? until = null, string? error = null)
+    private void UseStandIn(ShellFixture f, string folder, bool installed = true, Task? until = null, string? error = null, string[]? log = null)
     {
         var tool = new DotnetToolInfo(MutationTests.Package, "5.2.0", ["dotnet-stryker"]);
         f.Shell.MutationTools = _ => Task.FromResult(new ToolsResult(installed ? "manifest" : null, installed ? [tool] : [], []));
@@ -63,6 +63,11 @@ public sealed class MutationTestingShellTests
         {
             _ran.Add(command);
             onLine!(error ?? "[05:24:44 INF] 7 total mutants will be tested");
+            foreach (var line in log ?? [])
+            {
+                onLine(line);
+            }
+
             await (until ?? Task.CompletedTask).WaitAsync(cancellationToken);
             if (error is not null)
             {
@@ -192,6 +197,32 @@ public sealed class MutationTestingShellTests
         await run;
         Assert.Equal("Stopped.", results.Message);
         Assert.False(f.Shell.IsMutationTesting);
+    }
+
+    [AvaloniaFact]
+    public async Task A_test_that_already_failed_is_said_with_the_results_and_on_what_only_it_runs()
+    {
+        await using var f = ShellFixture.Create();
+        f.Window.Width = 1400;
+        f.Window.Height = 900;
+        var folder = await CreateSolutionAsync(f);
+        var survived = MutationReport.Parse(await File.ReadAllTextAsync(s_report, TestContext.Current.CancellationToken)).Files[0].Mutants.First(m => m.Status == MutantStatus.Survived);
+        UseStandIn(f, folder, log: ["[05:24:43 WRN] 1 tests are failing. Stryker will continue but outcome will be impacted.", $"[05:24:44 INF] Mutant {survived.Id} is only covered by failing tests."]);
+        var results = f.Shell.MutationResults;
+
+        await f.Shell.RunMutationTestsAsync(everything: true);
+        await ShellFixture.PumpUntil(() => results.HasRows);
+
+        Assert.StartsWith("Lib.Tests has tests that already fail, without any change (1).", results.Message, StringComparison.Ordinal);
+        Assert.True(results.IsFailure); // with its icon and the way to the output
+        Assert.StartsWith("Score 42", results.Summary, StringComparison.Ordinal);
+        var row = Assert.Single(results.Rows, r => r.Mutant?.OnlyFailingTests == true);
+        Assert.EndsWith("only failing tests run it", row.Detail, StringComparison.Ordinal);
+        Assert.Equal("eye-off", row.Icon);
+        results.Selected = row;
+        Assert.StartsWith("Every test that runs this code already fails without the change", results.DetailsStatus, StringComparison.Ordinal);
+        results.Selected = results.Rows.First(r => r.Mutant is { Status: MutantStatus.Survived, OnlyFailingTests: false });
+        Assert.StartsWith("Every test still passes with this change", results.DetailsStatus, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

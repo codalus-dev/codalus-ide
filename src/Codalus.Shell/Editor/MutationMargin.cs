@@ -138,8 +138,8 @@ public sealed class MutationMargin : AbstractMargin
                 continue;
             }
 
-            // A survivor is what a better assertion fixes: it's shown before code that has no test at all.
-            var survived = mutants.Any(m => m.Status == MutantStatus.Survived);
+            // A survivor is what a better assertion fixes: it's shown before code that has no test at all, or only failing ones.
+            var survived = mutants.Any(m => m is { Status: MutantStatus.Survived, OnlyFailingTests: false });
             var top = line.GetTextLineVisualYPosition(line.TextLines[0], VisualYPosition.LineTop) - view.VerticalOffset;
             var height = line.TextLines[0].Height;
             var size = Math.Min(14, height);
@@ -169,7 +169,7 @@ public sealed class MutationMargin : AbstractMargin
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var tip = At(e) is { } mutants ? string.Join('\n', mutants.Select(m => $"{MutationResultsViewModel.Describe(m)} · {MutationResultsViewModel.StatusText(m.Status)}")) : null;
+        var tip = At(e) is { } mutants ? string.Join('\n', mutants.Select(m => $"{MutationResultsViewModel.Describe(m)} · {MutationResultsViewModel.StatusText(m)}")) : null;
         if (!Equals(ToolTip.GetTip(this), tip))
         {
             ToolTip.SetTip(this, tip);

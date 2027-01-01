@@ -93,19 +93,19 @@ public sealed class MutationStore
     private static MutatedFile Merge(MutatedFile a, MutatedFile b) =>
         new(a.Path, [.. a.Mutants.Concat(b.Mutants)
             .GroupBy(m => (m.Start, m.End, m.Mutator, m.Replacement))
-            .Select(g => g.MinBy(m => Rank(m.Status))! with
+            .Select(g => g.MinBy(Rank)! with
             {
                 CoveredBy = [.. g.SelectMany(m => m.CoveredBy).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
                 KilledBy = [.. g.SelectMany(m => m.KilledBy).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
             })
             .OrderBy(m => m.Start.Line).ThenBy(m => m.Start.Character).ThenBy(m => m.End.Line).ThenBy(m => m.End.Character)]);
 
-    private static int Rank(MutantStatus status) => status switch
+    private static int Rank(Mutant mutant) => mutant.Status switch
     {
         MutantStatus.Killed => 0,
         MutantStatus.Timeout => 1,
-        MutantStatus.Survived => 2,
-        MutantStatus.NoCoverage => 3,
-        _ => 4,
+        MutantStatus.Survived => mutant.OnlyFailingTests ? 3 : 2,
+        MutantStatus.NoCoverage => 4,
+        _ => 5,
     };
 }

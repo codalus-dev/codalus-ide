@@ -106,7 +106,7 @@ public sealed partial class ShellHost
         if (result?.Edit is null)
         {
             await Dialogs.ShowAsync(new DialogRequest(title, Localizer.Get("msg.duplicateCode.cannotExtract",
-                "This code can't be a method by itself: it isn't in a type, or it leaves the code around it (a return on one path, a break), or sets more than a method can give back. Try another place of the group, or compare them and change the code by hand."), [Localizer.Get("msg.duplicateCode.ok", "OK")])
+                "This code can't be a method by itself: it isn't in a type, or it leaves the code around it (a return on one path, a break, a yield), or sets more than a method can give back. Try another place of the group, or compare them and change the code by hand."), [Localizer.Get("msg.duplicateCode.ok", "OK")])
             {
                 Icon = "duplicate",
                 Context = DuplicateCodeViewModel.Name(place),
