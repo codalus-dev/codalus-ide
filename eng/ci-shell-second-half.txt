@@ -1,5 +1,5 @@
 # The Shell test classes CI runs in its second Shell shard (eng/ci-test.sh shell-2); eng/ci-shell-third.txt lists
-# shell-3's, and every other class, new ones too, runs in the first. Balanced by the classes' times on all three OSes
+# shell-3's, eng/ci-shell-fourth.txt shell-4's, and every other class, new ones too, runs in the first. Balanced by the classes' times on all three OSes
 # (the shards' detailed output lists every test's time) so the shards take about as long on each: rebalance when one
 # gets clearly longer.
 # Rebalanced in M50 from a Linux run's class times (shell-1 1067 s, shell-2 665 s; Windows' shell-1 took 32 min to
@@ -28,6 +28,7 @@
 # 16.8 and 16.5 on Linux, 22.4, 21.7 and 20.3 on Windows, 28.9, 20.1 and 20.1 on macOS: macOS's 30-minute steps for
 # shell-2 and shell-3 (about 20 each, with room for a slow runner) keep the rest in shell-1. Rebalance with that script
 # when shell-1 gets clearly longer again.
+# Four shards since 2027-01-01 (eng/ci-shell-fourth.txt), balanced by that script.
 AcpShellTests
 AspireShellTests
 CaretEditsTests
@@ -59,8 +60,6 @@ KeyboardSchemeTests
 LiveAgentTests
 LiveTreeShellTests
 MarkdownRendererTests
-Net11Tests
-NewInstanceWebShellTests
 NpmShellTests
 PackageManagerTests
 ProfileTests
@@ -76,9 +75,11 @@ StartWindowTests
 TerminalTests
 TestExplorerTests
 TextFilesTests
+TunnelShellTests
 UxPassTests
 VsSettingsImportTests
 WebTests
+WebToolsShellTests
 WinFormsDesignerMenuShellTests
 WpfPreviewerShellTests
 XamlShellTests

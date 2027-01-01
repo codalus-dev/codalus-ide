@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Rebalances CI's three Shell test shards (eng/ci-test.sh shell-1, shell-2, shell-3) from a run's own test times.
+"""Rebalances CI's four Shell test shards (eng/ci-test.sh shell-1 to shell-4) from a run's own test times.
 
-shell-2 runs the classes of eng/ci-shell-second-half.txt, shell-3 those of eng/ci-shell-third.txt, and shell-1 every
-other class, so every new class lands in shell-1 and it grows until someone rebalances (by hand four times; 30 minutes
+shell-2 runs the classes of eng/ci-shell-second-half.txt, shell-3 those of eng/ci-shell-third.txt, shell-4 those of
+eng/ci-shell-fourth.txt, and shell-1 every other class, so every new class lands in shell-1 and it grows until someone rebalances (by hand four times; 30 minutes
 on Linux against shell-2's 10 on 2026-12-01, the step every Linux-only pull request waited on). This
 reads every test's time from the Shell shards' detailed output in a run's job logs, on each OS (Linux and Windows run
 the shards on separate runners, macOS one after another in `test (macos-latest, all)`), and moves as few classes as it
@@ -10,7 +10,7 @@ takes to:
 
   - even out the Linux shards, which every pull request waits on (ADR 0028, update 2026-11-13), then Windows';
   - keep each shard well inside its step's limit on every OS (pipeline.yml: 40 minutes on Linux and Windows; on macOS
-    60 for shell-1 and 30 for shell-2 and shell-3), with room for a slow runner.
+    60 for shell-1 and 30 for the others), with room for a slow runner.
 
 The Shell tests run one at a time in practice (Avalonia's headless dispatcher: a shard's summed test times are its
 step's time to within a minute), so a shard's time is the sum of its classes'. A class with no time (new, or skipped
@@ -29,14 +29,14 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LISTS = {"shell-2": "eng/ci-shell-second-half.txt", "shell-3": "eng/ci-shell-third.txt"}
-SHARDS = ("shell-1", "shell-2", "shell-3")
+LISTS = {"shell-2": "eng/ci-shell-second-half.txt", "shell-3": "eng/ci-shell-third.txt", "shell-4": "eng/ci-shell-fourth.txt"}
+SHARDS = ("shell-1", "shell-2", "shell-3", "shell-4")
 OSES = ("Linux", "Windows", "macOS")
 # Each step's limit in minutes (pipeline.yml), and how much of it a shard may fill on a typical runner: a slow runner
 # has taken 1.3 times as long (docs/ci-flakes.md, Windows shell-1 and macOS smoke). macOS's 30-minute steps get less:
 # its runners went silent 35 to 45 minutes into a step, which is why they stop at 30 (pipeline.yml).
-LIMITS = {"Linux": (40, 40, 40), "Windows": (40, 40, 40), "macOS": (60, 30, 30)}
-FILL = {"Linux": (0.75, 0.75, 0.75), "Windows": (0.75, 0.75, 0.75), "macOS": (0.75, 0.67, 0.67)}
+LIMITS = {"Linux": (40, 40, 40, 40), "Windows": (40, 40, 40, 40), "macOS": (60, 30, 30, 30)}
+FILL = {"Linux": (0.75, 0.75, 0.75, 0.75), "Windows": (0.75, 0.75, 0.75, 0.75), "macOS": (0.75, 0.67, 0.67, 0.67)}
 # A move costs this many seconds of imbalance: the plan moves a class only for a real gain, so the lists stay stable.
 MOVE_COST = 5.0
 
@@ -68,7 +68,7 @@ def run_class_times(run_id):
     times = {os_name: collections.Counter() for os_name in OSES}
     seen = set()
     for job in jobs:
-        match = re.fullmatch(r"test \((ubuntu-latest|windows-latest|macos-latest), (shell-[123]|all)\)", job["name"])
+        match = re.fullmatch(r"test \((ubuntu-latest|windows-latest|macos-latest), (shell-[1-4]|all)\)", job["name"])
         if not match or job["conclusion"] != "success":
             continue
         os_name = {"ubuntu-latest": "Linux", "windows-latest": "Windows", "macos-latest": "macOS"}[match.group(1)]
@@ -83,7 +83,9 @@ def run_class_times(run_id):
             if test and shard in SHARDS:
                 times[os_name][test.group(1)] += milliseconds(test.group(2)) / 1000
                 seen.add((os_name, shard))
-    missing = [f"{o} {s}" for o in OSES for s in SHARDS if (o, s) not in seen]
+    # A run from before shell-4 (2027-01-01) has three: its classes' times are as good.
+    shards = [s for s in SHARDS if s != "shell-4" or any(shard == s for _, shard in seen)]
+    missing = [f"{o} {s}" for o in OSES for s in shards if (o, s) not in seen]
     if missing:
         sys.exit(f"Run {run_id} has no passing test times for: {', '.join(missing)}. Use runs whose Shell shards passed on "
                  "every OS.")
@@ -111,7 +113,7 @@ def write_list(path, classes):
 
 
 def loads(assignment, times):
-    result = {o: [0.0, 0.0, 0.0] for o in OSES}
+    result = {o: [0.0] * len(SHARDS) for o in OSES}
     for name, shard in assignment.items():
         for o in OSES:
             result[o][shard] += times[o].get(name, 0.0)
@@ -126,7 +128,7 @@ def cost(assignment, original, times):
         score += weight * max(load[o])
     # A shard past its share of its step's limit, on any OS, outweighs any evenness.
     for o in OSES:
-        for s in range(3):
+        for s in range(len(SHARDS)):
             over = load[o][s] - LIMITS[o][s] * 60 * FILL[o][s]
             if over > 0:
                 score += 10 * over
@@ -144,7 +146,7 @@ def balance(original, times):
         # Single moves, then swaps of two classes between shards: the first that lowers the cost is kept.
         for name in names:
             here = assignment[name]
-            for there in range(3):
+            for there in range(len(SHARDS)):
                 if there == here:
                     continue
                 assignment[name] = there
@@ -170,7 +172,7 @@ def describe(title, assignment, times):
     load = loads(assignment, times)
     print(title)
     for o in OSES:
-        cells = ", ".join(f"{SHARDS[s]} {load[o][s] / 60:4.1f}" for s in range(3))
+        cells = ", ".join(f"{SHARDS[s]} {load[o][s] / 60:4.1f}" for s in range(len(SHARDS)))
         print(f"  {o:8} {cells}  (minutes)")
 
 
@@ -179,9 +181,9 @@ def main():
     if not args:
         sys.exit(__doc__)
     times = class_times(args)
-    second, third = read_list(LISTS["shell-2"]), read_list(LISTS["shell-3"])
-    every = set().union(*(t.keys() for t in times.values())) | set(second) | set(third)
-    original = {name: 1 if name in second else 2 if name in third else 0 for name in every}
+    listed = {name: SHARDS.index(shard) for shard, path in LISTS.items() for name in read_list(path)}
+    every = set().union(*(t.keys() for t in times.values())) | set(listed)
+    original = {name: listed.get(name, 0) for name in every}
     assignment = balance(original, times)
     describe("Now:", original, times)
     describe("Balanced:", assignment, times)
@@ -195,7 +197,7 @@ def main():
         for shard, path in LISTS.items():
             index = SHARDS.index(shard)
             write_list(path, [n for n in assignment if assignment[n] == index and n in every])
-        print(f"Wrote {LISTS['shell-2']} and {LISTS['shell-3']}: add a comment there saying from which runs.")
+        print(f"Wrote {', '.join(LISTS.values())}: add a comment there saying from which runs.")
 
 
 if __name__ == "__main__":
