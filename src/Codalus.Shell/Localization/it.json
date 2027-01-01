@@ -6813,7 +6813,7 @@
   "msg.mutation.explainSurvived": "Tutti i test riescono ancora con questa modifica. Aggiungere un'asserzione che non riesca con essa, a meno che la modifica non faccia alcuna differenza.",
   "msg.mutation.explainTimeout": "I test hanno raggiunto il limite di tempo con questa modifica, il che conta come rilevata.",
   "msg.mutation.explainUntested": "Non è stato possibile testare questa modifica.",
-  "msg.mutation.failingTests": "{0} contiene test che non riescono già senza alcuna modifica ({1}). Ciò che solo questi test controllano conta come non rilevato, quindi il punteggio può essere troppo basso. Correggerli, quindi eseguire di nuovo i test di mutazione.",
+  "msg.mutation.failingTests": "{0} contiene test che non riescono già ora ({1}), quindi il punteggio può essere troppo basso. Correggerli, quindi eseguire di nuovo.",
   "msg.mutation.feature": "I test di mutazione",
   "msg.mutation.installStryker": "Installa Stryker.NET",
   "msg.mutation.installStrykerQuestion": "I test di mutazione vengono eseguiti con Stryker.NET (dotnet-stryker, Apache-2.0). Installarlo come strumento locale di questa soluzione (un manifesto degli strumenti in .config/dotnet-tools.json)? Viene scaricato dalle origini NuGet configurate.",

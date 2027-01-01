@@ -95,6 +95,7 @@ public sealed class MutationResultsViewModel : ObservableObject
     private string? _message;
     private string? _scope;
     private bool _failed;
+    private bool _warning;
     private bool _offersAll;
     private bool _showAll;
     private bool _refreshQueued;
@@ -181,11 +182,18 @@ public sealed class MutationResultsViewModel : ObservableObject
 
     public bool HasMessage => _message is not null;
 
-    /// <summary>Whether <see cref="Message"/> is a warning: a failure, or tests that failed before any change. The output has the whole text.</summary>
+    /// <summary>Whether <see cref="Message"/> is a failure, whose whole text is in the output.</summary>
     public bool IsFailure
     {
         get => _failed;
         private set => SetField(ref _failed, value);
+    }
+
+    /// <summary>Whether <see cref="Message"/> has the warning's icon: a failure, or results that say less than they seem to.</summary>
+    public bool IsWarning
+    {
+        get => _warning;
+        private set => SetField(ref _warning, value);
     }
 
     /// <summary>Whether the message is answered by running on all code.</summary>
@@ -278,6 +286,7 @@ public sealed class MutationResultsViewModel : ObservableObject
     {
         Message = null;
         IsFailure = false;
+        IsWarning = false;
         OffersAll = false;
         ProgressText = Localizer.Get("msg.mutation.starting", "Starting…");
     }
@@ -288,9 +297,10 @@ public sealed class MutationResultsViewModel : ObservableObject
     internal void Scope(string scope) => _scope = scope;
 
     /// <summary>The run ended, with why it has no results or not all of them.</summary>
-    internal void End(string? message, bool failed = false, bool offerAll = false)
+    internal void End(string? message, bool failed = false, bool offerAll = false, bool warning = false)
     {
         IsFailure = failed;
+        IsWarning = failed || warning;
         OffersAll = offerAll;
         Message = message;
         ProgressText = null;

@@ -213,8 +213,8 @@ public sealed class MutationTestingShellTests
         await f.Shell.RunMutationTestsAsync(everything: true);
         await ShellFixture.PumpUntil(() => results.HasRows);
 
-        Assert.StartsWith("Lib.Tests has tests that already fail, without any change (1).", results.Message, StringComparison.Ordinal);
-        Assert.True(results.IsFailure); // with its icon and the way to the output
+        Assert.StartsWith("Lib.Tests has tests that already fail (1)", results.Message, StringComparison.Ordinal);
+        Assert.Equal((true, false), (results.IsWarning, results.IsFailure)); // no link to the output: the list needs the room
         Assert.StartsWith("Score 42", results.Summary, StringComparison.Ordinal);
         var row = Assert.Single(results.Rows, r => r.Mutant?.OnlyFailingTests == true);
         Assert.EndsWith("only failing tests run it", row.Detail, StringComparison.Ordinal);
@@ -235,7 +235,7 @@ public sealed class MutationTestingShellTests
         await f.Shell.RunMutationTestsAsync(everything: true);
 
         Assert.Equal("Lib with Lib.Tests: Failed to build the project.", f.Shell.MutationResults.Message);
-        Assert.True(f.Shell.MutationResults.IsFailure);
+        Assert.True(f.Shell.MutationResults is { IsFailure: true, IsWarning: true });
         Assert.False(f.Shell.MutationResults.ShowsEmpty);
     }
 }

@@ -6813,7 +6813,7 @@
   "msg.mutation.explainSurvived": "この変更があってもすべてのテストが成功します。変更によって違いが生じない場合を除き、この変更で失敗するアサーションを追加してください。",
   "msg.mutation.explainTimeout": "この変更でテストが制限時間に達しました。気付いたものとして数えられます。",
   "msg.mutation.explainUntested": "この変更はテストできませんでした。",
-  "msg.mutation.failingTests": "{0} には、変更がなくてもすでに失敗するテストがあります ({1})。それらのテストだけが検査する変更は見落としとして数えられるため、スコアが低すぎる可能性があります。テストを修正してから、ミューテーション テストをもう一度実行してください。",
+  "msg.mutation.failingTests": "{0} にはすでに失敗しているテストがあるため ({1})、スコアが低すぎる可能性があります。修正してからもう一度実行してください。",
   "msg.mutation.feature": "ミューテーション テスト",
   "msg.mutation.installStryker": "Stryker.NET のインストール",
   "msg.mutation.installStrykerQuestion": "ミューテーション テストは Stryker.NET (dotnet-stryker、Apache-2.0) で実行されます。このソリューションのローカル ツールとしてインストールしますか (.config/dotnet-tools.json のツール マニフェスト)? NuGet ソースからダウンロードされます。",

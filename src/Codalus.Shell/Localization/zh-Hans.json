@@ -6813,7 +6813,7 @@
   "msg.mutation.explainSurvived": "进行此更改后，所有测试仍然通过。请添加一个会因此失败的断言，除非此更改没有任何影响。",
   "msg.mutation.explainTimeout": "进行此更改后，测试达到了时间限制，这算作已发现。",
   "msg.mutation.explainUntested": "无法测试此更改。",
-  "msg.mutation.failingTests": "{0} 中有测试在没有任何更改时就已失败（{1}）。只由这些测试检查的更改计为未发现，因此得分可能偏低。请修复这些测试，然后重新运行变异测试。",
+  "msg.mutation.failingTests": "{0} 中有测试已经失败（{1}），因此得分可能偏低。请修复它们，然后重新运行。",
   "msg.mutation.feature": "变异测试",
   "msg.mutation.installStryker": "安装 Stryker.NET",
   "msg.mutation.installStrykerQuestion": "变异测试使用 Stryker.NET（dotnet-stryker，Apache-2.0）运行。是否将其安装为此解决方案的本地工具（.config/dotnet-tools.json 中的工具清单）？它将从你的 NuGet 源下载。",

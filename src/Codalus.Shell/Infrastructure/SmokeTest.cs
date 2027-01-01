@@ -960,7 +960,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             var tests = OperatingSystem.IsWindows() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "XunitV3Tests" : "XunitV2Tests";
             await shell.RunMutationTestsAsync(everything: true, Path.Combine(_testing, "tests", tests, tests + ".csproj")).ConfigureAwait(true);
             // Both projects have a test that fails on purpose: the results come with a warning that it did.
-            Check(results.Message?.StartsWith($"{tests} has tests that already fail, without any change (1).", StringComparison.Ordinal) == true, $"the run succeeded and says that a test already failed ({results.Message})");
+            Check(results.Message?.StartsWith($"{tests} has tests that already fail (1)", StringComparison.Ordinal) == true, $"the run succeeded and says that a test already failed ({results.Message})");
             var unused = results.Rows.FirstOrDefault(r => r.Mutant is { Status: Workbench.Testing.MutantStatus.NoCoverage, Original: "a * 3" })
                 ?? throw new SmokeFailure($"no change of Unused is listed: {string.Join(" | ", results.Rows.Select(r => r.AccessibleName))}; {results.Summary}");
             results.Selected = unused;
