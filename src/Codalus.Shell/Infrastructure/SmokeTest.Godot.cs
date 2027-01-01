@@ -104,7 +104,7 @@ internal sealed partial class SmokeTest
             """);
         shell.SetStartupProject(project);
         shell.Debugger.Breakpoints.Clear();
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         await WaitAsync(() => shell.DebugLog.GetText().Contains("Hello from SmokeGame!", StringComparison.Ordinal),
             () => "F5 builds the game and runs it in Godot, whose greeting reaches the Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + "\nThe build's:\n" + Tail(shell.Builds.Channel.GetText(), 1500), 600).ConfigureAwait(true);
         await WaitAsync(() => shell.Debugger.State == DebugState.Idle, () => "the game runs to its end (--quit-after); the Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000), 180).ConfigureAwait(true);
@@ -160,7 +160,7 @@ internal sealed partial class SmokeTest
         var ready = MarkerLine(script, "main-ready");
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(script, ready);
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.SelectedFrame?.Source?.Path == script,
             () => "the game stops at its breakpoint in Main._Ready; the Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + "\nThe build's:\n" + Tail(shell.Builds.Channel.GetText(), 1500), 600).ConfigureAwait(true);
         await WaitAsync(() => shell.ActiveEditor is { Controller: { } c } && c.CurrentDebugLine() == ready, $"the editor shows the current line {ready}").ConfigureAwait(true);

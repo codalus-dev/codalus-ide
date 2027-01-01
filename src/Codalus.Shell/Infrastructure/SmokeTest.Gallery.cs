@@ -250,7 +250,7 @@ internal sealed partial class SmokeTest
                 await shell.SaveAllAsync().ConfigureAwait(true);
                 await WaitAsync(() => shell.ErrorList.Rows.Count > 0, "the Error List shows the error", 120).ConfigureAwait(true);
                 var built = shell.Builds.LastBuild;
-                shell.Run("build.buildSolution");
+                await RunWhenEnabledAsync("build.buildSolution").ConfigureAwait(true);
                 await WaitAsync(
                     () => shell.Builds.LastBuild is { } b && b != built,
                     () => $"the failing build finishes (building: {shell.Builds.Current?.ToString() ?? "no"}; buildRunning: {shell.Workbench.Context.GetValue("buildRunning") ?? "unset"}; "

@@ -644,7 +644,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("build.solution", "M4", "Build Solution succeeds, shown in the status bar as a task with a progress bar", async () =>
         {
             var before = shell.Builds.LastBuild;
-            shell.Run("build.buildSolution");
+            await RunWhenEnabledAsync("build.buildSolution").ConfigureAwait(true);
 
             // While it runs, the status bar shows it as a task with a progress bar and cancel (M22a); the site shows it.
             // Another task (a project reloading after the rename's save) may hold the status bar first: wait for the build's.
@@ -664,7 +664,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("run.startup", "M4", "Run Without Debugging runs the startup project with its launch profile", async () =>
         {
-            shell.Run("run.startWithoutDebugging");
+            await RunWhenEnabledAsync("run.startWithoutDebugging").ConfigureAwait(true);
             await WaitAsync(() => RunOutput().Contains("has exited with code 0", StringComparison.Ordinal), "Hello runs and exits with 0", 300).ConfigureAwait(true);
             var output = RunOutput();
             Check(output.Contains("Hello from Hello", StringComparison.Ordinal), "the program printed its greeting");
@@ -1305,7 +1305,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 var editor = await OpenAsync(programFile).ConfigureAwait(true);
                 var offset = editor.Model.Text.Text.IndexOf("Hello from the Web fixture", StringComparison.Ordinal);
                 editor.Model.Text.Replace(offset, "Hello from the Web fixture".Length, "Hello from Hot Reload");
-                shell.Run("run.applyCodeChanges");
+                await RunWhenEnabledAsync("run.applyCodeChanges").ConfigureAwait(true);
                 var answer = string.Empty;
                 await WaitAsync(() =>
                 {
@@ -1391,10 +1391,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             shell.Runs.SetStartupProject(Path.Combine(target, "src", "App", "App.csproj"));
             var before = shell.Builds.LastBuild;
-            shell.Run("build.buildSolution");
+            await RunWhenEnabledAsync("build.buildSolution").ConfigureAwait(true);
             await WaitAsync(() => BuildDone(before), "the build finishes", 420).ConfigureAwait(true);
             Check(shell.Builds.LastBuild!.Result.Succeeded, "the build succeeded:\n" + Tail(shell.Builds.Channel.GetText(), 3000));
-            shell.Run("run.startWithoutDebugging");
+            await RunWhenEnabledAsync("run.startWithoutDebugging").ConfigureAwait(true);
             string Output() => shell.Workbench.Output.Channels.FirstOrDefault(c => c.Name == "Run: App")?.GetText() ?? string.Empty;
             await WaitAsync(() => Output().Contains("has exited with code 0", StringComparison.Ordinal), () => "App runs and exits with 0; its output:\n" + Tail(Output(), 2000) + "\nThe build's:\n" + Tail(shell.Builds.Channel.GetText(), 1500), 300).ConfigureAwait(true);
             Check(Output().Contains("runtime=11 library=net11.0", StringComparison.Ordinal), "App ran on .NET 11 with the net11.0 build of its library:\n" + Tail(Output(), 1000));
@@ -1451,7 +1451,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await shell.LoadAllFolderProjectsAsync().ConfigureAwait(true);
             await WaitAsync(() => shell.Solutions.Projects.Count == 2 && shell.Solutions.Projects.Values.All(p => p.State == Projects.Protocol.ProjectStates.Loaded), "both projects of the folder load", 240).ConfigureAwait(true);
             Check(await shell.RunTaskAsync("sdk version").ConfigureAwait(true) == 0, "the task 'sdk version' runs:\n" + Tail(shell.Workbench.Output.GetOrCreate("codalus.tasks").GetText(), 1000));
-            shell.Run("run.startWithoutDebugging");
+            await RunWhenEnabledAsync("run.startWithoutDebugging").ConfigureAwait(true);
             string Output() => shell.Workbench.Output.Channels.FirstOrDefault(c => c.Name == "Run: Tool")?.GetText() ?? string.Empty;
             await WaitAsync(() => Output().Contains("FROM LAUNCH.JSON!", StringComparison.Ordinal), "the launch configuration 'Tool' runs with its arguments", 300).ConfigureAwait(true);
             await RenderedAsync().ConfigureAwait(true);
@@ -1741,7 +1741,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Check(File.ReadAllText(Path.Combine(folder, "src", "Hello", "Program.cs")).StartsWith("// edited in a remote window", StringComparison.Ordinal), "the save reached the file through the server");
 
             var before = shell.Builds.LastBuild;
-            shell.Run("build.buildSolution");
+            await RunWhenEnabledAsync("build.buildSolution").ConfigureAwait(true);
             await WaitAsync(() => BuildDone(before), "the build on the server finishes", 420).ConfigureAwait(true);
             Check(shell.Builds.LastBuild!.Result.Succeeded, "the build on the server succeeded:\n" + Tail(shell.Builds.Channel.GetText(), 3000));
 
@@ -1808,7 +1808,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         Check(shell.HotReloadUnsupportedReason() == "Hot Reload needs .NET 6 or later: Core31.App targets netcoreapp3.1.", "the reason names the framework: " + shell.HotReloadUnsupportedReason());
 
         var before = shell.Builds.LastBuild;
-        shell.Run("build.buildSolution");
+        await RunWhenEnabledAsync("build.buildSolution").ConfigureAwait(true);
         await WaitAsync(() => BuildDone(before), "the build finishes", 600).ConfigureAwait(true);
         Check(shell.Builds.LastBuild!.Result.Succeeded, "the build succeeded:\n" + Tail(shell.Builds.Channel.GetText(), 3000));
 
@@ -1821,7 +1821,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         foreach (var name in apps)
         {
             shell.Runs.SetStartupProject(shell.Solutions.Projects.Values.Single(p => p.Name == name).Path);
-            shell.Run("run.startWithoutDebugging");
+            await RunWhenEnabledAsync("run.startWithoutDebugging").ConfigureAwait(true);
             string Output() => shell.Workbench.Output.Channels.FirstOrDefault(c => c.Name == "Run: " + name)?.GetText() ?? string.Empty;
             await WaitAsync(() => Output().Contains("has exited with code", StringComparison.Ordinal), () => $"{name} runs and exits (its output:\n{Tail(Output(), 1000)})", 300).ConfigureAwait(true);
             Check(Output().Contains("has exited with code 0", StringComparison.Ordinal) && Output().Contains("Hello, ", StringComparison.Ordinal), $"{name} ran:\n" + Tail(Output(), 1000));
@@ -1875,7 +1875,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var line = Array.FindIndex(File.ReadAllLines(Program), l => l.Contains("Console.WriteLine($\"args", StringComparison.Ordinal)) + 1;
         shell.Debugger.Breakpoints.Toggle(Program, line);
         Check(shell.Debugger.Breakpoints.At(Program, line) is not null, "the breakpoint is set");
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         await WaitAsync(() => shell.Debugger.State == DebugState.Stopped, "the debugger stops at the breakpoint", 300).ConfigureAwait(true);
         await WaitAsync(() => shell.ActiveEditor is { Controller: { } c } && c.CurrentDebugLine() == line, $"the editor shows the current line {line}").ConfigureAwait(true);
         shell.Layout.ShowToolWindow(VariablesViewModel.LocalsWindowId, focus: false); // a later session's stop leaves it behind the Debug Console, which reads nothing (M56)
@@ -1912,7 +1912,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Debugger.Stopped += Stopped;
         try
         {
-            shell.Run("debug.start");
+            await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
             await WaitAsync(() => shell.Debugger.Snapshots.All.Count > 0, () => "a capture arrives; Debug Console:\n" + Tail(shell.DebugLog.GetText(), 1500), 300).ConfigureAwait(true);
             await WaitAsync(() => shell.Debugger.State == DebugState.Idle, "the program runs to its end without stopping", 120).ConfigureAwait(true);
             Check(stops == 0, $"the program never stopped (stops: {stops})");
@@ -2220,7 +2220,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var call = Array.FindIndex(File.ReadAllLines(program), l => l.Contains("// [call]", StringComparison.Ordinal)) + 1;
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(program, call);
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         await WaitAsync(() => shell.Debugger.State == DebugState.Stopped, "the debugger stops before Greeter.Message runs", 300).ConfigureAwait(true);
         await WaitAsync(() => shell.DebugEdits.IsActive, "the session takes edits", 60).ConfigureAwait(true);
 
@@ -2234,7 +2234,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         offset = editor.Model.Text.Text.IndexOf(" from the smoke test", StringComparison.Ordinal);
         editor.Model.Text.Replace(offset, " from the smoke test".Length, " applied while running");
-        shell.Run("run.applyCodeChanges");
+        await RunWhenEnabledAsync("run.applyCodeChanges").ConfigureAwait(true);
         await WaitAsync(() => shell.DebugLog.GetText().Contains(" applied while running", StringComparison.Ordinal), "Apply Code Changes applied the edit while the program runs", 60).ConfigureAwait(true);
         await WaitAsync(() => shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).Any(i => i.Id == "codalus.hotReload" && i.Text.Contains("applied at", StringComparison.Ordinal)), "the status bar says the edits applied").ConfigureAwait(true);
         Screenshot("smoke-test-debug-apply-changes.png");
@@ -2271,7 +2271,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             var measure = MarkerLine(features, "features-measure");
             shell.Debugger.Breakpoints.Clear();
             shell.Debugger.Breakpoints.Set(new BreakpointSpec(features, loop, HitCondition: "== 4"));
-            shell.Run("debug.start");
+            await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
             await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.ActiveEditor?.Controller?.CurrentDebugLine() == loop, "the debugger stops at the loop's breakpoint", 300).ConfigureAwait(true);
             shell.Layout.ShowToolWindow(VariablesViewModel.LocalsWindowId, focus: false);
             await WaitAsync(() => shell.Locals.Roots.Any(r => r is { Name: "i", Value: "3" }), "the hit count stopped the fourth pass (i is 3): the debugger counted, with no stop before").ConfigureAwait(true);
@@ -2370,7 +2370,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var message = MarkerLine(program, "message");
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(program, message);
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.SelectedFrame?.Line == message, "the debugger stops in Greeter.Message", 300).ConfigureAwait(true);
         await WaitAsync(() => shell.DebugEdits.IsActive, "the session takes edits", 60).ConfigureAwait(true);
         var editor = await shell.OpenFileAsync(program, preview: false, null).ConfigureAwait(true) ?? throw new SmokeFailure("Program.cs did not open.");
@@ -2452,7 +2452,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(debuggee, MarkerLine(debuggee, "print"));
         shell.Debugger.Breakpoints.Toggle(partner, MarkerLine(partner, "partner"));
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         string Stopped() => Path.GetFileName(Path.GetDirectoryName(shell.Debugger.SelectedFrame?.Source?.Path) ?? string.Empty);
         await WaitAsync(() => shell.Debugger.State == DebugState.Stopped, "the first program stops at its breakpoint", 420).ConfigureAwait(true);
         var first = Stopped();
@@ -2485,7 +2485,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var debuggee = SessionSource("Debuggee", "Program.cs");
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(debuggee, MarkerLine(debuggee, "print"));
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.SelectedFrame?.Source?.Path == debuggee, "Debuggee stops at its breakpoint", 420).ConfigureAwait(true);
 
         // The submenu, on Partner's row.
@@ -2529,7 +2529,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             shell.Debugger.Breakpoints.Clear();
             shell.Debugger.Breakpoints.Toggle(program, MarkerLine(program, "loop"));
             var before = shell.DebugTerminal.Last;
-            shell.Run("debug.start");
+            await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
             await WaitAsync(() => shell.DebugTerminal.Last is { } last && last != before, "the program starts in a terminal", 300).ConfigureAwait(true);
             var session = shell.DebugTerminal.Last!;
             await WaitAsync(() => shell.Debugger.Processes is [{ Kind: DebugProcess.Terminal, Id: not null }], "the debugger attaches to it", 120).ConfigureAwait(true);
@@ -2572,7 +2572,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var generator = SessionSource("Generator", "HelloGenerator.cs");
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(generator, MarkerLine(generator, "generate"));
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         await WaitAsync(() => shell.Debugger.State == DebugState.Stopped, "the generator stops at its breakpoint", 420).ConfigureAwait(true);
         Check(string.Equals(shell.Debugger.SelectedFrame?.Source?.Path, generator, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase), $"in HelloGenerator.cs (got {shell.Debugger.SelectedFrame?.Source?.Path})");
         shell.Layout.ShowToolWindow(VariablesViewModel.LocalsWindowId, focus: false); // behind the Debug Console, it reads nothing (M56)
@@ -4488,12 +4488,12 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     {
         await WaitAsync(() => !shell.Builds.IsBuilding && shell.Runs.Running.Count == 0, "the previous build and run have finished", 120).ConfigureAwait(true);
         var before = shell.Builds.LastBuild;
-        shell.Run("build.buildSolution");
+        await RunWhenEnabledAsync("build.buildSolution").ConfigureAwait(true);
         await WaitAsync(() => BuildDone(before), "the build finishes", 300).ConfigureAwait(true);
         Check(shell.Builds.LastBuild!.Result is { Succeeded: true, UpToDate: true }, "Build Solution right after a build is up to date:\n" + Tail(shell.Builds.Channel.GetText(), 1500));
 
         // A binary log, read by the build host and browsed in the viewer.
-        shell.Run("build.buildWithBinaryLog");
+        await RunWhenEnabledAsync("build.buildWithBinaryLog").ConfigureAwait(true);
         BinaryLogViewModel? Log() => shell.Layout.Documents.OfType<PageDocument>().Select(d => d.ViewModel).OfType<BinaryLogViewModel>().FirstOrDefault();
         await WaitAsync(() => Log() is { Roots.Count: 1 } log && log.Roots[0].Children.Count > 1, "Build with Binary Log opens the log in the viewer", 300).ConfigureAwait(true);
         var binlog = Log()!;
@@ -4606,7 +4606,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await WaitAsync(() => Text().Contains("Hello, npm!", StringComparison.Ordinal), "the script prints its greeting in the terminal", 120).ConfigureAwait(true);
 
         var before = shell.Builds.LastBuild;
-        shell.Run("build.buildSolution");
+        await RunWhenEnabledAsync("build.buildSolution").ConfigureAwait(true);
         await WaitAsync(() => BuildDone(before), "the build finishes", 300).ConfigureAwait(true);
         Check(File.Exists(Path.Combine(project, "stamp.txt")), "the Before Build script ran: " + Tail(shell.NpmLog.GetText(), 1500));
     }
@@ -4665,7 +4665,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         // The page's ticks: WebAssembly breakpoints can bind after the page's OnInitialized has run.
         shell.Debugger.Breakpoints.Toggle(counter, Array.FindIndex(File.ReadAllLines(counter), l => l.Contains("// [tick]", StringComparison.Ordinal)) + 1);
         string Thread() => shell.Debugger.Threads.FirstOrDefault(t => t.Id == shell.Debugger.CurrentStop?.ThreadId)?.Name ?? string.Empty;
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         try
         {
             // A session that ends first fails the step then: the page's session failing ends the server's, and the wait
@@ -4749,7 +4749,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             + "Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + "\nRun:\n" + Tail(shell.HotReloadProgram?.Channel?.GetText() ?? string.Empty, 2000);
         var original = File.ReadAllText(counter);
         shell.Debugger.Breakpoints.Toggle(counter, Line("initialized"));
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         try
         {
             await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.Frames.Count > 0, () => "the server under dotnet watch stops at the breakpoint (" + Log() + ")", 600).ConfigureAwait(true);
@@ -4845,7 +4845,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         string Status() => shell.Workbench.StatusBar.GetItems(Workbench.StatusBar.StatusBarAlignment.Left).FirstOrDefault(i => i.Id == "codalus.hotReload")?.Text ?? string.Empty;
         shell.Debugger.Breakpoints.Clear();
         shell.Debugger.Breakpoints.Toggle(counter, Line("initialized"));
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         Editor.CodeEditorDocument? editor = null;
         try
         {
@@ -4865,7 +4865,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => editor.Controller is not null, "the editor is ready").ConfigureAwait(true);
             var offset = editor.Model.Text.Text.IndexOf("return 1;", StringComparison.Ordinal);
             editor.Model.Text.Replace(offset, "return 1;".Length, "return 1000;");
-            shell.Run("run.applyCodeChanges");
+            await RunWhenEnabledAsync("run.applyCodeChanges").ConfigureAwait(true);
             await WaitAsync(() => Status().Contains("(server and browser)", StringComparison.Ordinal), () => "the edit applies to the server and the browser (status: " + Status() + "; " + Log() + ")", 120).ConfigureAwait(true);
 
             // The breakpoint stops before the line runs, so a stop can still read the count the old code left: the tick is
@@ -4900,7 +4900,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             // A rude edit asks, as for other programs; going on keeps the old code running.
             offset = editor.Model.Text.Text.IndexOf("private int ticks;", StringComparison.Ordinal);
             editor.Model.Text.Replace(offset, "private int ticks;".Length, "private long ticks;");
-            shell.Run("run.applyCodeChanges");
+            await RunWhenEnabledAsync("run.applyCodeChanges").ConfigureAwait(true);
             await WaitAsync(() => shell.Workbench.Notifications.Items.Any(n => n.Actions.Contains("Continue with the Old Code")), () => "the rude edit asks to restart (" + Log() + ")", 120).ConfigureAwait(true);
             shell.Workbench.Notifications.Choose(shell.Workbench.Notifications.Items.First(n => n.Actions.Contains("Continue with the Old Code")), "Continue with the Old Code");
             await WaitAsync(() => Status().Contains("restart needed", StringComparison.Ordinal) && shell.Debugger.State == DebugState.Running, "going on keeps the old code running", 60).ConfigureAwait(true);
@@ -4943,7 +4943,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.Debugger.Breakpoints.Toggle(counter, Array.FindIndex(File.ReadAllLines(counter), l => l.Contains("// [tick]", StringComparison.Ordinal)) + 1);
         var buildBefore = shell.Builds.LastBuild;
         bool BuildFailed() => shell.Builds.LastBuild is { Result.Succeeded: false } build && build != buildBefore;
-        shell.Run("debug.start");
+        await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
         try
         {
             // The first session downloads vscode-js-debug (and Node.js, if M16b's step didn't). A failed build ends the wait.
@@ -4959,7 +4959,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
                 shell.Workbench.Log.AppendLine("[smoke] blazor.wasmDebug: the page didn't stop in 300 s; debugging starts again. Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000));
                 await shell.Debugger.StopAsync().ConfigureAwait(true);
                 await WaitAsync(() => shell.Runs.Running.Count == 0 && shell.Debugger.State == DebugState.Idle, "the first session and its dev server stop", 60).ConfigureAwait(true);
-                shell.Run("debug.start");
+                await RunWhenEnabledAsync("debug.start").ConfigureAwait(true);
                 await WaitAsync(() => shell.Debugger.State == DebugState.Stopped || BuildFailed(), () => "the browser session stops at the breakpoint, on the second start (Debug Console:\n" + Tail(shell.DebugLog.GetText(), 2000) + ")", 300).ConfigureAwait(true);
             }
 
@@ -5661,14 +5661,16 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// Runs <paramref name="commandId"/> once its enablement allows it. The context keys follow the debugger's state on
     /// the UI thread (<c>Ui.Post</c>), after the state the steps wait for, and a command run before them is refused with
     /// only a status bar message: Step Over was, and the wait after it timed out with nothing sent to the debugger
-    /// (Linux smoke, debug.codalus, run 43415338526). The command sweep waits for the same keys (#145's Linux run).
+    /// (Linux smoke, debug.codalus, run 43415338526), and so was Start Debugging right after the session before it ended
+    /// (packaged app on Windows on Arm, debug.newInstance, run 53173726757). The command sweep waits for the same keys
+    /// (#145's Linux run).
     /// </summary>
     private async Task RunWhenEnabledAsync(string commandId, int seconds = 10)
     {
         var context = shell.Workbench.Context;
         await WaitAsync(
             () => shell.Workbench.Commands.IsEnabled(commandId),
-            () => $"“{commandId}” to be enabled (debugger {shell.Debugger.State}; context debugStopped={context.GetValue("debugStopped")}, debugRunning={context.GetValue("debugRunning")}, debugActive={context.GetValue("debugActive")})",
+            () => $"“{commandId}” to be enabled (debugger {shell.Debugger.State}; context debugStopped={context.GetValue("debugStopped")}, debugRunning={context.GetValue("debugRunning")}, debugActive={context.GetValue("debugActive")}, buildRunning={context.GetValue("buildRunning")})",
             seconds).ConfigureAwait(true);
         shell.Run(commandId);
     }
