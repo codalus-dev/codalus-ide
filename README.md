@@ -91,7 +91,7 @@
 - **Other languages**: highlighting for about forty languages from TextMate grammars; MSBuild editing with evaluated values on hover; JSON and YAML with schemas; `.editorconfig`; a Markdown preview; GDScript for Godot projects, with Godot's errors and warnings, completion, navigation, rename and the Godot 4.8 class reference ([GDScript](docs/user-guide/gdscript.md)); and any LSP language server through a plugin, without code.
 - **Extensible**: a stable (1.x), out-of-process plugin API ([docs/plugins.md](docs/plugins.md)), a Plugin Gallery of NuGet packages, and `dotnet new codalus-plugin`. The project's own plugins are [listed below](#plugins-and-related-repositories).
 - **Yours**: a first-run setup (where you come from, theme and font size, keyboard scheme, your settings from elsewhere, a tools check, and your AI experience, off unless you choose it), Fonts and Colors, profiles, settings sync through a folder or a Git repository, customizable menus and toolbars, a start window, Help → Check Environment, and self-update on the stable or nightly channel.
-- **Private**: no telemetry, and the tools it runs have theirs turned off. Crash reports are local and opt-in.
+- **Private**: no telemetry, and the tools it runs have theirs turned off. Crash reports are local and opt-in ([privacy policy](PRIVACY.md)).
 
 ## Plugins and related repositories
 
@@ -128,7 +128,7 @@ Codalus is an independent project, not affiliated with or endorsed by Microsoft 
 - [Roadmap](docs/roadmap.md): the release plan, the milestones and the decisions behind them.
 - [Writing plugins](docs/plugins.md).
 - [Translating Codalus IDE](docs/translating.md): the catalogues, and the checks a translation passes.
-- [Architecture decisions](docs/adr), [environment variables](docs/environment-variables.md), [accessibility](docs/accessibility.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md).
+- [Architecture decisions](docs/adr), [environment variables](docs/environment-variables.md), [accessibility](docs/accessibility.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md), [privacy](PRIVACY.md).
 
 ## Architecture in one paragraph
 
