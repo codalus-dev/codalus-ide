@@ -256,6 +256,7 @@ public sealed partial class MainWindow : Window, IShellWindow
         };
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
+        SetUpFloatingWindows();
         Opened += OnOpened;
         Closing += OnClosing;
         DragDrop.SetAllowDrop(this, true);
@@ -578,6 +579,8 @@ public sealed partial class MainWindow : Window, IShellWindow
     private void OnOpened(object? sender, EventArgs e)
     {
         RememberNormalBounds();
+        _shell.Layout.IsOnScreen = placement => Screens.ScreenFromPoint(new PixelPoint(placement.X!.Value + 40, placement.Y!.Value + 20)) is not null;
+        _shell.Layout.ShowFloatingWindows(); // the last session's, now that this window is there
         NativeHandle = OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND" } native ? native.Handle : IntPtr.Zero;
 
         // A requestAnimationFrame callback runs at the start of a frame; the second one proves the first frame
@@ -1181,31 +1184,18 @@ public sealed partial class MainWindow : Window, IShellWindow
     /// <summary>F6 / Shift+F6: moves focus to the next visible pane in reading order.</summary>
     public void FocusPane(bool backwards)
     {
-        var panes = PaneHost.VisiblePanes(this);
+        var panes = VisiblePanes();
         if (panes.Count == 0)
         {
             return;
         }
 
-        var current = PaneHost.Of(FocusManager?.GetFocusedElement() as Visual);
-        var index = current is null ? -1 : IndexOf(panes, current);
+        var current = FocusedPane();
+        var index = current is null ? -1 : panes.IndexOf(current);
         var next = backwards
             ? (index <= 0 ? panes.Count - 1 : index - 1)
             : (index + 1) % panes.Count;
         Activate(panes[next]);
-    }
-
-    private static int IndexOf(IReadOnlyList<PaneHost> panes, PaneHost pane)
-    {
-        for (var i = 0; i < panes.Count; i++)
-        {
-            if (panes[i] == pane)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     private void Activate(PaneHost pane)
@@ -1215,6 +1205,7 @@ public sealed partial class MainWindow : Window, IShellWindow
             _shell.Layout.Factory.SetFocusedDockable(owner, pane.Dockable);
         }
 
+        ActivateWindowOf(pane);
         pane.FocusContent();
 
         // Selecting the pane's tab can rebuild its content (or Dock can move focus while it activates the dockable):
@@ -1222,7 +1213,7 @@ public sealed partial class MainWindow : Window, IShellWindow
         Dispatcher.UIThread.Post(
             () =>
             {
-                if (pane.IsEffectivelyVisible && !pane.IsKeyboardFocusWithin && PaneHost.Of(FocusManager?.GetFocusedElement() as Visual) is null)
+                if (pane.IsEffectivelyVisible && !pane.IsKeyboardFocusWithin && FocusedPane() is null)
                 {
                     pane.FocusContent();
                 }
@@ -1242,8 +1233,9 @@ public sealed partial class MainWindow : Window, IShellWindow
                 return;
             }
 
-            if (PaneHost.VisiblePanes(this).FirstOrDefault(p => p.Dockable == dockable) is { } pane)
+            if (VisiblePanes().Find(p => p.Dockable == dockable) is { } pane)
             {
+                ActivateWindowOf(pane);
                 pane.FocusContent();
             }
             else if (attempts > 0)

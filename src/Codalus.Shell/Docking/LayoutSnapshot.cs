@@ -70,8 +70,14 @@ public sealed record LayoutSnapshot(int Version, LayoutNode Root)
     /// </summary>
     public Dictionary<string, PinnedSize>? PinnedSizes { get; init; }
 
+    /// <summary>The floating windows that hold tool windows (1.10).</summary>
+    public IReadOnlyList<FloatingWindow>? Floating { get; init; }
+
     public WindowPlacement? Window { get; init; }
 }
+
+/// <summary>A floating window: its groups, as the main window's tree. <see cref="Id"/> ties the session's documents to it.</summary>
+public sealed record FloatingWindow(string Id, WindowPlacement Window, LayoutNode Root);
 
 /// <summary>An auto-hidden tool window's slide-out size: a side's uses its width, the bottom's its height.</summary>
 public sealed record PinnedSize(double Width, double Height);
@@ -181,6 +187,9 @@ public sealed record EditorSession(IReadOnlyList<SessionDocument> Documents, str
     /// <summary>The solution and solution folders the user collapsed (they start expanded).</summary>
     public IReadOnlyList<string>? CollapsedNodes { get; init; }
 
+    /// <summary>The documents that were in floating windows, by window (1.10).</summary>
+    public IReadOnlyList<SessionWindow>? FloatingWindows { get; init; }
+
     /// <summary>The Error List's filters.</summary>
     public SessionErrorList? ErrorList { get; init; }
 
@@ -246,6 +255,9 @@ public sealed record SessionDocument(string Path, int Line, int Character)
     /// <summary>A pinned tab (M34d), pinned again when the session is restored.</summary>
     public bool? Pinned { get; init; }
 }
+
+/// <summary>A floating window's documents (their paths, all in <see cref="EditorSession.Documents"/> too), and the one in front.</summary>
+public sealed record SessionWindow(string Id, WindowPlacement Window, IReadOnlyList<string> Documents, string? Active = null);
 
 /// <summary>Small bits of per-user state that survive restarts (<c>state.json</c>).</summary>
 public sealed record ShellState

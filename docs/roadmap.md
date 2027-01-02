@@ -4707,7 +4707,6 @@ Items deferred with a `TODO(issue)` to a milestone that has since closed without
 | The rest of #663: built-in plugins (the .NET test platform, 13 MB) as downloaded components or plugins with their own repositories and releases, and `benchmarks/accepted.json`'s lower `shell_mb` and `shell_zip_mb` with the new `component_*_mb` entries, from the first CI run that measures them | [ADR 0119](adr/0119-components-downloaded-on-first-use.md) | 1.3 |
 | Hot Reload for a web app that joined a debug session, and a session whose web app runs under `dotnet watch` taking other programs (#547; `ShellHost.BrowserDebug.cs`, `ShellHost.NewInstance.cs`) | [ADR 0109](adr/0109-start-new-instance-and-programs-joining-a-session.md) | 1.1 |
 | A suppression file, spell checking (the EditorConfig settings page was built on 2026-10-15) | [M12b](checkpoints/m12b.md) | M12 |
-| Vertical tabs, persisted floating documents (`LayoutManager.cs`) | [M12b](checkpoints/m12b.md), [M3a](checkpoints/m3a.md) | M12 |
 | SVG and animated GIFs in the image viewer | [M12b](checkpoints/m12b.md) | M12 |
 | LSP features for other languages beyond M11's | [M11](checkpoints/m11.md) | M11 |
 | Database connection providers as plugins | [M27b](checkpoints/m27b.md), ADR 0037 | M22; decided by M70 (D62) |

@@ -130,6 +130,7 @@ public sealed partial class ShellHost
             ActiveFrameworks = Solutions.ActiveFrameworks is { Count: > 0 } frameworks ? new Dictionary<string, string>(frameworks) : null,
             ExpandedNodes = expanded.Count == 0 ? null : expanded,
             CollapsedNodes = collapsed.Count == 0 ? null : collapsed,
+            FloatingWindows = CaptureFloatingDocuments(documents),
             ErrorList = errorList == new SessionErrorList() ? null : errorList,
             TestGrouping = TestExplorer.Grouping == TestGrouping.Hierarchy ? null : TestExplorer.Grouping.ToString(),
             GitRepositories = CaptureRepositories(),
@@ -189,6 +190,43 @@ public sealed partial class ShellHost
             {
                 Layout.SetPinned(pinned, true);
             }
+        }
+
+        RestoreFloatingDocuments(session, active >= 0 ? documents[active].Path : null);
+    }
+
+    /// <summary>The session's documents that are in floating windows, by window.</summary>
+    private List<SessionWindow>? CaptureFloatingDocuments(IReadOnlyList<SessionDocument> documents)
+    {
+        var saved = documents.Select(d => d.Path).ToHashSet(SolutionPaths.Comparer);
+        var windows = Layout.FloatingDocuments()
+            .Select(w => new SessionWindow(
+                w.Id,
+                w.Placement,
+                [.. w.Documents.OfType<Editor.CodeEditorDocument>().Select(d => d.Model.Path).Where(saved.Contains).Distinct(SolutionPaths.Comparer)],
+                (w.Active as Editor.CodeEditorDocument)?.Model.Path))
+            .Where(w => w.Documents.Count > 0).ToList();
+        return windows.Count > 0 ? windows : null;
+    }
+
+    /// <summary>The documents that were in floating windows go back into them, and the active document stays the active one.</summary>
+    private void RestoreFloatingDocuments(EditorSession session, string? active)
+    {
+        ShellDocument? Find(string? path) => path is null ? null : Editors.FirstOrDefault(e => e.Owner is not null && SolutionPaths.Comparer.Equals(e.Model.Path, Path.GetFullPath(path)));
+
+        if (session.FloatingWindows is not { Count: > 0 } windows)
+        {
+            return;
+        }
+
+        foreach (var window in windows)
+        {
+            Layout.FloatDocuments(window.Id, window.Window, [.. window.Documents.Select(Find).OfType<ShellDocument>().Distinct()], Find(window.Active));
+        }
+
+        if (Find(active) is { } document)
+        {
+            Layout.OpenDocument(document);
         }
     }
 }
