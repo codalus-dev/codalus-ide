@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 
 namespace Codalus.Shell.Views;
@@ -21,8 +23,18 @@ public sealed partial class NotificationCard : UserControl
         PointerEntered += (_, _) => Toast?.IsHovered = true;
         PointerExited += (_, _) => Toast?.IsHovered = false;
         AddHandler(PointerPressedEvent, (_, _) => Toast?.IsPinned = true, RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(GotFocusEvent, (_, _) => Toast?.IsPinned = true, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(GotFocusEvent, (_, e) =>
+        {
+            Toast?.IsPinned = true;
+            if (e.OldFocusedElement is Visual old && !this.IsVisualAncestorOf(old))
+            {
+                _focusedBefore = e.OldFocusedElement;
+            }
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
     }
+
+    /// <summary>What had the focus before this toast took it (the editor): it gets it back when the toast closes.</summary>
+    private IInputElement? _focusedBefore;
 
     private NotificationViewModel? Toast => Floating ? DataContext as NotificationViewModel : null;
 
@@ -39,6 +51,23 @@ public sealed partial class NotificationCard : UserControl
         if (change.Property == FloatingProperty)
         {
             UpdateCardStyle();
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (Floating && _focusedBefore is { } before)
+        {
+            _focusedBefore = null;
+            // After the action that closed it, which may have focused something of its own (a document, a dialog).
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (before is Visual { IsEffectivelyVisible: true } visual && TopLevel.GetTopLevel(visual) is { } top && top.FocusManager?.GetFocusedElement() is null or TopLevel)
+                {
+                    before.Focus();
+                }
+            });
         }
     }
 

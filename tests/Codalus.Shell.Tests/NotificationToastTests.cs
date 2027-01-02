@@ -1,5 +1,8 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
+using Codalus.Shell.Views;
 using Codalus.Workbench.Notifications;
 
 namespace Codalus.Shell.Tests;
@@ -57,5 +60,28 @@ public sealed class NotificationToastTests
         await ShellFixture.PumpUntil(() => notifications.Toasts.Count == 2, seconds: 10);
         Assert.Equal(["Pinned.", "Choose one."], notifications.Toasts.Select(t => t.Message));
         Assert.Equal(4, notifications.Count); // all still in the Notifications window
+    }
+
+    [AvaloniaFact]
+    public async Task The_focus_goes_back_to_the_editor_when_a_toast_that_took_it_closes()
+    {
+        await using var f = ShellFixture.Create();
+        var file = Path.Combine(f.UserData, "Notes.txt");
+        await File.WriteAllTextAsync(file, "alpha", TestContext.Current.CancellationToken);
+        var document = await f.Shell.OpenFileAsync(file, preview: false);
+        await ShellFixture.PumpUntil(() => document?.Controller is not null);
+        var area = document!.Controller!.Editor.TextArea;
+        area.Focus();
+        ShellFixture.Pump();
+
+        f.Shell.Workbench.Notifications.Info("Import it?", "Import", "Not Now");
+        await ShellFixture.PumpUntil(() => Cards().Any());
+        var button = Cards().Single().GetVisualDescendants().OfType<Button>().First(b => b is { Focusable: true, IsEffectivelyVisible: true });
+        button.Focus();
+        Assert.True(button.IsFocused);
+        f.Shell.Workbench.Notifications.Choose(f.Shell.Workbench.Notifications.Items.Single(n => n.Message == "Import it?"), "Not Now");
+        await ShellFixture.PumpUntil(() => !Cards().Any() && area.IsKeyboardFocusWithin, describe: () => $"the focus is on {f.Window.FocusManager?.GetFocusedElement()?.ToString() ?? "nothing"}");
+
+        IEnumerable<NotificationCard> Cards() => f.Window.GetVisualDescendants().OfType<NotificationCard>().Where(c => c.Floating && c.DataContext is NotificationViewModel { Message: "Import it?" });
     }
 }

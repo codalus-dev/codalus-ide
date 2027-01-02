@@ -321,6 +321,8 @@ public sealed partial class ShellHost
             return; // a packaged WinUI 3 app (M44): registered, then started by Windows
         }
 
+        // Watching the program's telemetry: the build's output comes forward, and the window again with the program.
+        var telemetryInFront = Layout.IsInFront(OpenTelemetryViewModel.ToolWindowId);
         if (!await BuildBeforeRunAsync(project).ConfigureAwait(true) || launch.IsCanceled)
         {
             if (!launch.IsCanceled && Builds.LastBuild is { Result: { Canceled: false, Errors: > 0 } })
@@ -390,6 +392,11 @@ public sealed partial class ShellHost
             if (program.Channel is { } channel)
             {
                 Workbench.Output.Show(channel);
+            }
+
+            if (telemetryInFront)
+            {
+                Ui.Post(() => ShowOpenTelemetry(focus: false));
             }
         }
         catch (RunNotStartedException)
