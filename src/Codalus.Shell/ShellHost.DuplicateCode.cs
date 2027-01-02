@@ -122,7 +122,8 @@ public sealed partial class ShellHost
         {
             var called = result.Places.Count(s => s == ExtractDuplicateStates.Replaced);
             var message = called == places.Length
-                ? Localizer.Format("msg.duplicateCode.extractAll", "Makes the code a method of {0}, called in all {1} places. Its name:", result.Type, called)
+                ? Localizer.Format("msg.duplicateCode.extractAll", "Makes the code a method of {0}, called in each of the {1} places. Its name:", result.Type, called)
+                : called == 1 ? Localizer.Format("msg.duplicateCode.extractOne", "Makes the code a method of {0}, called only in this place: no other place can call it, so the duplicate stays. Its name:", result.Type)
                 : Localizer.Format("msg.duplicateCode.extractSome", "Makes the code a method of {0}, called in {1} of the {2} places. Its name:", result.Type, called, places.Length);
             if (taken)
             {

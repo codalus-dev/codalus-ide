@@ -49,4 +49,20 @@ public sealed class TaskListScanTests : IDisposable
         Assert.Equal(5_000, rows.Count);
         Assert.Equal(("REVIEW", "4999", 5_000), (rows[^1].Token, rows[^1].Text, rows[^1].Line));
     }
+
+    [Fact]
+    public async Task The_summary_counts_in_words()
+    {
+        var path = Write("a.cs", "// TODO one\n// TODO two\n");
+        var texts = new Dictionary<string, string>();
+        using var tasks = new TaskListViewModel(_ => Task.FromResult(new FilesToSearch([path], texts)), () => ["TODO"], (_, _) => Task.CompletedTask);
+        await tasks.RefreshAsync();
+        Assert.Equal("2 tasks.", tasks.Summary);
+        tasks.Filter = "two";
+        Assert.Equal("1 of 2 tasks shown.", tasks.Summary);
+        tasks.Filter = string.Empty;
+        texts[path] = "// TODO one\n";
+        await tasks.RefreshAsync();
+        Assert.Equal("1 task.", tasks.Summary);
+    }
 }

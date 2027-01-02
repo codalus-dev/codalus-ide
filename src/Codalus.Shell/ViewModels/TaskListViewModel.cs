@@ -191,8 +191,9 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
         // One reset: a row at a time raised a change for each, up to 5,000 per keystroke in the filter.
         Rows.Reset(_all.Where(r => _filter.Length == 0 || r.Text.Contains(_filter, StringComparison.OrdinalIgnoreCase) || r.File.Contains(_filter, StringComparison.OrdinalIgnoreCase) || r.Token.Equals(_filter, StringComparison.OrdinalIgnoreCase)));
         Summary = _all.Count == 0 ? Localizer.Get("msg.taskList.noTasks", "No tasks in the solution's files.")
-            : Rows.Count < _all.Count ? Localizer.Format("msg.taskList.tasksShown", "{0} task(s), {1} shown.", _all.Count, Rows.Count)
-            : Localizer.Format("msg.taskList.tasks", "{0} task(s).", _all.Count);
+            : Rows.Count < _all.Count ? Localizer.Format("msg.taskList.tasksShown", "{1} of {0} tasks shown.", _all.Count, Rows.Count)
+            : _all.Count == 1 ? Localizer.Get("msg.taskList.oneTask", "1 task.")
+            : Localizer.Format("msg.taskList.tasks", "{0} tasks.", _all.Count);
     }
 
     public Task OpenAsync(TaskRow row) => open(row.Path, new Position(row.Line - 1, 0));

@@ -64,10 +64,11 @@
                   <controls:Icon Kind="{Binding Chevron}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <controls:Icon DockPanel.Dock="Left" Margin="4,0" Kind="{Binding Icon}" VerticalAlignment="Center" />
-                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                  <Run Text="{Binding Label}" />
-                  <Run Text="{Binding Detail}" FontSize="{DynamicResource Shell.FontSize.Small}" Classes="muted" />
-                </TextBlock>
+                <!-- What became of the change (survived, no test reaches it) stays in view where the change is cut. -->
+                <DockPanel HorizontalAlignment="Left">
+                  <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
               </DockPanel>
               <ProgressBar controls:ColumnsPanel.Column="1" Minimum="0" Maximum="1" Value="{Binding Ratio}" IsVisible="{Binding HasBar}" Height="6" MinHeight="6" MinWidth="0" Margin="4,0" VerticalAlignment="Center" />
               <TextBlock controls:ColumnsPanel.Column="2" Classes="tableCell" Text="{Binding Score}" TextAlignment="Right" />
