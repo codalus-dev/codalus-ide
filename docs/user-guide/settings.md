@@ -265,7 +265,7 @@ Tools → Open Keyboard Shortcuts lists every command with its shortcut.
 - **A release that needs another .NET runtime**: each release's signed update feed says which .NET runtime its helper processes need. When that runtime isn't installed, the release isn't downloaded; a warning says "Codalus IDE X is available, but it needs the .NET … runtime, which isn't installed", with **Install .NET …** (which then checks again and downloads it) and **Update Anyway**.
 - **What's New** (Help → What's New): the release notes of the versions you skipped, shown once after an update; before any update, the notes of the version you have, which Codalus IDE carries (the Start page shows their headlines).
 
-**Network access.** Codalus IDE connects to these places, and each can be turned off:
+**Network access.** Codalus IDE connects to these places, and to the remotes, databases, clusters and machines you add:
 
 | What | Where | When | Off |
 |---|---|---|---|
@@ -274,8 +274,15 @@ Tools → Open Keyboard Shortcuts lists every command with its shortcut.
 | Node.js and the web language servers | `nodejs.org`, the npm registry | the first web file, after asking | Web → Web Language Servers → off |
 | The browser debugger (vscode-js-debug) | GitHub's release downloads | the first browser debug session | don't debug in the browser |
 | JSON schemas | `www.schemastore.org` | JSON files without a bundled schema, when downloads are allowed | the bundled schemas only |
+| Plugins from the gallery | the plugin sources (nuget.org by default) | when you browse the gallery, and once a day for the plugins you installed from it | uninstall them |
+| .NET SDKs and runtimes | `builds.dotnet.microsoft.com` and Microsoft's other .NET download addresses | when you open the .NET SDKs window or install one | don't open it |
+| Symbol servers and Source Link | the [symbol servers](debugging.md#symbols) you turn on, and the address a library's symbols name | while debugging, and for Go to Definition | off by default |
+| [Git hosting](git.md#git-hosting-accounts) | GitHub, GitLab, Azure DevOps or your own server | after you sign in | **Sign Out** |
+| [AI assistance](ai.md#what-is-never-sent) | the provider or agent you choose | when you use it | off by default |
 | Help for a keyword (F1) | `learn.microsoft.com` | when you press F1 | — |
 | [Public tunnels](web.md#public-tunnels) | Cloudflare (`trycloudflare.com`) through your `cloudflared`, and its DNS (`cloudflare-dns.com`) to see when the new name is published; or ngrok through your `ngrok` and account | when you start an app with a tunnel in use, or expose a port | Start button → Tunnel → None, the default |
+
+What Codalus IDE keeps on your computer and sends to these services is in the [privacy policy](../../PRIVACY.md).
 
 Codalus IDE itself has no telemetry. Some tools it runs have their own, and Codalus turns it off for every host and tool it starts: builds, tests, `dotnet watch`, `dotnet ef`, `dotnet new`, `dotnet tool`, publishing, the previewers and designers, the language and REPL hosts, and the hosts on a remote machine. It sets these variables in their environment:
 

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Codalus IDE is pre-1.0. Security fixes go into the latest release only.
+Security fixes go into the latest release only.
 
 ## Reporting a vulnerability
 
@@ -28,6 +28,6 @@ That is why the trust prompt exists. Opening an **untrusted** folder must not ru
 The following are also in scope:
 - the plugin host's isolation and the plugin API's permission model
 - the handling of files and paths
-- anything that sends data off the machine without the user's consent. Codalus IDE has no telemetry, and crash reports are local and opt-in.
+- anything that sends data off the machine without the user's consent. Codalus IDE has no telemetry, and crash reports are local and opt-in ([privacy policy](PRIVACY.md)).
 
 Vulnerabilities in third-party components (MSBuild, Roslyn, netcoredbg, git, Avalonia) should be reported to those projects. If one affects Codalus IDE, tell us too.
