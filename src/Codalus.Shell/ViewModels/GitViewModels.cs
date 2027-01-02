@@ -1232,7 +1232,7 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
             nameof(IsDetached), nameof(IsUnborn), nameof(ShowPublishBranch), nameof(ShowPublishToHost),
             nameof(OutgoingIncomingTooltip), nameof(IsMerging), nameof(HasStaged), nameof(HasChanges), nameof(HasConflicts), nameof(StagedHeader),
             nameof(ChangesHeader), nameof(ConflictsHeader), nameof(OperationText), nameof(CommitText), nameof(CommitAndPushText), nameof(CommitAndSyncText),
-            nameof(CanCommit), nameof(IsFiltered), nameof(StagedFilteredOut), nameof(ChangesFilteredOut), nameof(FilteredOutText),
+            nameof(CanCommit), nameof(ShowsConflictsNote), nameof(CanContinue), nameof(IsFiltered), nameof(StagedFilteredOut), nameof(ChangesFilteredOut), nameof(FilteredOutText),
         })
         {
             OnPropertyChanged(name);
@@ -1356,6 +1356,7 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
             if (SetField(ref _operationRepository, value))
             {
                 OnPropertyChanged(nameof(OperationText));
+                OnPropertyChanged(nameof(CanContinue));
             }
         }
     }
@@ -1369,6 +1370,8 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
             if (SetField(ref _operation, value))
             {
                 OnPropertyChanged(nameof(HasOperation));
+                OnPropertyChanged(nameof(ShowsConflictsNote));
+                OnPropertyChanged(nameof(CanContinue));
                 OnPropertyChanged(nameof(OperationText));
                 OnPropertyChanged(nameof(CanSkip));
             }
@@ -1376,6 +1379,9 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     }
 
     public bool HasOperation => _operation is not null;
+
+    /// <summary>Continue waits until the operation's repository has no conflicts left, as the banner's text says.</summary>
+    public bool CanContinue => (_operationRepository ?? _git).Status?.Conflicts.Any() != true;
 
     public bool CanSkip => _operation is "rebase" or "cherry-pick" or "revert";
 
@@ -1432,7 +1438,29 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
             : Localizer.Get("msg.gitChanges.commitAllAndSync", "Commit All and Sync");
 
     /// <summary>A message is required, and something to commit (or the last commit to amend).</summary>
-    public bool CanCommit => !_isCheckingCommit && !string.IsNullOrWhiteSpace(_message) && (HasStaged || HasChanges || Amend);
+    public bool CanCommit => !_isCheckingCommit && !ConflictsPreventCommit && !string.IsNullOrWhiteSpace(_message) && (HasStaged || HasChanges || Amend);
+
+    /// <summary>
+    /// Files with conflicts keep the commit from being made, and the window says so under its button. With all
+    /// repositories shown, only when every repository the commit is for has some: the others' commits are made.
+    /// </summary>
+    public bool ConflictsPreventCommit
+    {
+        get
+        {
+            if (!HasConflicts || !_isAllRepositories)
+            {
+                return HasConflicts;
+            }
+
+            var staged = HasStaged;
+            var targets = Services.Where(s => s.Status is { } status && (staged ? status.Staged.Any() : status.Files.Any(f => !f.IsConflict))).ToList();
+            return targets.TrueForAll(s => s.Status!.Conflicts.Any());
+        }
+    }
+
+    /// <summary>Why the commit waits. While an operation is in progress, its own banner says it.</summary>
+    public bool ShowsConflictsNote => ConflictsPreventCommit && !HasOperation;
 
     /// <summary>Amend is one repository's: hidden while all are shown.</summary>
     public bool CanAmend => !_isAllRepositories;

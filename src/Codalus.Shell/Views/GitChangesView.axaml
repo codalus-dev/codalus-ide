@@ -374,11 +374,12 @@
           </SplitButton>
           <CheckBox Content="{l:T gitChanges.amend}" IsChecked="{Binding Amend}" IsVisible="{Binding CanAmend}" />
         </WrapPanel>
+        <TextBlock x:Name="ConflictsNote" Classes="muted" Text="{l:T gitChanges.resolveConflictsToCommit}" TextWrapping="Wrap" IsVisible="{Binding ShowsConflictsNote}" AutomationProperties.LiveSetting="Polite" />
         <Border IsVisible="{Binding HasOperation}" Background="{DynamicResource Shell.Hover}" CornerRadius="3" Padding="6,4">
           <StackPanel Spacing="4">
             <TextBlock Text="{Binding OperationText}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Classes="accent" Content="{l:T gitChanges.continue}" Tag="git.continue" Click="OnCommand" />
+              <Button Classes="accent" Content="{l:T gitChanges.continue}" Tag="git.continue" Click="OnCommand" IsEnabled="{Binding CanContinue}" />
               <Button Content="{l:T gitChanges.skip}" Tag="git.skip" Click="OnCommand" IsVisible="{Binding CanSkip}" />
               <Button Content="{l:T gitChanges.abort}" Tag="git.abort" Click="OnCommand" />
             </StackPanel>

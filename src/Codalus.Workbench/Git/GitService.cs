@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Git;
 
@@ -862,7 +863,7 @@ public sealed partial class GitService : IDisposable
     }
 
     /// <summary>Commits the staged changes (<paramref name="all"/>: every tracked change), or amends the last commit.</summary>
-    public Task CommitAsync(string message, bool amend, bool all, CancellationToken cancellationToken = default)
+    public async Task CommitAsync(string message, bool amend, bool all, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(message))
         {
@@ -880,7 +881,26 @@ public sealed partial class GitService : IDisposable
             arguments.Add("--all");
         }
 
-        return MutateAsync(arguments, cancellationToken, message);
+        await RequireNoConflictsAsync(cancellationToken).ConfigureAwait(false);
+        await MutateAsync(arguments, cancellationToken, message).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Fails in words while files have conflicts. Git refuses a commit then in its own terms ("use 'git add/rm'"), and with
+    /// <c>--all</c> it doesn't refuse: it stages the conflicted files and commits them with their markers.
+    /// </summary>
+    public async Task RequireNoConflictsAsync(CancellationToken cancellationToken = default)
+    {
+        if (Status?.Conflicts.Any() != true)
+        {
+            return;
+        }
+
+        await RefreshAsync(cancellationToken).ConfigureAwait(false); // they may have been resolved a moment ago
+        if (Status?.Conflicts.Any() == true)
+        {
+            throw new GitException(Localizer.Get("msg.git.resolveConflictsFirst", "Resolve the conflicts first (open each in the merge editor, or stage it)."), -1);
+        }
     }
 
     // ------------------------------------------------------------------ branches

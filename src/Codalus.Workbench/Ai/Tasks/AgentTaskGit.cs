@@ -1,4 +1,6 @@
+using System.Globalization;
 using Codalus.Workbench.Git;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Ai.Tasks;
 
@@ -182,7 +184,14 @@ public sealed class AgentTaskGit(GitService git, string repository)
         if (code != 0)
         {
             var unmerged = await RunAsync(_repository, ["ls-files", "--unmerged"], CancellationToken.None, readOnly: true).ConfigureAwait(false);
-            return unmerged.Length > 0 ? false : throw new GitException((error.Trim().Length > 0 ? error : output).Trim(), code);
+            if (unmerged.Length > 0)
+            {
+                return false;
+            }
+
+            throw await ChangedFilesAsync(merge, CancellationToken.None).ConfigureAwait(false) is { Count: > 0 } changed
+                ? new GitException(UncommittedMessage(changed), code)
+                : new GitException((error.Trim().Length > 0 ? error : output).Trim(), code);
         }
 
         try
@@ -196,6 +205,38 @@ public sealed class AgentTaskGit(GitService git, string repository)
         }
 
         return true;
+    }
+
+    /// <summary>The files the merge changes that have uncommitted changes here, or are here untracked: git then refuses it.</summary>
+    private async Task<IReadOnlyList<string>> ChangedFilesAsync(AgentTaskMerge merge, CancellationToken cancellationToken)
+    {
+        var (code, output, _) = await git.RunAsync(_repository, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", merge.Commit], cancellationToken, check: false, readOnly: true).ConfigureAwait(false);
+        if (code is not (0 or 1))
+        {
+            return [];
+        }
+
+        var tree = output.Split('\0')[0];
+        var merged = Paths(await RunAsync(_repository, ["diff-tree", "-r", "-z", "--no-renames", "--name-only", "HEAD", tree], cancellationToken, readOnly: true).ConfigureAwait(false));
+        var here = Paths(await RunAsync(_repository, ["diff", "-z", "--no-renames", "--name-only", "HEAD"], cancellationToken, readOnly: true).ConfigureAwait(false))
+            .Concat(Paths(await RunAsync(_repository, ["ls-files", "-z", "--others", "--exclude-standard"], cancellationToken, readOnly: true).ConfigureAwait(false)))
+            .ToHashSet(StringComparer.Ordinal);
+        return [.. merged.Where(here.Contains)];
+
+        static string[] Paths(string text) => text.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>The first files by name, and how many more: a folder's worth doesn't fill the window.</summary>
+    private static string UncommittedMessage(IReadOnlyList<string> files)
+    {
+        const int Shown = 3;
+        var names = string.Join(", ", files.Take(Shown));
+        return files.Count switch
+        {
+            1 => Localizer.Format("agentTasks.uncommittedOneFile", "{0} has uncommitted changes here, and the merge changes it too. Commit or stash them in Git Changes, then merge again.", names),
+            <= Shown => Localizer.Format("agentTasks.uncommittedFiles", "These files have uncommitted changes here, and the merge changes them too: {0}. Commit or stash them in Git Changes, then merge again.", names),
+            _ => Localizer.Format("agentTasks.uncommittedMoreFiles", "These files have uncommitted changes here, and the merge changes them too: {0} and {1} more. Commit or stash them in Git Changes, then merge again.", names, (files.Count - Shown).ToString(CultureInfo.CurrentCulture)),
+        };
     }
 
     /// <summary>
