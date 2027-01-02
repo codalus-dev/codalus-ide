@@ -1222,9 +1222,9 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 {
                     var old = ProjectPaths.ToHashSet(s_pathComparer);
                     _info = await ReadSolutionAsync(_lifetime.Token).ConfigureAwait(false) with { Active = Active, Trusted = Trusted, FilterPath = FilterPath };
+                    var added = ForgetChanged(old);
                     await _events.SolutionChangedAsync(_info).ConfigureAwait(false);
                     WatchNow();
-                    var added = ProjectPaths.Where(p => !old.Contains(p)).ToList();
                     await EvaluateAsync(added, _lifetime.Token).ConfigureAwait(false);
                 }
                 finally
@@ -1268,6 +1268,22 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         {
             await _events.LogAsync("warning", $"Could not refresh after file changes: {ex.Message}").ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Forgets the evaluations of the projects that left the solution since it had <paramref name="old"/>, as the shell does,
+    /// and returns those that came. Kept, a project taken out and put back was "unchanged", so the shell never heard of it
+    /// again and showed it as loading for good.
+    /// </summary>
+    private List<string> ForgetChanged(HashSet<string> old)
+    {
+        var added = ProjectPaths.Where(p => !old.Contains(p)).ToList();
+        foreach (var project in old.Except(ProjectPaths, s_pathComparer).Concat(added))
+        {
+            _evaluated.TryRemove(project, out _);
+        }
+
+        return added;
     }
 
     // ------------------------------------------------------------------ restore
@@ -1919,11 +1935,12 @@ internal sealed partial class SolutionSession : IAsyncDisposable
             _watcher?.Suppress(Path);
             await _serializer.SaveAsync(Path, _model, cancellationToken).ConfigureAwait(false);
             _info = Describe(_model) with { FilterPath = FilterPath };
+            var added = ForgetChanged(old);
             await _events.SolutionChangedAsync(_info).ConfigureAwait(false);
             if (Trusted)
             {
                 WatchNow();
-                _ = EvaluateAsync([.. ProjectPaths.Where(p => !old.Contains(p))], _lifetime.Token);
+                _ = EvaluateAsync(added, _lifetime.Token);
             }
         }
         finally

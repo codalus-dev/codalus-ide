@@ -325,14 +325,9 @@ internal sealed partial class SolutionSession
             var old = ProjectPaths.ToHashSet(s_pathComparer);
             SaveFolderProjects(projects);
             _info = FolderInfo(projects);
-            foreach (var removed in old.Where(p => !projects.Contains(p, s_pathComparer)))
-            {
-                _evaluated.TryRemove(removed, out _);
-            }
-
+            var added = ForgetChanged(old);
             await _events.SolutionChangedAsync(_info).ConfigureAwait(false);
             WatchNow();
-            var added = ProjectPaths.Where(p => !old.Contains(p)).ToList();
             if (Trusted && added.Count > 0)
             {
                 _ = Task.Run(async () =>

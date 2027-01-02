@@ -7,6 +7,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 **Fixed and changed since 1.9.0:**
 - **Edit Project File and Edit Solution File** ([user guide](docs/user-guide/solutions.md), [#1027](https://github.com/codalus-dev/codalus-ide/issues/1027)): right-click a project or the solution in Solution Explorer to open its file in the editor. It works for non-SDK-style and unloaded projects too, which a double-click only expands.
 - **Fixed: the NuGet Package Manager offered updates for a pinned package** ([user guide](docs/user-guide/packages.md#version-ranges), [#1033](https://github.com/codalus-dev/codalus-ide/issues/1033)): a version such as `[1.7.0]` is left alone now, and one such as `[1.0, 2.0)` is offered the newest version below 2.0. An update keeps the range's upper end. The Dependency Audit's **Outdated** tab and the list agents get follow the ranges too.
+- **Fixed: a project taken out of the solution and put back stayed "loading"** until the solution was opened again, after **Remove from Solution**, an edit of the solution file or a switch of branches and back.
 
 ## 1.9.0
 
