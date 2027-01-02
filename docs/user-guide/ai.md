@@ -446,7 +446,7 @@ The selected task shows its console, where you can also write to the agent, and 
 
 **Finishing it:**
 
-- **Merge…** brings the work to your current branch as one commit, whose message is suggested and yours to edit. The task's folder and branch are then deleted, unless you clear the check box. If the same lines changed on your branch, the window lists the files that conflict before anything is touched: **Ask Claude to Resolve Them** (or your task's agent) has the agent merge your branch into the task, and **Merge and Resolve Here** leaves the conflicts to you, in Git Changes and the merge editor. Commit or unstage your staged changes first: a merge would take them in.
+- **Merge…** brings the work to your current branch as one commit, whose message is suggested and yours to edit. The task's folder and branch are then deleted, unless you clear the check box. If the same lines changed on your branch, the window lists the files that conflict before anything is touched: **Ask Claude to Resolve Them** (or your task's agent) has the agent merge your branch into the task, and **Merge and Resolve Here** leaves the conflicts to you, in Git Changes and the merge editor. Commit or unstage your staged changes first: a merge would take them in. If a file the work changes has uncommitted changes of yours, the merge stops before it touches anything and names the files: commit or stash them, then merge again.
 - **Create Pull Request…** opens the [pull request](git.md) form for the task's branch, and pushes the branch when you create it.
 - **Discard…** deletes the folder, the branch and everything the agent did there, after asking.
 
@@ -472,7 +472,7 @@ Agents read a project's rules from files in the repository: `AGENTS.md` (Codex, 
 
 **The Agent Rules node** in Solution Explorer, after the solution, lists every such file of the repository (or of the solution's folder, outside one), nested ones too. It shows while there are any.
 
-**Generate Agent Rules (AGENTS.md)** (**Tools > AI**, the solution's and the node's context menus, or the palette) writes an `AGENTS.md` from what the IDE knows of the solution and opens it for you to check, not saved yet:
+**Generate Agent Rules (AGENTS.md)** (**Tools > AI**, the solution's and the node's context menus, or the palette) writes an `AGENTS.md` from what the IDE knows of the solution and opens it for you to check, not saved yet (the checks below already run on it):
 
 - the commands to build, test, run and format, and `package.json`'s scripts;
 - the projects, with what each is;

@@ -144,6 +144,15 @@ public sealed partial class ShellHost
                     }
                 }
 
+                // One that isn't on the disk yet (Generate Agent Rules, before its first save): checked as the others are,
+                // and listed in Solution Explorer once it's saved.
+                AgentRulesFile[] unsaved = checks
+                    ? [.. edited.Keys.Where(path => !files.Any(f => SolutionPaths.Comparer.Equals(f.Path, path))).Select(path => AgentRulesFiles.At(root, path)).OfType<AgentRulesFile>()] : [];
+                foreach (var file in unsaved)
+                {
+                    problems.Add((file.Path, [.. AgentRulesCheck.Check(file, edited[file.Path], root, [.. files, .. unsaved]).Select(ToDiagnostic)]));
+                }
+
                 return (Root: (string?)root, Files: files, Problems: problems);
             }, _lifetime.Token).ConfigureAwait(true);
 

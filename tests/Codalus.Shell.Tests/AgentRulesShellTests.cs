@@ -80,6 +80,12 @@ public sealed class AgentRulesShellTests
             Assert.Contains($": {project.Name}, {(project.OutputType == "Exe" ? "a program" : "a library")}", model.Text.Text, StringComparison.Ordinal);
         }
 
+        // Checked as it's written, before its first save; the text without the mistake has none.
+        model.Text.Insert(0, "Run the tests in `src/Nowhere/Tests.cs`.\n");
+        await ShellFixture.PumpUntil(() => Problems(f, agents).Length == 1, describe: () => string.Join(", ", Problems(f, agents)));
+        model.Text.UndoStack.Undo();
+        await ShellFixture.PumpUntil(() => Problems(f, agents).Length == 0, describe: () => string.Join(", ", Problems(f, agents)));
+
         await f.RunAsync("file.save");
         await ShellFixture.PumpUntil(() => File.Exists(agents) && Problems(f, claude) is ["AGR005 1"], describe: () => string.Join(", ", Problems(f, claude)));
         Assert.Empty(Problems(f, agents)); // what it says is so

@@ -305,17 +305,33 @@ public sealed partial class ShellHost
             return false;
         }
 
+        var before = document.Model.Text.Text;
         if (!await FixWithAiAsync(document.Model, line, AiReview.FixCode, comment.Text,
                 Localizer.Get("msg.aiReview.fixing", "Asking AI for a fix…"), Localizer.Get("msg.aiReview.fixTitle", "Fix this comment with AI?")).ConfigureAwait(true))
         {
             return false;
         }
 
+        FollowReviewComments(path, before, document.Model.Text.Text);
         ShowMessage(comment.Staged == true
             ? Localizer.Format("msg.aiReview.stageTheFix", "The fix is in {0}: save and stage the file to commit it.", comment.FileName)
             : Localizer.Format("msg.aiReview.saveTheFix", "The fix is in {0}: save the file to commit it.", comment.FileName));
         return true;
     }
+
+    /// <summary>
+    /// A fix changed a file: the comments on its working copy go along with their lines. Those on the staged text stay, as
+    /// the index has them where they were.
+    /// </summary>
+    private void FollowReviewComments(string path, string before, string after)
+    {
+        foreach (var comment in Layout.Documents.OfType<AiReviewDocument>().SelectMany(d => d.ViewModel.Comments)
+            .Where(c => c.Staged == false && SolutionService.PathComparer.Equals(c.Comment.Path, path)).ToList())
+        {
+            comment.Follow(before, after);
+        }
+    }
+
     /// <summary>
     /// Fix All or Fix Selected: AI fixes the comments file by file without opening them, and one window shows every change to
     /// apply. An open file changes in its editor (unsaved, as with one fix), another on disk, as the window says. The comments
@@ -370,6 +386,7 @@ public sealed partial class ShellHost
         // What the files say now, as they can be edited while AI works: the fixes go in beside the edits.
         var changes = new List<TextDocumentEdit>();
         var applied = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var texts = new List<(string Path, string Before)>();
         foreach (var file in result.Files)
         {
             if (await TextNowAsync(file.File.Path, CancellationToken.None).ConfigureAwait(true) is { } now && ReviewFixEdits(file, now) is { Length: > 0 } edits)
@@ -377,6 +394,7 @@ public sealed partial class ShellHost
                 int? version = _models.TryGetValue(file.File.Path, out var model) ? model.Version : null;
                 changes.Add(new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(file.File.Path), version), edits));
                 applied.UnionWith(file.Fixed);
+                texts.Add((file.File.Path, now));
             }
         }
 
@@ -406,7 +424,8 @@ public sealed partial class ShellHost
                 : Localizer.Format("msg.aiReview.notFixed", "{0} comments have no fix here: they stay in the review.", left));
         }
 
-        var title = applied.Count == 1 ? Localizer.Get("msg.aiReview.fixTitle", "Fix this comment with AI?")
+        var title = applied.Count == 1
+            ? comments.Count == 1 ? Localizer.Get("msg.aiReview.fixTitle", "Fix this comment with AI?") : Localizer.Get("msg.aiReview.fixOneTitle", "Fix 1 comment with AI?")
             : Localizer.Format("msg.aiReview.fixManyTitle", "Fix {0} comments with AI?", applied.Count);
         var edit = new WorkspaceEdit([.. changes]);
         var preview = await FixAllPreviewAsync(edit).ConfigureAwait(true);
@@ -423,7 +442,16 @@ public sealed partial class ShellHost
         ShowMessage(comments[0].Staged == true
             ? Localizer.Get("msg.aiReview.stageTheFixes", "The fixes are in the files: save and stage them to commit them.")
             : Localizer.Get("msg.aiReview.saveTheFixes", "The fixes are in the files: save the open ones to commit them."));
-        return [.. comments.Where(c => applied.Contains(c.Comment))];
+        IReadOnlyList<AiReviewCommentViewModel> done = [.. comments.Where(c => applied.Contains(c.Comment))]; // first: a comment that follows its line is another
+        foreach (var (path, before) in texts)
+        {
+            if (await TextNowAsync(path, CancellationToken.None).ConfigureAwait(true) is { } after)
+            {
+                FollowReviewComments(path, before, after);
+            }
+        }
+
+        return done;
     }
 
     /// <summary>A file's text: the editor's when it's open, else the disk's; null when it can't be read.</summary>

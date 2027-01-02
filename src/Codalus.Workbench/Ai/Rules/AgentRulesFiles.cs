@@ -97,9 +97,9 @@ public static class AgentRulesFiles
                 {
                     if (entry is FileInfo)
                     {
-                        if (KindOf(root, entry.FullName) is { } kind)
+                        if (At(root, entry.FullName) is { } file)
                         {
-                            found.Add(new AgentRulesFile(entry.FullName, Relative(root, entry.FullName), kind));
+                            found.Add(file);
                         }
                     }
                     else if (entry.LinkTarget is null && Enters(root, entry.FullName, entry.Name))
@@ -116,6 +116,9 @@ public static class AgentRulesFiles
 
         return [.. found.OrderBy(f => f.RelativePath.Count(c => c == '/')).ThenBy(f => f.Kind).ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>The rules file at <paramref name="path"/>, on the disk or to be; null when a file there isn't one.</summary>
+    public static AgentRulesFile? At(string root, string path) => KindOf(root, path) is { } kind ? new AgentRulesFile(path, Relative(root, path), kind) : null;
 
     /// <summary>Whether <paramref name="path"/>, under <paramref name="root"/>, is a rules file, and whose.</summary>
     public static AgentRulesKind? KindOf(string root, string path)

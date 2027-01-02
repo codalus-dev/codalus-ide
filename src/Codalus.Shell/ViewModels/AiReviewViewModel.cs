@@ -75,7 +75,7 @@ public sealed record AiReviewContext(
 /// <summary>A comment in the review's list and in the diffs.</summary>
 public sealed class AiReviewCommentViewModel(AiReviewComment comment, string relativePath, bool? staged) : ObservableObject
 {
-    public AiReviewComment Comment { get; } = comment;
+    public AiReviewComment Comment { get; private set; } = comment;
 
     /// <summary>Whether the reviewed text is the index's; null for a comparison's.</summary>
     public bool? Staged { get; } = staged;
@@ -95,9 +95,41 @@ public sealed class AiReviewCommentViewModel(AiReviewComment comment, string rel
 
     public string Folder { get; } = Path.GetDirectoryName(relativePath.Replace('/', Path.DirectorySeparatorChar)) ?? string.Empty;
 
-    public string Location { get; } = string.Create(CultureInfo.InvariantCulture, $"{relativePath}:{comment.Line}");
+    public string Location => string.Create(CultureInfo.InvariantCulture, $"{relativePath}:{Comment.Line}");
 
-    public string Line { get; } = Localizer.Format("msg.aiReview.line", "Line {0}", comment.Line);
+    public string Line => Localizer.Format("msg.aiReview.line", "Line {0}", Comment.Line);
+
+    /// <summary>
+    /// A fix changed the comment's file: its line goes along with the lines added or removed above it. One that the fix
+    /// itself changed keeps its number, as the comment is then about text that's gone.
+    /// </summary>
+    internal void Follow(string before, string after)
+    {
+        var lines = AiReviewFixes.Split(before);
+        if (Comment.FindIn(lines) is not { } line)
+        {
+            return;
+        }
+
+        var moved = line;
+        foreach (var edit in AiReviewFixes.Edits(lines, AiReviewFixes.Split(after)).TakeWhile(e => e.Line < line))
+        {
+            if (edit.Removed > 0 && edit.Line + edit.Removed >= line)
+            {
+                return;
+            }
+
+            moved += edit.Added.Length - edit.Removed;
+        }
+
+        if (moved != Comment.Line)
+        {
+            Comment = Comment with { Line = moved };
+            OnPropertyChanged(nameof(Line));
+            OnPropertyChanged(nameof(Location));
+            OnPropertyChanged(nameof(AccessibleName));
+        }
+    }
 
     public bool IsHigh => Comment.Severity == AiReviewSeverity.High;
 
