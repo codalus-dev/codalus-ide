@@ -846,7 +846,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             }
 
             var windowId = window.Id;
-            Workbench.Commands.Register(new CommandDescriptor(id, window.Title, ContributionSource.Shell) { Category = "View" }, async (args, _) =>
+            Workbench.Commands.Register(new CommandDescriptor(id, window.Title, ContributionSource.Shell) { Category = "View", EnglishTitle = window.EnglishTitle is { } english ? "View: " + english : null }, async (args, _) =>
             {
                 var preserveFocus = args.Count > 0 && args[0].ValueKind == JsonValueKind.Object
                     && args[0].TryGetProperty("preserveFocus", out var p) && p.ValueKind == JsonValueKind.True;
@@ -941,6 +941,7 @@ public sealed partial class ShellHost : IAsyncDisposable
                 KeyLabel = Workbench.Keybindings.GetBinding(x.Descriptor.Id)?.ToLabel(Workbench.Platform),
                 Detail = x.Recent >= 0 ? Localizer.Get("msg.shellHost.recentlyUsed", "recently used") : null,
                 Tag = x.Descriptor.Id,
+                Alias = x.Descriptor.EnglishTitle,
             })
             .ToList();
 

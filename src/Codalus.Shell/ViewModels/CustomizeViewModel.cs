@@ -188,7 +188,7 @@ public sealed class CustomizeViewModel : ObservableObject
         var items = _shell.Workbench.Commands.Descriptors
             .Where(c => !c.Id.StartsWith('_'))
             .OrderBy(c => c.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)
-            .Select(c => new QuickPickItem(c.DisplayTitle) { Detail = c.Id, Tag = c.Id })
+            .Select(c => new QuickPickItem(c.DisplayTitle) { Detail = c.Id, Tag = c.Id, Alias = c.EnglishTitle })
             .ToList();
         if (await _shell.Palette.ShowAsync(items, Localizer.Format("msg.customizeViewModel.addACommandTo", "Add a command to {0}", target.Title)).ConfigureAwait(true) is { Tag: string command })
         {
