@@ -2,6 +2,24 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.10.0
+
+**Fixed and changed since 1.9.0:**
+- **Git: conflict markers can't be committed by accident** ([user guide](docs/user-guide/git.md#resolving-conflicts)). Commit All, with files still in conflict, committed them with their markers in. **Commit** and **Continue** now wait until the conflicts are resolved, and Git Changes says so.
+- **Agents: a merge that your uncommitted changes stop names the files** ([user guide](docs/user-guide/ai.md#agents-several-tasks-at-once)) and says what to do, instead of showing git's own message.
+- **The command palette finds commands by their English names** in every display language ([user guide](docs/user-guide/settings.md#display-language)), as the user guide names them. So do Feature Search, Keyboard Shortcuts and Customize.
+- **Fixed: NuGet's warnings were in the Error List twice after a build**, once under the solution's name. Each is there once, under its project.
+- **Fixed: Fix Vulnerable Packages cut off the new versions** of packages with long names.
+- **Fixed: an AI review's comments kept their old line numbers** after a fix moved the lines.
+- **A generated `AGENTS.md` is checked from the start**, not only once it's saved.
+- **Duplicate Code** ([user guide](docs/user-guide/editing.md#duplicate-code)) lists the copies that take the most lines first, and **Extract Method…** says when no other place could call the new method.
+- **Solution Explorer's search says when nothing matches.**
+- **The OpenTelemetry window comes back to the front** when the app you run has started, if it was there before.
+- **HTTP Response**: the count on the **Headers** tab shows whole after a gRPC call that fails; it was cut to a sliver.
+- **F#** ([user guide](docs/user-guide/fsharp.md)): the navigation bar names the module a function is in (it named the file's first type), the Document Outline is a tree of modules, types and members instead of a flat list, and CodeLens counts read "1 reference", not "1 References".
+- **Fixed: menus, drop-down lists and tooltips were gray** in the Harbor, Graphite, Daylight and Ember themes. They now have the theme's own colors.
+- **Fixed**: after you closed a notification, the keyboard did nothing in the editor until you clicked it.
+
 ## 1.9.0
 
 **New since 1.8.0:**
