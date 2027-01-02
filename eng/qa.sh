@@ -47,7 +47,7 @@ need() { for tool in "$@"; do command -v "$tool" > /dev/null || die "$tool isn't
 running() { [ -f "$QA/app.pid" ] && kill -0 "$(cat "$QA/app.pid")" 2> /dev/null; }
 window() {
   local id
-  id="$(xdotool search --onlyvisible --pid "$(cat "$QA/app.pid")" 2> /dev/null | tail -1)"
+  id="$(xdotool search --onlyvisible --pid "$(cat "$QA/app.pid")" 2> /dev/null | sort -n | head -1)" # the main window: made before its floating ones
   [ -n "$id" ] || die "the IDE has no window (eng/qa.sh log)"
   echo "$id"
 }
@@ -161,7 +161,7 @@ start() {
   local id="" deadline=$((SECONDS + 120))
   while [ -z "$id" ] && [ $SECONDS -lt $deadline ]; do
     running || { tail -20 "$QA/app.log" >&2; die "the IDE ended before its window showed"; }
-    id="$(xdotool search --onlyvisible --pid "$(cat "$QA/app.pid")" 2> /dev/null | tail -1 || true)"
+    id="$(xdotool search --onlyvisible --pid "$(cat "$QA/app.pid")" 2> /dev/null | sort -n | head -1 || true)"
     [ -n "$id" ] || sleep 0.5
   done
   [ -n "$id" ] || die "no window after two minutes (eng/qa.sh log)"

@@ -522,6 +522,8 @@ internal sealed partial class NuGetClient(string root, Func<string, string, Task
                 var prerelease = parameters.Prerelease || version?.IsPrerelease == true;
                 IPackageSearchMetadata? latest = null;
                 IPackageSearchMetadata? current = null;
+                var ranges = (query.Ranges ?? []).Select(r => (Text: r, Range: PackageRanges.Capped(r))).Where(r => r.Range is not null).ToArray();
+                var inRange = new NuGetVersion?[ranges.Length];
                 var allowed = AllowedSources(mapping, all, query.Id);
                 foreach (var source in all.Where(s => allowed.Contains(s.Name, StringComparer.OrdinalIgnoreCase)))
                 {
@@ -538,6 +540,14 @@ internal sealed partial class NuGetClient(string root, Func<string, string, Task
                             if (latest is null || metadata.Identity.Version > latest.Identity.Version)
                             {
                                 latest = metadata;
+                            }
+
+                            for (var i = 0; i < ranges.Length; i++)
+                            {
+                                if (ranges[i].Range!.Satisfies(metadata.Identity.Version) && (inRange[i] is null || metadata.Identity.Version > inRange[i]!))
+                                {
+                                    inRange[i] = metadata.Identity.Version;
+                                }
                             }
 
                             if (version is not null && current is null && metadata.Identity.Version == version)
@@ -557,7 +567,8 @@ internal sealed partial class NuGetClient(string root, Func<string, string, Task
                     latest?.Identity.Version.ToNormalizedString(),
                     current is not null && await SafeDeprecationAsync(current).ConfigureAwait(false) is not null,
                     current is null ? -1 : Severity(current.Vulnerabilities),
-                    WebUrl((latest ?? current)?.IconUrl));
+                    WebUrl((latest ?? current)?.IconUrl),
+                    ranges.Length == 0 ? null : [.. ranges.Select((r, i) => new PackageRangeStatus(r.Text, inRange[i]?.ToNormalizedString()))]);
             }).ConfigureAwait(false);
         return new PackageStatusResult(results, [.. errors.Select(e => new PackageSourceError(e.Key, e.Value))]);
     }

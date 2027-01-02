@@ -92,7 +92,7 @@ internal sealed partial class NuGetClient
         var published = await feed.PublishedAsync(id, cancellationToken).ConfigureAwait(false);
         var newer = Newer(version, published, FrameworkCompatibility.Parse(uses.Select(u => u.Use.Framework).Distinct(StringComparer.OrdinalIgnoreCase)), parameters.Prerelease);
         bool Safe(NuGetVersion candidate) => Vulnerabilities(candidate, published.GetValueOrDefault(candidate), known).Length == 0;
-        var target = request.Latest ? newer.LastOrDefault().Key : newer.FirstOrDefault(p => Safe(p.Key)).Key;
+        var target = request.Latest ? newer.LastOrDefault(p => direct is null || PackageRanges.Allows(direct.Use.Requested, p.Key)).Key : newer.FirstOrDefault(p => Safe(p.Key)).Key;
         if (direct is not null)
         {
             if (target is null)

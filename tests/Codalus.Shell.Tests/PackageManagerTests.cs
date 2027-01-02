@@ -42,9 +42,10 @@ public sealed class PackageManagerTests
         + $"sources [{string.Join(", ", vm.Sources)}]; restore {f.Shell.Solutions.RestoreState}, "
         + $"{f.Shell.Solutions.Projects.Values.Count(p => p.Restored)} of {f.Shell.Solutions.Projects.Count} project(s) restored";
 
-    private static async Task<(string Folder, string Plain)> OpenAsync(ShellFixture f)
+    private static async Task<(string Folder, string Plain)> OpenAsync(ShellFixture f, Action<string>? change = null)
     {
         var folder = f.CopySample("Packages");
+        change?.Invoke(folder);
         f.Shell.Trust.Trust(Path.GetDirectoryName(folder)!);
         await f.Shell.OpenSolutionAsync(Path.Combine(folder, "Packages.slnx"));
         await ShellFixture.PumpUntil(
@@ -175,6 +176,45 @@ public sealed class PackageManagerTests
         Assert.Contains("affects 2 project(s): Central, Other", f.Shell.Dialogs.Request!.Message, StringComparison.Ordinal);
         await AnswerAsync(f, "Change the central version?", "Change Central Version");
         await ShellFixture.PumpUntil(() => Read(props).Contains("""Include="Codalus.Sample.Greeting" Version="1.1.0" """, StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task A_pinned_version_has_no_update_and_stays_pinned_at_one_installed_by_hand()
+    {
+        // #1033: Updates offered 1.1.0 for a package the projects pin with [1.0.0].
+        await using var f = ShellFixture.Create();
+        f.Window.Width = 1400;
+        f.Window.Height = 900;
+        var (_, plain) = await OpenAsync(f, folder =>
+        {
+            var file = Path.Combine(folder, "src", "Plain", "Plain.csproj");
+            File.WriteAllText(file, File.ReadAllText(file).Replace("Greeting\" Version=\"1.0.0\"", "Greeting\" Version=\"[1.0.0]\"", StringComparison.Ordinal));
+        });
+        Assert.Contains("\"[1.0.0]\"", Read(plain), StringComparison.Ordinal);
+
+        f.Shell.OpenPackageManager(plain);
+        await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is PackageManagerDocument);
+        var vm = ((PackageManagerDocument)f.Shell.Layout.ActiveDocument!).ViewModel;
+        await ShellFixture.PumpUntil(() => vm.Sources.Contains("local"));
+
+        // Browse lists the newest version, without offering it as an update.
+        vm.SelectedSource = "local";
+        vm.Search = "Codalus.Sample.Greeting";
+        await ShellFixture.PumpUntil(() => vm.Rows.Any(r => r is { Id: "Codalus.Sample.Greeting", InstalledVersion: "1.0.0", IsHeld: true }) && !vm.IsLoading, seconds: 60, () => Describe(f, vm));
+        var row = vm.Rows.Single(r => r.Id == "Codalus.Sample.Greeting");
+        Assert.Equal(("1.1.0", false, "1.0.0"), (row.Version, row.IsUpdatable, row.VersionLine));
+        Assert.DoesNotContain("update available", row.AccessibleName, StringComparison.Ordinal);
+
+        // Installed by hand, the new version is pinned in its turn.
+        vm.Selected = row;
+        await ShellFixture.PumpUntil(() => vm.Details is { IsLoading: false, Package: not null });
+        vm.Details!.InstallCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => Read(plain).Contains("\"[1.1.0]\"", StringComparison.Ordinal), seconds: 60, () => Describe(f, vm));
+
+        vm.Search = string.Empty;
+        vm.Tab = PackageTab.Updates;
+        await ShellFixture.PumpUntil(() => !vm.IsLoading);
+        Assert.DoesNotContain(vm.Rows, r => r.Id == "Codalus.Sample.Greeting");
     }
 
     [AvaloniaFact]

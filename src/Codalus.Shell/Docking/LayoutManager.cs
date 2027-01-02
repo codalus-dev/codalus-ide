@@ -13,10 +13,9 @@ namespace Codalus.Shell.Docking;
 /// <remarks>
 /// Default layout: a horizontal "Main" dock of [left tools | "Center" | right tools], where "Center" is a
 /// vertical dock of [documents | bottom tools]. Empty tool panes collapse; showing a tool window recreates its
-/// pane in the right place. Floating windows are not persisted yet. TODO(issue): persist floating windows and
-/// reopen documents.
+/// pane in the right place.
 /// </remarks>
-public sealed class LayoutManager : ObservableObject
+public sealed partial class LayoutManager : ObservableObject
 {
     public const string DocumentsId = "Documents";
     private const string BesideDocumentsId = "BesideDocuments";
@@ -41,6 +40,7 @@ public sealed class LayoutManager : ObservableObject
         Factory.ActiveDockableChanged += OnActiveDockableChanged;
         Factory.FocusedDockableChanged += OnFocusedDockableChanged;
         Factory.DockableClosed += OnDockableClosed;
+        Factory.WindowOpened += (_, e) => OnWindowOpened(e.Window?.Host as Avalonia.Controls.Window);
         // Every document's tab has its pin button, wherever it was added (opened, dragged to another group, restored).
         Factory.DockableAdded += (_, e) =>
         {
@@ -664,6 +664,8 @@ public sealed class LayoutManager : ObservableObject
             return;
         }
 
+        UpdateWindowTitles();
+
         // A tool window among the documents (the Plugins page, the HTTP Response beside its file) isn't a document: going
         // to it leaves the active document as it was, as going to a side's tool window does, and files keep opening in
         // the user's group, not beside the HTTP Response.
@@ -702,10 +704,19 @@ public sealed class LayoutManager : ObservableObject
     {
         var open = OpenToolWindows.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
         var documents = Documents.ToList();
+        var active = ActiveDocument;
+        var old = _root;
+        _pendingWindows = null;
         Root = Build(DefaultTree())!;
+        ReplaceWindows(old, keepDocumentWindows: false);
         foreach (var document in documents)
         {
             Factory.AddDockable(Find<IDocumentDock>(DocumentsId)!, document);
+        }
+
+        if (active is not null && documents.Contains(active))
+        {
+            Factory.SetActiveDockable(active); // the document the user was in, not the first tab
         }
 
         UpdateActiveDocument();
@@ -719,6 +730,7 @@ public sealed class LayoutManager : ObservableObject
         TopPinned = PinnedIds(_root.TopPinnedDockables),
         BottomPinned = PinnedIds(_root.BottomPinnedDockables),
         PinnedSizes = PinnedSizes(),
+        Floating = CaptureFloating(),
         Window = window,
     };
 
@@ -732,8 +744,13 @@ public sealed class LayoutManager : ObservableObject
         }
 
         var open = OpenToolWindows.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
-        var documents = Documents.ToList();
+        var old = _root;
+        var floating = FloatingDocuments().Where(w => w.Documents.Count > 0).ToList();
+        var activeDocument = ActiveDocument;
+        var stay = (old.Windows ?? []).Where(IsDocumentsOnly).SelectMany(w => Flatten(w.Layout!)).ToHashSet();
+        var documents = Documents.Where(d => !stay.Contains(d)).ToList();
         Root = root;
+        ReplaceWindows(old, keepDocumentWindows: true);
         foreach (var document in documents)
         {
             Factory.AddDockable(DocumentsDock(), document);
@@ -751,6 +768,24 @@ public sealed class LayoutManager : ObservableObject
                 Factory.PinDockable(tool);
                 SetPinnedSize(tool, snapshot.PinnedSizes?.GetValueOrDefault(tool.Id), snapshot.Window);
             }
+        }
+
+        _pendingWindows = snapshot.Floating;
+        if (_pendingWindows is not null && CanFloat)
+        {
+            _pendingWindows = null;
+            ShowWindows(snapshot.Floating!);
+            foreach (var (id, placement, _, active) in floating.Where(w => snapshot.Floating!.Any(s => s.Id == w.Id)))
+            {
+                // A window that had tool windows too came back: its documents go back into it.
+                FloatDocuments(id, placement, [.. floating.First(w => w.Id == id).Documents.Where(d => !stay.Contains(d))], active);
+            }
+        }
+
+        if (activeDocument is not null && Documents.Contains(activeDocument))
+        {
+            Factory.SetActiveDockable(activeDocument); // the document the user was in, not the first tab
+            _lastDocumentDock = activeDocument.Owner as IDocumentDock; // also when it's in a floating window
         }
 
         UpdateActiveDocument();

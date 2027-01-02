@@ -105,6 +105,37 @@ public sealed class PackageAuditTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_pinned_package_isnt_outdated_and_a_capped_one_is_only_within_its_range()
+    {
+        // #1033, in the audit: App pins Contoso.Web, and Lib stays below 2.0 of Contoso.Json.
+        await using var feed = MockAuditFeed.Sample();
+        Write(feed);
+        Change("App", "Contoso.Web\" Version=\"1.0.0", "Contoso.Web\" Version=\"[1.0.0]");
+        Change("Lib", "Contoso.Json\" Version=\"2.0.0", "Contoso.Json\" Version=\"[1.1.0, 2.0)");
+        await RestoredAfterAsync(() => _service.OpenAsync(Path.Combine(_root, "Contoso.slnx"), trusted: true, restore: true, Timeout()));
+
+        var audit = DependencyAudit.Create(await _packages.AuditAsync(prerelease: false, Timeout()));
+        var web = audit.Entries.Single(e => e.Package.Id == "Contoso.Web");
+        Assert.Equal(("1.0.0", false), (web.Package.Latest, web.Findings.HasFlag(AuditFindings.Outdated)));
+        var json = audit.Entries.Single(e => e.Package is { Id: "Contoso.Json", Version: "1.1.0" });
+        Assert.Equal(("1.2.0", true), (json.Package.Latest, json.Findings.HasFlag(AuditFindings.Outdated)));
+
+        // Update Selected moves it to the same version, and keeps the range's end.
+        var plan = await _packages.PlanFixesAsync([new("Contoso.Json", "1.1.0", Latest: true)], prerelease: false, pinTransitive: false, Timeout());
+        Assert.Equal("1.2.0", Assert.Single(plan.Fixes).To);
+        await _packages.InstallAsync([new PackageEditTarget(Path.Combine(_root, "Lib", "Lib.csproj"))], "Contoso.Json", "1.2.0", versionOverride: false, Timeout());
+        Assert.Contains("\"[1.2.0, 2.0)\"", File.ReadAllText(Path.Combine(_root, "Lib", "Lib.csproj")), StringComparison.Ordinal);
+
+        void Change(string project, string from, string to)
+        {
+            var file = Path.Combine(_root, project, project + ".csproj");
+            var text = File.ReadAllText(file);
+            Assert.Contains(from, text, StringComparison.Ordinal);
+            File.WriteAllText(file, text.Replace(from, to, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task Audit_sources_are_asked_for_advisories_in_place_of_the_package_sources()
     {
         await using var feed = MockAuditFeed.Sample(advisories: false);

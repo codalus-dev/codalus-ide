@@ -129,8 +129,18 @@ public sealed class WpfPreviewerShellTests
         // The render scale.
         preview.SelectedScale = "2×";
         await ShellFixture.PumpUntil(() => preview.Frame is { Width: 960, Scale: 2 }, seconds: 60);
+
+        // The app builds while its preview is open (the previewer runs on a copy of the output: the build failed with
+        // MSB3027 when it ran on the output itself), and the preview starts again on what the build wrote.
+        await ShellFixture.PumpUntil(() => f.Shell.Previewer.Stage == PreviewStage.Ready && !f.Shell.Builds.IsBuilding, seconds: 60);
+        var running = f.Shell.Previewer.Session!;
+        frames = preview.FrameCount;
+        await File.AppendAllTextAsync(Path.Combine(folder, "WpfApp", "MainWindow.xaml.cs"), "\ninternal static class AddedOutsideTheIde { }\n");
+        var built = await f.Shell.Builds.BuildAsync("Build", WpfApp(folder), CancellationToken.None);
+        Assert.True(built.Succeeded, f.Shell.Builds.Channel.GetText());
+        await ShellFixture.PumpUntil(() => f.Shell.Previewer.Session is { } next && next != running && preview.FrameCount > frames, seconds: 120, describe: () => f.Shell.PreviewerLog.GetText());
+        Assert.Null(preview.Error);
         f.Shell.Layout.CloseToolWindow(XamlPreviewViewModel.ToolWindowId);
-        await f.Shell.Previewer.InvalidateAsync(); // the designer host lets go of the app's assemblies before it runs
 
         // Run it: the WPF live agent joins, and the tree, the properties and Go to XAML work as for Avalonia.
         Assert.NotNull(f.Shell.LiveAgentFor(WpfApp(folder)));

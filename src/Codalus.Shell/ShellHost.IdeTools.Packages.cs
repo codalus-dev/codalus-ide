@@ -117,20 +117,20 @@ public sealed partial class ShellHost
         }
 
         var sb = new StringBuilder();
-        var latest = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var latest = new Dictionary<string, PackageStatus>(StringComparer.OrdinalIgnoreCase);
         if (Bool(args, "updates") == true)
         {
             var queries = projects.SelectMany(p => p.Packages)
                 .Where(p => p.Kind != InstalledPackageKinds.Implicit)
                 .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
-                .Select(g => new PackageStatusQuery(g.Key, g.First().Resolved ?? g.First().Requested))
+                .Select(g => new PackageStatusQuery(g.Key, g.First().Resolved ?? g.First().Requested, PackageManagerViewModel.Ranges(g)))
                 .ToList();
             if (queries.Count > 0)
             {
                 var status = await Packages.StatusAsync(queries, Bool(args, "prerelease") == true, cancellationToken).ConfigureAwait(true);
                 foreach (var package in status.Packages)
                 {
-                    latest[package.Id] = package.Latest;
+                    latest[package.Id] = package;
                 }
 
                 foreach (var error in status.Errors)
@@ -174,7 +174,7 @@ public sealed partial class ShellHost
                     sb.Append(" [").Append(string.Join(", ", package.Frameworks)).Append(']');
                 }
 
-                if (latest.TryGetValue(package.Id, out var newest) && newest is not null && PackageManagerViewModel.Compare(newest, version) > 0)
+                if (latest.TryGetValue(package.Id, out var known) && known.LatestFor(package.Requested) is { } newest && PackageManagerViewModel.Compare(newest, version) > 0)
                 {
                     sb.Append("; update available: ").Append(newest);
                 }
@@ -482,11 +482,29 @@ public sealed partial class ShellHost
 
         var frameworks = targets.SelectMany(t => t.TargetFrameworks).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var version = await PackageVersionAsync(id, Str(args, "version") is { Length: > 0 } v ? v.Trim() : null, frameworks, cancellationToken).ConfigureAwait(true);
+        InstalledPackage Installed(ProjectPackages packages) => packages.Packages.First(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        var held = string.Empty;
+        if (Str(args, "version") is not { Length: > 0 } && PackageManagerViewModel.Ranges(targets.Select(Installed)) is { } ranges)
+        {
+            // #1033: a project that pins the package, or caps its range, isn't moved past that unless it's asked for.
+            var status = (await Packages.StatusAsync([new PackageStatusQuery(id, null, ranges)], prerelease: false, cancellationToken).ConfigureAwait(true)).Packages.FirstOrDefault();
+            var left = targets.Where(t => status is not null && PackageManagerViewModel.Compare(status.LatestFor(Installed(t).Requested), version) < 0).ToList();
+            if (left.Count > 0)
+            {
+                targets.RemoveAll(left.Contains);
+                held = $" Not changed, as the version asked for leaves {version} out: {string.Join(", ", left.Select(t => $"{t.Name} ({Installed(t).Requested})"))}. Give a version to change it anyway.";
+                if (targets.Count == 0)
+                {
+                    return $"{id} wasn't updated.{held}";
+                }
+            }
+        }
+
         targets.RemoveAll(t => t.Packages.First(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) is var installed
             && string.Equals(installed.Resolved ?? installed.Requested, version, StringComparison.OrdinalIgnoreCase));
         if (targets.Count == 0)
         {
-            return $"{id} is already at {version}.";
+            return $"{id} is already at {version}.{held}";
         }
 
         targets.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
@@ -504,7 +522,7 @@ public sealed partial class ShellHost
 
         var files = await Packages.InstallAsync([.. targets.Select(t => new PackageEditTarget(t.Project))], id, version, versionOverride, cancellationToken).ConfigureAwait(true);
         return $"Updated {id} to {version} in {string.Join(", ", targets.Select(t => t.Name))}." + PackageChangedText(files, root) + central
-            + (hidden > 0 ? string.Create(CultureInfo.InvariantCulture, $" {hidden} project(s) excluded from AI weren't changed.") : "");
+            + (hidden > 0 ? string.Create(CultureInfo.InvariantCulture, $" {hidden} project(s) excluded from AI weren't changed.") : "") + held;
     }
 
     private async Task<string> RemovePackageAsync(JsonElement args, string root, CancellationToken cancellationToken)

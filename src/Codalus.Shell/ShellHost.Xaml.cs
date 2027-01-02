@@ -48,6 +48,7 @@ public sealed partial class ShellHost
         Previewer = new PreviewService(Solutions, path => Trust.IsTrusted(path), BuildForPreviewAsync, PreviewPropertiesAsync)
         {
             StartupProject = () => Runs.StartupProject,
+            IsBuilding = () => Builds.IsBuilding,
         };
         Previewer.Log += (_, line) => PreviewerLog.AppendLine(line);
         Previewer.FrameReceived += (_, frame) => Ui.Post(() =>
@@ -95,10 +96,10 @@ public sealed partial class ShellHost
         };
 
         Builds.Finished += (_, _) => Ui.Post(ShowXamlBuildDiagnostics);
-        Builds.Finished += (_, _) => Ui.Post(() =>
+        Builds.Finished += (_, completed) => Ui.Post(() =>
         {
-            // A MAUI app's page is drawn with the libraries' last build (ADR 0134): a new one shows at once.
-            if (_previewed is not null && _previewTarget is { } target && Previewer.LibrariesChanged(target))
+            // The preview runs on a copy of the output (ADR 0073), a MAUI app's page on the libraries' last build (ADR 0134): a new one shows at once.
+            if (_previewed is not null && _previewTarget is { } target && completed.Result.Succeeded && Previewer.OutputChanged(target))
             {
                 _ = RefreshPreviewAsync(rebuild: false);
             }

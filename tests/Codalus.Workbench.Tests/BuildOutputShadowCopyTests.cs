@@ -52,7 +52,9 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
 
         Write("Lib.dll", "lib");
         Write("fr/App.resources.dll", "fr");
-        Write("runtimes/win-x64/native/x.dll", "native");
+        Write("runtimes/any/native/x.dll", "native");
+        Write("runtimes/any/native/x.pdb", "symbols"); // neither is copied: symbols, and another system's files
+        Write("runtimes/wasi-wasm/native/x.dll", "another platform");
         Write("notes.txt", "notes");
         File.SetAttributes(OutputFile("notes.txt"), FileAttributes.ReadOnly);
         Write("Database.mdf", "data");
@@ -82,7 +84,7 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
     }
 
     private BuildOutputShadowCopy Copy(Action<string, string>? copyFile = null, params string[] assemblies) =>
-        BuildOutputShadowCopy.Create([Output], assemblies.Length == 0 ? [App] : assemblies, Root, copyFile, retryDelay: TimeSpan.Zero, TestContext.Current.CancellationToken);
+        BuildOutputShadowCopy.Create([Output], assemblies.Length == 0 ? [App] : assemblies, Root, copyFile, retryDelay: TimeSpan.Zero, cancellationToken: TestContext.Current.CancellationToken);
 
     private string[] Copies() => Directory.Exists(Root) ? [.. Directory.GetDirectories(Root).Select(Path.GetFileName).OfType<string>()] : [];
 
@@ -94,7 +96,7 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
         Assert.Equal(Root, Path.GetDirectoryName(copy.Folder));
         Assert.Matches($"^{Environment.ProcessId}-[0-9a-f]{{8}}$", Path.GetFileName(copy.Folder));
         var app = Path.Combine(copy.Folder, "0");
-        string[] copied = ["App.dll", "App.pdb", "App.runtimeconfig.json", "App.deps.json", "Lib.dll", Path.Combine("fr", "App.resources.dll"), Path.Combine("runtimes", "win-x64", "native", "x.dll"), "notes.txt", "Database.mdf", "app.log"];
+        string[] copied = ["App.dll", "App.pdb", "App.runtimeconfig.json", "App.deps.json", "Lib.dll", Path.Combine("fr", "App.resources.dll"), Path.Combine("runtimes", "any", "native", "x.dll"), "notes.txt", "Database.mdf", "app.log"];
         Assert.All(copied, f => Assert.True(File.Exists(Path.Combine(app, f)), $"{f} wasn't copied"));
         Assert.Equal("fr", await File.ReadAllTextAsync(Path.Combine(app, "fr", "App.resources.dll"), TestContext.Current.CancellationToken));
         Assert.False(Directory.Exists(Path.Combine(app, "publish")), "a publish folder isn't the app the designer runs");
@@ -128,7 +130,7 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
         Assert.True(BuildOutputShadowCopy.IsRequired("fr/App.resources.dll"));
         Assert.True(BuildOutputShadowCopy.IsRequired(Path.Combine("zh-Hans", "App.resources.dll")));
         Assert.True(BuildOutputShadowCopy.IsRequired("pt-BR/App.resources.dll"));
-        Assert.True(BuildOutputShadowCopy.IsRequired("runtimes/win-x64/native/x.dll"));
+        Assert.True(BuildOutputShadowCopy.IsRequired("runtimes/any/native/x.dll"));
         Assert.False(BuildOutputShadowCopy.IsRequired("App.pdb"));
         Assert.False(BuildOutputShadowCopy.IsRequired("App.xml"));
         Assert.False(BuildOutputShadowCopy.IsRequired("App.dll.config"));
@@ -255,7 +257,7 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
             }
 
             File.Copy(source, target, overwrite: true);
-        }, retryDelay: TimeSpan.FromMinutes(5), cancel.Token));
+        }, retryDelay: TimeSpan.FromMinutes(5), cancellationToken: cancel.Token));
         Assert.True(started.Elapsed < TimeSpan.FromMinutes(1), $"the canceled copy took {started.Elapsed}");
         Assert.Empty(Copies());
     }
@@ -278,7 +280,7 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
         Write("Assets/publish/old.png", "old");
         Write("Assets/app.publish/old.png", "old");
         Write("Assets/logo.png", "logo");
-        Write("runtimes/win-x64/lib/net8.0/Native.Wrapper.dll", "wrapper");
+        Write("runtimes/any/lib/net8.0/Native.Wrapper.dll", "wrapper");
         Write("de/App.resources.dll", "de");
 
         var copy = Copy();
@@ -288,8 +290,8 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(app, "Assets", "publish")), "a publish folder at any depth");
         Assert.False(Directory.Exists(Path.Combine(app, "Assets", "app.publish")), "a ClickOnce publish folder at any depth");
         Assert.True(File.Exists(Path.Combine(app, "Assets", "logo.png")));
-        Assert.True(File.Exists(Path.Combine(app, "runtimes", "win-x64", "lib", "net8.0", "Native.Wrapper.dll")));
-        Assert.True(File.Exists(Path.Combine(app, "runtimes", "win-x64", "native", "x.dll")));
+        Assert.True(File.Exists(Path.Combine(app, "runtimes", "any", "lib", "net8.0", "Native.Wrapper.dll")));
+        Assert.True(File.Exists(Path.Combine(app, "runtimes", "any", "native", "x.dll")));
         Assert.True(File.Exists(Path.Combine(app, "de", "App.resources.dll")));
         Assert.True(File.Exists(Path.Combine(app, "App.dll")));
         Assert.Empty(copy.Skipped);
@@ -410,4 +412,25 @@ public sealed class BuildOutputShadowCopyTests : IDisposable
         {
         }
     }
+
+    [Theory]
+    [InlineData("win-x64", "linux", "x64", true)]
+    [InlineData("osx", "linux", "x64", true)]
+    [InlineData("linux-arm64", "linux", "x64", true)]
+    [InlineData("linux-musl-arm64", "linux", "x64", true)]
+    [InlineData("linux-x64", "linux", "x64", false)]
+    [InlineData("linux-musl-x64", "linux", "x64", false)]
+    [InlineData("linux", "linux", "x64", false)]
+    [InlineData("unix", "linux", "x64", false)]
+    [InlineData("ubuntu.22.04-x64", "linux", "x64", false)]
+    [InlineData("any", "win", "x64", false)]
+    [InlineData("win", "win", "x64", false)]
+    [InlineData("win10-x86", "win", "x64", false)] // an x86 dotnet may run the host
+    [InlineData("linux-x64", "win", "x64", true)]
+    [InlineData("browser-wasm", "win", "x64", true)]
+    [InlineData("osx-x64", "osx", "arm64", false)]
+    [InlineData("osx.10.12-x64", "osx", "arm64", false)]
+    [InlineData("maccatalyst-arm64", "osx", "arm64", true)]
+    public void Only_this_platforms_native_files_are_copied(string runtimeIdentifier, string system, string architecture, bool other) =>
+        Assert.Equal(other, BuildOutputShadowCopy.IsOtherPlatform(runtimeIdentifier, system, architecture));
 }

@@ -8,13 +8,14 @@ namespace Codalus.Workbench.Previewer;
 
 /// <summary>
 /// A copy of a build output that a designer host runs on (#66, ADR 0073), so a build can replace the original while a
-/// form is open. The host is started on the copy's runtimeconfig and deps.json: the deps file puts the app's own
+/// form or a XAML preview is open. The host is started on the copy's runtimeconfig and deps.json: the deps file puts the app's own
 /// assemblies on the runtime's trusted list from the deps file's folder, so the copy has to exist before the host
 /// starts (a copy made by the host can't redirect those loads), and a stack trace the host prints keeps the pdb it read
 /// open. The files the host needs (deps and runtimeconfig files, the top-level assemblies, <c>runtimes/</c>, satellite
 /// assemblies) must copy, retried while they're held (as MSBuild's Copy retries); every other file is copied when it
 /// can be: a database another process holds, the running app's log or an unreadable file is skipped. Publish folders
-/// and other builds' outputs inside the output (a RuntimeIdentifier build's <c>win-x64/</c>) aren't copied. Copies live
+/// and other builds' outputs inside the output (a RuntimeIdentifier build's <c>win-x64/</c>) aren't copied, nor are
+/// other platforms' native files under <c>runtimes/</c> and the symbols beside them (most of an Avalonia app's output). Copies live
 /// in <c>%TEMP%/codalus-winformsdesigner/&lt;pid&gt;-&lt;id&gt;/&lt;n&gt;/</c> (one numbered folder per source folder, the
 /// app's first) and go when the host ends, the IDE's exit included; copies a crashed IDE (or an exit cut short) left
 /// behind go at the next start on Windows and at the next copy.
@@ -39,6 +40,7 @@ public sealed class BuildOutputShadowCopy
     private readonly List<(string Source, string Copy)> _folders;
     private readonly Dictionary<string, (long Length, DateTime Time)> _watched;
     private readonly Dictionary<string, HashSet<string>> _watchedFolders;
+    private bool _forPreviewer;
     private int _deleted;
 
     private BuildOutputShadowCopy(string folder, List<(string Source, string Copy)> folders, Dictionary<string, (long, DateTime)> watched, Dictionary<string, HashSet<string>> watchedFolders)
@@ -73,9 +75,10 @@ public sealed class BuildOutputShadowCopy
     /// assemblies: they, their deps and runtimeconfig files and the assemblies their deps files list are what
     /// <see cref="IsOutdated"/> watches. A missing folder, or a file the host needs that doesn't copy after
     /// <see cref="CopyAttempts"/> tries <paramref name="retryDelay"/> apart (by default a second), is a
-    /// <see cref="PreviewerException"/> (and nothing is left behind). <paramref name="copyFile"/> copies one file (tests).
+    /// <see cref="PreviewerException"/> (and nothing is left behind). <paramref name="copyFile"/> copies one file (tests);
+    /// <paramref name="forPreviewer"/> makes the messages speak of the XAML previewer instead of the designer.
     /// </summary>
-    public static BuildOutputShadowCopy Create(IReadOnlyList<string> folders, IReadOnlyList<string> assemblies, string? root = null, Action<string, string>? copyFile = null, TimeSpan? retryDelay = null, CancellationToken cancellationToken = default)
+    public static BuildOutputShadowCopy Create(IReadOnlyList<string> folders, IReadOnlyList<string> assemblies, string? root = null, Action<string, string>? copyFile = null, TimeSpan? retryDelay = null, bool forPreviewer = false, CancellationToken cancellationToken = default)
     {
         var started = System.Diagnostics.Stopwatch.StartNew();
         root ??= DefaultRoot;
@@ -86,7 +89,9 @@ public sealed class BuildOutputShadowCopy
         {
             if (!Directory.Exists(source))
             {
-                throw new PreviewerException(Localizer.Format("msg.winFormsDesigner.outputMissing", "The designer didn't start: {0} isn't there (build the project).", source));
+                throw new PreviewerException(forPreviewer
+                    ? Localizer.Format("msg.xaml.outputMissing", "The previewer didn't start: {0} isn't there (build the project).", source)
+                    : Localizer.Format("msg.winFormsDesigner.outputMissing", "The designer didn't start: {0} isn't there (build the project).", source));
             }
         }
 
@@ -96,7 +101,7 @@ public sealed class BuildOutputShadowCopy
         var (watched, watchedFolders) = Watch(assemblies.Select(Path.GetFullPath).Distinct(s_comparer).ToList());
         var folder = Path.Combine(root, Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..8]);
         s_live[folder] = 0;
-        var copy = new BuildOutputShadowCopy(folder, [.. sources.Select((s, i) => (s, Path.Combine(folder, i.ToString(CultureInfo.InvariantCulture))))], watched, watchedFolders);
+        var copy = new BuildOutputShadowCopy(folder, [.. sources.Select((s, i) => (s, Path.Combine(folder, i.ToString(CultureInfo.InvariantCulture))))], watched, watchedFolders) { _forPreviewer = forPreviewer };
         var skipped = new List<string>();
         try
         {
@@ -117,6 +122,35 @@ public sealed class BuildOutputShadowCopy
         return copy;
     }
 
+    private PreviewerException CopyFailed(string source, string target, Exception ex) => new(
+        _forPreviewer
+            ? Localizer.Format("msg.xaml.copyFailed", "The previewer didn't start: copying {0} to {1} failed: {2}", source, target, ex.Message)
+            : Localizer.Format("msg.winFormsDesigner.copyFailed", "The designer didn't start: copying {0} to {1} failed: {2}", source, target, ex.Message),
+        ex);
+
+    /// <summary>
+    /// The assembly a preview names, in the copy: the copied file, or for a library's own output (not copied) the app's
+    /// copy of that library, which the app's build put next to it; else the path as it is.
+    /// </summary>
+    public string MapAssembly(string path)
+    {
+        var mapped = Map(path);
+        if (path.Length == 0 || !mapped.Equals(path, s_comparison))
+        {
+            return mapped;
+        }
+
+        var beside = Path.Combine(_folders[0].Copy, Path.GetFileName(path));
+        return File.Exists(beside) ? beside : path;
+    }
+
+    /// <summary>What was copied and how long it took, for the log.</summary>
+    public string Describe()
+    {
+        var skipped = Skipped.Count == 0 ? string.Empty : $", skipped: {string.Join(", ", Skipped.Take(3).Select(Path.GetFileName))}{(Skipped.Count > 3 ? $" and {Skipped.Count - 3} more" : string.Empty)}";
+        return string.Create(CultureInfo.InvariantCulture, $"Copied the build output ({Files} files, {Bytes / 1048576.0:0.0} MB{skipped}) to {Folder} in {Took.TotalSeconds:0.0} s: builds can replace the original while the {(_forPreviewer ? "previewer" : "designer")} runs.");
+    }
+
     private void CopyFolder(string source, string target, string relative, Action<string, string> copyFile, TimeSpan retry, List<string> skipped, CancellationToken cancellationToken)
     {
         string[] files;
@@ -132,7 +166,7 @@ public sealed class BuildOutputShadowCopy
             // A folder of the host's files (the output itself, runtimes/, a culture's satellites) must copy.
             if (relative.Length == 0 || IsRequired(Path.Combine(relative, "x.resources.dll")))
             {
-                throw new PreviewerException(Localizer.Format("msg.winFormsDesigner.copyFailed", "The designer didn't start: copying {0} to {1} failed: {2}", source, target, ex.Message), ex);
+                throw CopyFailed(source, target, ex);
             }
 
             skipped.Add(source);
@@ -144,6 +178,11 @@ public sealed class BuildOutputShadowCopy
             cancellationToken.ThrowIfCancellationRequested();
             var name = Path.GetFileName(file);
             var path = relative.Length == 0 ? name : Path.Combine(relative, name);
+            if (IsNativeSymbols(path))
+            {
+                continue;
+            }
+
             var copied = Path.Combine(target, name);
             var required = IsRequired(path);
             for (var attempt = 1; ; attempt++)
@@ -173,7 +212,7 @@ public sealed class BuildOutputShadowCopy
                     // A file the host needs, held for a moment (an antivirus scan after the build, a build's last writes): tried again, as MSBuild's Copy does.
                     if (attempt >= CopyAttempts)
                     {
-                        throw new PreviewerException(Localizer.Format("msg.winFormsDesigner.copyFailed", "The designer didn't start: copying {0} to {1} failed: {2}", file, target, ex.Message), ex);
+                        throw CopyFailed(file, target, ex);
                     }
 
                     if (retry > TimeSpan.Zero && cancellationToken.WaitHandle.WaitOne(retry))
@@ -188,7 +227,7 @@ public sealed class BuildOutputShadowCopy
         {
             var name = Path.GetFileName(child);
             var childRelative = relative.Length == 0 ? name : Path.Combine(relative, name);
-            if (name.Equals("publish", StringComparison.OrdinalIgnoreCase) || name.Equals("app.publish", StringComparison.OrdinalIgnoreCase) || IsOtherOutput(child, childRelative))
+            if (name.Equals("publish", StringComparison.OrdinalIgnoreCase) || name.Equals("app.publish", StringComparison.OrdinalIgnoreCase) || IsOtherOutput(child, childRelative) || IsOtherPlatform(childRelative))
             {
                 continue;
             }
@@ -226,6 +265,43 @@ public sealed class BuildOutputShadowCopy
             return false;
         }
     }
+
+    private static readonly string[] s_systems = ["win", "linux", "osx", "maccatalyst", "ios", "iossimulator", "tvos", "android", "browser", "wasi", "freebsd"];
+    private static readonly string[] s_architectures = ["x86", "x64", "arm", "armel", "armv6", "arm64", "riscv64", "loongarch64", "s390x", "ppc64le", "wasm"];
+
+    /// <summary>
+    /// Whether a folder of an output (its path relative to it) holds what only another platform loads: a
+    /// <c>runtimes/&lt;rid&gt;</c> of another operating system, or on Linux of another processor (Windows and macOS run
+    /// a <c>dotnet</c> of several). A RuntimeIdentifier it doesn't know is the host's to judge: it's copied.
+    /// </summary>
+    private static bool IsOtherPlatform(string relative)
+    {
+        var parts = relative.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 2 && parts[0].Equals("runtimes", StringComparison.OrdinalIgnoreCase)
+            && IsOtherPlatform(
+                parts[1],
+                OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux",
+                System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant());
+    }
+
+    /// <summary><see cref="IsOtherPlatform(string)"/> for a RuntimeIdentifier on a given system and processor.</summary>
+    internal static bool IsOtherPlatform(string runtimeIdentifier, string system, string architecture)
+    {
+        var parts = runtimeIdentifier.ToLowerInvariant().Split('-');
+        var name = parts[0].Split('.')[0].TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'); // win10, osx.10.12
+        if (s_systems.Contains(name) && name != system)
+        {
+            return true;
+        }
+
+        return system == "linux" && parts.Length > 1 && s_architectures.Contains(parts[^1]) && parts[^1] != architecture;
+    }
+
+    /// <summary>Whether a file of an output is a native library's symbols (<c>runtimes/&lt;rid&gt;/native/*.pdb</c>): nothing loads them.</summary>
+    private static bool IsNativeSymbols(string relative) =>
+        relative.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)
+        && relative.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries) is { Length: > 3 } parts
+        && parts[0].Equals("runtimes", StringComparison.OrdinalIgnoreCase) && parts[2].Equals("native", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether the host needs a file of an output (its path relative to the output folder) to start and load the app:

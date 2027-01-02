@@ -480,8 +480,7 @@ public sealed class WinFormsDesignerProcess : IWinFormsDesignerHost
         Launch = launch;
         if (copy is not null)
         {
-            var skipped = copy.Skipped.Count == 0 ? string.Empty : $", skipped: {string.Join(", ", copy.Skipped.Take(3).Select(Path.GetFileName))}{(copy.Skipped.Count > 3 ? $" and {copy.Skipped.Count - 3} more" : string.Empty)}";
-            WriteLog($"Copied the build output ({copy.Files} files, {copy.Bytes / 1048576.0:0.0} MB{skipped}) to {copy.Folder} in {copy.Took.TotalSeconds:0.0} s: builds can replace the original while the designer runs.");
+            WriteLog(copy.Describe());
         }
 
         _process.Log += (_, line) =>

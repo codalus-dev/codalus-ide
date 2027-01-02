@@ -374,6 +374,33 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
         Assert.DoesNotContain("Core.Tests", await File.ReadAllTextAsync(Slnx, TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A project taken out of the solution file and put back (an undo in the editor, a branch switched and back) stayed
+    /// "loading": the host still had its evaluation, found it unchanged and didn't send it to the shell, which had dropped it.
+    /// </summary>
+    [Fact]
+    public async Task A_project_taken_out_of_the_solution_and_put_back_loads_again()
+    {
+        await OpenEvaluatedAsync();
+        var token = TestContext.Current.CancellationToken;
+        var text = await File.ReadAllTextAsync(Slnx, token);
+        var line = text.ReplaceLineEndings("\n").Split('\n').Single(l => l.Contains("App.csproj", StringComparison.Ordinal));
+        Assert.True(_service.Projects.ContainsKey(AppProject));
+
+        // In the file itself.
+        await File.WriteAllTextAsync(Slnx, text.Replace(line, string.Empty, StringComparison.Ordinal), token);
+        await WaitUntilAsync(() => !_service.Projects.ContainsKey(AppProject));
+        await File.WriteAllTextAsync(Slnx, text, token);
+        await WaitForProjectAsync(AppProject, p => p.State == ProjectStates.Loaded);
+
+        // And with the IDE's commands.
+        await _service.RemoveProjectAsync(AppProject, Timeout());
+        await WaitUntilAsync(() => !_service.Projects.ContainsKey(AppProject));
+        await _service.AddProjectAsync(AppProject, null, Timeout());
+        await WaitForProjectAsync(AppProject, p => p.State == ProjectStates.Loaded);
+        await WaitUntilAsync(() => _service.CompilerInputs.ContainsKey(AppProject));
+    }
+
     [Fact]
     public async Task Editing_the_classic_sln_format_keeps_it_classic()
     {

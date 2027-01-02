@@ -3,6 +3,7 @@ using Avalonia.VisualTree;
 using Codalus.Projects.Protocol;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
+using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell.Tests;
 
@@ -126,6 +127,47 @@ public sealed class ProjectManagementTests
         Assert.Contains("\"MODE\": \"test\"", Read(launch), StringComparison.Ordinal);
         Assert.Contains(Codalus.Workbench.Build.LaunchSettings.Read(launch, out var launchError), p => p.Name == "Smoke" && p.CommandLineArgs == "--fast");
         Assert.Null(launchError);
+    }
+
+    [AvaloniaFact]
+    public async Task Solution_Explorer_opens_project_and_solution_files_in_the_text_editor()
+    {
+        // #1027
+        var (f, folder) = await OpenAsync();
+        await using var _ = f;
+        var app = Path.Combine(folder, "src", "App", "App.csproj");
+        var slnx = Path.Combine(folder, "ProjectSystem.slnx");
+
+        f.Shell.Explorer.Selected = f.Shell.Explorer.Rows.First(r => r.Node.Path == app);
+        Assert.Equal(["project.editProjectFile"], Offered());
+        await f.RunAsync("project.editProjectFile");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == app);
+
+        f.Shell.Explorer.Selected = f.Shell.Explorer.Rows.First(r => r.Node.Kind == ExplorerNodeKind.Solution);
+        Assert.Equal(["solution.editSolutionFile"], Offered());
+        await f.RunAsync("solution.editSolutionFile");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == slnx);
+
+        // An unloaded project can't be double-clicked open, and is often what needs the edit.
+        await f.Shell.UnloadProjectAsync(app);
+        await ShellFixture.PumpUntil(() => f.Shell.Explorer.Rows.Any(r => r.Node.Path == app && r.IsUnloaded));
+        f.Shell.Explorer.Selected = f.Shell.Explorer.Rows.First(r => r.Node.Path == app);
+        Assert.Equal(["project.editProjectFile"], Offered());
+        await f.RunAsync("project.editProjectFile");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == app);
+
+        // In the folder view a double-click on a solution file opens the solution: the menu is the way to its text.
+        f.Shell.Explorer.SetFolderView(true);
+        await ShellFixture.PumpUntil(() => f.Shell.Explorer.Rows.Any(r => r.Node is { Kind: ExplorerNodeKind.File, Path: { } p } && p == slnx));
+        f.Shell.Explorer.Selected = f.Shell.Explorer.Rows.First(r => r.Node is { Kind: ExplorerNodeKind.File, Path: { } p } && p == slnx);
+        Assert.Equal(["solution.editSolutionFile"], Offered());
+        await f.RunAsync("solution.editSolutionFile");
+        await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Model.Path == slnx);
+
+        string[] Offered() =>
+            [.. f.Shell.Workbench.Menus.Rules
+                .Where(r => r.Location == SolutionExplorerView.ContextMenuLocation && (r.Command is "project.editProjectFile" or "solution.editSolutionFile") && r.When?.Evaluate(f.Shell.Workbench.Context) != false)
+                .Select(r => r.Command!)];
     }
 
     [AvaloniaFact]

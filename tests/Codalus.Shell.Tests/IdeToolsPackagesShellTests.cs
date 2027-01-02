@@ -118,6 +118,15 @@ public sealed class IdeToolsPackagesShellTests
         Assert.Contains("Include=\"Codalus.Sample.Greeting\" Version=\"1.1.0\"", Read(props), StringComparison.Ordinal);
         await ListedAsync(f, """{"project":"Plain"}""", "Codalus.Sample.Greeting 1.1.0");
         Assert.Equal("Codalus.Sample.Greeting is already at 1.1.0.", await OkAsync(f, "update_package", """{"project":"Plain","id":"Codalus.Sample.Greeting"}"""));
+
+        // A pinned package stays where it is unless a version is given (#1033).
+        File.WriteAllText(plain, Read(plain).Replace("Greeting\" Version=\"1.1.0\"", "Greeting\" Version=\"[1.0.0]\"", StringComparison.Ordinal));
+        await f.RunAsync("solution.restore");
+        await ListedAsync(f, """{"project":"Plain"}""", "Codalus.Sample.Greeting 1.0.0 (asked for [1.0.0])");
+        Assert.DoesNotContain("update available", await OkAsync(f, "list_packages", """{"project":"Plain","updates":true}"""), StringComparison.Ordinal);
+        Assert.Equal(
+            "Codalus.Sample.Greeting wasn't updated. Not changed, as the version asked for leaves 1.1.0 out: Plain ([1.0.0]). Give a version to change it anyway.",
+            await OkAsync(f, "update_package", """{"project":"Plain","id":"Codalus.Sample.Greeting"}"""));
         Assert.Contains("doesn't reference Codalus.Sample.Licensed directly", await ErrorAsync(f, "update_package", """{"project":"Plain","id":"Codalus.Sample.Licensed"}"""), StringComparison.Ordinal);
 
         // Remove.

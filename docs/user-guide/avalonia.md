@@ -35,6 +35,7 @@ View → Other Windows → XAML Previewer, or `Shift+F7` in an `.axaml` editor, 
 - **Zoom**, **render scale** (100–200 %) and **theme** (Default, Light, Dark) are on its toolbar.
 - **Click** an element in the preview to select its tag in the XAML. The caret's element is outlined in the preview.
 - A XAML error shows with its line above the last good frame. Saving a C# or XAML file of the app rebuilds the preview.
+- It runs on a copy of your app's build output, so you can build and run the app while the preview is open. After a build, the preview starts again on the new one.
 
 The previewer runs your code, so it works only in folders you trust.
 

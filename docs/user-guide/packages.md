@@ -10,7 +10,7 @@ Open it for a project with **Manage NuGet Packages…** (the project's or its De
 |---|---|
 | **Browse** | Packages from your sources. Type to search; press `Enter` to search at once. Choose a source or *All sources*, and tick **Include prerelease** for previews. |
 | **Installed** | The project's top-level packages and, below them, its **transitive packages**: those it gets without referencing them, each with what it comes from ([Where a package comes from](#where-a-package-comes-from)). |
-| **Updates** | Packages with a newer version. Tick the ones to update and click **Update**. |
+| **Updates** | Packages with a newer version that your projects' [version ranges](#version-ranges) let in. Tick the ones to update and click **Update**. |
 | **Consolidate** | (Solution only) Packages used at different versions in different projects. |
 
 Each package in the list shows its version as a badge: the installed version with a check (green), then an available update in the accent color (**↑ 1.1.0**); a package you haven't installed shows its latest version. **prerelease**, **deprecated** and **vulnerable** badges sit under the version, outlined in amber and red. On the selected package the badges take the selection's text color, so they stay readable in every theme.
@@ -49,6 +49,14 @@ A project gets more packages than it references: its packages bring theirs, and 
 
 The list comes from the last restore, so a project that isn't restored doesn't have one. Neither does a .NET Framework project with `packages.config`: that file names every package, whoever needs it.
 
+### Version ranges
+
+A version such as `1.7.0` means that version or later, so every newer one is an update. A range with an upper end, in the project or in `Directory.Packages.props`, holds back what's above it:
+- a package pinned with `[1.7.0]` has no update
+- one with `[1.0, 2.0)` is offered the newest version below 2.0
+
+An update keeps the range's upper end: 1.5.0 is written as `[1.5.0, 2.0)`. To go past the range, choose the version in the details. A pinned package is then pinned to that one (`[1.8.0]`), and for a range the version is written by itself.
+
 ### Central Package Management
 
 When a project manages versions centrally (`ManagePackageVersionsCentrally` in `Directory.Packages.props`):
@@ -70,7 +78,7 @@ Setting **NuGet → Offline** limits the package manager to local sources (folde
 | **All** | Every package and version the projects were restored with. |
 | **Vulnerable** | Packages with a **known vulnerability**, and how severe it is. |
 | **Deprecated** | Versions their owners deprecated, with the package to use instead when they name one. |
-| **Outdated** | Packages your projects ask for that have a newer version supporting the projects' frameworks. |
+| **Outdated** | Packages your projects ask for that have a newer version supporting the projects' frameworks, within their [version ranges](#version-ranges). |
 | **Different versions** | Packages that projects use at different versions. |
 | **License** | Packages whose licence the solution doesn't allow, once you say [which ones it does](#allowed-licences). |
 

@@ -1792,6 +1792,8 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         SetItemsContext();
         _shell.Workbench.Context.Set("explorerItemIsProjectReference", value?.Node is { Kind: ExplorerNodeKind.Dependency } n && n.Id.Contains("|project|", StringComparison.Ordinal));
         _shell.Workbench.Context.Set("explorerItemIsPackage", value is not null && IsPackage(value.Node));
+        // The solution itself, or a solution file of the folder view: Edit Solution File (#1027).
+        _shell.Workbench.Context.Set("explorerItemIsSolutionFile", value?.Node is { Kind: ExplorerNodeKind.Solution or ExplorerNodeKind.File, Path: { } solutionFile } && SolutionTree.IsSolutionFile(solutionFile));
         _shell.Workbench.Context.Set("explorerProjectUnloaded", value?.Node.IsUnloaded == true);
         _shell.Workbench.Context.Set("explorerProjectNonSdkStyle", value?.Node is { Kind: ExplorerNodeKind.Project, ProjectPath: { } nonSdk } && _shell.Solutions.Projects.TryGetValue(nonSdk, out var nonSdkInfo) && nonSdkInfo.IsNonSdkStyle);
         // A C# or Visual Basic project: its code can be linked to a layer diagram (M78b).

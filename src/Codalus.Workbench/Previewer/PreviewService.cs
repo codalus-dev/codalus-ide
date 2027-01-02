@@ -57,7 +57,8 @@ public enum PreviewStage
 /// The XAML previewer (M19a, ADR 0048): resolves a file's <see cref="PreviewTarget"/>, builds what the preview needs
 /// (incrementally, and only when the sources are newer than the output), runs one <see cref="PreviewerSession"/> per
 /// app and sends it the editor's text. The designer host runs the user's code, so it starts only for trusted folders.
-/// A build first stops the session that holds the app's assemblies (Windows locks them). A WPF project's XAML goes to
+/// The designer host runs on a copy of the app's output (<see cref="BuildOutputShadowCopy"/>), so any build can replace
+/// the original, and starts again on what a build wrote. A WPF project's XAML goes to
 /// the WPF previewer (M40b, ADR 0072), on Windows only (D31): the same session, protocol and selection.
 /// </summary>
 public sealed class PreviewService : IAsyncDisposable
@@ -114,6 +115,9 @@ public sealed class PreviewService : IAsyncDisposable
 
     /// <summary>The startup project, preferred as the host of a library's XAML.</summary>
     public Func<string?> StartupProject { get; init; } = () => null;
+
+    /// <summary>Whether a build runs: the output it's writing isn't loaded until it ends.</summary>
+    public Func<bool> IsBuilding { get; init; } = () => false;
 
     /// <summary>The agent to load, or null (tests and settings may turn it off).</summary>
     public Func<string?> Agent { get; init; } = ResolveAgent;
@@ -268,11 +272,12 @@ public sealed class PreviewService : IAsyncDisposable
     /// <summary>How the target's designer host starts: Avalonia's with the agent as a startup hook, the WPF previewer serving the agent itself.</summary>
     public static PreviewerLaunch LaunchFor(PreviewTarget target, string? agent) => target.Dialect switch
     {
-        PreviewDialect.Wpf => new PreviewerLaunch(target.DesignerHost, target.HostAssembly, null) { AgentInHost = true },
+        PreviewDialect.Wpf => new PreviewerLaunch(target.DesignerHost, target.HostAssembly, null) { AgentInHost = true, CopyOutput = true },
         PreviewDialect.Maui => new PreviewerLaunch(target.DesignerHost, target.Assembly, null)
         {
             AgentInHost = true,
             OwnRuntime = true,
+            CopyOutput = true,
             Environment = new Dictionary<string, string>
             {
                 [MauiAppXamlVariable] = target.AppXaml ?? string.Empty,
@@ -280,7 +285,7 @@ public sealed class PreviewService : IAsyncDisposable
                 [MauiLibrariesVariable] = string.Join(Path.PathSeparator, target.Libraries),
             },
         },
-        _ => new PreviewerLaunch(target.DesignerHost, target.HostAssembly, agent),
+        _ => new PreviewerLaunch(target.DesignerHost, target.HostAssembly, agent) { CopyOutput = true },
     };
 
     private void SetStage(PreviewStage stage)
@@ -471,8 +476,9 @@ public sealed class PreviewService : IAsyncDisposable
         return found;
     }
 
-    /// <summary>Whether a build wrote a library that <paramref name="target"/>'s running preview uses.</summary>
-    public bool LibrariesChanged(PreviewTarget target) => _session is not null && _sessionLibraries is { } used && used != LibraryStamp(target);
+    /// <summary>Whether a build wrote what <paramref name="target"/>'s running preview loaded: the app's output or a library it uses.</summary>
+    public bool OutputChanged(PreviewTarget target) =>
+        _session is { } session && (session.IsOutdated() || (_sessionLibraries is { } used && used != LibraryStamp(target)));
 
     /// <summary>The libraries' files as they are now: a session that loaded others (before a build) starts again.</summary>
     private static string LibraryStamp(PreviewTarget target) =>
@@ -562,8 +568,8 @@ public sealed class PreviewService : IAsyncDisposable
 
     /// <summary>
     /// Shows <paramref name="xaml"/> (the editor's text of <paramref name="target"/>'s file): builds first when the
-    /// output is stale (stopping the session that holds it), starts the app's designer host when none runs, and sends
-    /// the text. Returns the loader's answer and the frame that shows it.
+    /// output is stale, starts the app's designer host when none runs or a build replaced what it loaded, and sends the
+    /// text. Returns the loader's answer and the frame that shows it.
     /// </summary>
     public async Task<PreviewUpdateResult> ShowAsync(PreviewTarget target, string xaml, CancellationToken cancellationToken)
     {
@@ -583,7 +589,7 @@ public sealed class PreviewService : IAsyncDisposable
             }
 
             var libraries = LibraryStamp(target);
-            if (_session is null || _session.HasExited || _sessionLibraries != libraries || !SolutionService.PathComparer.Equals(_sessionHost, target.HostAssembly) || _sessionDialect != target.Dialect)
+            if (_session is null || _session.HasExited || _sessionLibraries != libraries || (!IsBuilding() && _session.IsOutdated()) || !SolutionService.PathComparer.Equals(_sessionHost, target.HostAssembly) || _sessionDialect != target.Dialect)
             {
                 await StopSessionAsync().ConfigureAwait(false);
                 SetStage(PreviewStage.Starting);
@@ -600,6 +606,11 @@ public sealed class PreviewService : IAsyncDisposable
                         SessionEnded?.Invoke(this, EventArgs.Empty);
                     }
                 };
+                if (session.Copy is { } copy)
+                {
+                    Log?.Invoke(this, copy.Describe());
+                }
+
                 _session = session;
                 _sessionHost = target.HostAssembly;
                 _sessionLibraries = libraries;

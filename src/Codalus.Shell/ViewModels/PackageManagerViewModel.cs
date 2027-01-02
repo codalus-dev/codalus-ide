@@ -581,7 +581,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         var queries = _installed
             .SelectMany(p => p.Packages.Where(i => i.Kind != InstalledPackageKinds.Implicit))
             .GroupBy(i => i.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new PackageStatusQuery(g.Key, g.Select(i => i.Resolved ?? i.Requested).FirstOrDefault(v => v is not null)))
+            .Select(g => new PackageStatusQuery(g.Key, g.Select(i => i.Resolved ?? i.Requested).FirstOrDefault(v => v is not null), Ranges(g)))
             .ToList();
         if (queries.Count == 0)
         {
@@ -623,9 +623,27 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     private static List<string> Versions(List<(ProjectPackages Project, InstalledPackage Package)> uses) =>
         [.. uses.Select(u => u.Package.Resolved ?? u.Package.Requested ?? "?").Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    private bool HasUpdate(string id, List<(ProjectPackages Project, InstalledPackage Package)> uses) =>
-        _status.TryGetValue(id, out var status) && status.Latest is { } latest
-        && uses.Any(u => u.Package.Kind == InstalledPackageKinds.Direct && Compare(u.Package.Resolved ?? u.Package.Requested, latest) < 0);
+    /// <summary>The version ranges among what projects ask for: <c>[1.7.0]</c>, <c>[1.0, 2.0)</c>.</summary>
+    internal static string[]? Ranges(IEnumerable<InstalledPackage> uses) =>
+        uses.Select(u => u.Requested?.Trim()).OfType<string>().Where(r => r is ['[' or '(', ..]).Distinct(StringComparer.Ordinal).ToArray() is { Length: > 0 } ranges ? ranges : null;
+
+    private bool HasUpdate(string id, List<(ProjectPackages Project, InstalledPackage Package)> uses) => Updates(id, uses).Any();
+
+    /// <summary>
+    /// The projects with an older version than they can have, each with the newest its version range lets in: a version
+    /// pinned with <c>[1.7.0]</c> has no update (#1033).
+    /// </summary>
+    private IEnumerable<(ProjectPackages Project, string Version)> Updates(string id, List<(ProjectPackages Project, InstalledPackage Package)> uses) =>
+        _status.TryGetValue(id, out var status)
+            ? uses.Where(u => u.Package.Kind == InstalledPackageKinds.Direct)
+                .Select(u => (u.Project, u.Package, Latest: status.LatestFor(u.Package.Requested)))
+                .Where(u => u.Latest is not null && Compare(u.Package.Resolved ?? u.Package.Requested, u.Latest) < 0)
+                .Select(u => (u.Project, u.Latest!))
+            : [];
+
+    /// <summary>The newest version any of the projects can be updated to; without an update, the package's latest.</summary>
+    private string? LatestUpdate(string id, List<(ProjectPackages Project, InstalledPackage Package)> uses) =>
+        Updates(id, uses).Select(u => u.Version).Aggregate((string?)null, (a, b) => Compare(a, b) >= 0 ? a : b) ?? _status.GetValueOrDefault(id)?.Latest;
 
     // ------------------------------------------------------------------ the list
 
@@ -778,6 +796,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         foreach (var row in Rows)
         {
             row.InstalledVersion = groups.TryGetValue(row.Id, out var uses) ? VersionText(uses) : null;
+            row.IsHeld = uses is not null && _status.ContainsKey(row.Id) && uses.Exists(u => Ranges([u.Package]) is not null) && !HasUpdate(row.Id, uses);
         }
     }
 
@@ -941,12 +960,13 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         foreach (var (id, uses) in top)
         {
             _status.TryGetValue(id, out var status);
+            var latest = LatestUpdate(id, uses);
             var first = uses[0].Package;
             Rows.Add(new PackageRowViewModel(id)
             {
-                Version = _tab == PackageTab.Updates ? status?.Latest : VersionText(uses),
+                Version = _tab == PackageTab.Updates ? latest : VersionText(uses),
                 InstalledVersion = VersionText(uses),
-                LatestVersion = status?.Latest,
+                LatestVersion = latest,
                 IsDeprecated = status?.Deprecated == true,
                 VulnerabilitySeverity = status?.VulnerabilitySeverity ?? -1,
                 Note = first.Kind switch
@@ -1151,10 +1171,9 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             var changed = new List<string>();
             foreach (var row in rows)
             {
-                var targets = groups.GetValueOrDefault(row.Id)?.Where(u => u.Package.Kind == InstalledPackageKinds.Direct).Select(u => new PackageEditTarget(u.Project.Project)).ToArray() ?? [];
-                if (targets.Length > 0)
+                foreach (var update in Updates(row.Id, groups.GetValueOrDefault(row.Id) ?? []).GroupBy(u => u.Version, u => new PackageEditTarget(u.Project.Project)).ToList())
                 {
-                    changed.AddRange(await _packages.InstallAsync(targets, row.Id, row.LatestVersion!, versionOverride: false, CancellationToken.None).ConfigureAwait(true));
+                    changed.AddRange(await _packages.InstallAsync([.. update], row.Id, update.Key, versionOverride: false, CancellationToken.None).ConfigureAwait(true));
                 }
             }
 
@@ -1314,6 +1333,7 @@ public sealed class PackageRowViewModel(string id) : ObservableObject
 {
     private string? _installedVersion;
     private bool _isChecked;
+    private bool _isHeld;
 
     public string Id { get; } = id;
 
@@ -1389,7 +1409,22 @@ public sealed class PackageRowViewModel(string id) : ObservableObject
     public bool IsUpToDate => IsInstalled && _installedVersion == Version;
 
     /// <summary>An older version is installed than the one listed (M34h: the installed badge, then the update's in the accent).</summary>
-    public bool IsUpdatable => IsInstalled && _installedVersion != Version && Version is not null;
+    public bool IsUpdatable => IsInstalled && !_isHeld && _installedVersion != Version && Version is not null;
+
+    /// <summary>The projects' version range leaves out the newer version listed (<c>[1.7.0]</c>, #1033): it isn't offered as an update.</summary>
+    public bool IsHeld
+    {
+        get => _isHeld;
+        set
+        {
+            if (SetField(ref _isHeld, value))
+            {
+                OnPropertyChanged(nameof(VersionLine));
+                OnPropertyChanged(nameof(IsUpdatable));
+                OnPropertyChanged(nameof(AccessibleName));
+            }
+        }
+    }
 
     /// <summary>Not installed (or only transitively): the listed version in a plain badge.</summary>
     public bool IsAvailable => !IsInstalled && Version is not null;
@@ -1440,7 +1475,7 @@ public sealed class PackageRowViewModel(string id) : ObservableObject
         }
     }
 
-    public string VersionLine => IsInstalled && _installedVersion != Version
+    public string VersionLine => IsHeld ? _installedVersion ?? string.Empty : IsInstalled && _installedVersion != Version
         ? $"{_installedVersion} → {Version}"
         : Version ?? string.Empty;
 
