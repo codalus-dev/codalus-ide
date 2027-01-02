@@ -188,12 +188,27 @@ public sealed record TransitivePackage(string Id, string Resolved, string[] Fram
 /// <summary>The latest version of each package, and what is known about <see cref="PackageStatusQuery.Version"/>.</summary>
 public sealed record PackageStatusParams(PackageStatusQuery[] Packages, bool Prerelease, bool Offline = false, bool Refresh = false);
 
-public sealed record PackageStatusQuery(string Id, string? Version);
+/// <summary>
+/// <see cref="Ranges"/> are the version ranges the projects ask for (<c>[1.7.0]</c>, <c>[1.0, 2.0)</c>), as they wrote them:
+/// the answer says what each one lets the package become.
+/// </summary>
+public sealed record PackageStatusQuery(string Id, string? Version, string[]? Ranges = null);
 
 public sealed record PackageStatusResult(PackageStatus[] Packages, PackageSourceError[] Errors);
 
-/// <summary><see cref="Latest"/> is null when no source has the package.</summary>
-public sealed record PackageStatus(string Id, string? Latest, bool Deprecated, int VulnerabilitySeverity, string? IconUrl);
+/// <summary>
+/// <see cref="Latest"/> is null when no source has the package. <see cref="Ranges"/> has the asked-for ranges that don't let
+/// every newer version in.
+/// </summary>
+public sealed record PackageStatus(string Id, string? Latest, bool Deprecated, int VulnerabilitySeverity, string? IconUrl, PackageRangeStatus[]? Ranges = null)
+{
+    /// <summary>The newest version a project that asks for <paramref name="requested"/> can be updated to.</summary>
+    public string? LatestFor(string? requested) =>
+        Ranges?.FirstOrDefault(r => r.Range == requested?.Trim()) is { } range ? range.Latest : Latest;
+}
+
+/// <summary>A range with an upper end, and the newest version in it (null: none).</summary>
+public sealed record PackageRangeStatus(string Range, string? Latest);
 
 // ------------------------------------------------------------------ audit (M82)
 

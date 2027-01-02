@@ -264,6 +264,33 @@ public sealed class PackageIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_status_says_the_newest_version_each_range_lets_in()
+    {
+        // #1033: a package pinned with [1.0.0] was offered 1.1.0.
+        await OpenRestoredAsync();
+        var status = (await _packages.StatusAsync(
+            [new PackageStatusQuery("Codalus.Sample.Greeting", "1.0.0", ["[1.0.0]", "[1.0, 1.1)", "[1.0, 2.0)", "[9.0, 10.0)", "1.0.0", "1.*"])], prerelease: false, Timeout())).Packages.Single();
+        Assert.Equal("1.1.0", status.Latest);
+        Assert.Equal(
+            ["1.0.0", "1.0.0", "1.1.0", null, "1.1.0", "1.1.0", "1.1.0"],
+            new[] { "[1.0.0]", "[1.0, 1.1)", "[1.0, 2.0)", "[9.0, 10.0)", "1.0.0", "1.*", null }.Select(status.LatestFor));
+    }
+
+    [Theory]
+    [InlineData("1.0.0", "1.1.0")] // no upper end
+    [InlineData("1.*", "1.1.0")]
+    [InlineData("$(GreetingVersion)", "1.1.0")]
+    [InlineData(null, "1.1.0")]
+    [InlineData("[1.0.0]", "[1.1.0]")] // pinned, and stays so
+    [InlineData("[1.0.0, 1.0.0]", "[1.1.0]")]
+    [InlineData("[1.0, 2.0)", "[1.1.0, 2.0)")] // the upper end stays
+    [InlineData("(0.9,1.1.0]", "[1.1.0,1.1.0]")]
+    [InlineData("(, 2.0)", "[1.1.0, 2.0)")]
+    [InlineData("[0.5, 1.0)", "1.1.0")] // chosen from outside the range
+    public void A_new_version_keeps_the_upper_end_of_the_range_it_replaces(string? requested, string expected) =>
+        Assert.Equal(expected, Codalus.Projects.Host.Packages.PackageRanges.Replace(requested, "1.1.0"));
+
+    [Fact]
     public async Task The_status_asks_only_the_sources_package_source_mapping_lets_restore_take_each_package_from()
     {
         // The sample's own mapping, with the mock feed in nuget.org's place: Codalus.Sample.* only from the local feed. The

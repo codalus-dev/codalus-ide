@@ -296,7 +296,7 @@ internal static class PackageReferences
     {
         if (item.Metadata.FirstOrDefault(m => m.Name == name) is { } metadata)
         {
-            metadata.Value = value;
+            metadata.Value = PackageRanges.Replace(metadata.Value, value);
         }
         else
         {

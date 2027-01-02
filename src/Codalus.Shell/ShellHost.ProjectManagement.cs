@@ -170,6 +170,35 @@ public sealed partial class ShellHost
         return true;
     }
 
+    // ------------------------------------------------------------------ the files themselves (#1027)
+
+    /// <summary>Opens a project's file in the text editor: any project's, also a non-SDK-style, shared or unloaded one.</summary>
+    public async Task EditProjectFileAsync(string? argument)
+    {
+        if (RequireProject(argument, Localizer.Get("msg.projectManagement.editItsFile", "edit its file")) is { } project)
+        {
+            await OpenFileAsync(project, textEditor: true).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// Opens a solution's file in the text editor: the argument's, the one selected in the folder view, or the open
+    /// solution's (the solution a filter is for, as the filter itself is a file of the folder view).
+    /// </summary>
+    public async Task EditSolutionFileAsync(string? argument)
+    {
+        var path = argument is not null ? Path.GetFullPath(argument)
+            : Explorer.Selected?.Node is { Kind: ExplorerNodeKind.File, Path: { } selected } && SolutionTree.IsSolutionFile(selected) ? selected
+            : Solutions.Solution?.Path;
+        if (path is null || !SolutionTree.IsSolutionFile(path) || !File.Exists(path))
+        {
+            StatusBar.ShowMessage(Localizer.Get("msg.projectManagement.noSolutionFile", "There is no solution file to edit."), TimeSpan.FromSeconds(5));
+            return;
+        }
+
+        await OpenFileAsync(path, textEditor: true).ConfigureAwait(true);
+    }
+
     // ------------------------------------------------------------------ load and unload
 
     public async Task UnloadProjectAsync(string? argument)

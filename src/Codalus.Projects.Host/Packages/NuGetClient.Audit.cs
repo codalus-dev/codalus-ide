@@ -67,13 +67,16 @@ internal sealed partial class NuGetClient
 
         var newer = Newer(version, published, frameworks, prerelease);
         var safe = vulnerabilities.Length == 0 ? null : newer.FirstOrDefault(p => Vulnerabilities(p.Key, p.Value, known).Length == 0).Key;
+        // A pinned version isn't outdated: the newest one is what the projects that ask for the package let it become (#1033).
+        var asked = uses.Select(u => u.Use).Where(u => u.Kind is InstalledPackageKinds.Direct or InstalledPackageKinds.Global).ToList();
+        var latest = newer.LastOrDefault(p => asked.Count == 0 || asked.Any(u => PackageRanges.Allows(u.Requested, p.Key))).Key ?? version;
         var deprecation = current is null ? null : await SafeDeprecationAsync(current).ConfigureAwait(false);
         var facts = PackageAudit.ReadFacts(folders, id, version.ToNormalizedString());
         return new AuditedPackage(
             uses[0].Id,
             version.ToNormalizedString(),
             [.. uses.Select(u => u.Use).Distinct()],
-            newer.Count > 0 ? newer[^1].Key.ToNormalizedString() : version.ToNormalizedString(),
+            latest.ToNormalizedString(),
             safe?.ToNormalizedString(),
             vulnerabilities,
             deprecation is null ? null : Wire(deprecation),

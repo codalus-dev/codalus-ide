@@ -44,6 +44,8 @@ internal static partial class BuiltIns
         Add("project.references", "Reference Manager…", "Project", Sync(p => shell.OpenReferenceManager(p)), Trusted);
         Add("solution.configurationManager", "Configuration Manager…", "Build", Sync(_ => shell.OpenConfigurationManager()), Trusted);
         Add("solution.projectDependencies", "Project Dependencies…", "Project", Sync(p => shell.OpenProjectDependencies(p)), Trusted);
+        Add("project.editProjectFile", "Edit Project File", "Project", shell.EditProjectFileAsync, "solutionOpen");
+        Add("solution.editSolutionFile", "Edit Solution File", "Project", shell.EditSolutionFileAsync, "solutionOpen || explorerItemIsSolutionFile");
         Add("project.unload", "Unload Project", "Project", shell.UnloadProjectAsync, Trusted + " && !explorerProjectUnloaded");
         Add("project.reload", "Reload Project", "Project", shell.ReloadProjectAsync, Trusted + " && explorerProjectUnloaded");
         Add("project.convertToSdkStyle", "Convert to SDK-Style…", "Project", shell.ConvertToSdkStyleAsync, Trusted + " && explorerProjectNonSdkStyle"); // M43a
@@ -64,6 +66,8 @@ internal static partial class BuiltIns
             Item(Context, "solution.configurationManager", "4-solution", 4, "explorerItemKind == solution"),
             Item(Context, "solution.projectDependencies", "4-solution", 5, "explorerItemKind == solution || (explorerItemKind == project && !explorerProjectShared)"),
             Item(Context, "solution.saveFilter", "4-solution", 6, "explorerItemKind == solution"),
+            Item(Context, "solution.editSolutionFile", "1-open", 0, "explorerItemIsSolutionFile"),
+            Item(Context, "project.editProjectFile", "6-load", 0, "explorerItemKind == project"),
             Item(Context, "project.unload", "6-load", 1, "explorerItemKind == project && !explorerProjectUnloaded"),
             Item(Context, "project.reload", "6-load", 2, "explorerItemKind == project && explorerProjectUnloaded"),
             Item(Context, "project.convertToSdkStyle", "6-load", 3, "explorerItemKind == project && explorerProjectNonSdkStyle"),

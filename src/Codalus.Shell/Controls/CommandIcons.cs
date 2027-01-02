@@ -571,6 +571,8 @@ public static class CommandIcons
         ["ef.show"] = new("database"),
         ["explorer.showAllFiles"] = new("files"),
         ["project.exportTemplate"] = new("templates"),
+        ["project.editProjectFile"] = new("document-text"),
+        ["solution.editSolutionFile"] = new("document-text"),
         ["project.properties"] = new("tools"),
         ["workbench.view.properties"] = new("tools"),
 
