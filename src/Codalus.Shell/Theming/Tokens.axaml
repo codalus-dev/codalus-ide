@@ -1283,6 +1283,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#F4F6FC" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#BCC7E0" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#E0E6F6" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E0E6F6" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#E0E6F6" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#F4F6FC" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#BCC7E0" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#F4F6FC" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#BCC7E0" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#F4F6FC" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#BCC7E0" />
     </ResourceDictionary>
 
     <!-- Harbor, Dark (M45, docs/design/shell-themes.md). -->
@@ -1558,6 +1570,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#19202F" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#2A3553" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#273350" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#273350" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#273350" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#19202F" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#2A3553" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#19202F" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#2A3553" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#19202F" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#2A3553" />
     </ResourceDictionary>
 
     <!-- Harbor, High contrast (M45, docs/design/shell-themes.md). -->
@@ -2133,6 +2157,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#F7F7F8" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#D3D6DB" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#E0EBEB" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#E0EBEB" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#E0EBEB" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#F7F7F8" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#D3D6DB" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#F7F7F8" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#D3D6DB" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#F7F7F8" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#D3D6DB" />
     </ResourceDictionary>
 
     <!-- Graphite, Dark (M45, docs/design/shell-themes.md). -->
@@ -2413,6 +2449,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#1F2125" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#2A2D34" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#213839" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#213839" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#213839" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#1F2125" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#2A2D34" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#1F2125" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#2A2D34" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#1F2125" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#2A2D34" />
     </ResourceDictionary>
 
     <!-- Graphite, High contrast (M45, docs/design/shell-themes.md). -->
@@ -2988,6 +3036,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#E0E0E6" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#F0ECF9" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#F0ECF9" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#F0ECF9" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#E0E0E6" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#E0E0E6" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#E0E0E6" />
     </ResourceDictionary>
 
     <!-- Daylight, Dark (M45, docs/design/shell-themes.md). -->
@@ -3263,6 +3323,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#222029" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#34313F" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#38314B" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#38314B" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#38314B" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#222029" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#34313F" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#222029" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#34313F" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#222029" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#34313F" />
     </ResourceDictionary>
 
     <!-- Daylight, High contrast (M45, docs/design/shell-themes.md). -->
@@ -3833,6 +3905,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FBF9F7" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#DDD5CD" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#F4E9E0" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#F4E9E0" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#F4E9E0" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FBF9F7" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#DDD5CD" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FBF9F7" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#DDD5CD" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#FBF9F7" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#DDD5CD" />
     </ResourceDictionary>
 
     <!-- Ember, Dark (M45, docs/design/shell-themes.md). -->
@@ -4108,6 +4192,18 @@
       <!-- High contrast outlines what the others fill: a row under the pointer, chips and badges (Avalonia's borders draw no dashes). -->
       <BoxShadows x:Key="Shell.Row.Hover.Outline">0 0 0 0 #00000000</BoxShadows>
       <Thickness x:Key="Shell.Chip.BorderThickness">0</Thickness>
+      <!-- Menus, drop-downs, flyouts and tooltips on the family's own surface (Classic's neutral gray stood out beside it). -->
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#1A1816" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#2B2724" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#3A2A1C" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#3A2A1C" />
+      <SolidColorBrush x:Key="MenuFlyoutSubItemBackgroundSubMenuOpened" Color="#3A2A1C" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#1A1816" />
+      <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#2B2724" />
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#1A1816" />
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#2B2724" />
+      <SolidColorBrush x:Key="ToolTipBackground" Color="#1A1816" />
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#2B2724" />
     </ResourceDictionary>
 
     <!-- Ember, High contrast (M45, docs/design/shell-themes.md). -->
