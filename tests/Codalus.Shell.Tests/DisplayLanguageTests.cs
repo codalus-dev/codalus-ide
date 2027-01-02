@@ -139,6 +139,35 @@ public sealed class DisplayLanguageTests
             Localizer.Load("en", ShellHost.Catalog);
         }
     }
+
+    /// <summary>
+    /// The user guide names commands in English: a command keeps that name beside its translated one, for the palette and
+    /// the other searches, a tool window's command too (its title is translated where the window registers).
+    /// </summary>
+    [Fact]
+    public void Commands_and_tool_windows_keep_their_english_names()
+    {
+        try
+        {
+            Localizer.Load(Localizer.PseudoLocale, ShellHost.Catalog);
+            var commands = new Codalus.Workbench.Commands.CommandRegistry(new Codalus.Workbench.Context.ContextKeyService());
+            commands.Declare(new Codalus.Workbench.Commands.CommandDescriptor("git.continue", "Continue", Codalus.Workbench.Commands.ContributionSource.Shell) { Category = "Git" });
+            var command = commands.Find("git.continue")!;
+            Assert.StartsWith("[", command.DisplayTitle, StringComparison.Ordinal);
+            Assert.Equal("Git: Continue", command.EnglishTitle);
+
+            var windows = new Codalus.Workbench.ToolWindows.ToolWindowRegistry();
+            windows.Register(new("taskList", "Task List", Codalus.Workbench.ToolWindows.ToolWindowLocation.Bottom, Codalus.Workbench.ToolWindows.ToolWindowKind.BuiltIn, Codalus.Workbench.Commands.ContributionSource.Shell));
+            var window = windows.Find("taskList")!;
+            Assert.Equal(("Task List", Localizer.Pseudo("Task List")), (window.EnglishTitle, window.Title));
+            commands.Declare(new Codalus.Workbench.Commands.CommandDescriptor("workbench.view.taskList", window.Title, Codalus.Workbench.Commands.ContributionSource.Shell) { Category = "View", EnglishTitle = "View: " + window.EnglishTitle });
+            Assert.Equal("View: Task List", commands.Find("workbench.view.taskList")!.EnglishTitle);
+        }
+        finally
+        {
+            Localizer.Load("en", ShellHost.Catalog);
+        }
+    }
 }
 
 [CollectionDefinition(DisplayLanguageTests.Name, DisableParallelization = true)]

@@ -53,4 +53,27 @@ public sealed class QuickPickGroupTests
         pick.Accept();
         Assert.Same(items[2], picked.Result);
     }
+
+    [AvaloniaFact]
+    public void An_item_is_found_by_its_alias_which_the_row_then_shows()
+    {
+        using var pick = new QuickPickViewModel();
+        QuickPickItem[] items =
+        [
+            new("Git: Änderungen verwerfen") { Detail = "Codalus", Alias = "Git: Discard Changes" },
+            new("Datei speichern") { Detail = "Codalus", Alias = "Save File" },
+        ];
+        var picked = pick.ShowAsync(items, "Command");
+
+        pick.Query = "discard";
+        var row = Assert.Single(pick.Rows);
+        Assert.Equal(("Git: Änderungen verwerfen", "Git: Discard Changes"), (row.Label, row.Detail));
+
+        // By its own name, the row is as it was.
+        pick.Query = "speichern";
+        Assert.Equal(("Datei speichern", "Codalus"), (pick.Rows[0].Label, pick.Rows[0].Detail));
+        pick.Query = "save file";
+        pick.Accept();
+        Assert.Equal("Datei speichern", picked.Result?.Label);
+    }
 }

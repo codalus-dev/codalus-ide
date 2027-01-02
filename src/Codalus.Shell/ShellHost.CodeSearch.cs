@@ -518,16 +518,19 @@ public sealed partial class ShellHost : ICodeSearchHost
         var found = new List<(FeatureSearchItem Item, int Score)>();
         foreach (var command in Workbench.Commands.Descriptors.Where(d => d.ShowInPalette && d.Enablement.Evaluate(context) && Workbench.Menus.IsVisibleInPalette(d.Id, context)))
         {
-            if (FuzzyMatcher.Match(query, command.DisplayTitle) is { } match)
+            var match = FuzzyMatcher.Match(query, command.DisplayTitle);
+            var english = command.EnglishTitle is { } title && FuzzyMatcher.Match(query, title) is { } other && (match is null || other.Score > match.Score) ? other : null;
+            if ((english ?? match) is { } best)
             {
                 found.Add((new FeatureSearchItem(FeatureSearchKind.Command, command.DisplayTitle, command.Id)
                 {
-                    Detail = command.Category is { Length: > 0 } category
+                    Detail = english is not null ? Localizer.Format("msg.codeSearch.featureCommandIn", "Command · {0}", command.EnglishTitle)
+                        : command.Category is { Length: > 0 } category
                         ? Localizer.Format("msg.codeSearch.featureCommandIn", "Command · {0}", category)
                         : Localizer.Get("msg.codeSearch.featureCommand", "Command"),
                     KeyLabel = Workbench.Keybindings.GetBinding(command.Id)?.ToLabel(Workbench.Platform),
                     Icon = Controls.CommandIcons.For(command.Id, ContributedIcon)?.Kind ?? "play-outline",
-                }, match.Score + 6));
+                }, best.Score + 6));
             }
         }
 

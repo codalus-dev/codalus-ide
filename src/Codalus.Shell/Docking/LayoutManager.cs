@@ -87,6 +87,10 @@ public sealed class LayoutManager : ObservableObject
     /// <summary>Tool windows in the layout, including pinned and floating ones.</summary>
     public IEnumerable<ToolWindowDockable> OpenToolWindows => AllDockables().OfType<ToolWindowDockable>();
 
+    /// <summary>Whether a tool window is the one its group shows, not behind another tab nor pinned away.</summary>
+    public bool IsInFront(string id) =>
+        OpenToolWindows.FirstOrDefault(t => t.Id == id) is { } tool && !IsPinned(tool) && tool.Owner is IDock { ActiveDockable: { } active } && ReferenceEquals(active, tool);
+
     public IEnumerable<ShellDocument> Documents => AllDockables().OfType<ShellDocument>();
 
     /// <summary>Shows every document group's tabs at <paramref name="layout"/>, and the groups made later too.</summary>

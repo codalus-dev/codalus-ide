@@ -243,8 +243,8 @@ the copies in C# and Visual Basic code, in three scopes:
 - **Of the Selected Code** finds the copies of the code you selected in the editor, anywhere in the solution. It's also in
   the editor's right-click menu, as **Find Copies of the Selected Code**.
 
-The **Duplicate Code** window lists the groups of places that have the same code, the most copied code first. **Alike**
-says how the places differ: **The same**, **Renamed** (other variable names or values), or how many of the statements are
+The **Duplicate Code** window lists the groups of places that have the same code. Those whose copies take the most
+lines come first. **Alike** says how the places differ: **The same**, **Renamed** (other variable names or values), or how many of the statements are
 the same when some were added, removed or changed. Select a place to see its code, then:
 
 - **Go to Code** (or `Enter`, or a double-click) opens it.
@@ -252,7 +252,8 @@ the same when some were added, removed or changed. Select a place to see its cod
   two places, pick the other one from the menu.
 - **Extract Method…** makes the code a method and calls it in every place of the same type and file that does the same,
   with each place's own arguments. You name it and see the changes first. Places in other types, and places that do
-  something else, stay as they are, and the dialog lists them. Code that can't be a method by itself, such as code with a
+  something else, stay as they are, and the dialog lists them (when no other place can call the method, it says so: the
+  duplicate then stays). Code that can't be a method by itself, such as code with a
   `yield`, isn't extracted, and the window says so. Undo takes it all back.
 
 A copy has at least 6 statements. Choose another number in the window's toolbar, where you can also leave out the copies

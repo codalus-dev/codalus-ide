@@ -39,7 +39,8 @@ internal static class DuplicateCodeFeature
             groups = groups.Where(g => g.Places.Any(place => ((Source)place.Body.Source).Document.FilePath == scope.FilePath && place.Start < span.End && place.End > span.Start));
         }
 
-        return new DuplicateCodeResult([.. groups.Select(ToGroup)], documents.Count);
+        // By the lines that making the code one method would save: what the window's Places and Lines columns show.
+        return new DuplicateCodeResult([.. groups.Select(ToGroup).OrderByDescending(g => (g.Places.Length - 1) * g.Places.Max(p => p.Lines))], documents.Count);
     }
 
     private static bool Reads(string language) => language == LanguageNames.CSharp || (language == LanguageNames.VisualBasic && VisualBasicPart.IsAvailable);

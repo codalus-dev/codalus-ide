@@ -26,6 +26,12 @@ public sealed record CommandDescriptor(string Id, string Title, ContributionSour
     public bool ShowInPalette { get; init; } = true;
 
     public string DisplayTitle => Category is { Length: > 0 } c ? $"{c}: {Title}" : Title;
+
+    /// <summary>
+    /// The <see cref="DisplayTitle"/> in English, when another display language shows its own: the searches find a command
+    /// by it too, as the user guide names it. Null while they're the same.
+    /// </summary>
+    public string? EnglishTitle { get; init; }
 }
 
 /// <summary>Arguments and result of a command are JSON values so that they can cross process boundaries.</summary>
@@ -78,7 +84,13 @@ public sealed class CommandRegistry(ContextKeyService context)
     /// The shell's commands in the display language (M23b; plugins translate theirs in their manifests). A plugin's
     /// category that is one of the shell's, by its English name (Test), shows in the shell's translation.
     /// </summary>
-    private static CommandDescriptor Localized(CommandDescriptor descriptor) =>
+    private static CommandDescriptor Localized(CommandDescriptor descriptor)
+    {
+        var localized = Translated(descriptor);
+        return localized.DisplayTitle == descriptor.DisplayTitle ? localized : localized with { EnglishTitle = descriptor.EnglishTitle ?? descriptor.DisplayTitle };
+    }
+
+    private static CommandDescriptor Translated(CommandDescriptor descriptor) =>
         descriptor.Source != ContributionSource.Shell
             ? descriptor.Category is { Length: > 0 } own ? descriptor with { Category = Localization.Localizer.Get($"category.{own}", own) } : descriptor
             : descriptor with

@@ -661,6 +661,15 @@ public sealed class GitServiceTests : IAsyncLifetime
         await Assert.ThrowsAsync<GitException>(() => _git.MergeAsync("feature", Ct));
         Assert.True(_git.Status!.IsMerging);
         Assert.Single(_git.Status.Conflicts);
+
+        // Commit All staged the file with its conflict markers and committed it: git refuses only without --all, in its own terms.
+        foreach (var all in new[] { true, false })
+        {
+            var refused = await Assert.ThrowsAsync<GitException>(() => _git.CommitAsync("Half merged", amend: false, all, Ct));
+            Assert.StartsWith("Resolve the conflicts first", refused.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal("Main", await _git.LastCommitMessageAsync(Ct));
         await _git.AbortMergeAsync(Ct);
         Assert.False(_git.Status!.IsMerging);
         Assert.Empty(_git.Status.Files);

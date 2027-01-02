@@ -178,28 +178,46 @@ public sealed class NavigationBar : Border
     private static bool IsType(DocumentSymbol symbol) =>
         symbol.Kind is SymbolKind.Class or SymbolKind.Interface or SymbolKind.Struct or SymbolKind.Enum;
 
+    private static bool IsContainer(DocumentSymbol symbol) => symbol.Kind is SymbolKind.Namespace or SymbolKind.Module;
+
+    /// <summary>A module with members of its own (F#'s functions, Visual Basic's methods): an entry of the types, as the classic IDE lists it.</summary>
+    private static bool IsModuleWithMembers(DocumentSymbol symbol) =>
+        symbol.Kind == SymbolKind.Module && symbol.Children?.Any(s => !IsType(s) && !IsContainer(s)) == true;
+
     private void Rebuild()
     {
         var symbols = _controller?.Symbols ?? [];
         var types = new List<NavigationEntry>();
+        var declaresType = false;
         void Collect(IEnumerable<DocumentSymbol> level, string? outer)
         {
             foreach (var symbol in level)
             {
                 if (IsType(symbol))
                 {
+                    declaresType = true;
                     var display = outer is null ? symbol.Name : outer + "." + symbol.Name;
                     types.Add(new NavigationEntry(symbol, display, SymbolNodeViewModel.IconFor(symbol.Kind)));
                     Collect(symbol.Children ?? [], display);
                 }
-                else if (symbol.Kind is SymbolKind.Namespace or SymbolKind.Module)
+                else if (IsContainer(symbol))
                 {
+                    if (IsModuleWithMembers(symbol))
+                    {
+                        types.Add(new NavigationEntry(symbol, symbol.Name, SymbolNodeViewModel.IconFor(symbol.Kind)));
+                    }
+
                     Collect(symbol.Children ?? [], outer);
                 }
             }
         }
 
         Collect(symbols, null);
+        if (!declaresType)
+        {
+            types.Clear(); // modules alone don't make a bar: TypesExpected, which keeps its room, doesn't know them
+        }
+
         // Before the service lists the types of a text that declares some, the bar shows empty: it doesn't push the code
         // down when they arrive (the maintainer's report, as CodeLens rows in M56).
         IsVisible = Enabled && (types.Count > 0 || _controller?.TypesExpected == true);
@@ -217,8 +235,8 @@ public sealed class NavigationBar : Border
         }
 
         var path = controller.SymbolPathAtCaret();
-        var type = path.LastOrDefault(IsType);
-        var member = path.LastOrDefault(s => !IsType(s) && s.Kind is not (SymbolKind.Namespace or SymbolKind.Module));
+        var type = path.LastOrDefault(s => IsType(s) || IsModuleWithMembers(s));
+        var member = path.LastOrDefault(s => !IsType(s) && !IsContainer(s));
         _updating = true;
         var types = Types;
         var typeEntry = types.FirstOrDefault(t => t.Symbol == type) ?? (type is null && types.Count > 0 ? types[0] : null);
@@ -227,7 +245,7 @@ public sealed class NavigationBar : Border
             _types.SelectedItem = typeEntry;
         }
 
-        var members = (typeEntry?.Symbol.Children ?? []).Where(s => !IsType(s))
+        var members = (typeEntry?.Symbol.Children ?? []).Where(s => !IsType(s) && !IsContainer(s))
             .Select(s => new NavigationEntry(s, s.Name + (s.Detail is { } detail && detail.StartsWith('(') ? detail.Split(" : ")[0] : string.Empty), SymbolNodeViewModel.IconFor(s.Kind)))
             .ToList();
         if (!Members.Select(m => m.Symbol).SequenceEqual(members.Select(m => m.Symbol)))

@@ -232,6 +232,12 @@ public sealed class GitDepthShellTests
         Assert.Equal("merge", f.Shell.Workbench.Context.GetValue("gitOperation"));
         Assert.Contains("Resolve the conflicts", f.Shell.GitChanges.OperationText, StringComparison.Ordinal);
 
+        // Nothing to press that git would refuse: Commit and Continue wait for the conflicts.
+        f.Shell.GitChanges.Message = "Merge the greeting";
+        Assert.False(f.Shell.GitChanges.CanCommit);
+        Assert.False(f.Shell.GitChanges.CanContinue);
+        Assert.False(f.Shell.GitChanges.ShowsConflictsNote); // the operation's banner says it
+
         var document = await f.Shell.OpenMergeEditorAsync(greeter);
         Assert.NotNull(document);
         Assert.Equal(1, document.ViewModel.Remaining);
@@ -260,6 +266,7 @@ public sealed class GitDepthShellTests
         await view.AcceptMergeAsync();
         await ShellFixture.PumpUntil(() => !f.Shell.GitChanges.HasConflicts);
         Assert.Contains("Howdy from", File.ReadAllText(greeter), StringComparison.Ordinal);
+        Assert.True(f.Shell.GitChanges is { CanContinue: true, CanCommit: true });
         Assert.Equal(string.Empty, Git(folder, "ls-files", "-u").Trim());
         Assert.Contains("Greeter.cs", Git(folder, "diff", "--cached", "--name-only"), StringComparison.Ordinal);
         Assert.Empty(f.Shell.Layout.Documents.OfType<MergeEditorDocument>());

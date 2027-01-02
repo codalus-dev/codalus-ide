@@ -335,4 +335,51 @@ public sealed class DuplicateCodeTests
         Assert.Contains("Dim whole As Decimal = SumOf(prices)", text, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "Function SumOf"));
     }
+
+    [Fact]
+    public async Task The_groups_come_by_the_lines_their_copies_take()
+    {
+        // Three copies of eleven lines save less than two of thirty or so, though the second pair has no more statements.
+        static string Tall(string type) => $$"""
+            namespace App;
+
+            public class {{type}}
+            {
+                public string Text(string name)
+                {
+                    var words = name.Split(
+                        ' ',
+                        StringSplitOptions.RemoveEmptyEntries);
+                    if (words.Length == 0)
+                    {
+                        return string.Empty;
+                    }
+
+                    name = string.Join(
+                        "-",
+                        words);
+                    while (name.StartsWith(
+                        '-'))
+                    {
+                        name = name[1..];
+                    }
+
+                    Console.WriteLine(
+                        "{0}: {1}",
+                        words.Length,
+                        name);
+                    name += words[^1]
+                        .ToUpperInvariant()
+                        .Trim(
+                            '.',
+                            '!');
+                    return name;
+                }
+            }
+            """;
+        var result = await FindAsync([("App", "A.cs", Code("A", "sum")), ("App", "B.cs", Code("B", "sum")), ("App", "E.cs", Code("E", "sum")), ("App", "C.cs", Tall("C")), ("App", "D.cs", Tall("D"))]);
+        var saved = result.Groups.Select(g => (g.Places.Length - 1) * g.Places.Max(p => p.Lines)).ToList();
+        Assert.Equal(saved.OrderDescending(), saved);
+        Assert.Contains("C.Text", result.Groups[0].Places.Select(p => p.Member));
+    }
 }

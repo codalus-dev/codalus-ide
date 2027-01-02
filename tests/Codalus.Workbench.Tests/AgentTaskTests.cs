@@ -193,6 +193,26 @@ public sealed class AgentTaskTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Uncommitted_changes_to_the_merged_files_are_named()
+    {
+        var task = await CreateAsync();
+        Write(task.Worktree, "a.txt", "theirs\ntwo\nthree\n");
+        Write(task.Worktree, "b.txt", "b\n");
+        var merge = await Tasks.PrepareMergeAsync(task, Ct);
+
+        Write(Repository, "other.txt", "not the merge's\n");
+        Write(Repository, "a.txt", "mine\ntwo\nthree\n");
+        var one = (await Assert.ThrowsAsync<GitException>(() => Tasks.MergeAsync(merge, "Fix", Ct))).Message;
+        Assert.StartsWith("a.txt has uncommitted changes here", one, StringComparison.Ordinal);
+
+        Write(Repository, "b.txt", "a new file here too\n");
+        var two = (await Assert.ThrowsAsync<GitException>(() => Tasks.MergeAsync(merge, "Fix", Ct))).Message;
+        Assert.Contains(": a.txt, b.txt. Commit or stash them", two, StringComparison.Ordinal);
+        Assert.Equal("mine\ntwo\nthree\n", File.ReadAllText(Path.Combine(Repository, "a.txt")));
+        Assert.Equal("Start", await GitAsync(Repository, "log", "-1", "--format=%s"));
+    }
+
+    [Fact]
     public async Task Work_done_after_the_merge_keeps_the_worktree_and_discard_removes_it_all()
     {
         var task = await CreateAsync();

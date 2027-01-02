@@ -1252,6 +1252,23 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
     private bool _filtering;
     private readonly Queue<string> _filterTrace = new(); // the last searches, each with its tree and how it ended (FolderSearchState)
 
+    /// <summary>What to say above the tree, whose root alone is left, when a search found nothing; empty otherwise.</summary>
+    public string NoMatches
+    {
+        get => _noMatches;
+        private set
+        {
+            if (SetField(ref _noMatches, value))
+            {
+                OnPropertyChanged(nameof(HasNoMatches));
+            }
+        }
+    }
+
+    public bool HasNoMatches => _noMatches.Length > 0;
+
+    private string _noMatches = string.Empty;
+
     /// <summary>Whether a filter's matches are still being found, or the folder view's listing for it is on its way (tests).</summary>
     internal bool IsFiltering => _filterDebounce?.IsPending == true || _filtering || _folderSearchLoading;
 
@@ -1276,6 +1293,7 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
     {
         Interlocked.Increment(ref _filterGeneration);
         _filtering = false;
+        NoMatches = string.Empty;
         _searchRows = null;
         _searchRowsFor = null;
         _searchCollapsed.Clear();
@@ -2127,6 +2145,8 @@ public sealed partial class SolutionExplorerViewModel : ObservableObject
         }
 
         _searchRows = rows;
+        // The root shows with any search, and so does a folder that wasn't searched.
+        NoMatches = !rows.Exists(r => r.Node.Kind != ExplorerNodeKind.Message && r.Node.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) ? Localizer.Format("msg.solutionExplorer.nothingMatches", "Nothing matches '{0}'.", filter) : string.Empty;
         if (reveal is not null)
         {
             ExpandSearchDownTo(reveal);

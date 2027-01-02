@@ -1138,6 +1138,7 @@ public sealed partial class ShellHost : IEditorServices
         if (!model.IsReadOnly)
         {
             DeleteBackup(model.Path); // its last tab closed: its changes were saved or discarded
+            OnAgentRulesFile(model.Path); // discarded: the problems of the text that's gone go too
         }
 
         model.Dispose();

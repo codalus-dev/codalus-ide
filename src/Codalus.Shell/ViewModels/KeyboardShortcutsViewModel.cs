@@ -42,6 +42,9 @@ public sealed class KeybindingRowViewModel(string commandId, string title, Keybi
 
     public string Title { get; } = title;
 
+    /// <summary>The title in English, which the search finds too; null when <see cref="Title"/> is in English.</summary>
+    public string? EnglishTitle { get; init; }
+
     public KeybindingRule? Rule { get; } = rule;
 
     public string KeyLabel { get; } = keyLabel;
@@ -260,13 +263,13 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
             var commandRules = rules.Where(r => r.Command == descriptor.Id).ToList();
             if (commandRules.Count == 0)
             {
-                rows.Add(new KeybindingRowViewModel(descriptor.Id, title, null, string.Empty, string.Empty, userDefined, conflict: false));
+                rows.Add(new KeybindingRowViewModel(descriptor.Id, title, null, string.Empty, string.Empty, userDefined, conflict: false) { EnglishTitle = descriptor.EnglishTitle });
             }
 
             foreach (var rule in commandRules)
             {
                 rows.Add(new KeybindingRowViewModel(
-                    descriptor.Id, title, rule, rule.Keys!.ToLabel(platform), SourceLabel(rule), userDefined, conflicts.Contains(rule)));
+                    descriptor.Id, title, rule, rule.Keys!.ToLabel(platform), SourceLabel(rule), userDefined, conflicts.Contains(rule)) { EnglishTitle = descriptor.EnglishTitle });
             }
         }
 
@@ -289,6 +292,7 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
     private bool Matches(KeybindingRowViewModel row, string query) =>
         query.Length == 0
         || row.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+        || row.EnglishTitle?.Contains(query, StringComparison.OrdinalIgnoreCase) == true
         || row.CommandId.Contains(query, StringComparison.OrdinalIgnoreCase)
         || row.KeyLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
         || (row.Rule?.Keys?.ToString().Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)

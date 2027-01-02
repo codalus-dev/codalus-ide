@@ -218,6 +218,7 @@ internal sealed class SolutionBuilder : IDisposable
         private Task _chain = Task.CompletedTask;
         private int _errors;
         private int _warnings;
+        private readonly RestoreDiagnostics _restore = new();
 
         public LoggerVerbosity Verbosity { get; set; } = LoggerVerbosity.Minimal;
 
@@ -301,9 +302,14 @@ internal sealed class SolutionBuilder : IDisposable
 
         public Task ReportAsync(string severity, string? code, string? message, string? file, int line, int column, string? project, int endLine = 0, int endColumn = 0, string? helpLink = null)
         {
-            Interlocked.Increment(ref severity == BuildSeverities.Error ? ref _errors : ref _warnings);
             var full = FullPath(file, project);
-            var diagnostic = new BuildDiagnosticInfo(severity, NullIfEmpty(code), message ?? string.Empty, full, line, column, endLine, endColumn, NullIfEmpty(project), NullIfEmpty(helpLink));
+            var diagnostic = _restore.Filter(new BuildDiagnosticInfo(severity, NullIfEmpty(code), message ?? string.Empty, full, line, column, endLine, endColumn, NullIfEmpty(project), NullIfEmpty(helpLink)));
+            if (diagnostic is null)
+            {
+                return Task.CompletedTask;
+            }
+
+            Interlocked.Increment(ref severity == BuildSeverities.Error ? ref _errors : ref _warnings);
             return Enqueue(async () =>
             {
                 await events.BuildOutputAsync(Format(diagnostic)).ConfigureAwait(false);

@@ -221,10 +221,12 @@
                     <DockPanel Margin="{Binding Indent}">
                       <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChecked}" IsVisible="{Binding Checkable}" AutomationProperties.Name="{Binding Label}" Margin="0,0,8,0" />
                       <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" IsVisible="{Binding HasIcon}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" />
-                      <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" VerticalAlignment="Center" Margin="8,0,0,0"
-                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
-                      <TextBlock Classes="choice" Classes.code="{Binding IsCode}" Text="{Binding Label}" VerticalAlignment="Center"
-                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+                      <controls:LabelDetailPanel>
+                        <TextBlock Classes="choice" Classes.code="{Binding IsCode}" Text="{Binding Label}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+                        <TextBlock Classes="muted small" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                      </controls:LabelDetailPanel>
                     </DockPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>

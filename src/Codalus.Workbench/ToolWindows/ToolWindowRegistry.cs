@@ -42,6 +42,9 @@ public sealed record ToolWindowDescriptor(string Id, string Title, ToolWindowLoc
 {
     public string? Icon { get; init; }
 
+    /// <summary>The <see cref="Title"/> in English, when the display language shows its own (<see cref="Commands.CommandDescriptor.EnglishTitle"/>).</summary>
+    public string? EnglishTitle { get; init; }
+
     /// <summary>Opened in the default layout.</summary>
     public bool VisibleByDefault { get; init; }
 }
@@ -81,12 +84,17 @@ public sealed class ToolWindowRegistry
         lock (_gate)
         {
             _windows[descriptor.Id] = descriptor.Source == Commands.ContributionSource.Shell
-                ? descriptor with { Title = Localization.Localizer.Get($"toolWindow.{descriptor.Id}", descriptor.Title) }
+                ? Localized(descriptor)
                 : descriptor;
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private static ToolWindowDescriptor Localized(ToolWindowDescriptor descriptor) =>
+        Localization.Localizer.Get($"toolWindow.{descriptor.Id}", descriptor.Title) is var title && title != descriptor.Title
+            ? descriptor with { Title = title, EnglishTitle = descriptor.Title }
+            : descriptor;
 
     public void RemoveFrom(ContributionSource source)
     {

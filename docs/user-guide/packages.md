@@ -99,7 +99,7 @@ The lists are the settings `nuget.allowedLicenses` and `nuget.acceptedLicensePac
 
 ### Warnings and agents
 
-NuGet's own warnings about vulnerable packages (`NU1901` to `NU1904`) have **Show in Dependency Audit** in their menu in the Error List.
+NuGet's own warnings about vulnerable packages (`NU1901` to `NU1904`) have **Show in Dependency Audit** in their menu in the Error List. A build lists each of them once, under the project that has the package.
 
 Agents can ask for the same findings ([tools for agents](ai.md#the-ides-tools)). Projects with a `packages.config` aren't checked, and the window names them ([Convert to SDK-style](net-framework.md#convert-to-sdk-style) moves their packages into the project file, where they are); nor are npm packages.
 

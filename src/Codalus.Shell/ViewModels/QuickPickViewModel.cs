@@ -19,6 +19,12 @@ public sealed record QuickPickItem(string Label)
     public object? Tag { get; init; }
 
     /// <summary>
+    /// Another name the item is found by (a command's English one in another display language). The row shows it in place of
+    /// its detail when what's typed matches it better than the label.
+    /// </summary>
+    public string? Alias { get; init; }
+
+    /// <summary>
     /// The section the item is listed under (the device picker's platforms): while nothing is typed, a header row with
     /// this text starts each run of items that share it; an empty one is a bare separator. Typing ranks the items alone.
     /// </summary>
@@ -309,10 +315,19 @@ public sealed class QuickPickViewModel : ObservableObject, IDisposable
         }
 
         var matches = _items
-            .Select((item, index) => (item, index, match: FuzzyMatcher.Match(query, item.Label)))
+            .Select((item, index) => Match(item, index, query))
             .Where(m => m.match is not null)
             .ToList();
         Show([.. matches.OrderByDescending(m => m.match!.Score).ThenBy(m => m.index).Take(MaxRows).Select(m => new QuickPickRow(m.item, m.match!.Positions))], matches.Count, 0);
+    }
+
+    /// <summary>The label's match, or the alias's when that's the better one: nothing is highlighted in the label then.</summary>
+    private static (QuickPickItem item, int index, FuzzyMatch? match) Match(QuickPickItem item, int index, string query)
+    {
+        var match = FuzzyMatcher.Match(query, item.Label);
+        return item.Alias is { } alias && FuzzyMatcher.Match(query, alias) is { } other && (match is null || other.Score > match.Score)
+            ? (item with { Detail = alias }, index, other with { Positions = [] })
+            : (item, index, match);
     }
 
     /// <summary>Shows <paramref name="rows"/> of <paramref name="total"/> matches with one reset, <paramref name="selected"/> selected.</summary>

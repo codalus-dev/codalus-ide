@@ -264,6 +264,28 @@ public partial class ThemeFamilyTests
         Assert.Empty(failures);
     }
 
+    /// <summary>Menus, drop-downs, flyouts and tooltips have the family's surface, not Classic's gray (seen in Harbor Dark).</summary>
+    [AvaloniaFact]
+    public void Every_light_and_dark_family_variant_has_its_own_menus_and_drop_downs()
+    {
+        var failures = new List<string>();
+        foreach (var theme in s_families.SelectMany(f => new[] { f + ".light", f + ".dark" }))
+        {
+            var variant = ThemeService.VariantOf(theme);
+            Color? Of(string key) => Application.Current!.TryGetResource(key, variant, out var value) && value is ISolidColorBrush brush ? brush.Color : null;
+            foreach (var (surface, keys) in new (string, string[])[]
+            {
+                ("Shell.Overlay", ["MenuFlyoutPresenterBackground", "ComboBoxDropDownBackground", "FlyoutPresenterBackground", "ToolTipBackground"]),
+                ("Shell.Overlay.Border", ["MenuFlyoutPresenterBorderBrush", "ComboBoxDropDownBorderBrush", "FlyoutBorderThemeBrush", "ToolTipBorderBrush"]),
+            })
+            {
+                failures.AddRange(keys.Where(k => Of(k) != Of(surface)).Select(k => $"{theme}: {k} is {Of(k)}, {surface} {Of(surface)}"));
+            }
+        }
+
+        Assert.Empty(failures);
+    }
+
     /// <summary>The keys of each theme dictionary in Tokens.axaml, by its key's text (<c>Light</c>, <c>{x:Static …HarborDark}</c>).</summary>
     private static Dictionary<string, HashSet<string>> TokenDictionaries()
     {

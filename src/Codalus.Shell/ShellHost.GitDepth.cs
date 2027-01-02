@@ -308,11 +308,7 @@ public sealed partial class ShellHost
 
     public Task ContinueOperationAsync() => InRepositoryAsync(_repository.Value ?? OperationRepository(), () => GitActionAsync(async () =>
     {
-        if (Repo.Status?.Conflicts.Any() == true)
-        {
-            throw new GitException("Resolve the conflicts first (open each in the merge editor, or stage it).", -1);
-        }
-
+        await Repo.RequireNoConflictsAsync().ConfigureAwait(true);
         await StopOnConflictAsync(() => Repo.ContinueAsync(), Localizer.Get("msg.gitDepth.continuing", "Continuing")).ConfigureAwait(true);
         await RefreshHistoryAsync().ConfigureAwait(true);
     }));

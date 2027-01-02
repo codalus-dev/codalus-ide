@@ -683,7 +683,14 @@ public class SolutionExplorerFolderViewTests
         // Cleared, the tree is the folders listed again, at once.
         explorer.Filter = "guide";
         await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, "f:" + Path.Combine(folder, "docs", "guide.md")) is not null, seconds: 60);
+        Assert.False(explorer.HasNoMatches);
+
+        // Nothing found: it says so, where the root alone was left.
+        explorer.Filter = "no such file";
+        await ShellFixture.PumpUntil(() => !explorer.IsFiltering && explorer.HasNoMatches, seconds: 60);
+        Assert.Equal("Nothing matches 'no such file'.", explorer.NoMatches);
         explorer.Filter = string.Empty;
+        Assert.False(explorer.HasNoMatches);
         Assert.False(explorer.IsFiltering);
         Assert.NotNull(Row(explorer, "d:" + Path.Combine(folder, "src")));
     }

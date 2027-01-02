@@ -83,6 +83,7 @@ public sealed class OpenTelemetryWindowTests
             vm.OfferCommand.Execute(null);
 
             using var http = new HttpClient { BaseAddress = await ListeningAsync(f, first) };
+            await ShellFixture.PumpUntil(() => f.Shell.Layout.IsInFront(OpenTelemetryViewModel.ToolWindowId), seconds: 30, () => "the Output window stayed in front of the telemetry");
             Assert.Equal("ok", await http.GetStringAsync("/checkout"));
             using (await http.GetAsync("/fail"))
             {

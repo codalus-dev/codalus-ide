@@ -11,6 +11,8 @@ using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Tests;
+using Codalus.Workbench.Grpc;
+using Codalus.Workbench.Http;
 using Codalus.Workbench.Wcf;
 
 namespace Codalus.Shell.Tests;
@@ -334,6 +336,41 @@ public sealed class ControlSetViewsReviewTests
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A gRPC call is shown while it runs, without headers: its count appears on the Headers tab when it ends. The tab
+    /// kept its width and cut the count to a sliver (the 1.9 quality check).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_headers_count_shows_whole_when_it_appears_after_a_running_call()
+    {
+        await using var f = ShellFixture.Create();
+        var http = f.Shell.HttpResponse;
+        var request = new HttpSentRequest("GRPC", "http://localhost:5262/contoso.catalog.Catalog/GetProduct", [], "{}");
+        var running = new HttpExchange("chess", "Catalog.http", 4, request, new HttpResponseInfo(200, null, "gRPC", [], "", 0, "application/json") { Grpc = new GrpcResult(0, "", [], []) }, null, TimeSpan.FromMilliseconds(3), DateTimeOffset.Now) { IsRunning = true };
+        var ended = running with
+        {
+            IsRunning = false,
+            Response = running.Response! with { Headers = [new("server", "Kestrel"), new("date", "today"), new("content-length", "0")], Grpc = new GrpcResult(5, "There is no product 99", [], []) },
+        };
+        var view = new HttpResponseView { DataContext = http };
+        var window = Host(view, 618, 615);
+        try
+        {
+            http.Selected = new HttpHistoryRow(running);
+            ShellFixture.Pump();
+            http.Selected = new HttpHistoryRow(ended);
+            ShellFixture.Pump();
+            var badge = view.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("badge") && b.FindAncestorOfType<TabStripItem>() is not null);
+            var tab = badge.FindAncestorOfType<TabStripItem>()!;
+            Assert.Equal("3", ((TextBlock)badge.Child!).Text);
+            Assert.True(InWindow(badge).Right <= InWindow(tab).Right, $"badge {InWindow(badge)} in tab {InWindow(tab)}, desired {badge.DesiredSize} {tab.DesiredSize}");
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

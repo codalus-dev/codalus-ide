@@ -45,6 +45,8 @@
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:T solutionExplorer.noSolutionIsOpen}" />
       <Button Classes="iconText" controls:ButtonIcon.Kind="folder-open" Content="{l:T solutionExplorer.openSolution}" HorizontalAlignment="Left" Command="{Binding OpenSolutionCommand}" />
     </StackPanel>
+    <TextBlock x:Name="NoMatches" DockPanel.Dock="Top" Classes="muted" Margin="8,2,8,6" TextWrapping="Wrap"
+               Text="{Binding NoMatches}" IsVisible="{Binding HasNoMatches}" AutomationProperties.LiveSetting="Polite" />
     <!-- Only reveals scroll (M56): Avalonia's scroll to the selected row ran after every change to the rows. -->
     <views:TreeRowsList x:Name="List"
                         ItemsSource="{Binding Rows}"

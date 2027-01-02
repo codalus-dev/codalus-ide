@@ -268,6 +268,30 @@ public sealed class AiReviewSurfacesTests
         return (r, other, r.F.Window.GetVisualDescendants().OfType<AiReviewView>().Single());
     }
 
+    [Fact]
+    public void A_comment_goes_along_with_its_line_when_a_fix_changes_the_file_above_it()
+    {
+        const string before = "one\ntwo\nthree\nfour\nfive\n";
+        AiReviewCommentViewModel Comment(int line, string code) => new(new AiReviewComment("a.txt", line, AiReviewSeverity.Low, "Look.", code), "a.txt", false);
+
+        var below = Comment(4, "four");
+        var changed = new List<string?>();
+        below.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        below.Follow(before, "zero\none\ntwo\nthree\nfour\nfive\n");
+        Assert.Equal(("Line 5", "a.txt:5"), (below.Line, below.Location));
+        Assert.Contains(nameof(below.Line), changed);
+        below.Follow("zero\n" + before, "zero\nthree\nfour\nfive\n");
+        Assert.Equal("Line 3", below.Line);
+
+        var above = Comment(1, "one");
+        above.Follow(before, "one\ntwo\nthree\nfour\nfive\nsix\n");
+        Assert.Equal("Line 1", above.Line);
+
+        var gone = Comment(4, "four"); // the fix changed the commented line itself
+        gone.Follow(before, "one\ntwo\nthree\n4\n4b\nfive\n");
+        Assert.Equal("Line 4", gone.Line);
+    }
+
     [AvaloniaFact]
     public async Task Fix_All_shows_every_fix_in_one_window_and_applies_them_together()
     {

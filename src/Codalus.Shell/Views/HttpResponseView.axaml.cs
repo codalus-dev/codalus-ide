@@ -155,7 +155,14 @@ public sealed partial class HttpResponseView : UserControl, IPaneView
         ShowBody();
     }
 
-    private void OnBodyChanged(object? sender, EventArgs e) => ShowBody();
+    private void OnBodyChanged(object? sender, EventArgs e)
+    {
+        // The tabs take the width of the header count that appears when a call ends. When the row moves in the same layout
+        // pass (the call's error shows above it), Avalonia measures it again but keeps its old arrangement, and the count
+        // was cut to a sliver.
+        TabRow.Child?.InvalidateArrange();
+        ShowBody();
+    }
 
     private void ShowBody()
     {
