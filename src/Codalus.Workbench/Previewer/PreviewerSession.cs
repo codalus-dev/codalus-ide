@@ -28,6 +28,15 @@ public sealed record PreviewerLaunch(string HostApp, string AppAssembly, string?
     /// </summary>
     public bool OwnRuntime { get; init; }
 
+    /// <summary>
+    /// Run on a <see cref="BuildOutputShadowCopy"/> of <see cref="AppAssembly"/>'s folder, so a build can replace the
+    /// output while the previewer runs (Windows locks a loaded assembly; elsewhere one replaced in place can crash its process).
+    /// </summary>
+    public bool CopyOutput { get; init; }
+
+    /// <summary>Where the copies go (default: <see cref="BuildOutputShadowCopy.DefaultRoot"/>).</summary>
+    public string? CopyRoot { get; init; }
+
     public string RuntimeConfig => Path.ChangeExtension(AppAssembly, ".runtimeconfig.json");
 
     public string DepsFile => Path.ChangeExtension(AppAssembly, ".deps.json");
@@ -99,6 +108,7 @@ public sealed class PreviewerSession : IAsyncDisposable
     private PreviewAgentConnection? _agent;
     private readonly TaskCompletionSource<PreviewAgentConnection> _agentConnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private double _scale = 1;
+    private BuildOutputShadowCopy? _copy;
     private int _disposed;
 
     private PreviewerSession(Process process, TcpListener listener, TcpListener agentListener, string sessionId, string agentToken)
@@ -112,6 +122,12 @@ public sealed class PreviewerSession : IAsyncDisposable
 
     /// <summary>The designer host's process id.</summary>
     public int ProcessId => _process.Id;
+
+    /// <summary>The copy of the build output the host runs on, or null when it runs on the output itself.</summary>
+    internal BuildOutputShadowCopy? Copy => _copy;
+
+    /// <summary>Whether a build replaced what the host loaded (false without a copy).</summary>
+    public bool IsOutdated() => _copy?.IsOutdated() == true;
 
     public bool HasExited
     {
@@ -172,6 +188,26 @@ public sealed class PreviewerSession : IAsyncDisposable
             }
         }
 
+        if (!launch.CopyOutput || launch.AppAssembly.Length == 0)
+        {
+            return await StartAsync(launch, null, scale, timeout, cancellationToken).ConfigureAwait(false);
+        }
+
+        // On the output's own deps file the app's assemblies would load from bin/, and a build couldn't replace them (ADR 0073).
+        var copy = await Task.Run(() => BuildOutputShadowCopy.Create([Path.GetDirectoryName(launch.AppAssembly)!], [launch.AppAssembly], launch.CopyRoot, forPreviewer: true, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await StartAsync(launch with { AppAssembly = copy.Map(launch.AppAssembly) }, copy, scale, timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await copy.DeleteAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static async Task<PreviewerSession> StartAsync(PreviewerLaunch launch, BuildOutputShadowCopy? copy, double scale, TimeSpan timeout, CancellationToken cancellationToken)
+    {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         var agentListener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -190,8 +226,6 @@ public sealed class PreviewerSession : IAsyncDisposable
         };
         var sessionId = Guid.NewGuid().ToString("N");
 
-        // TODO(issue): start on a BuildOutputShadowCopy of the app's output, as the Windows Forms designer does (#66): on the
-        // output's own deps file the app's assemblies load from bin/, so on Windows a build while the previewer runs can't replace them.
         string[] runtime = launch.OwnRuntime ? ["exec", launch.HostApp] : ["exec", "--runtimeconfig", launch.RuntimeConfig, "--depsfile", launch.DepsFile, launch.HostApp];
         foreach (var argument in runtime.Concat(
                  [
@@ -232,7 +266,7 @@ public sealed class PreviewerSession : IAsyncDisposable
             throw new PreviewerException($"The previewer didn't start: {ex.Message}", ex);
         }
 
-        var session = new PreviewerSession(process, listener, agentListener, sessionId, agentToken) { _scale = scale };
+        var session = new PreviewerSession(process, listener, agentListener, sessionId, agentToken) { _scale = scale, _copy = copy };
         session.Begin();
         try
         {
@@ -469,7 +503,7 @@ public sealed class PreviewerSession : IAsyncDisposable
 
             using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
             timeoutSource.CancelAfter(timeout);
-            var update = new UpdateXamlMessage(xaml, assemblyPath, projectPath);
+            var update = new UpdateXamlMessage(xaml, _copy?.MapAssembly(assemblyPath) ?? assemblyPath, projectPath);
             UpdateXamlResultMessage answer;
             try
             {
@@ -771,6 +805,10 @@ public sealed class PreviewerSession : IAsyncDisposable
 
         _process.Dispose();
         _stop.Dispose();
+        if (_copy is { } copy)
+        {
+            await copy.DeleteAsync().ConfigureAwait(false);
+        }
     }
 }
 

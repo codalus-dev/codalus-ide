@@ -65,11 +65,9 @@ public sealed partial class ShellHost
             DialogOwner = () => (long)(Window?.NativeHandle ?? IntPtr.Zero),
         };
 
-        if (OperatingSystem.IsWindows())
-        {
-            // Copies of build outputs an earlier session couldn't delete (it crashed, or its exit was cut short) go now, not only at the next copy (#66).
-            _ = Task.Run(() => Codalus.Workbench.Previewer.BuildOutputShadowCopy.Sweep(Codalus.Workbench.Previewer.BuildOutputShadowCopy.DefaultRoot));
-        }
+        // Copies of build outputs an earlier session couldn't delete (it crashed, or its exit was cut short) go now, not only
+        // at the next copy (#66): the designer's on Windows, the XAML previewers' on every OS.
+        _ = Task.Run(() => Codalus.Workbench.Previewer.BuildOutputShadowCopy.Sweep(Codalus.Workbench.Previewer.BuildOutputShadowCopy.DefaultRoot));
     }
 
     /// <summary>

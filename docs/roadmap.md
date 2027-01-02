@@ -137,6 +137,7 @@ The maintainer's plan of 2026-12-21 for the next minor releases. Each release ta
 | 1.7 | Know your dependencies | M82 dependency audit, M84 public API compatibility, M87 the project dependency graph, M94 AI review before commit (needs M84) |
 | 1.8 | Agents in parallel | M89 parallel agents in worktrees, M90 Send to Agent from every window, M92 agent sessions as history, M95 the task inbox (needs M89 and M90) |
 | 1.9 | Quality and services | M81 mutation testing, M86 duplicate code, M80 the OpenTelemetry window, M83 gRPC requests, M97 F# expressions in the debugger |
+| 1.10 | User requests and quality fixes (the maintainer's choice, 2027-01-02) | No milestone: [#1033](https://github.com/codalus-dev/codalus-ide/issues/1033) (pinned NuGet versions), [#1027](https://github.com/codalus-dev/codalus-ide/issues/1027) (edit project and solution files), the open findings of the quality check of 1.6 to 1.9, and older leftovers from [Deferred work](#deferred-work), the XAML previewers' hold on the build output first |
 
 Unity's three milestones ([M98–M100](#unity-on-coreclr)) are outside this plan on purpose: they wait for Unity 7.0, the first Unity on CoreCLR, and get a release once it has shipped.
 
@@ -4718,7 +4719,6 @@ Items deferred with a `TODO(issue)` to a milestone that has since closed without
 | Attaching to an x64 process on Apple silicon: pick the debugger by the process's architecture | [M33](checkpoints/m33.md), the user guide | none |
 | DCO sign-off: the maintainer's commits carry none and no check enforces it (`CONTRIBUTING.md`) | the 2026-10-14 review | none |
 | Hard-linked copies of a large build output for the Windows Forms designer: files unchanged since the previous copy linked, not copied (`BuildOutputShadowCopy.cs`) | 0.6 (#66), ADR 0073 | none |
-| The Avalonia previewer (`PreviewerSession.cs`) and the WPF previewer (`WpfDesigner.cs`) load the app's build output in place, so on Windows they lock it as the Windows Forms designer did; they could start on a `BuildOutputShadowCopy` | 0.6 (#66), ADR 0073 | none |
 | The Windows Forms designer's Toolbox drag: the tool's outline and snap lines while an item is dragged over the form, as the classic IDE shows them (`WinFormsDesignerView.cs`) | 0.6 (#66), ADR 0073 | none |
 | A control dropped from the Toolbox on a `FlowLayoutPanel` inserted at the point under the cursor, as the classic `FlowLayoutPanelDesigner` does (`DesignerSession.cs`) | 0.6 (#66), ADR 0073 | none |
 | A tool strip item's own context menu as in the classic IDE (Convert To, Insert, Set Image…, Edit DropDownItems…); an item gets the surface's menu meanwhile (D40, question 9; `BuiltIns.WinForms.cs`) | 0.6 (#67), ADR 0073 | none |

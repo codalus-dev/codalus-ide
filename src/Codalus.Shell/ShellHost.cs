@@ -1383,7 +1383,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Views.MenuBuilder.Release(this);
         CrashReporter.Release(this);
         Infrastructure.SafeClipboard.Busy -= OnClipboardBusy;
-        var designers = StopWinFormsDesignersAsync();
+        var designers = Task.WhenAll(StopWinFormsDesignersAsync(), DisposeXamlAsync().AsTask()); // their copies of the build output go within the exit's budget
         ApplyUpdateOnExit();
         CloseAgentTasks(); // stopped while their terminals are there, and kept so
         _lifetime.Cancel(); // not awaited: the dispose stays on the UI thread until its first await below

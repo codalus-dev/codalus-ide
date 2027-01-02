@@ -174,6 +174,16 @@ public sealed class XamlShellTests
         await ShellFixture.PumpUntil(() => preview.FrameCount > frames && preview.Frame is { } frame && !frame.Data.AsSpan().SequenceEqual(firstFrame.Data), seconds: 300, describe: () => PreviewState(f));
         Assert.Contains("rebuilding", f.Shell.PreviewerLog.GetText(), StringComparison.Ordinal);
 
+        // A build of code that changed outside the IDE, while the previewer runs on its copy of the output: the output is
+        // free to be replaced, and the preview starts again on what the build wrote.
+        await ShellFixture.PumpUntil(() => f.Shell.Previewer.Stage == PreviewStage.Ready && !f.Shell.Builds.IsBuilding, seconds: 60, describe: () => PreviewState(f));
+        var running = f.Shell.Previewer.Session!;
+        var upper = preview.Frame!;
+        await File.WriteAllTextAsync(code.Path, (await File.ReadAllTextAsync(code.Path)).Replace("value.ToUpperInvariant()", "\"Built \" + value", StringComparison.Ordinal));
+        Assert.True((await f.Shell.Builds.BuildAsync("Build", Path.Combine(folder, "AvaloniaApp", "AvaloniaApp.csproj"), CancellationToken.None)).Succeeded);
+        await ShellFixture.PumpUntil(() => preview.Frame is { } frame && !frame.Data.AsSpan().SequenceEqual(upper.Data), seconds: 120, describe: () => PreviewState(f));
+        Assert.NotSame(running, f.Shell.Previewer.Session);
+
         // A XAML compiler error from a build lands in its .axaml file as a diagnostic.
         var styles = Path.Combine(folder, "AvaloniaApp", "Styles", "AppStyles.axaml");
         await File.WriteAllTextAsync(styles, (await File.ReadAllTextAsync(styles)).Replace("<Setter Property=\"FontStyle\" Value=\"Normal\" />", "<Setter Property=\"NoSuchProperty\" Value=\"Normal\" />", StringComparison.Ordinal));

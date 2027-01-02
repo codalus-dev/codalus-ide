@@ -53,7 +53,9 @@ public sealed class AvaloniaFixture : IAsyncLifetime
         return (process.ExitCode, await output + await error);
     }
 
-    public PreviewerLaunch Launch => new(HostApp, AppDll, PreviewService.ResolveAgent());
+    public PreviewerLaunch Launch => PreviewService.LaunchFor(
+        new PreviewTarget(Path.Combine(App, "Views", "MainWindow.axaml"), Path.Combine(App, "AvaloniaApp.csproj"), Path.Combine(App, "AvaloniaApp.csproj"), AppDll, AppDll, HostApp, "/Views/MainWindow.axaml"),
+        PreviewService.ResolveAgent());
 
     public ValueTask DisposeAsync()
     {
@@ -251,6 +253,47 @@ public sealed class XamlPreviewerTests(AvaloniaFixture avalonia, ITestOutputHelp
         // Styles with Design.PreviewWith.
         var styles = await session.UpdateXamlAsync(await File.ReadAllTextAsync(Path.Combine(avalonia.App, "Styles", "AppStyles.axaml"), Ct), avalonia.AppDll, "/Styles/AppStyles.axaml", s_timeout, Ct);
         Assert.True(styles.Succeeded, styles.Error + "\n" + session.RecentOutput);
+    }
+
+    /// <summary>The previewer runs on a copy of the output, so a build can replace every file of it while it runs (#66).</summary>
+    [Fact]
+    public async Task The_build_output_stays_free_while_the_previewer_runs()
+    {
+        var output = Path.GetDirectoryName(avalonia.AppDll)!;
+        string copy;
+        await using (var session = await StartAsync())
+        {
+            copy = session.Copy!.Folder;
+            var window = await session.UpdateXamlAsync(await File.ReadAllTextAsync(MainWindow, Ct), avalonia.AppDll, "/Views/MainWindow.axaml", s_timeout, Ct);
+            Assert.True(window.Succeeded, window.Error);
+
+            // The library's XAML names the library's own output, which the app's copy stands for.
+            var library = Path.Combine(avalonia.Folder, "AvaloniaControls", "bin", "Debug", Path.GetFileName(output), "AvaloniaControls.dll");
+            Assert.True(File.Exists(library), library);
+            Assert.StartsWith(copy, session.Copy.MapAssembly(library), StringComparison.Ordinal);
+            var generic = await session.UpdateXamlAsync(await File.ReadAllTextAsync(Path.Combine(avalonia.Folder, "AvaloniaControls", "Themes", "Generic.axaml"), Ct), library, "/Themes/Generic.axaml", s_timeout, Ct);
+            Assert.True(generic.Succeeded, generic.Error);
+
+            foreach (var file in Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories).Append(library))
+            {
+                using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); // what a build needs on Windows
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                var maps = await File.ReadAllTextAsync($"/proc/{session.ProcessId}/maps", Ct);
+                Assert.Contains(copy, maps, StringComparison.Ordinal);
+                Assert.DoesNotContain(avalonia.Folder, maps, StringComparison.Ordinal);
+            }
+
+            Assert.False(session.IsOutdated());
+            var written = File.GetLastWriteTimeUtc(avalonia.ControlsDll);
+            File.SetLastWriteTimeUtc(avalonia.ControlsDll, written.AddSeconds(5));
+            Assert.True(session.IsOutdated()); // a build that replaces one of the app's assemblies starts it again
+            File.SetLastWriteTimeUtc(avalonia.ControlsDll, written);
+        }
+
+        Assert.False(Directory.Exists(copy), copy);
     }
 
     [Fact]
