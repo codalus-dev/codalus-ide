@@ -161,6 +161,23 @@ public sealed class LspBridgeTests : IAsyncLifetime
     /// need a change still get it.
     /// </summary>
     [Fact]
+    public void A_flat_list_of_document_symbols_is_nested_by_range()
+    {
+        // FsAutoComplete 0.88.3's for "module Shop", a record with a field, and a function: all beside each other, by name.
+        static string Symbol(string name, int kind, int from, int to, int character = 0, int end = 40)
+        {
+            var range = $$$"""{"start":{"line":{{{from}}},"character":{{{character}}}},"end":{"line":{{{to}}},"character":{{{end}}}}}""";
+            return $$"""{"name":"{{name}}","kind":{{kind}},"range":{{range}},"selectionRange":{{range}}}""";
+        }
+
+        using var document = JsonDocument.Parse($"[{Symbol("Item", 5, 2, 2, 5)},{Symbol("Price", 8, 2, 2, 14, 30)},{Symbol("Shop", 2, 0, 9)},{Symbol("total", 8, 4, 6)},{Symbol("sum", 8, 4, 6)}]");
+        var shop = Assert.Single(LanguageServices.Client.LspNormalizer.Result(Methods.DocumentSymbol, document.RootElement).Deserialize(ProtocolJsonContext.Default.DocumentSymbolArray)!);
+        Assert.Equal("Shop", shop.Name);
+        Assert.Equal(["Item", "total", "sum"], shop.Children!.Select(c => c.Name)); // the last two have the same range
+        Assert.Equal("Price", Assert.Single(shop.Children![0].Children!).Name);
+    }
+
+    [Fact]
     public void Narrowed_document_symbols_and_inlay_hints_pass_unchanged_and_other_shapes_are_normalized()
     {
         static JsonElement Parse(string json)

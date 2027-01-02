@@ -89,7 +89,7 @@ public sealed class DiffInsights : IDisposable
         var titles = new List<string>();
         if (lenses is not null)
         {
-            titles.AddRange(lenses.Where(l => l.Title is { } title && title != "-").Select(l => l.Title!));
+            titles.AddRange(lenses.Where(l => l.Title is { } title && title != "-").Select(l => LensTitles.Tidy(l.Title!)));
         }
 
         if (Options.TestCodeLens && _testLenses.TryGetValue(line, out var test))

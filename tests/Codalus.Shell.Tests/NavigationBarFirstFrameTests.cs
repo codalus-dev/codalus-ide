@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 
 namespace Codalus.Shell.Tests;
@@ -158,4 +159,63 @@ public sealed class NavigationBarFirstFrameTests
     }
 
     private static string LogTail(string text) => text.Length > 4000 ? text[^4000..] : text;
+
+    private sealed class Symbols(params DocumentSymbol[] symbols) : INavigationSource
+    {
+        private int _line;
+
+        IReadOnlyList<DocumentSymbol> INavigationSource.Symbols => symbols;
+
+        public event EventHandler? SymbolsChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler? CaretChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public IReadOnlyList<DocumentSymbol> SymbolPathAtCaret()
+        {
+            var path = new List<DocumentSymbol>();
+            for (IEnumerable<DocumentSymbol> level = symbols; level.FirstOrDefault(s => s.Range.Start.Line <= _line && _line <= s.Range.End.Line) is { } symbol; level = symbol.Children ?? [])
+            {
+                path.Add(symbol);
+            }
+
+            return path;
+        }
+
+        public void Navigate(Position position) => _line = position.Line;
+    }
+
+    /// <summary>With the caret in a function of an F# module, the bar named the file's first type, which the function isn't in.</summary>
+    [AvaloniaFact]
+    public void A_modules_functions_are_listed_under_the_module()
+    {
+        static DocumentSymbol Symbol(string name, int kind, int from, int to, params DocumentSymbol[] children)
+        {
+            var range = new Codalus.LanguageServices.Protocol.Range(new Position(from, 0), new Position(to, 99));
+            return new DocumentSymbol(name, kind, range, range) { Children = children };
+        }
+
+        var total = Symbol("total", SymbolKind.Function, 6, 8);
+        var item = Symbol("Item", SymbolKind.Class, 2, 4, Symbol("Price", SymbolKind.Field, 3, 3));
+        var bar = new NavigationBar();
+        bar.Attach(new Symbols(Symbol("Cart", SymbolKind.Module, 0, 9, item, total)));
+        Assert.Equal(["Cart", "Item"], bar.Types.Select(t => t.Symbol.Name));
+        bar.Pick(new NavigationBar.NavigationEntry(total, "total", "method"), member: true);
+        Assert.Equal(("Cart", "total"), (bar.SelectedType?.Symbol.Name, bar.SelectedMember?.Symbol.Name));
+        Assert.Equal(["total"], bar.Members.Select(m => m.Symbol.Name));
+        bar.Pick(new NavigationBar.NavigationEntry(item.Children![0], "Price", "field"), member: true);
+        Assert.Equal(("Item", "Price"), (bar.SelectedType?.Symbol.Name, bar.SelectedMember?.Symbol.Name));
+
+        // A module without types still has no bar: its room isn't kept from the first frame.
+        bar.Attach(new Symbols(Symbol("Cart", SymbolKind.Module, 0, 9, total)));
+        Assert.False(bar.IsVisible);
+        Assert.False(bar.HasTypes);
+    }
 }

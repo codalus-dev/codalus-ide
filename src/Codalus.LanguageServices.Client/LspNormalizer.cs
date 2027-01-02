@@ -283,7 +283,8 @@ public static partial class LspNormalizer
 
     /// <summary>
     /// Whether <see cref="DocumentSymbols(JsonNode?)"/> would leave the result as it is: anything but an array, or an array
-    /// of <c>DocumentSymbol</c>s (no element has a <c>location</c>, which only <c>SymbolInformation</c> has).
+    /// of <c>DocumentSymbol</c>s (no element has a <c>location</c>, which only <c>SymbolInformation</c> has) that is a tree
+    /// already, or has a single symbol.
     /// </summary>
     private static bool IsNarrowedDocumentSymbols(JsonElement result)
     {
@@ -292,15 +293,23 @@ public static partial class LspNormalizer
             return true;
         }
 
+        var tree = result.GetArrayLength() < 2;
         foreach (var symbol in result.EnumerateArray())
         {
-            if (symbol.ValueKind == JsonValueKind.Object && symbol.TryGetProperty("location", out var location) && location.ValueKind != JsonValueKind.Null)
+            if (symbol.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (symbol.TryGetProperty("location", out var location) && location.ValueKind != JsonValueKind.Null)
             {
                 return false;
             }
+
+            tree |= symbol.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array && children.GetArrayLength() > 0;
         }
 
-        return true;
+        return tree;
     }
 
     /// <summary>
@@ -619,13 +628,21 @@ public static partial class LspNormalizer
 
     /// <summary>
     /// <c>DocumentSymbol[]</c> stays as it is; flat <c>SymbolInformation[]</c> becomes a tree, each symbol a child of
-    /// the innermost earlier symbol whose range contains it.
+    /// the innermost earlier symbol whose range contains it. So does a <c>DocumentSymbol[]</c> none of whose symbols has
+    /// children: FsAutoComplete lists a module, its functions and its types beside each other.
     /// </summary>
     private static JsonNode? DocumentSymbols(JsonNode? node)
     {
-        if (node is not JsonArray array || array.OfType<JsonObject>().All(s => s["location"] is null))
+        if (node is not JsonArray array)
         {
             return node;
+        }
+
+        if (array.OfType<JsonObject>().All(s => s["location"] is null))
+        {
+            return array.All(s => s is JsonObject { } symbol && symbol["children"] is null or JsonArray { Count: 0 } && symbol["range"] is JsonObject)
+                ? Nest([.. array.Select(s => s!.DeepClone().AsObject()).Select(s => (s, RangeOf(s["range"]!)))], equalNests: false)
+                : node;
         }
 
         var flat = array.OfType<JsonObject>()
@@ -638,13 +655,19 @@ public static partial class LspNormalizer
                 ["selectionRange"] = s["location"]!["range"]!.DeepClone(),
                 ["detail"] = s["containerName"]?.DeepClone(),
             }, Range: RangeOf(s["location"]!["range"]!)))
-            .OrderBy(s => s.Range.Start).ThenByDescending(s => s.Range.End)
             .ToList();
+        return Nest(flat, equalNests: true);
+    }
+
+    /// <param name="flat">The symbols with their ranges.</param>
+    /// <param name="equalNests">Whether one with the range of the symbol before it is its child rather than its sibling.</param>
+    private static JsonArray Nest(List<(JsonObject Symbol, (long Start, long End) Range)> flat, bool equalNests)
+    {
         var roots = new JsonArray();
         var stack = new Stack<(JsonObject Symbol, (long Start, long End) Range)>();
-        foreach (var (symbol, range) in flat)
+        foreach (var (symbol, range) in flat.OrderBy(s => s.Range.Start).ThenByDescending(s => s.Range.End))
         {
-            while (stack.Count > 0 && !(stack.Peek().Range.Start <= range.Start && range.End <= stack.Peek().Range.End))
+            while (stack.Count > 0 && (!(stack.Peek().Range.Start <= range.Start && range.End <= stack.Peek().Range.End) || (!equalNests && stack.Peek().Range == range)))
             {
                 stack.Pop();
             }

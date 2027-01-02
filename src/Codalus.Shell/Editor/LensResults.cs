@@ -83,6 +83,11 @@ public static partial class LensTitles
     /// </summary>
     public static string Display(string title, string? kind, string declaration, bool popups)
     {
+        if (kind is null)
+        {
+            return Tidy(title);
+        }
+
         if (!popups || CountTitle().Match(title) is not { Success: true } match
             || !int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var count))
         {
@@ -97,6 +102,13 @@ public static partial class LensTitles
         };
     }
 
+    /// <summary>Another server's count as the C# one words it: FsAutoComplete's <c>1 References</c> is <c>1 reference</c>.</summary>
+    public static string Tidy(string title) =>
+        ServerCountTitle().Match(title) is { Success: true } match
+        && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+            ? Count(count, "reference")
+            : title;
+
     private static string Count(int count, string noun) =>
         count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? noun : noun + "s");
 
@@ -105,6 +117,9 @@ public static partial class LensTitles
 
     [GeneratedRegex(@"^(\d+) (references?|implementations?)$")]
     private static partial Regex CountTitle();
+
+    [GeneratedRegex(@"^(\d+) References?$")]
+    private static partial Regex ServerCountTitle();
 }
 
 /// <summary>One row of a CodeLens popup: a symbol or a use, its icon, what follows it muted, and its project.</summary>

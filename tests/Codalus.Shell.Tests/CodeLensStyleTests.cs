@@ -24,6 +24,8 @@ public class CodeLensStyleTests
     [InlineData("2 implementations", "implementations", "public interface ", true, "2 implementations")]
     [InlineData("2 implementations", "implementations", "    public virtual string ", true, "2 implementations")]
     [InlineData("2 implementations", "implementations", "public abstract class ", false, "2 implementations")]
+    [InlineData("1 References", null, "", true, "1 reference")] // FsAutoComplete's
+    [InlineData("3 References", null, "", false, "3 references")]
     [InlineData("Ada, 3 days ago", null, "public class ", true, "Ada, 3 days ago")] // not the C# service's
     public void Titles_follow_the_style(string title, string? kind, string declaration, bool popups, string expected) =>
         Assert.Equal(expected, LensTitles.Display(title, kind, declaration, popups));

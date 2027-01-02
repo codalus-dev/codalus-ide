@@ -19,7 +19,7 @@ FsAutoComplete loads the projects with MSBuild, so it runs only in trusted folde
 - **Errors and warnings as you type,** and FSharpLint's suggestions (setting: **Linter**).
 - **Hints:** unused `open`s and declarations, and names that can be simplified.
 - **Semantic coloring.**
-- **Navigation:** Go to Definition, Find All References, rename, the outline and folding.
+- **Navigation:** Go to Definition, Find All References, rename, the outline and folding. In a file that declares types, the navigation bar above the editor lists its modules too, each with its functions, and the Document Outline nests functions and members under their module or type.
 - **Quick fixes** (`Ctrl+.`): adding missing match cases, record fields and interface members, and many more.
 - **Inlay hints** for inferred types and parameter names (setting: **Inlay Hints**).
 - **CodeLens:** each function's signature, and the number of references (settings: **Signature CodeLens**, **References CodeLens**). Their rows are there from the moment a file opens, empty until FsAutoComplete fills them in, so the code doesn't move down.
