@@ -6,6 +6,24 @@ namespace Codalus.LanguageServices.Host.Tests;
 public sealed class GrpcFixture : LanguageFixture
 {
     protected override (string Sample, string Solution, int Projects) Sample => ("Grpc", "Grpc.slnx", 1);
+
+    protected override async Task ReadyAsync()
+    {
+        // The project loads before its restore ends, and again with the packages and what Grpc.Tools generated from the
+        // .proto file, without which no gRPC method is known: a test on a busy machine asked in between (Windows others,
+        // run 53200548174).
+        bool Generated() => Solutions.CompilerInputs.Any(i => i.Value.Arguments.Any(a => a.EndsWith("CatalogGrpc.cs", StringComparison.OrdinalIgnoreCase)))
+            && Languages.Status("csharp") is { State: WorkspaceStates.Ready, Projects: 1 };
+        try
+        {
+            await WaitUntilAsync(Generated);
+        }
+        catch (Xunit.Sdk.XunitException)
+        {
+            Assert.Fail($"The project's design-time build has no code from its .proto file (restore {RestoreState}): "
+                + string.Join("; ", Solutions.CompilerInputs.Select(i => $"{Path.GetFileName(i.Key)} {i.Value.State} {i.Value.Error}")) + "\n" + string.Join('\n', Log.TakeLast(40)));
+        }
+    }
 }
 
 /// <summary>The gRPC methods of <c>codalus/aspnet/endpoints</c> (M83): each service's, with the method that answers it.</summary>
